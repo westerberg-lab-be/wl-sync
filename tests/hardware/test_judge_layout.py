@@ -17,6 +17,10 @@ Each runs the judge in a subprocess, as a person would.
    skipped (--skip-drc), since what is under test is layer 2.
 3. The reviewer's three reproductions (fix round 1, C-1 and I-2): n1, n10 and b13.
 4. Region mode, and --allow-not-checked.
+
+"The committed board" is, from task R3 on, the committed board with its copper taken off
+(UNROUTED below): the committed board now carries the routing stages' planes and tracks,
+and these tests are about the judge, on the placement as committed.
 """
 from __future__ import annotations
 
@@ -25,13 +29,17 @@ import json
 import re
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 import pytest
 
 REPO = Path(__file__).parents[2]
 JUDGE = REPO / "hardware" / "gen" / "judge_layout.py"
-BOARD = REPO / "hardware" / "breakout" / "breakout.kicad_pcb"
+COMMITTED = REPO / "hardware" / "breakout" / "breakout.kicad_pcb"
+# The committed board with every track, via and pour removed (rule areas kept), written by
+# the autouse fixture `unrouted` before any test runs.
+BOARD = Path(tempfile.mkdtemp(prefix="judge-unrouted-")) / "breakout.kicad_pcb"
 KICAD_PY = Path("/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/"
                 "Versions/Current/bin/python3")
 
@@ -40,6 +48,27 @@ pytestmark = pytest.mark.skipif(
     reason="needs KiCad 10's bundled Python and kicad-cli")
 
 OK = {"PASS", "N/A"}
+
+UNROUTED = r'''
+import sys, pcbnew
+b = pcbnew.LoadBoard(sys.argv[1])
+for t in list(b.GetTracks()):
+    b.Remove(t)
+for z in [z for z in b.Zones() if not z.GetIsRuleArea()]:
+    b.Remove(z)
+pcbnew.SaveBoard(sys.argv[2], b)
+'''
+
+
+@pytest.fixture(scope="session", autouse=True)
+def unrouted():
+    """BOARD: the committed board less its routed copper (task R3 on)."""
+    if not BOARD.exists():
+        p = subprocess.run([str(KICAD_PY), "-c", UNROUTED, str(COMMITTED), str(BOARD)],
+                           capture_output=True, text=True, timeout=600)
+        assert p.returncode == 0, p.stderr[-3000:]
+    return BOARD
+
 
 # Helpers the mutation snippets are written against. Coordinates in mm.
 PRELUDE = r'''

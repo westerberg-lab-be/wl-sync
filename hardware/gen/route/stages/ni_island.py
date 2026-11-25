@@ -89,6 +89,21 @@ R1C = {**TUNED, "gnd_via_at_pin16": False, "pullup_plane_reach": 3.0,
        "pullup_plane_max_track": None, "escape_via_cost": 3.0, "join_shape": "L",
        "join_order": "j45"}
 
+# The island's two planes (S-6, S-7), as R1c drew them: the window, which is the NI region
+# less its two bands, one zone per layer. PLANE_ZONE is their settings, which task R3's
+# stage 2 gives every plane on the board.
+PLANE_ZONE = dict(priority=0, connect="thermal", min_width=0.25, clearance=0.2,
+                  thermal_gap=0.5, spoke_width=0.6)
+
+
+def plane_zones(**settings) -> list[dict]:
+    """The NI_GND (In1.Cu) and NI_5V (In2.Cu) planes over the island's window, as zone
+    dicts for RouteResult.add_zone, with PLANE_ZONE's settings (any given here instead)."""
+    rect = [[WIN[0], WIN[1]], [WIN[2], WIN[1]], [WIN[2], WIN[3]], [WIN[0], WIN[3]]]
+    return [dict(PLANE_ZONE, **settings, net=net, layer=layer, outline=rect, name=name)
+            for net, layer, name in (("NI_GND", "In1.Cu", "NI_GND plane (S-6)"),
+                                     ("NI_5V", "In2.Cu", "NI_5V plane (S-7)"))]
+
 
 def band(a, b, half):
     """The segment a-b grown by `half` mm on every side, as an Area on the outer layers."""
@@ -384,14 +399,13 @@ class NiIsland:
         return keys
 
     def planes(self):
-        rect = [[WIN[0], WIN[1]], [WIN[2], WIN[1]], [WIN[2], WIN[3]], [WIN[0], WIN[3]]]
-        for net, layer, name in (("NI_GND", "In1.Cu", "NI_GND plane (S-6)"),
-                                 ("NI_5V", "In2.Cu", "NI_5V plane (S-7)")):
-            self.res.add_zone(net=net, layer=layer, outline=rect, priority=0, connect="thermal",
-                              min_width=0.25, name=name, clearance=0.2, thermal_gap=0.5,
-                              spoke_width=0.6)
+        for z in plane_zones():
+            self.res.add_zone(**z)
 
-    def route(self):
+    def route(self, planes=True):
+        """Lay the island. `planes` False leaves out its two planes, for a stage run on a
+        board whose planes an earlier stage drew (task R3's stage 2 draws them from
+        plane_zones())."""
         self.add_fences()
         for name, fn in (("local", self.phase_local), ("exits", self.phase_exits),
                          ("escapes", self.phase_escapes),
@@ -399,7 +413,8 @@ class NiIsland:
             t = time.time()
             fn()
             self.say(f"phase {name}: {time.time() - t:.1f}s, failed so far {len(self.failed)}")
-        self.planes()
+        if planes:
+            self.planes()
         return self.failed
 
 

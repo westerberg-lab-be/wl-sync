@@ -46,7 +46,11 @@ TRACK = {"net": NET, "layer": "F.Cu", "width": 0.25,
          "pts": [[118.0, 87.325], [118.0, 88.5], [120.875, 88.5]]}
 
 
-def make_tree(dst: Path) -> Path:
+def make_tree(dst: Path, stages: bool = True) -> Path:
+    """A copy of the tree the driver needs. With `stages` False, the committed route files
+    (routes/stage-NN.json) are left out, so a test drives the driver on the bare placement
+    (from task R3 on, a committed stage would otherwise be built over, or refuse `route 1`
+    as a stage before it)."""
     ignore = shutil.ignore_patterns("__pycache__", "*.pyc")
     shutil.copytree(REPO / "hardware" / "gen", dst / "hardware" / "gen", ignore=ignore)
     shutil.copytree(REPO / "hardware" / "lib", dst / "hardware" / "lib", ignore=ignore)
@@ -55,7 +59,8 @@ def make_tree(dst: Path) -> Path:
         shutil.copy2(REPO / "hardware" / "breakout" / f, dst / "hardware" / "breakout" / f)
     if (REPO / "hardware" / "breakout" / "routes").exists():
         shutil.copytree(REPO / "hardware" / "breakout" / "routes",
-                        dst / "hardware" / "breakout" / "routes")
+                        dst / "hardware" / "breakout" / "routes",
+                        ignore=None if stages else shutil.ignore_patterns("stage-*.json"))
     return dst
 
 
@@ -160,9 +165,17 @@ def write_stage(tree: Path, n: int, complete=None, due=(), **copper) -> Path:
 
 @pytest.fixture(scope="module")
 def base(tmp_path_factory):
-    """A tree copy built once with no stages: (tree, the driver's result)."""
-    tree = make_tree(tmp_path_factory.mktemp("route") / "wt")
+    """A tree copy with no route files, built once: (tree, the driver's result)."""
+    tree = make_tree(tmp_path_factory.mktemp("route") / "wt", stages=False)
     p = drive(tree, "build", "--through", "0")
+    return tree, p
+
+
+@pytest.fixture(scope="module")
+def full(tmp_path_factory):
+    """A tree copy with the committed route files, built in full: (tree, the result)."""
+    tree = make_tree(tmp_path_factory.mktemp("full") / "wt")
+    p = drive(tree, "build")
     return tree, p
 
 
@@ -190,10 +203,10 @@ def test_build_with_no_stages_is_placement(base):
     assert not (routes / "routed.nets").exists()
 
 
-def test_committed_board_is_the_build(base):
+def test_committed_board_is_the_build(full):
     """The committed board is what the driver builds from the committed sources and route
     files: a generator or route-file change that was not rebuilt shows here."""
-    tree, p = base
+    tree, p = full
     assert p.returncode == 0, p.stdout + p.stderr
     assert (tree / BOARD_PCB).read_bytes() == (REPO / BOARD_PCB).read_bytes()
     for f in CONTRACT + ("built.json",):
@@ -526,9 +539,11 @@ def contract_files(tree: Path) -> dict:
 def test_the_stage_contract_for_two_stages(tree):
     """R2 fix round 1: complete.nets, touched.nets and due.txt are the union over the stages
     replayed. Stage 1 track-routes NET (complete by default) and pours DGND (a zone never
-    completes a net); stage 2 declares its RWD_BTN track complete and adds two DUE entries."""
+    completes a net); stage 99 declares its RWD_BTN track complete and adds two DUE entries.
+    (Stage 99, a number no stage module has: a route file of a stage whose module exists,
+    such as s02_planes.py from task R3, is checked against that module's contract.)"""
     write_stage(tree, 1, tracks=[TRACK], zones=[DGND_ZONE], due=["S-7"])
-    write_stage(tree, 2, tracks=[RWD], complete=["RWD_BTN"], due=["G-1/overlap", "S-7"])
+    write_stage(tree, 99, tracks=[RWD], complete=["RWD_BTN"], due=["G-1/overlap", "S-7"])
     p = drive(tree, "build")
     assert p.returncode == 0, p.stdout + p.stderr
     assert contract_files(tree) == {"complete.nets": sorted([NET, "RWD_BTN"]),
@@ -578,3 +593,64 @@ def test_route_refuses_a_due_typo_before_the_search(tree):
     assert "REFUSED: stage 1: DUE names ['G-1/overlapp']" in p.stdout, p.stdout
     assert "searched" not in p.stdout and "placed:" not in p.stdout
     assert not (tree / STAGE_01).exists()
+
+
+# ---- the stages (R3 on): each stage's acceptance test, on the committed board ------------
+JUDGE = REPO / "hardware" / "gen" / "judge_layout.py"
+ROUTES = REPO / "hardware" / "breakout" / "routes"
+PLANE_NETS = ["AGND", "DGND", "NI_GND", "INTAN_GND", "+12V", "-12V", "+5V", "+3V3", "NI_5V",
+              "ISO_P12", "ISO_N12", "ISO_5V"]
+
+
+def stage_module(n: int):
+    import importlib.util
+    found = sorted((REPO / "hardware" / "gen" / "route" / "stages").glob(f"s{n:02d}_*.py"))
+    assert len(found) == 1, f"stage {n}: {[f.name for f in found]}"
+    spec = importlib.util.spec_from_file_location(f"test_stage_{n:02d}", found[0])
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def judge_committed(tmp_path: Path, waive: str) -> tuple[int, dict, str]:
+    """The judge in partial mode on the committed board, as the stage protocol runs it."""
+    out = tmp_path / "judge.json"
+    p = subprocess.run([str(KICAD_PY), str(JUDGE), str(REPO / BOARD_PCB),
+                        "--complete-nets", str(ROUTES / "complete.nets"),
+                        "--allow-not-checked", waive, "--json", str(out)],
+                       capture_output=True, text=True, timeout=1800)
+    assert out.exists(), p.stdout[-3000:] + p.stderr[-3000:]
+    return p.returncode, json.loads(out.read_text()), p.stdout
+
+
+def test_stage_02_planes(tmp_path):
+    """Task R3, routing-brief §3 steps 1-2: the fences and the planes. The four grounds on
+    In1.Cu (S-6) and the eight rails on In2.Cu (S-7), each inside its domain, clear of the
+    bands, slots, the AGND/DGND gap (G-9) and the mounting-hole keep-outs. A zone completes
+    no net, so complete.nets is empty and every plane net is touched. The judge must PASS
+    S-7 (all three clauses), G-1/overlap and G-3; each plane fill is one piece with a
+    narrowest neck of at least 2.0 mm."""
+    mod = stage_module(2)
+    assert sorted(mod.DUE) == sorted(["S-7", "G-1/overlap", "G-3"])
+    route = json.loads((ROUTES / "stage-02.json").read_text())
+    assert route["complete"] == [] and sorted(route["due"]) == sorted(mod.DUE)
+    assert (ROUTES / "complete.nets").read_text() == ""
+    assert (ROUTES / "touched.nets").read_text().split() == sorted(PLANE_NETS)
+    assert (ROUTES / "due.txt").read_text().split() == sorted(mod.DUE)
+    code, js, stdout = judge_committed(tmp_path, "G-1")
+    assert code == 0, stdout[-6000:]
+    conn = [g for g in js["gates"] if g["id"] == "CONNECTIVITY"][0]
+    assert conn["status"] == "PASS", conn
+    checks = {c["id"]: c for c in js["checks"]}
+    assert checks["S-7"]["status"] == "PASS"
+    assert {cl["key"]: cl["status"] for cl in checks["S-7"]["clauses"]} == {
+        "S-7/layer": "PASS", "S-7/region": "PASS", "S-7/poured": "PASS"}
+    assert [cl["status"] for cl in checks["G-1"]["clauses"]
+            if cl["key"] == "G-1/overlap"] == ["PASS"]
+    assert checks["G-3"]["status"] == "PASS"
+    pours = js["metrics"]["pours"]
+    assert sorted(p["net"] for p in pours) == sorted(PLANE_NETS)
+    for p in pours:
+        assert p["islands"] == 1, p
+        neck = p["neck_mm"]
+        assert neck == ">12" or neck >= 2.0, p
