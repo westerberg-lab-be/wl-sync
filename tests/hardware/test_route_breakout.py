@@ -739,11 +739,12 @@ def test_stage_02_survives_a_later_stage(full, tmp_path):
     assert p.returncode == 0, p.stdout + p.stderr
     tree = tmp_path / "wt"
     shutil.copytree(src, tree, ignore=shutil.ignore_patterns("__pycache__"))
+    routes = tree / "hardware" / "breakout" / "routes"
+    before = set((routes / "complete.nets").read_text().split())   # the committed stages'
     write_stage(tree, 99, tracks=[TRACK])
     p = drive(tree, "build")
     assert p.returncode == 0, p.stdout + p.stderr
-    routes = tree / "hardware" / "breakout" / "routes"
-    assert (routes / "complete.nets").read_text().split() == [NET]
+    assert (routes / "complete.nets").read_text().split() == sorted(before | {NET})
     assert built_through(tree) == 99
     check_stage_02(tree, tmp_path, "G-1")
 
@@ -766,3 +767,137 @@ def test_stage_02_sees_a_severed_plane(full, tmp_path):
     never = plane_pieces(tree, "never")
     assert len(never["ISO_N12"]) == 2, never["ISO_N12"]
     assert all(len(v) == 1 for k, v in never.items() if k != "ISO_N12"), never
+
+
+# ---- stage 3 (task R4): the star and the inlet -----------------------------------------
+STAGE_03_DUE = ["G-1/overlap", "G-3", "G-4", "G-5", "G-6", "N-1", "N-2", "G-10/foreign",
+                "G-10/once", "G-10/stretch"]
+# the nets stage 3 finishes: the fuse and diode chains of P-2 (less the fan pair FAN_12V and
+# FAN_RTN, R13's), and CHASSIS_GND from J56 to NT3 (G-5). The plane nets it extends (AGND,
+# DGND, +12V, -12V, +5V) are touched, not complete.
+STAGE_03_COMPLETE = ["CHASSIS_GND", "FAN_12V_RAW", "N12_FUSED", "N12_RAW", "P12_FUSED",
+                     "P12_RAW", "P5_FUSED", "P5_RAW"]
+STAGE_03_TOUCHED = STAGE_03_COMPLETE + ["+12V", "+5V", "-12V", "AGND", "DGND"]
+
+# G-8: the F.Cu tracks joined to NT1 without passing a via or another part's pad, walked
+# from NT1's two pads (through the star's own tie pads NT1.*, NT2.2 and NT3.2), with their
+# widths; and the vias and through-hole pads where that copper meets a plane. Prints JSON.
+NT1_COPPER = r"""
+import json, math, sys, pcbnew
+mm = pcbnew.ToMM
+b = pcbnew.LoadBoard(sys.argv[1])
+STAR = {("NT1", "1"), ("NT1", "2"), ("NT2", "2"), ("NT3", "2")}
+segs = [t for t in b.GetTracks() if t.GetClass() == "PCB_TRACK"]
+vias = [t for t in b.GetTracks() if t.GetClass() == "PCB_VIA"]
+pads = [p for p in b.GetPads()]
+def pt(v): return (mm(v.x), mm(v.y))
+def on_seg(q, t):
+    (ax, ay), (bx, by) = pt(t.GetStart()), pt(t.GetEnd())
+    vx, vy = bx - ax, by - ay
+    ll = vx * vx + vy * vy
+    u = 0.0 if ll == 0 else max(0.0, min(1.0, ((q[0] - ax) * vx + (q[1] - ay) * vy) / ll))
+    return math.hypot(q[0] - ax - u * vx, q[1] - ay - u * vy) <= mm(t.GetWidth()) / 2 + 1e-4
+def pad_touch(p, t):
+    if not p.IsOnLayer(t.GetLayer()) or p.GetNetname() != t.GetNetname():
+        return False
+    return (p.HitTest(t.GetStart()) or p.HitTest(t.GetEnd()) or on_seg(pt(p.GetPosition()), t))
+nt1 = [p for p in pads if p.GetParentFootprint().GetReference() == "NT1" and p.GetNumber() in ("1", "2")]
+seen, todo, met_pads = set(), [], set()
+for p in nt1:
+    for i, t in enumerate(segs):
+        if pad_touch(p, t) and i not in seen:
+            seen.add(i); todo.append(i)
+while todo:
+    i = todo.pop(); t = segs[i]
+    for j, u in enumerate(segs):
+        if j in seen or u.GetLayer() != t.GetLayer() or u.GetNetname() != t.GetNetname():
+            continue
+        if any(on_seg(pt(e), t) for e in (u.GetStart(), u.GetEnd())) or \
+           any(on_seg(pt(e), u) for e in (t.GetStart(), t.GetEnd())):
+            seen.add(j); todo.append(j)
+    for p in pads:
+        if pad_touch(p, t):
+            key = (p.GetParentFootprint().GetReference(), p.GetNumber())
+            met_pads.add(key)
+            if key in STAR:
+                for j, u in enumerate(segs):
+                    if j not in seen and pad_touch(p, u):
+                        seen.add(j); todo.append(j)
+out = {"tracks": [], "vias": [], "pads": sorted("%s.%s" % k for k in met_pads)}
+for i in sorted(seen):
+    t = segs[i]
+    out["tracks"].append({"net": t.GetNetname(), "layer": b.GetLayerName(t.GetLayer()),
+                          "width": round(mm(t.GetWidth()), 4),
+                          "pts": [[round(c, 3) for c in pt(t.GetStart())],
+                                  [round(c, 3) for c in pt(t.GetEnd())]]})
+for v in vias:
+    c = pt(v.GetPosition())
+    if any(segs[i].GetNetname() == v.GetNetname() and on_seg(c, segs[i]) for i in seen):
+        out["vias"].append({"net": v.GetNetname(), "at": [round(c[0], 3), round(c[1], 3)],
+                            "drill": round(mm(v.GetDrillValue()), 3)})
+print(json.dumps(out))
+"""
+
+
+def nt1_copper(root: Path) -> dict:
+    return json.loads(kicad(NT1_COPPER, str(root / BOARD_PCB)))
+
+
+def check_stage_03(root: Path, tmp: Path, waive: str) -> None:
+    """Stage 3's acceptance (task R4), on `root`'s board as built through any later stage."""
+    routes = root / "hardware" / "breakout" / "routes"
+    mod = stage_module(3, root)
+    assert sorted(mod.DUE) == sorted(STAGE_03_DUE)
+    route = json.loads((routes / "stage-03.json").read_text())
+    assert route["complete"] == sorted(STAGE_03_COMPLETE)
+    assert sorted(route["due"]) == sorted(STAGE_03_DUE)
+    nets = {c["net"] for c in route["tracks"] + route["vias"]} | \
+        {(f.get("track") or f.get("via"))["net"] for f in route["fixed"]}
+    assert nets == set(STAGE_03_TOUCHED), sorted(nets)
+    assert not route["zones"]
+    # the two forced crossings (G-11, ruling R45) are F.Cu tracks with no via, and no copper of
+    # this stage is on a plane layer
+    cu = route["tracks"] + [f["track"] for f in route["fixed"] if "track" in f]
+    vias = route["vias"] + [f["via"] for f in route["fixed"] if "via" in f]
+    assert all(t["layer"] in ("F.Cu", "B.Cu") for t in cu)
+    assert not [v for v in vias if v["net"] in ("P5_RAW", "FAN_12V_RAW")]
+    # the contract: nothing of stage 3's lost from the union over the stages built
+    assert set(STAGE_03_DUE) <= set((routes / "due.txt").read_text().split())
+    assert set(STAGE_03_COMPLETE) <= set((routes / "complete.nets").read_text().split())
+    assert set(STAGE_03_TOUCHED) <= set((routes / "touched.nets").read_text().split())
+    code, js, stdout = judge_board(root, tmp / "judge03.json", waive)
+    assert code == 0, stdout[-6000:]
+    conn = [g for g in js["gates"] if g["id"] == "CONNECTIVITY"][0]
+    assert conn["status"] == "PASS", conn
+    checks = {c["id"]: c for c in js["checks"]}
+    for d in STAGE_03_DUE:
+        cid, _, key = d.partition("/")
+        if key:
+            got = [cl["status"] for cl in checks[cid]["clauses"] if cl["key"] == d]
+            assert got == ["PASS"], (d, checks[cid])
+        else:
+            assert checks[cid]["status"] == "PASS", (d, checks[cid])
+    # N-1 and N-2 reached their planes (not merely no narrow track)
+    for cid in ("N-1", "N-2", "G-5"):
+        assert all(cl["status"] == "PASS" for cl in checks[cid]["clauses"]), checks[cid]
+    # the row's bound, G-8: nothing narrower than NT1's own 2 mm bridge joins it, on either
+    # side, and each side reaches its ground
+    g8 = nt1_copper(root)
+    assert g8["tracks"], g8
+    narrow = [t for t in g8["tracks"] if t["width"] < 2.0 - 1e-6]
+    assert not narrow, narrow
+    assert {t["net"] for t in g8["tracks"]} == {"AGND", "DGND"}, g8
+    assert {"J1.4", "J1.5"} <= set(g8["pads"]), g8          # G-15: both AGND pins
+    assert len([v for v in g8["vias"] if v["net"] == "DGND"]) >= 4, g8
+
+
+def test_stage_03_star_inlet(tmp_path):
+    """Task R4, routing-brief §3 step 3: the star and the inlet. The fuse and diode chains
+    of P-2 at J1 (N-1 to N-3 widths), the two forced split crossings P5_RAW and
+    FAN_12V_RAW (G-10, G-11), the star at NT1 with NT2 and NT3 beside it (G-1 to G-8, G-15),
+    J56 to NT3 by its own trace (G-5), D3 to the +5V plane at 1.0 mm (N-1), D2 to the -12V
+    plane at 0.8 mm (N-2), and the entry capacitors to their own sides' grounds (G-14).
+    The judge must PASS the R4 row's column; nothing narrower than 2 mm joins NT1 (G-8).
+    Judged on the committed board as built through its latest stage, with that stage's
+    waiver."""
+    check_stage_03(REPO, tmp_path, stage_waiver(built_through()))

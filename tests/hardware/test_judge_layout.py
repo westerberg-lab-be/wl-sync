@@ -54,10 +54,14 @@ OK = {"PASS", "N/A"}
 UNROUTED = r'''
 import sys, pcbnew
 b = pcbnew.LoadBoard(sys.argv[1])
-for t in list(b.GetTracks()):
-    b.Remove(t)
-for z in [z for z in b.Zones() if not z.GetIsRuleArea()]:
+# both lists taken before anything is removed: once a track is removed, b.Zones() hands
+# back bare SwigPyObjects (seen from task R4, the first stage with tracks)
+pours = [z for z in b.Zones() if not z.GetIsRuleArea()]
+tracks = list(b.GetTracks())
+for z in pours:
     b.Remove(z)
+for t in tracks:
+    b.Remove(t)
 pcbnew.SaveBoard(sys.argv[2], b)
 '''
 
