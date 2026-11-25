@@ -34,6 +34,7 @@ exits 3 with "BoardError: <why>" on stderr, which the driver turns into a refusa
 """
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import sys
@@ -285,7 +286,32 @@ def apply_to(b, route_files: list[Path]) -> None:
             _add_via(b, v, where)
         for z in r.zones:
             _add_zone(b, z, where)
-    pcbnew.ZONE_FILLER(b).Fill(b.Zones())
+    fill_zones(b)
+
+
+def fill_order(zones: list) -> list:
+    """Copper zones from the highest priority to the lowest, in KiCad's own order
+    (ZONE.HigherPriority: the assigned priority, then the uuid, which KIID_SEED fixes)."""
+    def cmp(a, c):
+        return -1 if a.HigherPriority(c) else 1 if c.HigherPriority(a) else 0
+    return sorted((z for z in zones if not z.GetIsRuleArea()), key=functools.cmp_to_key(cmp))
+
+
+def fill_zones(b) -> None:
+    """Fill every copper zone, one at a time, from the highest priority to the lowest
+    (task R4, fix round 1).
+
+    One ZONE_FILLER.Fill over all the zones is not deterministic. A zone knocks out every
+    higher-priority zone whose bounding box meets its own, using that zone's fill if it has
+    one yet and its outline if not; but the filler waits for the other zone only when the
+    two outlines come within the worst clearance. Zones whose boxes overlap but whose
+    outlines are farther apart (DGND and the three other grounds across the barrier bands,
+    the -12V tree inside +12V) are filled in parallel threads, and the result depends on
+    which finished first: about 1 run in 75 gave a different DGND fill, and one build in
+    twelve a different +12V/-12V one. Filled one by one in this order, every zone sees each
+    higher one filled and each lower one not, on every run."""
+    for z in fill_order(list(b.Zones())):
+        pcbnew.ZONE_FILLER(b).Fill([z])
 
 
 def save(b, out: Path) -> None:

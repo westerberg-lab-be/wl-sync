@@ -5,7 +5,7 @@ chains meet, and the two forced split crossings P5_RAW and FAN_12V_RAW pass thro
 (G-1 to G-8, G-14, G-15, P-1, P-2, N-1 to N-3; G-10, G-11 as amended by ruling R45). Every
 piece but one is hand-planned and lives in fixed(), where a reviewer can read it; the area
 is dense and each piece has one right place. route(ctx) adds only CHASSIS_GND, the one long
-net (J56 to NT3, 47 mm), searched by the engine on its default interface.
+net (J56 to NT3, 50.4 mm by the judge), searched by the engine on its default interface.
 
 The pieces, by rule (board frame, mm, y down; every via 0.6 mm on a 0.3 mm drill, N-14; no
 via in or within 0.2 mm of an SMD pad, N-16; no via in the agnd_dgnd_gap, x 169.5-170.5):
@@ -21,18 +21,19 @@ via in or within 0.2 mm of an SMD pad, N-16; no via in the agnd_dgnd_gap, x 169.
     would be the shorter path, but it would leave a 10 mm gap to P5_RAW's crossing that
     R8's corridor (no gap over 5 mm) would have to fill under J1; at 81.3 the two forced
     crossings are 3.8 mm apart.
-- G-1, G-8, G-15, the star at NT1 (pads 2 mm square; the tie's bridge is 2 mm): every
-  track joined to NT1 is 2.0 mm wide.
+- G-1, G-8, G-15, the star at NT1 (pads 2 mm round; the tie's bridge is 2 mm): every
+  track joined to NT1 is 2.0 mm wide. The DGND bar joins NT2.2 and NT3.2 to NT1.2 on
+  copper, so G-8's "no connection narrower than 2 mm" holds at those two pads as well:
+  later DGND copper reaches them by a via or at 2 mm (plan, Notes from R4).
   - AGND side: J1.4 -> J1.5 -> NT1.1, "full-width copper" from both AGND pins of J1 (G-15).
     J1's barrels join the AGND plane solid (stage 2), so the AGND return of the whole
     digital side reaches J1 through NT1 on this copper (G-8).
   - DGND side: from NT1.2 west to four vias (x 165.3/166.3, y 93.9/95.1) to the DGND plane,
     and a bar south through NT2.2 to NT3.2 with a fifth via between NT1 and NT2, so the
     three ties' DGND sides meet at the star on copper as well as through the plane (G-4:
-    "the fan feed and return are star-connected there"). Five 0.3 mm drills for the 1 A of
-    G-8: [engineering judgment], no via current is in the sources.
+    "the fan feed and return are star-connected there"). Five vias, by the via rule below.
   - Nothing crosses x = 170 here: NT1's own pads straddle it.
-- N-1, +5V from D3 to its In2.Cu plane at 1.0 mm: D3.1 -> two vias south-east of the pad,
+- N-1, +5V from D3 to its In2.Cu plane at 1.0 mm: D3.1 -> three vias south of the pad,
   with the entry capacitors C5.1 and C6.1 on the same 1.0 mm copper (G-14), so every +5V
   track before the plane is 1.0 mm.
 - N-2, -12V from D2 to its plane at 0.8 mm: D2.2 -> C4.1 and C3.1, and two vias on a
@@ -44,7 +45,21 @@ via in or within 0.2 mm of an SMD pad, N-16; no via in the agnd_dgnd_gap, x 169.
   +-12V side, the widths of the rails they bypass).
 - G-5, CHASSIS_GND: NT3.1 to J56 by its own track (route(ctx), below), never poured (G-3).
   1.0 mm, [engineering judgment]: CHASSIS_GND is a Default-class net, and the chassis bond
-  should not be the thinnest conductor in its path.
+  should not be the thinnest conductor in its path. It runs on B.Cu west of x 160, out of
+  the corridor's western approach (fix round 1, M-4; route(), below).
+
+The via rule (fix round 1, M-3), [engineering judgment]: no via current is in the
+sources. A plane drop gets at least one 0.3 mm via per 0.5 A of the current its copper is
+sized for, by N-1's reasoning (the fuse's hold, not the load), rounded up, and at least two
+where it is a rail's or a ground's entry from the inlet, so that one via is never its only
+path; a capacitor's return carries ripple only and gets one.
+  - +5V from D3: F4 holds 1.10 A -> 3 vias.
+  - DGND at NT1: G-8's fault case, F4's 1.10 A and F1's 0.5 A -> 4 vias, in the field
+    west of NT1.2; a fifth on the bar for NT2 and NT3, whose return (the fans' 0.5 A
+    fuse) would otherwise cross NT1.2's pad to reach the field.
+  - +12V from D1 and -12V from D2: F2 and F3 hold 0.5 A -> 1 by current, 2 as rail
+    entries.
+  - C1-C6's returns: 1 each.
 
 Not here, and why:
 - G-6 holds as placed (NT4 pad 1 is 4.9 mm from U63 pad 6, and ISO_5V_RTN has its five
@@ -108,7 +123,7 @@ def fixed() -> list[dict]:
         _t("+5V", W_INLET, (151.45, 85.08), (154.5, 85.08)),
         _t("+5V", W_INLET, (155.6, 85.08), (155.6, 86.85), (156.75, 86.85)),
         _t("+5V", W_INLET, (154.0, 87.975), (154.0, 86.85), (155.6, 86.85)),
-        _v("+5V", 155.6, 86.85), _v("+5V", 156.75, 86.85),
+        _v("+5V", 154.0, 86.85), _v("+5V", 155.6, 86.85), _v("+5V", 156.75, 86.85),
         # G-14: the +5V entry capacitors' returns to DGND
         _t("DGND", W_INLET, (149.55, 85.0), (149.55, 83.35)), _v("DGND", 149.55, 83.35),
         _t("DGND", W_INLET, (154.0, 89.525), (154.0, 90.9)), _v("DGND", 154.0, 90.9),
@@ -152,17 +167,27 @@ def order(nets: list[str]) -> list[str]:
     return ["CHASSIS_GND"] if "CHASSIS_GND" in nets else []
 
 
-# CHASSIS_GND's search: west of the split (x <= 169, G-10), and off F.Cu where it can be,
-# since the inlet's chains wall F.Cu off between J56 and NT3 (y 78.6 to 86).
-CHASSIS_WITHIN = (155.0, 50.0, 169.0, 104.0)
+# CHASSIS_GND's search (fix round 1, M-4): its copper keeps out of the western approach to
+# the G-10 corridor, the band x 160-170, y 50-165, on both outer layers, so that R8's
+# crossings from J7 and U14 can change layer west of the star. Its path's centre stays in
+# these areas (1.0 mm wide, so the copper is 0.5 mm wider): a lane west of the band, and
+# the two places the net must enter it, its own pads. J56 (6.4 mm, centre 165, 55) is in
+# the band, so the track leaves it due west; NT3.1 is in the star box (x 160-170,
+# y 92-103), reached from the west along its own row.
+CHASSIS_LANE = (150.0, 50.0, 159.5, 104.0)
+CHASSIS_J56 = (159.5, 54.0, 165.0, 56.0)
+CHASSIS_NT3 = (159.5, 100.5, 163.5, 102.5)
+STAR_BOX = (160.0, 92.0, 170.0, 103.0)
+APPROACH_BAND = (160.0, 50.0, 170.0, 165.0)
 
 
 def route(ctx) -> None:
     from hardware.gen.route.search import rect_area
-    x0, y0, x1, y1 = CHASSIS_WITHIN
+    both = ("F.Cu", "B.Cu")
     bad = ctx.route_net(ctx.grid, ctx.result, "CHASSIS_GND", layers("CHASSIS_GND"),
                         ctx.earlier_nets, width=W_CHASSIS,
-                        within=[rect_area(x0, y0, x1, y1, ("F.Cu", "B.Cu"))],
+                        within=[rect_area(*a, both) for a in
+                                (CHASSIS_LANE, CHASSIS_J56, CHASSIS_NT3)],
                         layer_cost={"F.Cu": 3.0})
     if bad:
         ctx.failed["CHASSIS_GND"] = bad

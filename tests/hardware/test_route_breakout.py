@@ -779,62 +779,60 @@ STAGE_03_COMPLETE = ["CHASSIS_GND", "FAN_12V_RAW", "N12_FUSED", "N12_RAW", "P12_
                      "P12_RAW", "P5_FUSED", "P5_RAW"]
 STAGE_03_TOUCHED = STAGE_03_COMPLETE + ["+12V", "+5V", "-12V", "AGND", "DGND"]
 
-# G-8: the F.Cu tracks joined to NT1 without passing a via or another part's pad, walked
-# from NT1's two pads (through the star's own tie pads NT1.*, NT2.2 and NT3.2), with their
-# widths; and the vias and through-hole pads where that copper meets a plane. Prints JSON.
+# G-8: the F.Cu copper joined to NT1 without passing a via or another part's pad, walked
+# from NT1's two pads through the star's own tie pads (NT1.*, NT2.2 and NT3.2), with each
+# track's width; and the vias and pads where that copper ends. "Joined" is any overlap of
+# copper shapes, of any net (fix round 1, M-6): a track that only clips a pad's edge, with
+# neither end inside it, is joined to it. Prints JSON.
 NT1_COPPER = r"""
-import json, math, sys, pcbnew
+import json, sys, pcbnew
 mm = pcbnew.ToMM
 b = pcbnew.LoadBoard(sys.argv[1])
+F = b.GetLayerID("F.Cu")
 STAR = {("NT1", "1"), ("NT1", "2"), ("NT2", "2"), ("NT3", "2")}
-segs = [t for t in b.GetTracks() if t.GetClass() == "PCB_TRACK"]
-vias = [t for t in b.GetTracks() if t.GetClass() == "PCB_VIA"]
-pads = [p for p in b.GetPads()]
-def pt(v): return (mm(v.x), mm(v.y))
-def on_seg(q, t):
-    (ax, ay), (bx, by) = pt(t.GetStart()), pt(t.GetEnd())
-    vx, vy = bx - ax, by - ay
-    ll = vx * vx + vy * vy
-    u = 0.0 if ll == 0 else max(0.0, min(1.0, ((q[0] - ax) * vx + (q[1] - ay) * vy) / ll))
-    return math.hypot(q[0] - ax - u * vx, q[1] - ay - u * vy) <= mm(t.GetWidth()) / 2 + 1e-4
-def pad_touch(p, t):
-    if not p.IsOnLayer(t.GetLayer()) or p.GetNetname() != t.GetNetname():
+items = [("track", t) for t in b.GetTracks() if t.GetClass() == "PCB_TRACK" and t.GetLayer() == F]
+items += [("via", v) for v in b.GetTracks() if v.GetClass() == "PCB_VIA"]
+items += [("pad", p) for p in b.GetPads() if p.IsOnLayer(F)]
+def poly(it):
+    s = pcbnew.SHAPE_POLY_SET()
+    it.TransformShapeToPolygon(s, F, 0, pcbnew.FromMM(0.001), pcbnew.ERROR_INSIDE)
+    return s
+polys = [poly(it) for _, it in items]
+boxes = [it.GetBoundingBox() for _, it in items]
+def touch(i, j):
+    if not boxes[i].Intersects(boxes[j]):
         return False
-    return (p.HitTest(t.GetStart()) or p.HitTest(t.GetEnd()) or on_seg(pt(p.GetPosition()), t))
-nt1 = [p for p in pads if p.GetParentFootprint().GetReference() == "NT1" and p.GetNumber() in ("1", "2")]
-seen, todo, met_pads = set(), [], set()
-for p in nt1:
-    for i, t in enumerate(segs):
-        if pad_touch(p, t) and i not in seen:
-            seen.add(i); todo.append(i)
+    a = polys[i].CloneDropTriangulation()
+    a.BooleanIntersection(polys[j])
+    return a.OutlineCount() > 0
+def key(it):
+    return (it.GetParentFootprint().GetReference(), it.GetNumber())
+start = [i for i, (k, it) in enumerate(items) if k == "pad" and key(it) in {("NT1", "1"), ("NT1", "2")}]
+seen, todo = set(start), list(start)
 while todo:
-    i = todo.pop(); t = segs[i]
-    for j, u in enumerate(segs):
-        if j in seen or u.GetLayer() != t.GetLayer() or u.GetNetname() != t.GetNetname():
-            continue
-        if any(on_seg(pt(e), t) for e in (u.GetStart(), u.GetEnd())) or \
-           any(on_seg(pt(e), u) for e in (t.GetStart(), t.GetEnd())):
-            seen.add(j); todo.append(j)
-    for p in pads:
-        if pad_touch(p, t):
-            key = (p.GetParentFootprint().GetReference(), p.GetNumber())
-            met_pads.add(key)
-            if key in STAR:
-                for j, u in enumerate(segs):
-                    if j not in seen and pad_touch(p, u):
-                        seen.add(j); todo.append(j)
-out = {"tracks": [], "vias": [], "pads": sorted("%s.%s" % k for k in met_pads)}
+    i = todo.pop()
+    k, it = items[i]
+    if k == "via" or (k == "pad" and key(it) not in STAR):
+        continue                      # the walk ends at a via or another part's pad
+    for j in range(len(items)):
+        if j not in seen and touch(i, j):
+            seen.add(j)
+            todo.append(j)
+def pt(v):
+    return [round(mm(v.x), 3), round(mm(v.y), 3)]
+out = {"tracks": [], "vias": [], "pads": []}
 for i in sorted(seen):
-    t = segs[i]
-    out["tracks"].append({"net": t.GetNetname(), "layer": b.GetLayerName(t.GetLayer()),
-                          "width": round(mm(t.GetWidth()), 4),
-                          "pts": [[round(c, 3) for c in pt(t.GetStart())],
-                                  [round(c, 3) for c in pt(t.GetEnd())]]})
-for v in vias:
-    c = pt(v.GetPosition())
-    if any(segs[i].GetNetname() == v.GetNetname() and on_seg(c, segs[i]) for i in seen):
-        out["vias"].append({"net": v.GetNetname(), "at": [round(c[0], 3), round(c[1], 3)],
-                            "drill": round(mm(v.GetDrillValue()), 3)})
+    k, it = items[i]
+    if k == "track":
+        out["tracks"].append({"net": it.GetNetname(), "layer": "F.Cu",
+                              "width": round(mm(it.GetWidth()), 4),
+                              "pts": [pt(it.GetStart()), pt(it.GetEnd())]})
+    elif k == "via":
+        out["vias"].append({"net": it.GetNetname(), "at": pt(it.GetPosition()),
+                            "drill": round(mm(it.GetDrillValue()), 3)})
+    else:
+        out["pads"].append("%s.%s" % key(it))
+out["pads"].sort()
 print(json.dumps(out))
 """
 
@@ -901,3 +899,111 @@ def test_stage_03_star_inlet(tmp_path):
     Judged on the committed board as built through its latest stage, with that stage's
     waiver."""
     check_stage_03(REPO, tmp_path, stage_waiver(built_through()))
+
+
+def test_stage_03_g8_walk_sees_a_clipping_track(tree):
+    """The negative control for G-8's walk (fix round 1, M-6): a probe stage on the bare
+    placement lays one 0.2 mm DGND track that only clips NT1 pad 2's west edge (x = 167.1,
+    0.9 mm from the round pad's centre; neither end inside the pad, the centre not on it).
+    The walk must find it, and the width check refuse it."""
+    probe = {"net": "DGND", "layer": "F.Cu", "width": 0.2,
+             "pts": [[167.1, 92.5], [167.1, 96.5]]}
+    write_stage(tree, 99, complete=[], tracks=[probe])
+    p = drive(tree, "build")
+    assert p.returncode == 0, p.stdout + p.stderr
+    g8 = nt1_copper(tree)
+    assert [t["width"] for t in g8["tracks"]] == [0.2], g8
+    assert "NT1.2" in g8["pads"], g8
+    assert [t for t in g8["tracks"] if t["width"] < 2.0 - 1e-6], "G-8 would pass a 0.2 mm join"
+
+
+# ---- zone fills (task R4, fix round 1): one at a time, highest priority first -------------
+# A KiCad script on a tree's placed board with its route files applied. Mode "order": the
+# fill order board_io uses, and whether each zone is higher than every one after it. Mode
+# "alone NET": NET's fill digest filled with every other zone unfilled, then with the zones
+# above it filled first. Mode "repeat N": N refills by board_io.fill_zones, the distinct
+# fill digests per zone.
+FILLS = r"""
+import collections, hashlib, json, sys
+from pathlib import Path
+root = Path(sys.argv[1]); sys.path.insert(0, str(root))
+import pcbnew
+from hardware.gen.route import board_io
+b = board_io._load(root / "build/route/placed/breakout.kicad_pcb")
+board_io.apply_to(b, sorted((root / "hardware/breakout/routes").glob("stage-*.json")))
+zones = board_io.fill_order(list(b.Zones()))
+def unfill():
+    for z in zones:
+        z.UnFill()
+        for l in z.GetLayerSet().Seq():
+            z.SetFillFlag(l, False)
+def digest(z):
+    h = hashlib.sha256()
+    for l in z.GetLayerSet().Seq():
+        p = z.GetFilledPolysList(l)
+        for i in range(p.OutlineCount()):
+            for c in [p.COutline(i)] + [p.CHole(i, k) for k in range(p.HoleCount(i))]:
+                for j in range(c.PointCount()):
+                    q = c.CPoint(j)
+                    h.update(b"%d,%d;" % (q.x, q.y))
+    return h.hexdigest()
+mode = sys.argv[2]
+if mode == "order":
+    print(json.dumps({"order": [z.GetNetname() for z in zones],
+                      "total": all(a.HigherPriority(c) for k, a in enumerate(zones)
+                                   for c in zones[k + 1:])}))
+elif mode == "alone":
+    k = [z.GetNetname() for z in zones].index(sys.argv[3])     # (ZONE == compares shapes)
+    z = zones[k]
+    unfill(); pcbnew.ZONE_FILLER(b).Fill([z]); first = digest(z)
+    unfill()
+    for o in zones[:k + 1]:
+        pcbnew.ZONE_FILLER(b).Fill([o])
+    print(json.dumps({"alone": first, "after_higher": digest(z),
+                      "higher": [o.GetNetname() for o in zones[:k]]}))
+elif mode == "repeat":
+    seen = collections.defaultdict(set)
+    for _ in range(int(sys.argv[3])):
+        unfill()
+        board_io.fill_zones(b)
+        for z in zones:
+            seen[z.GetNetname()].add(digest(z))
+    print(json.dumps({n: len(v) for n, v in seen.items()}))
+"""
+
+
+def fills(root: Path, *args: str) -> dict:
+    return json.loads(kicad(FILLS, str(root), *args).strip().splitlines()[-1])
+
+
+def test_fill_order_is_kicads_priority_order(full):
+    """board_io fills zones in KiCad's own priority order (ZONE.HigherPriority: priority,
+    then uuid), a strict total order over the committed planes."""
+    src, p = full
+    assert p.returncode == 0, p.stdout + p.stderr
+    got = fills(src, "order")
+    assert got["total"], got
+    assert len(got["order"]) == 12 and got["order"][-1] == "DGND", got
+
+
+def test_a_zone_fill_depends_on_the_fills_above_it(full):
+    """Why one Fill over every zone is not deterministic: DGND's fill, made with the three
+    other grounds unfilled, differs from DGND's fill made after them (KiCad knocks out a
+    higher zone's fill when it has one, its outline when not, and does not wait for it
+    across the barrier bands). Filled one by one, highest first, DGND always sees them
+    filled."""
+    src, p = full
+    assert p.returncode == 0, p.stdout + p.stderr
+    got = fills(src, "alone", "DGND")
+    assert set(got["higher"]) >= {"AGND", "NI_GND", "INTAN_GND"}, got
+    assert got["alone"] != got["after_higher"], got
+
+
+def test_zone_fills_repeat_exactly(full):
+    """Thirty refills of the committed stages by board_io.fill_zones give one fill per
+    zone. Before fix round 1, one Fill over every zone gave a second DGND fill in 6 of 450
+    refills (and a second +12V/-12V fill in one build of twelve)."""
+    src, p = full
+    assert p.returncode == 0, p.stdout + p.stderr
+    got = fills(src, "repeat", "30")
+    assert len(got) == 12 and set(got.values()) == {1}, got

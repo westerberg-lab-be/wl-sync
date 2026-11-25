@@ -649,6 +649,23 @@ Notes from R3 (stage 2, the planes; controller's rulings in R3 fix round 1, 2026
   on the board), and judges with the waiver W of the stage actually built
   (`stage_waiver(built_through())` in `test_route_breakout.py`), never its own.
 
+Notes from R4 (stage 3, the star and the inlet; controller's rulings in R4 fix round 1,
+2026-11-25):
+
+- R12 and R13: stage 3's DGND bar joins NT2.2 and NT3.2 to NT1.2 on 2 mm copper, so G-8's
+  "no connection narrower than the tie's own 2 mm bridge" holds at NT2.2 and NT3.2 too.
+  Later DGND copper reaches the star by a via into the DGND plane, or at 2 mm wide.
+  `test_stage_03_star_inlet` walks every F.Cu shape that overlaps the star (any net), and
+  refuses a narrower one.
+- R8: stage 3 keeps its copper out of the corridor's western approach (x 160 to 170,
+  y 50 to 165, both outer layers), except at the star box (x 160 to 170, y 92 to 103) and
+  where its pads are: CHASSIS_GND leaves J56 (6.4 mm, centred at (165, 55)) due west, then
+  runs on B.Cu at x 159.45 (copper to x 159.95); the inlet chain P5_FUSED/P5_RAW on
+  y 85.08 and FAN_12V_RAW's crossing on y 81.3 are fixed by F4, D3, D44 and J1.
+- Every stage: the driver fills zones one at a time, highest priority first
+  (`board_io.fill_zones`). One fill over every zone was not deterministic, and gave a
+  board whose plane fills differed between builds with no source changed.
+
 R13 also updates `placement.md` (every nudge), the `hardware/README.md` counts, and
 `routing-brief.md` §6 (closed items). It records which "by eye" items of §7 item 5 the
 judge now covers and which still need the user's one look before fab. It does not sign the
