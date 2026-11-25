@@ -1,5 +1,5 @@
 ** Drc report for breakout.kicad_pcb **
-** Created on 2026-11-25T22:42:02 **
+** Created on 2026-11-26T00:15:10 **
 ** Report includes: Errors, Warnings, Exclusions **
 
 ** Found 24 DRC violations **
@@ -743,7 +743,7 @@
     @(166.9750 mm, 105.1900 mm): Pad 14 [DGND] of U66 on F.Cu
 [unconnected_items]: Missing connection between items
     Local override; error
-    @(172.0000 mm, 94.5000 mm): Pad 1 [AGND] of NT1 on F.Cu
+    @(173.5000 mm, 93.0000 mm): Track [AGND] on F.Cu, length 2.1213 mm
     @(172.4000 mm, 149.4250 mm): Pad 2 [AGND] of C86 on F.Cu
 [unconnected_items]: Missing connection between items
     Local override; error
@@ -800,7 +800,7 @@
 [unconnected_items]: Missing connection between items
     Local override; error
     @(184.4250 mm, 85.7500 mm): Pad 1 [AGND] of R193 on F.Cu
-    @(190.5000 mm, 87.7000 mm): Track [AGND] on F.Cu, length 1.3500 mm
+    @(190.5000 mm, 87.7000 mm): Pad 2 [AGND] of C3 on F.Cu
 [unconnected_items]: Missing connection between items
     Local override; error
     @(185.4000 mm, 48.5000 mm): Pad 4 [AGND] of U55 on F.Cu
@@ -1631,7 +1631,7 @@
     @(361.9750 mm, 34.6350 mm): Pad 6 [A_JOY_Y] of U27 on F.Cu
 [unconnected_items]: Missing connection between items
     Local override; error
-    @(163.2250 mm, 161.2500 mm): Pad 1 [+12V] of C9 on F.Cu
+    @(163.2250 mm, 161.2500 mm): Track [+12V] on F.Cu, length 3.1056 mm
     @(172.1375 mm, 155.2250 mm): Pad 18 [+12V] of U38 on F.Cu
 [unconnected_items]: Missing connection between items
     Local override; error

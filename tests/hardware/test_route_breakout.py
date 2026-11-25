@@ -750,17 +750,22 @@ def test_stage_02_survives_a_later_stage(full, tmp_path):
 
 
 def test_stage_02_sees_a_severed_plane(full, tmp_path):
-    """The negative control for the raw-island check: a probe stage 99 lays one In2.Cu track
-    (on a non-plane net, complete declared empty) across ISO_N12's INA105 strip at x = 200.
-    The strip's east half then holds no pad or via of ISO_N12, so the board's own island
-    removal deletes it and the plane still fills as one island; with removal off it is two
-    pieces, which check_stage_02 refuses."""
+    """The negative control for the raw-island check: a probe stage 99 lays a closed ring of
+    In2.Cu track (on a non-plane net, complete declared empty) inside ISO_N12's U4 band, round
+    x 129-133, y 191-196, where the plane has no pad or via of its own. The board's own island
+    removal deletes the piece inside the ring and the plane still fills as one island; with
+    removal off it is two pieces, which check_stage_02 refuses. (Until task R6 one In2.Cu cut
+    across the INA105 strip at x = 200 did this, because the strip's east half had no
+    contact. Stage 5 gives every INA105's pin 4 a via in the strip, so a cut across it now
+    leaves two contacted pieces, which island removal keeps and the judge sees.)"""
     src, p = full
     assert p.returncode == 0, p.stdout + p.stderr
     tree = tmp_path / "wt"
     shutil.copytree(src, tree, ignore=shutil.ignore_patterns("__pycache__"))
-    cut = {"net": NET, "layer": "In2.Cu", "width": 0.25, "pts": [[200.0, 165.0], [200.0, 172.5]]}
-    write_stage(tree, 99, complete=[], tracks=[cut])
+    ring = {"net": NET, "layer": "In2.Cu", "width": 0.25,
+            "pts": [[129.0, 191.0], [133.0, 191.0], [133.0, 196.0], [129.0, 196.0],
+                    [129.0, 191.0]]}
+    write_stage(tree, 99, complete=[], tracks=[ring])
     p = drive(tree, "build")
     assert p.returncode == 0, p.stdout + p.stderr
     assert len(plane_pieces(tree, "board")["ISO_N12"]) == 1      # deleted unseen
@@ -1142,6 +1147,240 @@ def test_stage_04_p10_sees_a_shared_branch(full, tmp_path):
     assert "R181.1" in p10_branch(tree)["pads"]
     with pytest.raises(AssertionError):
         check_p10(tree)
+
+
+# ---- stage 5 (task R6): the Intan supply chain ----------------------------------------------
+STAGE_05_DUE = ["P-5", "P-8"]
+# the nets stage 5 finishes: U2's secondary through both pi filters (P-4), the LDOs' FB and
+# NR/SS nets (P-5), and the ISO_PWR plane nets whose far branches it routes (N-5; Notes from
+# R3). INTAN_GND (P-6's vias, the ground pads) is touched, not complete.
+STAGE_05_COMPLETE = ["ISO_5V", "ISO_N12", "ISO_N15_FILT", "ISO_N15_RAW", "ISO_P12",
+                     "ISO_P15_FILT", "ISO_P15_RAW", "U3_FB", "U3_NRSS", "U4_FB", "U4_NRSS"]
+STAGE_05_TOUCHED = STAGE_05_COMPLETE + ["INTAN_GND"]
+ISO_PWR = ("ISO_P15_RAW", "ISO_N15_RAW", "ISO_P15_FILT", "ISO_N15_FILT", "ISO_P12",
+           "ISO_N12", "ISO_5V", "ISO_5V_RTN", "U63_VIN")
+N12_POS, N12_NEG = ("ISO_P15_RAW", "ISO_P15_FILT"), ("ISO_N15_RAW", "ISO_N15_FILT")
+
+# P-6 (ruling of R3 fix round 1): "No other net's copper passes under either part", on all
+# four layers, "other net" being any net that is not one of the part's own. For U3 and U4:
+# every track, via, other footprint's pad and zone fill whose copper overlaps the part's
+# courtyard (F.CrtYd), per copper layer, with its net; the nets each plane layer's fill there
+# carries; and the vias whose centre lies in pad 9, with whether each sits in an In1.Cu
+# INTAN_GND fill. Reads the board's stored fills (the driver's ordered fill). Prints JSON.
+P6_UNDER = r"""
+import json, sys, pcbnew
+b = pcbnew.LoadBoard(sys.argv[1])
+LAYERS = ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"]
+def shape(it, l):
+    s = pcbnew.SHAPE_POLY_SET()
+    it.TransformShapeToPolygon(s, l, 0, pcbnew.FromMM(0.001), pcbnew.ERROR_INSIDE)
+    return s
+def hit(a, c):
+    x = a.CloneDropTriangulation()
+    x.BooleanIntersection(c)
+    return x.OutlineCount() > 0 and x.Area() > 0
+out = {}
+for ref in ("U3", "U4"):
+    fp = b.FindFootprintByReference(ref)
+    cy = pcbnew.SHAPE_POLY_SET(fp.GetCourtyard(pcbnew.F_CrtYd))
+    own = sorted({p.GetNetname() for p in fp.Pads()})
+    bb = fp.GetCourtyard(pcbnew.F_CrtYd).BBox()
+    items, fills = [], {}
+    for lname in LAYERS:
+        l = b.GetLayerID(lname)
+        for t in b.GetTracks():
+            if t.IsOnLayer(l) and t.GetBoundingBox().Intersects(bb) and hit(shape(t, l), cy):
+                items.append([lname, "via" if t.GetClass() == "PCB_VIA" else "track",
+                              t.GetNetname()])
+        for p in b.GetPads():
+            if p.GetParentFootprint().GetReference() != ref and p.IsOnLayer(l) and \
+                    p.GetBoundingBox().Intersects(bb) and hit(shape(p, l), cy):
+                items.append([lname, "pad", p.GetNetname()])
+        for z in b.Zones():
+            if z.GetIsRuleArea() or not z.IsOnLayer(l):
+                continue
+            f = pcbnew.SHAPE_POLY_SET(z.GetFilledPolysList(l))
+            if f.OutlineCount() and hit(f, cy):
+                items.append([lname, "fill", z.GetNetname()])
+                fills.setdefault(lname, []).append(z.GetNetname())
+    pad9 = [p for p in fp.Pads() if p.GetNumber() == "9"][0]
+    p9 = shape(pad9, b.GetLayerID("F.Cu"))
+    gnd = [z for z in b.Zones() if not z.GetIsRuleArea() and z.GetNetname() == "INTAN_GND"
+           and z.IsOnLayer(b.GetLayerID("In1.Cu"))]
+    vias = []
+    for v in b.GetTracks():
+        if v.GetClass() == "PCB_VIA" and p9.Contains(v.GetPosition()):
+            plane = any(pcbnew.SHAPE_POLY_SET(z.GetFilledPolysList(b.GetLayerID("In1.Cu")))
+                        .Contains(v.GetPosition()) for z in gnd)
+            vias.append([v.GetNetname(), round(pcbnew.ToMM(v.GetPosition().x), 3),
+                         round(pcbnew.ToMM(v.GetPosition().y), 3), plane])
+    out[ref] = {"own": own, "items": sorted(items), "fills": {k: sorted(set(v)) for k, v
+                in fills.items()}, "pad9_vias": sorted(vias)}
+print(json.dumps(out))
+"""
+
+# N-12: the least distance on each outer layer between the copper (tracks, vias, pads and
+# fills) of the +15 V nets and that of the -15 V nets, from outline vertices to outline
+# edges (copper outlines to 1 um). Prints {layer: mm}.
+N12_GAP = r"""
+import json, math, sys, pcbnew
+b = pcbnew.LoadBoard(sys.argv[1])
+POS, NEG = set(sys.argv[2].split(",")), set(sys.argv[3].split(","))
+def outlines(nets, l):
+    polys = []
+    items = [t for t in b.GetTracks() if t.GetNetname() in nets and t.IsOnLayer(l)]
+    items += [p for p in b.GetPads() if p.GetNetname() in nets and p.IsOnLayer(l)]
+    for it in items:
+        s = pcbnew.SHAPE_POLY_SET()
+        it.TransformShapeToPolygon(s, l, 0, pcbnew.FromMM(0.001), pcbnew.ERROR_INSIDE)
+        polys.append(s)
+    for z in b.Zones():
+        if not z.GetIsRuleArea() and z.GetNetname() in nets and z.IsOnLayer(l):
+            polys.append(pcbnew.SHAPE_POLY_SET(z.GetFilledPolysList(l)))
+    out = []
+    for s in polys:
+        for k in range(s.OutlineCount()):
+            c = s.COutline(k)
+            out.append([(pcbnew.ToMM(c.CPoint(j).x), pcbnew.ToMM(c.CPoint(j).y))
+                        for j in range(c.PointCount())])
+    return out
+def seg(p, a, q):
+    vx, vy = q[0] - a[0], q[1] - a[1]
+    ll = vx * vx + vy * vy
+    t = 0 if ll == 0 else max(0, min(1, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vy) / ll))
+    return math.hypot(p[0] - a[0] - t * vx, p[1] - a[1] - t * vy)
+def gap(A, B):
+    best = 1e9
+    for P, Q in ((A, B), (B, A)):
+        for pa in P:
+            xs = [q[0] for q in pa]; ys = [q[1] for q in pa]
+            for pb in Q:
+                bx = [q[0] for q in pb]; by = [q[1] for q in pb]
+                if min(xs) - max(bx) > best or min(bx) - max(xs) > best or \
+                        min(ys) - max(by) > best or min(by) - max(ys) > best:
+                    continue
+                for p in pa:
+                    for j in range(len(pb)):
+                        best = min(best, seg(p, pb[j], pb[(j + 1) % len(pb)]))
+    return round(best, 3)
+out = {}
+for name in ("F.Cu", "B.Cu"):
+    l = b.GetLayerID(name)
+    out[name] = gap(outlines(POS, l), outlines(NEG, l))
+print(json.dumps(out))
+"""
+
+# Every track on the board: net, layer, width and length, for the class widths. Prints JSON.
+ALL_TRACKS = r"""
+import json, sys, pcbnew
+b = pcbnew.LoadBoard(sys.argv[1])
+print(json.dumps([[t.GetNetname(), b.GetLayerName(t.GetLayer()),
+                   round(pcbnew.ToMM(t.GetWidth()), 4), round(pcbnew.ToMM(t.GetLength()), 4)]
+                  for t in b.GetTracks() if t.GetClass() == "PCB_TRACK"]))
+"""
+
+
+def p6_under(root: Path) -> dict:
+    return json.loads(kicad(P6_UNDER, str(root / BOARD_PCB)).strip().splitlines()[-1])
+
+
+def check_p6(root: Path) -> dict:
+    """P-6 on the board: four vias under each pad 9, each in the In1.Cu INTAN_GND fill, and
+    under each part's courtyard no copper, on any of the four layers, of a net that is not
+    one of the part's own (ruling, R3 fix round 1). Returns the reading."""
+    got = p6_under(root)
+    for ref, r in got.items():
+        assert len(r["pad9_vias"]) >= 4, (ref, r["pad9_vias"])
+        assert all(v[0] == "INTAN_GND" and v[3] for v in r["pad9_vias"]), (ref, r["pad9_vias"])
+        foreign = [i for i in r["items"] if i[2] not in r["own"]]
+        assert not foreign, (ref, foreign)
+        assert r["fills"].get("In1.Cu") == ["INTAN_GND"], (ref, r["fills"])
+    assert got["U3"]["fills"].get("In2.Cu") == ["ISO_P12"], got["U3"]["fills"]
+    assert got["U4"]["fills"].get("In2.Cu") == ["ISO_N12"], got["U4"]["fills"]
+    return got
+
+
+def n12_gap(root: Path) -> dict:
+    return json.loads(kicad(N12_GAP, str(root / BOARD_PCB), ",".join(N12_POS),
+                            ",".join(N12_NEG)).strip().splitlines()[-1])
+
+
+def check_stage_05(root: Path, tmp: Path, waive: str) -> None:
+    """Stage 5's acceptance (task R6), on `root`'s board as built through any later stage."""
+    routes = root / "hardware" / "breakout" / "routes"
+    mod = stage_module(5, root)
+    assert sorted(mod.DUE) == sorted(STAGE_05_DUE)
+    route = json.loads((routes / "stage-05.json").read_text())
+    assert route["complete"] == sorted(STAGE_05_COMPLETE)
+    assert sorted(route["due"]) == sorted(STAGE_05_DUE)
+    assert not route["zones"]                   # every plane is stage 2's
+    cu = route["tracks"] + [f["track"] for f in route["fixed"] if "track" in f]
+    vias = route["vias"] + [f["via"] for f in route["fixed"] if "via" in f]
+    nets = {c["net"] for c in cu + vias}
+    assert nets == set(STAGE_05_TOUCHED), sorted(nets)
+    # no signal on a plane layer; P-8 kept (no U63_VIN copper here at all)
+    assert all(t["layer"] in ("F.Cu", "B.Cu") for t in cu)
+    assert "U63_VIN" not in nets
+    # N-5: every ISO_PWR track of this stage 0.5 mm, none narrower than its class (so S-5's
+    # 0.15 mm courtyard relaxation is never used: no U3/U4 pad needed it)
+    assert all(t["width"] >= 0.5 - 1e-9 for t in cu if t["net"] in ISO_PWR), \
+        [t for t in cu if t["net"] in ISO_PWR and t["width"] < 0.5 - 1e-9]
+    assert all(t["width"] >= 0.2 - 1e-9 for t in cu)
+    # the contract: nothing of stage 5's lost from the union over the stages built
+    assert set(STAGE_05_DUE) <= set((routes / "due.txt").read_text().split())
+    assert set(STAGE_05_COMPLETE) <= set((routes / "complete.nets").read_text().split())
+    assert set(STAGE_05_TOUCHED) <= set((routes / "touched.nets").read_text().split())
+    code, js, stdout = judge_board(root, tmp / "judge05.json", waive)
+    assert code == 0, stdout[-6000:]
+    conn = [g for g in js["gates"] if g["id"] == "CONNECTIVITY"][0]
+    assert conn["status"] == "PASS", conn
+    checks = {c["id"]: c for c in js["checks"]}
+    for d in STAGE_05_DUE:
+        assert checks[d]["status"] == "PASS", (d, checks[d])
+    # P-5 whole: pin 7 bare, FB and NR/SS short (SHORT, on complete nets), the capacitors and
+    # the FB/NR parts at the pins
+    assert {cl["status"] for cl in checks["P-5"]["clauses"]} == {"PASS"}, checks["P-5"]
+    assert any(cl["key"] == "P-5/short" for cl in checks["P-5"]["clauses"]), checks["P-5"]
+    # every ISO_PWR track on the board 0.5 mm or wider (N-5)
+    tracks = json.loads(kicad(ALL_TRACKS, str(root / BOARD_PCB)).strip().splitlines()[-1])
+    narrow = [t for t in tracks if t[0] in ISO_PWR and t[2] < 0.5 - 1e-9]
+    assert not narrow, narrow
+    # the row's bound: P-6's vias under U3/U4 pad 9, in the L2 INTAN_GND plane, and no other
+    # net's copper under either part on any layer
+    check_p6(root)
+    # N-12: 0.6 mm on the outer layers between the +15 V and -15 V nets
+    gap = n12_gap(root)
+    assert gap["F.Cu"] >= 0.6 - 1e-3 and gap["B.Cu"] >= 0.6 - 1e-3, gap
+
+
+def test_stage_05_intan_supply(tmp_path):
+    """Task R6, routing-brief §3 step 5: the Intan supply chain. U2's secondary through the
+    two pi filters to U3 and U4 in line (P-4), the LDOs' FB and NR/SS parts on short traces
+    and pin 7 bare (P-5), each PowerPAD soldered to INTAN_GND and tied to the L2 plane by
+    vias under the pad with no other net's copper under either part on any layer (P-6), and
+    the ISO_PWR branches stage 2's planes do not reach (N-5), N-12 between the +-15 V nets.
+    The judge must PASS the R6 row's column (P-5, P-8). Judged on the committed board as
+    built through its latest stage, with that stage's waiver."""
+    check_stage_05(REPO, tmp_path, stage_waiver(built_through()))
+
+
+def test_stage_05_p6_sees_foreign_copper(full, tmp_path):
+    """The negative control for P-6's four-layer check: a probe stage 99 lays one B.Cu track
+    of a net that is not U3's (BARCODE_HB_LED, complete declared empty) across U3's
+    courtyard. check_p6 must refuse it."""
+    src, p = full
+    assert p.returncode == 0, p.stdout + p.stderr
+    tree = tmp_path / "wt"
+    shutil.copytree(src, tree, ignore=shutil.ignore_patterns("__pycache__"))
+    probe = {"net": NET, "layer": "B.Cu", "width": 0.2,
+             "pts": [[141.0, 181.0], [141.0, 185.0]]}
+    write_stage(tree, 99, complete=[], tracks=[probe])
+    p = drive(tree, "build")
+    assert p.returncode == 0, p.stdout + p.stderr
+    got = p6_under(tree)
+    assert ["B.Cu", "track", NET] in got["U3"]["items"], got["U3"]
+    with pytest.raises(AssertionError):
+        check_p6(tree)
 
 
 # ---- zone fills (task R4, fix round 1): one at a time, highest priority first -------------
