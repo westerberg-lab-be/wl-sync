@@ -26,10 +26,18 @@ rail, and a split fine enough to try would leave necks far under the 2 mm bound.
 division here is coarse and follows the clusters: the primary rail fills the domain, and
 the secondary rail is a tree of fingers, one along each cluster's row of its pins, joined
 by a spine through the empty middle. A tree that meets the domain's edge along at most one
-stretch leaves the primary in one piece, and every finger is at least 5 mm wide. Each
-finger's edge is put between its cluster's two rows of pins; the pads a finger cannot reach
-(the clamp diodes' -12V ends, a few +3V3 resistors, two ISO_5V parts, the INA105s' ISO_N12
-bypass capacitors) are R13's branches (N-6).
+stretch leaves the primary in one piece. The fingers are 4.5 mm wide or more as drawn
+(the R113-R119 finger is the narrowest; the ISO_N12 strip, 5.05 mm drawn, fills 4.05 mm
+past the Intan slot's keep-out). Each finger's edge is put between its cluster's two rows
+of pins. The pads a finger cannot reach are later stages' branches, by the plan's ruling
+(R3 fix round 1):
+- R6 (routing-brief §3 step 5, the ISO_PWR nets, N-5): ISO_5V's D39.2 (44.5 mm through
+  the Intan island), U75.20 (17.6 mm) and C158.1 (17.2 mm), and ISO_N12's INA105 bypass
+  capacitors C93-C117 (4.4-7.2 mm);
+- R9, with the clamps: the -12V ends of the clamp diodes D23-D38 (7.5-14.9 mm), as
+  partial -12V;
+- R13 (N-6, RAIL_BRANCH): the rest, among them U38-U52 pin 27 (-12V, about 11.6 mm) and
+  the +3V3 resistors R220, R121, R113 and R116 (11.5-24.6 mm).
 
 Isolated planes (task R2's concern). No via is placed, and island removal is unchanged:
 each rail that no other through-hole pin reaches gets its own test point inside its own

@@ -24,6 +24,7 @@ and these tests are about the judge, on the placement as committed.
 """
 from __future__ import annotations
 
+import atexit
 import hashlib
 import json
 import re
@@ -38,8 +39,9 @@ REPO = Path(__file__).parents[2]
 JUDGE = REPO / "hardware" / "gen" / "judge_layout.py"
 COMMITTED = REPO / "hardware" / "breakout" / "breakout.kicad_pcb"
 # The committed board with every track, via and pour removed (rule areas kept), written by
-# the autouse fixture `unrouted` before any test runs.
+# the autouse fixture `unrouted` before any test runs; its directory is removed at exit.
 BOARD = Path(tempfile.mkdtemp(prefix="judge-unrouted-")) / "breakout.kicad_pcb"
+atexit.register(shutil.rmtree, BOARD.parent, True)
 KICAD_PY = Path("/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/"
                 "Versions/Current/bin/python3")
 
@@ -716,23 +718,19 @@ def _local_main() -> str | None:
 
 def test_fixed_defaults_to_main(tmp_path):
     """With no --reference or --baseline, FIXED's reference is the board as committed on the
-    local `main` (J2 review, I-2): named in the evidence, whether or not this branch's board
-    differs from it."""
+    local `main` (J2 review, I-2), named in the evidence. BOARD is a pcbnew re-save of the
+    committed board less its copper (task R3), so it never equals main's text: FIXED really
+    compares. (The case of a board that is its own reference, NOT CHECKED, is
+    test_unrouted_committed_board's, with --reference BOARD; the branch that tested it here
+    could no longer run and was removed in R3 fix round 1.)"""
     sha = _local_main()
     if sha is None:
         pytest.skip("no local main branch (a clone with only origin/main)")
     code, out, stdout = run_judge(BOARD, "--skip-drc", json_out=tmp_path / "m.json")
     fixed = checks(out)["FIXED"]
     evidence = " | ".join(e for c in fixed["clauses"] for e in c["evidence"])
-    main_text = subprocess.run(["git", "-C", str(REPO), "show",
-                                "main:hardware/breakout/breakout.kicad_pcb"],
-                               capture_output=True, text=True, check=True).stdout
-    if main_text == BOARD.read_text():
-        assert fixed["status"] == "NOT CHECKED" and "is this board itself" in evidence, fixed
-    else:
-        # a branch whose board differs from main's: FIXED really compares; where nothing
-        # fixed has moved it names its reference
-        assert fixed["status"] in ("PASS", "FAIL"), fixed
+    # FIXED really compares; where nothing fixed has moved it names its reference
+    assert fixed["status"] in ("PASS", "FAIL"), fixed
     if fixed["status"] != "FAIL":
         assert f"main ({sha}):hardware/breakout/breakout.kicad_pcb" in evidence, fixed
     assert code == 1

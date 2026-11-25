@@ -90,8 +90,11 @@ R1C = {**TUNED, "gnd_via_at_pin16": False, "pullup_plane_reach": 3.0,
        "join_order": "j45"}
 
 # The island's two planes (S-6, S-7), as R1c drew them: the window, which is the NI region
-# less its two bands, one zone per layer. PLANE_ZONE is their settings, which task R3's
-# stage 2 gives every plane on the board.
+# less its two bands, one zone per layer. PLANE_ZONE is their settings. Task R3's stage 2
+# gives every plane on the board these settings with one change, a 0.4 mm relief gap
+# (s02_planes.THERMAL_GAP), so the board's planes and NiIsland.planes() (0.5 mm, which the
+# R1C replay reproduces) differ in that one value. On the board the island's planes are
+# stage 2's: R5 and R12 lay the island with route(planes=False).
 PLANE_ZONE = dict(priority=0, connect="thermal", min_width=0.25, clearance=0.2,
                   thermal_gap=0.5, spoke_width=0.6)
 

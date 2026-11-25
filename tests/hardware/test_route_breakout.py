@@ -596,15 +596,19 @@ def test_route_refuses_a_due_typo_before_the_search(tree):
 
 
 # ---- the stages (R3 on): each stage's acceptance test, on the committed board ------------
+# A stage's test must keep passing at every later stage (each stage runs the full suite), so
+# it asserts what must stay true once later stages have added their copper: its DUE inside
+# due.txt, its nets inside touched.nets, its own copper still on the board, and the judge's
+# exit 0 with the waiver of the stage actually built (stage_waiver), never this stage's.
 JUDGE = REPO / "hardware" / "gen" / "judge_layout.py"
-ROUTES = REPO / "hardware" / "breakout" / "routes"
 PLANE_NETS = ["AGND", "DGND", "NI_GND", "INTAN_GND", "+12V", "-12V", "+5V", "+3V3", "NI_5V",
               "ISO_P12", "ISO_N12", "ISO_5V"]
+GROUNDS = ("AGND", "DGND", "NI_GND", "INTAN_GND")
 
 
-def stage_module(n: int):
+def stage_module(n: int, root: Path = REPO):
     import importlib.util
-    found = sorted((REPO / "hardware" / "gen" / "route" / "stages").glob(f"s{n:02d}_*.py"))
+    found = sorted((root / "hardware" / "gen" / "route" / "stages").glob(f"s{n:02d}_*.py"))
     assert len(found) == 1, f"stage {n}: {[f.name for f in found]}"
     spec = importlib.util.spec_from_file_location(f"test_stage_{n:02d}", found[0])
     mod = importlib.util.module_from_spec(spec)
@@ -612,32 +616,72 @@ def stage_module(n: int):
     return mod
 
 
-def judge_committed(tmp_path: Path, waive: str) -> tuple[int, dict, str]:
-    """The judge in partial mode on the committed board, as the stage protocol runs it."""
-    out = tmp_path / "judge.json"
-    p = subprocess.run([str(KICAD_PY), str(JUDGE), str(REPO / BOARD_PCB),
-                        "--complete-nets", str(ROUTES / "complete.nets"),
+def built_through(root: Path = REPO) -> int:
+    """The highest stage on the board as last built (routes/built.json)."""
+    return json.loads((root / "hardware/breakout/routes/built.json").read_text())["through"]
+
+
+def stage_waiver(stage: int) -> str:
+    """The plan's Step 1 waiver W for the board built through `stage` (stage N is
+    routing-brief §3 step N: R3 is stage 2, R4 stage 3, ..., R12 stage 11): G-1 for R3 to
+    R8, G-1,K-23 for R9 to R12 (R2 fix round 2). R13 runs the judge without
+    --complete-nets, with routing-brief §7's own list, so it has no W."""
+    if 2 <= stage <= 7:
+        return "G-1"
+    if 8 <= stage <= 11:
+        return "G-1,K-23"
+    raise ValueError(f"stage {stage}: no Step 1 waiver (R13 uses routing-brief §7's list)")
+
+
+def judge_board(root: Path, out: Path, waive: str) -> tuple[int, dict, str]:
+    """The judge in partial mode on `root`'s board and contract, as the stage protocol runs
+    it."""
+    routes = root / "hardware" / "breakout" / "routes"
+    p = subprocess.run([str(KICAD_PY), str(JUDGE), str(root / BOARD_PCB),
+                        "--complete-nets", str(routes / "complete.nets"),
                         "--allow-not-checked", waive, "--json", str(out)],
                        capture_output=True, text=True, timeout=1800)
     assert out.exists(), p.stdout[-3000:] + p.stderr[-3000:]
     return p.returncode, json.loads(out.read_text()), p.stdout
 
 
-def test_stage_02_planes(tmp_path):
-    """Task R3, routing-brief §3 steps 1-2: the fences and the planes. The four grounds on
-    In1.Cu (S-6) and the eight rails on In2.Cu (S-7), each inside its domain, clear of the
-    bands, slots, the AGND/DGND gap (G-9) and the mounting-hole keep-outs. A zone completes
-    no net, so complete.nets is empty and every plane net is touched. The judge must PASS
-    S-7 (all three clauses), G-1/overlap and G-3; each plane fill is one piece with a
-    narrowest neck of at least 2.0 mm."""
-    mod = stage_module(2)
+# Each zone refilled with island removal off. Under the board's own setting ("always") a
+# piece of plane cut off from every pad and via of its net is deleted without a trace, so
+# the judge's island count cannot see it (TP2, TP5 and TP6 are each their plane's only
+# through-hole contact). Argument 2: "never" (removal off) or "board" (the zones' own
+# setting). Prints {net: {layer: [island areas, mm2]}}.
+RAW_ISLANDS = r"""
+import json, sys, pcbnew
+b = pcbnew.LoadBoard(sys.argv[1])
+for z in b.Zones():
+    if not z.GetIsRuleArea() and sys.argv[2] == "never":
+        z.SetIslandRemovalMode(pcbnew.ISLAND_REMOVAL_MODE_NEVER)
+pcbnew.ZONE_FILLER(b).Fill(b.Zones())
+out = {}
+for z in b.Zones():
+    if z.GetIsRuleArea():
+        continue
+    for l in z.GetLayerSet().Seq():
+        p = pcbnew.SHAPE_POLY_SET(z.GetFilledPolysList(l))
+        p.Unfracture()
+        out.setdefault(z.GetNetname(), {}).setdefault(b.GetLayerName(l), []).extend(
+            round(p.Outline(k).Area() / 1e12, 2) for k in range(p.OutlineCount()))
+print(json.dumps(out))
+"""
+
+
+def check_stage_02(root: Path, tmp: Path, waive: str) -> None:
+    """Stage 2's acceptance (task R3), on `root`'s board as built through any later stage."""
+    routes = root / "hardware" / "breakout" / "routes"
+    mod = stage_module(2, root)
     assert sorted(mod.DUE) == sorted(["S-7", "G-1/overlap", "G-3"])
-    route = json.loads((ROUTES / "stage-02.json").read_text())
+    route = json.loads((routes / "stage-02.json").read_text())
     assert route["complete"] == [] and sorted(route["due"]) == sorted(mod.DUE)
-    assert (ROUTES / "complete.nets").read_text() == ""
-    assert (ROUTES / "touched.nets").read_text().split() == sorted(PLANE_NETS)
-    assert (ROUTES / "due.txt").read_text().split() == sorted(mod.DUE)
-    code, js, stdout = judge_committed(tmp_path, "G-1")
+    assert not route["tracks"] and not route["vias"] and not route["fixed"]
+    # the contract: nothing of stage 2's lost from the union over the stages built
+    assert set(mod.DUE) <= set((routes / "due.txt").read_text().split())
+    assert set(PLANE_NETS) <= set((routes / "touched.nets").read_text().split())
+    code, js, stdout = judge_board(root, tmp / "judge.json", waive)
     assert code == 0, stdout[-6000:]
     conn = [g for g in js["gates"] if g["id"] == "CONNECTIVITY"][0]
     assert conn["status"] == "PASS", conn
@@ -648,9 +692,77 @@ def test_stage_02_planes(tmp_path):
     assert [cl["status"] for cl in checks["G-1"]["clauses"]
             if cl["key"] == "G-1/overlap"] == ["PASS"]
     assert checks["G-3"]["status"] == "PASS"
-    pours = js["metrics"]["pours"]
-    assert sorted(p["net"] for p in pours) == sorted(PLANE_NETS)
-    for p in pours:
-        assert p["islands"] == 1, p
-        neck = p["neck_mm"]
-        assert neck == ">12" or neck >= 2.0, p
+    # each plane net: one pour on the plane layers, stage 2's own on its layer (a second,
+    # such as a NiIsland laid with planes=True, fails), one island, a neck of 2.0 mm or more
+    plane = {}
+    for p in js["metrics"]["pours"]:
+        if p["net"] in PLANE_NETS and p["layer"] in ("In1.Cu", "In2.Cu"):
+            plane.setdefault(p["net"], []).append(p)
+    mine = {z["net"]: z["name"] for z in route["zones"]}
+    assert sorted(plane) == sorted(PLANE_NETS), sorted(plane)
+    for net, ps in plane.items():
+        layer = "In1.Cu" if net in GROUNDS else "In2.Cu"
+        assert [(p["zone"], p["layer"]) for p in ps] == [(mine[net], layer)], ps
+        assert ps[0]["islands"] == 1, ps[0]
+        assert ps[0]["neck_mm"] == ">12" or ps[0]["neck_mm"] >= 2.0, ps[0]
+    # and no piece of plane deleted unseen: with island removal off, still one piece of
+    # 5 mm2 or more (the NECK reading's piece) per plane
+    raw = plane_pieces(root, "never")
+    for net in PLANE_NETS:
+        assert len(raw[net]) == 1, (net, raw[net])
+
+
+def plane_pieces(root: Path, mode: str) -> dict:
+    """Each plane net's islands of 5 mm2 or more on its plane layer, refilled with island
+    removal off ("never") or as the board sets it ("board")."""
+    raw = json.loads(kicad(RAW_ISLANDS, str(root / BOARD_PCB), mode))
+    return {net: [a for a in raw[net]["In1.Cu" if net in GROUNDS else "In2.Cu"] if a >= 5.0]
+            for net in PLANE_NETS}
+
+
+def test_stage_02_planes(tmp_path):
+    """Task R3, routing-brief §3 steps 1-2: the fences and the planes. The four grounds on
+    In1.Cu (S-6) and the eight rails on In2.Cu (S-7), each inside its domain, clear of the
+    bands, slots, the AGND/DGND gap (G-9) and the mounting-hole keep-outs. A zone completes
+    no net, so stage 2 completes nothing and touches every plane net. The judge must PASS
+    S-7 (all three clauses), G-1/overlap and G-3; each plane fill is one piece with a
+    narrowest neck of at least 2.0 mm. Judged on the committed board as built through its
+    latest stage, with that stage's waiver."""
+    check_stage_02(REPO, tmp_path, stage_waiver(built_through()))
+
+
+def test_stage_02_survives_a_later_stage(full, tmp_path):
+    """Stage 2's test holds on a board with a later stage's copper on top: a probe stage 99
+    that track-routes a non-plane net (BARCODE_HB_LED, so complete.nets is no longer
+    empty). Stage 99 is a probe, not a plan stage, so it is judged with R3's waiver."""
+    src, p = full
+    assert p.returncode == 0, p.stdout + p.stderr
+    tree = tmp_path / "wt"
+    shutil.copytree(src, tree, ignore=shutil.ignore_patterns("__pycache__"))
+    write_stage(tree, 99, tracks=[TRACK])
+    p = drive(tree, "build")
+    assert p.returncode == 0, p.stdout + p.stderr
+    routes = tree / "hardware" / "breakout" / "routes"
+    assert (routes / "complete.nets").read_text().split() == [NET]
+    assert built_through(tree) == 99
+    check_stage_02(tree, tmp_path, "G-1")
+
+
+def test_stage_02_sees_a_severed_plane(full, tmp_path):
+    """The negative control for the raw-island check: a probe stage 99 lays one In2.Cu track
+    (on a non-plane net, complete declared empty) across ISO_N12's INA105 strip at x = 200.
+    The strip's east half then holds no pad or via of ISO_N12, so the board's own island
+    removal deletes it and the plane still fills as one island; with removal off it is two
+    pieces, which check_stage_02 refuses."""
+    src, p = full
+    assert p.returncode == 0, p.stdout + p.stderr
+    tree = tmp_path / "wt"
+    shutil.copytree(src, tree, ignore=shutil.ignore_patterns("__pycache__"))
+    cut = {"net": NET, "layer": "In2.Cu", "width": 0.25, "pts": [[200.0, 165.0], [200.0, 172.5]]}
+    write_stage(tree, 99, complete=[], tracks=[cut])
+    p = drive(tree, "build")
+    assert p.returncode == 0, p.stdout + p.stderr
+    assert len(plane_pieces(tree, "board")["ISO_N12"]) == 1      # deleted unseen
+    never = plane_pieces(tree, "never")
+    assert len(never["ISO_N12"]) == 2, never["ISO_N12"]
+    assert all(len(v) == 1 for k, v in never.items() if k != "ISO_N12"), never

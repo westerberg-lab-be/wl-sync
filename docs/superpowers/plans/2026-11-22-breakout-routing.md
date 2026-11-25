@@ -629,6 +629,26 @@ Notes on the column (R2 fix round 1):
 - G-10 at R4 is its three prohibitions; at R8 it is whole, the corridor and every G-11
   crossing included, on the copper present.
 
+Notes from R3 (stage 2, the planes; controller's rulings in R3 fix round 1, 2026-11-25):
+
+- R5 and R12: stage 2 already draws the NI planes (`ni_island.plane_zones()`), so the NI
+  island is laid with `NiIsland(...).route(planes=False)`. A second NI_GND or NI_5V pour
+  fails `test_stage_02_planes`, which allows one pour per plane net on In1.Cu/In2.Cu.
+- R6 checks P-6 ("No other net's copper passes under either part") under `U3` and `U4` on
+  all four layers, where "other net" is any net that is not one of the part's own (ruling,
+  M-5). Today's planes comply: under `U3` In2.Cu is `ISO_P12`, under `U4` `ISO_N12`, each
+  the part's own output, and In1.Cu is `INTAN_GND`, pad 9's net.
+- R6 owns the `ISO_PWR` branches (N-5) that stage 2's planes do not reach: `ISO_5V` to
+  `D39` pad 2 (44.5 mm through the Intan island), `U75` pin 20 (17.6 mm) and `C158` pad 1
+  (17.2 mm), and `ISO_N12` to the INA105 bypass capacitors `C93` to `C117` (4.4 to 7.2 mm).
+- R9 routes the `-12V` branches to the clamp diodes `D23` to `D38` (pad 1, 7.5 to 14.9 mm
+  from the `-12V` plane) together with the clamps (ruling, M-2). They are partial `-12V`:
+  `-12V` is not complete until R13.
+- Every stage's test must keep passing at later stages: it asserts what its copper and
+  contract leave true (its DUE within due.txt, its nets within touched.nets, its own copper
+  on the board), and judges with the waiver W of the stage actually built
+  (`stage_waiver(built_through())` in `test_route_breakout.py`), never its own.
+
 R13 also updates `placement.md` (every nudge), the `hardware/README.md` counts, and
 `routing-brief.md` §6 (closed items). It records which "by eye" items of §7 item 5 the
 judge now covers and which still need the user's one look before fab. It does not sign the
