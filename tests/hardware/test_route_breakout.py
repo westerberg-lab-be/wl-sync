@@ -979,6 +979,90 @@ def j2_escapes(root: Path, route: dict) -> dict:
     return out
 
 
+# P-10 (fix round 1, M-1): the converter's +5V branch, walked on the outer layers from the
+# pads it feeds (C155.1, C156.1, C161.1, L1.1) through +5V copper that touches (tracks,
+# vias, pads and any outer-layer +5V pour, by shape overlap on a shared layer), never
+# through an inner-layer plane. Prints the pads and vias it reaches.
+P10_BRANCH = r"""
+import json, sys, pcbnew
+mm = pcbnew.ToMM
+b = pcbnew.LoadBoard(sys.argv[1])
+NET = "+5V"
+OUTER = [b.GetLayerID("F.Cu"), b.GetLayerID("B.Cu")]
+items = []
+for t in b.GetTracks():
+    if t.GetNetname() == NET:
+        items.append(("via" if t.GetClass() == "PCB_VIA" else "track", t))
+for p in b.GetPads():
+    if p.GetNetname() == NET:
+        items.append(("pad", p))
+for z in b.Zones():
+    if not z.GetIsRuleArea() and z.GetNetname() == NET:
+        items.append(("zone", z))
+def shape(kind, it, l):
+    if kind == "zone":
+        return pcbnew.SHAPE_POLY_SET(it.GetFilledPolysList(l)) if it.IsOnLayer(l) else None
+    if not it.IsOnLayer(l):
+        return None
+    s = pcbnew.SHAPE_POLY_SET()
+    it.TransformShapeToPolygon(s, l, 0, pcbnew.FromMM(0.001), pcbnew.ERROR_INSIDE)
+    return s
+polys = [{l: shape(k, it, l) for l in OUTER} for k, it in items]
+def touch(i, j):
+    for l in OUTER:
+        a, c = polys[i][l], polys[j][l]
+        if a is None or c is None or a.OutlineCount() == 0 or c.OutlineCount() == 0:
+            continue
+        x = a.CloneDropTriangulation()
+        x.BooleanIntersection(c)
+        if x.OutlineCount() > 0:
+            return True
+    return False
+def key(it):
+    return "%s.%s" % (it.GetParentFootprint().GetReference(), it.GetNumber())
+start = [i for i, (k, it) in enumerate(items) if k == "pad" and key(it) in
+         ("C155.1", "C156.1", "C161.1", "L1.1")]
+seen, todo = set(start), list(start)
+while todo:
+    i = todo.pop()
+    for j in range(len(items)):
+        if j not in seen and touch(i, j):
+            seen.add(j)
+            todo.append(j)
+out = {"pads": [], "vias": [], "zones": 0}
+for i in sorted(seen):
+    k, it = items[i]
+    if k == "pad":
+        out["pads"].append(key(it))
+    elif k == "via":
+        q = it.GetPosition()
+        out["vias"].append([round(mm(q.x), 3), round(mm(q.y), 3)])
+    elif k == "zone":
+        out["zones"] += 1
+out["pads"].sort(); out["vias"].sort()
+print(json.dumps(out))
+"""
+P10_PADS = ["C155.1", "C156.1", "C161.1", "L1.1"]
+P10_VIAS = [[147.6, 153.225], [147.6, 154.4]]
+
+
+def p10_branch(root: Path) -> dict:
+    return json.loads(kicad(P10_BRANCH, str(root / BOARD_PCB)).strip().splitlines()[-1])
+
+
+def check_p10(root: Path) -> None:
+    """P-10: "Take U63's +5V feed (to C161 and L1) from the +5V plane entry as its own
+    branch, separate from the branch that feeds the optocoupler LED resistors." Reading
+    (controller, R5 fix round 1): on a plane design, the converter's branch from the plane
+    entry is its own plane vias. Its outer-layer copper reaches the +5V plane only through
+    its own two vias at x 147.6 and joins no pad but its own four, so no LED resistor (nor
+    anything else on +5V) shares it. Later copper elsewhere on +5V leaves this true."""
+    got = p10_branch(root)
+    assert got["pads"] == P10_PADS, got
+    assert got["vias"] == P10_VIAS, got
+    assert got["zones"] == 0, got
+
+
 def check_stage_04(root: Path, tmp: Path, waive: str) -> None:
     """Stage 4's acceptance (task R5), on `root`'s board as built through any later stage."""
     routes = root / "hardware" / "breakout" / "routes"
@@ -1026,6 +1110,8 @@ def check_stage_04(root: Path, tmp: Path, waive: str) -> None:
     assert len(esc) == 24, esc
     bad = {k: v for k, v in esc.items() if v[2]}
     assert not bad, bad
+    # P-10 (fix round 1): the converter's +5V branch is its own, to its own two plane vias
+    check_p10(root)
 
 
 def test_stage_04_barrier_parts(tmp_path):
@@ -1034,9 +1120,28 @@ def test_stage_04_barrier_parts(tmp_path):
     secondary return (P-7 to P-10, G-6), C162 (B-13), C9 at U2's primary (P-3), and U64's and
     U65's bypasses (K-35), pull-ups and output escapes. The judge must PASS the R5 row's
     column (B-13, B-13-ALL, K-35/joined, P-8); no via in a pad; every NI output by its J2
-    window. Judged on the committed board as built through its latest stage, with that
-    stage's waiver."""
+    window; the converter's +5V branch reaches the plane only by its own two vias (P-10, read
+    as its own plane vias: R5 fix round 1). Judged on the committed board as built through
+    its latest stage, with that stage's waiver."""
     check_stage_04(REPO, tmp_path, stage_waiver(built_through()))
+
+
+def test_stage_04_p10_sees_a_shared_branch(full, tmp_path):
+    """The negative control for P-10's walk: a probe stage 99 lays one +5V F.Cu track from
+    R181's +5V pad (U65.7's LED resistor, at (137.075, 160.25)) to the converter's upper
+    plane via at (147.6, 154.4). The walk must reach R181.1, and check_p10 refuse it."""
+    src, p = full
+    assert p.returncode == 0, p.stdout + p.stderr
+    tree = tmp_path / "wt"
+    shutil.copytree(src, tree, ignore=shutil.ignore_patterns("__pycache__"))
+    led = {"net": "+5V", "layer": "F.Cu", "width": 0.4,
+           "pts": [[137.075, 160.25], [147.6, 154.4]]}
+    write_stage(tree, 99, complete=[], tracks=[led])
+    p = drive(tree, "build")
+    assert p.returncode == 0, p.stdout + p.stderr
+    assert "R181.1" in p10_branch(tree)["pads"]
+    with pytest.raises(AssertionError):
+        check_p10(tree)
 
 
 # ---- zone fills (task R4, fix round 1): one at a time, highest priority first -------------

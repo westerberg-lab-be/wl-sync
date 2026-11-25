@@ -604,7 +604,7 @@ level in R2 fix round 1, so that every row can pass).
 | R9 | 8, the analog front ends | K-11 to K-23; guard rings; the BNC pairs | `K-23/length`, `K-23/vias` | no via on `A_PD*_CLAMP` |
 | R10 | 9, the analog distribution | K-18 to K-22, G-16, G-17; the 16 `A_*` nets, AISENSE, audio | `G-16`, `G-17` | |
 | R11 | 10, comparators, thresholds, I²C, USB | K-24 to K-31, N-9 | `N-9` | USB pair matched within 1.0 mm, coupled 80 % |
-| R12 | 11, the remaining digital nets | K-32 to K-37, G-23; the `J3` and `J45` escapes | `N-4`, `K-33` (`K-2` is due from R7 and stays due) | record the K-32 buffer lengths (Open question 9) |
+| R12 | 11, the remaining digital nets | K-32 to K-37, G-23; the `J3` escapes; the optocouplers' LED sides, and four Intan outputs from their pull-ups on (J45's escapes were laid at R5: Notes from R5) | `N-4`, `K-33` (`K-2` is due from R7 and stays due) | record the K-32 buffer lengths (Open question 9) |
 | R13 | 12–13, rails, fan, silkscreen, final | N-6, G-24, N-3, P-14, M-20; then `routing-brief.md` §7 items 1 to 6 | the judge **without** `--complete-nets`: exit 0 with `--allow-not-checked` limited to what §7 names | connectivity 0; DRC 0 + 24 `silk_edge_clearance`; parity 30 warnings and no error; renders for V-4 |
 
 Notes on the column (R2 fix round 1):
@@ -634,6 +634,7 @@ Notes from R3 (stage 2, the planes; controller's rulings in R3 fix round 1, 2026
 - R5 and R12: stage 2 already draws the NI planes (`ni_island.plane_zones()`), so the NI
   island is laid with `NiIsland(...).route(planes=False)`. A second NI_GND or NI_5V pour
   fails `test_stage_02_planes`, which allows one pour per plane net on In1.Cu/In2.Cu.
+  (R5 laid the whole island, so R12 does not lay it again: Notes from R5.)
 - R6 checks P-6 ("No other net's copper passes under either part") under `U3` and `U4` on
   all four layers, where "other net" is any net that is not one of the part's own (ruling,
   M-5). Today's planes comply: under `U3` In2.Cu is `ISO_P12`, under `U4` `ISO_N12`, each
@@ -665,6 +666,34 @@ Notes from R4 (stage 3, the star and the inlet; controller's rulings in R4 fix r
 - Every stage: the driver fills zones one at a time, highest priority first
   (`board_io.fill_zones`). One fill over every zone was not deterministic, and gave a
   board whose plane fills differed between builds with no source changed.
+
+Notes from R5 (stage 4, the parts on the barriers; controller's rulings in R5 fix round 1,
+2026-11-25):
+
+- R12 owns the LED sides of all eight optocouplers: `U56` to `U61` pins 1 to 8, `U64`
+  pins 1 to 8, and `U65` pins 3, 5, 6, 7, 13, 14 and 16, 63 pads in all. Each anode goes to
+  its LED resistor, and each cathode to its buffer (K-33's paralleled outputs among them).
+  On every part the anodes alternate with the cathodes, and an anode's resistor and its
+  neighbour cathode's buffer lie on opposite sides, so the two contend and are routed
+  together. Stage 4 left each of the 63 pads able to leave its outer end (its escape
+  probe). B-13-ALL stays due at every later stage, so R12's copper on these pads is judged
+  by it. `U11.14` (`PD1_COMP_BUF`) cannot be reached on F.Cu, even on the stage-3 board;
+  `U61.6` to `U73.18` does route.
+- R12: stage 4 laid the whole NI island, the `J45` escapes and joins included
+  (`NiIsland(...).route(planes=False)` on its own grid over `ni_island.WIN`), and N-4, R12's
+  due item, already PASSes. R12 must not call NiIsland again.
+- R7 and R12: five Intan outputs are routed only from their optocoupler pins to their
+  pull-ups. `BARCODE_INTAN` (`U64.13` to `R174.2`) is extended by R7 (K-4); `RWD_DLVR_INTAN`,
+  `RWD_CMD_INTAN`, `EVT_STROBE_INTAN` and `STIM_TRIG_INTAN` by R12. Each is extended in the
+  stage's own `route(ctx)`, building on the copper already there (the default loop refuses
+  a net with earlier copper; `prune_dangling` takes it as `existing=`).
+- Every stage, P-10 (`U63`'s +5V feed "from the +5V plane entry as its own branch"): on a
+  plane design the branch's entry is its own plane vias. The converter's outer-layer +5V
+  copper (`C155.1`, `C156.1`, `C161.1`, `L1.1`) reaches the +5V plane only through its own
+  two vias at x 147.6 (y 153.225 and 154.4), and joins no other pad. No later +5V copper,
+  an LED resistor's least of all, may join it. `test_stage_04_barrier_parts` walks it at
+  every stage and refuses a shared branch (negative control
+  `test_stage_04_p10_sees_a_shared_branch`).
 
 R13 also updates `placement.md` (every nudge), the `hardware/README.md` counts, and
 `routing-brief.md` §6 (closed items). It records which "by eye" items of §7 item 5 the
