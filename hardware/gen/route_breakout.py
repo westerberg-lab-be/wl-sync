@@ -54,9 +54,11 @@ A stage module defines STAGE (int), NAME (str), nets(board_nets) -> [net], zones
 | {"via": ...}] (the plan's stage interface), and may define COMPLETE and DUE (above). The
 driver lays `fixed` first, adds the zones, then routes each net in `order`: pad by pad,
 nearest unjoined pad first, from the pads and copper already joined, starting from the
-net's fixed copper if it has some. A module may instead define route(ctx) to route its nets itself (ctx: grid, result, nets,
-obstacles, rules, route_net, failed). The result is pruned of dangling copper, with every
-earlier stage's copper and the extracted board's as `existing`.
+net's fixed copper if it has some. A module may instead define route(ctx) to route its nets
+itself (ctx: grid, result, nets, obstacles, rules, route_net, failed, earlier_nets, and
+earlier: the earlier stages' RouteResults, for a stage that searches on a grid of its own,
+task R5). The result is pruned of dangling copper, with every earlier stage's copper and
+the extracted board's as `existing`.
 
 It runs under a Python with numpy (the engine's search); pcbnew work runs in KiCad's own
 Python (board_io.py, in a subprocess; $WL_KICAD_PYTHON overrides its path). The build
@@ -566,7 +568,8 @@ def search(n: int, mod, placement: str, rules: Rules, earlier: list[RouteResult]
     t = time.time()
     if hasattr(mod, "route"):
         ctx = SimpleNamespace(grid=grid, result=res, nets=nets, obstacles=obs, rules=rules,
-                              route_net=route_net, failed=failed, earlier_nets=earlier_nets)
+                              route_net=route_net, failed=failed, earlier_nets=earlier_nets,
+                              earlier=list(earlier))
         mod.route(ctx)
     else:
         for net in mod.order(nets):

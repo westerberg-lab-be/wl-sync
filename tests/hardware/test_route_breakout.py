@@ -917,6 +917,128 @@ def test_stage_03_g8_walk_sees_a_clipping_track(tree):
     assert [t for t in g8["tracks"] if t["width"] < 2.0 - 1e-6], "G-8 would pass a 0.2 mm join"
 
 
+# ---- stage 4 (task R5): the parts on the barriers ------------------------------------------
+STAGE_04_DUE = ["B-13", "B-13-ALL", "K-35/joined", "P-8"]
+# the nets stage 4 finishes: the NI island's (laid whole by NiIsland, its two planes stage
+# 2's), U63's input node and its secondary return (P-8, G-6, B-13), and the two U65
+# channels whose pull-up is the net's only other pin.
+NI_ISLAND_NETS = (["BARCODE_NI", "EVT_STROBE_NI", "NI_5V", "NI_5V_FB_FILT", "NI_5V_FB_RAW",
+                   "NI_GND", "PD1_COMP_NI", "PD2_COMP_NI", "RHS_STIM_OUT_NI", "RWD_CMD_NI",
+                   "RWD_DLVR_NI", "STIM_TRIG_NI"] + [f"EVT_D{k}_NI" for k in range(16)])
+STAGE_04_COMPLETE = NI_ISLAND_NETS + ["ISO_5V_RTN", "OPTO_INTAN_SPARE1_ISO",
+                                      "OPTO_INTAN_SPARE2_OUT", "U63_VIN"]
+J2_WINDOW = (65.80, 66.05)          # routing-brief §6: each output's via on its own line
+LINE_TOL = 0.1                      # two grid cells, inside the pin's 0.6 mm pad
+
+# The NI optocouplers' output pins (11-14 of U56-U61): {"U56.11": [net, x, y], ...}.
+OPTO_OUTPUTS = r"""
+import json, sys, pcbnew
+mm = pcbnew.ToMM
+b = pcbnew.LoadBoard(sys.argv[1])
+out = {}
+for fp in b.GetFootprints():
+    if fp.GetReference() in ("U56", "U57", "U58", "U59", "U60", "U61"):
+        for p in fp.Pads():
+            if p.GetNumber() in ("11", "12", "13", "14"):
+                q = p.GetPosition()
+                out["%s.%s" % (fp.GetReference(), p.GetNumber())] = [
+                    p.GetNetname(), round(mm(q.x), 4), round(mm(q.y), 4)]
+print(json.dumps(out))
+"""
+
+
+def j2_escapes(root: Path, route: dict) -> dict:
+    """Each NI optocoupler output's escape, from the route file: its F.Cu track out of the
+    pin's outer (west) end along the pin's own line, and the via (if any) that track ends
+    at. "On the pin's own line" is within LINE_TOL of the pin's centre, inside its 0.6 mm
+    pad: the engine's 0.05 mm grid puts the pin at y 110.905 on the line y 110.85.
+    {pin: (west end x of the on-line track, via x or None, faults)}."""
+    pins = json.loads(kicad(OPTO_OUTPUTS, str(root / BOARD_PCB)).strip().splitlines()[-1])
+    out = {}
+    for key, (net, px, py) in sorted(pins.items()):
+        segs = [(a, b) for t in route["tracks"] if t["net"] == net and t["layer"] == "F.Cu"
+                for a, b in zip(t["pts"], t["pts"][1:])]
+        faults = []
+        # the track that starts in the pad (x 66.55 to 67.525, the pad's west half: B-13)
+        on_line = [(a, b) for a, b in segs if abs(a[1] - py) <= LINE_TOL
+                   and abs(b[1] - py) <= LINE_TOL
+                   and max(a[0], b[0]) >= 66.55 and max(a[0], b[0]) <= px + 1e-3]
+        if not on_line:
+            out[key] = (None, None, ["no F.Cu track leaves the pin on its own line"])
+            continue
+        west = min(min(a[0], b[0]) for a, b in on_line)
+        vias = [v for v in route["vias"] if v["net"] == net and 64.5 <= v["at"][0] <= 68.75
+                and abs(v["at"][1] - py) < 1.0]
+        for v in vias:
+            x, y = v["at"]
+            if not (J2_WINDOW[0] - 1e-3 <= x <= J2_WINDOW[1] + 1e-3 and abs(y - py) <= LINE_TOL):
+                faults.append(f"via at {v['at']} off the window")
+        if west > J2_WINDOW[1] + 1e-3:
+            faults.append(f"the on-line track stops at x {west}, east of the window")
+        out[key] = (west, vias[0]["at"][0] if vias else None, faults)
+    return out
+
+
+def check_stage_04(root: Path, tmp: Path, waive: str) -> None:
+    """Stage 4's acceptance (task R5), on `root`'s board as built through any later stage."""
+    routes = root / "hardware" / "breakout" / "routes"
+    mod = stage_module(4, root)
+    assert sorted(mod.DUE) == sorted(STAGE_04_DUE)
+    route = json.loads((routes / "stage-04.json").read_text())
+    assert route["complete"] == sorted(STAGE_04_COMPLETE)
+    assert sorted(route["due"]) == sorted(STAGE_04_DUE)
+    assert not route["zones"]                   # the NI planes are stage 2's (Notes from R3)
+    cu = route["tracks"] + [f["track"] for f in route["fixed"] if "track" in f]
+    vias = route["vias"] + [f["via"] for f in route["fixed"] if "via" in f]
+    nets = {c["net"] for c in cu + vias}
+    # signal on In2.Cu only under J45 (y >= 226, where N-13 leaves no outer-layer way out)
+    inner = [t for t in cu if t["layer"] not in ("F.Cu", "B.Cu")]
+    assert all(t["layer"] == "In2.Cu" and min(q[1] for q in t["pts"]) >= 226.0
+               for t in inner), inner
+    # P-8: U63_VIN is F.Cu track only, no via
+    assert {t["layer"] for t in cu if t["net"] == "U63_VIN"} == {"F.Cu"}
+    assert not [v for v in vias if v["net"] == "U63_VIN"]
+    # the contract: nothing of stage 4's lost from the union over the stages built
+    assert set(STAGE_04_DUE) <= set((routes / "due.txt").read_text().split())
+    assert set(STAGE_04_COMPLETE) <= set((routes / "complete.nets").read_text().split())
+    assert nets <= set((routes / "touched.nets").read_text().split())
+    code, js, stdout = judge_board(root, tmp / "judge04.json", waive)
+    assert code == 0, stdout[-6000:]
+    conn = [g for g in js["gates"] if g["id"] == "CONNECTIVITY"][0]
+    assert conn["status"] == "PASS", conn
+    checks = {c["id"]: c for c in js["checks"]}
+    for d in STAGE_04_DUE:
+        cid, _, key = d.partition("/")
+        if key:
+            got = [cl["status"] for cl in checks[cid]["clauses"] if cl["key"] == d]
+            assert got == ["PASS"], (d, checks[cid])
+        else:
+            assert checks[cid]["status"] == "PASS", (d, checks[cid])
+    # B-13 whole: both of C162's shortest traces, the outer ends, pad 2 off the plane
+    assert {cl["key"]: cl["status"] for cl in checks["B-13"]["clauses"]} == {
+        "B-13/c162-1": "PASS", "B-13/c162-2": "PASS", "B-13/outer-end": "PASS",
+        "B-13/pad2": "PASS"}, checks["B-13"]
+    # the row's bounds: vias in pads 0 (N-16, both clauses), and every NI opto output by
+    # its J2 window (routing-brief §6)
+    assert {cl["key"]: cl["status"] for cl in checks["N-16"]["clauses"]} == {
+        "N-16/in-pad": "PASS", "N-16/web": "PASS"}, checks["N-16"]
+    esc = j2_escapes(root, route)
+    assert len(esc) == 24, esc
+    bad = {k: v for k, v in esc.items() if v[2]}
+    assert not bad, bad
+
+
+def test_stage_04_barrier_parts(tmp_path):
+    """Task R5, routing-brief §3 step 4: the parts on the barriers. The NI island whole
+    (NiIsland, task R1d's, on stage 2's planes), and on the Intan line U63's input loop and
+    secondary return (P-7 to P-10, G-6), C162 (B-13), C9 at U2's primary (P-3), and U64's and
+    U65's bypasses (K-35), pull-ups and output escapes. The judge must PASS the R5 row's
+    column (B-13, B-13-ALL, K-35/joined, P-8); no via in a pad; every NI output by its J2
+    window. Judged on the committed board as built through its latest stage, with that
+    stage's waiver."""
+    check_stage_04(REPO, tmp_path, stage_waiver(built_through()))
+
+
 # ---- zone fills (task R4, fix round 1): one at a time, highest priority first -------------
 # A KiCad script on a tree's placed board with its route files applied. Mode "order": the
 # fill order board_io uses, and whether each zone is higher than every one after it. Mode
