@@ -1337,3 +1337,49 @@ def test_r9_waiver(seams):
                       extra=("--skip-drc", "--allow-not-checked", "G-1,K-23"))
     assert out["not_passing"] == ["DRC"], out["not_passing"]
     assert out["not_checked_allowed"] == ["G-1", "K-23"]
+
+
+# ---- the judge's fill (task R4, fix round 1, the controller's ruling) --------------------
+# The committed board as routed (not BOARD, which has no pours), refilled by the judge's
+# model and compared with the fill the driver stored in it: {zone: [island areas, mm2]}.
+MODEL_FILL = r'''
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import judge_layout as jl
+def areas(m):
+    out = {}
+    for i in m.islands:
+        out.setdefault(f"{i.net} {i.layer}", []).append(round(i.area, 3))
+    return {k: sorted(v) for k, v in out.items()}
+stored = areas(jl.Model(jl.Path(sys.argv[2]), fill=False))
+refilled = areas(jl.Model(jl.Path(sys.argv[2])))
+print(json.dumps({"stored": stored, "refilled": refilled}))
+'''
+
+
+def test_judge_refills_as_the_driver_fills():
+    """The judge's model refills a board with the driver's ordered fill
+    (zone_fill.fill_zones), so on the committed board it reproduces the fill the driver
+    stored, zone for zone. With one ZONE_FILLER.Fill over every zone, as before fix round
+    1, it did not: DGND read 24886.4 mm2 against the stored 24883.4, and INTAN_GND and
+    -12V differed too."""
+    p = subprocess.run([str(KICAD_PY), "-c", MODEL_FILL, str(JUDGE.parent), str(COMMITTED)],
+                       capture_output=True, text=True, timeout=900)
+    assert p.returncode == 0, p.stderr[-3000:]
+    got = json.loads(p.stdout.strip().splitlines()[-1])
+    assert got["stored"] and got["refilled"] == got["stored"], got
+
+
+def test_judge_plane_readings_repeat(tmp_path):
+    """Ten judgements of the committed board give the same plane readings: every pour's
+    islands, area and narrowest neck (NECK), and S-7's clauses. DRC is skipped
+    (--skip-drc), so the exit code is not 0; the readings are what is compared."""
+    runs = []
+    for k in range(10):
+        _, out, _ = run_judge(COMMITTED, "--skip-drc", json_out=tmp_path / f"r{k}.json")
+        s7 = [c for c in out["checks"] if c["id"] == "S-7"][0]
+        runs.append(json.dumps({"pours": out["metrics"]["pours"],
+                                "S-7": [(cl["key"], cl["status"], cl["evidence"])
+                                        for cl in s7["clauses"]]}, sort_keys=True))
+    assert len(set(runs)) == 1, [r[:300] for r in set(runs)]
+    assert json.loads(runs[0])["pours"], runs[0][:300]

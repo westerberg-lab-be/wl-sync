@@ -88,6 +88,7 @@ import check_breakout_placement as cbp  # noqa: E402  (REGIONS, domains, crossin
 
 try:
     import pcbnew  # noqa: E402
+    from zone_fill import fill_zones  # noqa: E402  (the driver's ordered fill, R4 fix round 1)
 except ImportError:  # pragma: no cover - the judge needs KiCad's Python
     pcbnew = None
 
@@ -421,7 +422,8 @@ class Model:
         b = pcbnew.LoadBoard(str(path))
         self.board = b
         if fill:
-            pcbnew.ZONE_FILLER(b).Fill(b.Zones())
+            fill_zones(b)     # one zone at a time, highest priority first: the same fill on
+                              # every run (one Fill over every zone is not; zone_fill.py)
         b.BuildConnectivity()
         self.unconnected = b.GetConnectivity().GetUnconnectedCount(False)
         self.lid = {b.GetLayerName(l): l for l in b.GetEnabledLayers().CuStack()}
@@ -2695,9 +2697,20 @@ def split_unconnected(items, routed):
     return aside, counted
 
 
+def prefill(pcb: Path) -> None:
+    """Fill the staged board's zones in place with the ordered fill (zone_fill.py), so DRC
+    judges the same fill on every run: kicad-cli's own --refill-zones is one fill over every
+    zone (R4 fix round 1)."""
+    b = pcbnew.LoadBoard(str(pcb))
+    fill_zones(b)
+    if not pcbnew.SaveBoard(str(pcb), b, True):
+        raise RuntimeError(f"pcbnew could not save {pcb}")
+
+
 def drc_gates(board: Path, work: Path, routed=None):
     staged = stage(board, work / "main")
-    drc = run_drc(staged)
+    prefill(staged)
+    drc = run_drc(staged, refill=False)
     # the control: one 0.5 mm track on P5_RAW, off the board, which only the custom rule
     # "N-1 INLET track width" can flag, and only once the project puts P5_RAW in INLET
     ctl = stage(board, work / "control")
