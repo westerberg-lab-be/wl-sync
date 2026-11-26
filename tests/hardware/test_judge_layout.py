@@ -1183,8 +1183,9 @@ def test_contract_copper_on_an_unlisted_net_fails(contract):
 
 
 def test_short_on_an_unjoined_net_never_passes(contract):
-    """M-1: U3_FB joined U3.2 to R1.2 only (4.73 mm against an 8.98 mm MST) is not a SHORT
-    PASS, in partial mode with its nets complete, due, or in full mode."""
+    """M-1: U3_FB joined U3.2 to R1.2 only (6.85 mm against an 11.09 mm MST since R6 fix
+    round 1 moved R1; 4.73 against 8.98 before) is not a SHORT PASS, in partial mode with its
+    nets complete, due, or in full mode."""
     fb = ["U3_FB", "U3_NRSS", "U4_FB", "U4_NRSS"]
     _, out, _ = contract("half", complete=fb)
     c = clause(checks(out)["P-5"], "FB and NR/SS on short traces")
@@ -1193,7 +1194,7 @@ def test_short_on_an_unjoined_net_never_passes(contract):
     # P-5/short control's base.
     assert c["status"] == "FAIL" and c["no_copper"] == ["U3_NRSS", "U4_FB", "U4_NRSS"], c
     assert c["evidence"][0].startswith("NOT CHECKED on the nets with copper, but 3 net(s)")
-    assert "U3_FB: 4.73 mm routed against 8.98 mm MST; the net is not fully joined" in \
+    assert "U3_FB: 6.85 mm routed against 11.09 mm MST; the net is not fully joined" in \
         c["evidence"][1], c
     assert checks(out)["P-5"]["status"] != "PASS"
     _, out, _ = contract("half", due=["P-5/short"])
