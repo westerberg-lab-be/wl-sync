@@ -1,5 +1,5 @@
 ** Drc report for breakout.kicad_pcb **
-** Created on 2026-11-26T00:15:10 **
+** Created on 2026-11-26T10:36:23 **
 ** Report includes: Errors, Warnings, Exclusions **
 
 ** Found 24 DRC violations **
@@ -800,7 +800,7 @@
 [unconnected_items]: Missing connection between items
     Local override; error
     @(184.4250 mm, 85.7500 mm): Pad 1 [AGND] of R193 on F.Cu
-    @(190.5000 mm, 87.7000 mm): Pad 2 [AGND] of C3 on F.Cu
+    @(190.5000 mm, 87.7000 mm): Track [AGND] on F.Cu, length 1.3500 mm
 [unconnected_items]: Missing connection between items
     Local override; error
     @(185.4000 mm, 48.5000 mm): Pad 4 [AGND] of U55 on F.Cu
@@ -823,11 +823,11 @@
     @(194.0000 mm, 149.4250 mm): Pad 2 [AGND] of C95 on F.Cu
 [unconnected_items]: Missing connection between items
     Local override; error
-    @(190.5000 mm, 72.9500 mm): Via [AGND] on F.Cu - B.Cu
+    @(190.5000 mm, 74.3000 mm): Track [AGND] on F.Cu, length 1.3500 mm
     @(194.3750 mm, 72.5000 mm): Pad 1 [AGND] of D40 on F.Cu
 [unconnected_items]: Missing connection between items
     Local override; error
-    @(190.5000 mm, 72.9500 mm): Via [AGND] on F.Cu - B.Cu
+    @(190.5000 mm, 74.3000 mm): Track [AGND] on F.Cu, length 1.3500 mm
     @(180.4750 mm, 68.5400 mm): Pad 9 [AGND] of U76 on F.Cu
 [unconnected_items]: Missing connection between items
     Local override; error
@@ -1303,7 +1303,7 @@
     @(196.7375 mm, 161.0750 mm): Pad 27 [-12V] of U44 on F.Cu
 [unconnected_items]: Missing connection between items
     Local override; error
-    @(190.5000 mm, 85.8000 mm): Pad 1 [-12V] of C3 on F.Cu
+    @(190.5000 mm, 84.6000 mm): Track [-12V] on F.Cu, length 1.2000 mm
     @(188.2500 mm, 89.1250 mm): Pad 1 [-12V] of D41 on F.Cu
 [unconnected_items]: Missing connection between items
     Local override; error
@@ -1687,7 +1687,7 @@
     @(190.5000 mm, 79.0000 mm): Track [+12V] on F.Cu, length 1.6000 mm
 [unconnected_items]: Missing connection between items
     Local override; error
-    @(191.8000 mm, 77.4000 mm): Via [+12V] on F.Cu - B.Cu
+    @(190.5000 mm, 77.4000 mm): Track [+12V] on F.Cu, length 1.3000 mm
     @(192.5000 mm, 75.8250 mm): Pad 1 [+12V] of R192 on F.Cu
 [unconnected_items]: Missing connection between items
     Local override; error

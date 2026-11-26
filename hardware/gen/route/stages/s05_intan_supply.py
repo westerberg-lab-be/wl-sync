@@ -21,10 +21,12 @@ side (P-4's [engineering judgment] "must not couple round the ferrite").
 - ISO_N15_RAW: U2.4 on B.Cu east of U2.5 and U2.6 (x 162.5), south to a via under C16.1;
   the same arcs as the +15 V side, 8.5 mm south.
 - ISO_P15_FILT / ISO_N15_FILT: the arc from FB1.2 enters C11.1 from the south. From C11.1,
-  U3 pin 8 is fed on F.Cu (from its outer end, along the pin's top half, 0.325 mm clear of
-  pin 7), and pin 5 from its free (south) end through a via pair and B.Cu (a via west of
-  C11.1, a via south-west of pin 5): an F.Cu join of pins 5 and 8 round the east end would
-  enclose pin 6, whose NR/SS capacitor C12 lies south of pin 5.
+  IN (pin 8) is fed on F.Cu, 3.2 mm with no via (from its outer end, along the pin's top
+  half, 0.325 mm clear of pin 7). EN (pin 5, tied to IN; it draws microamps) is fed from
+  its free (south) end through a via pair and B.Cu (a via west of C11.1, a via south-east
+  of pad 9): an F.Cu join of pins 5 and 8 round the east end would enclose pin 6, whose
+  NR/SS capacitor C12 lies south of pin 5, and the other way round would put vias on NR/SS,
+  a capacitor the datasheets name among those that must have none.
 - N-12 (0.6 mm on the outer layers between the +15 V and -15 V nets): the two filters are
   8.5 mm apart; the two raw B.Cu runs are 3.9 mm apart at their closest (x 158.6 and 162.5),
   and ISO_N15_RAW passes U2.5's pad 1.2 mm clear.
@@ -36,25 +38,29 @@ THE LDOs (P-5, P-6; U3 and U4 are HVSSOP-8, 0.5 mm pads at 0.65 mm pitch, 0.15 m
   (pin 8) from the track; FB (pin 2) and NR/SS (pin 6) leave along their pin's centre line
   at 0.25 mm, 0.275 mm from the pins either side. S-5's courtyard relaxation is never
   used.
-- P-5: C11/C14 (U3) and C17/C20 (U4) as placed. FB (U3_FB: pin 2 -> C13.1 -> R2.1 -> R1.2;
-  U4_FB: pin 2 -> C19.1 -> R4.1 and R3.2) and NR/SS (pin 6 -> C12.1, C18.1) on 0.25 mm F.Cu,
-  no via. Pin 7 (DNC) gets no copper.
+- P-5, with SBVS121E §9.1.3's "do not use vias between the capacitor and the pin" (P-5/no-via,
+  R6 fix round 1): each capacitor joins its IN or OUT pin on F.Cu with no via. The input
+  capacitor C11.1 (C17.1) feeds pin 8 by 3.2 mm of track. The output capacitors are north
+  of each LDO (placement.md §7, R6 fix round 1): C14 (C20) with pad 1 over pin 1 and pad 2
+  over the PowerPAD, so OUT is 1.4 mm of track from pin 1 and the ground pad drops 1.7 mm
+  straight into pad 9; C15 east of C14 (U3) and C21 above C20 (U4) on the same copper. FB
+  (U3_FB: pin 2 -> C13.1 -> R2.1 -> R1.2; U4_FB: pin 2 -> C19.1 -> R4.1 and R3.2) and NR/SS
+  (pin 6 -> C12.1, C18.1) on 0.25 mm F.Cu, no via. Pin 7 (DNC) gets no copper.
 - P-6: pad 9 is soldered to an INTAN_GND area on L1 (the pad itself, joined on F.Cu to
-  pin 4, to the output capacitors' ground pads C15.2 and C14.2 (C21.2, C20.2) and to the
-  NR/SS capacitor's C12.2 (C18.2), so the LDO's local grounds meet at its PowerPAD and
-  need no via of their own in the ISO_N12 band) and tied to the L2 INTAN_GND
+  pin 4, to the output capacitors' ground pads and to the NR/SS capacitor's C12.2 (C18.2),
+  which rises into it from the south between the pin columns, so the LDO's local grounds
+  meet at its PowerPAD, SBVS121E §11.1.1, and need no via of their own) and tied to the L2
+  INTAN_GND
   plane by four vias under the pad, 2 x 2 at 0.8 x 1.0 mm (the count and size are
   [engineering judgment]: the sources give neither; four N-14 vias fit inside the
   1.57 x 1.89 mm pad with 0.5 mm of laminate between drills). "No other net's copper
   passes under either part" (all four layers, the ruling of R3 fix round 1): inside each
   courtyard every track, via and fill is on one of the part's own nets; In1.Cu there is
   INTAN_GND and In2.Cu the part's own output (ISO_P12 under U3, ISO_N12 under U4).
-- The outputs: pin 1 north to R1.1 / its via, with the feed-forward capacitor C13.2 / C19.2
-  on it; the output capacitors C14.1 and C15.1 (C20.1, C21.1) joined, with a via of their
-  own between them. Pin 1 and the output capacitors meet on the output plane under the
-  part (ISO_P12 under U3, ISO_N12 under U4), their vias 5.5 mm (U3) and 5.2 mm (U4) apart:
-  the FB track from pin 2 and the feed-forward capacitor lie between pin 1 and the output
-  capacitors on F.Cu.
+- The outputs: from C14.1 a run along y 179.1 (0.35 mm under NT4) west to R1.1, which
+  feeds C13.2 below it and carries the output's one plane via, and east to C15.1. U4: from
+  pin 1 a branch west to C19.2 with the output's plane via. The pad-9 vias sit under the
+  footprint's paste apertures; the back side is tented (the plan's fab-look notes).
 
 THE ISO_PWR BRANCHES THE PLANES DO NOT REACH (Notes from R3).
 - ISO_5V: one plane via at (154.2, 174.0) in the ISO_5V block's south-east, feeding C158.1
@@ -73,7 +79,10 @@ THE ISO_PWR BRANCHES THE PLANES DO NOT REACH (Notes from R3).
   R4.2, C158.2, the INA105 bypasses') takes INTAN_GND by a via of its own. None of these
   vias sits in the ISO_N12 strip or in the U4 band where it would narrow ISO_N12: C89.2's
   and C97.2's vias are south of the strip, C11.2's and C17.2's between the capacitor and
-  its ferrite (plane necks unchanged from stage 4).
+  its ferrite (plane necks unchanged from stage 4). The input capacitors' ground is the one
+  place a via stays between a capacitor and an LDO pin (R6 fix round 1, M-2): the only F.Cu
+  way to the LDO's ground, north of the pin-8 feed, is 10.0 to 10.3 mm, the "long trace"
+  SBVS121E §11.1 discourages; the via drops to the INTAN_GND plane directly below.
 
 ISO_PWR widths (N-5): every ISO_PWR track is 0.5 mm. FB and NR/SS are Default class at
 0.25 mm; the INTAN_GND ties at the LDOs are 0.3 mm (pin 4 to pad 9 passes pin 3 at
@@ -87,7 +96,7 @@ from __future__ import annotations
 
 STAGE = 5
 NAME = "intan-supply"
-DUE = ["P-5", "P-8"]
+DUE = ["P-5", "P-5/no-via", "P-8"]
 COMPLETE = ["ISO_5V", "ISO_N12", "ISO_N15_FILT", "ISO_N15_RAW", "ISO_P12", "ISO_P15_FILT",
             "ISO_P15_RAW", "U3_FB", "U3_NRSS", "U4_FB", "U4_NRSS"]
 
@@ -136,67 +145,70 @@ def _chain(dy: float, filt: str, nrss: str) -> list[dict]:
         # C11.1 -> a via west of it -> B.Cu -> a via south-west of pin 5 -> U3.5 (south end)
         _t(filt, W_ISO, (149.4, y(183.5)), (148.35, y(183.5))),
         _v(filt, 148.35, y(183.5)),
-        _t(filt, W_ISO, (148.35, y(183.5)), (145.0, y(185.35)), layer="B.Cu"),
-        _v(filt, 145.0, y(185.35)),
-        _t(filt, W_ISO, (145.0, y(185.35)), (145.7, y(184.65))),
+        _t(filt, W_ISO, (148.35, y(183.5)), (145.35, y(185.25)), layer="B.Cu"),
+        _v(filt, 145.35, y(185.25)),
+        _t(filt, W_ISO, (145.35, y(185.25)), (145.7, y(184.65))),
         # NR/SS: pin 6 east, round pin 5's end, into C12.1 from the north-east
         _t(nrss, W_SIG, (146.75, y(183.825)), (147.25, y(183.825)), (147.25, y(185.6)),
            (146.65, y(186.2))),
-        # P-6: pin 4 -> pad 9 -> C15.2, on F.Cu
+        # P-6: pin 4 -> pad 9, on F.Cu
         _t(GND, W_TIE, (142.2, y(184.475)), (142.9, y(184.475)), (143.4, y(184.2))),
-        _t(GND, W_TIE, (142.9, y(184.475)), (143.275, y(185.9))),
-        # the LDO's ground pads on the same L1 area: C12.2 (NR/SS) and the output
-        # capacitor C14.2 join C15.2 on F.Cu, so pad 9's vias are their plane contact
-        _t(GND, W_GND, (145.9, y(187.8)), (143.8, y(187.8)), (143.275, y(187.275)),
-           (143.275, y(186.5))),
+        # C12.2 (NR/SS) up into pad 9 from the south, between the pin columns: pad 9's vias
+        # are its plane contact
+        _t(GND, W_GND, (145.9, y(187.8)), (144.9, y(187.8)), (144.5, y(187.4)),
+           (144.5, y(184.3))),
     ]
     # P-6: four vias under pad 9 to the L2 INTAN_GND plane
     out += [_v(GND, x, y(yy)) for x in (143.6, 144.4) for yy in (183.0, 184.0)]
-    # the filters' ground pads, each by its own via: C10.2's north, C11.2's east, in the gap
-    # to the ferrite (north of C17.2, U4's twin would leave ISO_N12 a 3.1 mm neck under the
-    # U4 band's top edge)
-    out += _gnd((160.95, y(183.2)), (160.95, y(182.1)))
+    # the input capacitor's ground, C11.2 (C17.2), by its own via east, in the gap to the
+    # ferrite (R6 fix round 1, M-2: an F.Cu route to the LDO's ground, north of the pin-8
+    # feed, is 10.0-10.3 mm, the "long trace" SBVS121E §11.1 discourages; one via to the
+    # INTAN_GND plane on the next layer is the shorter return)
     out += _gnd((151.8, y(183.5)), (152.65, y(183.5)))
+    # C10.2 (the raw side's capacitor) by its own via, north
+    out += _gnd((160.95, y(183.2)), (160.95, y(182.1)))
     return out
 
 
 def _u3_west() -> list[dict]:
-    """U3's output (ISO_P12) and feedback (U3_FB), west of the part."""
+    """U3's output (ISO_P12) and feedback (U3_FB). The output capacitors are north of the
+    part (anchored by R6 fix round 1): C14 with pad 1 over pin 1 and pad 2 over pad 9, C15
+    east of it with its ground pad facing C14's."""
     out = [
-        # pin 1 from its free (north) end to R1.1, a plane via on the way, C13.2 off it
-        # (a branch and a via each join at a vertex: KiCad joins a track end to another
-        # track's end, and the judge's net graph joins a via only to a track end)
-        _t("ISO_P12", W_ISO, (141.85, 182.4), (141.85, 181.5), (141.85, 180.6),
-           (141.85, 179.0)),
-        _v("ISO_P12", 141.85, 180.6),
-        _t("ISO_P12", W_ISO, (141.85, 181.5), (141.375, 181.975), (140.0, 181.975)),
-        # the output capacitors C14.1 and C15.1, joined, with a plane via between them
-        _t("ISO_P12", W_ISO, (139.9, 185.4), (140.45, 185.95), (140.75, 185.95),
-           (141.05, 186.25), (141.5, 186.25)),
-        _v("ISO_P12", 140.75, 185.95),
+        # OUT: pin 1 from its free (north) end straight into C14.1, 1.4 mm, no via
+        _t("ISO_P12", W_ISO, (142.2, 182.4), (142.2, 181.0)),
+        # C14.1 north to a run along y 179.1 (0.35 mm under NT4, 0.33 mm over the capacitors'
+        # ground pads): west to R1.1, east to C15.1 (each joint a vertex)
+        _t("ISO_P12", W_ISO, (142.2, 180.0), (142.2, 179.1)),
+        _t("ISO_P12", W_ISO, (140.3, 178.45), (140.95, 179.1), (142.2, 179.1), (147.2, 179.1),
+           (147.495, 179.395), (147.495, 180.1)),
+        # R1.1 south to the feed-forward capacitor C13.2, with the output's plane via on it
+        _t("ISO_P12", W_ISO, (140.0, 178.5), (140.0, 180.45), (140.0, 181.7)),
+        _v("ISO_P12", 140.0, 180.45),
         # U3_FB: pin 2 -> C13.1 -> R2.1, and R2.1 north round C13's west to R1.2
         _t("U3_FB", W_SIG, (141.6, 183.175), (140.0, 183.175)),
         _t("U3_FB", W_SIG, (139.5, 183.3), (138.2, 183.3)),
-        _t("U3_FB", W_SIG, (138.1, 182.9), (138.1, 179.25), (138.6, 178.75), (139.9, 178.75)),
+        _t("U3_FB", W_SIG, (138.1, 182.9), (138.1, 177.075), (138.6, 176.575),
+           (139.8, 176.575)),
+        # GND: C14.2 straight down into pad 9 between the pin columns; C15.2 to C14.2
+        _t(GND, W_GND, (144.1, 181.0), (144.1, 182.7)),
+        _t(GND, W_GND, (144.4, 180.4), (145.7, 180.4)),
     ]
-    # C14.2 east under C15.1 to C15.2, on pad 9's L1 ground area
-    out.append(_t(GND, W_GND, (140.0, 187.45), (142.7, 187.45), (143.275, 186.875),
-                  (143.275, 186.5)))
     out += _gnd((136.2, 183.25), (135.35, 183.25))             # R2.2
     return out
 
 
 def _u4_west() -> list[dict]:
-    """U4's output (ISO_N12) and feedback (U4_FB), west of the part."""
+    """U4's output (ISO_N12) and feedback (U4_FB). The output capacitors are north of the
+    part (anchored by R6 fix round 1): C20 with pad 1 over pin 1 and pad 2 over pad 9, C21
+    above it, so OUT and GND each run as one straight column."""
     out = [
-        # pin 1 from its free (north) end to a plane via, C19.2 off it
-        _t("ISO_N12", W_ISO, (141.85, 190.9), (141.85, 190.3), (141.85, 189.4)),
-        _v("ISO_N12", 141.85, 189.4),
-        _t("ISO_N12", W_ISO, (141.85, 190.3), (140.0, 190.3)),
-        # the output capacitors C20.1 and C21.1, joined, with a plane via between them
-        _t("ISO_N12", W_ISO, (139.9, 193.9), (140.45, 194.45), (140.75, 194.45),
-           (141.05, 194.75), (141.5, 194.75)),
-        _v("ISO_N12", 140.75, 194.45),
+        # OUT: pin 1 from its free (north) end straight into C20.1, then C21.1; C19.2 off it
+        # with the output's plane via (each joint a vertex)
+        _t("ISO_N12", W_ISO, (141.85, 190.9), (141.85, 190.3), (141.85, 189.5)),
+        _t("ISO_N12", W_ISO, (141.85, 188.3), (141.85, 186.9)),
+        _t("ISO_N12", W_ISO, (141.85, 190.3), (140.75, 190.3), (140.0, 190.3)),
+        _v("ISO_N12", 140.75, 190.3),
         # R3.1 to the plane by its own via, west
         _t("ISO_N12", W_ISO, (137.3, 192.925), (136.4, 192.925)),
         _v("ISO_N12", 136.4, 192.925),
@@ -205,10 +217,10 @@ def _u4_west() -> list[dict]:
         _t("U4_FB", W_SIG, (139.5, 192.1), (138.375, 192.1), (138.375, 190.65),
            (137.3, 189.575)),
         _t("U4_FB", W_SIG, (138.375, 192.1), (138.375, 194.05), (137.85, 194.575)),
+        # GND: C21.2 -> C20.2 -> pad 9, one column between the pin columns
+        _t(GND, W_GND, (143.6, 186.9), (143.6, 188.3)),
+        _t(GND, W_GND, (143.75, 189.5), (143.75, 191.2)),
     ]
-    # C20.2 east under C21.1 to C21.2, on pad 9's L1 ground area
-    out.append(_t(GND, W_GND, (140.0, 195.95), (142.7, 195.95), (143.275, 195.375),
-                  (143.275, 195.0)))
     out += _gnd((135.2, 189.5), (134.35, 189.5))               # R4.2
     return out
 

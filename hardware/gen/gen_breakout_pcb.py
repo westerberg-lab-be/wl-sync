@@ -367,6 +367,48 @@ for _ref, (_x, _y, _rot, _lx, _ly) in {
     ANCHORS[_ref] = (_x, _y, _rot)
     ANCHOR_LABEL[_ref] = (_lx, _ly)
 
+# -- the LDOs' output capacitors (placement.md §7, "U3/U4 output capacitors moved by task R6";
+#    2026-11-26, R6 fix round 1, the user's decision "Move the caps"). P-5's source, TI
+#    SBVS121E §9.1.3 (TPS7A49, U3): "Place the input and output capacitors as close to the
+#    pin as possible, on the same side as the device; do not use vias between the capacitor
+#    and the pin." (SBVS125D §11.1, TPS7A30, U4, likewise: "The use of vias and long traces is
+#    strongly discouraged".) Pass 3 put C14/C15 (U3) and C20/C21 (U4) south of their LDO,
+#    where the FB pin's escape (pin 2 west to C13/C19) cuts OUT (pin 1) off from them on
+#    F.Cu, so R6 could join them to OUT only through two vias and the output plane. Each
+#    10 uF output capacitor now sits directly north of its LDO with pad 1 (OUT) over pin 1
+#    and pad 2 (GND) over the PowerPAD, 0.28 mm of courtyard gap from the LDO: OUT is
+#    1.4 mm of F.Cu from pin 1 and the ground pad drops straight into pad 9 (§11.1.1, "the
+#    ground connection for the bypass capacitor must connect directly to the GND pin").
+#    The 100 nF capacitor goes beside it: under U4 there is room for C21 above C20 (OUT and
+#    GND each a straight column); above U3, NT4 is in the way, so C15 goes east of C14,
+#    turned so the two ground pads face. C14 sits 0.35 mm east of C20's x so that it clears
+#    C13's reference text (a pass-3 part's, which would otherwise be dealt a new place); R1
+#    (U3's FB top resistor) turns vertical at (140.0, 177.4), clear of C14 and of R185's
+#    text. Each new courtyard is 0.25 mm or more from every other courtyard and from every
+#    pass-3 reference text, so pass 3 places every other part and text exactly as before.
+#    The eight anchors whose reference text these moves displace (the five parts, U3, U4,
+#    NT4) take the nearest free place for it, found by search against every courtyard and
+#    text box. P-5 (caps, FB/NR parts within 6 mm of the pins) and the INTAN region hold.
+#    ref -> (x, y, rot, label x, label y).
+for _ref, (_x, _y, _rot, _lx, _ly) in {
+    "C14": (143.15, 180.4, 0, 143.15, 175.65),    # was (139.5, 186.25, 270)
+    "C15": (146.72, 180.4, 180, 149.67, 180.4),   # was (142.5, 186.25, 0)
+    "C20": (142.8, 188.9, 0, 139.65, 188.9),      # was (139.5, 194.75, 270)
+    "C21": (142.8, 186.6, 0, 139.85, 186.6),      # was (142.5, 194.75, 0)
+    "R1": (140.0, 177.4, 90, 138.2, 179.0),       # was (141.0, 178.75, 180)
+    # held where pass 3 put them: with C14/C20 gone from south of each LDO, pass 3 would
+    # move R3 and R4 into that space, C13 0.25 mm south, and C12's text below it
+    "C12": (146.25, 187.0, 270, 148.68, 187.0),
+    "C13": (139.75, 182.75, 90, 139.75, 180.47),
+    "R3": (137.5, 193.75, 270, 137.5, 196.03),
+    "R4": (136.25, 189.5, 180, 136.25, 187.97),
+}.items():
+    ANCHORS[_ref] = (_x, _y, _rot)
+    ANCHOR_LABEL[_ref] = (_lx, _ly)
+# their texts' old places are now courtyards (U3's, U4's and NT4's were (144.0, 180.95),
+# (144.0, 189.45) and (146.0, 179.55))
+ANCHOR_LABEL.update({"U3": (139.8, 184.9), "U4": (144.0, 194.4), "NT4": (146.0, 175.65)})
+
 # Silkscreen notes beside each slot, as the mule has: (text, centre, height).
 BARRIER_TEXT = [
     ("NI ISOLATION BARRIER", (40.0, 104.0), 1.0),

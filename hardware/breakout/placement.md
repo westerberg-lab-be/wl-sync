@@ -467,6 +467,65 @@ courtyard or its reference text. So:
   otherwise turn it (the `ISO_5V` pin dealing, as in J2).
 - The board differs from task J3's first commit in `C139` and `R176` only.
 
+### `U3`/`U4` output capacitors moved by task R6 (fix round 1, 2026-11-26)
+
+The user's decision: "Move the caps". P-5's source, TI SBVS121E §9.1.3 (TPS7A49, `U3`):
+"Place the input and output capacitors as close to the pin as possible, on the same side as
+the device; do not use vias between the capacitor and the pin." SBVS121E and SBVS125D §11.1
+(both parts): "The use of vias and long traces is strongly discouraged". Pass 3 put each
+LDO's output capacitors (`C14`/`C15` at `U3`, `C20`/`C21` at `U4`) south of the part. There
+the FB pin's escape (pin 2 west to `C13`/`C19`, `R2`, and north to `R1`) cuts OUT (pin 1) off
+from them on F.Cu, so task R6 could join them to OUT only through two vias and the output
+plane (8.04 and 7.45 mm). A via hop on the FB net does not fit (1.0 mm needed, 0.8 to 0.9
+there).
+
+| Ref | Was | Now | |
+|---|---|---|---|
+| `C14` | (139.5, 186.25, 270) | (143.15, 180.4, 0) | 10 µF: north of `U3`, pad 1 (OUT) over pin 1, pad 2 (GND) over pad 9; its courtyard 0.28 mm from `U3`'s |
+| `C15` | (142.5, 186.25, 0) | (146.72, 180.4, 180) | 100 nF: east of `C14`, turned so the two ground pads face; `NT4` leaves no room above `C14` |
+| `C20` | (139.5, 194.75, 270) | (142.8, 188.9, 0) | 10 µF: north of `U4`, as `C14` at `U3`, in the space `C14`/`C15` held |
+| `C21` | (142.5, 194.75, 0) | (142.8, 186.6, 0) | 100 nF: above `C20`, so that OUT and GND each run as one straight column |
+| `R1` | (141.0, 178.75, 180) | (140.0, 177.4, 90) | `U3`'s FB top resistor, out of `C14`'s way, clear of `R185`'s text |
+
+- **P-5 and P-5/no-via, on the routed board.** Each 10 µF output capacitor is joined to OUT
+  by **1.40 mm** of F.Cu, with no via. Its ground pad drops **1.70 mm** straight into pad 9,
+  as SBVS121E §11.1.1 asks: "the ground connection for the bypass capacitor must connect
+  directly to the GND pin". `C15.1` is 8.42 mm from pin 1 (over a run 0.35 mm under `NT4`)
+  and `C21.1` 2.80 mm, both by track with no via. `P-5/caps` (within 6 mm): `C14.1` 2.15 mm
+  from pin 1, `C20.1` 2.12 mm.
+- **C14 sits 0.35 mm east of `C20`'s x** so that its courtyard keeps 0.25 mm from `C13`'s
+  reference text. That text is a pass-3 part's, which would otherwise be dealt a new place.
+- **No reshuffle.** With `C14` and `C20` gone from south of each LDO, pass 3 would move:
+  - `R3` and `R4` into that space;
+  - `C13` 0.25 mm south;
+  - `C12`'s text below the part.
+  So those four are held where pass 3 had them: `C12` (146.25, 187.0, 270), `C13`
+  (139.75, 182.75, 90), `R3` (137.5, 193.75, 270) and `R4` (136.25, 189.5, 180), each with its
+  text where it was. Every new courtyard is 0.25 mm or more from every other courtyard and
+  every pass-3 text.
+- **Reference text.** The eight anchors whose text these moves displace (the five parts,
+  plus `U3`, `U4` and `NT4`, whose texts were where `C14`, `C20` and `C14`/`C15` now are) each
+  take the nearest free place, found by a search against every courtyard and text box:
+
+  | Ref | Text at |
+  |---|---|
+  | `C14` | (143.15, 175.65) |
+  | `C15` | (149.67, 180.4) |
+  | `C20` | (139.65, 188.9) |
+  | `C21` | (139.85, 186.6) |
+  | `R1` | (138.2, 179.0) |
+  | `U3` | (139.8, 184.9) |
+  | `U4` | (144.0, 194.4) |
+  | `NT4` | (146.0, 175.65) |
+
+  `C14`'s text is 4.75 mm from the part, north of `NT4`, the nearest free place: move it when
+  the silkscreen is finished (R13, M-20).
+- **Checks.** Placement PASS. Judge `FIXED` PASS against main d10df6c (panel connectors,
+  straddlers, `NT1`, `J1`, slots and rule areas unchanged). The parts placed by rule fall
+  from 386 to 377, and the anchors rise from 158 to 167.
+- The placed board differs from task R6's (000b681) in these five parts and the eight texts
+  only.
+
 ### The board's mounting holes (task R0, 2026-11-22)
 
 The user's decision: "Use these 8"; then (5, 20), which lies under the CM5 IO Board (x 0 to

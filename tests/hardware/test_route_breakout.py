@@ -1150,7 +1150,7 @@ def test_stage_04_p10_sees_a_shared_branch(full, tmp_path):
 
 
 # ---- stage 5 (task R6): the Intan supply chain ----------------------------------------------
-STAGE_05_DUE = ["P-5", "P-8"]
+STAGE_05_DUE = ["P-5", "P-5/no-via", "P-8"]
 # the nets stage 5 finishes: U2's secondary through both pi filters (P-4), the LDOs' FB and
 # NR/SS nets (P-5), and the ISO_PWR plane nets whose far branches it routes (N-5; Notes from
 # R3). INTAN_GND (P-6's vias, the ground pads) is touched, not complete.
@@ -1183,7 +1183,9 @@ out = {}
 for ref in ("U3", "U4"):
     fp = b.FindFootprintByReference(ref)
     cy = pcbnew.SHAPE_POLY_SET(fp.GetCourtyard(pcbnew.F_CrtYd))
-    own = sorted({p.GetNetname() for p in fp.Pads()})
+    # the part's own nets: its pads' nets, not '' (the paste-only pads have no net; R6 fix
+    # round 1, M-4: with '' counted as its own, copper with no net would pass under it)
+    own = sorted({p.GetNetname() for p in fp.Pads() if p.GetNetname()})
     bb = fp.GetCourtyard(pcbnew.F_CrtYd).BBox()
     items, fills = [], {}
     for lname in LAYERS:
@@ -1336,11 +1338,20 @@ def check_stage_05(root: Path, tmp: Path, waive: str) -> None:
     assert conn["status"] == "PASS", conn
     checks = {c["id"]: c for c in js["checks"]}
     for d in STAGE_05_DUE:
-        assert checks[d]["status"] == "PASS", (d, checks[d])
+        cid, _, key = d.partition("/")
+        if key:
+            got = [cl["status"] for cl in checks[cid]["clauses"] if cl["key"] == d]
+            assert got == ["PASS"], (d, checks[cid])
+        else:
+            assert checks[cid]["status"] == "PASS", (d, checks[cid])
     # P-5 whole: pin 7 bare, FB and NR/SS short (SHORT, on complete nets), the capacitors and
-    # the FB/NR parts at the pins
+    # the FB/NR parts at the pins, and (R6 fix round 1) each input and output capacitor
+    # joined to its IN or OUT pin with no via, on all four: C11, C14 (U3), C17, C20 (U4)
     assert {cl["status"] for cl in checks["P-5"]["clauses"]} == {"PASS"}, checks["P-5"]
     assert any(cl["key"] == "P-5/short" for cl in checks["P-5"]["clauses"]), checks["P-5"]
+    nv = [cl for cl in checks["P-5"]["clauses"] if cl["key"] == "P-5/no-via"]
+    assert len(nv) == 1 and len(nv[0]["evidence"]) == 4, nv
+    assert all("mm of track, no via" in e for e in nv[0]["evidence"]), nv
     # every ISO_PWR track on the board 0.5 mm or wider (N-5)
     tracks = json.loads(kicad(ALL_TRACKS, str(root / BOARD_PCB)).strip().splitlines()[-1])
     narrow = [t for t in tracks if t[0] in ISO_PWR and t[2] < 0.5 - 1e-9]
@@ -1379,6 +1390,26 @@ def test_stage_05_p6_sees_foreign_copper(full, tmp_path):
     assert p.returncode == 0, p.stdout + p.stderr
     got = p6_under(tree)
     assert ["B.Cu", "track", NET] in got["U3"]["items"], got["U3"]
+    with pytest.raises(AssertionError):
+        check_p6(tree)
+
+
+def test_stage_05_p6_sees_copper_with_no_net(full, tmp_path):
+    """The negative control for M-4 (R6 fix round 1): a probe stage 99 lays one B.Cu track
+    with no net across U4's courtyard. The part's paste-only pads have no net either, and
+    check_p6 once counted '' among the part's own nets; it must refuse this track."""
+    src, p = full
+    assert p.returncode == 0, p.stdout + p.stderr
+    tree = tmp_path / "wt"
+    shutil.copytree(src, tree, ignore=shutil.ignore_patterns("__pycache__"))
+    probe = {"net": "", "layer": "B.Cu", "width": 0.2,
+             "pts": [[141.5, 190.5], [141.5, 193.5]]}
+    write_stage(tree, 99, complete=[], tracks=[probe])
+    p = drive(tree, "build")
+    assert p.returncode == 0, p.stdout + p.stderr
+    got = p6_under(tree)
+    assert ["B.Cu", "track", ""] in got["U4"]["items"], got["U4"]
+    assert "" not in got["U4"]["own"], got["U4"]["own"]
     with pytest.raises(AssertionError):
         check_p6(tree)
 

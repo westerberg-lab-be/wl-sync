@@ -598,7 +598,7 @@ level in R2 fix round 1, so that every row can pass).
 | R3 | 1–2, fences and planes | every plane net, on In1.Cu (the four grounds, S-6) and In2.Cu (rails, S-7); G-9 | `S-7` (all three clauses: layer, region, and every plane poured), `G-1/overlap`, `G-3` | each plane fill one piece; narrowest neck ≥ 2.0 mm [engineering judgment; the trial's better board had 2.5] |
 | R4 | 3, star and inlet | G-1 to G-8, G-14, G-15, P-1, P-2, N-1 to N-3; `P5_RAW`, `FAN_12V_RAW` across the split | `G-1/overlap`, `G-3`, `G-4`, `G-5`, `G-6`, `N-1`, `N-2`, `G-10/foreign`, `G-10/once`, `G-10/stretch` | nothing narrower than 2 mm joins `NT1` (G-8, by measurement in the report) |
 | R5 | 4, the barrier parts | B-12, B-13, P-3, P-7 to P-10, K-34, K-35, G-6; J2's and J3's escapes | `B-13`, `B-13-ALL`, `K-35/joined`, `P-8` | vias in pads 0; every opto output by its J2 window |
-| R6 | 5, the Intan supply chain | P-4 to P-6, `ISO_PWR` nets, N-12 | P-5, P-8 | P-6's vias under `U3`/`U4` pad 9 present |
+| R6 | 5, the Intan supply chain | P-4 to P-6, `ISO_PWR` nets, N-12 | P-5, `P-5/no-via`, P-8 | P-6's vias under `U3`/`U4` pad 9 present |
 | R7 | 6, the barcode family | K-1 to K-10 | K-2, K-4 | each barcode net ≤ 1.5× MST |
 | R8 | 7, the split crossings | G-10, G-11 (46 nets), B-17, B-18 (16 mux/sense traces) | `G-10` (whole: G-11's list is its `G-10/all-cross` clause, every G-11 net crossing), `B-16`, `B-18` | one corridor; every G-11 net crosses once |
 | R9 | 8, the analog front ends | K-11 to K-23; guard rings; the BNC pairs | `K-23/length`, `K-23/vias` | no via on `A_PD*_CLAMP` |
@@ -694,6 +694,25 @@ Notes from R5 (stage 4, the parts on the barriers; controller's rulings in R5 fi
   an LED resistor's least of all, may join it. `test_stage_04_barrier_parts` walks it at
   every stage and refuses a shared branch (negative control
   `test_stage_04_p10_sees_a_shared_branch`).
+
+Notes from R6 (stage 5, the Intan supply chain; the user's decision and the controller's
+rulings in R6 fix round 1, 2026-11-26):
+
+- P-5 gains its source's no-via sentence (the user, 2026-11-26): TI SBVS121E §9.1.3, "do not
+  use vias between the capacitor and the pin". The judge's clause `P-5/no-via`
+  (requirement) holds each input and output capacitor (`C11`, `C14` on `U3`; `C17`, `C20` on
+  `U4`) joined to its IN (pin 8) or OUT (pin 1) pin by tracks and pads alone. It is due from
+  R6 (the row above).
+- "Move the caps" (the user, 2026-11-26): `C14`, `C15`, `C20`, `C21` and `R1` are anchored
+  north of their LDO (`placement.md` §7), so that OUT reaches the output capacitors on F.Cu
+  (1.4 mm, no via). `C12`, `C13`, `R3` and `R4` are held where pass 3 had them. The
+  placement hash moved, so stages 2 to 5 were routed again: stages 2 to 4 gave the same
+  copper.
+- Fab look (M-3): the four vias under each of `U3`/`U4` pad 9 sit under the footprint's paste
+  apertures. The back side is tented (`setup.tenting back yes`); at assembly they need
+  tenting, plugging or fill (TI's land-pattern note: "It is recommended that vias under
+  paste be filled, plugged or tented"), or the 0.3 mm holes can take the paste printed over
+  them.
 
 R13 also updates `placement.md` (every nudge), the `hardware/README.md` counts, and
 `routing-brief.md` §6 (closed items). It records which "by eye" items of §7 item 5 the
