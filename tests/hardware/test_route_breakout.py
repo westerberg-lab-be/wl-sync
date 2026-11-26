@@ -1414,6 +1414,110 @@ def test_stage_05_p6_sees_copper_with_no_net(full, tmp_path):
         check_p6(tree)
 
 
+# ---- stage 6 (task R7): the barcode family ---------------------------------------------------
+STAGE_06_DUE = ["K-2", "K-4"]
+# constraints.md §5.1's family, as the judge reads K-2 (fix round 1 of R2): every net named
+# BARCODE_* or CAM_SYNC_*, 21 on this board. BARCODE_NI is stage 4's (the NI island, R5);
+# stage 6 completes the other 20, BARCODE_INTAN extended from stage 4's copper.
+BARCODE_FAMILY = sorted([
+    "BARCODE_RAW", "BARCODE_BUF", "BARCODE_INTAN_BUF", "BARCODE_PI", "BARCODE_HB",
+    "BARCODE_HB_LED", "BARCODE_NI", "BARCODE_NI_LEDA", "BARCODE_INTAN", "BARCODE_INTAN_LEDA",
+    "BARCODE_INTAN_BNC", "CAM_SYNC_EYE", "CAM_SYNC_EYE_BUF", "CAM_SYNC_BEH1",
+    "CAM_SYNC_BEH1_BUF", "CAM_SYNC_BEH2", "CAM_SYNC_BEH2_BUF", "CAM_SYNC_BEH3",
+    "CAM_SYNC_BEH3_BUF", "CAM_SYNC_BEH4", "CAM_SYNC_BEH4_BUF"])
+STAGE_06_COMPLETE = [n for n in BARCODE_FAMILY if n != "BARCODE_NI"]
+BARCODE_BOUND = 1.5                 # the R7 row: each barcode net at most 1.5 x its MST
+
+# Every net's routed track length (KiCad's own, segments only) and its pads' positions, for
+# the nets named in argv[2] (comma-separated). Prints JSON {net: [length_mm, [[x, y], ...]]}.
+NET_LENGTHS = r"""
+import json, sys, pcbnew
+b = pcbnew.LoadBoard(sys.argv[1])
+want = set(sys.argv[2].split(","))
+out = {n: [0.0, []] for n in want}
+for t in b.GetTracks():
+    if t.GetClass() == "PCB_TRACK" and t.GetNetname() in want:
+        out[t.GetNetname()][0] += pcbnew.ToMM(t.GetLength())
+for fp in b.GetFootprints():
+    for p in fp.Pads():
+        if p.GetNetname() in want:
+            q = p.GetPosition()
+            out[p.GetNetname()][1].append([pcbnew.ToMM(q.x), pcbnew.ToMM(q.y)])
+print(json.dumps(out))
+"""
+
+
+def barcode_lengths(root: Path) -> dict:
+    """Each barcode-family net's routed length against its octilinear MST (the judge's own
+    mst_length, SHORT's lower bound): {net: (length, mst, ratio)}."""
+    sys.path.insert(0, str(REPO / "hardware" / "gen"))
+    import judge_layout as jl
+    got = json.loads(kicad(NET_LENGTHS, str(root / BOARD_PCB),
+                           ",".join(BARCODE_FAMILY)).strip().splitlines()[-1])
+    out = {}
+    for n, (length, pads) in got.items():
+        m = jl.mst_length([tuple(p) for p in pads])
+        out[n] = (round(length, 2), round(m, 2), round(length / m, 3) if m else None)
+    return out
+
+
+def check_stage_06(root: Path, tmp: Path, waive: str) -> dict:
+    """Stage 6's acceptance (task R7), on `root`'s board as built through any later stage.
+    Returns the lengths."""
+    routes = root / "hardware" / "breakout" / "routes"
+    mod = stage_module(6, root)
+    assert sorted(mod.DUE) == sorted(STAGE_06_DUE)
+    route = json.loads((routes / "stage-06.json").read_text())
+    assert route["complete"] == STAGE_06_COMPLETE
+    assert sorted(route["due"]) == sorted(STAGE_06_DUE)
+    assert not route["zones"]
+    cu = route["tracks"] + [f["track"] for f in route["fixed"] if "track" in f]
+    vias = route["vias"] + [f["via"] for f in route["fixed"] if "via" in f]
+    nets = {c["net"] for c in cu + vias}
+    assert nets == set(STAGE_06_COMPLETE), sorted(nets)
+    # outer layers only (no inner-layer signal: R1d's target, met), and no narrower track
+    assert all(t["layer"] in ("F.Cu", "B.Cu") for t in cu)
+    assert all(t["width"] >= 0.2 - 1e-9 for t in cu)
+    # the contract: nothing of stage 6's lost from the union over the stages built
+    assert set(STAGE_06_DUE) <= set((routes / "due.txt").read_text().split())
+    assert set(BARCODE_FAMILY) <= set((routes / "complete.nets").read_text().split())
+    assert set(BARCODE_FAMILY) <= set((routes / "touched.nets").read_text().split())
+    code, js, stdout = judge_board(root, tmp / "judge06.json", waive)
+    assert code == 0, stdout[-6000:]
+    conn = [g for g in js["gates"] if g["id"] == "CONNECTIVITY"][0]
+    assert conn["status"] == "PASS", conn
+    checks = {c["id"]: c for c in js["checks"]}
+    for d in STAGE_06_DUE:
+        assert checks[d]["status"] == "PASS", (d, checks[d])
+    # K-2: all 21 nets judged, no copper in AGND
+    k2 = {cl["key"]: cl for cl in checks["K-2"]["clauses"]}
+    assert k2["K-2/agnd"]["status"] == "PASS", k2
+    assert any("21 nets checked" in e for e in k2["K-2/agnd"]["evidence"]), k2
+    # K-4: all three clauses judged and PASS, SHORT on the three isolated nets
+    k4 = {cl["key"]: cl for cl in checks["K-4"]["clauses"]}
+    assert sorted(k4) == ["K-4/clear", "K-4/island", "K-4/short"], sorted(k4)
+    assert {cl["status"] for cl in k4.values()} == {"PASS"}, k4
+    short = " ".join(k4["K-4/short"]["evidence"])
+    for n in ("BARCODE_NI", "BARCODE_INTAN", "BARCODE_INTAN_BNC"):
+        assert f"{n}:" in short, short
+    # the row's bound: every barcode-family net at most 1.5 x its MST
+    lengths = barcode_lengths(root)
+    over = {n: v for n, v in lengths.items() if v[2] is None or v[2] > BARCODE_BOUND + 1e-9}
+    assert not over, over
+    return lengths
+
+
+def test_stage_06_barcode(tmp_path):
+    """Task R7, routing-brief §3 step 6: the barcode family (K-1 to K-10), inside its strip
+    in DGND and its two islands, before the rest of the digital nets. Every BARCODE_* and
+    CAM_SYNC_* net is complete; none has copper in, over or under AGND (K-2); the isolated
+    nets stay in their islands, short, and the Intan one clear of INTAN_AO* and the INA105s
+    (K-4); each barcode net is at most 1.5 x its MST (the row's bound). The judge must PASS
+    the R7 row's column (K-2, K-4). Judged on the committed board as built through its
+    latest stage, with that stage's waiver."""
+    check_stage_06(REPO, tmp_path, stage_waiver(built_through()))
+
+
 # ---- zone fills (task R4, fix round 1): one at a time, highest priority first -------------
 # A KiCad script on a tree's placed board with its route files applied. Mode "order": the
 # fill order board_io uses, and whether each zone is higher than every one after it. Mode
