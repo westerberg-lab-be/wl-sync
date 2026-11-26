@@ -1521,6 +1521,122 @@ def test_stage_06_barcode(tmp_path):
     check_stage_06(REPO, tmp_path, stage_waiver(built_through()))
 
 
+# ---- stage 7 (task R8): the split crossings ------------------------------------------------
+STAGE_07_DUE = ["G-10", "B-16", "B-18"]
+MUX_ADDR = [f"MUX{m}_A{a}" for m in range(1, 9) for a in range(4)]
+MUX_OUTS = [f"MUX_OUT{m}" for m in range(1, 9)]
+STAGE_07_COMPLETE = sorted(MUX_ADDR + MUX_OUTS + [
+    "A_MISC1_COMP", "PD1_COMP_PFI_BUF", "CAM_FRAME_EYE_CLAMP", "CAM_FRAME_BEH_CLAMP",
+    "CAM_FRAME_EYE", "CAM_FRAME_BEH", "CAM_FRAME_THR"])
+# touched, not complete: three comparator outputs and the I2C pair taken across to their
+# nearest DGND load (the rest of each is R11's), the sense traces' AGND, and the two rails
+STAGE_07_PARTIAL = ["PD1_COMP", "PD2_COMP", "ACC_TRIG", "I2C_SCL", "I2C_SDA", "AGND",
+                    "+3V3", "+12V"]
+CORRIDOR = (50.0, 165.0)            # the judge's G-10 reading (accepted 2026-11-22)
+CORRIDOR_GAP = 5.0
+
+# Every track segment that crosses x = 170 at y < 165 (the AGND/DGND split, from the back
+# edge to the Intan line), any layer: prints JSON [[net, layer, y], ...].
+SPLIT_CROSSINGS = r"""
+import json, sys, pcbnew
+b = pcbnew.LoadBoard(sys.argv[1])
+out = []
+for t in b.GetTracks():
+    if t.GetClass() != "PCB_TRACK":
+        continue
+    a, c = t.GetStart(), t.GetEnd()
+    x1, y1, x2, y2 = (pcbnew.ToMM(v) for v in (a.x, a.y, c.x, c.y))
+    if (x1 > 170.0) == (x2 > 170.0):
+        continue
+    y = y1 + (170.0 - x1) / (x2 - x1) * (y2 - y1)
+    if y < 165.0:
+        out.append([t.GetNetname(), t.GetLayerName(), round(y, 3)])
+print(json.dumps(sorted(out, key=lambda c: c[2])))
+"""
+
+
+def split_crossings(root: Path) -> list:
+    return json.loads(kicad(SPLIT_CROSSINGS, str(root / BOARD_PCB)).strip().splitlines()[-1])
+
+
+def check_stage_07(root: Path, tmp: Path, waive: str) -> dict:
+    """Stage 7's acceptance (task R8), on `root`'s board as built through any later stage.
+    Returns the crossings and the judge's checks."""
+    sys.path.insert(0, str(REPO / "hardware" / "gen"))
+    import judge_layout as jl
+    routes = root / "hardware" / "breakout" / "routes"
+    mod = stage_module(7, root)
+    assert sorted(mod.DUE) == sorted(STAGE_07_DUE)
+    route = json.loads((routes / "stage-07.json").read_text())
+    assert route["complete"] == STAGE_07_COMPLETE
+    assert sorted(route["due"]) == sorted(STAGE_07_DUE)
+    assert not route["zones"]
+    cu = route["tracks"] + [f["track"] for f in route["fixed"] if "track" in f]
+    vias = route["vias"] + [f["via"] for f in route["fixed"] if "via" in f]
+    nets = {c["net"] for c in cu + vias}
+    assert nets == set(STAGE_07_COMPLETE) | set(STAGE_07_PARTIAL), sorted(nets)
+    # outer layers only (R1d's inner-layer target), and no track under its class's width
+    assert all(t["layer"] in ("F.Cu", "B.Cu") for t in cu)
+    assert all(t["width"] >= 0.2 - 1e-9 for t in cu)
+    assert all(t["width"] >= 0.25 - 1e-9 for t in cu if t["net"] in MUX_OUTS)
+    assert all(t["width"] >= 0.4 - 1e-9 for t in cu if t["net"] in ("+3V3", "+12V"))
+    # the contract: nothing of stage 7's lost from the union over the stages built
+    assert set(STAGE_07_DUE) <= set((routes / "due.txt").read_text().split())
+    assert set(STAGE_07_COMPLETE) <= set((routes / "complete.nets").read_text().split())
+    assert nets <= set((routes / "touched.nets").read_text().split())
+    # the row's bounds, measured on the board itself: one corridor, every G-11 net (G-11's
+    # 46 and the rails +12V and +3V3, the judge's G11_NETS) across x = 170 exactly once
+    xs = split_crossings(root)
+    per = {}
+    for net, layer, y in xs:
+        per.setdefault(net, []).append(y)
+    assert set(per) == set(jl.G11_NETS), sorted(set(per) ^ set(jl.G11_NETS))
+    assert all(len(v) == 1 for v in per.values()), {n: v for n, v in per.items() if len(v) > 1}
+    ys = sorted(y for _, _, y in xs)
+    assert CORRIDOR[0] <= ys[0] and ys[-1] <= CORRIDOR[1], (ys[0], ys[-1])
+    gaps = [b - a for a, b in zip(ys, ys[1:])]
+    assert max(gaps) <= CORRIDOR_GAP, max(gaps)
+    # the judge, partial mode
+    code, js, stdout = judge_board(root, tmp / "judge07.json", waive)
+    assert code == 0, stdout[-6000:]
+    conn = [g for g in js["gates"] if g["id"] == "CONNECTIVITY"][0]
+    assert conn["status"] == "PASS", conn
+    checks = {c["id"]: c for c in js["checks"]}
+    for d in STAGE_07_DUE:
+        assert checks[d]["status"] == "PASS", (d, checks[d])
+    # G-10 whole: its five clauses judged and PASS, every G-11 net crossing
+    g10 = {cl["key"]: cl for cl in checks["G-10"]["clauses"]}
+    assert sorted(g10) == ["G-10/all-cross", "G-10/corridor", "G-10/foreign", "G-10/once",
+                           "G-10/stretch"], sorted(g10)
+    assert {cl["status"] for cl in g10.values()} == {"PASS"}, g10
+    assert any(f"all {len(jl.G11_NETS)} G-11 nets on the board cross" in e
+               for e in g10["G-10/all-cross"]["evidence"]), g10["G-10/all-cross"]
+    # B-18: every clause judged and PASS for all eight channels (no NOT CHECKED length)
+    b18 = {cl["key"]: cl for cl in checks["B-18"]["clauses"]}
+    assert sorted(b18) == ["B-18/at-mux", "B-18/beside", "B-18/length", "B-18/once",
+                           "B-18/sense"], sorted(b18)
+    assert {cl["status"] for cl in b18.values()} == {"PASS"}, b18
+    for k in b18:
+        assert len(b18[k]["evidence"]) == 8, b18[k]
+    # B-16 both clauses judged and PASS; B-17 (the 16 traces the only crossings) holds
+    b16 = {cl["key"]: cl for cl in checks["B-16"]["clauses"]}
+    assert sorted(b16) == ["B-16/primary", "B-16/secondary"], sorted(b16)
+    assert {cl["status"] for cl in b16.values()} == {"PASS"}, b16
+    assert checks["B-17"]["status"] == "PASS", checks["B-17"]
+    return {"crossings": xs, "checks": checks}
+
+
+def test_stage_07_split_crossings(tmp_path):
+    """Task R8, routing-brief §3 step 7: the split crossings (G-10, G-11), then the 16 mux
+    and AGND-sense traces into the Intan INA105s (B-17, B-18). Every G-11 net (its 46 and the
+    rails +12V and +3V3) crosses x = 170 once, all in one corridor (y 50 to 165, no gap over
+    5 mm); each MUX_OUTn crosses y = 165 beside its own AGND sense trace, the two the same
+    length; nothing Intan at U2's or U63's primary pins (B-16). The judge must PASS the R8
+    row's column (G-10 whole, B-16, B-18). Judged on the committed board as built through
+    its latest stage, with that stage's waiver."""
+    check_stage_07(REPO, tmp_path, stage_waiver(built_through()))
+
+
 # ---- zone fills (task R4, fix round 1): one at a time, highest priority first -------------
 # A KiCad script on a tree's placed board with its route files applied. Mode "order": the
 # fill order board_io uses, and whether each zone is higher than every one after it. Mode
