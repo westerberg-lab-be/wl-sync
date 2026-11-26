@@ -1346,11 +1346,14 @@ def check_stage_05(root: Path, tmp: Path, waive: str) -> None:
             assert checks[cid]["status"] == "PASS", (d, checks[cid])
     # P-5 whole: pin 7 bare, FB and NR/SS short (SHORT, on complete nets), the capacitors and
     # the FB/NR parts at the pins, and (R6 fix round 1) each input and output capacitor
-    # joined to its IN or OUT pin with no via, on all four: C11, C14 (U3), C17, C20 (U4)
+    # joined to its IN or OUT pin with no via, on all six: C11, C14, C15 (U3), C17, C20, C21
+    # (U4); C15 and C21, the 100 nF output capacitors, were added in R7 fix round 1 (N-2)
     assert {cl["status"] for cl in checks["P-5"]["clauses"]} == {"PASS"}, checks["P-5"]
     assert any(cl["key"] == "P-5/short" for cl in checks["P-5"]["clauses"]), checks["P-5"]
     nv = [cl for cl in checks["P-5"]["clauses"] if cl["key"] == "P-5/no-via"]
-    assert len(nv) == 1 and len(nv[0]["evidence"]) == 4, nv
+    assert len(nv) == 1 and len(nv[0]["evidence"]) == 6, nv
+    assert {e.split()[0] for e in nv[0]["evidence"]} == \
+        {"C11.1", "C14.1", "C15.1", "C17.1", "C20.1", "C21.1"}, nv
     assert all("mm of track, no via" in e for e in nv[0]["evidence"]), nv
     # every ISO_PWR track on the board 0.5 mm or wider (N-5)
     tracks = json.loads(kicad(ALL_TRACKS, str(root / BOARD_PCB)).strip().splitlines()[-1])

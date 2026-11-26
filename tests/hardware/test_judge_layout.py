@@ -240,6 +240,16 @@ P5_OUT_VIA = ("track('ISO_P12', 'F.Cu', [pad_xy('C14', '1'), (140.5, 179.5)], 0.
               "track('ISO_P12', 'B.Cu', [(140.5, 179.5), (141.4, 181.75)], 0.5);"
               "via('ISO_P12', 141.4, 181.75);"
               "track('ISO_P12', 'F.Cu', [(141.4, 181.75), pad_xy('U3', '1')], 0.5)")
+# R7 fix round 1 (N-2 of R6's re-review): C15.1, the 100 nF output capacitor east of C14, to
+# U3's OUT on F.Cu along y 179.1 into C14.1 (the board's own way); and the same join through a
+# B.Cu hop, its vias clear of every SMD pad by N-16's 0.2 mm
+P5_C15 = ("track('ISO_P12', 'F.Cu', [pad_xy('C15', '1'), (147.495, 179.1), (142.2, 179.1),"
+          " pad_xy('C14', '1')], 0.5)")
+P5_C15_VIA = ("track('ISO_P12', 'F.Cu', [pad_xy('C15', '1'), (148.8, 179.1)], 0.5);"
+              "via('ISO_P12', 148.8, 179.1);"
+              "track('ISO_P12', 'B.Cu', [(148.8, 179.1), (145.0, 179.1)], 0.5);"
+              "via('ISO_P12', 145.0, 179.1);"
+              "track('ISO_P12', 'F.Cu', [(145.0, 179.1), (142.2, 179.1), pad_xy('C14', '1')], 0.5)")
 K11 = "track('A_PD1_CLAMP', 'F.Cu', [(186, 211), (188, 211)])"
 NI_PLANES = ("zone('NI_GND', 'In1.Cu', 1, 101, 68, 239); zone('NI_5V', 'In2.Cu', 1, 101, 68, 239);"
              "via_beside_pads([(f'C{n}', p) for n in range(121, 135) for p in ('1', '2')]"
@@ -341,6 +351,10 @@ N16_BASE = "via('RWD_BTN', 83.0, 182.725)"
 # For the U3/U4 cases: an INTAN_GND via in open island too, so that B-16 (which looks at
 # INTAN_GND copper) is not N/A on the base and PASS on the board with the U3 via.
 N16_INTAN = N16_BASE + ";via('INTAN_GND', 130.0, 205.0)"
+# R7 fix round 1 (M-5): K-4/clear grows the Intan barcode's vias as well as its tracks, and
+# tests INTAN_AO* pads on every part, not only the INA105s'. The base: the barcode track and
+# an INTAN_AO1 track 7 mm apart, and N16_BASE's via so N-16 is judged on both boards
+K4_VIA_BASE = BINTAN + ";track('INTAN_AO1', 'F.Cu', [(120, 212), (125, 212)]);" + N16_BASE
 
 
 # Each case: (check, clause prefix, base, control, evidence the control must print,
@@ -370,6 +384,15 @@ CASES = {
     "K-4/clear": ("K-4", "Intan barcode clear", BINTAN,
                   BINTAN + ";track('INTAN_AO1', 'F.Cu', [(120, 206), (125, 206)])",
                   "within 2.5 mm of track INTAN_AO1"),
+    # R7 fix round 1 (M-5): a barcode via 1.6 mm from INTAN_AO1's track (the tracks stay
+    # 6.75 mm apart), and a barcode track 1.5 mm from R103.2, an INTAN_AO1 pad on a part
+    # that is not an INA105
+    "K-4/clear-via": ("K-4", "Intan barcode clear", K4_VIA_BASE,
+                      K4_VIA_BASE + ";via('BARCODE_INTAN', 122.5, 210.0)",
+                      "via BARCODE_INTAN (122.50,210.00) within 2.5 mm of track INTAN_AO1"),
+    "K-4/clear-aopad": ("K-4", "Intan barcode clear", BINTAN,
+                        BINTAN + ";track('BARCODE_INTAN', 'F.Cu', [(167.5, 175.0), (168.0, 175.0)])",
+                        "within 2.5 mm of R103.2"),
     "G-1/pads": ("G-1", "only NT1 has pads on both", G1, G1 + ";set_pad_net('C9', '1', 'AGND')",
                  "['C9', 'NT1']"),
     "G-1/overlap": ("G-1", "no AGND/DGND pour overlap", G1,
@@ -424,9 +447,16 @@ CASES = {
     "P-5/caps": ("P-5", "input and output capacitors", P5, P5 + ";move('C14', 139.5, 196.0)", "C14."),
     # R6 fix round 1: C14.1 to U3's OUT pin by one F.Cu track, against the same join through
     # a via hop on B.Cu (both carry N16_BASE's via, so N-16 is PASS on both)
+    # (R7 fix round 1: C15 is judged too, and shares C14's net, so both boards join it)
     "P-5/no-via": ("P-5", "each input and output capacitor joins its pin with no via",
-                   P5 + ";" + P5_OUT + ";" + N16_BASE, P5 + ";" + P5_OUT_VIA + ";" + N16_BASE,
+                   P5 + ";" + P5_OUT + ";" + P5_C15 + ";" + N16_BASE,
+                   P5 + ";" + P5_OUT_VIA + ";" + P5_C15 + ";" + N16_BASE,
                    "C14.1 (142.20,180.40) reaches U3.1"),
+    # R7 fix round 1 (N-2): C15.1 joined to U3's OUT only through a B.Cu hop
+    "P-5/no-via-C15": ("P-5", "each input and output capacitor joins its pin with no via",
+                       P5 + ";" + P5_OUT + ";" + P5_C15 + ";" + N16_BASE,
+                       P5 + ";" + P5_OUT + ";" + P5_C15_VIA + ";" + N16_BASE,
+                       "C15.1 (147.50,180.40) reaches U3.1"),
     # the four cases whose control adds or drops the only via carry N16_BASE's via on both
     # boards, so that N-16 is PASS on both and not N/A on one
     "P-8/via": ("P-8", "no via", P8 + ";" + N16_BASE,
@@ -973,9 +1003,12 @@ def test_readings_accepted(judged):
     assert all(c["reading_accepted"] == "2026-11-22" for c in with_reading)
     assert js["readings_accepted"] == {k: "2026-11-22" for k in j.READINGS}
     # G-1's and FIXED's readings grew after the ruling (task R0, mounting holes): said so
-    assert set(j.READINGS_EXTENDED_SINCE_RULING) == {"G-1", "FIXED"}
+    # and K-4's (task R7 fix round 1, M-5: the barcode's vias and every INTAN_AO* pad)
+    assert set(j.READINGS_EXTENDED_SINCE_RULING) == {"G-1", "FIXED", "K-4"}
+    assert set(j.READINGS_EXTENDED_BY) == set(j.READINGS_EXTENDED_SINCE_RULING)
     fixed = checks(js)["FIXED"]
     assert "task R0" in fixed["reading_extended_since_ruling"]
+    assert "[extended since the ruling, task R7]" in stdout
 
 
 def test_every_clause_is_classified(judged):

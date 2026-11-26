@@ -134,7 +134,8 @@ READINGS = {
     "K-4": "\"the shortest path inside their own islands\": BARCODE_NI's copper inside the "
            "NI region and BARCODE_INTAN/_BNC's inside the Intan region, each at most 1.5 x "
            "its MST (SHORT); \"clear of INTAN_AO* and the INA105s\": no Intan barcode track "
-           "within 2.5 mm (the B-7 band) of INTAN_AO* copper or an INA105 pad",
+           "or via within 2.5 mm (the B-7 band) of INTAN_AO* copper, an INTAN_AO* pad on any "
+           "part, or an INA105 pad",
     "G-20": "\"R224 is placed at J19\": an R224 pad within 10 mm of a J19 shell pad",
     "S-7": "S-6 puts the four grounds on L2 and S-7 the rails on L3: a plane net's pour on "
            "In1.Cu/In2.Cu must be on that layer (outer-layer areas such as P-6's and P-12's "
@@ -236,7 +237,13 @@ READINGS_EXTENDED_SINCE_RULING = {
     "FIXED": "extended by task R0 (a0915f8, mounting holes) after the sheet: its \"rule "
              "areas as in the reference\" sentence, with the mh_<hole> exception, is not on "
              "the sheet",
+    "K-4": "extended by task R7 fix round 1 (M-5) after the sheet: the sheet's clearance "
+           "clause grows the Intan barcode tracks only and tests INTAN_AO* copper and the "
+           "INA105 pads; the barcode nets' vias, and INTAN_AO* pads on every part (R103.2, "
+           "say), were added, so the clause measures what its words say",
 }
+# The task that made each extension, for the summary's mark.
+READINGS_EXTENDED_BY = {"G-1": "task R0", "FIXED": "task R0", "K-4": "task R7"}
 SHORT_RATIO = 1.5
 # The plane layer next to each copper layer in S-1's order (L1 signal, L2 ground, L3
 # power, L4 signal); for the two plane layers, the other plane.
@@ -813,7 +820,7 @@ class Result:
         if self.reading_key in ACCEPTED_READINGS:
             s += f" [reading accepted {ACCEPTED_READINGS[self.reading_key]}]"
         if self.reading_key in READINGS_EXTENDED_SINCE_RULING:
-            s += " [extended since the ruling, task R0]"
+            s += f" [extended since the ruling, {READINGS_EXTENDED_BY[self.reading_key]}]"
         return s
 
 
@@ -1457,17 +1464,29 @@ class Judge:
         if intan:
             ao = {n for n in self.contract["nets"] if n.startswith("INTAN_AO")}
             inas = {f"U{k}" for k in range(39, 54, 2)}
+            # every INA105 pad, and every INTAN_AO* pad on any part (R7 fix round 1, M-5)
+            pads = [p for p in self.m.pads if p.ref in inas or p.net in ao]
             near = []
+            # each Intan barcode track and via, grown by the band (R7 fix round 1, M-5: the
+            # vias were left out)
+            grown_items = []
             for s in [s for s in self.m.segs if s.net in intan]:
                 grown = pcbnew.SHAPE_POLY_SET()
-                t = s.obj
-                t.TransformShapeToPolygon(grown, s.lid, nm(CLEAR_MM), MAXERR, pcbnew.ERROR_INSIDE)
+                s.obj.TransformShapeToPolygon(grown, s.lid, nm(CLEAR_MM), MAXERR,
+                                              pcbnew.ERROR_INSIDE)
+                grown_items.append((s, grown))
+            for v in [v for v in self.m.vias if v.net in intan]:
+                grown = pcbnew.SHAPE_POLY_SET()
+                v.obj.TransformShapeToPolygon(grown, self.m.lid[v.layers[0]], nm(CLEAR_MM),
+                                              MAXERR, pcbnew.ERROR_INSIDE)
+                grown_items.append((v, grown))
+            for s, grown in grown_items:
                 gb = poly_bbox(grown)
                 for item, ln, thunk, bb in self.m.copper_items(ao):
                     if bbox_hit(gb, bb) and overlap_mm2(grown, thunk()) > 1e-4:
                         near.append(f"{s!r} within {CLEAR_MM} mm of {item!r}")
-                for p in self.m.pads:
-                    if p.ref in inas and bbox_hit(gb, (p.x, p.y, p.x, p.y), p.reach):
+                for p in pads:
+                    if bbox_hit(gb, (p.x, p.y, p.x, p.y), p.reach):
                         if overlap_mm2(grown, p.poly(p.layers[0], self.m.lid[p.layers[0]])) > 1e-4:
                             near.append(f"{s!r} within {CLEAR_MM} mm of {p!r}")
             r.clause(f"Intan barcode clear of INTAN_AO* and the INA105s by {CLEAR_MM} mm",
@@ -1775,8 +1794,10 @@ class Judge:
     # P-5's input and output capacitors and the LDO pin each joins: (capacitor, LDO, pin).
     # Pin 8 is IN, pin 1 OUT (TPS7A49/TPS7A30 pinout: 1 OUT, 2 FB, 3 NC, 4 GND, 5 EN,
     # 6 NR/SS, 7 DNC, 8 IN).
-    P5_CAP_PINS = [("C11", "U3", "8"), ("C14", "U3", "1"), ("C17", "U4", "8"),
-                   ("C20", "U4", "1")]
+    # C15 and C21, the 100 nF output capacitors beside C14 and C20, are C_OUT under §11.1 too
+    # (R6 re-review N-2, added in R7 fix round 1).
+    P5_CAP_PINS = [("C11", "U3", "8"), ("C14", "U3", "1"), ("C15", "U3", "1"),
+                   ("C17", "U4", "8"), ("C20", "U4", "1"), ("C21", "U4", "1")]
 
     def no_via_path(self, net, src, dst):
         """The shortest copper path from pad `src` to pad `dst` (each (ref, num)) on `net`

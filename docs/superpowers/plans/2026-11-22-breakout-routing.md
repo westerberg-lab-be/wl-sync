@@ -679,6 +679,12 @@ Notes from R5 (stage 4, the parts on the barriers; controller's rulings in R5 fi
   probe). B-13-ALL stays due at every later stage, so R12's copper on these pads is judged
   by it. `U11.14` (`PD1_COMP_BUF`) cannot be reached on F.Cu, even on the stage-3 board;
   `U61.6` to `U73.18` does route.
+  - *Carved out at R7 (controller's ruling, R7 fix round 1, 2026-11-26):* the barcode
+    channel of two of these parts, `U60.3`/`U60.4` and `U64.3`/`U64.4`, was routed at R7
+    (`BARCODE_NI_LEDA`, `BARCODE_BUF`, `BARCODE_INTAN_LEDA`, `BARCODE_INTAN_BUF`: the barcode
+    family, routing-brief §3 step 6 and K-9). Each leaves its pad's outer end, and B-13-ALL
+    judges them (77 straddler pads under it, up from 73). R12 owns the remaining 59 LED-side
+    pads.
 - R12: stage 4 laid the whole NI island, the `J45` escapes and joins included
   (`NiIsland(...).route(planes=False)` on its own grid over `ni_island.WIN`), and N-4, R12's
   due item, already PASSes. R12 must not call NiIsland again.
@@ -702,7 +708,8 @@ rulings in R6 fix round 1, 2026-11-26):
   use vias between the capacitor and the pin". The judge's clause `P-5/no-via`
   (requirement) holds each input and output capacitor (`C11`, `C14` on `U3`; `C17`, `C20` on
   `U4`) joined to its IN (pin 8) or OUT (pin 1) pin by tracks and pads alone. It is due from
-  R6 (the row above).
+  R6 (the row above). R7 fix round 1 added the 100 nF output capacitors `C15` (`U3`) and
+  `C21` (`U4`), C_OUT under §11.1 too (R6 re-review N-2); both pass, at 8.42 and 2.80 mm.
 - "Move the caps" (the user, 2026-11-26): `C14`, `C15`, `C20`, `C21` and `R1` are anchored
   north of their LDO (`placement.md` §7), so that OUT reaches the output capacitors on F.Cu
   (1.4 mm, no via). `C12`, `C13`, `R3` and `R4` are held where pass 3 had them. The
@@ -713,6 +720,45 @@ rulings in R6 fix round 1, 2026-11-26):
   tenting, plugging or fill (TI's land-pattern note: "It is recommended that vias under
   paste be filled, plugged or tented"), or the 0.3 mm holes can take the paste printed over
   them.
+
+Notes from R7 (stage 6, the barcode family; the controller's ruling in R7 fix round 1,
+2026-11-26: the `_BUF` legs stay as routed, and their costs are recorded here). The
+counts are the task review's engine probes on 3aeccd8, against dbe41b4:
+
+- R12, north of J7: the event nets from `U5`/`U6` to `J7.3`, `J7.5`, `J7.7` and `J7.8` take
+  2 vias each, and `J7.10` takes 3: 11 in all (0 on dbe41b4). Every one routes; F.Cu alone
+  needs 235 to 257 mm detours. The cause is twofold:
+  - `BARCODE_BUF`'s B.Cu threads J7's pin field. It runs (106.7, 93.05) to (106.7, 94.95) to
+    (105.05, 95.8) to (104.2, 96.65) to (104.2, 98.2): between `J7.3` and `J7.4` at y 95.8,
+    and west of `J7.3` at x 104.2.
+  - `BARCODE_RAW`'s B.Cu run (y 82.375, x 108.6 to 122.35) closes the north.
+
+  The pins to the east (`J7.15` to `J7.36`) are unaffected.
+- R8 to R11, across the strip: `BARCODE_INTAN_BUF` on F.Cu at x 120 (y 99 to 161.65) and
+  `BARCODE_BUF` on B.Cu at x 101 (y 101.4 to 165.55) are one wall on each layer, between the
+  strip's parts (`U10`, `U11`, `U72`, `U73`, x 81 to 96) and the east. The nets that cross
+  both, probed alone, take:
+
+  | Net | Vias |
+  |---|---|
+  | `ACC_TRIG` | 1 |
+  | `PD1_COMP` | 2 |
+  | `PD2_COMP` | 1 |
+  | `RHS_STIM_OUT` | 2 |
+  | `RWD_DLVR` | 2 |
+
+  That is 8 in all (0 on dbe41b4); F.Cu alone needs 345 to 412 mm detours. K-24's "without
+  detours" (PD1_COMP, PD2_COMP) is not broken by a via pair.
+- R12, `U64.2` (`EVT_STROBE_INTAN_BUF`, west to `U10`/`U72`): a via pair, about 36.1 mm (0
+  vias, 38.2 mm on dbe41b4). F.Cu alone needs a 422 mm detour. The other 11 LED-side pads
+  of `U60` and `U64` route as on dbe41b4.
+- K-3 material, for when Open question 2 is decided: `BARCODE_BUF`'s B.Cu at x 101 crosses
+  the In2.Cu `+5V`/`+3V3` split twice, at about y 145.4 and y 150.1, with about 4.5 mm over
+  a `+3V3` neck between. It breaks no K-rule: K-2 is met, and K-3 allows either DGND-domain
+  rail. It is the only place where a long barcode run's adjacent-plane return is
+  interrupted.
+- Fab look: `BARCODE_BUF` on B.Cu between J7's through-hole pins clears their pads by about
+  0.25 mm on the solder side. That passes DRC; look at it if J7 is hand- or wave-soldered.
 
 R13 also updates `placement.md` (every nudge), the `hardware/README.md` counts, and
 `routing-brief.md` §6 (closed items). It records which "by eye" items of §7 item 5 the
