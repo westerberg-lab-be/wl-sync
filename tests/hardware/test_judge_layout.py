@@ -232,6 +232,14 @@ S7 = "zone('NI_GND', 'In1.Cu', 10, 150, 20, 160)"
 X6 = "track('RWD_BTN', 'F.Cu', [(410.4, 4.0), (410.4, 8.0)])"
 P5 = "track('U3_FB', 'F.Cu', [pad_xy('C13', '1'), pad_xy('U3', '2')], 0.2)"
 P8 = "track('U63_VIN', 'F.Cu', [pad_xy('L1', '2'), pad_xy('U63', '2')], 0.5)"
+# P-5/no-via (R6 fix round 1): C14.1 (OUT capacitor, north of U3) to U3.1, straight on F.Cu;
+# and the same join through two vias and a B.Cu leg
+P5_OUT = "track('ISO_P12', 'F.Cu', [pad_xy('C14', '1'), pad_xy('U3', '1')], 0.5)"
+P5_OUT_VIA = ("track('ISO_P12', 'F.Cu', [pad_xy('C14', '1'), (140.5, 179.5)], 0.5);"
+              "via('ISO_P12', 140.5, 179.5);"
+              "track('ISO_P12', 'B.Cu', [(140.5, 179.5), (141.4, 181.75)], 0.5);"
+              "via('ISO_P12', 141.4, 181.75);"
+              "track('ISO_P12', 'F.Cu', [(141.4, 181.75), pad_xy('U3', '1')], 0.5)")
 K11 = "track('A_PD1_CLAMP', 'F.Cu', [(186, 211), (188, 211)])"
 NI_PLANES = ("zone('NI_GND', 'In1.Cu', 1, 101, 68, 239); zone('NI_5V', 'In2.Cu', 1, 101, 68, 239);"
              "via_beside_pads([(f'C{n}', p) for n in range(121, 135) for p in ('1', '2')]"
@@ -414,6 +422,11 @@ CASES = {
                   P5 + ";track('U3_FB', 'F.Cu', [(150, 205), (165, 205), (165, 210)])", "over 1.5x",
                   "NOT CHECKED"),
     "P-5/caps": ("P-5", "input and output capacitors", P5, P5 + ";move('C14', 139.5, 196.0)", "C14."),
+    # R6 fix round 1: C14.1 to U3's OUT pin by one F.Cu track, against the same join through
+    # a via hop on B.Cu (both carry N16_BASE's via, so N-16 is PASS on both)
+    "P-5/no-via": ("P-5", "each input and output capacitor joins its pin with no via",
+                   P5 + ";" + P5_OUT + ";" + N16_BASE, P5 + ";" + P5_OUT_VIA + ";" + N16_BASE,
+                   "C14.1 (142.20,180.40) reaches U3.1"),
     # the four cases whose control adds or drops the only via carry N16_BASE's via on both
     # boards, so that N-16 is PASS on both and not N/A on one
     "P-8/via": ("P-8", "no via", P8 + ";" + N16_BASE,

@@ -934,6 +934,10 @@ CLASSES = {
          _nets("U3_FB", "U3_NRSS", "U4_FB", "U4_NRSS"), SHORT_WHY),
         ("caps", r"input and output capacitors within", PRO, None, "placement: pad distances"),
         ("fbnr", r"FB and NR/SS parts within", PRO, None, "placement: pad distances"),
+        ("no-via", r"each input and output capacitor joins its pin with no via", REQ,
+         _nets("ISO_P15_FILT", "ISO_P12", "ISO_N15_FILT", "ISO_N12"),
+         "needs the capacitor-to-pin copper to exist (SBVS121E §9.1.3, added to P-5 by the "
+         "user's decision of 2026-11-26)"),
     ],
     "P-8": [
         ("via", r"no via", PRO, None, "any U63_VIN via breaks it"),
@@ -1766,6 +1770,59 @@ class Judge:
                      ["R1", "R2", "C13", "C12"], "U3")
         self.at_pins(r, f"FB and NR/SS parts within {AT_PINS_MM} mm of the pins",
                      ["R3", "R4", "C19", "C18"], "U4")
+        self.p5_no_via(r)
+
+    # P-5's input and output capacitors and the LDO pin each joins: (capacitor, LDO, pin).
+    # Pin 8 is IN, pin 1 OUT (TPS7A49/TPS7A30 pinout: 1 OUT, 2 FB, 3 NC, 4 GND, 5 EN,
+    # 6 NR/SS, 7 DNC, 8 IN).
+    P5_CAP_PINS = [("C11", "U3", "8"), ("C14", "U3", "1"), ("C17", "U4", "8"),
+                   ("C20", "U4", "1")]
+
+    def no_via_path(self, net, src, dst):
+        """The shortest copper path from pad `src` to pad `dst` (each (ref, num)) on `net`
+        through tracks and pads only: no via and no pour, so no change of layer. Its length
+        in mm, or None."""
+        g = self.m.graph(net)
+        s, t = g.pad(*src), g.pad(*dst)
+        if s is None or t is None:
+            return None
+        dist, heap = {s: 0.0}, [(0.0, s)]
+        while heap:
+            d, u = heapq.heappop(heap)
+            if u == t:
+                return d
+            if d > dist.get(u, float("inf")):
+                continue
+            for v, length, _w, kind in g.adj[u]:
+                if kind == "via":
+                    continue
+                nd = d + length
+                if nd < dist.get(v, float("inf")):
+                    dist[v] = nd
+                    heapq.heappush(heap, (nd, v))
+        return None
+
+    def p5_no_via(self, r):
+        """P-5, with its source SBVS121E §9.1.3: "do not use vias between the capacitor and
+        the pin". Each input and output capacitor's pad on the LDO's IN or OUT net joins that
+        pin by tracks and pads alone. A net with no copper is left out (the requirement's
+        class makes it PENDING, or a FAIL once due)."""
+        bad, ok = [], []
+        for cap, ic, pin in self.P5_CAP_PINS:
+            ip = self.m.pad_by.get((ic, pin))
+            if ip is None:
+                continue
+            for cp in (p for p in self.m.pads if p.ref == cap and p.net == ip.net):
+                if cp.net not in self.m.copper_nets:
+                    continue
+                L = self.no_via_path(cp.net, (cp.ref, cp.num), (ic, pin))
+                if L is None:
+                    bad.append(f"{cp!r} reaches {ip!r} only through a via, or not at all")
+                else:
+                    ok.append(f"{cp!r} to {ip!r}: {L:.2f} mm of track, no via")
+        if bad or ok:
+            r.clause("each input and output capacitor joins its pin with no via "
+                     "(SBVS121E §9.1.3)", self.verdict(bad), *(bad or ok))
 
     def via_layer_pour(self, r, nets):
         vias = [f"via on {n}: {v!r}" for n in nets for v in self.m.vias_of(n)]
