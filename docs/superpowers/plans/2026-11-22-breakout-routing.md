@@ -760,6 +760,51 @@ counts are the task review's engine probes on 3aeccd8, against dbe41b4:
 - Fab look: `BARCODE_BUF` on B.Cu between J7's through-hole pins clears their pads by about
   0.25 mm on the solder side. That passes DRC; look at it if J7 is hand- or wave-soldered.
 
+Notes from R8 (stage 7, the split crossings; the controller's rulings in R8 fix round 1,
+2026-11-27). The counts are the task review's engine probes, each net routed alone with
+x = 170 walled, on the fixed board:
+
+- **Costs that remain for later stages.**
+  - R11, U55's threshold outputs to U54 (at 0.2 mm, see S-5 below): 0 vias each, all F.Cu,
+    12.8 to 17.2 mm. This is the stage-6 figure; fix round 1 restored it from 8 vias.
+  - R12, J7's ten event pins north to U5-U7 (J7.19, .21, .23, .24, .26, .29, .31, .32,
+    .33, .36): 0 vias in all, as on stage 6. Fix round 1 restored it from 20.
+  - R11, the comparator outputs' legs to the buffer strip:
+    - `PD1_COMP` to J7.38: 0 vias, 14.3 mm. To U11, U73 and R113: 2 vias, 95-102 mm.
+    - `PD2_COMP` to U11, U73 and R116: 2 vias, 87-94 mm (1 on stage 6, 3 before fix round 1).
+    - `ACC_TRIG` to U11.4 and R119.2: 3 vias, 76-83 mm.
+    - Part of this cost is the barcode walls of the Notes from R7.
+  - R11, I2C: `I2C_SCL`/`I2C_SDA` on to R188/R189, U67, U68: 0 vias, 10-46 mm.
+- **The -12V neck hazard (R13, and any stage that joins the mux caps).**
+  - The -12V strip under the mux caps (In2.Cu y 143-149.5) is pinched by the bus's MUX5
+    via-ups. Its narrowest passage is about 2.36 mm, south of `MUX5_A0`'s via (202.8,
+    146.635). R3's 2.0 mm bound (`test_stage_02_planes`) holds by about 0.36 mm.
+  - An AGND via at C99.2's north end (202.2, 149.43) would break it and fail
+    `test_stage_02_planes`. Later stages must not put a via there; take C99.2 to AGND from
+    its south or west side.
+  - R9's clamp diodes D23-D38 reach -12V at the plane's north part (y 17.5-44), not this
+    strip.
+- **The other plane necks after stage 7** (the review's fine erosion on a6de934; the judge's
+  necks are unchanged by fix round 1):
+  - +12V 2.65 mm, caused by MUX6 and MUX7's bus via-ups at x 211-226, y 137.7-142.2;
+  - +5V 2.60 mm, at the DGND-side hop vias near J52/J53;
+  - +3V3 3.15 mm, at U67's and U68's via columns (x 155.75, 168.6).
+  All stay above 2.0 mm.
+- **Fab look:** the A0/A1 address-line pairs in the 1.0 mm gaps between the muxes sit at
+  exactly 0.2 mm from each other and from both muxes' pads. DRC passes them with no margin.
+- **R11, K-24** (controller's ruling): "routed directly, without detours" is read by its own
+  rationale (PA:587, 595-600): a rise under 1 µs into an estimated 100 pF that includes the
+  trace.
+  - Length forced by other rules, such as G-10's corridor, is not a detour.
+  - R11 reports each comparator output's estimated trace capacitance (about 0.1 pF/mm)
+    against the 100 pF budget.
+- **R11, S-5 at U55** (controller's ruling): R11 may hand-draw neck-downs as `fixed()`
+  copper strictly inside U55's courtyard, where `.kicad_dru`'s S-5 already allows 0.15 mm;
+  DRC verifies them.
+  - U55.7-9 escape at 0.2 mm, so a neck from 0.25 mm to 0.2 mm inside the courtyard is
+    enough.
+  - Stage 7's probe excuses those three pads by name (`PRE_STUCK`).
+
 R13 also updates `placement.md` (every nudge), the `hardware/README.md` counts, and
 `routing-brief.md` §6 (closed items). It records which "by eye" items of §7 item 5 the
 judge now covers and which still need the user's one look before fab. It does not sign the

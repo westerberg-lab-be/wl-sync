@@ -10,7 +10,7 @@ via 0.6 mm on a 0.3 mm drill (N-14), none in or within 0.2 mm of an SMD pad (N-1
 
 THE CROSSINGS, north to south (GATES; the corridor spans y 57.0 to 150.55, widest gap
 4.6 mm):
-- North of the inlet, y 57 to 77: PD1_COMP, A_MISC1_COMP, PD1_COMP_PFI_BUF,
+- North of the inlet, y 57 to 77: A_MISC1_COMP, PD1_COMP, PD1_COMP_PFI_BUF,
   CAM_FRAME_EYE_CLAMP, +3V3, CAM_FRAME_BEH_CLAMP, all F.Cu.
 - Between the inlet and the bus, beside NT1, y 88.8 to 110.8: PD2_COMP, ACC_TRIG,
   CAM_FRAME_BEH, CAM_FRAME_EYE, CAM_FRAME_THR, I2C_SCL, I2C_SDA, all B.Cu (the star's
@@ -36,13 +36,20 @@ ALL HAND-PLANNED (fixed()), because every one of them is a choice of order:
   comparators (x 183.2, 184.0); the nets crossing north of the inlet cross the lanes on
   F.Cu. In each group the lane nearest the split turns first, so no two cross. U54.11 and
   U54.12 keep their outer ends (ACC_TRIG_FB to R117.2, AGND to a via at (182.0, 50.73)).
+  The field is left so that U55's four threshold outputs still reach U54 on F.Cu (R8 fix
+  round 1, I-1): +3V3 reaches U55.1 round the outside of U55's east column, not through its
+  body, and A_MISC1_COMP passes under U54 on B.Cu, not through its body round U54.4.
 - feed12(): +12V from its own plane via south of the -12V strip, B.Cu into U2.3's barrel.
 
 THE ENGINE (route(ctx), LEGS) only finishes nets the plan has taken across: each from its
 copper on the DGND side to its loads, with x = 170 walled (so nothing crosses twice) and
 y = 165 walled east of the split (B-17), and the two AGND pull-up joins of the frame inputs
-(R214, R219). Then the escape probe of stages 4 and 6: every SMD pad within 3 mm of this
-stage's copper that no copper touches still reaches a via site by a 5 mm F.Cu stub.
+(R214, R219). Three zones keep F.Cu free where R11's and R12's nets must cross (R8 fix
+round 1, I-2): the frame clamps cross the band between J7 and U5-U7 on B.Cu ("band"), and
+so do PD1_COMP and PD1_COMP_PFI_BUF on their way to U14 ("u14"); the nets crossing beside
+NT1 reach J7 and the resistors south of it on B.Cu ("j7"). Then the escape probe of stages
+4 and 6: every SMD pad within 3 mm of this stage's copper that no copper touches still
+reaches a via site by a 5 mm F.Cu stub.
 
 COMPLETE: the bus, the eight MUX_OUTn, A_MISC1_COMP, PD1_COMP_PFI_BUF, the three frame
 inputs and their two clamp nets (47). Partial: PD1_COMP, PD2_COMP, ACC_TRIG (to U14.3,
@@ -242,7 +249,7 @@ def feed12() -> list[dict]:
 # Every crossing here ends at x 169.4 on the DGND side; the engine takes it on.
 END_X = 169.4
 GATES = {                       # y of each crossing of x = 170 (fixed or the engine's)
-    "PD1_COMP": 57.0, "A_MISC1_COMP": 61.4, "PD1_COMP_PFI_BUF": 65.8,
+    "A_MISC1_COMP": 57.0, "PD1_COMP": 61.4, "PD1_COMP_PFI_BUF": 65.8,
     "CAM_FRAME_EYE_CLAMP": 69.82, "+3V3": 72.4, "CAM_FRAME_BEH_CLAMP": 77.0,
     "PD2_COMP": 88.76, "ACC_TRIG": 92.44, "CAM_FRAME_BEH": 96.12, "CAM_FRAME_EYE": 99.8,
     "CAM_FRAME_THR": 103.48, "I2C_SCL": 107.16, "I2C_SDA": 110.84,
@@ -251,6 +258,7 @@ LANE = {"PD2_COMP": 170.45, "ACC_TRIG": 170.85, "CAM_FRAME_BEH": 171.25,
         "CAM_FRAME_EYE": 171.65, "CAM_FRAME_THR": 172.05,
         "I2C_SCL": 183.2, "I2C_SDA": 184.0}
 PFI_VIA = (185.8, 60.6)
+MISC1_VIA_E, MISC1_VIA_W = (182.0, 48.19), (171.6, 48.8)   # A_MISC1_COMP's B.Cu leg
 
 
 def field() -> list[dict]:
@@ -298,15 +306,20 @@ def field() -> list[dict]:
     # PD1_COMP: U54.2 through the body to R112.1 (north) and out between pins 3 and 4 (west)
     out.append(_t("PD1_COMP", (175.525, 49.46), (177.6, 49.46), (177.6, 44.675),
                   (180.5, 44.675)))
-    out.append(_t("PD1_COMP", (177.6, 49.46), (177.6, 51.365), (170.35, 51.365),
-                  (170.35, g["PD1_COMP"]), (END_X, g["PD1_COMP"])))
-    # A_MISC1_COMP (ANALOG, 0.25 mm): U54.14 east past U55 to R120.1; west through the body
-    # and out between pins 4 and 5
+    out.append(_t("PD1_COMP", (177.6, 49.46), (177.6, 51.365), (170.8, 51.365),
+                  (170.8, g["PD1_COMP"]), (END_X, g["PD1_COMP"])))
+    # A_MISC1_COMP (ANALOG, 0.25 mm): U54.14 east past U55 to R120.1, through its via
     out.append(_t("A_MISC1_COMP", (180.475, 48.19), (182.6, 48.19), (184.0, 49.59),
                   (186.1, 49.59), (186.5, 49.99), (186.5, 50.6), width=W_AN))
-    out.append(_t("A_MISC1_COMP", (180.475, 48.19), (178.9, 48.19), (178.9, 52.635),
-                  (170.8, 52.635), (170.8, g["A_MISC1_COMP"]), (END_X, g["A_MISC1_COMP"]),
+    # West on B.Cu under U54 (R8 fix round 1: through the body it walled U54.4, the threshold
+    # input PD1_COMP_THR, off from U55.6), between PD2_COMP's and ACC_TRIG's rows, to a via
+    # past the bypass column, then F.Cu over the lanes to the split
+    out.append(_v("A_MISC1_COMP", *MISC1_VIA_E))
+    out.append(_t("A_MISC1_COMP", MISC1_VIA_E, (181.4, 48.8), MISC1_VIA_W, layer=B,
                   width=W_AN))
+    out.append(_v("A_MISC1_COMP", *MISC1_VIA_W))
+    out.append(_t("A_MISC1_COMP", MISC1_VIA_W, (170.35, 48.8), (170.35, g["A_MISC1_COMP"]),
+                  (END_X, g["A_MISC1_COMP"]), width=W_AN))
     # PD1_COMP_PFI_BUF: east along the lane between U54's and U76's resistor rows to a via,
     # then B.Cu under +3V3 (the engine takes it on to R223 at J2)
     out.append(_t("PD1_COMP_PFI_BUF", (END_X, g["PD1_COMP_PFI_BUF"]),
@@ -318,10 +331,15 @@ def field() -> list[dict]:
     out.append(_t("CAM_FRAME_BEH_CLAMP", (173.925, 73.0), (170.55, 73.0),
                   (170.55, g["CAM_FRAME_BEH_CLAMP"]), (END_X, g["CAM_FRAME_BEH_CLAMP"])))
     # +3V3 (RAIL_BRANCH, 0.4 mm) to U55: from its own via into the +3V3 plane, across at
-    # y 72.4, east along the lane between R213 and R218, north through U55's body, west to
-    # C120.1 and down into U55.1
-    out.append(_t("+3V3", V33, (169.3, 72.4), (170.4, 72.4), (171.4, 71.4), (187.6, 71.4),
-                  (187.6, 45.3), (185.0, 45.3), (185.0, 46.9), width=W_RAIL))
+    # y 72.4, east along the lane between R213 and R218, a diagonal north-east clear of R219,
+    # north outside U55's east column (x 191.05), and west over the top of U55 into U55.1's
+    # inner end; C120.1 straight down into U55.1. It stays out of U55's body and of the
+    # field between U55 and U54, so U55's four threshold outputs keep their F.Cu way to
+    # U54 (R8 fix round 1, I-1: the engine's route, found by the review, hand-copied here)
+    out.append(_t("+3V3", V33, (169.3, 72.4), (170.4, 72.4), (170.7, 72.1), (181.35, 72.1),
+                  (191.05, 62.4), (191.05, 46.95), (190.5, 46.4), (186.55, 46.4),
+                  (186.05, 46.9), width=W_RAIL))
+    out.append(_t("+3V3", (185.0, 45.275), (185.0, 46.9), width=W_RAIL))
     out.append(_v("+3V3", *V33))
     return out
 
@@ -341,24 +359,68 @@ def zones() -> list[dict]:
 # DGND side, past the crossing, since x = 170 is walled for every leg); "cuB" its B.Cu only.
 # The AGND-side pads of every net are joined; on the DGND side a net is taken to the pads
 # this stage completes, or to its nearest load (partial: the rest is a later stage's).
+# "band" (R8 fix round 1, I-2): the frame clamps cross the band between J7 (x 103-151) and
+# U5-U7 (x 85-129, y 31-37), which R12's J7 event nets cross north to their buffers, on
+# B.Cu only, so that those nets keep F.Cu free of them; F.Cu is kept out of x 82-154,
+# y 10-93 (J3's protection field included), and out of y 10-26 west of it except at the
+# two clusters (J17's at x 36-49, J6's at x 62-70). West of x 82, where no event net runs,
+# the clamps may use F.Cu, and BEH_CLAMP, which leaves the corridor south of EYE_CLAMP and
+# ends east of it, crosses it there.
+def band():
+    from hardware.gen.route.search import rect_area
+    return [rect_area(*r, (F,)) for r in ((82.0, 10.0, 154.0, 93.0), (49.0, 10.0, 62.0, 26.0),
+                                         (70.0, 10.0, 82.0, 26.0))]
+
+
+# "u14" (R8 fix round 1): PD1_COMP and PD1_COMP_PFI_BUF cross the same band to U14 on B.Cu,
+# F.Cu allowed only round U14 itself (x 134-146, y 78-89), so that the event nets from J7's
+# east end north to U7 keep F.Cu free of them too.
+def u14():
+    from hardware.gen.route.search import rect_area
+    rects = [(82.0, 10.0, 154.0, 78.0), (82.0, 78.0, 134.0, 93.0), (146.0, 78.0, 154.0, 93.0),
+             (134.0, 89.0, 146.0, 93.0)]
+    return [rect_area(*r, (F,)) for r in rects]
+
+
+# "j7" (R8 fix round 1): the nets that cross beside NT1 reach J7's pins and the resistors
+# south of it on B.Cu, F.Cu being kept out of x 103-156, y 90-106 except at their three
+# SMD clusters (R220, R209/R210/C160, R215), so that F.Cu between and beside J7's rows stays
+# free for R12's event nets north and for the comparator outputs' legs south to U11/U73.
+def j7():
+    from hardware.gen.route.search import rect_area
+    rects = [(103.0, 90.0, 156.0, 99.0),
+             (103.0, 99.0, 117.3, 106.0), (119.2, 99.0, 123.0, 106.0),
+             (127.2, 99.0, 147.5, 106.0), (150.0, 99.0, 156.0, 106.0),
+             (117.3, 102.5, 119.2, 106.0), (123.0, 103.8, 127.2, 106.0),
+             (147.5, 102.5, 150.0, 106.0)]
+    return [rect_area(*r, (F,)) for r in rects]
+
+
 LEGS = [
     # the AGND-side joins the plan above leaves: pull-ups and the frame inputs' resistors
     ("CAM_FRAME_BEH", "cu", "R219.1"), ("CAM_FRAME_EYE", "cu", "R214.1"),
     # the DGND side, inlet to bus
-    ("PD2_COMP", "cu", "J7.40"), ("ACC_TRIG", "cu", "J7.22"),
-    ("CAM_FRAME_BEH", "cu", "J7.13"), ("CAM_FRAME_BEH", "cu", "R220.2"),
-    ("CAM_FRAME_EYE", "cu", "J7.37"), ("CAM_FRAME_EYE", "cu", "R215.2"),
-    ("CAM_FRAME_THR", "cu", "R210.1"), ("CAM_FRAME_THR", "cu", "C160.1"),
-    ("CAM_FRAME_THR", "cu", "R209.2"),
+    ("PD2_COMP", "cu", "J7.40"), ("ACC_TRIG", "cu", "J7.22", "j7"),
+    ("CAM_FRAME_BEH", "cu", "J7.13", "j7"), ("CAM_FRAME_BEH", "cu", "R220.2", "j7"),
+    ("CAM_FRAME_EYE", "cu", "J7.37", "j7"), ("CAM_FRAME_EYE", "cu", "R215.2", "j7"),
+    ("CAM_FRAME_THR", "cu", "R210.1", "j7"), ("CAM_FRAME_THR", "cu", "C160.1", "j7"),
+    ("CAM_FRAME_THR", "cu", "R209.2", "j7"),
     ("I2C_SCL", "cu", "U66.10"), ("I2C_SDA", "cu", "U66.9"),
     # north of the inlet
     ("A_MISC1_COMP", "cu", "R121.2"),
-    ("CAM_FRAME_EYE_CLAMP", "cu", "D45.3"), ("CAM_FRAME_EYE_CLAMP", "cu", "R211.2"),
-    ("CAM_FRAME_EYE_CLAMP", "cu", "R212.2"),
-    ("CAM_FRAME_BEH_CLAMP", "cu", "D46.3"), ("CAM_FRAME_BEH_CLAMP", "cu", "R216.2"),
-    ("CAM_FRAME_BEH_CLAMP", "cu", "R217.2"),
-    ("PD1_COMP", "cu", "U14.3"),
-    ("PD1_COMP_PFI_BUF", "cuB", "R223.1"), ("PD1_COMP_PFI_BUF", "cu", "U14.17"),
+    # the frame clamps: each to a waypoint on B.Cu beside the camera syncs' lanes (y 57.0
+    # and 58.2, just north of CAM_SYNC_BEH4's at 60), then on its diagonal to its cluster,
+    # parallel to the camera syncs' (BEH_CLAMP's turns first, north of EYE_CLAMP's)
+    ("CAM_FRAME_BEH_CLAMP", "cu", "wp:100.4,57.0", "band"),
+    ("CAM_FRAME_BEH_CLAMP", "near:100.4,57.0", "D46.3", "band"),
+    ("CAM_FRAME_BEH_CLAMP", "cu", "R216.2", "band"),
+    ("CAM_FRAME_BEH_CLAMP", "cu", "R217.2", "band"),
+    ("CAM_FRAME_EYE_CLAMP", "cu", "wp:84.8,58.2", "band"),
+    ("CAM_FRAME_EYE_CLAMP", "near:84.8,58.2", "D45.3", "band"),
+    ("CAM_FRAME_EYE_CLAMP", "cu", "R211.2", "band"),
+    ("CAM_FRAME_EYE_CLAMP", "cu", "R212.2", "band"),
+    ("PD1_COMP", "cu", "U14.3", "u14"),
+    ("PD1_COMP_PFI_BUF", "cuB", "R223.1"), ("PD1_COMP_PFI_BUF", "cu", "U14.17", "u14"),
 ]
 # The nets this stage completes: the bus, the eight MUX_OUTn, and the nets above whose
 # every pad is joined here. Partial (touched): PD1_COMP, PD2_COMP and ACC_TRIG (to U14.3,
@@ -394,7 +456,7 @@ def walls():
 
 
 def route(ctx) -> None:
-    from hardware.gen.route.search import Copper, route_connection
+    from hardware.gen.route.search import Copper, rect_area, route_connection
     say = print
     P = {p.key: p for p in ctx.grid.pads}
     t0 = time.time()
@@ -402,15 +464,22 @@ def route(ctx) -> None:
     def term(key, net):
         if key == "cu":
             return Copper(net, layers=(F, B))
+        if key.startswith(("wp:", "near:")):
+            x, y = (float(v) for v in key.split(":")[1].split(","))
+            if key.startswith("wp:"):                 # a waypoint: a cell on B.Cu
+                return rect_area(x - 0.1, y - 0.1, x + 0.1, y + 0.1, (B,))
+            return Copper(net, layers=(B,), clip=(x - 0.4, y - 0.4, x + 0.4, y + 0.4))
         if key == "cuB":
             return Copper(net, layers=(B,), clip=(PFI_VIA[0] - 0.5, PFI_VIA[1] - 0.5,
                                                   PFI_VIA[0] + 0.5, PFI_VIA[1] + 0.5))
         return P[key]
 
-    for net, a, b in LEGS:
+    for net, a, b, *opt in LEGS:
         t = time.time()
+        avoid = (walls() + (band() if "band" in opt else []) + (j7() if "j7" in opt else [])
+                         + (u14() if "u14" in opt else []))
         path = route_connection(ctx.grid, net, [term(a, net)], [term(b, net)], (F, B),
-                                avoid=walls())
+                                avoid=avoid)
         say(f"  {net} {a}-{b}: {'ok' if path else 'FAILED'} {time.time() - t:.1f}s")
         if path is None:
             ctx.failed.setdefault(net, []).append(f"{a}-{b}")
