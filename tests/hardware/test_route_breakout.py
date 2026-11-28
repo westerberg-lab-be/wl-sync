@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import shutil
 import subprocess
@@ -734,7 +735,8 @@ def test_stage_02_planes(tmp_path):
 def test_stage_02_survives_a_later_stage(full, tmp_path):
     """Stage 2's test holds on a board with a later stage's copper on top: a probe stage 99
     that track-routes a non-plane net (BARCODE_HB_LED, so complete.nets is no longer
-    empty). Stage 99 is a probe, not a plan stage, so it is judged with R3's waiver."""
+    empty). Stage 99 is a probe, not a plan stage, so it is judged with the waiver of the
+    committed stages beneath it."""
     src, p = full
     assert p.returncode == 0, p.stdout + p.stderr
     tree = tmp_path / "wt"
@@ -746,7 +748,9 @@ def test_stage_02_survives_a_later_stage(full, tmp_path):
     assert p.returncode == 0, p.stdout + p.stderr
     assert (routes / "complete.nets").read_text().split() == sorted(before | {NET})
     assert built_through(tree) == 99
-    check_stage_02(tree, tmp_path, "G-1")
+    # the waiver of the plan stages under the probe (Notes from R3): G-1, and K-23 once
+    # stage 8 has completed K-23's nets (its K-23/block is then NOT CHECKED)
+    check_stage_02(tree, tmp_path, stage_waiver(built_through()))
 
 
 def test_stage_02_sees_a_severed_plane(full, tmp_path):
@@ -1635,6 +1639,164 @@ def test_stage_07_split_crossings(tmp_path):
     row's column (G-10 whole, B-16, B-18). Judged on the committed board as built through
     its latest stage, with that stage's waiver."""
     check_stage_07(REPO, tmp_path, stage_waiver(built_through()))
+
+
+# ---- stage 8 (task R9): the analog front ends ----------------------------------------------
+STAGE_08_DUE = ["K-23/length", "K-23/vias"]
+_BNC_CH = ["PD1", "PD2", "AMB", "MIC", "ACC", "JOY_X", "JOY_Y", "MISC1", "MISC2", "MISC3"]
+_EYE = ["LX", "LY", "RX", "RY", "LP", "RP"]
+_MISC = ["MISC1", "MISC2", "MISC3"]
+PD_CLAMPS = ["A_PD1_CLAMP", "A_PD2_CLAMP"]
+K23_NETS = [f"A_{m}_{s}" for m in _MISC for s in ("MID", "SHLD_MID", "DIV", "SHLD_DIV")]
+# Every net whose pads are all front-end parts (U16-U30, their series resistors, clamps,
+# feedback and divider parts, J19-J32): the BNC centres, shields and clamp nodes, the two
+# transimpedance stages, the three dividers, the microphone chain's inner nets, the six eye
+# inputs from J19 and J19's own grounds. The A_* outputs are R10's (the distribution).
+STAGE_08_COMPLETE = sorted(
+    [f"A_{c}_{s}" for c in _BNC_CH for s in ("RAW", "SHLD", "CLAMP")]
+    + K23_NETS + ["A_PD1_RAWOUT", "A_PD2_RAWOUT"]
+    + [f"A_MIC_{s}" for s in ("DA", "DAN", "DAP", "S1", "S1_SKN", "S1_SKP", "SKN", "SKP",
+                              "SPARE_FB")]
+    + [f"A_EYE_{e}_{s}" for e in _EYE for s in ("DAC", "CLAMP")]
+    + ["ACCESIO_AGND", "ACCESIO_SHELL"])
+# touched, not complete: -12V, to the clamp diodes D23-D38 (Notes from R3, ruling M-2)
+STAGE_08_PARTIAL = ["-12V"]
+CLAMP_DIODES = [f"D{k}" for k in range(23, 39)]
+# Every pad of the footprints named in argv[2] (comma-separated): {"REF.NUM": [x, y]}.
+PAD_AT = r"""
+import json, sys, pcbnew
+b = pcbnew.LoadBoard(sys.argv[1])
+want = set(sys.argv[2].split(","))
+out = {}
+for fp in b.GetFootprints():
+    if fp.GetReference() in want:
+        for p in fp.Pads():
+            q = p.GetPosition()
+            out[f"{fp.GetReference()}.{p.GetNumber()}"] = [pcbnew.ToMM(q.x), pcbnew.ToMM(q.y)]
+print(json.dumps(out))
+"""
+
+
+def _on_seg(p, a, b, tol):
+    ax, ay = a
+    bx, by = b
+    vx, vy = bx - ax, by - ay
+    ll = vx * vx + vy * vy
+    t = 0.0 if ll == 0 else max(0.0, min(1.0, ((p[0] - ax) * vx + (p[1] - ay) * vy) / ll))
+    return math.hypot(p[0] - ax - t * vx, p[1] - ay - t * vy) <= tol
+
+
+def neg12_branches(route: dict, pads: dict) -> dict:
+    """Each clamp diode's pad 1 (-12V) followed along this stage's -12V copper (tracks
+    joined end to end, end to segment, or through a via) to a via inside the -12V plane's
+    outline (stage 2's NEG12_OUTLINE, at least 0.5 mm in): {diode: that via, or None}."""
+    sys.path.insert(0, str(REPO))
+    from hardware.gen.route.stage import _in_poly, _poly_dist
+    from hardware.gen.route.stages.s02_planes import NEG12_OUTLINE
+    segs = []
+    for t in route["tracks"] + [f["track"] for f in route["fixed"] if "track" in f]:
+        if t["net"] == "-12V":
+            segs += [(a, b, t["width"] / 2) for a, b in zip(t["pts"], t["pts"][1:])]
+    vias = [v["at"] for v in route["vias"] + [f["via"] for f in route["fixed"] if "via" in f]
+            if v["net"] == "-12V"]
+
+    def joined(i, j):
+        (a, b, w), (c, d, u) = segs[i], segs[j]
+        return (any(_on_seg(q, c, d, u + 0.01) for q in (a, b))
+                or any(_on_seg(q, a, b, w + 0.01) for q in (c, d)))
+    out = {}
+    for d in CLAMP_DIODES:
+        pad = pads[f"{d}.1"]
+        todo = [i for i, (a, b, w) in enumerate(segs) if min(math.dist(a, pad),
+                                                              math.dist(b, pad)) <= 0.8]
+        seen, found = set(todo), None
+        while todo and found is None:
+            i = todo.pop()
+            a, b, _ = segs[i]
+            for v in vias:
+                if min(math.dist(v, a), math.dist(v, b)) <= 0.31:
+                    if (_in_poly(v[0], v[1], NEG12_OUTLINE)
+                            and _poly_dist(v[0], v[1], NEG12_OUTLINE) >= 0.5):
+                        found = v
+                    for k, (c, e, _) in enumerate(segs):      # through the via
+                        if k not in seen and min(math.dist(v, c), math.dist(v, e)) <= 0.31:
+                            seen.add(k)
+                            todo.append(k)
+            for k in range(len(segs)):
+                if k not in seen and joined(i, k):
+                    seen.add(k)
+                    todo.append(k)
+        out[d] = found
+    return out
+
+
+def check_stage_08(root: Path, tmp: Path, waive: str) -> dict:
+    """Stage 8's acceptance (task R9), on `root`'s board as built through any later stage.
+    Returns the judge's checks."""
+    routes = root / "hardware" / "breakout" / "routes"
+    mod = stage_module(8, root)
+    assert sorted(mod.DUE) == sorted(STAGE_08_DUE)
+    route = json.loads((routes / "stage-08.json").read_text())
+    assert route["complete"] == STAGE_08_COMPLETE
+    assert sorted(route["due"]) == sorted(STAGE_08_DUE)
+    assert not route["zones"]
+    cu = route["tracks"] + [f["track"] for f in route["fixed"] if "track" in f]
+    vias = route["vias"] + [f["via"] for f in route["fixed"] if "via" in f]
+    nets = {c["net"] for c in cu + vias}
+    assert nets == set(STAGE_08_COMPLETE) | set(STAGE_08_PARTIAL), sorted(
+        nets ^ (set(STAGE_08_COMPLETE) | set(STAGE_08_PARTIAL)))
+    # widths: no track under its class's (ANALOG 0.25 for every A_* net, RAIL_BRANCH 0.4)
+    assert all(t["width"] >= 0.2 - 1e-9 for t in cu)
+    assert all(t["width"] >= 0.25 - 1e-9 for t in cu if t["net"].startswith("A_"))
+    assert all(t["width"] >= 0.4 - 1e-9 for t in cu if t["net"] == "-12V")
+    # inner layers: In2.Cu only where N-13 leaves no outer-layer way out, J19's second row
+    # (the six eye inputs, from their pins to a via south of the first row), never In1.Cu
+    inner = [t for t in cu if t["layer"] not in ("F.Cu", "B.Cu")]
+    assert all(t["layer"] == "In2.Cu" and t["net"] in mod.INNER_NETS for t in inner), inner
+    assert all(max(q[1] for q in t["pts"]) <= mod.INNER_MAX_Y for t in inner), inner
+    # the row's bound, K-11: the summing junctions on F.Cu only, with no via
+    assert not [v for v in vias if v["net"] in PD_CLAMPS]
+    assert all(t["layer"] == "F.Cu" for t in cu if t["net"] in PD_CLAMPS)
+    assert {t["net"] for t in cu} >= set(PD_CLAMPS)
+    # the -12V branches (Notes from R3): every clamp diode's pad 1 reaches the -12V plane
+    obs = json.loads(kicad(PAD_AT, str(root / BOARD_PCB), ",".join(CLAMP_DIODES))
+                     .strip().splitlines()[-1])
+    branches = neg12_branches(route, obs)
+    assert all(branches.values()), branches
+    # the contract: nothing of stage 8's lost from the union over the stages built
+    assert set(STAGE_08_DUE) <= set((routes / "due.txt").read_text().split())
+    assert set(STAGE_08_COMPLETE) <= set((routes / "complete.nets").read_text().split())
+    assert nets <= set((routes / "touched.nets").read_text().split())
+    # the judge, partial mode
+    code, js, stdout = judge_board(root, tmp / "judge08.json", waive)
+    assert code == 0, stdout[-6000:]
+    conn = [g for g in js["gates"] if g["id"] == "CONNECTIVITY"][0]
+    assert conn["status"] == "PASS", conn
+    checks = {c["id"]: c for c in js["checks"]}
+    k23 = {cl["key"]: cl for cl in checks["K-23"]["clauses"]}
+    for d in STAGE_08_DUE:
+        assert k23[d]["status"] == "PASS", (d, k23[d])
+        assert len(k23[d]["evidence"]) == 6, k23[d]        # all six pairs judged
+    # K-11 whole: no via, F.Cu only, no pour, and short (SHORT), on both junctions
+    k11 = {cl["key"]: cl for cl in checks["K-11"]["clauses"]}
+    assert {k: cl["status"] for k, cl in k11.items()} == {
+        "K-11/via": "PASS", "K-11/layer": "PASS", "K-11/pour": "PASS",
+        "K-11/short": "PASS"}, k11
+    short = " ".join(k11["K-11/short"]["evidence"])
+    assert all(f"{n}:" in short for n in PD_CLAMPS), short
+    return {"checks": checks}
+
+
+def test_stage_08_analog_front_ends(tmp_path):
+    """Task R9, routing-brief §3 step 8: the analog front ends (K-11 to K-23). The two
+    photodiode summing junctions on F.Cu only, short, with no via (K-11), and their guard
+    traces on the shield nets (K-12); each BNC's centre and shield from the connector to its
+    receiver (K-15, N-13's 0.6 mm); the three dividers' legs laid out symmetrically (K-23:
+    each signal-leg net within 1.0 mm of its shield-leg twin, with as many vias); the eye
+    inputs from J19; and the -12V branches to the clamp diodes D23-D38. The judge must PASS
+    the R9 row's column (K-23/length, K-23/vias). Judged on the committed board as built
+    through its latest stage, with that stage's waiver."""
+    check_stage_08(REPO, tmp_path, stage_waiver(built_through()))
 
 
 # ---- zone fills (task R4, fix round 1): one at a time, highest priority first -------------
