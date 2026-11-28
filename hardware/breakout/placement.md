@@ -526,6 +526,47 @@ there).
 - The placed board differs from task R6's (000b681) in these five parts and the eight texts
   only.
 
+### Divider resistors moved by task R9 (2026-11-28)
+
+The user's decision: "Move the 3 resistors". K-23: "both legs' matched divider pairs are
+laid out symmetrically".
+
+**Before.** Pass 3 put each shield leg's top resistor (`R64`, `R70`, `R76`:
+`A_MISCn_SHLD` to `A_MISCn_SHLD_MID`) at its BNC, beside the 10 Ω. That is about 30 mm north
+of its ÷1/÷2 header. The signal leg's (`R62`, `R68`, `R74`: `A_MISCn_CLAMP` to
+`A_MISCn_MID`) sits beside the header. So `A_MISCn_SHLD_MID` was 34-37 mm and
+`A_MISCn_MID` about 6, and task R9 could match them only with a 29 mm comb on each signal
+leg.
+
+**Now.** Each shield-leg resistor mirrors its signal-leg twin across its header's centre
+line, with the same turn: pad 1 (the shield) north, pad 2 (the mid net) south.
+
+| Ref | Was | Now | |
+|---|---|---|---|
+| `R64` | (364.0, 19.25, 270), at `J26` | (372.75, 49.5, 270) | the mirror of `R62` (364.25, 49.5) across `J28`'s centre, x 368.5 |
+| `R70` | (346.0, 19.25, 270), at `J29` | (345.75, 52.9, 270) | the mirror of `R68` (337.25, 49.5) across `J30`'s centre is (345.75, 49.5), which is `R74`'s own place, so `R70` goes 3.4 mm south at the same x, between `J30`'s and `J32`'s pins and north of `R71`'s text; its mid net reaches `J30.6` by the same 3.4 mm as `R68`'s reaches `J30.5` |
+| `R76` | (354.25, 17.0, 0), at `J29` | (355.0, 49.5, 270) | the mirror of `R74` (346.0, 49.5) across `J32`'s centre, x 350.5 |
+
+- **Reference text.**
+  - `R64`'s text is at (375.18, 49.5) and `R76`'s at (355.0, 47.22), each mirroring its
+    twin's.
+  - `R70`'s courtyard leaves no room for its text beside it: `R74`'s courtyard is above,
+    `J30`'s and `J32`'s are either side, and `R71`'s text is below. So its text goes below
+    `R71`'s, at (345.75, 57.15).
+- **No reshuffle.** With the three resistors gone from the BNCs, pass 3 would move the clamp
+  diodes `D35` to `D38` 1 mm into the space they left, and `R71` 0.5 mm east, with its text,
+  for `R70`'s. So those five are held where pass 3 had them, each with its text:
+  - `D35` (360.5, 23.0, 90), `D36` (367.5, 23.0, 90), `D37` (342.5, 23.0, 90) and `D38`
+    (349.5, 23.0, 90);
+  - `R71` (342.75, 55.75, 270), its text at (345.18, 55.75).
+- **The new places' clearances.** Each new courtyard is 0.25 mm or more from every other
+  courtyard and every text. Each shield pad (an N-13 panel net) is 0.6 mm or more from every
+  other net's pad. DRC on the routed board has no clearance class.
+- **Checks.** Placement PASS. Judge `FIXED` PASS against main d10df6c. The parts placed by
+  rule fall from 377 to 369, and the anchors rise from 167 to 175. The placed board differs
+  from task R9's first routing (0cde0ce) in these three parts and their texts only.
+- **Routing.** Stages 2 to 8 were routed again on the new placement (task R9 continuation).
+
 ### The board's mounting holes (task R0, 2026-11-22)
 
 The user's decision: "Use these 8"; then (5, 20), which lies under the CM5 IO Board (x 0 to

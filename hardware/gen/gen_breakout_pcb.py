@@ -409,6 +409,37 @@ for _ref, (_x, _y, _rot, _lx, _ly) in {
 # (144.0, 189.45) and (146.0, 179.55))
 ANCHOR_LABEL.update({"U3": (139.8, 184.9), "U4": (144.0, 194.4), "NT4": (146.0, 175.65)})
 
+# -- the dividers' shield-leg top resistors (placement.md §7, "Divider resistors moved by task
+#    R9"; 2026-11-28, the user's decision "Move the 3 resistors"). K-23: "both legs' matched
+#    divider pairs are laid out symmetrically". Pass 3 put each shield leg's top resistor
+#    (R64, R70, R76: A_MISCn_SHLD to A_MISCn_SHLD_MID) at its BNC, about 30 mm north of its
+#    header, beside the 10 Ohm, while the signal leg's (R62, R68, R74: A_MISCn_CLAMP to
+#    A_MISCn_MID) is beside the header, so the two mid nets could be made the same length
+#    only by a 29 mm comb on the signal leg (task R9). Each now mirrors its signal-leg twin
+#    across its header's centre line (x 368.5, 341.5, 350.5), pad 1 (the shield) north and
+#    pad 2 (the mid net) south, as the twin's. R70's mirror place, (345.75, 49.5), is R74's
+#    own (MISC3's signal leg, beside J32), so R70 goes 3.4 mm south of it, at the same x,
+#    between J30's and J32's pins and north of R71's text: its mid net reaches J30.6 by the
+#    same 3.4 mm as R68's reaches J30.5. Each new courtyard is 0.25 mm or more from every
+#    other courtyard and reference text, and each shield pad (N-13's panel net) 0.6 mm or
+#    more from every other net's pad. R70's courtyard leaves no room for its text beside it
+#    (R74's courtyard above, J30's and J32's either side, R71's text below), so its text goes
+#    below R71's. Held where pass 3 put them: with the three resistors gone from the BNCs,
+#    pass 3 would move the clamp diodes D35 to D38 1 mm into the space they left, and R71
+#    0.5 mm east with its text, for R70's. ref -> (x, y, rot, label x, label y).
+for _ref, (_x, _y, _rot, _lx, _ly) in {
+    "R64": (372.75, 49.5, 270, 375.18, 49.5),    # was (364.0, 19.25, 270), at J26
+    "R70": (345.75, 52.9, 270, 345.75, 57.15),   # was (346.0, 19.25, 270), at J29
+    "R76": (355.0, 49.5, 270, 355.0, 47.22),     # was (354.25, 17.0, 0), at J29
+    "D35": (360.5, 23.0, 90, 360.5, 25.73),      # held
+    "D36": (367.5, 23.0, 90, 367.5, 25.73),      # held
+    "D37": (342.5, 23.0, 90, 342.5, 25.73),      # held
+    "D38": (349.5, 23.0, 90, 349.5, 25.73),      # held
+    "R71": (342.75, 55.75, 270, 345.18, 55.75),  # held
+}.items():
+    ANCHORS[_ref] = (_x, _y, _rot)
+    ANCHOR_LABEL[_ref] = (_lx, _ly)
+
 # Silkscreen notes beside each slot, as the mule has: (text, centre, height).
 BARRIER_TEXT = [
     ("NI ISOLATION BARRIER", (40.0, 104.0), 1.0),

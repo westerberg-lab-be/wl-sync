@@ -819,6 +819,70 @@ x = 170 walled, on the fixed board:
     enough.
   - Stage 7's probe excuses those three pads by name (`PRE_STUCK`).
 
+Notes from R9 (stage 8, the analog front ends; the user's decisions of 2026-11-28). The
+counts are R9's engine probes, each net routed alone with the engine's defaults (F.Cu and
+B.Cu), on the board through stage 7 and through stage 8:
+
+- **K-23, "Move the 3 resistors".** `R64`, `R70` and `R76` (the shield legs' top resistors)
+  now mirror `R62`, `R68` and `R74` across their headers (`placement.md` §7, "Divider
+  resistors moved by task R9"). `R70` is 3.4 mm south of its mirror place, which is `R74`'s.
+  Stages 2 to 7 were routed again on the new placement and gave the same copper. Every
+  divider leg is now 4.0 to 4.4 mm (mid nets) or 17.6 to 17.7 mm (header legs), with 0 vias.
+  - The mid twins are within 0.27 mm with no serpentine.
+  - Each `_DIV` takes a 2-bump serpentine of 0.65 mm to match its `_SHLD_DIV`, within
+    0.04 mm.
+- **K-12, "Accept as drawn".** K-12 is read as limited by N-13 (constraints.md K-12's
+  reading, "[as limited by N-13, the user, 2026-11-28]").
+  - **Why no closed ring.** The shield nets are panel nets, held 0.6 mm from every other
+    net. `U22.3`/`U22.5` can be left only from their inner ends, and every junction part has
+    its other pad within 0.85 mm of the junction. So a closed ring is impossible.
+  - **The guards drawn** (`s08_analog_front_ends.guards()`):
+    - one in U22's body for each junction, between the "-" pin and the opposite column's
+      rail pin;
+    - a loop between `R38.2` and the -12V `C47.1`.
+  - **For the user's look before fab, the unguarded parts:**
+    - the ~11 mm runs from `R34`/`D29` and from `R36`/`D30` to the feedback groups (`R38`,
+      `C48`, `R196` and `R40`, `C50`, `R197`), where every gap is under N-13's 1.45 mm;
+    - the clamp diodes' own rail pads (`D29.1`/`.2`, `D30.1`/`.2`), 0.4 mm from pad 3,
+      which no ring could exclude.
+- **K-15, for a person to look at.** Most centre-and-shield pairs are broadside: the shield
+  on B.Cu under the F.Cu centre, with two planes between.
+  - Each shield was routed inside a 1.6 mm corridor round its centre.
+  - 44 to 89 % of each shield's length lies within 1.6 mm of it.
+  - Only the MISC pairs are side by side on one layer, for about half their length.
+  - The judge does not implement K-15.
+- **R10, the 16 `A_*` distribution nets (cost after the move).** Every net still routes
+  alone. In all: 172 vias against 143 on the stage-7 board (+29), and 6022.7 mm against
+  5917.6 (+105.1 mm, +1.8 %).
+  - **A_PD1, 2 to 6 vias.** `R39.2` and `C49.1` sit inside PD1's junction loop.
+  - **A_JOY_X, 9 to 15; A_JOY_Y, 9 to 14.** The JOY shields' B.Cu runs and the -12V branches
+    lie across their exits.
+  - **A_MISC3, 8 to 12; A_MISC1, 13 to 15.**
+  - **The others** gain 0 to 2 each.
+  - **Before the move** the total was +23: the shields now run down to the east of their
+    headers.
+  - R10 routes them together, so its figure may differ.
+- **The In2.Cu residue at J19, the area stage 8 names.**
+  - J19's second row (pins 20-25, y 9.9) is fenced by the first row's `ACCESIO_AGND` pins,
+    1.17 mm apart against N-13's 1.45 mm.
+  - Five eye inputs (`A_EYE_LY/RX/RY/LP/RP_DAC`) therefore run 15.75 mm on In2.Cu, from their
+    pins to a via at y 13.8. `A_EYE_LX_DAC` goes round the row's east end on F.Cu.
+  - That 4.0 mm gap holds four tracks at N-13's spacing, but each would cost about 20-25 mm.
+  - Reported, like J45's inner rows; never escaped at under 0.6 mm.
+- **The eye area is dense.** The eye clamps cross by placement: LP and RP run east to
+  `U20`/`U21`, the other four west.
+  - The six clamps take 20 vias.
+  - `D24` and `D25`'s -12V branches run 21-25 mm to vias east of `U21`, and three of the eye
+    branches take a via and B.Cu.
+  - **If R10 finds the eye outputs (`U16`-`U21` pins 5/6) walled in, it revisits the eye
+    -12V branches (`D23`-`D28`) first, by a ruling**, since copper is never ripped up
+    later.
+- **Fab look.**
+  - The eye inputs' up-vias at y 13.8 stand 0.616 mm from J19's first-row ground pins (N-13
+    holds).
+  - `ACCESIO_SHELL` runs on F.Cu along the board edge north of J19 (y 8.3), inside J19's body
+    outline.
+
 R13 also updates `placement.md` (every nudge), the `hardware/README.md` counts, and
 `routing-brief.md` §6 (closed items). It records which "by eye" items of §7 item 5 the
 judge now covers and which still need the user's one look before fab. It does not sign the

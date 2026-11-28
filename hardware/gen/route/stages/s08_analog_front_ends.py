@@ -28,20 +28,19 @@ engine's, from the rules. In the order routed:
      -12V pin 4 across the body), ending on its via (PD2_GUARD_VIA), and south to the via
      its B.Cu shield arrives at (PD2_BODY_VIA).
    Every guard ends on a pad or a via the B.Cu shield joins, so none dangles (DRC).
-2. THE DIVIDERS' HEADER LEGS (K-23): A_MISCn_DIV and _SHLD_DIV, and the shield leg's mid
-   net A_MISCn_SHLD_MID, on F.Cu with no via, so every leg has 0 vias (K-23/vias).
+2. THE DIVIDERS' LEGS (K-23): each divider's four nets, A_MISCn_DIV, _SHLD_DIV, _MID and
+   _SHLD_MID, on F.Cu with no via, so every leg has 0 vias (K-23/vias). Each shield leg's
+   top resistor (R64, R70, R76) mirrors its signal leg's (R62, R68, R74) across the header
+   (placement.md §7, moved by task R9 on the user's decision of 2026-11-28; R70 3.4 mm south
+   of its mirror place, which is R74's), so the twins are routed alike.
 3. EACH BNC'S CENTRE, CLAMP NODE AND SHIELD (K-14, K-15): the centre (J pin 1 or 3 to its
    series resistor), the clamp node (resistor, clamp diode pad 3, the amplifier's pin 3,
    which it enters from the outer end: the amplifier's body is kept out of its search, so
    the shield's pin 2 keeps its inner end), then the shield (J shell, 10 Ohm, pin 2) inside
    a 1.6 mm corridor round the centre and clamp copper, so the pair runs adjacent.
-4. THE SIGNAL LEGS' MID NETS (K-23): the shield leg's top resistor (R64, R70, R76) is at
-   its BNC, some 30 mm north of its header, while the signal leg's (R62, R68, R74) is beside
-   the header, so A_MISCn_SHLD_MID is about 35 mm long and A_MISCn_MID about 6. Each
-   A_MISCn_MID is given its twin's length by a comb south of its header (lay_comb: the top
-   resistor down to y 57.5, six legs at 0.95 mm pitch, back up into the bottom resistor),
-   solved to the twin's routed length; then each _DIV gets a serpentine to its
-   _SHLD_DIV's (match). Both pairs within 0.4 mm, 0 vias each.
+4. THE TWINS MATCHED (K-23): in each pair the shorter leg gets a serpentine of square
+   bumps on one of its straight runs, the smallest amplitude that fits (match), so that
+   the two are within 0.3 mm.
 5. THE MICROPHONE CHAIN's inner nets (U23, R44-R51, C54-C57).
 6. THE EYE INPUTS FROM J19: the six A_EYE_*_DAC leave J19's second row on In2.Cu between
    the first row's ground pins (1.17 mm apart, against the 1.45 mm N-13 asks of an outer
@@ -228,80 +227,6 @@ def net_len(result, net):
 def net_vias(result, net):
     return len([v for v in result.vias + [f["via"] for f in result.fixed if "via" in f]
                 if v["net"] == net])
-
-
-# ---- the dividers' combs (K-23) ----------------------------------------------------------
-# Each divider: (signal leg's top resistor pad 2, bottom resistor pad 1, the comb's return x)
-# The shield leg's top resistor (R64, R70, R76) sits by the BNC, 30 mm north of its header,
-# and the signal leg's (R62, R68, R74) beside the header: so the signal leg's mid net is
-# given the shield leg's length by a comb south of the header's AGND resistors.
-COMB = {"MISC1": ("R62", "R63"), "MISC2": ("R68", "R69"), "MISC3": ("R74", "R75")}
-COMB_Y0 = 57.5          # the comb's top leg, south of the bottom resistors' AGND pads
-COMB_P = 0.95           # leg pitch
-
-
-def comb_pts(s, m, x_ret, xr, k):
-    """From top resistor pad 2's centre s down to the comb's bottom leg, k legs (k even)
-    stepping up between x_ret and xr (the first from the descent, east), the last west to
-    x_ret at COMB_Y0, up x_ret, east into the bottom resistor's pad 1 centre m."""
-    xs, ys = s
-    xm, ym = m
-    yb = COMB_Y0 + (k - 1) * COMB_P
-    pts = [(xs, ys), (xs, yb), (xr, yb)]
-    cur, y = xr, yb
-    for _ in range(1, k):
-        y -= COMB_P
-        pts.append((cur, y))
-        cur = x_ret if cur == xr else xr
-        pts.append((cur, y))
-    pts += [(x_ret, ym), (xm, ym)]
-    return [(round(q[0], 4), round(q[1], 4)) for q in pts]
-
-
-def lay_comb(ctx, misc, target, say):
-    """Route the signal leg's mid net (A_<misc>_MID): its header pin straight down to the
-    bottom resistor, and the top resistor to the bottom one by a comb sized so that the
-    net's routed length is `target` (the shield leg twin's). Returns the length or None."""
-    from hardware.gen.route.stage import pads_of
-    net = f"A_{misc}_MID"
-    top, bot = COMB[misc]
-    s = pads_of(ctx.grid, top, "2")[0].at
-    m = pads_of(ctx.grid, bot, "1")[0].at
-    hdr = [p for p in ctx.grid.pads if p.net == net and p.ref.startswith("J")][0].at
-    stub = [hdr, (hdr[0], m[1])] if abs(hdr[0] - m[0]) < 0.05 else [hdr, m]
-    stub = [tuple(stub[0]), (m[0], m[1])]
-    x_ret = s[0] + 0.9
-    best = None
-    for k in (6, 4, 2):
-        # solve xr for the length, then snap to 0.05 mm and keep the closest
-        lo, hi = x_ret + 0.6, x_ret + 12.0
-        for _ in range(60):
-            mid = (lo + hi) / 2
-            L = plen(comb_pts(s, m, x_ret, mid, k)) + plen(stub)
-            if L < target:
-                lo = mid
-            else:
-                hi = mid
-        xr = round(round(lo / 0.05) * 0.05, 3)
-        for cand in (xr - 0.05, xr, xr + 0.05):
-            pts = comb_pts(s, m, x_ret, cand, k)
-            L = plen(pts) + plen(stub)
-            if abs(L - target) <= 0.4 and polyline_free(ctx.grid, net, W_AN, F, pts) \
-                    and polyline_free(ctx.grid, net, W_AN, F, stub):
-                if best is None or cand - x_ret < best[0]:
-                    best = (cand - x_ret, pts, L)
-                break
-        if best:
-            break
-    if best is None:
-        say(f"  {net}: no comb fits for {target:.2f} mm")
-        return None
-    _, pts, L = best
-    ctx.result.add_track(net, F, W_AN, pts)
-    ctx.result.add_track(net, F, W_AN, stub)
-    ctx.grid.add_copper(ctx.result)
-    say(f"  {net}: comb {len(pts)} points, {L:.2f} mm against {target:.2f}")
-    return L
 
 
 # ---- length matching by serpentine (K-23: the header legs) --------------------------------
@@ -523,7 +448,7 @@ def route(ctx):
     # 2. the dividers' four nets each, on F.Cu with no via (K-23/vias: equal counts), the
     #    header's own legs first
     for m_ in MISC:
-        for s in ("DIV", "SHLD_DIV", "SHLD_MID"):
+        for s in ("DIV", "SHLD_DIV", "MID", "SHLD_MID"):
             tree(f"A_{m_}_{s}", (F,), allow_via=False)
     # 3. each BNC's centre, clamp node and shield (K-14, K-15)
     for c in ["MISC1", "MISC2", "MISC3", "AMB", "MIC", "ACC", "JOY_X", "JOY_Y"]:
@@ -531,9 +456,9 @@ def route(ctx):
         u = [p.ref for p in grid.pads if p.net == f"A_{c}_CLAMP" and p.ref.startswith("U")]
         tree(f"A_{c}_CLAMP", avoid=[body(r_) for r_ in u])
         paired(f"A_{c}_SHLD", [f"A_{c}_RAW", f"A_{c}_CLAMP"])
-    # 4. the dividers' signal-leg mid nets, by comb, to their twins' lengths
+    # 4. each leg the same length as its twin: the shorter lengthened by a serpentine
     for m_ in MISC:
-        lay_comb(ctx, m_, net_len(ctx.result, f"A_{m_}_SHLD_MID"), say)
+        match(ctx, f"A_{m_}_MID", f"A_{m_}_SHLD_MID", say)
         match(ctx, f"A_{m_}_DIV", f"A_{m_}_SHLD_DIV", say)
     # 5. the microphone chain
     for n in MIC:
