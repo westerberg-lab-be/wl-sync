@@ -1799,6 +1799,311 @@ def test_stage_08_analog_front_ends(tmp_path):
     check_stage_08(REPO, tmp_path, stage_waiver(built_through()))
 
 
+# ---- stage 9 (task R10): the analog distribution ------------------------------------------
+STAGE_09_DUE = ["G-16", "G-17"]
+# the sixteen A_* distribution nets (each amplifier output to its comparator, NI buffer,
+# task-PC buffer and the eight muxes), the buffered copies to J36 (front, A_*_NI) and J2
+# (back, A_*_TPC), each buffer output through its own 100 Ohm (K-19); the audio pair and its
+# return (K-22, G-17); and PD1_COMP_PFI, the one digital line on J2 (K-21)
+_CH16 = ["PD1", "PD2", "AMB", "MIC", "ACC", "JOY_X", "JOY_Y", "MISC1", "MISC2", "MISC3",
+         "EYE_LX", "EYE_LY", "EYE_RX", "EYE_RY", "EYE_LP", "EYE_RP"]
+_TPC9 = ["EYE_LX", "EYE_LY", "EYE_RX", "EYE_RY", "JOY_X", "JOY_Y", "MISC1", "MISC2", "MISC3"]
+AO_NETS = ["AO_L_TPC", "AO_L_BNC", "AO_R_TPC", "AO_R_BNC"]
+STAGE_09_COMPLETE = sorted(
+    [f"A_{c}" for c in _CH16] + [f"A_{c}_NI{s}" for c in _CH16 for s in ("", "_BUF")]
+    + [f"A_{c}_TPC{s}" for c in _TPC9 for s in ("", "_BUF")]
+    + AO_NETS + ["AO_GND_TPC", "PD1_COMP_PFI"])
+# touched, not complete: AGND (AISENSE's two dedicated traces, K-20) and -12V (each mux's
+# pin 27, by its In1.Cu branch to the -12V strip: S-6's exception)
+STAGE_09_PARTIAL = ["AGND", "-12V"]
+# the AGND region (stage 2's AGND domain: x 170.5 to 430 behind the Intan line, and east of
+# the Intan island to the front edge), for K-18
+_AGND_REGION = [(170.5, 0.0), (430.0, 0.0), (430.0, 240.0), (239.25, 240.0),
+                (239.25, 163.75), (170.5, 163.75)]
+# K-20: where each AISENSE trace may meet the plane, the NI buffer bank it senses for
+AISENSE_BANKS = {"J2": (198.0, 17.0, 242.0, 34.0), "J36": (240.0, 200.0, 302.0, 221.0)}
+K21_GAP = 5.0                       # PD1_COMP_PFI's least distance from the AI and AO copper
+K22_BESIDE = 1.2                    # "beside": centre to centre, as N-13's 0.85 mm pitch allows
+# of AO_L's length beside AO_GND_TPC, as stage 9 lays them (fixed copper). AO_R's two halves
+# are measured and reported, not bounded: N-13 and the H4 keep-out leave AO_R_TPC one lane,
+# under J2's fourth row, which AO_GND_TPC cannot share, and AO_R_BNC crosses AO_GND_TPC's
+# descent on B.Cu (task R10's report).
+K22_SHARE = {"AO_L_TPC": 0.75, "AO_L_BNC": 0.4}
+C99_NORTH = (201.2, 146.0, 203.2, 149.45)   # Notes from R8: no via at C99.2's north end
+
+
+def _segs(route: dict, nets, layers=None) -> list:
+    out = []
+    for t in route["tracks"] + [f["track"] for f in route["fixed"] if "track" in f]:
+        if t["net"] in nets and (layers is None or t["layer"] in layers):
+            out += [(t["net"], t["layer"], t["width"], a, b) for a, b in zip(t["pts"], t["pts"][1:])]
+    return out
+
+
+def _seg_seg(a, b, c, d) -> float:
+    """Least distance between segments ab and cd (no crossing test needed: copper of two nets
+    never crosses on one layer, DRC holds that)."""
+    def ps(p, q, r):
+        vx, vy = r[0] - q[0], r[1] - q[1]
+        ll = vx * vx + vy * vy
+        t = 0.0 if ll == 0 else max(0.0, min(1.0, ((p[0] - q[0]) * vx + (p[1] - q[1]) * vy) / ll))
+        return math.hypot(p[0] - q[0] - t * vx, p[1] - q[1] - t * vy)
+    return min(ps(a, c, d), ps(b, c, d), ps(c, a, b), ps(d, a, b))
+
+
+def _inside(x, y, poly) -> bool:
+    inside = False
+    for i in range(len(poly)):
+        (ax, ay), (bx, by) = poly[i], poly[(i + 1) % len(poly)]
+        if (ay > y) != (by > y) and x < ax + (y - ay) * (bx - ax) / (by - ay):
+            inside = not inside
+    return inside
+
+
+def beside_share(route: dict, net: str, other: str, gap: float) -> float:
+    """The share of `net`'s routed length whose points (every 0.1 mm) lie within `gap`,
+    centre to centre, of `other`'s copper on the same layer (K-22)."""
+    mine = _segs(route, [net])
+    theirs = _segs(route, [other])
+    tot = near = 0.0
+    for _, layer, _, a, b in mine:
+        L = math.dist(a, b)
+        n = max(1, int(L / 0.1))
+        for k in range(n):
+            q = (a[0] + (b[0] - a[0]) * (k + 0.5) / n, a[1] + (b[1] - a[1]) * (k + 0.5) / n)
+            tot += L / n
+            if any(l2 == layer and _seg_seg(q, q, c, d) <= gap for _, l2, _, c, d in theirs):
+                near += L / n
+    return near / tot if tot else 0.0
+
+
+def aisense_ends(route: dict, pads: dict) -> dict:
+    """K-20: from J2.62 and J36.62, this stage's AGND copper followed (tracks end to end or
+    end to segment, through vias) to its vias: {connector: [via, ...]}."""
+    segs = [(a, b, w / 2) for _, _, w, a, b in _segs(route, ["AGND"])]
+    vias = [v["at"] for v in route["vias"] + [f["via"] for f in route["fixed"] if "via" in f]
+            if v["net"] == "AGND"]
+    out = {}
+    for j in ("J2", "J36"):
+        pad = pads[f"{j}.62"]
+        todo = [i for i, (a, b, w) in enumerate(segs) if min(math.dist(a, pad),
+                                                              math.dist(b, pad)) <= 0.75]
+        seen, found = set(todo), []
+        while todo:
+            i = todo.pop()
+            a, b, w = segs[i]
+            for v in vias:
+                if min(math.dist(v, a), math.dist(v, b)) <= 0.31 and v not in found:
+                    found.append(v)
+            for k, (c, d, u) in enumerate(segs):
+                if k not in seen and (any(_on_seg(q, c, d, u + 0.01) for q in (a, b))
+                                      or any(_on_seg(q, a, b, w + 0.01) for q in (c, d))):
+                    seen.add(k)
+                    todo.append(k)
+        out[j] = found
+    return out
+
+
+# S-6's and K-18's exception (the user, 2026-11-28, task R10): the only tracks on In1.Cu are
+# the eight -12V branches, one per mux, each 0.4 mm, from the mux's pin-27 via to a -12V
+# via in the In2.Cu -12V strip (U38's through a B.Cu hop). Prints JSON: every In1.Cu track
+# segment, every -12V via, every -12V B.Cu segment, and each mux's pin-27 pad.
+IN1_COPPER = r"""
+import json, sys, pcbnew
+mm = pcbnew.ToMM
+b = pcbnew.LoadBoard(sys.argv[1])
+segs, vias, bsegs = [], [], []
+for t in b.GetTracks():
+    a, c = t.GetStart(), t.GetEnd()
+    if t.GetClass() == "PCB_TRACK":
+        row = [t.GetNetname(), round(mm(t.GetWidth()), 4), [mm(a.x), mm(a.y)], [mm(c.x), mm(c.y)]]
+        if t.GetLayer() == b.GetLayerID("In1.Cu"):
+            segs.append(row)
+        elif t.GetLayer() == b.GetLayerID("B.Cu") and t.GetNetname() == "-12V":
+            bsegs.append(row)
+    elif t.GetClass() == "PCB_VIA" and t.GetNetname() == "-12V":
+        vias.append([mm(a.x), mm(a.y)])
+pins = {}
+for k in range(8):
+    ref = "U%d" % (38 + 2 * k)
+    p = [q for q in b.FindFootprintByReference(ref).Pads() if q.GetNumber() == "27"][0]
+    pins[ref] = [mm(p.GetPosition().x), mm(p.GetPosition().y)]
+print(json.dumps({"segs": segs, "vias": vias, "bsegs": bsegs, "pins": pins}))
+"""
+
+
+def in1_branches(root: Path) -> dict:
+    return json.loads(kicad(IN1_COPPER, str(root / BOARD_PCB)).strip().splitlines()[-1])
+
+
+def check_in1_exception(root: Path) -> list:
+    """S-6's and K-18's exception, exactly: every In1.Cu track is -12V and 0.4 mm wide; they
+    form eight branches, one per mux, each from a -12V via within 1.5 mm of that mux's
+    pin-27 pad to a -12V via inside the -12V strip (stage 2's NEG12_OUTLINE, 0.5 mm in), or,
+    for one branch, to a -12V via that a 0.4 mm B.Cu -12V hop joins to one. Nothing else on
+    In1.Cu. Returns the branches' (mux, start via, end via, length)."""
+    sys.path.insert(0, str(REPO))
+    from hardware.gen.route.stage import _in_poly, _poly_dist
+    from hardware.gen.route.stages.s02_planes import NEG12_OUTLINE
+    d = in1_branches(root)
+    assert all(n == "-12V" for n, w, a, b in d["segs"]), sorted({n for n, *_ in d["segs"]})
+    assert all(abs(w - 0.4) < 1e-6 for n, w, a, b in d["segs"]), sorted({w for n, w, *_ in d["segs"]})
+
+    def in_strip(v):
+        return _in_poly(v[0], v[1], NEG12_OUTLINE) and _poly_dist(v[0], v[1], NEG12_OUTLINE) >= 0.5
+
+    def near(p, q, tol=0.02):
+        return math.dist(p, q) <= tol
+    # the In1 segments joined end to end into polylines
+    segs = [(tuple(a), tuple(b)) for _, _, a, b in d["segs"]]
+    left, groups = list(range(len(segs))), []
+    while left:
+        grp, todo = [], [left.pop()]
+        while todo:
+            i = todo.pop()
+            grp.append(i)
+            for j in list(left):
+                if any(near(p, q) for p in segs[i] for q in segs[j]):
+                    left.remove(j)
+                    todo.append(j)
+        groups.append(grp)
+    assert len(groups) == 8, len(groups)
+    out = []
+    for grp in groups:
+        pts = [p for i in grp for p in segs[i]]
+        ends = [p for p in pts if sum(near(p, q) for q in pts) == 1]
+        assert len(ends) == 2, ends
+        vias = [tuple(v) for v in d["vias"] if any(near(v, e) for e in ends)]
+        assert len(vias) == 2, (ends, vias)
+        muxes = [r for r, pin in d["pins"].items() for v in vias if math.dist(v, pin) <= 1.5]
+        assert len(muxes) == 1, (vias, muxes)
+        start = [v for v in vias if math.dist(v, d["pins"][muxes[0]]) <= 1.5][0]
+        end = [v for v in vias if v != start][0]
+        if not in_strip(end):
+            hop = [s for s in d["bsegs"] if abs(s[1] - 0.4) < 1e-6
+                   and any(near(tuple(e), end) for e in s[2:])]
+            assert len(hop) == 1, (end, hop)
+            far = [tuple(e) for e in hop[0][2:] if not near(tuple(e), end)][0]
+            assert in_strip(far) and any(near(tuple(v), far) for v in d["vias"]), far
+        length = sum(math.dist(*segs[i]) for i in grp)
+        out.append((muxes[0], start, end, round(length, 2)))
+    assert sorted(m for m, *_ in out) == [f"U{38 + 2 * k}" for k in range(8)], out
+    return sorted(out)
+
+
+def check_stage_09(root: Path, tmp: Path, waive: str) -> dict:
+    """Stage 9's acceptance (task R10), on `root`'s board as built through any later stage.
+    Returns the measured K-18 to K-22 evidence and the judge's checks."""
+    routes = root / "hardware" / "breakout" / "routes"
+    mod = stage_module(9, root)
+    assert sorted(mod.DUE) == sorted(STAGE_09_DUE)
+    route = json.loads((routes / "stage-09.json").read_text())
+    assert route["complete"] == STAGE_09_COMPLETE
+    assert sorted(route["due"]) == sorted(STAGE_09_DUE)
+    assert not route["zones"]
+    cu = route["tracks"] + [f["track"] for f in route["fixed"] if "track" in f]
+    vias = route["vias"] + [f["via"] for f in route["fixed"] if "via" in f]
+    nets = {c["net"] for c in cu + vias}
+    assert nets == set(STAGE_09_COMPLETE) | set(STAGE_09_PARTIAL), sorted(
+        nets ^ (set(STAGE_09_COMPLETE) | set(STAGE_09_PARTIAL)))
+    # widths: ANALOG 0.25 for the A_* nets and the audio pair (N-7), else 0.2
+    assert all(t["width"] >= 0.2 - 1e-9 for t in cu)
+    assert all(t["width"] >= 0.25 - 1e-9 for t in cu
+               if t["net"].startswith("A_") or t["net"] in AO_NETS)
+    # inner layers: In2.Cu only inside the areas the stage names, where N-13 leaves no
+    # outer-layer way out of a connector's inner rows (J2's and J36's); never In1.Cu
+    inner = [t for t in cu if t["layer"] not in ("F.Cu", "B.Cu")]
+    assert all(t["layer"] == "In2.Cu" or (t["layer"] == "In1.Cu" and t["net"] == "-12V")
+               for t in inner), inner
+    branches = check_in1_exception(root)       # In1.Cu: S-6's eight branches, nothing else
+    for t in [t for t in inner if t["layer"] == "In2.Cu"]:
+        assert any(all(x0 <= q[0] <= x1 and y0 <= q[1] <= y1 for q in t["pts"])
+                   for x0, y0, x1, y1 in mod.INNER_AREAS.values()), t
+    # K-18: every A_* track and via over the AGND region, its whole length
+    out_of = []
+    for net, layer, w, a, b in _segs(route, [n for n in nets if n.startswith("A_")]):
+        n = max(1, int(math.dist(a, b) / 0.5))
+        for k in range(n + 1):
+            q = (a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n)
+            if not _inside(*q, _AGND_REGION):
+                out_of.append((net, layer, q))
+                break
+    out_of += [(v["net"], "via", v["at"]) for v in vias
+               if v["net"].startswith("A_") and not _inside(*v["at"], _AGND_REGION)]
+    assert not out_of, out_of[:10]
+    # K-20: each AISENSE pin (J2.62, J36.62) reaches AGND by its own trace to a via at its NI
+    # buffer bank, and this stage's AGND copper is those two traces only
+    obs = json.loads(kicad(PAD_AT, str(root / BOARD_PCB), "J2,J36").strip().splitlines()[-1])
+    ends = aisense_ends(route, obs)
+    for j, (x0, y0, x1, y1) in AISENSE_BANKS.items():
+        assert ends[j] and all(x0 <= v[0] <= x1 and y0 <= v[1] <= y1 for v in ends[j]), (j, ends)
+    agnd_vias = [v["at"] for v in vias if v["net"] == "AGND"]
+    assert sorted(map(tuple, agnd_vias)) == sorted(tuple(v) for j in ends for v in ends[j])
+    # K-21: PD1_COMP_PFI clear of the AI traces and the AO pair on its way to J2
+    pfi = _segs(route, ["PD1_COMP_PFI"])
+    ai = _segs(route, [n for n in nets if n.endswith("_TPC") or n in AO_NETS
+                       or n == "AO_GND_TPC"])
+    k21 = min(_seg_seg(a, b, c, d) for _, _, _, a, b in pfi for _, _, _, c, d in ai)
+    assert k21 >= K21_GAP, k21
+    # K-22: the audio pair beside its own return, AO_GND_TPC
+    k22 = {n: beside_share(route, n, "AO_GND_TPC", K22_BESIDE) for n in AO_NETS}
+    assert all(k22[n] >= v for n, v in K22_SHARE.items()), k22
+    # Notes from R8: no via at C99.2's north end (the -12V strip's 0.36 mm of margin)
+    x0, y0, x1, y1 = C99_NORTH
+    assert not [v for v in vias if x0 <= v["at"][0] <= x1 and y0 <= v["at"][1] <= y1]
+    # the contract: nothing of stage 9's lost from the union over the stages built
+    assert set(STAGE_09_DUE) <= set((routes / "due.txt").read_text().split())
+    assert set(STAGE_09_COMPLETE) <= set((routes / "complete.nets").read_text().split())
+    assert nets <= set((routes / "touched.nets").read_text().split())
+    # the judge, partial mode: G-16 and G-17 PASS (and every other due item, by exit 0)
+    code, js, stdout = judge_board(root, tmp / "judge09.json", waive)
+    assert code == 0, stdout[-6000:]
+    conn = [g for g in js["gates"] if g["id"] == "CONNECTIVITY"][0]
+    assert conn["status"] == "PASS", conn
+    checks = {c["id"]: c for c in js["checks"]}
+    for d in STAGE_09_DUE:
+        assert checks[d]["status"] == "PASS", (d, checks[d])
+    g16 = {cl["key"]: cl["status"] for cl in checks["G-16"]["clauses"]}
+    assert g16 == {"G-16/pin62": "PASS", "G-16/bare": "PASS"}, g16
+    g17 = {cl["key"]: cl["status"] for cl in checks["G-17"]["clauses"]}
+    assert g17 == {"G-17/own-pour": "PASS", "G-17/touch": "PASS"}, g17
+    return {"checks": checks, "k21": k21, "k22": k22, "aisense": ends, "branches": branches}
+
+
+def test_stage_09_analog_distribution(tmp_path):
+    """Task R10, routing-brief §3 step 9: the analog distribution (K-18 to K-22, G-16,
+    G-17). The sixteen A_* nets from the front ends to the comparators, the mux bank and
+    both NI buffer banks, over AGND for their whole length (K-18); each buffer output
+    through its own 100 Ohm to its own connector pin (K-19); AISENSE (J2.62, J36.62) by its
+    own trace to a via at its buffer bank (K-20); PD1_COMP_PFI clear of the AI and AO
+    traces (K-21); the audio pair beside AO_GND_TPC (K-22), a trace with no pour (G-17);
+    no copper on J2's and J36's unused pins (G-16). The judge must PASS the R10 row's column
+    (G-16, G-17). Judged on the committed board as built through its latest stage, with
+    that stage's waiver."""
+    check_stage_09(REPO, tmp_path, stage_waiver(built_through()))
+
+
+def test_stage_09_in1_exception_admits_only_the_branches(full, tmp_path):
+    """The negative control for S-6's exception: a probe stage 99 adds one more In1.Cu
+    track, a 0.4 mm -12V run from U40's branch via in the strip a little east, and
+    check_in1_exception refuses it (nine pieces of In1 copper, or a branch with a third
+    end). On the committed board it admits exactly the eight."""
+    src, p = full
+    assert p.returncode == 0, p.stdout + p.stderr
+    if built_through(src) < 9:
+        pytest.skip("stage 9 is not built")
+    assert len(check_in1_exception(src)) == 8
+    tree = tmp_path / "wt"
+    shutil.copytree(src, tree, ignore=shutil.ignore_patterns("__pycache__"))
+    extra = {"net": "-12V", "layer": "In1.Cu", "width": 0.4,
+             "pts": [[180.3, 148.4], [182.0, 146.0]]}
+    write_stage(tree, 99, complete=[], tracks=[extra])
+    p = drive(tree, "build")
+    assert p.returncode == 0, p.stdout + p.stderr
+    with pytest.raises(AssertionError):
+        check_in1_exception(tree)
+
+
 # ---- zone fills (task R4, fix round 1): one at a time, highest priority first -------------
 # A KiCad script on a tree's placed board with its route files applied. Mode "order": the
 # fill order board_io uses, and whether each zone is higher than every one after it. Mode
