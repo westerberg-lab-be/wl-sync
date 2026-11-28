@@ -765,8 +765,16 @@ Notes from R8 (stage 7, the split crossings; the controller's rulings in R8 fix 
 x = 170 walled, on the fixed board:
 
 - **Costs that remain for later stages.**
-  - R11, U55's threshold outputs to U54 (at 0.2 mm, see S-5 below): 0 vias each, all F.Cu,
-    12.8 to 17.2 mm. This is the stage-6 figure; fix round 1 restored it from 8 vias.
+  - R11, U55's four threshold outputs to U54 (at 0.2 mm, see S-5 below):
+    - routed alone, 0 vias each, all F.Cu, 12.8 to 17.2 mm, as on stage 6 (8 vias on
+      a6de934);
+    - routed together, in all 24 orders (fix round 1 re-review, N-1), about 4 vias at best,
+      and only 5 of the 24 orders finish (stage 6: 0 vias, 14 orders on F.Cu alone). The
+      +3V3 feed's runs at x 191.05 and y 46.4 close U55's east column on two sides, so all
+      four must leave west through U55's body, which the engine fits one net at a time but
+      not four;
+    - a hand-planned fan-out of the four through U55's body, which is free of other copper
+      now, might still reach 0 vias. That is R11's to attempt.
   - R12, J7's ten event pins north to U5-U7 (J7.19, .21, .23, .24, .26, .29, .31, .32,
     .33, .36): 0 vias in all, as on stage 6. Fix round 1 restored it from 20.
   - R11, the comparator outputs' legs to the buffer strip:
@@ -779,16 +787,18 @@ x = 170 walled, on the fixed board:
   - The -12V strip under the mux caps (In2.Cu y 143-149.5) is pinched by the bus's MUX5
     via-ups. Its narrowest passage is about 2.36 mm, south of `MUX5_A0`'s via (202.8,
     146.635). R3's 2.0 mm bound (`test_stage_02_planes`) holds by about 0.36 mm.
-  - An AGND via at C99.2's north end (202.2, 149.43) would break it and fail
-    `test_stage_02_planes`. Later stages must not put a via there; take C99.2 to AGND from
-    its south or west side.
+  - An AGND via at C99.2's north end would break it and fail `test_stage_02_planes`. C99.2's
+    centre is (202.2, 149.43) and its north edge is at about y 148.95. Later stages must
+    not put a via on the pad's north side; take C99.2 to AGND from its south or west side.
   - R9's clamp diodes D23-D38 reach -12V at the plane's north part (y 17.5-44), not this
     strip.
-- **The other plane necks after stage 7** (the review's fine erosion on a6de934; the judge's
-  necks are unchanged by fix round 1):
+- **The other plane necks after stage 7** (the reviews' fine erosion; the judge's necks are
+  unchanged by fix round 1):
   - +12V 2.65 mm, caused by MUX6 and MUX7's bus via-ups at x 211-226, y 137.7-142.2;
   - +5V 2.60 mm, at the DGND-side hop vias near J52/J53;
-  - +3V3 3.15 mm, at U67's and U68's via columns (x 155.75, 168.6).
+  - +3V3 3.30 mm (on 60f23a1), at the bus via columns: the strip at x 87.7-154.7,
+    y 147.2-148.5 beside MUX8's via column at x 155.75. (a6de934's 3.15 mm came from an
+    engine via of `CAM_FRAME_EYE` at (160.5, 98.3), which fix round 1 removed.)
   All stay above 2.0 mm.
 - **Fab look:** the A0/A1 address-line pairs in the 1.0 mm gaps between the muxes sit at
   exactly 0.2 mm from each other and from both muxes' pads. DRC passes them with no margin.
@@ -798,9 +808,13 @@ x = 170 walled, on the fixed board:
   - Length forced by other rules, such as G-10's corridor, is not a detour.
   - R11 reports each comparator output's estimated trace capacitance (about 0.1 pF/mm)
     against the 100 pF budget.
-- **R11, S-5 at U55** (controller's ruling): R11 may hand-draw neck-downs as `fixed()`
-  copper strictly inside U55's courtyard, where `.kicad_dru`'s S-5 already allows 0.15 mm;
-  DRC verifies them.
+- **R11, S-5 at U55** (controller's ruling, amended after the fix round 1 re-review): R11 may
+  hand-draw neck-downs as `fixed()` copper strictly inside U55's courtyard, where
+  `.kicad_dru`'s S-5 already allows 0.15 mm.
+  - DRC cannot prove "strictly inside": the S-5 rule fires on any track that merely
+    intersects the courtyard (`intersectsCourtyard`).
+  - So every R11 neck-down must end inside U55's courtyard, and R11's own stage test must
+    verify those endpoints.
   - U55.7-9 escape at 0.2 mm, so a neck from 0.25 mm to 0.2 mm inside the courtyard is
     enough.
   - Stage 7's probe excuses those three pads by name (`PRE_STUCK`).
