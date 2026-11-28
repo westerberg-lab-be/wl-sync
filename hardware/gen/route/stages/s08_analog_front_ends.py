@@ -12,8 +12,13 @@ engine's, from the rules. In the order routed:
 1. THE TWO SUMMING JUNCTIONS (K-11): A_PD1_CLAMP and A_PD2_CLAMP first, F.Cu only, no via
    (allow_via=False on one layer), each from its series resistor (R34/R36, at J20) and
    clamp (D29/D30) to U22's "-" pin and its feedback parts (R38/R40, C48/C50, the DNP
-   R196/R197, K-13: pads in parallel, nothing else). Then the TIA outputs (A_PD*_RAWOUT)
-   and J20's centres.
+   R196/R197, K-13: pads in parallel, nothing else). Their tracks keep RAIL_GAP (1.0 mm)
+   from every +-12V pad round U22 (rail_keepouts; K-12's concern, rail leakage into a
+   180 kOhm node; R9 fix round 1). A_PD2_CLAMP then passes between R41's pads, A_PD2_RAWOUT
+   (the TIA output) and A_PD2 (its 1.6 kOhm filter node): neither a rail nor a
+   high-impedance node. The photodiode clamps' -12V branches keep the same gap from the
+   junction copper (junction_keepouts). Then the TIA outputs (A_PD*_RAWOUT) and J20's
+   centres.
    THE SHIELDS AND THEIR GUARDS (K-12, K-15): U22 pins 3 and 5 are fed from J20's shells
    (A_PD1_SHLD, A_PD2_SHLD), not from AGND. Each shell's 10 Ohm (R35, R37) is on F.Cu at
    J20; the shield then runs on B.Cu under its centre conductor down to U22. A closed
@@ -53,7 +58,8 @@ engine's, from the rules. In the order routed:
    strip under the mux caps), each from the diode's pad 1 to its own via in the -12V
    plane's front-end finger (x 256-418.3, y 31.7/34.7-44), 1 mm in (neg12_via_avoid); on
    F.Cu where it can, else a via beside the pad and B.Cu to a second via in the finger. And
-   ACCESIO_SHELL: J19's two shells (both numbered SH) along the board edge, and R224.1.
+   ACCESIO_SHELL: J19's two shells (both numbered SH) and R224.1, one straight run along the
+   board edge north of J19's second row (checked free for N-13 before it is laid).
 
 THE ESCAPE PROBE (stages 4, 6 and 7's): every SMD pad within 3 mm of this stage's copper
 on a net it does not complete (the amplifiers' AGND, +12V and -12V pins and bypass
@@ -162,6 +168,44 @@ def layers(net):
 
 def order(nets):
     return []
+
+
+# ---- K-12: the junctions kept off the rails (R9 fix round 1, I-1) -------------------------
+RAIL_GAP = 1.0          # copper gap between a junction track and a +-12V item it can avoid
+PD_WINDOW = (404.0, 10.0, 430.0, 45.0)
+
+
+def rail_keepouts(grid):
+    """Where a summing-junction track's centre may not go: within RAIL_GAP plus its half
+    width of every +-12V pad in the photodiode stage's window."""
+    from hardware.gen.route.search import rect_area
+    m = RAIL_GAP + W_AN / 2
+    x0, y0, x1, y1 = PD_WINDOW
+    out = []
+    for p in grid.pads:
+        if p.net in ("+12V", "-12V") and x0 <= p.at[0] <= x1 and y0 <= p.at[1] <= y1:
+            bx0, by0, bx1, by1 = p.bbox
+            out.append(rect_area(bx0 - m, by0 - m, bx1 + m, by1 + m, (F,)))
+    return out
+
+
+def junction_keepouts(ctx):
+    """Where a -12V branch's centre may not go: within RAIL_GAP plus the two half widths of
+    the junctions' tracks, and RAIL_GAP plus its own half width of their pads (except the
+    clamp diodes' pad 3, which sits 0.66 mm from its own pad 1 by the part's footprint)."""
+    from hardware.gen.route.search import rect_area
+    r = RAIL_GAP + W_AN / 2 + 0.2
+    out = []
+    for t in ctx.result.tracks:
+        if t["net"] in PD_CLAMPS:
+            for a, b in zip(t["pts"], t["pts"][1:]):
+                out.append(seg_area(a, b, r, (F,)))
+    for p in ctx.grid.pads:
+        if p.net in PD_CLAMPS and p.ref not in ("D29", "D30"):
+            bx0, by0, bx1, by1 = p.bbox
+            m = RAIL_GAP + 0.2
+            out.append(rect_area(bx0 - m, by0 - m, bx1 + m, by1 + m, (F,)))
+    return out
 
 
 # ---- geometry helpers ----------------------------------------------------------------------
@@ -415,9 +459,11 @@ def route(ctx):
         ctx.failed.setdefault("-12V", []).append(p.key)
         say(f"  -12V {p.key}: FAILED")
 
-    # 1. the summing junctions (K-11): F.Cu only, no via, first
+    # 1. the summing junctions (K-11): F.Cu only, no via, first, and their tracks held
+    #    RAIL_GAP from every +-12V pad round U22 (K-12's concern, surface leakage from a
+    #    rail into a 180 kOhm node; R9 fix round 1, I-1)
     for n in PD_CLAMPS:
-        tree(n, (F,), allow_via=False)
+        tree(n, (F,), allow_via=False, avoid=rail_keepouts(grid))
     for n in RAWOUT:
         tree(n)
     for c in ("PD1", "PD2"):
@@ -441,7 +487,7 @@ def route(ctx):
         else:
             leg(net, src, [P[j]], (B,), allow_via=False)
     for net, v, clip in (("A_PD1_SHLD", PD1_SOUTH_VIAS[1], (414.5, 10.0, 425.0, 35.0)),
-                         ("A_PD2_SHLD", PD2_GUARD_VIA, (419.0, 10.0, 425.0, 33.0))):
+                         ("A_PD2_SHLD", PD2_GUARD_VIA, (418.9, 10.0, 425.0, 36.5))):
         leg(net, [Copper(net, layers=(B,), clip=(v[0] - 0.35, v[1] - 0.35, v[0] + 0.35,
                                                  v[1] + 0.35))],
             [Copper(net, layers=(B,), clip=clip)], (B,), allow_via=False)
@@ -495,14 +541,25 @@ def route(ctx):
         tree(n, avoid=[body(r_) for r_ in eye_u] + [field(r_) for r_ in eye_u if r_ not in u])
     # 7. the other -12V branches, after every signal net
     for d in CLAMP_DIODES[6:]:
-        neg12(d)
+        # the photodiode clamps' -12V branches keep RAIL_GAP from the junction's copper
+        neg12(d, junction_keepouts(ctx) if d in ("D29", "D30") else None)
     # ACCESIO_SHELL: J19's two shell pads (both numbered SH) and R224.1
     sh = sorted((p for p in grid.pads if p.net == "ACCESIO_SHELL" and p.ref == "J19"),
                 key=lambda p: p.at[0])
 
     def round_pad(p, r=1.2):
         return rect_area(p.at[0] - r, p.at[1] - r, p.at[0] + r, p.at[1] + r, (F, B))
-    if len(sh) == 2:
+    # one straight run along the board edge north of J19's second row, 0.6 mm or more from
+    # its pins (N-13), from the west shell through the east shell into R224.1 (R9 fix round
+    # 1: the engine's path stepped between y 8.35 and 8.5 at every pin, 74 segments)
+    shell = [(267.45, 10.4), (271.8, 10.4), (273.85, 8.35), (322.5, 8.35), (325.05, 10.9),
+             (334.1, 10.9)]
+    w_sh = ctx.rules.width("ACCESIO_SHELL")
+    if len(sh) == 2 and polyline_free(grid, "ACCESIO_SHELL", w_sh, F, shell):
+        ctx.result.add_track("ACCESIO_SHELL", F, w_sh, shell)
+        grid.add_copper(ctx.result)
+        say("  ACCESIO_SHELL: one straight run")
+    elif len(sh) == 2:
         leg("ACCESIO_SHELL", [round_pad(sh[1])], [P["R224.1"]])
         leg("ACCESIO_SHELL", [round_pad(sh[0])], [Copper("ACCESIO_SHELL", layers=(F, B))])
     say(f"stage 8: {time.time() - t0:.0f} s, failed {sorted(ctx.failed)}")

@@ -840,11 +840,30 @@ B.Cu), on the board through stage 7 and through stage 8:
     - one in U22's body for each junction, between the "-" pin and the opposite column's
       rail pin;
     - a loop between `R38.2` and the -12V `C47.1`.
-  - **For the user's look before fab, the unguarded parts:**
-    - the ~11 mm runs from `R34`/`D29` and from `R36`/`D30` to the feedback groups (`R38`,
-      `C48`, `R196` and `R40`, `C50`, `R197`), where every gap is under N-13's 1.45 mm;
-    - the clamp diodes' own rail pads (`D29.1`/`.2`, `D30.1`/`.2`), 0.4 mm from pad 3,
-      which no ring could exclude.
+  - **The junction tracks keep 1.0 mm from the rails** (R9 fix round 1, I-1; the
+    controller's ruling). Every junction track is held 1.0 mm or more from every ±12V pad
+    round U22, and the D29/D30 -12V branches 1.0 mm or more from the junction copper.
+    - **Before** (3e3e752): `A_PD2_CLAMP`'s track passed `U22.8` (+12V) at 0.225 mm,
+      `C46.1` (+12V) at 0.25 mm, `D30.2` (+12V) at 0.325 mm and `D30.1` (-12V) at 0.725 mm.
+    - **Now**, its nearest rail items: `D30.2` 1.025 mm, `C46.1` 1.265 mm, `D30.1` 1.363 mm,
+      `U22.8` 1.883 mm. It is 21.37 mm long against a 22.28 mm MST (was 18.00).
+    - **It now passes between `R41`'s pads**, 0.25 mm from `R41.1` and `C50.1`
+      (`A_PD2_RAWOUT`, the TIA output) and 0.21 mm from `R41.2` (`A_PD2`, its 1.6 kΩ filter
+      node). Neither is a rail or a high-impedance node.
+    - **`A_PD1_CLAMP`'s tracks** were already 1.6 mm or more from every rail item and are
+      unchanged.
+  - **For the user's look before fab, the remaining exposures to a rail:**
+    - **The clamp diodes' own rail pads.** `D29.3` and `D30.3` are 0.655 mm (copper to
+      copper) from their pads 1 (-12V) and 2 (+12V). That is the part's footprint;
+      0.4 mm is only the x gap between the pads' bounding boxes. No ring could exclude
+      them.
+    - **`R38.2` (PD1's junction) to `U22.4` (-12V): 0.844 mm**, pad to pad, unguarded. N-13
+      leaves no room for a guard between them (placement).
+    - **The ~11 mm junction runs** from `R34`/`D29` and from `R36`/`D30` to the feedback groups
+      (`R38`, `C48`, `R196`; `R40`, `C50`, `R197`). Every guard gap there is under N-13's
+      1.45 mm. Their nearest rail copper is now at 1.0 mm or more.
+    - **R13 keeps its ±12V copper** (the drops for `U22.4`, `U22.8`, `C46.1`, `C47.1`,
+      `D29.2`, `D30.2`) **1.0 mm or more from the junctions**, as stage 8 did.
 - **K-15, for a person to look at.** Most centre-and-shield pairs are broadside: the shield
   on B.Cu under the F.Cu centre, with two planes between.
   - Each shield was routed inside a 1.6 mm corridor round its centre.
@@ -854,34 +873,52 @@ B.Cu), on the board through stage 7 and through stage 8:
 - **R10, the 16 `A_*` distribution nets (cost after the move).** Every net still routes
   alone. In all: 172 vias against 143 on the stage-7 board (+29), and 6022.7 mm against
   5917.6 (+105.1 mm, +1.8 %).
-  - **A_PD1, 2 to 6 vias.** `R39.2` and `C49.1` sit inside PD1's junction loop.
-  - **A_JOY_X, 9 to 15; A_JOY_Y, 9 to 14.** The JOY shields' B.Cu runs and the -12V branches
-    lie across their exits.
-  - **A_MISC3, 8 to 12; A_MISC1, 13 to 15.**
-  - **The others** gain 0 to 2 each.
-  - **Before the move** the total was +23: the shields now run down to the east of their
-    headers.
+  - **The cause** (corrected after the task review's probes, R9 fix round 1, I-2).
+    - On the stage-7 board every output leaves west along F.Cu at y ≈ 27.9.
+    - Stage 8 crosses that lane with each channel's two-layer input pair: the centre and
+      clamp node on F.Cu (y 17-35), and the shield on B.Cu.
+    - South of the amplifiers, each MISC divider is a second wall from y 21 to 57 (its
+      DIV legs on F.Cu, its CLAMP and SHLD on B.Cu down to the header).
+    - So an output changes layer once per channel it crosses.
+    - The -12V branches are not the cause. With them forced back to B.Cu hops, the probe
+      gives 172 and 173 vias.
+  - **A trade, not a wall.** With vias forbidden in the front-end window (x 255-430, y 0-70),
+    the outputs route at their stage-7 via counts with longer paths: A_JOY_X +33 mm,
+    A_JOY_Y +32, A_MISC3 +49, A_MISC1 +29, A_AMB +1.3, A_ACC +3.7. R10 chooses between vias
+    and those detours (or a lane south under the headers) by its routing order.
+  - **A_PD1, 2 to 6 vias, is forced by placement.** `R39` and `C49` sit inside PD1's input
+    loop: the F.Cu junction (K-11, no via) on one side, the B.Cu shield on the other.
+    `R39.2` needs a via pair out of the loop; with no front-end via it cannot be reached.
+  - **Per net:** A_JOY_X 9 to 15, A_JOY_Y 9 to 14, A_MISC3 8 to 12, A_MISC1 13 to 15; the others
+    gain 0 to 2 each. These figures were re-measured after fix round 1, unchanged: 172 vias
+    and 6022.4 mm.
   - R10 routes them together, so its figure may differ.
 - **The In2.Cu residue at J19, the area stage 8 names.**
   - J19's second row (pins 20-25, y 9.9) is fenced by the first row's `ACCESIO_AGND` pins,
     1.17 mm apart against N-13's 1.45 mm.
   - Five eye inputs (`A_EYE_LY/RX/RY/LP/RP_DAC`) therefore run 15.75 mm on In2.Cu, from their
     pins to a via at y 13.8. `A_EYE_LX_DAC` goes round the row's east end on F.Cu.
-  - That 4.0 mm gap holds four tracks at N-13's spacing, but each would cost about 20-25 mm.
+  - That 4.02 mm gap holds four tracks at N-13's spacing (0.85n + 0.6 ≤ 4.02), so three more
+    besides `A_EYE_LX_DAC`'s; each would cost about 20-25 mm.
   - Reported, like J45's inner rows; never escaped at under 0.6 mm.
 - **The eye area is dense.** The eye clamps cross by placement: LP and RP run east to
   `U20`/`U21`, the other four west.
   - The six clamps take 20 vias.
   - `D24` and `D25`'s -12V branches run 21-25 mm to vias east of `U21`, and three of the eye
     branches take a via and B.Cu.
-  - **If R10 finds the eye outputs (`U16`-`U21` pins 5/6) walled in, it revisits the eye
-    -12V branches (`D23`-`D28`) first, by a ruling**, since copper is never ripped up
-    later.
+  - If R10 finds an eye output (`U16`-`U21` pins 5/6) hard to bring out, the cause is more
+    likely the input pairs and clamp nets crossing its lane (as the review's probes found for
+    the other channels) than the -12V branches. No probe has tested the eye branches. Any
+    re-route of stage-8 copper is a ruling, since copper is never ripped up later.
 - **Fab look.**
   - The eye inputs' up-vias at y 13.8 stand 0.616 mm from J19's first-row ground pins (N-13
     holds).
-  - `ACCESIO_SHELL` runs on F.Cu along the board edge north of J19 (y 8.3), inside J19's body
+  - `ACCESIO_SHELL` runs on F.Cu along the board edge north of J19 (one straight run at
+    y 8.35 since fix round 1, 0.6 mm or more from the second row's pins), inside J19's body
     outline.
+  - **R13's silkscreen pass (M-20).** "R71" sits at (345.18, 55.75), directly under `R70` and
+    2.4 mm from `R71`. "R70" sits below it, 4.25 mm from its part. A reader will pair them
+    wrongly.
 
 R13 also updates `placement.md` (every nudge), the `hardware/README.md` counts, and
 `routing-brief.md` §6 (closed items). It records which "by eye" items of §7 item 5 the
