@@ -40,26 +40,30 @@ construction of the R10 bank probe (r10-bank-probe-report.md), laid as fixed cop
 - F.Cu stubs go to one of three places: the gap via column (u = +-4.1, the 1.0 mm gaps'
   centre), a via inside the body, or a via north or south of the pin field by a long stub.
 
-R13's rail via sites on every mux (rail_sites(); pins 1 and 18 +12V, pin 12 AGND) are kept
-free, not laid: R13 lays them. Pin 27 (-12V) has no way to -12V on F.Cu, B.Cu or In2.Cu once
-the bus is in. The user decided on 2026-11-28: "-12V on ground layer", the probe's option C.
-So each mux's pin 27 goes:
+R13's rail via sites on every mux (rail_sites(); pins 1 and 18 +12V, pin 12 AGND) and 30 of
+the 32 bank bypass pads' via sites (cap_sites(); NO_SITE says why the other two have none)
+are kept free, not laid: R13 lays them. Pin 27 (-12V) has no way to -12V on F.Cu, B.Cu or
+In2.Cu once the bus is in. The user decided on 2026-11-28: "-12V on ground layer", the
+probe's option C. So each mux's pin 27 goes:
 - by its F.Cu stub to its via in the west gap column;
-- then on In1.Cu, 0.4 mm, north along the lane under the W pad column (u = -2.9), to a
-  -12V via inside the In2.Cu -12V strip (y 148.4).
+- then on In1.Cu, 0.4 mm (branch_points()), north along the lane under the W pad column
+  (u = -2.9), west round its +12V bypass pad's via site and back east to a -12V via inside
+  the In2.Cu -12V strip (y 148.4), in that pad pair's via columns.
 
 These eight In1.Cu branches are the only signal copper on In1.Cu; S-6 and K-18 carry the
-exception (constraints.md, [the user, 2026-11-28, task R10]). The strip starts at x 176,
-so U38's branch ends at a via west of it and a B.Cu hop takes it on east to a -12V via at
-(177.6, 148.4). U38's branch also first runs south round the AGND pocket west of U38's south
-vias. Both keep the AGND plane's necks at 2.0 mm or more (measured; route() reports them).
+exception (constraints.md, [the user, 2026-11-28, task R10]). U38's, at the AGND plane's
+west edge, runs along that edge (no sliver of plane west of it); its via is west of the
+strip (x 176), and a B.Cu hop (U38_HOP) takes it on east to a -12V via at (178.3, 148.4).
 -12V stays partial: R13 owns the rest of it.
 
-THE AUDIO RETURN AND AO_L, fixed copper (audio_copper()): AO_GND_TPC and AO_L_TPC leave J2
-north into the edge channel and run west there side by side, come down east of J2's
-mounting hole and run on side by side to R221 and J57 (K-22; G-17: a trace, no pour).
+THE AUDIO PAIR AND ITS RETURN (audio_copper(), from the pads' centres, laid first by
+route()): AO_GND_TPC runs on F.Cu from J2 north into the edge channel, west, down east of
+J2's mounting hole and west to J57, with AO_L beside it on its outer side and AO_R on its
+inner side, on its own layer (K-22, read as same layer, side by side), and G-17 (a trace,
+no pour). AO_R_BNC crosses under AO_GND and AO_L once, on B.Cu, at J57.
 
 THE ENGINE, in the order routed (route(); each step says why it comes where it does):
+0. The audio copper (above).
 1. J2's AISENSE (K-20): its own trace to a via at the task-PC buffer bank. Then every
    buffer input's way out is found and reserved (input_ways), with the ways out of the
    later stages' pads that this stage walled in development (PROTECT).
@@ -68,8 +72,8 @@ THE ENGINE, in the order routed (route(); each step says why it comes where it d
 3. The north-west branches: each task-PC buffer input and comparator input to its
    amplifier's output, with F.Cu run north-south and B.Cu east-west (HV), so that one
    branch crosses another's bundle by a via, never meets a wall of both layers.
-4. J2's pin field (N-13), in order: the nine A_*_TPC, then AO_R (beside AO_GND_TPC where it
-   can be), then PD1_COMP_PFI, held K21_KEEP from the AI and AO copper (K-21).
+4. J2's pin field (N-13), in order: the nine A_*_TPC, then PD1_COMP_PFI, held K21_KEEP from
+   the AI and AO copper (K-21).
 5. J36's AISENSE (K-20), to a via at the NI buffer bank.
 6. A_PD1 and A_PD2 whole.
 7. The NI outputs to the resistors north of the NI bank. Then the bus's exits: each line
@@ -148,11 +152,26 @@ U_E, U_PD2, U_AMB, U_12, U_18 = 1.13, -1.625, 0.84, 1.33, -1.33
 C_X, C_Y = 0.21, -0.245         # the north corridor's RX vertical, and LY's
 P1_Y = 162.44                   # pin 1's (+12V) site
 LANE = -2.9                     # pin 27's In1.Cu lane, under the W pad column
-NEG12_VIA_Y = 148.4             # the branches' -12V vias, inside the In2.Cu strip
-# U38's branch first runs south and east round the corner west of U38's south vias: an
-# AGND pocket there (5.4 mm2, between the plane's west edge and the branch) joined the plane
-# by a 0.56 mm neck when the branch ran east along y 160.802 (R3's bound is 2.0 mm)
-U38_SOUTH = 162.9
+
+# THE CAP ROW. Each mux's two bypass pairs sit north of its pin field: the +12V pair at
+# u = -2.6 (pad 1 +12V, pad 2 AGND) and the -12V pair at u = +2.6 (pad 1 -12V, pad 2 AGND),
+# pad 1 at y 150.975 and pad 2 at y 149.425 (0.95 x 0.9 mm pads). Stage 7's F.Cu address
+# lines fence both pairs: this mux's A1 and A2 at u = -3.9 and -1.7, its A3 at +1.7 and the
+# next mux's A0 at +3.9 (0.2 mm wide). A via (0.6 mm) 0.2 mm off a line sits 0.1 + 0.2 + 0.3
+# = 0.6 mm from it, so each pair has two via columns between its lines:
+SLOT_WW, SLOT_WE = -3.9 + 0.6, -1.7 - 0.6          # -3.3, -2.3 (the +12V pair's)
+SLOT_EW, SLOT_EE = 1.7 + 0.6, 3.9 - 0.6            # +2.3, +3.3 (the -12V pair's)
+CAP_U, CAP_Y1, CAP_Y2 = 2.6, 150.975, 149.425      # |u| of the pairs; pad 1's and pad 2's y
+# and two via rows. North of pad 2 (top 148.975) a via at y <= 148.975 - 0.5 = 148.475
+# keeps N-16's 0.2 mm (0.3 + 0.2); stage 7's MUX8_A3 B.Cu line (y 147.27, 0.2 mm) puts a
+# via at y >= 147.27 + 0.1 + 0.2 + 0.3 = 147.87. The row is inside the In2.Cu -12V strip
+# (y 143 to 149.5), so a -12V via there is on its plane:
+NEG12_VIA_Y = 148.4
+# South of pad 1 (bottom 151.425): in an outer column (|du| = 0.7 from the pad's centre, so
+# 0.225 beyond its 0.475 half-width) a via needs dy >= sqrt(0.5^2 - 0.225^2) = 0.4465, so
+# y >= 151.872; the A_EYE_LX bus line on B.Cu (N1, y 152.552, 0.25 mm) puts it at
+# y <= 152.552 - 0.125 - 0.2 - 0.3 = 151.927.
+SOUTH_Y = 151.88
 
 
 def _row_w(p):
@@ -164,7 +183,19 @@ def _row_e(p):
 
 
 def body_template():
-    """{net: (F.Cu polyline in (u, y), via (u, y))} for one body."""
+    """{net: (F.Cu polyline in (u, y), via (u, y))} for one body.
+
+    The values are the R10 bank probe's (r10-bank-probe-report.md, construct.py), checked
+    by DRC on the board; every diagonal is at 45 degrees, so each corner below is written
+    as the run it follows plus its offset. Where a value is a clearance, it is the 0.2 mm
+    rule plus the half widths: 0.25 mm tracks (0.125), 0.6 mm vias (0.3).
+    - A_EYE_LX leaves the W column at u = C_X - 0.91 (-0.7: 0.2 mm off LY's stub at C_Y,
+      0.455 = 0.125 + 0.2 + 0.125 + 0.005), and must be at u = C_Y - 0.625 (0.2 mm off LY's
+      via) before that via's reach: it turns at y 154.15 and runs 45 degrees for 0.17 mm.
+    - A_EYE_RX's diagonal runs from (C_X, 154.40) to its via column C_Y + 0.635 (RX's line,
+      one pitch from LY's), at 45 degrees.
+    - A_EYE_RP's diagonal runs from (-0.965, 160.85) to the S1 line at 45 degrees:
+      u = -0.965 - (S1 - 160.85) = -1.547; its via is 0.053 mm further along (-1.6)."""
     s, S = _s, _S
     return {
         # E column: AMB, JOY_X, MIC, MISC2 to vias inside the body; ACC, JOY_Y, MISC1 to the
@@ -180,7 +211,8 @@ def body_template():
         # W column: LX, LY, RX north to vias above the pin field; RY, LP, RP down three lanes
         # to the south-west; PD1 to the west gap's column; PD2 to a via inside the body
         "A_EYE_LX": ([(WW, _row_w(19)), (C_X - 0.91, _row_w(19)), (C_X - 0.91, 154.15),
-                      (C_Y - 0.625, 153.98), (C_Y - 0.625, _N1)], (C_Y - 0.625, _N1)),
+                      (C_Y - 0.625, 154.15 - ((C_X - 0.91) - (C_Y - 0.625))), (C_Y - 0.625, _N1)],
+                     (C_Y - 0.625, _N1)),
         "A_EYE_LY": ([(WW, _row_w(20)), (C_Y, _row_w(20)), (C_Y, _N2)], (C_Y, _N2)),
         "A_EYE_RX": ([(WW, _row_w(21)), (C_X, _row_w(21)), (C_X, 154.40),
                       (C_Y + 0.635, 154.40 - (C_Y + 0.635 - C_X)), (C_Y + 0.635, _N3)],
@@ -189,7 +221,7 @@ def body_template():
         "A_EYE_LP": ([(WW, _row_w(23)), (-0.5, _row_w(23)), (-0.5, 161.30), (-0.97, 161.77),
                       (-0.97, S[2])], (-0.97, S[2])),
         "A_EYE_RP": ([(WW, _row_w(24)), (-0.965, _row_w(24)), (-0.965, 160.85),
-                      (-1.547, S[1]), (-1.6, S[1])], (-1.6, S[1])),
+                      (-0.965 - (S[1] - 160.85), S[1]), (-1.6, S[1])], (-1.6, S[1])),
         "A_PD1_NI_BUF": ([(WW, _row_w(25)), (-3.95, _row_w(25))], (-GAP, s[8])),
         "A_PD2_NI_BUF": ([(WW, _row_w(26)), (-1.7, _row_w(26))], (U_PD2, s[9])),
     }
@@ -213,7 +245,15 @@ def x_end(net):
 
 
 def _jogs(net):
-    """The four southern lines' jogs round each body's pin-1 site, in body coordinates."""
+    """The four southern lines' jogs round each body's pin-1 site, in body coordinates.
+
+    The pin-1 via (EW, P1_Y = 162.44) sits between S2 (162.062) and S3 (162.692). Those two
+    lines step away from it to 0.215 mm off it (0.3 + 0.2 + 0.125 = 0.625 from its centre,
+    plus 0.015): S2 up to P1_Y - 0.64 = 161.80, S3 down to P1_Y + 0.64 = 163.08. S1 and S4
+    step away again, one line pitch of 0.46 (0.25 + 0.2 + 0.01) beyond them: 161.34 and
+    163.54. Each step is a 45-degree ramp, so a run starts and ends |dy| from its line's
+    corner; the runs' x ends are the probe's, each long enough for its ramps to keep 0.2 mm
+    from the via and from the neighbouring line's ramps (DRC-checked)."""
     S = _S
     return {"A_EYE_RP": [(1.80, S[1]), (1.892, 161.34), (3.70, 161.34), (3.792, S[1])],
             "A_EYE_LP": [(2.00, S[2]), (2.262, 161.80), (3.464, 161.80), (3.726, S[2])],
@@ -222,23 +262,110 @@ def _jogs(net):
             }.get(net)
 
 
+# The branches' shapes (task R10 fix round 1, C-1). The -12V via of every branch but U38's
+# is in its +12V pair's columns, at y NEG12_VIA_Y, and the pair's two pads take the other
+# sites there (cap_sites()): pad 2 (AGND) the other north column, pad 1 (+12V) a via in the
+# west column's south row. So each branch leaves its lane (u = -2.9) before it reaches that
+# via and passes it on the west, then turns back east under the pair to its via. (Passing
+# it on the east, as the review's probe did, closes a 0.9 mm2 piece of the AGND plane
+# between the branch and the pin-18 site when R13 lays that site: 0.68 mm.)
+JOG_Y = 152.9          # the lane's turn west: 1.10 mm from the +12V via at (-3.3, 151.88)
+U_WEST = -4.0          # and its run north, 0.7 mm (0.3 + 0.2 + 0.2) west of that via
+# U46 (k = 4): an AGND via at (-3.3, 148.4) would join stage 7's MUX5 via-downs (x 202.8 to
+# 206.1, y 144.1 to 146.6) into a chain across the -12V strip (1.54 mm, task R10 review): so
+# U46's AGND via takes the east column and the branch's via the west one, reached south of
+# pad 1's via by a second jog.
+NORTH_SWAP = 4
+# U38 (k = 0), at the AGND plane's west edge (x 170.5). Its pin-27 via (170.9, 160.802),
+# A_PD1_NI_BUF's (170.9, 159.537), A_PD2_NI_BUF's (173.375, 160.172) and the four southern
+# lines' (173.4, 161.432 to 176.4, 163.322) wall off a corner of the plane against its west
+# and south edges, joined to it by 1.56 mm before any branch is laid (and the same corner
+# of the +12V plane on In2.Cu: these are through vias; task R10 fix round 1, I-2). The branch
+# leaves the pin-27 via east, passes A_PD1's via at 0.7 mm and then runs north along the
+# plane's edge (x 170.9: its track and the fill's clearance cover the 0.4 mm to the edge, so
+# no sliver of plane is left west of it), passing west of stage 7's +12V via at (172.2,
+# 152.25), and turns east round the +12V pair's AGND site (cap_sites(), (171.7, 148.4)) to
+# its via in that pair's east column. U38's -12V pair is in the strip (x 176 on), U38's +12V
+# pair west of it: a B.Cu hop (U38_HOP) takes the branch on east to a -12V via in the -12V
+# pair's east column, which is also that pair's pad-1 site's strip via.
+# The hop runs 0.85 mm south of the via row (U38_HOP_Y), clear of the -12V pair's AGND site
+# in that row's west column (0.85 >= 0.3 + 0.2 + 0.2 + margin), to the pair's east column.
+U38_HOP_Y = 149.25
+U38_LANE = [(171.6, ROW_A), (171.6, 158.84), (170.9, 158.14), (170.9, 149.3), (172.1, 149.3),
+            (172.7, 148.7)]
+U38_HOP = [(XC[0] + SLOT_WE, NEG12_VIA_Y), (XC[0] + SLOT_WE + 0.85, U38_HOP_Y),
+           (XC[0] + SLOT_EE, U38_HOP_Y), (XC[0] + SLOT_EE, NEG12_VIA_Y)]
+
+
 def branch_points(k):
     """Mux k's In1.Cu -12V branch, from its pin-27 via (in the west gap column) to its
-    -12V via in the In2.Cu strip: the polyline and that via. U38's first runs south and east
-    round the pocket west of U38's south vias (U38_SOUTH), and passes west of stage 7's +12V
-    via at (172.2, 152.25); its via at (172.1, 148.4) is west of the strip (x 176), so a B.Cu
-    hop (U38_HOP) takes it on to a second -12V via at (177.6, 148.4)."""
+    -12V via: the polyline and that via (in the In2.Cu strip; U38's west of it, then on by
+    U38_HOP)."""
     xc = XC[k]
     x0, xl = xc - GAP, xc + LANE
-    if k > 0:
-        return [(x0, ROW_A), (xl, ROW_A), (xl, NEG12_VIA_Y)], (xl, NEG12_VIA_Y)
-    return ([(x0, ROW_A), (x0, U38_SOUTH), (xl, U38_SOUTH), (xl, 153.4), (171.35, 152.65),
-             (171.35, 151.85), (xl, 151.1), (xl, NEG12_VIA_Y)], (xl, NEG12_VIA_Y))
+    if k == 0:
+        top = U38_HOP[0]
+        return [(x0, ROW_A)] + U38_LANE + [top], top
+    # every other branch passes west of its +12V pair's pad-1 via (u -3.3, y 151.88) at
+    # u = -4.0 (0.7 mm off it), so the plane east of its lane stays open northwards
+    head = [(x0, ROW_A), (xl, ROW_A), (xl, JOG_Y), (xc + U_WEST, JOG_Y - 0.3)]
+    if k == NORTH_SWAP:
+        top = (xc + SLOT_WW, NEG12_VIA_Y)
+        return head + [(xc + U_WEST, NEG12_VIA_Y + 0.7), top], top
+    top = (xc + SLOT_WE, NEG12_VIA_Y)
+    return head + [(xc + U_WEST, 151.2), (xc + SLOT_WE, 150.2), top], top
 
 
-# U38's branch ends west of the strip (x 176): a 0.4 mm B.Cu hop east to a second -12V via.
-# (On In1.Cu that run closed U38's AGND interior on the north, leaving a 1.70 mm neck.)
-U38_HOP = [(172.1, NEG12_VIA_Y), (177.6, NEG12_VIA_Y)]
+# The two bank bypass pads with no site that keeps every plane's neck at 2.0 mm (task R10
+# fix round 1, C-1; measured with every other site and R13's rail sites laid):
+# - C99.2 (U44's -12V pair, AGND): north, its via joins stage 7's MUX5 via-downs across the
+#   -12V strip (1.54 mm; Notes from R8). South (a 0.25 mm track down the pair's east side to
+#   the east column, U44's -12V pad then taking the inner column): AGND 1.70 mm (U44's body)
+#   and +12V 1.70 mm.
+# - C114.2 (U52's +12V pair, AGND): north, either column joins stage 7's MUX8_A2 via
+#   (230.7, 146.0) to the strip's south edge (1.88 to 1.90 mm). South (down the pair's west
+#   side to the west column, U52's +12V pad then taking the inner column): +12V 1.68 mm.
+NO_SITE = {"C99.2": "-12V strip 1.54 mm north; AGND and +12V 1.70 mm south",
+           "C114.2": "-12V strip 1.88 mm north; +12V 1.68 mm south"}
+
+
+def cap_sites():
+    """The bank bypass pads' ways to their planes, kept free like rail_sites() (R13 lays
+    them): {(mux, pad key): [{"track": ...} | {"via": ...}]}, a stub from the pad's centre to
+    a via of its own 1.07 to 1.24 mm away (U38's +12V pad: stage 7's +12V via, 1.29 mm
+    away). A -12V pad 1's plane is the strip, beyond its own pad 2, which a 0.4 mm track (N-6)
+    cannot pass (0.725 mm to the next line on its outer side, 0.325 on its inner; it needs
+    0.8): so its via is in the south row, in the +12V plane's band (+12V's neck 2.24 mm with
+    all eight), and a 0.4 mm B.Cu riser takes it north to a -12V via in the strip (U38's: to
+    U38_HOP). The pads in NO_SITE have none."""
+    out = {}
+
+    def t(net, w, pts, layer=F):
+        return {"track": {"net": net, "layer": layer, "width": w,
+                          "pts": [[_r(x), _r(y)] for x, y in pts]}}
+
+    def v(net, x, y):
+        return {"via": {"net": net, "at": [_r(x), _r(y)], **VIA}}
+    for k, xc in enumerate(XC):
+        mux = MUX[k]
+        cw, ce = f"C{86 + 4 * k}", f"C{87 + 4 * k}"
+        pw1, pw2 = (xc - CAP_U, CAP_Y1), (xc - CAP_U, CAP_Y2)
+        pe1, pe2 = (xc + CAP_U, CAP_Y1), (xc + CAP_U, CAP_Y2)
+        if k == 0:       # stage 7's +12V via at (172.2, 152.25)
+            out[(mux, cw + ".1")] = [t("+12V", W_RAIL, [pw1, (172.2, 152.25)])]
+        else:
+            a = (xc + SLOT_WW, SOUTH_Y)
+            out[(mux, cw + ".1")] = [t("+12V", W_RAIL, [pw1, a]), v("+12V", *a)]
+        a = (xc + (SLOT_WE if k == NORTH_SWAP else SLOT_WW), NEG12_VIA_Y)
+        out[(mux, cw + ".2")] = [t("AGND", W_AN, [pw2, a]), v("AGND", *a)]
+        a = (xc + SLOT_EW, NEG12_VIA_Y)
+        out[(mux, ce + ".2")] = [t("AGND", W_AN, [pe2, a]), v("AGND", *a)]
+        a = (xc + SLOT_EE, SOUTH_Y)
+        top = (xc + SLOT_EE, U38_HOP_Y if k == 0 else NEG12_VIA_Y)
+        out[(mux, ce + ".1")] = [t("-12V", W_RAIL, [pe1, a]), v("-12V", *a),
+                                 t("-12V", W_RAIL, [a, top], layer=B)] + \
+            ([] if k == 0 else [v("-12V", *top)])      # U38's riser ends on U38_HOP
+    return {key: val for key, val in out.items() if key[1] not in NO_SITE}
 
 
 def bank_copper():
@@ -307,23 +434,42 @@ def rail_sites():
     return out
 
 
-# ---- the audio pair's return and AO_L (fixed copper; K-22, G-17) ---------------------------
-# J2 pins 54 and 55 (AO_GND_TPC) are in its first two rows and pin 22 (AO_L_TPC) in its third:
-# N-13 leaves none of them a way south on an outer layer, and under J2's fourth row only one
-# track passes north of the H4 keep-out. So AO_GND_TPC and AO_L_TPC leave north, into the
-# edge channel north of J2's first row, and run west there beside each other (AO_L north,
-# AO_GND south, 1.15 mm apart); they come down east of J2's mounting hole (AO_L west, AO_GND
-# east) and turn west beside each other again, AO_L into R221.1, AO_GND under R221 to J57.
-# AO_L_TPC's In2.Cu escape runs from pin 22 through the second and first rows' gaps to a via
-# in the channel. AO_L_BNC reaches J57.1 from below on B.Cu, because AO_GND passes under
-# J57.1 on F.Cu to join J57.4 and J57.2.
-AO_CH_L, AO_CH_G = 1.5, 2.65        # the channel's lines, y
-AO_DN_L, AO_DN_G = 198.85, 199.75   # the descents, x (east of J2's hole at 197.035, 7.005)
-AO_W_G = 15.7                       # AO_GND's west run under R221, y
-AO_J57_G = 16.0                     # and under J57.1
+# ---- the audio pair and its return (K-22, G-17), laid first in route() ---------------------
+# K-22: "Route AO_L_* and AO_R_* beside the AO_GND_TPC trace, out and back on adjacent
+# conductors": read as the same layer, side by side (task R10 fix round 1, I-3). AO_GND_TPC
+# runs on F.Cu from J2 (pins 54 and 55) to J57 (pins 2 and 4) as three legs, with AO_L on
+# its outer side and AO_R on its inner side all the way:
+# - north of J2's first row, west along an edge channel: AO_L north of it, AO_R south of it
+#   (between it and the row);
+# - south, east of J2's mounting hole (197.035, 7.005): AO_L west of it, AO_R east;
+# - west, to J57: AO_L north of it (R221 is on that side), AO_R south.
+# The pins are J2's inner rows (N-13 keeps panel nets 0.6 mm apart on the outer layers, and
+# J2's pins are 1.14 mm apart), so AO_L_TPC (pin 22, row 3) and AO_R_TPC (pin 21, row 4)
+# leave J2 on In2.Cu, between the pins, each to a via in its own lane. AO_R_TPC goes on to
+# R222 (east of AO_GND's descent, at its foot), and AO_R_BNC back from R222 round AO_GND's
+# corner to the west leg's south lane. At J57, J57.3 (AO_R) is north of J57.1 (AO_L) and
+# J57.4 (AO_GND): AO_R_BNC crosses under AO_GND and AO_L once, on B.Cu (the one planned
+# crossing), and AO_L_BNC passes between J57.3 and J57.4 to J57.1.
+# Every value below is a pad centre (read from the board in route()) or one of these lanes,
+# each 0.85 mm or more (centre to centre) from its neighbour: 0.6 mm (N-13) plus half of a
+# 0.25 mm track and half of AO_GND's 0.2 mm, rounded up.
+AO_CH_L, AO_CH_G, AO_CH_R = 1.5, 2.65, 3.6   # the channel's lanes, y. AO_R's: J2's first row's
+                                    # pads (top 4.4) less 0.6 + 0.125 is 3.675
+AO_DN_L, AO_DN_G, AO_DN_R = 198.85, 199.75, 200.65   # the descents, x
+AO_W_L, AO_W_G, AO_W_R = 14.5, 15.7, 16.55   # the west leg's lanes, y (AO_L's: R221's row)
+AO_J57_G = 16.0      # AO_GND under J57.1 (pad r 0.8): 0.8 + 0.6 + 0.1 + 0.05 below its centre
+AO_R_VIA = 3.8       # AO_R_TPC's surfacing via, in the row-1 gap west of pin 54: 0.82 mm off
+                     # the pads diagonally, 0.75 mm off AO_GND's lane (N-13: 0.6)
+AO_R_RUN = 12.28     # AO_R_TPC's run east to R222.1, north of R222.2 (pad top 13.025) by
+                     # 0.6 + 0.125 + 0.02, south of J2's fourth row (pad bottom 11.515)
+AO_R_CROSS_X = 188.5  # AO_R_BNC's B.Cu crossing at J57: east of AO_L's turn north (187.0)
+AO_R_LANE_N = 11.3    # and its lane on to J57.3 after it, north of AO_L's run round J57.4
+                      # (0.88 mm off AO_L's turn into the J57.3-J57.4 gap)
+J2_PX, J2_PY = 1.27, 1.905    # J2's half pitch across and its row pitch
 
 
-def audio_copper():
+def audio_copper(at):
+    """The audio copper, from the pad centres `at(key)`: [{"track"|"via": ...}]."""
     out = []
 
     def t(net, layer, width, pts):
@@ -332,24 +478,54 @@ def audio_copper():
 
     def v(net, x, y):
         out.append({"via": {"net": net, "at": [_r(x), _r(y)], **VIA}})
+    j54, j55, j21, j22 = at("J2.54"), at("J2.55"), at("J2.21"), at("J2.22")
+    m1, m2, m3, m4 = at("J57.1"), at("J57.2"), at("J57.3"), at("J57.4")
+    rl1, rl2, rr1, rr2 = at("R221.1"), at("R221.2"), at("R222.1"), at("R222.2")
+    px = J2_PX
     g = "AO_GND_TPC"
-    t(g, F, 0.2, [(221.555, 7.005), (222.825, 5.1)])
-    t(g, F, 0.2, [(222.825, 5.1), (222.825, AO_CH_G), (AO_DN_G, AO_CH_G), (AO_DN_G, AO_W_G),
-                  (186.6, AO_W_G), (185.9, AO_J57_G), (184.54, AO_J57_G), (184.54, 14.45)])
-    t(g, F, 0.2, [(184.54, AO_J57_G), (179.46, AO_J57_G), (179.46, 14.45)])
+    t(g, F, 0.2, [j55, j54])
+    t(g, F, 0.2, [j54, (j54[0], AO_CH_G), (AO_DN_G, AO_CH_G), (AO_DN_G, AO_W_G),
+                  (m4[0] + 2.06, AO_W_G), (m4[0] + 1.36, AO_J57_G), (m4[0], AO_J57_G), m4])
+    t(g, F, 0.2, [(m4[0], AO_J57_G), (m2[0], AO_J57_G), m2])
+    # AO_L_TPC: In2.Cu from pin 22 north between row 2's pins, through row 1's gap west of
+    # its own column, to a via in the channel's north lane; F.Cu on to R221.1
     lt = "AO_L_TPC"
-    t(lt, I2, W_AN, [(220.285, 8.91), (220.285, 6.35), (221.555, 5.85), (221.555, AO_CH_L)])
-    v(lt, 221.555, AO_CH_L)
-    t(lt, F, W_AN, [(221.555, AO_CH_L), (AO_DN_L, AO_CH_L), (AO_DN_L, 14.5), (196.075, 14.5)])
+    xl = j22[0] - px
+    t(lt, I2, W_AN, [j22, (j22[0], j54[1] + 1.25), (xl, j54[1] + 0.75), (xl, AO_CH_L)])
+    v(lt, xl, AO_CH_L)
+    t(lt, F, W_AN, [(xl, AO_CH_L), (AO_DN_L, AO_CH_L), (AO_DN_L, rl1[1]), rl1])
+    # AO_L_BNC: west from R221.2 along the west leg's north lane, then round J57.4 (2.0 mm
+    # off its centre) and through the gap between J57.3 and J57.4, square to it, to J57.1
     lb = "AO_L_BNC"
-    t(lb, F, W_AN, [(194.425, 14.5), (187.3, 14.5)])
-    v(lb, 187.3, 14.5)
-    t(lb, B, W_AN, [(187.3, 14.5), (187.3, 16.9), (182.0, 16.9), (182.0, 14.45)])
+    mid = ((m3[0] + m4[0]) / 2, (m3[1] + m4[1]) / 2)
+    t(lb, F, W_AN, [rl2, (AO_R_CROSS_X - 1.5, AO_W_L), (m4[0] + 1.36, m4[1] - 1.55),
+                    (mid[0] + 1.0, mid[1] - 1.0), mid, m1])
+    # AO_R_TPC: In2.Cu from pin 21 north through row 3's gap, round pin 55 by row 2's gap
+    # east of it and back through row 1's gap west of pin 54, to a via in the channel's south
+    # lane; F.Cu west, down the descent's east lane and east to R222.1
+    rt = "AO_R_TPC"
+    t(rt, I2, W_AN, [j21, (j21[0], j21[1] - 2.215), (j21[0] + px / 2, j55[1] + J2_PY / 2),
+                     (j21[0] + px, j55[1]), (j21[0] + px / 2, j54[1] + J2_PY / 2),
+                     (j21[0], j54[1]), (j21[0], AO_R_VIA)])
+    v(rt, j21[0], AO_R_VIA)
+    t(rt, F, W_AN, [(j21[0], AO_R_VIA), (j21[0] - 0.2, AO_CH_R), (AO_DN_R, AO_CH_R),
+                    (AO_DN_R, AO_R_RUN), (rr1[0], AO_R_RUN), rr1])
+    # AO_R_BNC: from R222.2 west to the descent's east lane, round AO_GND's corner into the
+    # west leg's south lane; across under AO_GND and AO_L on B.Cu; north of AO_L to J57.3
+    rb = "AO_R_BNC"
+    yv0, yv1 = AO_J57_G + 0.8, AO_W_L - 1.1         # the crossing's vias
+    t(rb, F, W_AN, [rr2, (AO_DN_R, rr2[1]), (AO_DN_R, AO_W_R - 0.45), (AO_DN_R - 0.45, AO_W_R),
+                    (AO_R_CROSS_X + 0.5, AO_W_R), (AO_R_CROSS_X, yv0)])
+    v(rb, AO_R_CROSS_X, yv0)
+    t(rb, B, W_AN, [(AO_R_CROSS_X, yv0), (AO_R_CROSS_X, yv1)])
+    v(rb, AO_R_CROSS_X, yv1)
+    t(rb, F, W_AN, [(AO_R_CROSS_X, yv1), (AO_R_CROSS_X, AO_R_LANE_N + 0.3),
+                    (AO_R_CROSS_X - 0.3, AO_R_LANE_N), (m3[0] + 1.0, AO_R_LANE_N), m3])
     return out
 
 
 def fixed():
-    return bank_copper() + audio_copper()
+    return bank_copper()
 
 
 def nets(board_nets):
@@ -374,7 +550,6 @@ def order(nets):
 # is taken on from its line's east end, at x_end(net).
 BANK_KEEP = (169.9, 147.6, 237.8, 163.75)    # (the lines' east ends lie east of it)
 AISENSE_VIA_BOX = {"J2": (198.0, 17.0, 242.0, 34.0), "J36": (240.0, 212.5, 302.0, 221.0)}
-K22_CORRIDOR = 1.2      # AO_R's search corridor round AO_GND_TPC's copper
 K21_KEEP = 5.0          # PD1_COMP_PFI's keep-off from the AI and AO copper
 IN2_COST = 3.0
 # Where no via of this stage's engine may go, whatever the net: the -12V strip under the mux
@@ -407,6 +582,25 @@ def via_window_avoid(x0, y0, x1, y1):
     lay = (F, B)
     return [_rect(-1.0, -1.0, 431.0, y0, lay), _rect(-1.0, y1, 431.0, 241.0, lay),
             _rect(-1.0, -1.0, x0, 241.0, lay), _rect(x1, -1.0, 431.0, 241.0, lay)]
+
+
+# K-18 against the fill (task R10 fix round 1, M-1): stage 2's AGND plane is notched from
+# the board's edge round J2.62 and J36.62 (K-20; s02_planes.K20_CLEAR, 0.7 + 0.75 mm round
+# each pin). No A_* track crosses J2.62's (held here, 0.3 mm out, as AGND_REGION is). J36.62's
+# notch cuts J36's whole front strip (x 286.9 to 289.8, from its first row to the edge), the
+# only way west past J36's middle for the NI outputs whose resistors are east of their pins:
+# A_EYE_LX_NI, A_EYE_LY_NI and A_MISC2_NI cross it there (reported, task R10 fix round 1).
+NOTCHES = {"J2.62": (212.665, 5.1, -1.0)}
+
+
+def notch_keep():
+    from hardware.gen.route.stages.s02_planes import _P62
+    out = []
+    for x, y, side in NOTCHES.values():
+        h = _P62 + 0.3
+        y0, y1 = (-1.0, y + h) if side < 0 else (y - h, 241.0)
+        out.append(_rect(x - h, y0, x + h, y1, (F, B, I2)))
+    return out
 
 
 def no_via():
@@ -463,7 +657,7 @@ def _has_copper(res, p) -> bool:
 
 def route(ctx):
     from hardware.gen.route.search import Copper, ViaSite, route_connection
-    from hardware.gen.route.stages.s08_analog_front_ends import corridor, seg_area
+    from hardware.gen.route.stages.s08_analog_front_ends import seg_area
     say = print
     t0 = time.time()
     g = ctx.grid
@@ -481,7 +675,8 @@ def route(ctx):
     def kw_for(net, inner, within, avoid, via_avoid):
         lays = (F, B, I2) if inner else (F, B)
         w = list(within) if within is not None else agnd_within(lays)
-        av = list(avoid) + bank_keep() + protect + (inner_allowed() if inner else [])
+        av = list(avoid) + bank_keep() + protect + (inner_allowed() if inner else []) + \
+            (notch_keep() if net.startswith("A_") else [])
         va = list(via_avoid) + no_via()
         return lays, dict(within=w, avoid=av, via_avoid=va,
                           layer_cost={I2: IN2_COST} if inner else None)
@@ -541,6 +736,15 @@ def route(ctx):
         say(f"  {net} from {src.key}: {'ok' if path else 'FAILED'} {time.time() - t:.1f}s",
             flush=True)
 
+    # 0. the audio pair and its return (K-22, G-17), from the pads' centres
+    for f in audio_copper(lambda key: P[key].at):
+        if "track" in f:
+            q = f["track"]
+            res.add_track(q["net"], q["layer"], q["width"], q["pts"])
+        else:
+            q = f["via"]
+            res.add_via(q["net"], q["at"], q["size"], q["drill"])
+    g.add_copper(res)
     # 1. J2's AISENSE (K-20); then every buffer input's way out, reserved (input_ways)
     to_plane("AGND", P["J2.62"], AISENSE_VIA_BOX["J2"])
     keeps = input_ways(ctx)               # {input net: its pin's way out, reserved}
@@ -582,16 +786,6 @@ def route(ctx):
     #    copper (K-21)
     for n in sorted(TPC, key=lambda n: (_span(g, n), n)):
         tree(n, inner=True, avoid=ikeep)
-    # the audio pair: AO_GND_TPC and AO_L are fixed (audio_copper()); AO_R is routed beside
-    #    AO_GND_TPC where it can be (K-22), in a corridor round its copper
-    for n in ("AO_R_TPC", "AO_R_BNC"):
-        pads = pads_of(n)
-        cor = corridor(ctx, ["AO_GND_TPC"], K22_CORRIDOR, pads) + \
-            [_rect(*INNER_AREAS["J2"], (I2,))]
-        join(n, pads, inner=True, within=cor)
-        if ctx.failed.pop(n, None):
-            say(f"  {n}: not beside AO_GND_TPC everywhere; joined freely")
-            join(n, pads, inner=True)
     ao = [t for t in list(res.tracks) + [f["track"] for f in res.fixed if "track" in f]
           if t["net"] in AO + ["AO_GND_TPC"]]
     keep = [seg_area(a, b, K21_KEEP, (F, B, I2)) for t in ao for a, b in zip(t["pts"], t["pts"][1:])]
@@ -608,7 +802,7 @@ def route(ctx):
     #    cross the bank between its buffers; then the bus's exits, each line taken on from
     #    its east end to its NI buffer input (the photodiodes' NI_BUF to their buffer's
     #    pins), the bottom line first
-    north = ["A_PD2_NI", "A_JOY_Y_NI", "A_MISC3_NI"]
+    north = ["A_PD2_NI", "A_JOY_Y_NI", "A_MISC3_NI"]      # (a list of nets throughout)
     for n in north:
         tree(n, inner=True, avoid=ikeep)
     for n in sorted(BUS, key=lambda n: -SLOT[n]):          # the bottom line first
@@ -626,17 +820,16 @@ def route(ctx):
     # 9. the trunks (HV): each amplifier's output and its branches (copper north of y 70)
     #    joined to its NI buffer and bank exit (copper south of y 100), then its other
     #    output pin; the westmost front end first. Then the photodiodes' NI_BUF pads.
-    for n in TRUNK_ORDER or sorted((n for n in A16 if n not in ("A_PD1", "A_PD2")),
-                                   key=lambda n: (min(p.at[0] for p in pads_of(n, FRONT_END)),
-                                                  n)):
+    for n in sorted((n for n in A16 if n not in ("A_PD1", "A_PD2")),
+                    key=lambda n: (min(p.at[0] for p in pads_of(n, FRONT_END)), n)):
         t = time.time()
         lays, k = kw_for(n, False, None, others(n), ())
         south = [q for q in _copper_pts(res, n) if q[1] > 100.0]
         src = [Copper(n, layers=lays, clip=(BANK_KEEP[2] + 0.05, 100.0, 431.0, 241.0))] \
             if south else pads_of(n, ["U31", "U32", "U33", "U34"])
-        north = [Copper(n, layers=lays, clip=(-1.0, -1.0, 431.0, 70.0))] \
+        goal = [Copper(n, layers=lays, clip=(-1.0, -1.0, 431.0, 70.0))] \
             if any(q[1] < 70.0 for q in _copper_pts(res, n)) else pads_of(n, FRONT_END)
-        path = route_connection(g, n, src, north, lays, prefer=HV, **k)
+        path = route_connection(g, n, src, goal, lays, prefer=HV, **k)
         if not lay(path, n):
             ctx.failed.setdefault(n, []).append("trunk")
         say(f"  {n} trunk: {'ok' if path else 'FAILED'} {time.time() - t:.1f}s", flush=True)
@@ -711,7 +904,6 @@ def probe_near(ctx, line) -> list[str]:
     return stuck
 
 
-TRUNK_ORDER: list[str] = []
 # the trunks' layer directions: F.Cu north-south, B.Cu east-west (the trial router's HV
 # scheme), so that a trunk crosses another's bundle by a via, never meets a wall of both
 HV = {"F.Cu": "v", "B.Cu": "h"}

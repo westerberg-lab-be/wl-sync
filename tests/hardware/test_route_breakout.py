@@ -1817,18 +1817,28 @@ STAGE_09_COMPLETE = sorted(
 # pin 27, by its In1.Cu branch to the -12V strip: S-6's exception)
 STAGE_09_PARTIAL = ["AGND", "-12V"]
 # the AGND region (stage 2's AGND domain: x 170.5 to 430 behind the Intan line, and east of
-# the Intan island to the front edge), for K-18
-_AGND_REGION = [(170.5, 0.0), (430.0, 0.0), (430.0, 240.0), (239.25, 240.0),
-                (239.25, 163.75), (170.5, 163.75)]
-# K-20: where each AISENSE trace may meet the plane, the NI buffer bank it senses for
-AISENSE_BANKS = {"J2": (198.0, 17.0, 242.0, 34.0), "J36": (240.0, 200.0, 302.0, 221.0)}
+# the Intan island to the front edge), for K-18, less the plane's K-20 notch round J2.62 (from
+# the back edge to 1.45 mm round the pin: s02_planes.AGND_L2_OUTLINE)
+_P62 = 0.7 + 0.75
+_AGND_REGION = [(170.5, 0.0), (212.665 - _P62, 0.0), (212.665 - _P62, 5.1 + _P62),
+                (212.665 + _P62, 5.1 + _P62), (212.665 + _P62, 0.0), (430.0, 0.0),
+                (430.0, 240.0), (239.25, 240.0), (239.25, 163.75), (170.5, 163.75)]
+# The notch round J36.62 cuts J36's whole front strip, and the NI outputs whose resistors are
+# east of their pins cross it there, over no AGND (task R10 fix round 1, M-1; reported): those
+# nets, and only those, may lie in it.
+J36_NOTCH = (288.335 - _P62, 234.9 - _P62, 288.335 + _P62, 240.0)
+J36_NOTCH_NETS = {"A_EYE_LX_NI", "A_EYE_LY_NI", "A_MISC2_NI", "A_EYE_RX_NI", "A_EYE_LP_NI"}
+# K-20: where each AISENSE trace may meet the plane, the NI buffer bank it senses for (the
+# module's AISENSE_VIA_BOX)
+AISENSE_BANKS = {"J2": (198.0, 17.0, 242.0, 34.0), "J36": (240.0, 212.5, 302.0, 221.0)}
 K21_GAP = 5.0                       # PD1_COMP_PFI's least distance from the AI and AO copper
 K22_BESIDE = 1.2                    # "beside": centre to centre, as N-13's 0.85 mm pitch allows
-# of AO_L's length beside AO_GND_TPC, as stage 9 lays them (fixed copper). AO_R's two halves
-# are measured and reported, not bounded: N-13 and the H4 keep-out leave AO_R_TPC one lane,
-# under J2's fourth row, which AO_GND_TPC cannot share, and AO_R_BNC crosses AO_GND_TPC's
-# descent on B.Cu (task R10's report).
-K22_SHARE = {"AO_L_TPC": 0.75, "AO_L_BNC": 0.4}
+# of each audio net's length beside AO_GND_TPC on its own layer (K-22's "adjacent
+# conductors", read as same layer, side by side: task R10 fix round 1, I-3), as stage 9 lays
+# them. The rest is forced: each TPC half's In2.Cu escape from J2's inner rows; AO_R_TPC's run
+# east to R222 (east of AO_GND's descent); the BNC halves' turns into J57, and AO_R_BNC's one
+# B.Cu crossing under AO_GND and AO_L there (J57.3 is north of both).
+K22_SHARE = {"AO_L_TPC": 0.75, "AO_L_BNC": 0.5, "AO_R_TPC": 0.6, "AO_R_BNC": 0.45}
 C99_NORTH = (201.2, 146.0, 203.2, 149.45)   # Notes from R8: no via at C99.2's north end
 
 
@@ -1937,57 +1947,53 @@ def in1_branches(root: Path) -> dict:
 
 
 def check_in1_exception(root: Path) -> list:
-    """S-6's and K-18's exception, exactly: every In1.Cu track is -12V and 0.4 mm wide; they
-    form eight branches, one per mux, each from a -12V via within 1.5 mm of that mux's
-    pin-27 pad to a -12V via inside the -12V strip (stage 2's NEG12_OUTLINE, 0.5 mm in), or,
-    for one branch, to a -12V via that a 0.4 mm B.Cu -12V hop joins to one. Nothing else on
-    In1.Cu. Returns the branches' (mux, start via, end via, length)."""
+    """S-6's and K-18's exception, exactly (task R10 fix round 1, I-1): the In1.Cu copper is
+    the eight -12V branches of stage 9's branch_points(), segment for segment (to 1 um), 0.4
+    mm wide, each from its pin-27 via (within 1.5 mm of that mux's pin 27) to its -12V via,
+    and U38's on by the 0.4 mm B.Cu hop U38_HOP; every branch ends in the -12V strip
+    (stage 2's NEG12_OUTLINE, 0.5 mm in). Nothing else on In1.Cu. Returns the branches' (mux,
+    start via, end via, length)."""
+    return in1_check(in1_branches(root), stage_module(9, root))
+
+
+def in1_check(d: dict, mod) -> list:
     sys.path.insert(0, str(REPO))
     from hardware.gen.route.stage import _in_poly, _poly_dist
     from hardware.gen.route.stages.s02_planes import NEG12_OUTLINE
-    d = in1_branches(root)
     assert all(n == "-12V" for n, w, a, b in d["segs"]), sorted({n for n, *_ in d["segs"]})
     assert all(abs(w - 0.4) < 1e-6 for n, w, a, b in d["segs"]), sorted({w for n, w, *_ in d["segs"]})
 
+    def rnd(p):
+        return (round(p[0], 3), round(p[1], 3))
+
+    def key(a, b):
+        return tuple(sorted((rnd(a), rnd(b))))
+
     def in_strip(v):
         return _in_poly(v[0], v[1], NEG12_OUTLINE) and _poly_dist(v[0], v[1], NEG12_OUTLINE) >= 0.5
-
-    def near(p, q, tol=0.02):
-        return math.dist(p, q) <= tol
-    # the In1 segments joined end to end into polylines
-    segs = [(tuple(a), tuple(b)) for _, _, a, b in d["segs"]]
-    left, groups = list(range(len(segs))), []
-    while left:
-        grp, todo = [], [left.pop()]
-        while todo:
-            i = todo.pop()
-            grp.append(i)
-            for j in list(left):
-                if any(near(p, q) for p in segs[i] for q in segs[j]):
-                    left.remove(j)
-                    todo.append(j)
-        groups.append(grp)
-    assert len(groups) == 8, len(groups)
+    want = sorted(key(a, b) for k in range(8)
+                  for a, b in zip(mod.branch_points(k)[0], mod.branch_points(k)[0][1:]))
+    got = sorted(key(a, b) for _, _, a, b in d["segs"])
+    assert got == want, (sorted(set(got) - set(want))[:6], sorted(set(want) - set(got))[:6],
+                         len(got), len(want))
+    vias = {rnd(v) for v in d["vias"]}
+    bsegs = {key(a, b) for n, w, a, b in d["bsegs"] if abs(w - 0.4) < 1e-6}
     out = []
-    for grp in groups:
-        pts = [p for i in grp for p in segs[i]]
-        ends = [p for p in pts if sum(near(p, q) for q in pts) == 1]
-        assert len(ends) == 2, ends
-        vias = [tuple(v) for v in d["vias"] if any(near(v, e) for e in ends)]
-        assert len(vias) == 2, (ends, vias)
-        muxes = [r for r, pin in d["pins"].items() for v in vias if math.dist(v, pin) <= 1.5]
-        assert len(muxes) == 1, (vias, muxes)
-        start = [v for v in vias if math.dist(v, d["pins"][muxes[0]]) <= 1.5][0]
-        end = [v for v in vias if v != start][0]
-        if not in_strip(end):
-            hop = [s for s in d["bsegs"] if abs(s[1] - 0.4) < 1e-6
-                   and any(near(tuple(e), end) for e in s[2:])]
-            assert len(hop) == 1, (end, hop)
-            far = [tuple(e) for e in hop[0][2:] if not near(tuple(e), end)][0]
-            assert in_strip(far) and any(near(tuple(v), far) for v in d["vias"]), far
-        length = sum(math.dist(*segs[i]) for i in grp)
-        out.append((muxes[0], start, end, round(length, 2)))
-    assert sorted(m for m, *_ in out) == [f"U{38 + 2 * k}" for k in range(8)], out
+    for k in range(8):
+        mux = f"U{38 + 2 * k}"
+        pts, top = mod.branch_points(k)
+        assert rnd(pts[0]) in vias and rnd(top) in vias, (mux, pts[0], top)
+        assert math.dist(pts[0], d["pins"][mux]) <= 1.5, (mux, pts[0])
+        end = top
+        if not in_strip(top):                          # U38's: the hop, then its via
+            hop = mod.U38_HOP
+            assert rnd(hop[0]) == rnd(top), (hop, top)
+            assert {key(a, b) for a, b in zip(hop, hop[1:])} <= bsegs, (hop, sorted(bsegs))
+            end = hop[-1]
+            assert rnd(end) in vias, end
+        assert in_strip(end), (mux, end)
+        out.append((mux, rnd(pts[0]), rnd(end),
+                    round(sum(math.dist(a, b) for a, b in zip(pts, pts[1:])), 2)))
     return sorted(out)
 
 
@@ -2021,11 +2027,13 @@ def check_stage_09(root: Path, tmp: Path, waive: str) -> dict:
                    for x0, y0, x1, y1 in mod.INNER_AREAS.values()), t
     # K-18: every A_* track and via over the AGND region, its whole length
     out_of = []
+    x0, y0, x1, y1 = J36_NOTCH
     for net, layer, w, a, b in _segs(route, [n for n in nets if n.startswith("A_")]):
         n = max(1, int(math.dist(a, b) / 0.5))
         for k in range(n + 1):
             q = (a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n)
-            if not _inside(*q, _AGND_REGION):
+            notch = x0 <= q[0] <= x1 and y0 <= q[1] <= y1
+            if not _inside(*q, _AGND_REGION) or (notch and net not in J36_NOTCH_NETS):
                 out_of.append((net, layer, q))
                 break
     out_of += [(v["net"], "via", v["at"]) for v in vias
@@ -2084,24 +2092,102 @@ def test_stage_09_analog_distribution(tmp_path):
 
 
 def test_stage_09_in1_exception_admits_only_the_branches(full, tmp_path):
-    """The negative control for S-6's exception: a probe stage 99 adds one more In1.Cu
-    track, a 0.4 mm -12V run from U40's branch via in the strip a little east, and
-    check_in1_exception refuses it (nine pieces of In1 copper, or a branch with a third
-    end). On the committed board it admits exactly the eight."""
+    """The negative controls for S-6's exception (task R10 fix round 1, I-1). On the committed
+    board check_in1_exception admits exactly the eight branches. It refuses, on that board's
+    In1.Cu copper with one change each: an A_MIC track on In1.Cu (othernet); a ninth, separate
+    -12V run between two vias in the strip (ninth); U40's branch carried on from its strip via
+    to a second -12V via (extend); U40's branch carried 30 mm east under the strip (wander);
+    and, built by the driver from a probe stage 99, a -12V In1.Cu run from U40's strip via a
+    little north-east."""
     src, p = full
     assert p.returncode == 0, p.stdout + p.stderr
     if built_through(src) < 9:
         pytest.skip("stage 9 is not built")
     assert len(check_in1_exception(src)) == 8
+    mod = stage_module(9, src)
+    d = in1_branches(src)
+    top = list(mod.branch_points(1)[1])                       # U40's strip via
+    controls = {
+        "othernet": ([["A_MIC", 0.25, [300.0, 120.0], [305.0, 120.0]]], []),
+        "ninth": ([["-12V", 0.4, [190.0, 144.0], [192.0, 144.0]]], [[190.0, 144.0], [192.0, 144.0]]),
+        "extend": ([["-12V", 0.4, top, [182.5, 146.0]]], [[182.5, 146.0]]),
+        "wander": ([["-12V", 0.4, top, [top[0], 144.5]], ["-12V", 0.4, [top[0], 144.5], [210.0, 144.5]]],
+                   [[210.0, 144.5]]),
+    }
+    for name, (segs, vias) in controls.items():
+        e = dict(d, segs=d["segs"] + segs, vias=d["vias"] + vias)
+        with pytest.raises(AssertionError):
+            in1_check(e, mod)
     tree = tmp_path / "wt"
     shutil.copytree(src, tree, ignore=shutil.ignore_patterns("__pycache__"))
     extra = {"net": "-12V", "layer": "In1.Cu", "width": 0.4,
-             "pts": [[180.3, 148.4], [182.0, 146.0]]}
+             "pts": [top, [top[0] + 1.7, 146.0]]}
     write_stage(tree, 99, complete=[], tracks=[extra])
     p = drive(tree, "build")
     assert p.returncode == 0, p.stdout + p.stderr
     with pytest.raises(AssertionError):
         check_in1_exception(tree)
+
+
+def site_conflicts(root: Path) -> list:
+    """R13's rail sites on every mux (pins 1, 12 and 18: rail_sites()), each mux's pin-27
+    stub and via (laid, -12V) and the bank bypass pads' sites (cap_sites()): every piece of
+    other-net copper in any route file of `root` that comes within 0.2 mm (edge to edge, on a
+    shared layer; a via is on every layer) of one of them. []: they are all still free."""
+    mod = stage_module(9, root)
+    items = []                    # (name, net, layer or None for a via, a, b, half width)
+    for (mux, pin), (net, w, pts, via) in mod.rail_sites().items():
+        items += [(f"{mux}.{pin}", net, "F.Cu", a, b, w / 2) for a, b in zip(pts, pts[1:])]
+        items.append((f"{mux}.{pin}", net, None, via, via, 0.3))
+    poly, via = mod.PIN27
+    for k, xc in enumerate(mod.XC):
+        pts = [(xc + u, y) for u, y in poly] + [(xc + via[0], via[1])]
+        items += [(f"U{38 + 2 * k}.27", "-12V", "F.Cu", a, b, 0.2) for a, b in zip(pts, pts[1:])]
+        items.append((f"U{38 + 2 * k}.27", "-12V", None, pts[-1], pts[-1], 0.3))
+    for (mux, pad), parts in mod.cap_sites().items():
+        for f in parts:
+            if "track" in f:
+                t = f["track"]
+                items += [(pad, t["net"], t["layer"], a, b, t["width"] / 2)
+                          for a, b in zip(t["pts"], t["pts"][1:])]
+            else:
+                items.append((pad, f["via"]["net"], None, f["via"]["at"], f["via"]["at"], 0.3))
+    box = (165.0, 140.0, 247.0, 168.0)
+
+    def near_bank(a, b):
+        return (min(a[0], b[0]) <= box[2] and max(a[0], b[0]) >= box[0]
+                and min(a[1], b[1]) <= box[3] and max(a[1], b[1]) >= box[1])
+    cu = []
+    for f in sorted((root / "hardware" / "breakout" / "routes").glob("stage-*.json")):
+        r = json.loads(f.read_text())
+        for t in r["tracks"] + [x["track"] for x in r["fixed"] if "track" in x]:
+            cu += [(t["net"], t["layer"], a, b, t["width"] / 2)
+                   for a, b in zip(t["pts"], t["pts"][1:]) if near_bank(a, b)]
+        for v in r["vias"] + [x["via"] for x in r["fixed"] if "via" in x]:
+            if near_bank(v["at"], v["at"]):
+                cu.append((v["net"], None, v["at"], v["at"], v.get("size", 0.6) / 2))
+    bad = []
+    for name, net, layer, a, b, h in items:
+        for net2, layer2, c, d, h2 in cu:
+            if net2 == net or (layer and layer2 and layer != layer2):
+                continue
+            if _seg_seg(a, b, c, d) - h - h2 < 0.2 - 1e-6:
+                bad.append((name, net, net2, layer2, c, d))
+    return bad
+
+
+def test_stage_09_rail_and_cap_sites_stay_free():
+    """Task R10 fix round 1 (C-1, M-5): R13's rail sites (pins 1, 12, 18), each mux's pin-27
+    stub and via, and the 30 bank bypass pads' sites stay free of every other net's copper in
+    every route file, as each later stage is built (the stages after 9 must keep them free;
+    copper is never ripped up). The two pads without a site are in NO_SITE, each with its
+    reason."""
+    if built_through() < 9:
+        pytest.skip("stage 9 is not built")
+    mod = stage_module(9, REPO)
+    assert len(mod.cap_sites()) == 30 and sorted(mod.NO_SITE) == ["C114.2", "C99.2"]
+    assert not set(k for _, k in mod.cap_sites()) & set(mod.NO_SITE)
+    assert site_conflicts(REPO) == []
 
 
 # ---- zone fills (task R4, fix round 1): one at a time, highest priority first -------------
