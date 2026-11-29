@@ -1,5 +1,5 @@
 ** Drc report for breakout.kicad_pcb **
-** Created on 2026-11-28T23:14:31 **
+** Created on 2026-11-29T01:14:30 **
 ** Report includes: Errors, Warnings, Exclusions **
 
 ** Found 24 DRC violations **
@@ -1243,7 +1243,7 @@
     @(235.5250 mm, 21.2500 mm): Pad 1 [-12V] of C85 on F.Cu
 [unconnected_items]: Missing connection between items
     Local override; error
-    @(228.4000 mm, 151.2000 mm): Track [-12V] on In1.Cu, length 1.9723 mm
+    @(228.4000 mm, 152.6000 mm): Track [-12V] on In1.Cu, length 1.4000 mm
     @(226.8000 mm, 150.9750 mm): Pad 1 [-12V] of C111 on F.Cu
 [unconnected_items]: Missing connection between items
     Local override; error
@@ -1251,7 +1251,7 @@
     @(248.5250 mm, 207.2500 mm): Pad 1 [-12V] of C73 on F.Cu
 [unconnected_items]: Missing connection between items
     Local override; error
-    @(230.1000 mm, 150.2000 mm): Track [-12V] on In1.Cu, length 1.8000 mm
+    @(228.4000 mm, 151.2000 mm): Track [-12V] on In1.Cu, length 1.9723 mm
     @(235.0000 mm, 150.9750 mm): Pad 1 [-12V] of C115 on F.Cu
 [unconnected_items]: Missing connection between items
     Local override; error

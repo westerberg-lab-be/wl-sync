@@ -40,8 +40,8 @@ construction of the R10 bank probe (r10-bank-probe-report.md), laid as fixed cop
 - F.Cu stubs go to one of three places: the gap via column (u = +-4.1, the 1.0 mm gaps'
   centre), a via inside the body, or a via north or south of the pin field by a long stub.
 
-R13's rail via sites on every mux (rail_sites(); pins 1 and 18 +12V, pin 12 AGND) and 30 of
-the 32 bank bypass pads' via sites (cap_sites(); NO_SITE says why the other two have none)
+R13's rail via sites on every mux (rail_sites(); pins 1 and 18 +12V, pin 12 AGND) and all 32
+bank bypass pads' via sites (cap_sites())
 are kept free, not laid: R13 lays them. Pin 27 (-12V) has no way to -12V on F.Cu, B.Cu or
 In2.Cu once the bus is in. The user decided on 2026-11-28: "-12V on ground layer", the
 probe's option C. So each mux's pin 27 goes:
@@ -85,7 +85,8 @@ THE ENGINE, in the order routed (route(); each step says why it comes where it d
 A panel net held 0.6 mm from every other pin can leave neither connector's inner rows on an
 outer layer: the pins are 2.54 mm apart with 1.4 mm pads, so 1.14 mm between pins, against
 N-13's 1.45 mm. Those escapes run on In2.Cu from the pin to a via outside the field
-(INNER_AREAS, the stage's named N-13 areas, as R1d's ruling asks), at a layer cost of 3.
+(INNER_AREAS, the stage's named N-13 areas, as R1d's ruling asks), at a layer cost of 3
+(1.2 for J36's outputs, IN2_COST_J36).
 
 COMPLETE: the 72 nets. Partial: AGND, -12V. DUE: G-16, G-17 (the R10 row).
 """
@@ -316,17 +317,22 @@ def branch_points(k):
     return head + [(xc + U_WEST, 151.2), (xc + SLOT_WE, 150.2), top], top
 
 
-# The two bank bypass pads with no site that keeps every plane's neck at 2.0 mm (task R10
-# fix round 1, C-1; measured with every other site and R13's rail sites laid):
-# - C99.2 (U44's -12V pair, AGND): north, its via joins stage 7's MUX5 via-downs across the
-#   -12V strip (1.54 mm; Notes from R8). South (a 0.25 mm track down the pair's east side to
-#   the east column, U44's -12V pad then taking the inner column): AGND 1.70 mm (U44's body)
-#   and +12V 1.70 mm.
-# - C114.2 (U52's +12V pair, AGND): north, either column joins stage 7's MUX8_A2 via
-#   (230.7, 146.0) to the strip's south edge (1.88 to 1.90 mm). South (down the pair's west
-#   side to the west column, U52's +12V pad then taking the inner column): +12V 1.68 mm.
-NO_SITE = {"C99.2": "-12V strip 1.54 mm north; AGND and +12V 1.70 mm south",
-           "C114.2": "-12V strip 1.88 mm north; +12V 1.68 mm south"}
+# Two bank bypass pads have no site that keeps every plane's neck at 2.0 mm (R3's bound).
+# The controller ruled (task R10 fix round 2) that each takes one anyway: a bypass loop
+# outranks that bound, which is the controller's, and the bank's planes carry the muxes'
+# supply currents of a few mA. Their necks are in Notes from R10:
+# - C114.2 (U52's +12V pair, AGND) takes the north site, (xc - 3.3, 148.4). It joins
+#   stage 7's MUX8_A2 via (230.7, 146.0) to the strip's south edge: -12V 1.90 mm.
+# - C99.2 (U44's -12V pair, AGND) takes the south site. Its north end stays via-free (a via
+#   there joins stage 7's MUX5 via-downs across the strip, 1.54 mm; Notes from R8): a 0.25 mm
+#   track down the pair's east side (OUTER_U) to a via at (xc + 3.3, 151.88). U44's -12V pad
+#   then takes the inner south column, (xc + 2.3, 151.926), and its riser runs north-west to
+#   a strip via at (xc + 0.4, 148.4), between U44's A2 and A3 lines and west of C99.2's north
+#   end. AGND 1.70 mm (U44's body) and +12V 1.70 mm (the band south of the strip).
+OUTER_U = 3.075 + 0.2 + 0.125 + 0.0375     # a 0.25 mm track between pad 2 and the A0 line
+SOUTH_Y_IN = 151.926   # an inner column's south via: over the pad's width, 0.2 mm below it
+C99_STRIP_U = 0.4      # U44's -12V riser's strip via: 0.9 mm off U44's A3 line (u 1.7)
+NO_SITE = {}
 
 
 def cap_sites():
@@ -337,7 +343,7 @@ def cap_sites():
     cannot pass (0.725 mm to the next line on its outer side, 0.325 on its inner; it needs
     0.8): so its via is in the south row, in the +12V plane's band (+12V's neck 2.24 mm with
     all eight), and a 0.4 mm B.Cu riser takes it north to a -12V via in the strip (U38's: to
-    U38_HOP). The pads in NO_SITE have none."""
+    U38_HOP). C99.2 and C114.2 take sites that cost a neck (above)."""
     out = {}
 
     def t(net, w, pts, layer=F):
@@ -358,6 +364,17 @@ def cap_sites():
             out[(mux, cw + ".1")] = [t("+12V", W_RAIL, [pw1, a]), v("+12V", *a)]
         a = (xc + (SLOT_WE if k == NORTH_SWAP else SLOT_WW), NEG12_VIA_Y)
         out[(mux, cw + ".2")] = [t("AGND", W_AN, [pw2, a]), v("AGND", *a)]
+        if k == 3:       # C99.2 south; U44's -12V pad by the inner column (above)
+            a = (xc + SLOT_EE, SOUTH_Y)
+            out[(mux, ce + ".2")] = [t("AGND", W_AN, [pe2, (xc + OUTER_U, CAP_Y2),
+                                                     (xc + OUTER_U, 151.6), a]),
+                                     v("AGND", *a)]
+            a = (xc + SLOT_EW, SOUTH_Y_IN)
+            top = (xc + C99_STRIP_U, NEG12_VIA_Y)
+            out[(mux, ce + ".1")] = [t("-12V", W_RAIL, [pe1, a]), v("-12V", *a),
+                                     t("-12V", W_RAIL, [a, (a[0], 150.3), (top[0], 148.6), top],
+                                       layer=B), v("-12V", *top)]
+            continue
         a = (xc + SLOT_EW, NEG12_VIA_Y)
         out[(mux, ce + ".2")] = [t("AGND", W_AN, [pe2, a]), v("AGND", *a)]
         a = (xc + SLOT_EE, SOUTH_Y)
@@ -552,6 +569,11 @@ BANK_KEEP = (169.9, 147.6, 237.8, 163.75)    # (the lines' east ends lie east of
 AISENSE_VIA_BOX = {"J2": (198.0, 17.0, 242.0, 34.0), "J36": (240.0, 212.5, 302.0, 221.0)}
 K21_KEEP = 5.0          # PD1_COMP_PFI's keep-off from the AI and AO copper
 IN2_COST = 3.0
+# J36's NI outputs take In2.Cu at a lower cost (task R10 fix round 2): with J36.62's notch
+# held (K-18), the front strip no longer carries them west past J36's middle, and at 3.0 the
+# outputs of J36's east half wall each other in north of the field (A_EYE_LP_NI and
+# A_EYE_RX_NI fail in every order tried).
+IN2_COST_J36 = 1.2
 # Where no via of this stage's engine may go, whatever the net: the -12V strip under the mux
 # caps (In2.Cu x 176 to 244, y 143 to 149.5; its neck is 2.36 mm south of MUX5_A0's via, and
 # an AGND via at C99.2's north end would break it; Notes from R8), and the +12V plane's
@@ -559,8 +581,10 @@ IN2_COST = 3.0
 # and two more passages this stage's vias pinched in development (below).
 NO_VIA = [(175.5, 142.5, 244.5, 150.0), (209.0, 136.0, 228.0, 143.0),
           # the +12V plane's passage from the bank's region south past the -12V spine (x
-          # 239.25 to 244 at y 163.75), which the bus exits' vias pinched to 1.06 mm
-          (236.0, 150.0, 246.0, 175.0),
+          # 239.25 to 244, from y 163.75 to the spine's foot at 211.5), which the bus exits'
+          # vias pinched to 1.06 mm, and in fix round 2 (J36's outputs on new paths) closed
+          # with a row of vias at y 175.05 and two at y 206 to 210: 1.00 mm
+          (236.0, 150.0, 246.0, 212.0),
           # the AGND strip between J36's front row and the front edge (a 28.8 mm2 piece
           # joined by 1.60 mm once an escape's via sat in it)
           (250.0, 235.6, 300.0, 240.0)]
@@ -584,20 +608,20 @@ def via_window_avoid(x0, y0, x1, y1):
             _rect(-1.0, -1.0, x0, 241.0, lay), _rect(x1, -1.0, 431.0, 241.0, lay)]
 
 
-# K-18 against the fill (task R10 fix round 1, M-1): stage 2's AGND plane is notched from
+# K-18 against the fill (task R10 fix rounds 1 and 2): stage 2's AGND plane is notched from
 # the board's edge round J2.62 and J36.62 (K-20; s02_planes.K20_CLEAR, 0.7 + 0.75 mm round
-# each pin). No A_* track crosses J2.62's (held here, 0.3 mm out, as AGND_REGION is). J36.62's
-# notch cuts J36's whole front strip (x 286.9 to 289.8, from its first row to the edge), the
-# only way west past J36's middle for the NI outputs whose resistors are east of their pins:
-# A_EYE_LX_NI, A_EYE_LY_NI and A_MISC2_NI cross it there (reported, task R10 fix round 1).
-NOTCHES = {"J2.62": (212.665, 5.1, -1.0)}
+# each pin: J2.62's from the back edge, J36.62's from the front edge). No A_* track may cross
+# either (K-18: "whole length", "the only place" is S-6's branches): each is held NOTCH_MARGIN
+# beyond the notch, a track's half width and a little, so that its edge stays over the fill.
+NOTCHES = {"J2.62": (212.665, 5.1, -1.0), "J36.62": (288.335, 234.9, 1.0)}
+NOTCH_MARGIN = 0.15
 
 
 def notch_keep():
     from hardware.gen.route.stages.s02_planes import _P62
     out = []
     for x, y, side in NOTCHES.values():
-        h = _P62 + 0.3
+        h = _P62 + NOTCH_MARGIN
         y0, y1 = (-1.0, y + h) if side < 0 else (y - h, 241.0)
         out.append(_rect(x - h, y0, x + h, y1, (F, B, I2)))
     return out
@@ -679,7 +703,8 @@ def route(ctx):
             (notch_keep() if net.startswith("A_") else [])
         va = list(via_avoid) + no_via()
         return lays, dict(within=w, avoid=av, via_avoid=va,
-                          layer_cost={I2: IN2_COST} if inner else None)
+                          layer_cost={I2: IN2_COST_J36 if net in NI else IN2_COST}
+                          if inner else None)
 
     def join(net, pads, inner=False, within=None, avoid=(), via_avoid=(), src0=None, **kw):
         """Join `pads` to the net's copper outside the bank (or, given `src0`, to it only: a
@@ -811,9 +836,12 @@ def route(ctx):
         rest = [p for p in pads_of(n) if p.ref not in MUX]
         first = min(rest, key=lambda p: (math.dist(p.at, (xe, SLOT[n])), p.key))
         join(n, [first], src0=end, avoid=others(n))
-    # 8. J36's other NI outputs (N-13: In2.Cu out of the inner rows), the two to the bank's
-    #    west end (R78, R81, 50 mm from their pins) first, then the rest shortest first
-    west = ["A_EYE_LX_NI", "A_EYE_RY_NI"]
+    # 8. J36's other NI outputs (N-13: In2.Cu out of the inner rows). First the two whose
+    #    pins are over or beside J36.62's notch and that the front strip no longer takes west
+    #    (A_EYE_LP_NI at J36.28, A_EYE_RX_NI at J36.65; K-18, task R10 fix round 2), then the
+    #    two to the bank's west end (R78, R81, 50 mm from their pins), then the rest shortest
+    #    first
+    west = ["A_EYE_LP_NI", "A_EYE_RX_NI", "A_EYE_LX_NI", "A_EYE_RY_NI"]
     for n in west + sorted((n for n in NI if n not in west + north),
                            key=lambda n: (_span(g, n), n)):
         tree(n, inner=True, avoid=ikeep)
@@ -918,7 +946,9 @@ BANK_CAPS = [f"C{n}" for k in range(8) for n in (86 + 4 * k, 87 + 4 * k)]
 # below): their ways out are reserved before anything is laid. C79.1 and C80.1 are bypass
 # capacitors of U34 and U35, D38.2 a clamp diode's +12V pad and U30.7 an amplifier's +12V
 # pin (all R13's); R190.2 is the A_MISC1 comparator's feedback node (R11's).
-PROTECT = ["C79.1", "C80.1", "D38.2", "R190.2", "U30.7"]
+# C35.2 (a front-end -12V bypass's AGND pad, R13's) was walled in fix round 2, once J36's
+# outputs took new paths.
+PROTECT = ["C35.2", "C79.1", "C80.1", "D38.2", "R190.2", "U30.7"]
 
 
 def protect_ways(ctx):

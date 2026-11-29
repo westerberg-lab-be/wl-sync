@@ -1817,17 +1817,16 @@ STAGE_09_COMPLETE = sorted(
 # pin 27, by its In1.Cu branch to the -12V strip: S-6's exception)
 STAGE_09_PARTIAL = ["AGND", "-12V"]
 # the AGND region (stage 2's AGND domain: x 170.5 to 430 behind the Intan line, and east of
-# the Intan island to the front edge), for K-18, less the plane's K-20 notch round J2.62 (from
-# the back edge to 1.45 mm round the pin: s02_planes.AGND_L2_OUTLINE)
+# the Intan island to the front edge), for K-18, less the plane's K-20 notches round J2.62
+# (from the back edge) and J36.62 (from the front edge), each 1.45 mm round its pin
+# (s02_planes.AGND_L2_OUTLINE): K-18 is "over AGND for their whole length", and S-6's
+# branches are "the only place" it is not (task R10 fix round 2)
 _P62 = 0.7 + 0.75
 _AGND_REGION = [(170.5, 0.0), (212.665 - _P62, 0.0), (212.665 - _P62, 5.1 + _P62),
                 (212.665 + _P62, 5.1 + _P62), (212.665 + _P62, 0.0), (430.0, 0.0),
-                (430.0, 240.0), (239.25, 240.0), (239.25, 163.75), (170.5, 163.75)]
-# The notch round J36.62 cuts J36's whole front strip, and the NI outputs whose resistors are
-# east of their pins cross it there, over no AGND (task R10 fix round 1, M-1; reported): those
-# nets, and only those, may lie in it.
-J36_NOTCH = (288.335 - _P62, 234.9 - _P62, 288.335 + _P62, 240.0)
-J36_NOTCH_NETS = {"A_EYE_LX_NI", "A_EYE_LY_NI", "A_MISC2_NI", "A_EYE_RX_NI", "A_EYE_LP_NI"}
+                (430.0, 240.0), (288.335 + _P62, 240.0), (288.335 + _P62, 234.9 - _P62),
+                (288.335 - _P62, 234.9 - _P62), (288.335 - _P62, 240.0), (239.25, 240.0),
+                (239.25, 163.75), (170.5, 163.75)]
 # K-20: where each AISENSE trace may meet the plane, the NI buffer bank it senses for (the
 # module's AISENSE_VIA_BOX)
 AISENSE_BANKS = {"J2": (198.0, 17.0, 242.0, 34.0), "J36": (240.0, 212.5, 302.0, 221.0)}
@@ -2027,13 +2026,11 @@ def check_stage_09(root: Path, tmp: Path, waive: str) -> dict:
                    for x0, y0, x1, y1 in mod.INNER_AREAS.values()), t
     # K-18: every A_* track and via over the AGND region, its whole length
     out_of = []
-    x0, y0, x1, y1 = J36_NOTCH
     for net, layer, w, a, b in _segs(route, [n for n in nets if n.startswith("A_")]):
-        n = max(1, int(math.dist(a, b) / 0.5))
+        n = max(1, int(math.dist(a, b) / 0.1))
         for k in range(n + 1):
             q = (a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n)
-            notch = x0 <= q[0] <= x1 and y0 <= q[1] <= y1
-            if not _inside(*q, _AGND_REGION) or (notch and net not in J36_NOTCH_NETS):
+            if not _inside(*q, _AGND_REGION):
                 out_of.append((net, layer, q))
                 break
     out_of += [(v["net"], "via", v["at"]) for v in vias
@@ -2178,15 +2175,18 @@ def site_conflicts(root: Path) -> list:
 
 def test_stage_09_rail_and_cap_sites_stay_free():
     """Task R10 fix round 1 (C-1, M-5): R13's rail sites (pins 1, 12, 18), each mux's pin-27
-    stub and via, and the 30 bank bypass pads' sites stay free of every other net's copper in
-    every route file, as each later stage is built (the stages after 9 must keep them free;
-    copper is never ripped up). The two pads without a site are in NO_SITE, each with its
-    reason."""
+    stub and via, and all 32 bank bypass pads' sites (task R10 fix round 2) stay free of
+    every other net's copper in every route file, as each later stage is built (the stages
+    after 9 must keep them free; copper is never ripped up). No site puts a via at C99.2's
+    north end (Notes from R8)."""
     if built_through() < 9:
         pytest.skip("stage 9 is not built")
     mod = stage_module(9, REPO)
-    assert len(mod.cap_sites()) == 30 and sorted(mod.NO_SITE) == ["C114.2", "C99.2"]
-    assert not set(k for _, k in mod.cap_sites()) & set(mod.NO_SITE)
+    caps = [f"C{n}.{p}" for k in range(8) for n in (86 + 4 * k, 87 + 4 * k) for p in (1, 2)]
+    assert sorted(k for _, k in mod.cap_sites()) == sorted(caps)
+    x0, y0, x1, y1 = C99_NORTH
+    assert not [f["via"]["at"] for parts in mod.cap_sites().values() for f in parts
+                if "via" in f and x0 <= f["via"]["at"][0] <= x1 and y0 <= f["via"]["at"][1] <= y1]
     assert site_conflicts(REPO) == []
 
 

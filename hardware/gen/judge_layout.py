@@ -2651,7 +2651,15 @@ class Judge:
                           key=lambda d: -d["vias"])[:5]}
         return out
 
+    # NECK's piece floor (READINGS["NECK"]): a split counts only when a piece of at least
+    # this many mm2 comes away. A smaller piece hanging on a neck carries no plane current
+    # between regions, which is what the neck bound protects (the controller's ruling, task
+    # R10 fix round 2: such pockets are accepted, and each is listed in Notes from R10).
+    NECK_PIECE_MM2 = 5.0
+
     def neck(self, islands):
+        """The narrowest neck of a pour's islands (READINGS["NECK"]): the first erosion width
+        at which the count of pieces of at least NECK_PIECE_MM2 rises."""
         if not islands:
             return None
         poly = pcbnew.SHAPE_POLY_SET()
@@ -2659,7 +2667,8 @@ class Judge:
             poly.Append(i.poly)
 
         def sig(p):
-            return sum(1 for k in range(p.OutlineCount()) if p.Outline(k).Area() / 1e12 >= 5.0)
+            return sum(1 for k in range(p.OutlineCount())
+                       if p.Outline(k).Area() / 1e12 >= self.NECK_PIECE_MM2)
         base = sig(poly)
         steps = [round(0.1 * k, 1) for k in range(1, 21)] + [2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6] \
             + [7, 8, 9, 10, 11, 12]

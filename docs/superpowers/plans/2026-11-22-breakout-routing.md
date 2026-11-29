@@ -920,6 +920,76 @@ B.Cu), on the board through stage 7 and through stage 8:
     2.4 mm from `R71`. "R70" sits below it, 4.25 mm from its part. A reader will pair them
     wrongly.
 
+Notes from R10 (stage 9, the analog distribution; the user's decision of 2026-11-28 and the
+controller's rulings in R10 fix rounds 1 and 2). The necks are fine erosion, 0.02 mm steps,
+on the board as built and with the reserved sites laid on a copy:
+
+- **The mux bank's pin 27** goes to -12V on L2 (S-6's and K-18's exception, "-12V on ground
+  layer"). There are eight In1.Cu branches, `s09_analog_distribution.branch_points()`.
+  `U38`'s continues by a B.Cu hop (`U38_HOP`). `check_in1_exception` holds the board to them
+  segment for segment, and no later stage adds In1.Cu copper.
+- **R13's reserved sites.** These are kept free and laid by R13:
+  - every mux's pins 1, 12 and 18 (`rail_sites()`);
+  - all 32 bank bypass pads (`cap_sites()`). Each pad has a stub to its own via, 1.07–1.29 mm
+    from the pad centre (`C99.2`'s is 2.55 mm, below). Each -12V pad 1 has its via south of
+    the pad and a 0.4 mm B.Cu riser to a -12V via in the strip.
+
+  `test_stage_09_rail_and_cap_sites_stay_free` fails if any stage puts other-net copper
+  within 0.2 mm of one. R11 and R12 must keep them free. The test also keeps every site off
+  `C99.2`'s north end (Notes from R8).
+- **Two bypass sites cost a neck below R3's 2.0 mm bound.** The controller ruled them in (R10
+  fix round 2): the bypass loop outranks the bound, and the bank's planes carry the muxes'
+  supply currents of a few mA. With every site laid:
+  - **`C114.2`** (U52's +12V pair, AGND), north site at (229.1, 148.4): **-12V 1.90 mm**. The
+    neck is between that via and stage 7's `MUX8_A2` via (230.7, 146.0), across the In2.Cu
+    -12V strip, whose west part (x 177–230, y 144–148.6) it joins.
+  - **`C99.2`** (U44's -12V pair, AGND), south site: a 0.25 mm track down the pair's east
+    side to a via at (202.9, 151.88). U44's -12V pad then takes the inner column: via at
+    (201.9, 151.926), B.Cu riser to a strip via at (200.0, 148.4), west of `C99.2`'s north
+    end. This gives:
+    - **AGND 1.70 mm**, U44's body (x 198–203.7, y 153–162), at its north-east exit beside
+      those two south vias;
+    - **+12V 1.70 mm**, the In2.Cu band between the -12V strip (y 149.5) and those two
+      vias, which joins the bank's part of the +12V plane (x 171–243, y 1.4–163) to the
+      rest.
+- **Pockets under 5 mm² that hang on a neck: accepted** (R10 fix round 2). They carry no
+  plane current between regions, which is what the bound protects. The judge's NECK counts
+  only pieces of `NECK_PIECE_MM2` = 5.0 mm² or more (`judge_layout.py`). The pockets:
+  - **`U38`'s south-west corner**, x 170.9–174.3, y 160.3–163.3, about 4 mm². It is walled
+    by the bank's vias against the plane's west and south edges: `U38`'s pin-27 via, the
+    `A_PD1_NI_BUF` and `A_PD2_NI_BUF` vias, and the four southern lines' west vias.
+    - AGND 0.88 mm (1.56 mm with no branch at all);
+    - +12V 1.56 mm, the same corner on In2.Cu, there since the bank was laid.
+  - **R13's pin-1 rail sites** (`rail_sites()`, via at (xc + 2.863, 162.44)). Each closes a
+    3.6 mm² piece of the AGND south strip, between that via and the next mux's pin-27 via, at
+    x xc + 3.5 to xc + 7.3, y 161.7–163.2, for each of U38–U50. They are joined by
+    **1.06 mm**; the same pieces' 1.3 mm² cores (y 162.05–162.9) by 1.70 mm. U38's corner
+    reads 1.06 too with the sites laid.
+- **K-18 against the fill.** No `A_*` track lies over either AISENSE notch in the AGND plane
+  (J2.62's from the back edge, J36.62's from the front edge, 1.45 mm round each pin).
+  - The engine holds every `A_*` net 0.15 mm outside both (`notch_keep()`), and the stage
+    test's AGND region has both notches.
+  - J36.62's notch cuts J36's whole front strip. So the NI outputs of J36's east half no
+    longer run west along it, and the In2.Cu cost for J36's outputs is 1.2 (3.0 elsewhere).
+  - The cost of the re-route: `A_MISC2_NI` 200.9 mm (was 45.4), `A_EYE_LY_NI`
+    196.7 mm (was 76.3), and 32 more vias on the complete nets (373). Orders that keep those
+    two short wall in other outputs.
+- **K-22, read as same layer, side by side** (controller's ruling, R10 fix round 1).
+  - AO_L runs on AO_GND_TPC's outer side, AO_R on its inner side, both on F.Cu.
+  - AO_R_BNC crosses under AO_GND_TPC and AO_L once at J57, 3.4 mm of B.Cu.
+  - Same-layer shares within 1.2 mm: AO_L_TPC 0.79, AO_L_BNC 0.52, AO_R_TPC 0.67, AO_R_BNC
+    0.49. The rest is forced: the In2.Cu escapes from J2's inner rows, R222 east of
+    AO_GND's descent, and J57.3 north of J57.1 and J57.4.
+- **In2.Cu on outer-row pins**, reported (not N-13 traps):
+  - `J2.60` (`A_JOY_Y_TPC`): north of J2's first row is the audio channel;
+  - `J2.21` (`AO_R_TPC`): K-22's plan surfaces it in the channel's south lane;
+  - J36's front-row and back-row outputs: the front strip and the back row's escapes.
+- **Fab look.**
+  - The three necks above (-12V 1.90 at `C114.2`, AGND and +12V 1.70 at `C99.2`).
+  - The pockets.
+  - 8 F.Cu `A_EYE_LX` stub to `A_EYE_LY` via pairs at exactly 0.200 mm.
+  - The bank's gap vias at 0.2019 mm from the SMD pads on both sides.
+
 R13 also updates `placement.md` (every nudge), the `hardware/README.md` counts, and
 `routing-brief.md` §6 (closed items). It records which "by eye" items of §7 item 5 the
 judge now covers and which still need the user's one look before fab. It does not sign the
