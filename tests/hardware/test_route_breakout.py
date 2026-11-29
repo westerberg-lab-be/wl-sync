@@ -2259,25 +2259,56 @@ def _edge_dist(q, poly) -> float:
 def neck_faults(tracks: list, poly: list) -> list:
     """S-5 at U55 (the controller's ruling, R8 fix round 1): every threshold-net track
     narrower than its class (0.25 mm, N-7) is a neck-down, at least 0.15 mm wide, and ENDS
-    strictly inside U55's courtyard: both its ends, and every point along it (0.02 mm steps),
-    inside the courtyard and off its edge. DRC cannot see this (S-5's rule fires on any track
-    that merely intersects the courtyard). Returns the faults; [] when every neck holds."""
+    strictly inside U55's courtyard: its copper, not only its centreline (R11 fix round 1).
+    Both its ends, and every point along it (0.02 mm steps), lie inside the courtyard and more
+    than half the track's width from its edge. DRC cannot see this (S-5's rule fires on any
+    track that merely intersects the courtyard). Returns the faults; [] when every neck holds."""
     bad = []
     for t in tracks:
         if t["net"] not in THR_NETS or t["width"] >= 0.25 - 1e-9:
             continue
         if t["width"] < 0.15 - 1e-9:
             bad.append((t["net"], "width", t["width"]))
+        h = t["width"] / 2
         for a, b in zip(t["pts"], t["pts"][1:]):
             for q in (a, b):
-                if not _inside(q[0], q[1], poly) or _edge_dist(q, poly) < 1e-6:
+                if not _inside(q[0], q[1], poly) or _edge_dist(q, poly) < h + 1e-6:
                     bad.append((t["net"], "end", q))
             n = max(1, int(math.dist(a, b) / 0.02))
             for k in range(1, n):
                 q = (a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n)
-                if not _inside(q[0], q[1], poly):
+                if not _inside(q[0], q[1], poly) or _edge_dist(q, poly) < h + 1e-6:
                     bad.append((t["net"], "along", q))
                     break
+    return bad
+
+
+def protect_conflicts(root: Path, extra=()) -> list:
+    """Stage 10's PROTECT_WAYS (R13's rail and ground pads that stage 10's legs walled in
+    development, and U76.9's one way out): every piece of other-net copper in any route file
+    of `root`, and in `extra` [(net, layer or None for a via, a, b, half width)], that comes
+    within 0.2 mm (edge to edge, on a shared layer; a via is on every layer) of a way's F.Cu
+    stub or its via site. []: they are all still free."""
+    mod = stage_module(10, root)
+    items = []
+    for pad, (net, w, pts, via) in mod.PROTECT_WAYS.items():
+        items += [(pad, net, "F.Cu", a, b, w / 2) for a, b in zip(pts, pts[1:])]
+        items.append((pad, net, None, via, via, 0.3))
+    cu = list(extra)
+    for f in sorted((root / "hardware" / "breakout" / "routes").glob("stage-*.json")):
+        r = json.loads(f.read_text())
+        for t in r["tracks"] + [x["track"] for x in r["fixed"] if "track" in x]:
+            cu += [(t["net"], t["layer"], a, b, t["width"] / 2)
+                   for a, b in zip(t["pts"], t["pts"][1:])]
+        for v in r["vias"] + [x["via"] for x in r["fixed"] if "via" in x]:
+            cu.append((v["net"], None, v["at"], v["at"], v.get("size", 0.6) / 2))
+    bad = []
+    for pad, net, layer, a, b, h in items:
+        for net2, layer2, c, d, h2 in cu:
+            if net2 == net or (layer and layer2 and layer != layer2):
+                continue
+            if _seg_seg(a, b, c, d) - h - h2 < 0.2 - 1e-6:
+                bad.append((pad, net, net2, layer2, c, d))
     return bad
 
 
@@ -2355,23 +2386,42 @@ def test_stage_10_comparators(tmp_path):
 
 
 def test_stage_10_neck_check_sees_an_end_outside():
-    """The negative control for neck_faults: the committed stage-10 necks pass; each of
-    three changes fails, a neck carried 0.1 mm past the courtyard's south edge (an end
-    outside), one ending exactly on the edge (not strictly inside), and one 0.12 mm wide."""
+    """The negative control for neck_faults: the committed stage-10 necks pass; each of four
+    changes fails, a neck carried 0.1 mm past the courtyard's south edge (an end outside), one
+    ending exactly on the edge, one ending 0.05 mm inside it (its copper still pokes out: R11
+    fix round 1), and one 0.12 mm wide."""
     route = json.loads((REPO / "hardware/breakout/routes/stage-10.json").read_text())
     cu = route["tracks"] + [f["track"] for f in route["fixed"] if "track" in f]
     poly = courtyard(REPO, "U55")
     assert neck_faults(cu, poly) == []
     neck = [t for t in cu if t["net"] == "PD1_COMP_THR" and t["width"] < 0.25][0]
     ys = [q[1] for q in poly]
-    for change in ("past", "edge", "thin"):
+    for change, dy in (("past", 0.1), ("edge", 0.0), ("poke", -0.05), ("thin", None)):
         t = json.loads(json.dumps(neck))
         if change == "thin":
             t["width"] = 0.12
         else:
             x = t["pts"][-1][0]
-            t["pts"].append([x, max(ys) + (0.1 if change == "past" else 0.0)])
+            t["pts"].append([x, max(ys) + dy])
         assert neck_faults([t], poly), change
+
+
+def test_stage_10_protect_ways_stay_free():
+    """R11 fix round 1: stage 10's PROTECT_WAYS (U11.1, U68.9, U68.10, U73.20, U76.3, U76.9,
+    U76.12: R13's pads that stage 10's legs walled in development, each with the one way out
+    the search finds) stay free of every other net's copper in every route file, as each later
+    stage is built (copper is never ripped up). U76.9's is its only way out. The negative
+    controls: a 0.2 mm track of another net across U76.9's stub, and a via 0.5 mm from U73.20's
+    via site, are each seen."""
+    if built_through() < 10:
+        pytest.skip("stage 10 is not built")
+    mod = stage_module(10, REPO)
+    assert sorted(mod.PROTECT_WAYS) == sorted(mod.PROTECT)
+    assert protect_conflicts(REPO) == []
+    across = ("CAM_FRAME_BEH_FB", "F.Cu", (181.7, 68.0), (181.7, 69.0), 0.1)
+    assert [c for c in protect_conflicts(REPO, [across]) if c[0] == "U76.9"]
+    near = ("PD2_COMP", None, (89.0, 161.0), (89.0, 161.0), 0.3)
+    assert [c for c in protect_conflicts(REPO, [near]) if c[0] == "U73.20"]
 
 
 # ---- zone fills (task R4, fix round 1): one at a time, highest priority first -------------

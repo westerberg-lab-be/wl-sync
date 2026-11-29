@@ -128,12 +128,6 @@ def fanout() -> list[dict]:
     ]
 
 
-def necks() -> list[dict]:
-    """Every track of fanout() narrower than its net class (the S-5 neck-downs)."""
-    return [f["track"] for f in fanout() if "track" in f
-            and f["track"]["net"] != "AGND" and f["track"]["width"] < W_AN - 1e-9]
-
-
 # ---- the comparator field --------------------------------------------------------------------
 U54_E, U54_W = 180.475, 175.525                       # U54's pad columns (SOIC-14)
 PIN = {k: _r(48.19 + 1.27 * (k - 1)) for k in range(1, 8)}
@@ -218,10 +212,24 @@ def u11() -> list[dict]:
 # J18 (DM pin 2 at y 106.04, DP pin 3 at 108.58, x 158) to U66 (DP pin 13 at 106.46, DM pin 12
 # at 107.73, east column x 166.975). The corners are chamfered, DM's end runs beside DP's to
 # pin 13's level, and DP's approach from J18 is an L sized so the two lengths are within
-# 0.6 mm (N-9 reading: 1.0) with each 80 % coupled or more (task R11's report).
+# 0.41 mm (N-9 reading: 1.0), with DP 85.5 % and DM 92 % coupled (reading: 80 %). The east
+# run (USB_XE) keeps DM's copper 0.59 mm inside the In1.Cu DGND fill, which ends at x 169.49
+# where the AGND/DGND gap begins (R11 fix round 1).
 USB_G = 0.4                                   # centre to centre: a 0.2 mm edge gap
-USB_XW, USB_YN, USB_XE = 159.6, 102.85, 169.3  # DM's west run (x), north run (y), east run (x)
-USB_YJ, USB_XA, USB_C = 106.4, 158.9, 0.4      # DM's turn north, DP's run east, the chamfer
+USB_XW, USB_YN, USB_XE = 159.6, 102.85, 168.8  # DM's west run (x), north run (y), east run (x)
+USB_YJ, USB_XA, USB_C = 106.5, 159.5, 0.4      # DM's turn north, DP's run east, the chamfer
+
+
+USB_IN_J18 = 0.55     # each track starts this far from its J18 pad's centre, inside it (r 0.85)
+USB_END_X = 167.7     # and ends inside its U66 pad (x 166.0 to 167.95), 0.25 mm from the outer end
+
+
+def _from_pad(pts, r):
+    """pts, starting where its first segment is r from pts[0], inside the pad: the copper
+    under the pad is the pad's, and only the trace beyond it counts toward N-9."""
+    (ax, ay), (bx, by) = pts[0], pts[1]
+    d = math.hypot(bx - ax, by - ay)
+    return [(ax + (bx - ax) * r / d, ay + (by - ay) * r / d)] + list(pts[1:])
 
 
 def usb() -> list[dict]:
@@ -229,12 +237,13 @@ def usb() -> list[dict]:
     c2 = C - G * (2 - math.sqrt(2))           # DP's chamfers keep the diagonals G apart
     xv = XW + G
     dm = [(158.0, 106.04), (158.0 + (USB_YJ - 106.04), USB_YJ), (XW, USB_YJ), (XW, YN + C),
-          (XW + C, YN), (XE - C, YN), (XE, YN + C), (XE, 106.86), (168.55, 106.86),
-          (167.95, 107.46), (167.3, 107.46)]
+          (XW + C, YN), (XE - C, YN), (XE, YN + C), (XE, 106.86), (168.25, 106.86),
+          (167.75, 107.46), (USB_END_X, 107.46)]
     dp = [(158.0, 108.58), (USB_XA, 108.58), (xv, 108.58 - (xv - USB_XA)), (xv, YN + G + c2),
           (xv + c2, YN + G), (XE - G - c2, YN + G), (XE - G, YN + G + c2), (XE - G, 106.46),
-          (167.3, 106.46)]
-    return [_t("USB_DM_PI", *dm), _t("USB_DP_PI", *dp)]
+          (USB_END_X, 106.46)]
+    return [_t("USB_DM_PI", *_from_pad(dm, USB_IN_J18)),
+            _t("USB_DP_PI", *_from_pad(dp, USB_IN_J18))]
 
 
 def fixed() -> list[dict]:
@@ -315,6 +324,21 @@ def site_keep():
 # (+5V) beside the comparator outputs under U11 and U73, and U76.3 (+12V), U76.9 and U76.12
 # (AGND) beside the frame inputs' hysteresis nodes (all R13's).
 PROTECT = ["U11.1", "U68.9", "U68.10", "U73.20", "U76.3", "U76.9", "U76.12"]
+# Those ways as the search finds them when this stage routes (R11 fix round 1), {pad: (net,
+# width, F.Cu stub from the pad, via site)}: held free of every other net's copper by
+# test_stage_10_protect_ways_stay_free at every later stage, and route() refuses a board on
+# which the search finds another. U76.9 (AGND, an unused comparator input) has no other way
+# out: U76.8 and U76.10 carry stage 7's CAM_FRAME_THR inward, R219 and CAM_FRAME_BEH close the
+# east, so its slot to (182.0, 68.45) is the one.
+PROTECT_WAYS = {
+    "U11.1": ("DGND", 0.2, [(86.25, 160.05), (85.8, 160.5)], (85.8, 160.5)),
+    "U68.9": ("+3V3", 0.4, [(158.3, 148.0), (158.9, 148.0)], (158.9, 148.0)),
+    "U68.10": ("DGND", 0.2, [(158.3, 149.0), (158.9, 149.0)], (158.9, 149.0)),
+    "U73.20": ("+5V", 0.4, [(89.45, 160.05), (89.0, 160.5)], (89.0, 160.5)),
+    "U76.3": ("+12V", 0.4, [(174.65, 64.9), (174.2, 65.35)], (174.2, 65.35)),
+    "U76.9": ("AGND", 0.2, [(181.35, 68.45), (182.0, 68.45)], (182.0, 68.45)),
+    "U76.12": ("AGND", 0.2, [(179.85, 64.5), (179.05, 63.7), (179.05, 63.0)], (179.05, 63.0)),
+}
 
 
 def route(ctx) -> None:
@@ -355,76 +379,36 @@ def route(ctx) -> None:
 
 
 def protect_ways(ctx):
-    """PROTECT's pads' ways out (an F.Cu stub of at most WAY_MAX mm to a via site), found on
-    the board as this stage starts and reserved: [Area]."""
-    from hardware.gen.route.search import ViaSite, route_connection
-    from hardware.gen.route.stages.s08_analog_front_ends import seg_area
+    """PROTECT's pads' ways out (an F.Cu stub of at most WAY_MAX mm to a via site; the shared
+    escape.way), found on the board as this stage starts and reserved: [Area]. Each must be
+    PROTECT_WAYS's, which the later stages' test holds; another is a failure (protect-*)."""
+    from hardware.gen.route.stages.escape import way, ways
     from hardware.gen.route.stages.s09_analog_distribution import no_via
-    out = []
-    for p in sorted(ctx.grid.pads, key=lambda p: p.key):
-        if p.key not in PROTECT:
-            continue
-        path = route_connection(ctx.grid, p.net, [p], [ViaSite()], (F,), allow_via=False,
-                                max_cost=WAY_MAX, via_avoid=no_via())
-        if path is None:
-            ctx.failed[f"protect-{p.key}"] = [p.key]
-            continue
-        for t in path.tracks():
-            out += [seg_area(a, b, 0.45, (F,)) for a, b in zip(t["pts"], t["pts"][1:])]
-        end = path.cells[-1][1:]
-        out.append(seg_area(end, end, 0.65, (F, B)))
-    return out
+    P = {p.key: p for p in ctx.grid.pads}
+    for key in PROTECT:
+        path = way(ctx.grid, P[key], WAY_MAX, via_avoid=no_via())
+        got = None if path is None else (
+            [(_r(q[0]), _r(q[1])) for t in path.tracks() for q in t["pts"]],
+            (_r(path.cells[-1][1]), _r(path.cells[-1][2])))
+        net, w, pts, via = PROTECT_WAYS[key]
+        if got != ([tuple(q) for q in pts], tuple(via)):
+            ctx.failed[f"protect-{key}"] = [f"way {got} is not PROTECT_WAYS's"]
+    return ways(ctx, PROTECT, WAY_MAX, via_avoid=no_via(), failed=ctx.failed)
 
 
 WAY_MAX = 5.0
 PROBE_NEAR = 3.0
 PROBE_TRACK = 5.0
-# Pads already walled on the stage-9 board, before this stage's copper (task R11's report):
-# none of this stage's nets, and each named with its reason there.
+# Pads walled before this stage's copper, excused from its probe: none (the stage-9 board's
+# pads round this stage all reach a via site; task R11's report).
 PRE_STUCK = frozenset()
 
 
 def probe_near(ctx, line) -> list[str]:
-    """Stage 9's probe_near, for this stage: every SMD pad within PROBE_NEAR mm of this
-    stage's copper, on a net of two or more pads that this stage does not complete and that
-    has no copper ending in it yet, must still reach a via site by an F.Cu stub of at most
-    PROBE_TRACK mm (the mux bank's rail pins and caps are stage 9's sites)."""
-    from hardware.gen.route.search import ViaSite, route_connection
-    from hardware.gen.route.stages.s04_barrier_parts import LINES
-    from hardware.gen.route.stages.s06_barcode import _inside, _seg_d
+    """Stage 9's probe_near (the shared escape.probe_near), for this stage: every later-stage
+    SMD pad round this stage's copper still reaches a via site; the mux bank's rail pins and
+    caps are stage 9's sites."""
+    from hardware.gen.route.stages.escape import probe_near as shared
     from hardware.gen.route.stages.s09_analog_distribution import BANK_CAPS, MUX
-    res = ctx.result.as_dict()
-    mine = [(t["pts"][k], t["pts"][k + 1]) for t in res["tracks"] +
-            [f["track"] for f in res["fixed"] if "track" in f]
-            for k in range(len(t["pts"]) - 1)]
-    mine += [(v["at"], v["at"]) for v in res["vias"] + [f["via"] for f in res["fixed"]
-                                                        if "via" in f]]
-    ends = []
-    for r in list(ctx.earlier) + [ctx.result]:
-        d = r.as_dict()
-        for t in d["tracks"] + [f["track"] for f in d["fixed"] if "track" in f]:
-            ends += [(t["net"], t["pts"][0]), (t["net"], t["pts"][-1])]
-        for v in d["vias"] + [f["via"] for f in d["fixed"] if "via" in f]:
-            ends.append((v["net"], v["at"]))
-    count = {}
-    for p in ctx.grid.pads:
-        count[p.net] = count.get(p.net, 0) + 1
-    stuck, probed = [], []
-    for p in sorted(ctx.grid.pads, key=lambda p: p.key):
-        if not p.smd or not p.net or count[p.net] < 2 or p.net in COMPLETE or p.ref in LINES:
-            continue
-        if p.ref in MUX or p.ref in BANK_CAPS:
-            continue
-        x0, y0, x1, y1 = p.bbox
-        half = max(x1 - x0, y1 - y0) / 2
-        if min(_seg_d(p.at, a, b) for a, b in mine) > PROBE_NEAR + half:
-            continue
-        if any(n == p.net and _inside(q[0], q[1], list(p.polygon)) for n, q in ends):
-            continue
-        probed.append(p.key)
-        path = route_connection(ctx.grid, p.net, [p], [ViaSite()], (F,), allow_via=False,
-                                max_cost=PROBE_TRACK, avoid=line.fences)
-        if path is None:
-            stuck.append(p.key)
-    print(f"probe near this stage's copper: {len(probed)} pads {probed}")
-    return stuck
+    return shared(ctx, line, COMPLETE, skip_refs=frozenset(MUX + BANK_CAPS),
+                  skip_keys=PRE_STUCK, near=PROBE_NEAR, track=PROBE_TRACK)

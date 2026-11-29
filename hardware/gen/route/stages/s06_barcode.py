@@ -260,58 +260,13 @@ PROBE_NEAR = 3.0
 PROBE_TRACK = 5.0
 
 
-def _seg_d(p, a, b):
-    import math
-    vx, vy = b[0] - a[0], b[1] - a[1]
-    ll = vx * vx + vy * vy
-    t = 0.0 if ll == 0 else max(0.0, min(1.0, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vy) / ll))
-    return math.hypot(p[0] - a[0] - t * vx, p[1] - a[1] - t * vy)
-
-
-def _inside(x, y, poly):
-    inside = False
-    for (ax, ay), (bx, by) in zip(poly, poly[1:] + poly[:1]):
-        if (ay > y) != (by > y) and x < ax + (y - ay) * (bx - ax) / (by - ay):
-            inside = not inside
-    return inside
+from hardware.gen.route.stages.escape import _inside, _seg_d  # noqa: E402,F401 (shared)
 
 
 def probe_near(ctx, line) -> list[str]:
     """SMD pads within PROBE_NEAR mm of this stage's copper, on nets of two or more pads and
     not of this stage, that no track end or via touches yet: each must reach a via site by an
-    F.Cu stub of at most PROBE_TRACK mm (from its outer end, if it is a straddler's)."""
-    from hardware.gen.route.search import ViaSite, route_connection
-    from hardware.gen.route.stages.s04_barrier_parts import LINES
-    res = ctx.result.as_dict()
-    mine = [(t["pts"][k], t["pts"][k + 1]) for t in res["tracks"] +
-            [f["track"] for f in res["fixed"] if "track" in f]
-            for k in range(len(t["pts"]) - 1)]
-    mine += [(v["at"], v["at"]) for v in res["vias"] + [f["via"] for f in res["fixed"]
-                                                        if "via" in f]]
-    ends = []
-    for r in list(ctx.earlier) + [ctx.result]:
-        d = r.as_dict()
-        for t in d["tracks"] + [f["track"] for f in d["fixed"] if "track" in f]:
-            ends += [(t["net"], t["pts"][0]), (t["net"], t["pts"][-1])]
-        for v in d["vias"] + [f["via"] for f in d["fixed"] if "via" in f]:
-            ends.append((v["net"], v["at"]))
-    count = {}
-    for p in ctx.grid.pads:
-        count[p.net] = count.get(p.net, 0) + 1
-    stuck, probed = [], []
-    for p in sorted(ctx.grid.pads, key=lambda p: p.key):
-        if not p.smd or not p.net or count[p.net] < 2 or p.net in FAMILY or p.ref in LINES:
-            continue
-        x0, y0, x1, y1 = p.bbox
-        half = max(x1 - x0, y1 - y0) / 2
-        if min(_seg_d(p.at, a, b) for a, b in mine) > PROBE_NEAR + half:
-            continue
-        if any(n == p.net and _inside(q[0], q[1], list(p.polygon)) for n, q in ends):
-            continue                                  # it has copper: it has left
-        probed.append(p.key)
-        path = route_connection(ctx.grid, p.net, [p], [ViaSite()], (F,), allow_via=False,
-                                max_cost=PROBE_TRACK, avoid=line.fences)
-        if path is None:
-            stuck.append(p.key)
-    print(f"probe near this stage's copper: {len(probed)} pads {probed}")
-    return stuck
+    F.Cu stub of at most PROBE_TRACK mm (from its outer end, if it is a straddler's): the shared
+    probe (escape.probe_near), for the barcode family."""
+    from hardware.gen.route.stages.escape import probe_near as shared
+    return shared(ctx, line, FAMILY, near=PROBE_NEAR, track=PROBE_TRACK)

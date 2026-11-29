@@ -582,45 +582,9 @@ PROBE_TRACK = 5.0
 
 
 def probe_near(ctx, line) -> list[str]:
-    """Stage 7's probe_near, for this stage: SMD pads within PROBE_NEAR mm of this stage's
-    copper, on nets of two or more pads that this stage does not complete, that no track end
-    or via touches yet, each reaching a via site by an F.Cu stub of at most PROBE_TRACK mm.
-    These are the later stages' pads among the front ends: the amplifiers' AGND, +12V and
-    -12V pins and bypass capacitors, the 10 Ohm shield resistors' AGND ends, the clamp
-    diodes' +12V ends, and the A_* outputs (R10)."""
-    from hardware.gen.route.search import ViaSite, route_connection
-    from hardware.gen.route.stages.s04_barrier_parts import LINES
-    from hardware.gen.route.stages.s06_barcode import _inside, _seg_d
-    res = ctx.result.as_dict()
-    mine = [(t["pts"][k], t["pts"][k + 1]) for t in res["tracks"] +
-            [f["track"] for f in res["fixed"] if "track" in f]
-            for k in range(len(t["pts"]) - 1)]
-    mine += [(v["at"], v["at"]) for v in res["vias"] + [f["via"] for f in res["fixed"]
-                                                        if "via" in f]]
-    ends = []
-    for r in list(ctx.earlier) + [ctx.result]:
-        d = r.as_dict()
-        for t in d["tracks"] + [f["track"] for f in d["fixed"] if "track" in f]:
-            ends += [(t["net"], t["pts"][0]), (t["net"], t["pts"][-1])]
-        for v in d["vias"] + [f["via"] for f in d["fixed"] if "via" in f]:
-            ends.append((v["net"], v["at"]))
-    count = {}
-    for p in ctx.grid.pads:
-        count[p.net] = count.get(p.net, 0) + 1
-    stuck, probed = [], []
-    for p in sorted(ctx.grid.pads, key=lambda p: p.key):
-        if not p.smd or not p.net or count[p.net] < 2 or p.net in COMPLETE or p.ref in LINES:
-            continue
-        x0, y0, x1, y1 = p.bbox
-        half = max(x1 - x0, y1 - y0) / 2
-        if min(_seg_d(p.at, a, b) for a, b in mine) > PROBE_NEAR + half:
-            continue
-        if any(n == p.net and _inside(q[0], q[1], list(p.polygon)) for n, q in ends):
-            continue                                  # it has copper: it has left
-        probed.append(p.key)
-        path = route_connection(ctx.grid, p.net, [p], [ViaSite()], (F,), allow_via=False,
-                                max_cost=PROBE_TRACK, avoid=line.fences)
-        if path is None:
-            stuck.append(p.key)
-    print(f"probe near this stage's copper: {len(probed)} pads {probed}")
-    return stuck
+    """Stage 7's probe_near (the shared escape.probe_near), for this stage: the later stages'
+    pads among the front ends, the amplifiers' AGND, +12V and -12V pins and bypass
+    capacitors, the 10 Ohm shield resistors' AGND ends, the clamp diodes' +12V ends, and the
+    A_* outputs (R10)."""
+    from hardware.gen.route.stages.escape import probe_near as shared
+    return shared(ctx, line, COMPLETE, near=PROBE_NEAR, track=PROBE_TRACK)

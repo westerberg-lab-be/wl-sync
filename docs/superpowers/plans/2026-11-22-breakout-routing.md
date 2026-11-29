@@ -1031,6 +1031,75 @@ on the board as built and with the reserved sites laid on a copy:
   - 8 F.Cu `A_EYE_LX` stub to `A_EYE_LY` via pairs at exactly 0.200 mm.
   - The bank's gap vias at 0.2019 mm from the SMD pads on both sides.
 
+Notes from R11 (stage 10, comparators, thresholds, I²C and USB; the task review and the
+controller's fix round 1, 2026-11-29). The counts are the task review's single-net probes
+(`route_net`, x = 170 walled), on the board without stage 10's copper and with it:
+
+- **R12's via cost: about +6.** Single-net probes are order-sensitive, so these are
+  estimates.
+
+  | Net | Without stage 10 | With stage 10 |
+  |---|---|---|
+  | `EVT_D7_PI` | 2 vias | 4 vias |
+  | `EVT_D9_PI` | 4 | 5 |
+  | `EVT_STROBE_PI` | 0 | 2 (63.7 mm) |
+  | `STIM_TRIG` | 4 | 5 |
+  | `PD2_COMP_BUF` | 0 | 2 |
+  | `RWD_DLVR` | 8 | 7 |
+  | `RWD_DLVR_PI` | fails at `U14.18` | routes, 28.8 mm, 2 vias |
+
+  - No pad that routes without stage 10 fails with it.
+  - The J3 outputs (`U11.15` to `.18`) and `PD1_COMP_BUF` fail on both boards. `U11.14`
+    cannot be reached on F.Cu (Notes from R5).
+- **R12, `RHS_STIM_OUT` at U11.**
+  - It routes completely at 2 vias, both at the barcode walls (x 113.95, 132.25). It joins
+    `U11.5`, `.8` and `.9` with no local via, through U11's body at x 84.45, west of
+    PD2_COMP's inner-side join.
+  - `s10_comparators.R12_SITES` keeps two via sites east of pin 5 (88.3, 157.325) and east of
+    pins 8/9 (88.25, 154.9). They are a fallback, and no other net takes them.
+  - What stage 10 did do: `ACC_TRIG` comes down x 88.95 to `U11.4` and runs north-west past
+    `U11.10` at y 153.7. That closes the outer ends of `U11.5` to `.10` into a pocket. Their
+    ways out are U11's body and those two sites.
+- **R13: the ways that only stage 10 holds** (`s10_comparators.PROTECT_WAYS`).
+  - `test_stage_10_protect_ways_stay_free` fails if any other net's copper comes within
+    0.2 mm of a way's stub or its via site.
+  - Each is the one way out the search finds for that pad as stage 10 routes, and R13 should
+    lay each pad's rail or ground along it:
+
+    | Pad | Net | Stub | Via site |
+    |---|---|---|---|
+    | `U76.9` | AGND | (181.35, 68.45) to (182.0, 68.45), 0.2 mm | **(182.0, 68.45)**: its only way out |
+    | `U76.12` | AGND | (179.85, 64.5) to (179.05, 63.7) to (179.05, 63.0) | (179.05, 63.0) |
+    | `U76.3` | +12V | (174.65, 64.9) to (174.2, 65.35), 0.4 mm | (174.2, 65.35) |
+    | `U11.1` | DGND | (86.25, 160.05) to (85.8, 160.5) | (85.8, 160.5) |
+    | `U73.20` | +5V | (89.45, 160.05) to (89.0, 160.5), 0.4 mm | (89.0, 160.5) |
+    | `U68.9` | +3V3 | (158.3, 148.0) to (158.9, 148.0), 0.4 mm, in U68's body | (158.9, 148.0) |
+    | `U68.10` | DGND | (158.3, 149.0) to (158.9, 149.0), in U68's body | (158.9, 149.0) |
+
+  - U76.9 is an unused comparator input. U76.8 and U76.10 carry stage 7's `CAM_FRAME_THR`
+    inward, and R219 and `CAM_FRAME_BEH` close the east. So its slot south of the pin is its
+    one way.
+  - No R12 net has a pad within 10 mm of U76.9; only R13's own rail copper could take it.
+  - Stage 9's rail and bypass sites, and its `NO_VIA` areas, are untouched by stage 10.
+- **R13, the fan pair** (the user's decision, 2026-11-29, `floorplan.md` Open question 6).
+  - `J54`/`J55` stay at the left edge (P-14).
+  - R13 routes `FAN_12V`/`FAN_RTN` to them in DGND, outside the AGND region (G-24), and
+    crosses the barcode strip at right angles. It reports the crossing's length and where it
+    lies.
+- **Fab look.**
+  - **`PD2_COMP_FB`** (U54's PD2 hysteresis node, K-26) is 26.4 mm, because R115 lies north
+    of U54. What runs beside it is the exposure, not its length:
+    - 12.7 mm within 1.0 mm (edge) of `PD1_COMP`, another channel's full-swing output;
+    - 8.8 mm at 0.3 mm or less from `ACC_TRIG_THR`;
+    - 6.5 mm at 0.3 mm or less from `PD1_COMP_FB`.
+
+    By the reviewer's rough estimate, a `PD1_COMP` edge couples a few mV to about 20 mV into
+    the roughly 10 kΩ node, against about 33 mV of hysteresis. Shorter is possible: 23.7 mm
+    on F.Cu, or about 18.5 mm with two vias.
+  - The comparator corridor's 0.2005 mm least gap, between three 0.25 mm tracks.
+  - U55's internal 0.2 mm gaps: pin 7's 0.15 mm neck between pin 8's via and pin 6's pad.
+  - The USB pair at 0.25 mm from NT3.
+
 R13 also updates `placement.md` (every nudge), the `hardware/README.md` counts, and
 `routing-brief.md` §6 (closed items). It records which "by eye" items of §7 item 5 the
 judge now covers and which still need the user's one look before fab. It does not sign the
@@ -1038,4 +1107,5 @@ board off.
 
 **Before R12, the user decides** the fan headers `J54`/`J55`, `floorplan.md` Open question 6:
 route a 160 mm `FAN` pair across the barcode strip, or move the headers. The controller asks
-when R11 completes.
+when R11 completes. *(Decided 2026-11-29: the headers stay, and R13 routes the pair. See
+Notes from R11.)*

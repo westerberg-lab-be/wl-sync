@@ -892,52 +892,13 @@ PRE_STUCK = ("U55.7", "U55.8", "U55.9")
 
 
 def probe_near(ctx, line) -> list[str]:
-    """Stage 8's probe_near, for this stage: every SMD pad within PROBE_NEAR mm of this
-    stage's copper, on a net of two or more pads that this stage does not complete and
-    that has no copper yet, must still reach a via site by an F.Cu stub of at most
-    PROBE_TRACK mm. These are the later stages' pads round this stage's copper: the muxes'
-    rail pins (their sites, RAIL_SITES, are kept free), the bypass capacitors, the buffers'
-    and amplifiers' rail pins, the comparators' other pins."""
-    from hardware.gen.route.search import ViaSite, route_connection
-    from hardware.gen.route.stages.s04_barrier_parts import LINES
-    from hardware.gen.route.stages.s06_barcode import _inside, _seg_d
-    res = ctx.result.as_dict()
-    mine = [(t["pts"][k], t["pts"][k + 1]) for t in res["tracks"] +
-            [f["track"] for f in res["fixed"] if "track" in f]
-            for k in range(len(t["pts"]) - 1)]
-    mine += [(v["at"], v["at"]) for v in res["vias"] + [f["via"] for f in res["fixed"]
-                                                        if "via" in f]]
-    ends = []
-    for r in list(ctx.earlier) + [ctx.result]:
-        d = r.as_dict()
-        for t in d["tracks"] + [f["track"] for f in d["fixed"] if "track" in f]:
-            ends += [(t["net"], t["pts"][0]), (t["net"], t["pts"][-1])]
-        for v in d["vias"] + [f["via"] for f in d["fixed"] if "via" in f]:
-            ends.append((v["net"], v["at"]))
-    count = {}
-    for p in ctx.grid.pads:
-        count[p.net] = count.get(p.net, 0) + 1
-    stuck, probed = [], []
-    for p in sorted(ctx.grid.pads, key=lambda p: p.key):
-        if not p.smd or not p.net or count[p.net] < 2 or p.net in COMPLETE or p.ref in LINES:
-            continue
-        if p.ref in MUX or p.ref in BANK_CAPS:
-            continue      # the bank's rail pins and caps: rail_sites() and the report
-        if p.key in PRE_STUCK:
-            continue
-        x0, y0, x1, y1 = p.bbox
-        half = max(x1 - x0, y1 - y0) / 2
-        if min(_seg_d(p.at, a, b) for a, b in mine) > PROBE_NEAR + half:
-            continue
-        if any(n == p.net and _inside(q[0], q[1], list(p.polygon)) for n, q in ends):
-            continue                                  # it has copper: it has left
-        probed.append(p.key)
-        path = route_connection(ctx.grid, p.net, [p], [ViaSite()], (F,), allow_via=False,
-                                max_cost=PROBE_TRACK, avoid=line.fences)
-        if path is None:
-            stuck.append(p.key)
-    print(f"probe near this stage's copper: {len(probed)} pads")
-    return stuck
+    """Stage 8's probe_near (the shared escape.probe_near), for this stage: the later stages'
+    pads round this stage's copper (the bypass capacitors, the buffers' and amplifiers' rail
+    pins, the comparators' other pins), but the muxes' rail pins and the bank's caps (their
+    sites, rail_sites() and cap_sites(), are kept free) and PRE_STUCK."""
+    from hardware.gen.route.stages.escape import probe_near as shared
+    return shared(ctx, line, COMPLETE, skip_refs=frozenset(MUX + BANK_CAPS),
+                  skip_keys=frozenset(PRE_STUCK), near=PROBE_NEAR, track=PROBE_TRACK)
 
 
 # the trunks' layer directions: F.Cu north-south, B.Cu east-west (the trial router's HV
@@ -960,23 +921,9 @@ PROTECT = ["C35.2", "C79.1", "C80.1", "D38.2", "R190.2", "U30.7"]
 
 
 def protect_ways(ctx):
-    """PROTECT's pads' ways out, as input_ways() finds them: [Area]."""
-    from hardware.gen.route.search import ViaSite, route_connection
-    from hardware.gen.route.stages.s08_analog_front_ends import seg_area
-    g = ctx.grid
-    out = []
-    for p in sorted(g.pads, key=lambda p: p.key):
-        if p.key not in PROTECT:
-            continue
-        path = route_connection(g, p.net, [p], [ViaSite()], (F,), allow_via=False,
-                                max_cost=WAY_MAX, avoid=bank_keep(), via_avoid=no_via())
-        if path is None:
-            continue
-        for t in path.tracks():
-            out += [seg_area(a, b, 0.45, (F,)) for a, b in zip(t["pts"], t["pts"][1:])]
-        end = path.cells[-1][1:]
-        out.append(seg_area(end, end, 0.65, (F, B)))
-    return out
+    """PROTECT's pads' ways out, as input_ways() finds them (the shared escape.ways): [Area]."""
+    from hardware.gen.route.stages.escape import ways
+    return ways(ctx, PROTECT, WAY_MAX, avoid=bank_keep(), via_avoid=no_via())
 
 
 def input_ways(ctx):
