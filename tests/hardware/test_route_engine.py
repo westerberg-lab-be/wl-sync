@@ -413,3 +413,28 @@ def test_prefer_unknown_axis_raises(rules):
     (pa,), (pb,) = pads_of(g, "R1"), pads_of(g, "R2")
     with pytest.raises(ValueError, match="the axes are"):
         route_connection(g, "SIG_A", [pa], [pb], ("F.Cu",), prefer={"F.Cu": "diag"})
+
+
+def test_n13_u11_fanout_exemption(rules):
+    """N-13 at U11 (the controller's ruling, task R12, 2026-11-29): a U11 pad against a track
+    of one of U11's own pad nets that enters U11's courtyard (the pads' fan-out) needs only
+    the default clearance. Without the courtyard, or for a net that has no pin on U11, or
+    for a via, N-13's 0.6 mm still holds; and so it does on the inner layers' default."""
+    pad15 = rules.item("RHS_STIM_OUT_TPC", type="Pad", footprint="U11", pad_number="15",
+                       pad_type="SMD")
+    fan = rules.item("ACC_TRIG_TPC", courtyards=frozenset({"U11"}))
+    assert rules.clearance("RHS_STIM_OUT_TPC", "ACC_TRIG_TPC", "F.Cu", pad15, fan) == 0.2
+    assert rules.clearance("ACC_TRIG_TPC", "RHS_STIM_OUT_TPC", "B.Cu", fan, pad15) == 0.2
+    beyond = rules.item("ACC_TRIG_TPC")                     # a segment off the courtyard
+    assert rules.clearance("RHS_STIM_OUT_TPC", "ACC_TRIG_TPC", "F.Cu", pad15, beyond) == 0.6
+    other = rules.item("EVT_D3_BUF", courtyards=frozenset({"U11"}))   # not a U11 net
+    assert rules.clearance("RHS_STIM_OUT_TPC", "EVT_D3_BUF", "F.Cu", pad15, other) == 0.6
+    via = rules.item("ACC_TRIG_TPC", type="Via", courtyards=frozenset({"U11"}))
+    assert rules.clearance("RHS_STIM_OUT_TPC", "ACC_TRIG_TPC", "F.Cu", pad15, via) == 0.6
+    # two U11 nets' tracks keep N-13's 0.6 mm between each other, fan-out or not
+    fan2 = rules.item("PD1_COMP_BUF", courtyards=frozenset({"U11"}))
+    assert rules.clearance("ACC_TRIG_TPC", "PD1_COMP_BUF", "F.Cu", fan, fan2) == 0.6
+    # a pad of another part is not U11's
+    r5 = rules.item("RHS_STIM_OUT_TPC", type="Pad", footprint="R5", pad_number="1",
+                    pad_type="SMD")
+    assert rules.clearance("RHS_STIM_OUT_TPC", "ACC_TRIG_TPC", "F.Cu", r5, fan) == 0.6

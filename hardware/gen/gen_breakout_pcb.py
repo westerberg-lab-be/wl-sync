@@ -1144,10 +1144,17 @@ def panel_side_nets(pin_nets, nets: dict[str, list]) -> tuple[list[str], list[st
 
 # N-13's one exemption (R45): U11 drives four nets straight to J3 from a TSSOP-20, whose
 # pads are 0.2 mm apart at 0.65 mm pitch. Between U11's own pads the default holds.
+# Extended since the ruling (task R12, 2026-11-29, the controller's ruling "N-13 at U11"):
+# also between a U11 pad and a track of one of U11's own pad nets that enters U11's
+# courtyard, the pads' fan-out. Without it no track can touch U11.14 to U11.19: a track's
+# copper on one of those pads is 0.325 mm from the next pad (0.518 mm at best on pads 14
+# and 19), against N-13's 0.6 mm. KiCad's DRC applies a rule to each track segment, so the
+# exemption holds only for a segment that reaches into the courtyard; every other segment
+# keeps 0.6 mm, and so does every track of another net.
 N13_EXEMPT_PART = "U11"
 
 
-def rules_text(panel_nets: list[str]) -> str:
+def rules_text(panel_nets: list[str], exempt_nets: list[str] = ()) -> str:
     """breakout.kicad_dru. In a KiCad rules file a later rule outranks an earlier one, so
     each group below runs from the general rule to its exceptions."""
     def any_of(side: str, names: list[str]) -> str:
@@ -1207,6 +1214,20 @@ def rules_text(panel_nets: list[str]) -> str:
         f'(rule "N-13 exemption, {N13_EXEMPT_PART} own pads"',
         f"  (condition \"{own_pads(N13_EXEMPT_PART)}\")",
         f"  (constraint clearance (min {DEFAULT_CLEARANCE_MM}mm)))",
+    ]
+    if exempt_nets:
+        lines += [
+            f"# Extended (task R12, 2026-11-29): a {N13_EXEMPT_PART} pad against a track segment",
+            f"# of one of {N13_EXEMPT_PART}'s own pad nets that enters {N13_EXEMPT_PART}'s courtyard (the "
+            "pads' fan-out).",
+            f'(rule "N-13 exemption, {N13_EXEMPT_PART} pad fan-out"',
+            "  (layer outer)",
+            f"  (condition \"A.Type == 'Pad' && A.memberOfFootprint('{N13_EXEMPT_PART}') && "
+            f"(B.Type == 'Track' || B.Type == 'Arc') && B.intersectsCourtyard('{N13_EXEMPT_PART}') "
+            "&& " + any_of("B", list(exempt_nets)) + "\")",
+            f"  (constraint clearance (min {DEFAULT_CLEARANCE_MM}mm)))",
+        ]
+    lines += [
         "",
         "# N-16 (task J2, 2026-11-21): no via in an SMD pad, and 0.2 mm of laminate for a",
         "# solder-mask web between a via's copper and any SMD pad, the pad's own net included.",
@@ -1365,7 +1386,9 @@ def main(argv: list[str] | None = None) -> int:
     pro_existing = json.loads(PRO_PATH.read_text()) if PRO_PATH.exists() else {}
     pro_text = project_json(pro_existing, list(contract["nets"]))
     panel_nets, direct_nets = panel_side_nets(pin_nets, pl.nets)
-    dru_text = rules_text(panel_nets)
+    dru_text = rules_text(panel_nets, sorted({n for n in pin_nets[N13_EXEMPT_PART].values()
+                                             if n and not n.startswith("unconnected-")},
+                                            key=_natural_key))
 
     fails, report = chk.run_checks(text, contract, pro_text, dru_text)
     if fails:

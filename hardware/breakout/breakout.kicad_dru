@@ -60,6 +60,12 @@
 (rule "N-13 exemption, U11 own pads"
   (condition "A.Type == 'Pad' && B.Type == 'Pad' && A.memberOfFootprint('U11') && B.memberOfFootprint('U11')")
   (constraint clearance (min 0.2mm)))
+# Extended (task R12, 2026-11-29): a U11 pad against a track segment
+# of one of U11's own pad nets that enters U11's courtyard (the pads' fan-out).
+(rule "N-13 exemption, U11 pad fan-out"
+  (layer outer)
+  (condition "A.Type == 'Pad' && A.memberOfFootprint('U11') && (B.Type == 'Track' || B.Type == 'Arc') && B.intersectsCourtyard('U11') && (B.NetName == '+5V' || B.NetName == 'ACC_TRIG' || B.NetName == 'ACC_TRIG_TPC' || B.NetName == 'DGND' || B.NetName == 'PD1_COMP' || B.NetName == 'PD1_COMP_BUF' || B.NetName == 'PD1_COMP_TPC' || B.NetName == 'PD2_COMP' || B.NetName == 'PD2_COMP_BUF' || B.NetName == 'PD2_COMP_TPC' || B.NetName == 'RHS_STIM_OUT' || B.NetName == 'RHS_STIM_OUT_BUF' || B.NetName == 'RHS_STIM_OUT_TPC')")
+  (constraint clearance (min 0.2mm)))
 
 # N-16 (task J2, 2026-11-21): no via in an SMD pad, and 0.2 mm of laminate for a
 # solder-mask web between a via's copper and any SMD pad, the pad's own net included.

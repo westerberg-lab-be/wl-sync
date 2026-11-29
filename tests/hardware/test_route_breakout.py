@@ -2514,3 +2514,62 @@ def test_zone_fills_repeat_exactly(full):
     assert p.returncode == 0, p.stdout + p.stderr
     got = fills(src, "repeat", "30")
     assert len(got) == 12 and set(got.values()) == {1}, got
+
+
+# ---- N-13 at U11 (task R12, the controller's ruling of 2026-11-29) -------------------------
+# KiCad's DRC on a copy of the committed board with six test tracks added (0.2 mm, F.Cu).
+# Two are U11's fan-out: a track of one of U11's own pad nets leaving its pad, on a segment
+# that enters U11's courtyard (x 80.105 to 87.895). The exemption admits each, though it is
+# 0.325 mm from the next pad against N-13's 0.6. Three are negative controls, each of which
+# DRC must still flag under N-13:
+# - another net's track 0.5 mm off U11.18's tip (EVT_D3_BUF has no pin on U11);
+# - a U11-net track that does not reach the courtyard, 0.5 mm off U11.14's and .15's tips;
+# - a U11-net track near another U11 pad, outside the fan-out: 0.5 mm above U11.11.
+U11_TRACKS = {
+    "fan-16-west": ("ACC_TRIG_TPC", (81.1, 157.325), (79.6, 157.325)),
+    "fan-14-east": ("PD1_COMP_BUF", (81.75, 156.025), (83.0, 156.025)),
+    "other-net": ("EVT_D3_BUF", (79.75, 158.45), (79.75, 158.85)),
+    "off-courtyard": ("ACC_TRIG_TPC", (79.75, 155.9), (79.75, 156.35)),
+    "beside-pad-11": ("RHS_STIM_OUT_TPC", (80.6, 153.25), (81.6, 153.25)),
+}
+U11_ADD = r"""
+import json, sys, pcbnew
+F = pcbnew.FromMM
+b = pcbnew.LoadBoard(sys.argv[1])
+for name, (net, a, c) in json.loads(sys.argv[2]).items():
+    t = pcbnew.PCB_TRACK(b)
+    t.SetStart(pcbnew.VECTOR2I(F(a[0]), F(a[1]))); t.SetEnd(pcbnew.VECTOR2I(F(c[0]), F(c[1])))
+    t.SetWidth(F(0.2)); t.SetLayer(pcbnew.F_Cu); t.SetNet(b.FindNet(net)); b.Add(t)
+b.Save(sys.argv[1])
+"""
+
+
+def u11_clearances(tmp: Path, tracks: dict) -> dict:
+    """{test track: [the rule of each clearance violation it is in]} from kicad-cli's DRC."""
+    for f in ("breakout.kicad_pcb", "breakout.kicad_pro", "breakout.kicad_dru"):
+        shutil.copy2(REPO / "hardware" / "breakout" / f, tmp / f)
+    kicad(U11_ADD, str(tmp / "breakout.kicad_pcb"), json.dumps(tracks))
+    out = tmp / "drc.json"
+    subprocess.run([shutil.which("kicad-cli"), "pcb", "drc", "--format", "json",
+                    "--severity-error", "-o", str(out), str(tmp / "breakout.kicad_pcb")],
+                   capture_output=True, text=True, timeout=1200)
+    got = {k: [] for k in tracks}
+    for v in json.loads(out.read_text())["violations"]:
+        if v["type"] != "clearance":
+            continue
+        for it in v["items"]:
+            for k, (net, a, c) in tracks.items():
+                if f"[{net}]" in it["description"] and it["description"].startswith("Track") \
+                        and min(math.dist((it["pos"]["x"], it["pos"]["y"]), q) for q in (a, c)) < 0.05:
+                    got[k].append(v["description"].split("rule '")[-1].split("'")[0])
+    return got
+
+
+def test_n13_u11_fanout_exemption_admits_exactly_the_fanout(tmp_path):
+    """N-13's U11 exemption, extended to the pads' fan-out (constraints.md N-13, [extended
+    since the ruling, task R12, 2026-11-29]): DRC admits the two fan-out tracks and flags
+    each of the three controls under N-13."""
+    got = u11_clearances(tmp_path, U11_TRACKS)
+    assert got["fan-16-west"] == [] and got["fan-14-east"] == [], got
+    for k in ("other-net", "off-courtyard", "beside-pad-11"):
+        assert got[k] and all(r.startswith("N-13 panel-side nets") for r in got[k]), (k, got)
