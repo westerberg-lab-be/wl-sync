@@ -2225,6 +2225,155 @@ def test_stage_09_rail_and_cap_sites_stay_free():
     assert site_conflicts(REPO) == []
 
 
+# ---- stage 10 (task R11): comparators, thresholds, I2C and USB ----------------------------
+STAGE_10_DUE = ["N-9"]
+THR_NETS = ["PD1_COMP_THR", "PD2_COMP_THR", "ACC_TRIG_THR", "A_MISC1_COMP_THR"]
+FB_NETS = ["PD1_COMP_FB", "PD2_COMP_FB", "ACC_TRIG_FB", "A_MISC1_COMP_FB", "CAM_FRAME_EYE_FB",
+           "CAM_FRAME_BEH_FB"]
+USB_NETS = ["USB_DP_PI", "USB_DM_PI"]
+# the comparator outputs (K-24), the threshold nets (K-25), the hysteresis nodes (K-26), the
+# frame-time inputs' connector legs (K-28), I2C (K-29) and the USB pair (N-9)
+STAGE_10_COMPLETE = sorted(["PD1_COMP", "PD2_COMP", "ACC_TRIG"] + THR_NETS + FB_NETS
+                           + ["CAM_FRAME_EYE_BNC", "CAM_FRAME_BEH_BNC", "I2C_SCL", "I2C_SDA"]
+                           + USB_NETS)
+STAGE_10_PARTIAL = ["AGND"]          # U55's two AGND pins, which only its body reaches
+
+COURTYARD = r"""
+import json, sys, pcbnew
+b = pcbnew.LoadBoard(sys.argv[1])
+fp = b.FindFootprintByReference(sys.argv[2])
+c = fp.GetCourtyard(pcbnew.F_CrtYd)
+o = c.Outline(0)
+print(json.dumps([[o.CPoint(i).x / 1e6, o.CPoint(i).y / 1e6] for i in range(o.PointCount())]))
+"""
+
+
+def courtyard(root: Path, ref: str) -> list:
+    return json.loads(kicad(COURTYARD, str(root / BOARD_PCB), ref).strip().splitlines()[-1])
+
+
+def _edge_dist(q, poly) -> float:
+    return min(_seg_seg(q, q, poly[i], poly[(i + 1) % len(poly)]) for i in range(len(poly)))
+
+
+def neck_faults(tracks: list, poly: list) -> list:
+    """S-5 at U55 (the controller's ruling, R8 fix round 1): every threshold-net track
+    narrower than its class (0.25 mm, N-7) is a neck-down, at least 0.15 mm wide, and ENDS
+    strictly inside U55's courtyard: both its ends, and every point along it (0.02 mm steps),
+    inside the courtyard and off its edge. DRC cannot see this (S-5's rule fires on any track
+    that merely intersects the courtyard). Returns the faults; [] when every neck holds."""
+    bad = []
+    for t in tracks:
+        if t["net"] not in THR_NETS or t["width"] >= 0.25 - 1e-9:
+            continue
+        if t["width"] < 0.15 - 1e-9:
+            bad.append((t["net"], "width", t["width"]))
+        for a, b in zip(t["pts"], t["pts"][1:]):
+            for q in (a, b):
+                if not _inside(q[0], q[1], poly) or _edge_dist(q, poly) < 1e-6:
+                    bad.append((t["net"], "end", q))
+            n = max(1, int(math.dist(a, b) / 0.02))
+            for k in range(1, n):
+                q = (a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n)
+                if not _inside(q[0], q[1], poly):
+                    bad.append((t["net"], "along", q))
+                    break
+    return bad
+
+
+def check_stage_10(root: Path, tmp: Path, waive: str) -> dict:
+    """Stage 10's acceptance (task R11), on `root`'s board as built through any later stage.
+    Returns the measured evidence (N-9's pair, the necks, the judge's checks)."""
+    routes = root / "hardware" / "breakout" / "routes"
+    mod = stage_module(10, root)
+    assert sorted(mod.DUE) == sorted(STAGE_10_DUE)
+    route = json.loads((routes / "stage-10.json").read_text())
+    assert route["complete"] == STAGE_10_COMPLETE
+    assert sorted(route["due"]) == sorted(STAGE_10_DUE)
+    assert not route["zones"]
+    cu = route["tracks"] + [f["track"] for f in route["fixed"] if "track" in f]
+    vias = route["vias"] + [f["via"] for f in route["fixed"] if "via" in f]
+    nets = {c["net"] for c in cu + vias}
+    assert nets == set(STAGE_10_COMPLETE) | set(STAGE_10_PARTIAL), sorted(
+        nets ^ (set(STAGE_10_COMPLETE) | set(STAGE_10_PARTIAL)))
+    # outer layers only; widths: 0.2 mm, the threshold nets 0.25 mm (N-7) but S-5's necks
+    assert all(t["layer"] in ("F.Cu", "B.Cu") for t in cu)
+    assert all(t["width"] >= 0.2 - 1e-9 for t in cu if t["net"] not in THR_NETS)
+    poly = courtyard(root, "U55")
+    necks = [t for t in cu if t["net"] in THR_NETS and t["width"] < 0.25 - 1e-9]
+    assert sorted({t["net"] for t in necks}) == sorted(THR_NETS)      # each pin has its neck
+    assert neck_faults(cu, poly) == []
+    # AGND: U55's pins 4 and 10 and their via, all inside U55's courtyard
+    agnd = [t for t in cu if t["net"] == "AGND"]
+    assert agnd and all(_inside(q[0], q[1], poly) for t in agnd for q in t["pts"])
+    assert all(_inside(*v["at"], poly) for v in vias if v["net"] == "AGND")
+    # N-9: the pair on F.Cu, no via (B.Cu's neighbour is In2.Cu, a rail, not DGND)
+    assert {t["layer"] for t in cu if t["net"] in USB_NETS} == {"F.Cu"}
+    assert not [v for v in vias if v["net"] in USB_NETS]
+    # no via of this stage in stage 9's NO_VIA areas (Notes from R10), nor on R12's sites at
+    # U11 (other nets' copper 0.2 mm or more from each site's via, every route file)
+    s9 = stage_module(9, root)
+    assert not [v for v in vias for x0, y0, x1, y1 in s9.NO_VIA
+                if x0 <= v["at"][0] <= x1 and y0 <= v["at"][1] <= y1]
+    others = []
+    for f in sorted(routes.glob("stage-*.json")):
+        r = json.loads(f.read_text())
+        others += [(c, d, t["width"] / 2) for t in r["tracks"] + [x["track"] for x in r["fixed"]
+                   if "track" in x] if t["net"] != "RHS_STIM_OUT"
+                   for c, d in zip(t["pts"], t["pts"][1:])]
+        others += [(v["at"], v["at"], 0.3) for v in r["vias"] + [x["via"] for x in r["fixed"]
+                   if "via" in x] if v["net"] != "RHS_STIM_OUT"]
+    for site in mod.R12_SITES:
+        assert min(_seg_seg(site, site, c, d) - h for c, d, h in others) - 0.3 >= 0.2 - 1e-6, site
+    # the contract: nothing of stage 10's lost from the union over the stages built
+    assert set(STAGE_10_DUE) <= set((routes / "due.txt").read_text().split())
+    assert set(STAGE_10_COMPLETE) <= set((routes / "complete.nets").read_text().split())
+    assert nets <= set((routes / "touched.nets").read_text().split())
+    # the judge, partial mode: N-9 PASS, every clause (and every other due item, by exit 0)
+    code, js, stdout = judge_board(root, tmp / "judge10.json", waive)
+    assert code == 0, stdout[-6000:]
+    conn = [g for g in js["gates"] if g["id"] == "CONNECTIVITY"][0]
+    assert conn["status"] == "PASS", conn
+    checks = {c["id"]: c for c in js["checks"]}
+    assert checks["N-9"]["status"] == "PASS", checks["N-9"]
+    n9 = {cl["key"]: cl["status"] for cl in checks["N-9"]["clauses"]}
+    assert n9 == {"N-9/vbus": "PASS", "N-9/length": "PASS", "N-9/coupled": "PASS",
+                  "N-9/dgnd": "PASS"}, n9
+    return {"checks": checks, "n9": checks["N-9"], "necks": necks}
+
+
+def test_stage_10_comparators(tmp_path):
+    """Task R11, routing-brief §3 step 10: comparators, thresholds, I2C and USB (K-24 to
+    K-31, N-9). The comparator outputs on to U11, U73, J7 and their pull-ups (K-24); U55's
+    four threshold outputs to U54, through U55's body on S-5 neck-downs that end inside its
+    courtyard (K-25, S-5); the hysteresis nodes (K-26); the frame inputs' connector legs
+    (K-28); I2C on to its pull-ups and the mux expanders (K-29); the USB pair from J18 to U66
+    (N-9, K-30). The judge must PASS the R11 row's column (N-9: the pair within 1.0 mm and 80 %
+    coupled, over DGND, J18 pin 1 bare). Judged on the committed board as built through its
+    latest stage, with that stage's waiver."""
+    check_stage_10(REPO, tmp_path, stage_waiver(built_through()))
+
+
+def test_stage_10_neck_check_sees_an_end_outside():
+    """The negative control for neck_faults: the committed stage-10 necks pass; each of
+    three changes fails, a neck carried 0.1 mm past the courtyard's south edge (an end
+    outside), one ending exactly on the edge (not strictly inside), and one 0.12 mm wide."""
+    route = json.loads((REPO / "hardware/breakout/routes/stage-10.json").read_text())
+    cu = route["tracks"] + [f["track"] for f in route["fixed"] if "track" in f]
+    poly = courtyard(REPO, "U55")
+    assert neck_faults(cu, poly) == []
+    neck = [t for t in cu if t["net"] == "PD1_COMP_THR" and t["width"] < 0.25][0]
+    ys = [q[1] for q in poly]
+    for change in ("past", "edge", "thin"):
+        t = json.loads(json.dumps(neck))
+        if change == "thin":
+            t["width"] = 0.12
+        else:
+            x = t["pts"][-1][0]
+            t["pts"].append([x, max(ys) + (0.1 if change == "past" else 0.0)])
+        assert neck_faults([t], poly), change
+
+
 # ---- zone fills (task R4, fix round 1): one at a time, highest priority first -------------
 # A KiCad script on a tree's placed board with its route files applied. Mode "order": the
 # fill order board_io uses, and whether each zone is higher than every one after it. Mode
