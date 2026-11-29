@@ -938,20 +938,29 @@ on the board as built and with the reserved sites laid on a copy:
   within 0.2 mm of one. R11 and R12 must keep them free. The test also keeps every site off
   `C99.2`'s north end (Notes from R8).
 - **Two bypass sites cost a neck below R3's 2.0 mm bound.** The controller ruled them in (R10
-  fix round 2): the bypass loop outranks the bound, and the bank's planes carry the muxes'
-  supply currents of a few mA. With every site laid:
+  fix round 2), and re-confirmed in fix round 3 on what each neck feeds: the bypass loop
+  outranks the bound, which is the controller's. With every site laid:
   - **`C114.2`** (U52's +12V pair, AGND), north site at (229.1, 148.4): **-12V 1.90 mm**. The
     neck is between that via and stage 7's `MUX8_A2` via (230.7, 146.0), across the In2.Cu
-    -12V strip, whose west part (x 177–230, y 144–148.6) it joins.
+    -12V strip, whose west part (x 177–230, y 144–148.6) it joins. That part feeds the muxes'
+    pin-27 branches and -12V bypass pads, a few mA.
   - **`C99.2`** (U44's -12V pair, AGND), south site: a 0.25 mm track down the pair's east
     side to a via at (202.9, 151.88). U44's -12V pad then takes the inner column: via at
     (201.9, 151.926), B.Cu riser to a strip via at (200.0, 148.4), west of `C99.2`'s north
     end. This gives:
     - **AGND 1.70 mm**, U44's body (x 198–203.7, y 153–162), at its north-east exit beside
-      those two south vias;
+      those two south vias. It is a 14.6 mm² piece of plane under one mux, a few mA.
     - **+12V 1.70 mm**, the In2.Cu band between the -12V strip (y 149.5) and those two
-      vias, which joins the bank's part of the +12V plane (x 171–243, y 1.4–163) to the
-      rest.
+      vias. It joins the bank's part of the +12V plane (x 171–243, y 1.4–163) to the rest.
+    - **What the +12V neck feeds** (the re-review's split at 1.72 mm). It is one of the
+      links between two sides of the +12V plane:
+      - the source side: `D1` and `TP1` after the fuse, with U35–U42 and U54/U76;
+      - the side that holds all 15 front ends U16–U30, the NI buffers U31–U34, the clamp
+        diodes D23–D38 and U46–U52.
+
+      Those draw tens of mA in all, well under 0.2 A. An In2.Cu neck of 1.70 mm and a few mm
+      long (35 µm copper) carries amps with a negligible drop, and each part's decoupling is
+      local to it. As built, with no sites laid, that link is 2.6 mm or more.
 - **Pockets under 5 mm² that hang on a neck: accepted** (R10 fix round 2). They carry no
   plane current between regions, which is what the bound protects. The judge's NECK counts
   only pieces of `NECK_PIECE_MM2` = 5.0 mm² or more (`judge_layout.py`). The pockets:
@@ -972,11 +981,31 @@ on the board as built and with the reserved sites laid on a copy:
   - J36.62's notch cuts J36's whole front strip. So the NI outputs of J36's east half no
     longer run west along it, and the In2.Cu cost for J36's outputs is 1.2 (3.0 elsewhere).
   - The cost of the re-route: `A_MISC2_NI` 200.9 mm (was 45.4), `A_EYE_LY_NI`
-    196.7 mm (was 76.3), and 32 more vias on the complete nets (373). Orders that keep those
-    two short wall in other outputs.
+    196.7 mm (was 76.3), and 32 more vias on the complete nets (373).
+  - **Accepted as drawn** (controller, R10 fix round 3). K-18 is met end to end. Length/MST
+    1.197 is a reported target (R1d's 1.153), not a gate.
+  - **Why, from the re-review's 47-run probe** (`task-R10-fix-rereview.md`, "Long-net
+    Probe"). The notch closes the front strip, and the nets that must cross its line run both
+    ways:
+    - `A_MISC2_NI` and `A_MISC1_NI` west to east (to R92 and R91);
+    - `A_EYE_LY_NI`, `A_EYE_RY_NI` and `A_MIC_NI` east to west (to R79 and R81).
+
+    All of them must leave through the pin field on In2.Cu (INNER_AREAS) or the strip north
+    of row 1, and that capacity is the limit. Order, the In2 cost, NO_VIA, the notch margin
+    and rip-up all left a complete board only at 200.9 / 196.7 mm. Every run that brought
+    the two under 100 mm left two or more connections unrouted or walled a later pad.
+  - **What is left lies outside stage 9's parameters:**
+    - In2.Cu beyond J36's INNER_AREAS (R1d's ruling);
+    - a placement change of the resistors across the notch line from their pins (R91 and R92
+      east, R79 and R81 west);
+    - a K-18 allowance at J36.62 (the user's).
 - **K-22, read as same layer, side by side** (controller's ruling, R10 fix round 1).
   - AO_L runs on AO_GND_TPC's outer side, AO_R on its inner side, both on F.Cu.
   - AO_R_BNC crosses under AO_GND_TPC and AO_L once at J57, 3.4 mm of B.Cu.
+  - The TPC halves' In2.Cu escapes also cross AO_GND_TPC in plan at J2. Both are forced by
+    the escape geometry (AO_L outside, AO_R inside, and N-13 in J2's inner rows):
+    - `AO_L_TPC`'s run (219.015, 5.85–1.5) passes under AO_GND's channel lane (y 2.65);
+    - `AO_R_TPC`'s (222.19, 6.05)–(221.555, 5.1) passes under AO_GND's J2.55–J2.54 link.
   - Same-layer shares within 1.2 mm: AO_L_TPC 0.79, AO_L_BNC 0.52, AO_R_TPC 0.67, AO_R_BNC
     0.49. The rest is forced: the In2.Cu escapes from J2's inner rows, R222 east of
     AO_GND's descent, and J57.3 north of J57.1 and J57.4.
@@ -984,6 +1013,18 @@ on the board as built and with the reserved sites laid on a copy:
   - `J2.60` (`A_JOY_Y_TPC`): north of J2's first row is the audio channel;
   - `J2.21` (`AO_R_TPC`): K-22's plan surfaces it in the channel's south lane;
   - J36's front-row and back-row outputs: the front strip and the back row's escapes.
+- **For R11–R13: stage 9's NO_VIA does not reach them.** The rectangles live only in
+  `s09_analog_distribution.NO_VIA`, the engine's `via_avoid` for stage 9. The later stages must
+  keep their own vias out of these areas, and the necks are the only check that would show a
+  breach. Above all:
+  - **x 236.0–246.0, y 150.0–212.0**, the +12V plane's passage south of the bank. That is
+    the In2.Cu band x 239.25–244, between the Intan island's edge and the -12V spine, from
+    y 163.75 to the spine's foot at 211.5. In fix round 2, a row of vias at y 175.05 and two
+    at y 206–210 split +12V there at 1.00 mm.
+  - The others:
+    - x 175.5–244.5, y 142.5–150.0: the -12V strip under the mux caps;
+    - x 209–228, y 136–143: the +12V passage beside the MUX6/MUX7 via-ups;
+    - x 250–300, y 235.6–240.0: the AGND strip between J36's front row and the front edge.
 - **Fab look.**
   - The three necks above (-12V 1.90 at `C114.2`, AGND and +12V 1.70 at `C99.2`).
   - The pockets.

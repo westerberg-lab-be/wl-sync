@@ -318,17 +318,25 @@ def branch_points(k):
 
 
 # Two bank bypass pads have no site that keeps every plane's neck at 2.0 mm (R3's bound).
-# The controller ruled (task R10 fix round 2) that each takes one anyway: a bypass loop
-# outranks that bound, which is the controller's, and the bank's planes carry the muxes'
-# supply currents of a few mA. Their necks are in Notes from R10:
+# The controller ruled (task R10 fix round 2, re-confirmed in fix round 3 on the facts below)
+# that each takes one anyway: a bypass loop outranks that bound, which is the controller's.
+# What each sub-2.0 neck feeds (Notes from R10):
 # - C114.2 (U52's +12V pair, AGND) takes the north site, (xc - 3.3, 148.4). It joins
-#   stage 7's MUX8_A2 via (230.7, 146.0) to the strip's south edge: -12V 1.90 mm.
+#   stage 7's MUX8_A2 via (230.7, 146.0) to the strip's south edge: -12V 1.90 mm. The strip's
+#   west part feeds the muxes' pin-27 branches and -12V bypass pads, a few mA.
 # - C99.2 (U44's -12V pair, AGND) takes the south site. Its north end stays via-free (a via
 #   there joins stage 7's MUX5 via-downs across the strip, 1.54 mm; Notes from R8): a 0.25 mm
 #   track down the pair's east side (OUTER_U) to a via at (xc + 3.3, 151.88). U44's -12V pad
 #   then takes the inner south column, (xc + 2.3, 151.926), and its riser runs north-west to
 #   a strip via at (xc + 0.4, 148.4), between U44's A2 and A3 lines and west of C99.2's north
-#   end. AGND 1.70 mm (U44's body) and +12V 1.70 mm (the band south of the strip).
+#   end.
+#   - AGND 1.70 mm: U44's body, a 14.6 mm2 piece of plane under one mux, a few mA.
+#   - +12V 1.70 mm: the band south of the strip. It is one of the links between the +12V
+#     source side (D1 and TP1, after the fuse, with U35-U42 and U54/U76) and the side that
+#     holds all 15 front ends U16-U30, the NI buffers U31-U34, the clamp diodes D23-D38 and
+#     U46-U52. Those draw tens of mA in all, well under 0.2 A. An In2.Cu neck of 1.70 mm and
+#     a few mm long (35 um copper) carries amps with a negligible drop, and each part's
+#     decoupling is local to it.
 OUTER_U = 3.075 + 0.2 + 0.125 + 0.0375     # a 0.25 mm track between pad 2 and the A0 line
 SOUTH_Y_IN = 151.926   # an inner column's south via: over the pad's width, 0.2 mm below it
 C99_STRIP_U = 0.4      # U44's -12V riser's strip via: 0.9 mm off U44's A3 line (u 1.7)

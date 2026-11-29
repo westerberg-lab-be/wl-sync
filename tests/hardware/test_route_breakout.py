@@ -1916,15 +1916,20 @@ def aisense_ends(route: dict, pads: dict) -> dict:
 # S-6's and K-18's exception (the user, 2026-11-28, task R10): the only tracks on In1.Cu are
 # the eight -12V branches, one per mux, each 0.4 mm, from the mux's pin-27 via to a -12V
 # via in the In2.Cu -12V strip (U38's through a B.Cu hop). Prints JSON: every In1.Cu track
-# segment, every -12V via, every -12V B.Cu segment, and each mux's pin-27 pad.
+# segment, every In1.Cu arc (start, mid, end; the branches have none), every -12V via, every
+# -12V B.Cu segment, and each mux's pin-27 pad.
 IN1_COPPER = r"""
 import json, sys, pcbnew
 mm = pcbnew.ToMM
 b = pcbnew.LoadBoard(sys.argv[1])
-segs, vias, bsegs = [], [], []
+segs, vias, bsegs, arcs = [], [], [], []
 for t in b.GetTracks():
     a, c = t.GetStart(), t.GetEnd()
-    if t.GetClass() == "PCB_TRACK":
+    if t.GetClass() == "PCB_ARC" and t.GetLayer() == b.GetLayerID("In1.Cu"):
+        m = t.GetMid()
+        arcs.append([t.GetNetname(), round(mm(t.GetWidth()), 4), [mm(a.x), mm(a.y)],
+                     [mm(m.x), mm(m.y)], [mm(c.x), mm(c.y)]])
+    elif t.GetClass() == "PCB_TRACK":
         row = [t.GetNetname(), round(mm(t.GetWidth()), 4), [mm(a.x), mm(a.y)], [mm(c.x), mm(c.y)]]
         if t.GetLayer() == b.GetLayerID("In1.Cu"):
             segs.append(row)
@@ -1937,7 +1942,26 @@ for k in range(8):
     ref = "U%d" % (38 + 2 * k)
     p = [q for q in b.FindFootprintByReference(ref).Pads() if q.GetNumber() == "27"][0]
     pins[ref] = [mm(p.GetPosition().x), mm(p.GetPosition().y)]
-print(json.dumps({"segs": segs, "vias": vias, "bsegs": bsegs, "pins": pins}))
+print(json.dumps({"segs": segs, "vias": vias, "bsegs": bsegs, "arcs": arcs, "pins": pins}))
+"""
+
+
+# The arc control: a copy of the board with one -12V In1.Cu arc, 0.4 mm, from a point
+# (argument 3, JSON) 1 mm east and back through a point 0.5 mm north.
+ADD_IN1_ARC = r"""
+import json, sys, pcbnew
+F = pcbnew.FromMM
+b = pcbnew.LoadBoard(sys.argv[1])
+x, y = json.loads(sys.argv[3])
+a = pcbnew.PCB_ARC(b)
+a.SetStart(pcbnew.VECTOR2I(F(x), F(y)))
+a.SetMid(pcbnew.VECTOR2I(F(x + 0.5), F(y - 0.5)))
+a.SetEnd(pcbnew.VECTOR2I(F(x + 1.0), F(y)))
+a.SetWidth(F(0.4))
+a.SetLayer(b.GetLayerID("In1.Cu"))
+a.SetNet(b.GetNetsByName()["-12V"])
+b.Add(a)
+b.Save(sys.argv[2])
 """
 
 
@@ -1959,6 +1983,7 @@ def in1_check(d: dict, mod) -> list:
     sys.path.insert(0, str(REPO))
     from hardware.gen.route.stage import _in_poly, _poly_dist
     from hardware.gen.route.stages.s02_planes import NEG12_OUTLINE
+    assert not d.get("arcs"), d["arcs"]                 # In1.Cu holds straight segments only
     assert all(n == "-12V" for n, w, a, b in d["segs"]), sorted({n for n, *_ in d["segs"]})
     assert all(abs(w - 0.4) < 1e-6 for n, w, a, b in d["segs"]), sorted({w for n, w, *_ in d["segs"]})
 
@@ -2094,8 +2119,9 @@ def test_stage_09_in1_exception_admits_only_the_branches(full, tmp_path):
     In1.Cu copper with one change each: an A_MIC track on In1.Cu (othernet); a ninth, separate
     -12V run between two vias in the strip (ninth); U40's branch carried on from its strip via
     to a second -12V via (extend); U40's branch carried 30 mm east under the strip (wander);
-    and, built by the driver from a probe stage 99, a -12V In1.Cu run from U40's strip via a
-    little north-east."""
+    an In1.Cu arc drawn on a copy of the board (arc: the extraction reads PCB_ARC as well as
+    PCB_TRACK); and, built by the driver from a probe stage 99, a -12V In1.Cu run from U40's
+    strip via a little north-east."""
     src, p = full
     assert p.returncode == 0, p.stdout + p.stderr
     if built_through(src) < 9:
@@ -2115,6 +2141,15 @@ def test_stage_09_in1_exception_admits_only_the_branches(full, tmp_path):
         e = dict(d, segs=d["segs"] + segs, vias=d["vias"] + vias)
         with pytest.raises(AssertionError):
             in1_check(e, mod)
+    # an In1.Cu arc, -12V and 0.4 mm, from U40's strip via (task R10 fix round 3): drawn on a
+    # copy of the board, so that the extraction (IN1_COPPER) is tested too, not only the check
+    arc = tmp_path / "arc"
+    (arc / BOARD_PCB).parent.mkdir(parents=True)
+    kicad(ADD_IN1_ARC, str(src / BOARD_PCB), str(arc / BOARD_PCB), json.dumps(top))
+    da = in1_branches(arc)
+    assert len(da["arcs"]) == 1, da["arcs"]
+    with pytest.raises(AssertionError):
+        in1_check(da, mod)
     tree = tmp_path / "wt"
     shutil.copytree(src, tree, ignore=shutil.ignore_patterns("__pycache__"))
     extra = {"net": "-12V", "layer": "In1.Cu", "width": 0.4,
