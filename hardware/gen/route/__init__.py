@@ -7,6 +7,7 @@ hardware/breakout/trial_route_ni.py), with its rasterisation and search moved to
     stage.py   the obstacle-file and route-file schemas, Pad, RouteResult (no numpy)
     grid.py    Grid: obstacles as distance fields, thresholded per clearance case (numpy)
     search.py  route_connection(): A* over the grid (numpy)
+    negotiate.py negotiate(): negotiated congestion (PathFinder) over route_connection (N3)
     board_io.py  extract() and apply(): the only pcbnew code (KiCad's Python; task R1b,
                not imported here). The driver is hardware/gen/route_breakout.py.
 
@@ -25,3 +26,5 @@ else:
     from .grid import Grid  # noqa: F401
     from .search import (Area, Congestion, Copper, Path, ViaSite, rect_area,  # noqa: F401
                          route_connection)
+    from .negotiate import (Connection, Hotspot, Negotiated, RoundLog,  # noqa: F401
+                            negotiate)
