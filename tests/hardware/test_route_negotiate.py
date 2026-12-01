@@ -1,9 +1,16 @@
-"""hardware/gen/route, negotiated congestion (task N1, 2026-12-01): soft copper in `Grid`.
+"""hardware/gen/route, negotiated congestion (tasks N1 and N2, 2026-12-01).
 
-Soft copper is copper added under a negotiation group. `masks(..., soft=group)` leaves the
-group's other-net copper out of the walls; `occupancy(..., soft=group)` counts it instead,
-per cell, as the number of distinct other group nets that would block there, by the same
-thresholds. The fixtures are test_route_engine.py's (the obstacle schema of stage.py).
+N1, soft copper in `Grid`: copper added under a negotiation group. `masks(..., soft=group)`
+leaves the group's other-net copper out of the walls; `occupancy(..., soft=group)` counts it
+instead, per cell, as the number of distinct other group nets that would block there, by
+the same thresholds.
+
+N2, per-cell costs in the search: `route_connection(..., congestion=Congestion(...))` walls
+only hard copper and prices each step by the history and occupancy of the cell it enters.
+`congestion=None` is today's search exactly (RF-3); the coarse pass pools each block's
+minimum multiplier, so it stays optimistic (RF-4).
+
+The fixtures are test_route_engine.py's (the obstacle schema of stage.py).
 """
 from __future__ import annotations
 
@@ -11,10 +18,14 @@ import pytest
 
 np = pytest.importorskip("numpy")
 
-from hardware.gen.route import Grid, Rules, RouteResult  # noqa: E402
+from hardware.gen.route import Grid, Rules, RouteResult, route_connection  # noqa: E402
+from hardware.gen.route import search  # noqa: E402
 from hardware.gen.route.grid import LI  # noqa: E402
+from hardware.gen.route.search import Congestion  # noqa: E402
+from hardware.gen.route.stage import pads_of  # noqa: E402
 
-from tests.hardware.test_route_engine import BREAKOUT, grid_for, obstacles, pad  # noqa: E402
+from tests.hardware.test_route_engine import (BREAKOUT, grid_for, obstacles, pad,  # noqa: E402
+                                              rect)
 
 ALL = ("F.Cu", "In1.Cu", "In2.Cu", "B.Cu")
 # Cells x 10..30 mm, y 5..15 mm: well inside the 40 x 20 mm board, so neither the board
@@ -202,7 +213,7 @@ def test_removed_soft_copper_can_be_added_again(rules):
     g.remove_soft("g", "SIG_A", "a1")
     assert not occ(g, "SIG_B", rules)[0][LI["F.Cu"]].any()
     assert all(g.objs[i].removed is False for i in g.objs_in(BOX))
-    assert not [i for i in g.copper_objs("SIG_A")]
+    assert not g.copper_objs("SIG_A")
     g.add_copper(a1, group="g", key="a1")              # the key was forgotten
     after = occ(g, "SIG_B", rules)
     assert np.array_equal(after[0][LI["F.Cu"]], before[0][LI["F.Cu"]])
@@ -223,7 +234,7 @@ def test_soft_and_hard_copies_are_separate(rules):
     h.add_copper(t, group="g", key="a1")
     h.remove_soft("g", "SIG_A", "a1")
     blk, _ = q(h, "SIG_B", rules, soft="g")
-    assert blk[LI["F.Cu"]][g.iy(10.0) - BOX[1], g.ix(20.0) - BOX[0]]
+    assert blk[LI["F.Cu"]][h.iy(10.0) - BOX[1], h.ix(20.0) - BOX[0]]
 
 
 def test_blockers_report_edges_keepouts_and_vias(rules):
@@ -239,3 +250,186 @@ def test_blockers_report_edges_keepouts_and_vias(rules):
     assert g.blockers([("via", 30.0, 10.0)], "SIG_A", w) == [("SIG_A", "hole:stage-05")]
     assert g.blockers([("F.Cu", 10.0, 10.0), ("F.Cu", 0.05, 10.0)], "SIG_B", w) == \
         [("", "edge:outer"), ("", "keepout:fence")]
+
+
+# ---- task N2: per-cell costs in the search ------------------------------------------------
+def zero_congestion(g, group="g", p_fac=1.0):
+    """A Congestion with no history: every multiplier is 1 where the group has no copper."""
+    return Congestion(group=group,
+                      history={L: np.zeros((g.ny, g.nx), dtype=np.float32) for L in range(4)},
+                      via_history=np.zeros((g.ny, g.nx), dtype=np.float32), p_fac=p_fac)
+
+
+def engine_fixtures(rules):
+    """test_route_engine.py's straight, clearance and via-when-blocked fixtures, as
+    (grid, net, sources, goals, layers)."""
+    out = []
+    a = pad("R1", "1", "SIG_A", 10.0, 10.0)
+    b = pad("R2", "1", "SIG_A", 20.0, 10.0)
+    g = grid_for(obstacles([a, b]), rules)
+    out.append((g, "SIG_A", pads_of(g, "R1"), pads_of(g, "R2"), ("F.Cu",)))
+    net = sorted(rules.panel_nets)[0]
+    a = pad("R1", "1", net, 10.0, 10.0)
+    b = pad("R2", "1", net, 30.0, 10.0)
+    wall = pad("R3", "1", "OTHER", 20.0, 10.0, w=1.0, h=6.0)
+    g = grid_for(obstacles([a, b, wall]), rules)
+    out.append((g, net, pads_of(g, "R1"), pads_of(g, "R2"), ("F.Cu",)))
+    a = pad("R1", "1", "SIG_A", 10.0, 10.0)
+    b = pad("J1", "1", "SIG_A", 30.0, 10.0, w=1.7, h=1.7,
+            layers=("F.Cu", "In1.Cu", "In2.Cu", "B.Cu"), smd=False)
+    hole = {"at": [30.0, 10.0], "diameter": 1.0, "plated": True, "net": "SIG_A"}
+    wall = {"name": "wall", "layers": ["F.Cu"], "forbids": ["tracks", "vias", "pours"],
+            "polygon": rect(20.0, 10.0, 1.0, 20.0)}
+    g = grid_for(obstacles([a, b], keepouts=[wall], holes=[hole]), rules)
+    out.append((g, "SIG_A", pads_of(g, "R1"), pads_of(g, "J1"), ("F.Cu", "B.Cu")))
+    return out
+
+
+def test_congestion_none_is_identical(rules):
+    """RF-3: congestion=None is the search with no keyword: equal cells and cost. And a
+    Congestion whose group holds no copper and whose history is zero multiplies every step
+    by exactly 1.0, so it too gives the same cells and the same float cost."""
+    for g, net, src, dst, layers in engine_fixtures(rules):
+        plain = route_connection(g, net, src, dst, layers)
+        none = route_connection(g, net, src, dst, layers, congestion=None)
+        assert plain is not None and none is not None
+        assert none.cells == plain.cells and none.cost == plain.cost
+        zero = route_connection(g, net, src, dst, layers, congestion=zero_congestion(g))
+        assert zero.cells == plain.cells and zero.cost == plain.cost
+
+
+def _soft_wall(rules):
+    """SIG_A from (10, 10) to (30, 10) on F.Cu; a soft SIG_B track crosses the straight way
+    at x = 20, from y = 6 to 14, and the way round its ends is open."""
+    a = pad("R1", "1", "SIG_A", 10.0, 10.0)
+    b = pad("R2", "1", "SIG_A", 30.0, 10.0)
+    g = grid_for(obstacles([a, b]), rules)
+    g.add_copper(result([track("SIG_B", rules, [(20.0, 6.0), (20.0, 14.0)])]), group="g",
+                 key="b1")
+    return g, pads_of(g, "R1"), pads_of(g, "R2")
+
+
+def _occupied(g, path, rules):
+    """The path's cells that sit where the group's other-net copper would block SIG_A."""
+    full = (0, 0, g.nx - 1, g.ny - 1)
+    o, _ = g.occupancy(path.net, path.width, full, ["F.Cu"], None, "g")
+    return [c for c in path.cells if o[LI[c[0]]][g.iy(c[2]), g.ix(c[1])]]
+
+
+def test_soft_track_is_crossed_at_a_price(rules):
+    g, src, dst = _soft_wall(rules)
+    hard = route_connection(g, "SIG_A", src, dst, ("F.Cu",))
+    assert hard is not None and not _occupied(g, hard, rules)    # without: a wall, detoured
+    free = route_connection(g, "SIG_A", src, dst, ("F.Cu",),
+                            congestion=zero_congestion(g, p_fac=0.0))
+    assert free is not None and _occupied(g, free, rules)        # p_fac 0: straight across
+    assert all(9.5 <= y <= 10.5 for _, _, y in free.cells)      # within the pads' rows
+    assert free.cost < hard.cost
+    # at p_fac 0 the soft copper is not there at all: the cost is the empty board's
+    empty = grid_for(obstacles([pad("R1", "1", "SIG_A", 10.0, 10.0),
+                                pad("R2", "1", "SIG_A", 30.0, 10.0)]), rules)
+    bare = route_connection(empty, "SIG_A", pads_of(empty, "R1"), pads_of(empty, "R2"),
+                            ("F.Cu",))
+    assert free.cells == bare.cells and free.cost == bare.cost
+    dear = route_connection(g, "SIG_A", src, dst, ("F.Cu",),
+                            congestion=zero_congestion(g, p_fac=100.0))
+    assert dear is not None and not _occupied(g, dear, rules)    # p_fac 100: round the end
+    assert dear.cells == hard.cells and dear.cost == hard.cost   # no occupied cell, all 1.0
+    # in between, the crossing is taken and Path.cost is the multiplied total: dearer than
+    # its length, by the occupied cells it enters
+    mid = route_connection(g, "SIG_A", src, dst, ("F.Cu",),
+                           congestion=zero_congestion(g, p_fac=0.5))
+    n = len(_occupied(g, mid, rules))
+    assert n > 0 and mid.cells == free.cells
+    assert mid.cost == pytest.approx(free.cost + n * g.pitch * 0.5)
+
+
+def test_history_steers(rules):
+    a = pad("R1", "1", "SIG_A", 10.0, 10.0)
+    b = pad("R2", "1", "SIG_A", 30.0, 10.0)
+    g = grid_for(obstacles([a, b]), rules)
+    src, dst = pads_of(g, "R1"), pads_of(g, "R2")
+    straight = route_connection(g, "SIG_A", src, dst, ("F.Cu",))
+    band = lambda x, y: 12.0 <= x <= 28.0 and abs(y - 10.0) <= 1.0  # noqa: E731
+    assert any(band(x, y) for _, x, y in straight.cells)
+    cg = zero_congestion(g)
+    cg.history[LI["F.Cu"]][g.iy(9.0):g.iy(11.0) + 1, g.ix(12.0):g.ix(28.0) + 1] = 10.0
+    path = route_connection(g, "SIG_A", src, dst, ("F.Cu",), congestion=cg)
+    assert path is not None
+    assert not any(band(x, y) for _, x, y in path.cells)
+    # the via history is priced the same way: a high one where the via would go moves it
+    # (the via-when-blocked fixture, whose via sits against the wall's west side)
+    g, net, src, dst, layers = engine_fixtures(rules)[2]
+    plain = route_connection(g, net, src, dst, layers)
+    (v,) = plain.vias()
+    cg = zero_congestion(g)
+    vx = g.ix(v["at"][0])
+    cg.via_history[:, vx - 40:vx + 41] = 100.0          # 2 mm either side of it
+    moved = route_connection(g, net, src, dst, layers, congestion=cg)
+    (v2,) = moved.vias()
+    assert abs(v2["at"][0] - v["at"][0]) > 2.0
+
+
+def test_coarse_with_costs_never_loses_a_path(rules, monkeypatch):
+    """RF-4: a 1 mm gap in an F.Cu wall across the board is the only way, and its history is
+    high. The window is large enough for the coarse pass; it must find a block path, and the
+    fine search the path through the gap, at the gap's price."""
+    a = pad("R1", "1", "SIG_A", 10.0, 5.0)
+    b = pad("R2", "1", "SIG_A", 30.0, 15.0)
+    walls = [{"name": "north", "layers": ["F.Cu"], "forbids": ["tracks", "vias", "pours"],
+              "polygon": [[19.5, -1.0], [20.5, -1.0], [20.5, 9.5], [19.5, 9.5]]},
+             {"name": "south", "layers": ["F.Cu"], "forbids": ["tracks", "vias", "pours"],
+              "polygon": [[19.5, 10.5], [20.5, 10.5], [20.5, 21.0], [19.5, 21.0]]}]
+    g = grid_for(obstacles([a, b], keepouts=walls), rules)
+    src, dst = pads_of(g, "R1"), pads_of(g, "R2")
+    seen = []
+    real = search._coarse
+
+    def spy(*args, **kw):
+        got = real(*args, **kw)
+        seen.append(got)
+        return got
+    monkeypatch.setattr(search, "_coarse", spy)
+    plain = route_connection(g, "SIG_A", src, dst, ("F.Cu",))
+    assert plain is not None and seen and not isinstance(seen[-1], search._Miss)
+    cg = zero_congestion(g)
+    gap = (slice(g.iy(9.0), g.iy(11.0) + 1), slice(g.ix(19.0), g.ix(21.0) + 1))
+    cg.history[LI["F.Cu"]][gap] = 1000.0
+    seen.clear()
+    path = route_connection(g, "SIG_A", src, dst, ("F.Cu",), congestion=cg)
+    assert seen and all(not isinstance(c, search._Miss) for c in seen)
+    assert path is not None
+    assert any(abs(x - 20.0) < 1e-9 and 9.5 < y < 10.5 for _, x, y in path.cells)
+    assert path.cost > plain.cost + 1000.0 * 1.0 * g.pitch * 20   # it paid for the gap
+
+
+def test_coarse_pools_the_minimum_multiplier():
+    """RF-4, at the pooling itself: a block costs its cheapest free cell, never more, so a
+    block path is never priced above a fine path through the same blocks' cheapest cells."""
+    F = search.COARSE
+    m = np.full((2 * F, 2 * F + 1), 50.0, dtype=np.float32)
+    free = np.ones(m.shape, dtype=bool)
+    m[1, 2] = 1.5                                       # block (0, 0): one cheap cell
+    m[F + 1, F + 1] = 1.0                               # block (1, 1): a cheaper one, blocked
+    free[F + 1, F + 1] = False
+    p = search._pool_min(m, free)
+    assert p.shape == (2, 3)
+    assert p[0, 0] == np.float32(1.5)
+    assert p[1, 1] == np.float32(50.0)                  # the blocked cell does not count
+    assert p[0, 1] == p[1, 0] == np.float32(50.0)
+    assert p[0, 2] == np.float32(50.0)                  # the ragged last column
+    assert (p >= 1.0).all()
+    none = np.zeros(m.shape, dtype=bool)
+    assert (search._pool_min(m, none) == 1.0).all()     # an all-blocked block: unpriced
+
+
+def test_congestion_refuses_a_multiplier_below_one(rules):
+    """A multiplier under 1 would make the plain-distance heuristic overestimate."""
+    g, net, src, dst, layers = engine_fixtures(rules)[0]
+    cg = zero_congestion(g, p_fac=-0.5)
+    with pytest.raises(ValueError, match="p_fac"):
+        route_connection(g, net, src, dst, layers, congestion=cg)
+    cg = zero_congestion(g)
+    cg.history[LI["F.Cu"]][g.iy(10.0), g.ix(15.0)] = -0.5
+    with pytest.raises(ValueError, match="history"):
+        route_connection(g, net, src, dst, layers, congestion=cg)

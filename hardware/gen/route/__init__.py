@@ -23,4 +23,5 @@ except ImportError:  # pragma: no cover - KiCad's Python
     pass
 else:
     from .grid import Grid  # noqa: F401
-    from .search import Area, Copper, Path, ViaSite, rect_area, route_connection  # noqa: F401
+    from .search import (Area, Congestion, Copper, Path, ViaSite, rect_area,  # noqa: F401
+                         route_connection)
