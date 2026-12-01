@@ -531,7 +531,7 @@ def route_net(grid, result: RouteResult, net: str, layers: tuple, earlier=frozen
             failed.append(goal.key)
             continue
         result.add_path(path)
-        grid.add_copper(result)
+        grid.add_copper(result, origin=f"stage-{result.stage:02d}")
         joined.append(goal)
     return failed
 
@@ -547,10 +547,12 @@ def search(n: int, mod, placement: str, rules: Rules, earlier: list[RouteResult]
     window = (min(q[0] for q in outer), min(q[1] for q in outer),
               max(q[0] for q in outer), max(q[1] for q in outer))
     grid = Grid(window, rules=rules)
-    grid.add_obstacles(obs)
+    # origins name who laid each piece of hard copper, for Grid.blockers (task N3): the
+    # board's own copper, then each stage's; they decide nothing else
+    grid.add_obstacles(obs, origin="board")
     earlier_nets = set()
     for r in earlier:
-        grid.add_copper(r)
+        grid.add_copper(r, origin=f"stage-{r.stage:02d}")
         cu = _copper_of(r)
         earlier_nets |= {c["net"] for c in cu["tracks"] + cu["vias"]}
     res = RouteResult(stage=n, name=mod.NAME, placement_sha256=placement,
@@ -558,7 +560,7 @@ def search(n: int, mod, placement: str, rules: Rules, earlier: list[RouteResult]
     res.fixed = _norm_fixed(mod.fixed())
     for f in res.fixed:
         res._net((f.get("track") or f.get("via"))["net"])
-    grid.add_copper(res)
+    grid.add_copper(res, origin=f"stage-{n:02d}")
     for z in mod.zones():
         res.add_zone(**z)
     board_nets = sorted({p.net for p in grid.pads if p.net})

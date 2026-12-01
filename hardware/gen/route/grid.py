@@ -271,8 +271,10 @@ class Grid:
             o._field = o.shape.distance(X, Y).astype(np.float32)
         return o._field
 
-    def add_obstacles(self, obstacles: dict) -> None:
-        """Add a board's obstacles, from `board_io.extract()`'s JSON (stage.py)."""
+    def add_obstacles(self, obstacles: dict, *, origin: str = "") -> None:
+        """Add a board's obstacles, from `board_io.extract()`'s JSON (stage.py). `origin`
+        tags its tracks and vias (the copper already on the board) for `blockers`, as
+        `add_copper`'s does; it changes nothing else."""
         validate_obstacles(obstacles)
         for k, v in obstacles["design"].items():
             if k in self.rules.board and abs(self.rules.board[k] - float(v)) > 1e-9:
@@ -309,10 +311,11 @@ class Grid:
                            plated=bool(h["plated"])))
         for k in obstacles["keepouts"]:
             self.add_keepout(k["polygon"], k["layers"], k["forbids"], k.get("name", ""))
+        tag = {**_HARD, "origin": origin}
         for t in obstacles["tracks"]:
-            self._add_track(t)
+            self._add_track(t, tag)
         for v in obstacles["vias"]:
-            self._add_via(v)
+            self._add_via(v, tag)
 
     def add_keepout(self, polygon, layers, forbids=("tracks", "vias", "pours"), name=""):
         """A rule area: no track (or via) copper may overlap `polygon` on `layers`."""
