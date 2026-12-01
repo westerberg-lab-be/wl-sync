@@ -4,7 +4,6 @@ PathFinder (McMurchie and Ebeling, 1995), on the engine's own grid, rules and se
 group of connections is routed together, its copper soft (`Grid.add_copper(..., group=,
 key=)`): a connection may cross another group net's copper at a price instead of being
 walled by it, and everything outside the group (pads, keep-outs, earlier copper) stays hard.
-Each round:
 
 1. Round 0 routes every connection, in the order given, with congestion
    (`route_connection(..., congestion=)`), and lays each path as soft copper under its key.
@@ -13,33 +12,71 @@ Each round:
    it, so it is reported with the hard obstacles that wall its terminals in
    (`Grid.blockers`) and never searched again (RF-5).
 2. A path is contested where one of its cells (or vias) has occupancy > 0: another group
-   net's copper would block it there, by the one clearance model (`Grid.occupancy`). Each
-   contested cell's history grows by `h_step`, the present factor `p_fac` by `p_growth`,
-   and every contested connection is ripped up (`Grid.remove_soft`) and re-routed, one at
-   a time, in the order given, each seeing the others' current copper.
+   net's copper would block it there, by the one clearance model (`Grid.occupancy`).
 3. When nothing is contested the `checks` run (callables (grid, paths) -> [Hotspot]): the
    congestion that is not overlap, such as a plane neck under its floor. A hotspot adds
    `hot_step` to the history of every layer and of the via array within its radius, and
    rips every connection of the nets it names. The loop goes on.
-4. It stops when it has converged (nothing contested and the checks clean), at
+4. Otherwise the prices rise: the present factor by `p_growth`, the history of every
+   contested cell by `h_step`, and the pair history of every two nets that met this round
+   by `pair_step`. Then every connection is ripped up (`Grid.remove_soft`) and re-routed,
+   one at a time in the order given, each seeing the others' current copper.
+5. It stops when it has converged (nothing contested and the checks clean), at
    `max_rounds` rounds (round 0 included), or when it has stalled: `stall_rounds` rounds in
    a row without the count of contested cells plus hotspots falling below its least so far.
    On a stop that is not convergence, `blockers` names the hard obstacles walling the
    contested cells.
 
-A cell's price is the search's (task N2): (1 + history) x (1 + p_fac x occupancy), on the
-step's length, and the same on `via_cost` for a via. Everything is ordered by the
-connections' order (keys are unique), there is no randomness and no clock in any decision,
-so a run is repeatable byte for byte; `RoundLog.seconds` is recorded but compared by
-nothing.
+The price of a step (task N2, and round 3's terms in `search.Congestion`):
+
+    length x layer x (1 + history + line) x (1 + p_fac x occupancy)
+      + entry x p_fac x (rise in occupancy)
+
+where occupancy counts each other net at its weight, 1 + the pair history of the two nets.
+Three things in it are round 3's, each the remedy for a way the textbook loop stalled on
+the crossing-bundles benchmark (task-N3-report.md, rounds 1 and 2):
+
+- Pair history, not cell history, holds a conflict. A crossing slides along at no extra
+  length, so the history of the cells it sat on never builds up where it is; the price of
+  meeting a given net does, wherever they meet. A conflict that persists grows dear and a
+  new one stays cheap, so a net trades its old partners for new ones until no exchange is
+  left: that is what breaks the 2-2 split of the bundles over the layers, where every net
+  crosses as many others on either layer and no single move pays at equal prices.
+  Cell history (`h_step`) is off by default.
+- The entry price makes a conflict cost about the same whether it is a crossing or an
+  overlap. Per cell, an overlap along an 8 mm channel cost ten times a crossing, so a net
+  never took the overlap that lets two nets in a full channel change lanes.
+- The flight line (beta x the distance from the line between a connection's terminals,
+  added to every cell's history) breaks the ties among equally short octilinear paths so
+  that a bundle keeps its pads' order across a channel. It applies only to a connection
+  that has been contested, so a group with no conflict routes exactly as the sequential
+  router does.
+
+Everything is ordered by the connections' order (keys are unique) and by sorted net
+names; there is no randomness and no clock in any decision, so a run is repeatable byte
+for byte; `RoundLog.seconds` is recorded but compared by nothing.
 
 When it returns, the group's soft copper on the grid is exactly the final paths' (RF-2): a
 caller that keeps them removes each key's soft copper and lays the path as hard copper (or
 as its stage's result).
 
-Constants: the brief's starting values (p_fac0 0.5, p_growth 1.6, h_step 1.0, hot_step 4.0,
-stall_rounds 6). NOT TUNED: no setting tried converges the crossing-bundles benchmark
-(tests/hardware/test_route_negotiate.py, `bundles`); see task-N3-report.md (2026-12-01).
+Constants (round 3, 2026-12-02), chosen on the three benchmarks in
+tests/hardware/test_route_negotiate.py (`BENCHES`) and nowhere else: p_fac0 0.1, p_growth
+1.3, pair_step 1.0, entry 10.0, line_bias 0.05, h_step 0 (off), hot_step 4.0 (untested by
+the benchmarks), max_rounds 40, stall_rounds 40. Rounds to converge, and how each fared with
+one constant at a time moved by 50% either way (task-N3-round3-report.md has every run):
+
+- faithful bundles (through-hole, no vias): 8 rounds; 10 of the 11 settings converge (entry
+  5 does not).
+- realistic bundles (SMD, vias): 15 rounds; 8 of 11 converge, some only after 34-38 rounds;
+  entry 5, entry 15 and line_bias 0.025 do not. NOT ROBUST: entry 10 is the only value of
+  5, 10, 15, 20 and 30 at which it converges.
+- J7 belt (SMD and through-hole, vias, part keep-outs): 5 rounds; 11 of 11 converge.
+
+With entry 20 the faithful bundles and the belt converge at all 11 settings and the
+realistic bundles at 2 of them. The longest run of rounds without a new least count of
+contested cells before a run converged was 26, so a stall rule shorter than that stops runs
+that would converge: stall_rounds is max_rounds.
 """
 from __future__ import annotations
 
@@ -58,11 +95,14 @@ from .search import (Congestion, Path, ViaSite, _terminal_bbox, _terminal_mask,
 # and how far past its terminals' box a hard-blocked connection's report looks.
 WALL_REACH = 1.0
 WALL_MARGIN = 1.0
-REROUTE_ALL = True
-STUCK_ROUNDS = 1
-MAX_BUMPS = 6
-PROMOTE_LIMIT = 0
-STICKY = False
+# The loop's constants (the module docstring says how they were chosen).
+P_FAC0 = 0.1                # the present factor's start...
+P_GROWTH = 1.3              # ...and its growth each round
+H_STEP = 0.0                # cell history per contested round: off (pair history does its work)
+PAIR_STEP = 1.0             # pair history per round two nets meet
+ENTRY = 10.0                # mm per unit of occupancy entered, times the present factor
+LINE_BIAS = 0.05            # the flight-line tie-break, per mm off the line
+STALL_ROUNDS = 40           # = max_rounds: progress comes in bursts (the module docstring)
 _VIA = len(LAYERS)          # the via array's index in a cell key (layer index, iy, ix)
 
 
@@ -117,9 +157,10 @@ class _Laid:
 
 def negotiate(grid: Grid, conns: list[Connection], *, group: str = "neg",
               checks: tuple = (),
-              max_rounds: int = 40, p_fac0: float = 0.5, p_growth: float = 1.6,
-              h_step: float = 1.0, hot_step: float = 4.0, stall_rounds: int = 6
-              ) -> Negotiated:
+              max_rounds: int = 40, p_fac0: float = P_FAC0, p_growth: float = P_GROWTH,
+              h_step: float = H_STEP, pair_step: float = PAIR_STEP, entry: float = ENTRY,
+              line_bias: float = LINE_BIAS, hot_step: float = 4.0,
+              stall_rounds: int = STALL_ROUNDS) -> Negotiated:
     """Route `conns` together by negotiated congestion (the module docstring). The grid
     keeps the final paths as soft copper of `group`, which must hold none when called."""
     keys = [c.key for c in conns]
@@ -146,15 +187,25 @@ def negotiate(grid: Grid, conns: list[Connection], *, group: str = "neg",
     hard: list = []
     blocked: set = set()
     by_key = {c.key: c for c in conns}
+    pair: dict = {}                                  # (net, other net) -> pair history
+    met: set = set()                                 # keys contested in some round
+    lines = {c.key: _flight_line(grid, c) for c in conns}
 
     def search(c, cg):
         return route_connection(grid, c.net, list(c.sources), list(c.goals), c.layers,
                                 **dict(c.kwargs), congestion=cg)
 
+    def priced(c):
+        w = {b: 1.0 + h for (a, b), h in sorted(pair.items()) if a == c.net}
+        ln = lines[c.key]
+        return Congestion(group, hist, vhist, p_fac, entry, w or None,
+                          None if (ln is None or c.key not in met or not line_bias)
+                          else (ln[0], ln[1], line_bias))
+
     def lay(c):
         """Route c at the current prices, or soft-free if that fails, and lay it soft; or
         report it hard-blocked."""
-        p = search(c, Congestion(group, hist, vhist, p_fac))
+        p = search(c, priced(c))
         if p is None:
             p = search(c, free)
         if p is None:
@@ -166,9 +217,6 @@ def negotiate(grid: Grid, conns: list[Connection], *, group: str = "neg",
         grid.add_copper(_Laid(p.tracks(), p.vias()), group=group, key=c.key)
 
     rounds: list[RoundLog] = []
-    stuck = {c.key: 0 for c in conns}                # rounds contested in a row
-    bumps = {c.key: 0 for c in conns}                # times it has gone first
-    prio: list = []                                  # keys that have gone first, latest last
     t0 = time.perf_counter()
     for c in conns:
         lay(c)
@@ -205,65 +253,48 @@ def negotiate(grid: Grid, conns: list[Connection], *, group: str = "neg",
         if stop:
             return Negotiated(paths, False, rounds, contested, hard,
                               _walling(grid, group, by_key, paths, contested), stop)
-        # raise the prices, then rip up and re-route in the connections' order
-        _charge(grid, hist, vhist, cells, h_step)
+        # raise the prices: cell history, the hotspots, the present factor, and the history
+        # of every net pair that met this round (once a round however often it met)
+        if h_step:
+            _charge(grid, hist, vhist, cells, h_step)
         for h in hot:
             _heat(grid, hist, vhist, h, hot_step)
         p_fac *= p_growth
-        was = {k for k, _ in contested}
-        if REROUTE_ALL:
-            rip = set(paths)
-        else:
-            rip = {k for k, _ in contested}
-        hot_nets = {n for h in hot for n in h.nets}
-        rip |= {c.key for c in conns if c.net in hot_nets and c.key in paths}
+        seen = set()
+        for k, _ in contested:
+            c = by_key[k]
+            met.add(k)
+            for k2 in _holders(grid, group, c, paths[k]):
+                n2 = by_key[k2].net
+                if n2 != c.net:
+                    seen.add((c.net, n2))
+        for nn in sorted(seen):
+            pair[nn] = pair.get(nn, 0.0) + pair_step
+        # rip up and re-route every connection, one at a time in the connections' order,
+        # each seeing the others' current copper (PathFinder's round)
         t0 = time.perf_counter()
         rnd += 1
-        for c in conns:
-            if c.key in paths:
-                stuck[c.key] = stuck[c.key] + 1 if c.key in was else 0
-        done = [c for c in conns if c.key in rip and c.key not in blocked]
-        # the deadlock breaker: a connection contested STUCK_ROUNDS rounds running goes
-        # first, takes the room it wants (soft copper free, history kept), and rips the
-        # connections whose copper is in that room; they re-route round it. Bounded by
-        # MAX_BUMPS per connection, so it cannot cycle.
-        first = [c for c in done if stuck[c.key] >= STUCK_ROUNDS and bumps[c.key] < MAX_BUMPS]
-        if PROMOTE_LIMIT:
-            first = first[:PROMOTE_LIMIT]
-        for c in first:
-            if c.key in prio:
-                prio.remove(c.key)
-            prio.append(c.key)
-        gone = set()
-        bumped = {c.key for c in first}
-        if STICKY:
-            first = [by_key[k] for k in prio if k in rip and k not in blocked]
-        for c in first:
+        again = [c for c in conns if c.key in paths]
+        for c in again:
             grid.remove_soft(group, c.net, c.key)
             paths.pop(c.key, None)
-            gone.add(c.key)
-            if c.key not in bumped:
-                lay(c)
-                continue
-            bumps[c.key] += 1
-            want = search(c, Congestion(group, hist, vhist, 0.0))
-            if want is not None:
-                for k in _holders(grid, group, c, want):
-                    if k not in gone:
-                        q = by_key[k]
-                        grid.remove_soft(group, q.net, k)
-                        paths.pop(k, None)
-                        gone.add(k)
             lay(c)
-        firsts = {c.key for c in first}
-        rest = [c for c in conns if (c.key in rip or c.key in gone) and c.key not in firsts
-                and c.key not in blocked]
-        for c in rest:                               # one at a time: each sees the others
-            if c.key not in gone:
-                grid.remove_soft(group, c.net, c.key)
-                paths.pop(c.key, None)
-            lay(c)
-        ripped = tuple(c.key for c in first) + tuple(c.key for c in rest)
+        ripped = tuple(c.key for c in again)
+
+
+def _flight_line(grid: Grid, c: Connection):
+    """((ax, ay), (bx, by)): the centres of c's source terminals and of its goal terminals
+    (ViaSite goals have no place), the line its path is steered along once it has met
+    another net; None if either end has no place."""
+    def centre(terms):
+        bs = [b for b in (_terminal_bbox(grid, t) for t in terms
+                          if not isinstance(t, ViaSite)) if b is not None]
+        if not bs:
+            return None
+        return (sum((b[0] + b[2]) / 2 for b in bs) / len(bs),
+                sum((b[1] + b[3]) / 2 for b in bs) / len(bs))
+    a, b = centre(c.sources), centre(c.goals)
+    return None if a is None or b is None else (a, b)
 
 
 def _holders(grid: Grid, group: str, c: Connection, path: Path) -> list:

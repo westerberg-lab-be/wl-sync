@@ -190,6 +190,34 @@ def test_occupancy_counts_distinct_nets(rules):
     assert o[LI["F.Cu"]][cell] == 2 and ov[cell] == 2
 
 
+def test_occupancy_weights(rules):
+    """Round 3: with weights, each other net adds its weight (1.0 if not named) where it
+    would block, as float32, unsaturated; the cells that count are those without weights.
+    A negative or non-finite weight is refused."""
+    g = blank(rules)
+    g.add_copper(result([track("SIG_A", rules, [(15.0, 10.0), (25.0, 10.0)])]), group="g",
+                 key="a1")
+    g.add_copper(result([track("SIG_C", rules, [(15.0, 10.4), (25.0, 10.4)])],
+                        [via("SIG_C", rules, (20.0, 12.0))]), group="g", key="c1")
+    plain, vplain = occ(g, "SIG_B", rules)
+    v = rules.via
+    got, vgot = g.occupancy("SIG_B", rules.width("SIG_B"), BOX, ALL, v, "g",
+                            weights={"SIG_A": 3.5, "SIG_X": 9.0})
+    only_a = blank(rules)
+    only_a.add_copper(result([track("SIG_A", rules, [(15.0, 10.0), (25.0, 10.0)])]),
+                      group="g", key="a1")
+    a, va = occ(only_a, "SIG_B", rules)
+    for L in plain:
+        assert got[L].dtype == np.float32
+        assert np.array_equal(got[L] > 0, plain[L] > 0)
+        want = plain[L].astype(np.float32) + 2.5 * a[L].astype(np.float32)
+        assert np.allclose(got[L], want), L
+    assert np.allclose(vgot, vplain.astype(np.float32) + 2.5 * va.astype(np.float32))
+    for bad in (-1.0, math.inf, math.nan):
+        with pytest.raises(ValueError, match="weights"):
+            g.occupancy("SIG_B", 0.2, BOX, ALL, v, "g", weights={"SIG_A": bad})
+
+
 def test_soft_via_and_drill_match_masks(rules):
     """A soft via: its copper on every layer, and its drill (hole_clearance for a foreign
     track, hole_to_hole and hole_clearance for a foreign via), by the masks' thresholds."""
@@ -496,6 +524,61 @@ def test_via_history_moves_viasite_end_via(rules):
     assert ok is not None and ok.cells == mid.cells
 
 
+def test_entry_is_paid_on_the_rise_once(rules):
+    """Round 3: Congestion.entry prices entering another net's copper, entry x p_fac per
+    unit of occupancy risen, once per crossing; leaving it costs nothing. With weights the
+    unit is the net's weight."""
+    g, src, dst = _soft_wall(rules)
+    mid = route_connection(g, "SIG_A", src, dst, ("F.Cu",),
+                           congestion=zero_congestion(g, p_fac=0.5))
+    cg = zero_congestion(g, p_fac=0.5)
+    cg.entry = 1.0
+    ent = route_connection(g, "SIG_A", src, dst, ("F.Cu",), congestion=cg)
+    assert ent.cells == mid.cells
+    assert ent.cost == pytest.approx(mid.cost + 1.0 * 0.5)
+    cg.weights = {"SIG_B": 2.0}
+    heavy = route_connection(g, "SIG_A", src, dst, ("F.Cu",), congestion=cg)
+    n = len(_occupied(g, mid, rules))
+    assert heavy.cells == mid.cells
+    assert heavy.cost == pytest.approx(mid.cost + n * g.pitch * 0.5 + 2.0 * 0.5)
+    # a dear enough entry sends it round the track's end, as a dear p_fac does
+    cg.entry, cg.weights = 50.0, None
+    dear = route_connection(g, "SIG_A", src, dst, ("F.Cu",), congestion=cg)
+    assert not _occupied(g, dear, rules)
+
+
+def test_line_breaks_ties_toward_the_flight_line(rules):
+    """Round 3: Congestion.line adds beta x the distance from the flight line to every
+    cell's history: among the equally short octilinear paths it picks one nearer the line,
+    no longer."""
+    from hardware.gen.route.grid import _seg_dist
+    from hardware.gen.route.negotiate import _length
+    g = grid_for(obstacles([pad("R1", "1", "SIG_A", 10.0, 10.0),
+                            pad("R2", "1", "SIG_A", 30.0, 13.0)]), rules)
+    src, dst = pads_of(g, "R1"), pads_of(g, "R2")
+
+    def off(p):
+        return max(float(_seg_dist(np.array(x), np.array(y), 10.0, 10.0, 30.0, 13.0))
+                   for _, x, y in p.cells)
+    plain = route_connection(g, "SIG_A", src, dst, ("F.Cu",))
+    cg = zero_congestion(g, p_fac=0.0)
+    cg.line = ((10.0, 10.0), (30.0, 13.0), 0.05)
+    steered = route_connection(g, "SIG_A", src, dst, ("F.Cu",), congestion=cg)
+    assert off(steered) < off(plain) - 0.2
+    assert _length(steered) == pytest.approx(_length(plain))
+
+
+def test_congestion_refuses_bad_extras(rules):
+    g, net, src, dst, layers = engine_fixtures(rules)[0]
+    for attr, val, msg in (("entry", -1.0, "entry"), ("entry", math.inf, "entry"),
+                           ("weights", {"X": -2.0}, "weights"),
+                           ("line", ((0.0, 0.0), (1.0, 1.0), -0.1), "beta")):
+        cg = zero_congestion(g)
+        setattr(cg, attr, val)
+        with pytest.raises(ValueError, match=msg):
+            route_connection(g, net, src, dst, layers, congestion=cg)
+
+
 # ---- task N3: the negotiation loop ---------------------------------------------------------
 # The synthetic benchmark (the design's "Testing"): two bundles of four nets swap sides
 # through one channel. Every pad is through-hole, so a net may take F.Cu or B.Cu from either
@@ -567,6 +650,57 @@ def bundles(rules, extra=None, more_pads=()):
     return g, conns
 
 
+def realistic_bundles(rules):
+    """The crossing bundles with SMD pads on F.Cu and vias allowed (round 2's "realistic"
+    variant): a net may change layer anywhere a via fits, so each crossing can be resolved
+    locally, and the fans, 7 mm from the pads to the channel, have room for vias."""
+    g = channel_board(rules, BUNDLE_A + BUNDLE_B, BUNDLE_B + BUNDLE_A, through=False)
+    conns = [Connection(n, "SIG_" + n, tuple(pads_of(g, "L" + n)), tuple(pads_of(g, "R" + n)),
+                        TWO) for n in BUNDLE_A + BUNDLE_B]
+    return g, conns
+
+
+# The J7-belt benchmark (round 3), shaped like stage 11's belt round J7, U12, U13 and U15:
+# a row of parts crosses the board (keep-outs on every layer, BELT_Y0..BELT_Y1) with two
+# gaps, each holding three track centres per layer. Group I (the buffers' inputs, SMD pads
+# on F.Cu) runs from the north-west to the south-east; group O (the outputs) from SMD pads
+# in the north-east to a through-hole connector row in the south-west. So the groups cross
+# each other, and both cross the belt through the same two gaps. Vias are allowed.
+BELT_W, BELT_H = 30.0, 26.0
+BELT_Y0, BELT_Y1 = 11.0, 15.0
+BELT_GAPS = ((8.0, 9.6), (19.0, 20.6))
+GROUP_I = ("I0", "I1", "I2", "I3")
+GROUP_O = ("O0", "O1", "O2", "O3")
+
+
+def belt(rules):
+    pads, holes = [], []
+    for k in range(4):
+        pads.append(pad(f"UI{k}", "1", f"SIG_I{k}", 3.0 + k, 3.0, w=0.6, h=1.2))
+        pads.append(pad(f"UB{k}", "1", f"SIG_I{k}", 23.0 + k, 23.0, w=0.6, h=1.2))
+        pads.append(pad(f"UO{k}", "1", f"SIG_O{k}", 23.0 + k, 3.0, w=0.6, h=1.2))
+        p, h = _th(f"J{k}", f"SIG_O{k}", 3.0 + 1.27 * k, 23.0)
+        pads.append(p)
+        holes.append(h)
+    xs = [0.0] + [x for gap in BELT_GAPS for x in gap] + [BELT_W]
+    parts = [{"name": f"part{i // 2}", "layers": list(ALL), "forbids": ["tracks", "vias", "pours"],
+              "polygon": [[xs[i], BELT_Y0], [xs[i + 1], BELT_Y0], [xs[i + 1], BELT_Y1],
+                          [xs[i], BELT_Y1]]}
+             for i in range(0, len(xs), 2)]
+    obs = obstacles(pads, keepouts=parts, holes=holes)
+    obs["outline"]["outer"] = rect(BELT_W / 2, BELT_H / 2, BELT_W, BELT_H)
+    g = Grid((0.0, 0.0, BELT_W, BELT_H), rules=rules)
+    g.add_obstacles(obs)
+    conns = [Connection(f"I{k}", f"SIG_I{k}", tuple(pads_of(g, f"UI{k}")),
+                        tuple(pads_of(g, f"UB{k}")), TWO) for k in range(4)]
+    conns += [Connection(f"O{k}", f"SIG_O{k}", tuple(pads_of(g, f"UO{k}")),
+                         tuple(pads_of(g, f"J{k}")), TWO) for k in range(4)]
+    return g, conns
+
+
+BENCHES = {"faithful": bundles, "realistic": realistic_bundles, "belt": belt}
+
+
 def sequential(g, conns, order):
     """Plain route_connection in `order`, each path hard for the next. Returns
     ({key: Path}, [key that found no path])."""
@@ -595,24 +729,42 @@ def path_occupied(g, path, group, layers):
     return out
 
 
+_SOLVED: dict = {}
+
+
+def solve(rules, name):
+    """negotiate() on benchmark `name`, once per test session."""
+    if name not in _SOLVED:
+        g, conns = BENCHES[name](rules)
+        _SOLVED[name] = (g, conns, negotiate(g, conns))
+    return _SOLVED[name]
+
+
 @pytest.fixture(scope="module")
 def solved(rules):
-    g, conns = bundles(rules)
-    return g, conns, negotiate(g, conns)
+    return solve(rules, "faithful")
 
 
-def test_crossing_bundles_sequential_fails_both_orders(rules):
-    """The benchmark is hard: the plain router, each path a wall for the next, leaves a
-    connection unrouted whichever bundle goes first."""
-    for order in (BUNDLE_A + BUNDLE_B, BUNDLE_B + BUNDLE_A):
-        g, conns = bundles(rules)
+@pytest.mark.parametrize("name", sorted(BENCHES))
+def test_benchmark_sequential_fails_both_orders(rules, name):
+    """Each benchmark is hard: the plain router, each path a wall for the next, leaves a
+    connection unrouted whichever group goes first."""
+    _, conns = BENCHES[name](rules)
+    keys = [c.key for c in conns]
+    for order in (keys, keys[4:] + keys[:4]):
+        g, conns = BENCHES[name](rules)
         paths, failed = sequential(g, conns, order)
-        assert failed, order
+        assert failed, (name, order)
         assert len(paths) + len(failed) == 8
 
 
-def test_negotiation_solves_crossing_bundles(rules, solved):
-    g, conns, neg = solved
+@pytest.mark.parametrize("name", sorted(BENCHES))
+def test_negotiation_solves_benchmark(rules, name):
+    """Round 3: the faithful bundles (through-hole, no vias), the realistic bundles (SMD,
+    vias) and the J7 belt all converge with the module's constants. The realistic bundles
+    do so only near entry 10 (negotiate's docstring): this test guards that point, not a
+    robust region."""
+    g, conns, neg = solve(rules, name)
     assert neg.converged
     assert set(neg.paths) == {c.key for c in conns}
     assert neg.contested == [] and neg.hard_blocked == [] and neg.blockers == []
@@ -624,12 +776,14 @@ def test_negotiation_solves_crossing_bundles(rules, solved):
     assert neg.rounds[0].contested_cells > 0             # it had something to negotiate
 
 
-def test_converged_is_legal(rules, solved):
+@pytest.mark.parametrize("name", sorted(BENCHES))
+def test_converged_is_legal(rules, name):
     """Each path's cells are free under the one clearance model with every other path laid
     as hard copper: a converged result is as legal as a hard-wall one."""
-    _, conns, neg = solved
+    _, conns, neg = solve(rules, name)
+    assert neg.converged
     for key, p in neg.paths.items():
-        g, _ = bundles(rules)
+        g, _ = BENCHES[name](rules)
         for k2, q in neg.paths.items():
             if k2 != key:
                 g.add_copper(result(q.tracks(), q.vias()))

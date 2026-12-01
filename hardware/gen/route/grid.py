@@ -558,7 +558,7 @@ class Grid:
         return blk, vblk
 
     def occupancy(self, net: str, width: float, box, layers, via: tuple[float, float] | None,
-                  soft: str):
+                  soft: str, weights: dict | None = None):
         """Contested cells in the cell box: what `masks(..., soft=soft)` left out.
 
         Returns ({layer index: uint8 array}, uint8 array or None when `via` is None): per
@@ -566,12 +566,22 @@ class Grid:
         `net`'s track centre at `width` (or its via centre) there, by `masks`' thresholds
         (`_limits`). A net counts once however many of its objects reach the cell; the
         asking net's own copper never counts. Counts saturate at 255. The board's edge and
-        the window's frame are walls, not occupancy, and are not counted."""
+        the window's frame are walls, not occupancy, and are not counted.
+
+        weights (task N3, round 3): {net name: weight >= 0}. Given, each other net counts
+        its weight instead of 1 (a net not named counts 1.0), and the arrays are float32 and
+        do not saturate. The cells that count are the same; only what each net adds
+        differs."""
+        if weights is not None:
+            bad = {k: v for k, v in weights.items() if not (math.isfinite(v) and v >= 0.0)}
+            if bad:
+                raise ValueError(f"occupancy weights must be finite and >= 0: {bad}")
         q = self._query(net, width, layers, via)
         ix0, iy0, ix1, iy1 = box
         shape = (iy1 - iy0 + 1, ix1 - ix0 + 1)
-        cnt = {L: np.zeros(shape, dtype=np.uint16) for L in q.lay}
-        vcnt = np.zeros(shape, dtype=np.uint16) if via is not None else None
+        dt = np.uint16 if weights is None else np.float32
+        cnt = {L: np.zeros(shape, dtype=dt) for L in q.lay}
+        vcnt = np.zeros(shape, dtype=dt) if via is not None else None
         by_net: dict[int, list[int]] = {}
         for i in self.objs_in(box):
             o = self.objs[i]
@@ -609,10 +619,19 @@ class Grid:
                         vone = np.zeros(sshape, dtype=bool)
                     vone[wsl] |= sub < vt
             at = (slice(ry0 - iy0, ry1 - iy0 + 1), slice(rx0 - ix0, rx1 - ix0 + 1))
-            for L, a in one.items():
-                cnt[L][at] += a
-            if vone is not None:
-                vcnt[at] += vone
+            if weights is None:
+                for L, a in one.items():
+                    cnt[L][at] += a
+                if vone is not None:
+                    vcnt[at] += vone
+            else:
+                wt = np.float32(weights.get(self.net_names[n], 1.0))
+                for L, a in one.items():
+                    cnt[L][at] += a * wt
+                if vone is not None:
+                    vcnt[at] += vone * wt
+        if weights is not None:
+            return cnt, vcnt
         occ = {L: np.minimum(c, 255).astype(np.uint8) for L, c in cnt.items()}
         vocc = np.minimum(vcnt, 255).astype(np.uint8) if vcnt is not None else None
         return occ, vocc

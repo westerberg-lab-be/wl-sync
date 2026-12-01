@@ -34,6 +34,16 @@ stays admissible. The coarse pass prices a block at the least multiplier of its 
 (`_pool_min`), so it never prices a block above the cheapest way through it. Without a
 `Congestion` the arithmetic is the search's before N2, float for float.
 
+Round 3 of N3 added three optional terms to `Congestion`, each off by default (its
+docstring): per-net weights on the occupancy (pair history), an entry price paid on the
+rise of occupancy from one cell to the next (so a conflict costs about the same whether it
+is a crossing or an overlap), and a flight-line tie-break added to the history. The coarse
+pass prices an entry at each block's highest entry price (`_pool_price`): that steers the
+corridor off another net's copper as the fine search would be, but it is not optimistic,
+so it can steer the corridor off a block whose free cells a fine path could cross for less.
+It changes no block's freedom, and max_cost is not applied there, so a coarse failure still
+proves there is no fine path (RF-4).
+
 Terminals (`sources`, `goals`): a `stage.Pad`, an `Area` (cells inside a polygon on given
 layers), `Copper(net)` (cells inside the net's copper already on the grid) or `ViaSite()`
 (a goal only: any cell where the net may put a via; the path ends with one there).
@@ -47,7 +57,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .grid import LI, Grid, poly_signed_distance
+from .grid import LI, Grid, _seg_dist, poly_signed_distance
 from .rules import LAYERS
 from .stage import Pad
 
@@ -111,11 +121,29 @@ class Congestion:
     history: {layer index: float32 array (grid.ny, grid.nx)}, the whole grid's history cost
     per layer; a layer left out has none. via_history: the same for via centres (or None).
     p_fac: the present-congestion factor, the price of each other group net occupying a
-    cell. history and p_fac must be >= 0, so every multiplier is >= 1."""
+    cell. history and p_fac must be >= 0, so every multiplier is >= 1.
+
+    Three optional terms (task N3, round 3), each off by default, so a Congestion without
+    them prices exactly as N2's:
+    - weights: {net name: weight >= 0}. Each other group net's occupancy counts its weight
+      instead of 1 (`Grid.occupancy(..., weights=)`): the price of meeting that net. The
+      loop raises the weight of a net pair that keeps meeting (pair history), since a
+      crossing slides along at no extra length and cell history cannot hold it.
+    - entry: mm per unit of (weighted) occupancy, times p_fac, charged on a step or via that
+      enters more occupancy than it leaves (the rise only). A conflict then costs about the
+      same whether it is a short crossing or a long overlap, so a net can trade two
+      crossings for one overlap and lanes can be permuted.
+    - line: ((ax, ay), (bx, by), beta): adds beta x the distance (mm) from the segment ab
+      to the history term of every cell, (1 + history + beta x d). A connection's flight
+      line, as a tie-break among equally short paths that keeps a bundle in the order of
+      its pads."""
     group: str
     history: dict[int, np.ndarray]
     via_history: np.ndarray | None
     p_fac: float
+    entry: float = 0.0
+    weights: dict | None = None
+    line: tuple | None = None
 
 
 @dataclass
@@ -276,7 +304,7 @@ DENSE_STATES = 30_000_000   # above this many states, best/came are dicts, not a
 
 def _astar(W, H, free, via_ok, via_goal, lay, srcs, goals, hbox, pitch, via_cost, bend_cost,
            mult, prefer, max_pops, max_cost, max_turn=2, weight=1.0, headings=True,
-           cmult=None, vmult=None):
+           cmult=None, vmult=None, cent=None):
     """free: {L: bool array (H, W)}, True = a track centre may go here. via_ok: bool array,
     True = a via may go here, or None for no layer change; via_goal: the same, where any
     via site is a goal, or None. srcs: local (L, idx), idx = iy * W + ix; goals: {L: bool
@@ -287,6 +315,10 @@ def _astar(W, H, free, via_ok, via_goal, lay, srcs, goals, hbox, pitch, via_cost
     cmult[L][c] times its plain cost (bends are not multiplied). vmult: float32 array
     (H, W): a via at c costs vmult[c] x via_cost. None (either) is the plain cost, with
     the arithmetic of the search before them. max_cost bounds the multiplied cost.
+
+    cent: {L: float64 array (H, W)} >= 0, the entry prices (round 3): a step from c to c'
+    on L also pays cent[L][c'] - cent[L][c] where that is positive, and a via at c from L
+    to L' pays cent[L'][c] - cent[L][c] where that is positive. None: no entry prices.
 
     A via_goal's end via (a ViaSite goal) costs nothing in the plain search: every end pays
     the same. With vmult it pays its excess, via_cost x (vmult[c] - 1), so via history and
@@ -345,6 +377,8 @@ def _astar(W, H, free, via_ok, via_goal, lay, srcs, goals, hbox, pitch, via_cost
     cm = None if cmult is None else \
         [array("d", cmult[L].ravel()[ids].astype(np.float64).tobytes()) for L in lay]
     vm = None if vmult is None else array("d", vmult.ravel()[ids].astype(np.float64).tobytes())
+    ce = None if cent is None else \
+        [array("d", cent[L].ravel()[ids].astype(np.float64).tobytes()) for L in lay]
     nstates = nc * nl * 9
     if nstates <= DENSE_STATES:
         best = array("d", [1e18]) * nstates
@@ -429,7 +463,7 @@ def _astar(W, H, free, via_ok, via_goal, lay, srcs, goals, hbox, pitch, via_cost
                     came[ns] = s
                     push(heap, (ng + hc[ni], -ng, cnt, ng, ns))
                     cnt += 1
-        else:                            # a step pays the multiplier of the cell it enters
+        elif ce is None:                 # a step pays the multiplier of the cell it enters
             cmk = cm[k]
             for nd, tc in nexts[d]:
                 ni = nbr[b8 + nd]
@@ -442,11 +476,32 @@ def _astar(W, H, free, via_ok, via_goal, lay, srcs, goals, hbox, pitch, via_cost
                     came[ns] = s
                     push(heap, (ng + hc[ni], -ng, cnt, ng, ns))
                     cnt += 1
+        else:                            # ... and the occupancy it newly enters
+            cmk = cm[k]
+            cek = ce[k]
+            e0 = cek[c]
+            for nd, tc in nexts[d]:
+                ni = nbr[b8 + nd]
+                if ni < 0 or not frk[ni]:
+                    continue
+                ng = gc + sc[nd] * cmk[ni] + tc
+                e1 = cek[ni]
+                if e1 > e0:
+                    ng += e1 - e0
+                ns = (ni * nl + k) * 9 + hd[nd]
+                if ng < best[ns]:
+                    best[ns] = ng
+                    came[ns] = s
+                    push(heap, (ng + hc[ni], -ng, cnt, ng, ns))
+                    cnt += 1
         if vok is not None and vok[c]:
-            ng = gc + (via_cost if vm is None else via_cost * vm[c])
+            ng0 = gc + (via_cost if vm is None else via_cost * vm[c])
             for k2 in others[k]:
                 if not fr[k2][c]:
                     continue
+                ng = ng0
+                if ce is not None and ce[k2][c] > ce[k][c]:
+                    ng += ce[k2][c] - ce[k][c]
                 ns = (c * nl + k2) * 9 + 8
                 if ng < best[ns]:
                     best[ns] = ng
@@ -525,17 +580,31 @@ def route_connection(grid: Grid, net: str, sources: list, goals: list,
 
 
 def _multipliers(grid, net, w, box, lay, via, congestion):
-    """({L: float32 (H, W)}, float32 (H, W) or None): the step and via multipliers over the
-    cell box, (1 + history) x (1 + p_fac x occupancy). Refuses any below 1."""
+    """({L: float32 (H, W)}, float32 (H, W) or None, {L: float64 (H, W)} or None): the step
+    and via multipliers over the cell box, (1 + history [+ line]) x (1 + p_fac x
+    occupancy), and the entry prices (entry x p_fac x occupancy), or None without an entry
+    term. Refuses any multiplier below 1."""
     p = float(congestion.p_fac)
     if not (math.isfinite(p) and p >= 0.0):
         raise ValueError(f"Congestion.p_fac is {p}; it must be finite and >= 0 (the "
                          f"heuristic needs every multiplier >= 1, and inf x 0 is NaN)")
+    ent = float(congestion.entry)
+    if not (math.isfinite(ent) and ent >= 0.0):
+        raise ValueError(f"Congestion.entry is {ent}; it must be finite and >= 0")
     ix0, iy0, ix1, iy1 = box
     sl = (slice(iy0, iy1 + 1), slice(ix0, ix1 + 1))
-    occ, vocc = grid.occupancy(net, w, box, [LAYERS[L] for L in lay], via, congestion.group)
+    occ, vocc = grid.occupancy(net, w, box, [LAYERS[L] for L in lay], via, congestion.group,
+                               congestion.weights)
+    line = None
+    if congestion.line is not None:
+        (ax, ay), (bx, by), beta = congestion.line
+        if not (math.isfinite(beta) and beta >= 0.0):
+            raise ValueError(f"Congestion.line's beta is {beta}; it must be finite and >= 0")
+        X = (grid.x0 + np.arange(ix0, ix1 + 1) * grid.pitch)[None, :]
+        Y = (grid.y0 + np.arange(iy0, iy1 + 1) * grid.pitch)[:, None]
+        line = beta * _seg_dist(X, Y, ax, ay, bx, by)
 
-    def one(hist, o, what):
+    def one(hist, o, what, add):
         if hist is not None and np.shape(hist) != (grid.ny, grid.nx):
             raise ValueError(f"Congestion.{what} has shape {np.shape(hist)}; it must be the "
                              f"whole grid's, {(grid.ny, grid.nx)}")
@@ -545,15 +614,23 @@ def _multipliers(grid, net, w, box, lay, via, congestion):
                              f"window; it must be finite and >= 0 (the heuristic needs "
                              f"every multiplier >= 1)")
         m = 1.0 + p * o.astype(np.float64)
-        if h is not None:
-            m = (1.0 + h.astype(np.float64)) * m
+        if h is not None or add is not None:
+            base = 1.0
+            if h is not None:
+                base = base + h.astype(np.float64)
+            if add is not None:
+                base = base + add
+            m = base * m
         return m.astype(np.float32)
 
-    cmult = {L: one(congestion.history.get(L), occ[L], "history") for L in lay}
+    cmult = {L: one(congestion.history.get(L), occ[L], "history", line) for L in lay}
     vmult = None
     if vocc is not None:
-        vmult = one(congestion.via_history, vocc, "via_history")
-    return cmult, vmult
+        vmult = one(congestion.via_history, vocc, "via_history", None)
+    cent = None
+    if ent:
+        cent = {L: ent * p * occ[L].astype(np.float64) for L in lay}
+    return cmult, vmult, cent
 
 
 def _route_in(grid, net, w, via, lay, sources, goal_terms, goal_via, box, via_cost,
@@ -565,9 +642,9 @@ def _route_in(grid, net, w, via, lay, sources, goal_terms, goal_via, box, via_co
     vq = via if need_via else None
     soft = None if congestion is None else congestion.group
     blk, vblk = grid.masks(net, w, box, [LAYERS[L] for L in lay], vq, soft=soft)
-    cmult = vmult = None
+    cmult = vmult = cent = None
     if congestion is not None:
-        cmult, vmult = _multipliers(grid, net, w, box, lay, vq, congestion)
+        cmult, vmult, cent = _multipliers(grid, net, w, box, lay, vq, congestion)
     for a in avoid or ():
         hit = _area_mask(grid, a, box)
         if hit is None:
@@ -618,14 +695,15 @@ def _route_in(grid, net, w, via, lay, sources, goal_terms, goal_via, box, via_co
         return _astar(W, H, f, v if allow_via else None, v if goal_via else None, lay, ss,
                       gg, _hbox(gg), grid.pitch, via_cost, bend_cost, mult, pref,
                       max_pops, max_cost, weight=1.0 if corridor is None else CORRIDOR_WEIGHT,
-                      cmult=cmult, vmult=vmult)
+                      cmult=cmult, vmult=vmult, cent=cent)
 
     if W * H <= FINE_ONLY_CELLS:
         found = fine()
     else:
         found = None
         cpath = _coarse(W, H, fr, vf, lay, smask, gmask, goal_via, allow_via, grid.pitch,
-                        via_cost, bend_cost, mult, pref, max_pops, max_cost, cmult, vmult)
+                        via_cost, bend_cost, mult, pref, max_pops, max_cost, cmult, vmult,
+                        cent)
         if isinstance(cpath, _Miss):
             return cpath            # optimistic pooling: no coarse path, no fine one
         Hc, Wc = -(-H // COARSE), -(-W // COARSE)
@@ -719,8 +797,21 @@ def _pool_min(m: np.ndarray, free: np.ndarray) -> np.ndarray:
     return c
 
 
+def _pool_price(e: np.ndarray, free: np.ndarray) -> np.ndarray:
+    """An entry-price array pooled to COARSE x COARSE blocks: each block's highest price
+    over its free cells (0.0 where it has none; such a block is not free either)."""
+    F = COARSE
+    H, W = e.shape
+    Hc, Wc = -(-H // F), -(-W // F)
+    p = np.full((Hc * F, Wc * F), -np.inf, dtype=np.float64)
+    p[:H, :W] = np.where(free, e, -np.inf)
+    c = p.reshape(Hc, F, Wc, F).max(axis=(1, 3))
+    c[np.isinf(c)] = 0.0
+    return c
+
+
 def _coarse(W, H, fr, vf, lay, smask, gmask, goal_via, allow_via, pitch, via_cost,
-            bend_cost, mult, pref, max_pops, max_cost, cmult=None, vmult=None):
+            bend_cost, mult, pref, max_pops, max_cost, cmult=None, vmult=None, cent=None):
     """The search on COARSE x COARSE blocks, each free where any of its fine cells is
     (on that layer; for a via, where any is a via site). Every fine path has a coarse one,
     so a coarse failure proves there is no fine path in the window. Headings and bends
@@ -753,7 +844,9 @@ def _coarse(W, H, fr, vf, lay, smask, gmask, goal_via, allow_via, pitch, via_cos
         return _Miss(False)
     ccm = None if cmult is None else {L: _pool_min(cmult[L], fr[L]) for L in lay}
     cvm = None if vmult is None or vf is None else _pool_min(vmult, vf)
+    cpr = None if cent is None else {L: _pool_price(cent[L], fr[L]) for L in lay}
     found = _astar(Wc, Hc, cf, cv if allow_via else None, cv if goal_via else None, lay, srcs,
                    cg, _hbox(cg), pitch * F, via_cost, bend_cost, mult, pref, max_pops,
-                   None, weight=COARSE_WEIGHT, headings=False, cmult=ccm, vmult=cvm)
+                   None, weight=COARSE_WEIGHT, headings=False, cmult=ccm, vmult=cvm,
+                   cent=cpr)
     return found if isinstance(found, _Miss) else found[0]
