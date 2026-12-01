@@ -194,8 +194,11 @@ def copper_of(b) -> dict:
         so = z.Outline()
         zones.append(norm_zone({
             "net": z.GetNetname(), "layer": b.GetLayerName(z.GetLayer()),
-            "outline": [[mm(so.CVertex(k).x), mm(so.CVertex(k).y)]
-                        for k in range(so.TotalVertices())],
+            "outline": [[mm(so.COutline(0).CPoint(k).x), mm(so.COutline(0).CPoint(k).y)]
+                        for k in range(so.COutline(0).PointCount())],
+            "holes": [[[mm(so.CHole(0, h).CPoint(k).x), mm(so.CHole(0, h).CPoint(k).y)]
+                       for k in range(so.CHole(0, h).PointCount())]
+                      for h in range(so.HoleCount(0))],
             "priority": z.GetAssignedPriority(),
             "connect": CONNECT_NAME.get(z.GetPadConnection(), str(z.GetPadConnection())),
             "min_width": mm(z.GetMinThickness()), "name": z.GetZoneName()}))
@@ -252,6 +255,10 @@ def _add_zone(b, z: dict, where: str) -> None:
     o.NewOutline()
     for x, y in z["outline"]:
         o.Append(nm(x), nm(y))
+    for k, h in enumerate(z.get("holes", [])):
+        o.NewHole()
+        for x, y in h:
+            o.Append(nm(x), nm(y), 0, k)
     if "clearance" in z:
         zz.SetLocalClearance(nm(z["clearance"]))
     zz.SetMinThickness(nm(z["min_width"]))

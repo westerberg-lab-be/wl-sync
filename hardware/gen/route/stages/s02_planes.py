@@ -14,7 +14,8 @@ under another's:
 
 - NI: NI_5V alone, over the island's window (ni_island.plane_zones(), task R1d's, which R5
   and R12 inherit);
-- DGND: +5V over the domain, and +3V3 a tree inside it (priority 1);
+- DGND: +5V over the domain but J3's In2.Cu escape field (J3_FIELD, a hole), and +3V3 a
+  tree inside it (priority 1);
 - AGND: +12V over the domain, and -12V a tree inside it (priority 1);
 - INTAN: ISO_P12 over the domain, ISO_5V a block in its north-west corner (priority 1) and
   ISO_N12 a tree (priority 2).
@@ -135,6 +136,24 @@ POS3V3_OUTLINE = [
     (86.0, 145.5), (154.0, 145.5), (154.0, 140.0), (151.0, 140.0), (151.0, 97.5),
     (158.5, 97.5), (158.5, 82.5), (134.0, 82.5), (134.0, 40.0), (86.0, 40.0)]
 
+# +5V's hole over J3's In2.Cu escape field (the controller's ruling, task R12 fix round 1).
+# N-13 leaves J3's inner rows no outer-layer way out, so stage 11 escapes them on In2.Cu,
+# here only (s11_remaining_digital uses this polygon as J3's In2.Cu area). Over the +5V
+# plane those escapes left slivers between the rows (necks of 0.3, 0.7 and 1.1 mm), so +5V
+# is not poured here: J3's pin field (x 86.05-127.96, rows y 5.1-10.82, every pin through-
+# hole and none of them +5V) and, east of x 104.5, the escapes' via rows between the series
+# resistors R5-R22 (y 13.5 and 16.75; their pads are F.Cu only). No +5V pad needs plane
+# inside it: the nearest, the clamp diodes' pin 2 (D8.2 at (99.06, 15.45), D4.2
+# at (102.06, 19.7), D12.2 at (129.69, 21.05)), stay over the plane west of x 104.5 and
+# south of y 17.6, where R13 drops them. The hole stops 3.9 mm from the board's north edge,
+# so a band of +5V 3.4 mm wide (from the edge's clearance to J3's first-row antipads) runs on
+# north of J3: it is one of the two links between the plane's north-east (x 130-169.5,
+# y 0-34, fenced by +3V3's U5-U7 finger and its link north to the U14 arm) and the rest; the
+# other is the clamp field, y 17.6-34. DGND on In1.Cu stays whole above the escapes as their
+# reference.
+J3_FIELD = [(84.5, 3.9), (130.3, 3.9), (130.3, 17.6), (104.5, 17.6), (104.5, 12.6),
+            (84.5, 12.6)]
+
 # ISO_5V inside INTAN (priority 1 over ISO_P12): the U63/U64/U65 corner, x 113.25-155,
 # y 166.25-178 (U63 pin 4, the opto supply resistors and capacitors).
 ISO5V_OUTLINE = [(X_I0 + _H, Y_INTAN + _H), (155.0, Y_INTAN + _H), (155.0, 178.0),
@@ -172,7 +191,7 @@ def zones() -> list[dict]:
         _plane("DGND", L2, DGND_OUTLINE),
         _plane("AGND", L2, AGND_L2_OUTLINE, connect="solid"),
         _plane("INTAN_GND", L2, INTAN_OUTLINE),
-        _plane("+5V", L3, DGND_OUTLINE),
+        _plane("+5V", L3, DGND_OUTLINE, holes=[J3_FIELD]),
         _plane("+3V3", L3, POS3V3_OUTLINE, priority=1),
         _plane("+12V", L3, AGND_OUTLINE),
         _plane("-12V", L3, NEG12_OUTLINE, priority=1),

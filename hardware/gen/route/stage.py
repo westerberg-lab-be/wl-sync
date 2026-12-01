@@ -48,7 +48,9 @@ decimal places.
      "fixed":  []}
 
 A zone may also carry "clearance", "thermal_gap" and "spoke_width" (mm); without them the
-net class's clearance and KiCad's thermal defaults apply. `fixed` holds hand-specified
+net class's clearance and KiCad's thermal defaults apply. It may carry "holes", [[[x, y],
+...], ...]: polygons inside its outline that it does not fill (task R12 fix round 1, the +5V
+plane's hole over J3's In2.Cu escape field). `fixed` holds hand-specified
 tracks and vias in the same shapes, which a stage replays verbatim before it searches.
 """
 from __future__ import annotations
@@ -164,6 +166,8 @@ def norm_zone(z: dict) -> dict:
     for k in ("clearance", "thermal_gap", "spoke_width"):
         if k in z:
             out[k] = _r(z[k])
+    if z.get("holes"):
+        out["holes"] = [[_pt(q) for q in h] for h in z["holes"]]
     return out
 
 

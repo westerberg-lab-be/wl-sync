@@ -257,7 +257,8 @@ def _copper_key(cu: dict) -> dict:
     for z in cu["zones"]:
         z = norm_zone(z)
         zones.append(json.dumps([z["net"], z["layer"], z["name"], z["outline"], z["priority"],
-                                 z["connect"], z["min_width"]]))
+                                 z["connect"], z["min_width"]]
+                                + ([z["holes"]] if z.get("holes") else [])))
     return {"tracks": sorted(segs), "vias": sorted(vias), "zones": sorted(zones)}
 
 
