@@ -16,8 +16,10 @@ its centre line, from its outer or inner end), hand-planned in fixed():
   at each end (west of U15 on pin 3's line, and inside U74's body); J7.11 by the engine on
   B.Cu from that run.
 - BARCODE_PI (K-8): pin 18 west through U15's body and out of its top between pins 1 and 20,
-  over pin 1 to J12, then J12 to J8 along the headers' pin-1 row (short stubs; the headers
-  are the stubs).
+  to a via north of pin 1 (PI_VIA), then on B.Cu west to J12 and J12 to J8 along the headers'
+  pin-1 row (short stubs; the headers are the stubs). On B.Cu, not F.Cu (task R12c, the R12
+  placement probe's run E2): an F.Cu run along the row walled off the F.Cu way west of J7 for
+  stage 11's twenty buffer inputs, so twelve of them crossed through J7's pin rows.
 - BARCODE_HB (K-10): pin 13 straight to R195.1; R195.2 to D43.2 by the engine. Its own leg:
   no other barcode net touches R195 or D43.
 - BARCODE_BUF (pins 12, 15) by a C inside U15's body, with a via on it; BARCODE_INTAN_BUF
@@ -35,9 +37,12 @@ THE LONG LEGS, by the engine, each inside a corridor (CORRIDOR):
 - The five camera syncs to the back-face BNCs (J13, J15, J17; K-5 puts them at the CM5 end):
   a riser from each 47 Ohm, a lane west, a 45-degree diagonal, and a short column into the
   pin, the five parallel, so that no two cross and none runs along the BNC row (whose J6 and
-  J17.3 nets and their clamps a later stage routes). CAM_SYNC_BEH1 runs on F.Cu (it crosses
-  no other barcode net); the other four on B.Cu with a via at their resistor, leaving F.Cu to
-  the event nets that descend from U5 to U7 to J7 across the lanes.
+  J17.3 nets and their clamps a later stage routes). All five run on B.Cu (F.Cu costs 5x),
+  with a via at their resistor, leaving F.Cu to the event nets that descend from U5 to U7 to
+  J7 across the lanes. CAM_SYNC_BEH1 rises north beside J12 (x 103.4-105.2) to its lane at
+  y 65.3, taking short F.Cu hops over BARCODE_BUF's and BARCODE_PI's B.Cu runs (task R12c:
+  until then it ran on F.Cu south of J8-J12 along y 89.8 and up x 78, the other half of the
+  F.Cu wall west of J7 that BARCODE_PI's row made).
 - BARCODE_INTAN (K-4), extended from stage 4's U64.13-R174.2 copper: R174.2 is walled in on
   F.Cu by stage 4's RWD_CMD_INTAN and ISO_5V, so it drops by a via (placed in fixed(), where
   it keeps INTAN_GND's narrowest neck at 4 mm), runs south down the island's left edge (x 123.65
@@ -95,6 +100,7 @@ RAW_VIA = (123.0, 83.025)          # BARCODE_RAW's drop to B.Cu, inside U74's bo
 RAW_VIA_W = (108.6, 82.375)        # and west of U15, on pin 3's line
 INTAN_BUF_END = (116.925, 99.0)    # where the hand-planned BARCODE_INTAN_BUF run ends
 INTAN_VIA = (123.5, 172.0)         # BARCODE_INTAN's drop to B.Cu, out of R174.2's F.Cu pocket
+PI_VIA = (112.8, 79.9)             # BARCODE_PI's drop to B.Cu, north of U15's pin 1 (R12c)
 
 
 def fixed() -> list[dict]:
@@ -110,10 +116,12 @@ def fixed() -> list[dict]:
         _t("BARCODE_RAW", RAW_VIA_W, (122.35, 82.375), RAW_VIA, layer=B),
         _t("BARCODE_RAW", (121.1, 81.725), (121.1, 83.025), RAW_VIA),
         _v("BARCODE_RAW", *RAW_VIA),
-        # BARCODE_PI: pin 18 into the body, out of its top between pins 1 and 20, west over
-        # pin 1 to J12, then J12 -> J8 along the pins' row
-        _t("BARCODE_PI", (115.6, 82.375), (112.8, 82.375), (112.8, 80.3), (112.4, 79.9),
-           (104.6, 79.9), (102.0, 82.5), (82.0, 82.5)),
+        # BARCODE_PI: pin 18 into the body, out of its top between pins 1 and 20 to a via
+        # north of pin 1, then on B.Cu west to J12 and J12 -> J8 along the pins' row (B.Cu
+        # leaves F.Cu west of J7 to stage 11's buffer inputs: task R12c)
+        _t("BARCODE_PI", (115.6, 82.375), (112.8, 82.375), PI_VIA),
+        _v("BARCODE_PI", *PI_VIA),
+        _t("BARCODE_PI", PI_VIA, (104.6, 79.9), (102.0, 82.5), (82.0, 82.5), layer=B),
         # CAM_SYNC_EYE_BUF: pin 17 east to R198.1
         _t("CAM_SYNC_EYE_BUF", (116.3, 83.025), (118.6, 83.025)),
         # BARCODE_HB: pin 13 east to R195.1
@@ -178,9 +186,13 @@ def _rect(x0, y0, x1, y1):
 # no two cross (each diagonal is x - y = c, c rising lane by lane north: BEH1 -15, EYE -10.5,
 # BEH2 7.5, BEH3 12.2, BEH4 22.4). BEH1 enters J13.3 from the west and BEH3 J15.3 from the
 # east (N-13 leaves no way between a BNC's pins); BEH4 enters J17.1 between R211 and D45.
+# BEH1's riser is the column beside J12, x 103.4-105.2 (task R12c; it was x 78-79.9, reached
+# along y 89.4-91 south of J8-J12, on F.Cu across the way west of J7).
+BEH1_RISER_X = (103.4, 105.2)
 CORRIDOR = {
-    "CAM_SYNC_BEH1": [_rect(78.0, 89.4, 116.0, 91.0), _rect(78.0, 65.3, 79.9, 91.0),
-                      _rect(49.6, 65.3, 79.9, 66.8), _diag(51.0, 66.0, 5.0, 20.0),
+    "CAM_SYNC_BEH1": [_rect(BEH1_RISER_X[0], 89.4, 116.0, 91.0),
+                      _rect(BEH1_RISER_X[0], 65.3, BEH1_RISER_X[1], 91.0),
+                      _rect(49.6, 65.3, BEH1_RISER_X[1], 66.8), _diag(51.0, 66.0, 5.0, 20.0),
                       _rect(4.2, 11.0, 5.8, 21.0), _rect(4.2, 11.0, 9.0, 12.8)],
     "CAM_SYNC_EYE": [_rect(117.9, 63.8, 119.6, 82.0), _rect(52.6, 63.8, 119.6, 65.2),
                      _diag(54.0, 64.5, 9.5, 20.0), _rect(8.7, 13.6, 10.3, 21.0)],
@@ -233,14 +245,10 @@ def route(ctx) -> None:
     go("BARCODE_RAW", "cu", "J7.11", (B,), allow_via=False)
     go("BARCODE_NI_LEDA", "U60.3", "R156.2", (F,), allow_via=False)
     go("BARCODE_INTAN_LEDA", "U64.3", "R173.2", (F,), allow_via=False)
-    # the camera syncs to the back-face BNCs, each in its lane (BEH1's on F.Cu, crossing no
-    # other barcode net; the rest on B.Cu, which J8-J12's field leaves to the event nets'
-    # F.Cu)
+    # the camera syncs to the back-face BNCs, each in its lane, on B.Cu (F.Cu at 5x), which
+    # J8-J12's field and the way west of J7 leave to stage 11's F.Cu (task R12c: BEH1 too)
     for net, a, b in CAM:
-        if net == "CAM_SYNC_BEH1":
-            go(net, a, b, (F,), allow_via=False)
-        else:
-            go(net, a, b, FB, layer_cost={F: 5.0})
+        go(net, a, b, FB, layer_cost={F: 5.0})
     # the Intan barcode down the island's left edge, then round J46.2 to its BNC
     go("BARCODE_INTAN", "cu", "R205.1", src_layers=(B,))
     go("BARCODE_INTAN_BNC", "R205.2", "J46.3", (F,), allow_via=False)
