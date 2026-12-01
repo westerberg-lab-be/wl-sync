@@ -158,8 +158,10 @@ Each of these is pinned by a test in the task that owns the code (marked RF-n).
     and `None` keeps today's arithmetic exactly. `_route_in` builds them from
     `congestion` over its box.
 - [ ] **Step 4: Run the new tests and `test_route_engine.py`.** All pass.
-- [ ] **Step 5: Check the rebuild.** `route_breakout.py build` is byte-identical for
-  stages 02–10.
+- [ ] **Step 5: Re-search stages 02–10.** `build` only replays route files, so delete
+  stage-03 to stage-10.json and run `route 2` to `route 10` in order (about 7 minutes).
+  Every route file, the board and the contract files must match HEAD byte for byte
+  (corrected at N1).
 - [ ] **Step 6: Commit.**
 
 ### Task N3: `negotiate()`
@@ -265,8 +267,10 @@ def negotiate(grid, conns: list[Connection], *, group: str = "neg",
 - [ ] **Step 4: Run the tests.** All pass. Then tune `p_fac0`, `p_growth`, `h_step`,
   `hot_step` and `stall_rounds` on the benchmark only. Record the chosen values and the
   rounds-to-converge in the module docstring.
-- [ ] **Step 5: Check the rebuild.** `route_breakout.py build` is byte-identical for
-  stages 02–10, and `test_route_engine.py` passes.
+- [ ] **Step 5: Re-search stages 02–10.** `build` only replays route files, so delete
+  stage-03 to stage-10.json and run `route 2` to `route 10` in order (about 7 minutes).
+  Every route file, the board and the contract files must match HEAD byte for byte
+  (corrected at N1). `test_route_engine.py` passes.
 - [ ] **Step 6: Commit.**
 
 ### Task N4: plane and escape checks as hotspot sources
