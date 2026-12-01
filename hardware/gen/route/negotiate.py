@@ -69,14 +69,14 @@ one constant at a time moved by 50% either way (task-N3-round3-report.md has eve
 - faithful bundles (through-hole, no vias): 8 rounds; 10 of the 11 settings converge (entry
   5 does not).
 - realistic bundles (SMD, vias): 15 rounds; 8 of 11 converge, some only after 34-38 rounds;
-  entry 5, entry 15 and line_bias 0.025 do not. NOT ROBUST: entry 10 is the only value of
-  5, 10, 15, 20 and 30 at which it converges.
+  entry 5, entry 15 and line_bias 0.025 do not. NOT ROBUST: with the other constants at
+  these values, entry 10 is the only one of 5, 10, 15, 20 and 30 at which it converges.
 - J7 belt (SMD and through-hole, vias, part keep-outs): 5 rounds; 11 of 11 converge.
 
 With entry 20 the faithful bundles and the belt converge at all 11 settings and the
-realistic bundles at 2 of them. The longest run of rounds without a new least count of
-contested cells before a run converged was 26, so a stall rule shorter than that stops runs
-that would converge: stall_rounds is max_rounds.
+realistic bundles at 3 of them (entry 10, pair_step 0.5 and 1.5). The longest run of
+rounds without a new least count of contested cells before a run converged was 26, so a
+stall rule shorter than that stops runs that would converge: stall_rounds is max_rounds.
 """
 from __future__ import annotations
 
