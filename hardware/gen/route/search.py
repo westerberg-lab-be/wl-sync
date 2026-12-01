@@ -288,6 +288,15 @@ def _astar(W, H, free, via_ok, via_goal, lay, srcs, goals, hbox, pitch, via_cost
     (H, W): a via at c costs vmult[c] x via_cost. None (either) is the plain cost, with
     the arithmetic of the search before them. max_cost bounds the multiplied cost.
 
+    A via_goal's end via (a ViaSite goal) costs nothing in the plain search: every end pays
+    the same. With vmult it pays its excess, via_cost x (vmult[c] - 1), so via history and
+    via occupancy price the end via too. Reaching such a cell then pushes a terminal state
+    at that extra cost, and the search returns when the terminal pops, not on reaching the
+    cell; where the excess is 0.0 it returns at once, exactly as the plain search does. A
+    terminal is pushed only if its total, the end via's excess included, is within
+    max_cost, so max_cost bounds the multiplied total there with no slack (an excess can be
+    large: the one-step slack of an ordinary goal would let any price through).
+
     The search runs on a compact graph of the cells free on some layer: neighbour table and
     heuristic built with numpy, then a heap over (cell, layer, heading), heading 8 being
     "none yet" (a source, or just through a via)."""
@@ -365,6 +374,17 @@ def _astar(W, H, free, via_ok, via_goal, lay, srcs, goals, hbox, pitch, via_cost
     pops = 0
     while heap:
         _, _, _, gc, s = pop(heap)
+        if s < -1:                       # a terminal: an end via, priced (vm only)
+            s = -s - 2
+            path = []
+            while s != -1:
+                c2, k2 = divmod(s // 9, nl)
+                q = (lay[k2], int(ids[c2]))
+                if not path or path[-1] != q:
+                    path.append(q)
+                s = came[s]
+            path.reverse()
+            return path, gc
         if gc > best[s]:
             continue
         pops += 1
@@ -374,7 +394,15 @@ def _astar(W, H, free, via_ok, via_goal, lay, srcs, goals, hbox, pitch, via_cost
         c, k = divmod(cl, nl)
         if edge[c]:
             touched = True
-        if goal_c[cl] or (vgo is not None and vgo[c]):
+        at_goal = goal_c[cl]
+        if not at_goal and vgo is not None and vgo[c]:
+            extra = 0.0 if vm is None else via_cost * (vm[c] - 1.0)
+            if extra == 0.0:
+                at_goal = True
+            elif max_cost is None or gc + extra <= max_cost:
+                push(heap, (gc + extra, -(gc + extra), cnt, gc + extra, -s - 2))
+                cnt += 1
+        if at_goal:
             path = []
             while s != -1:
                 c2, k2 = divmod(s // 9, nl)
@@ -446,13 +474,15 @@ def route_connection(grid: Grid, net: str, sources: list, goals: list,
     the path may not enter (on their layers); within: [Area] the path must stay inside (any
     layer). max_cost: give up on states dearer than this (mm), e.g. to hold a plane drop
     short; under `congestion` it bounds the multiplied cost, the same quantity as
-    `Path.cost`. via_avoid (task R1d):
+    `Path.cost`, a ViaSite goal's end via included (its excess over via_cost x 1, so with
+    no congestion at the site it is track length as before). via_avoid (task R1d):
     [Area] where no via may go (tracks may), e.g. to keep vias out of a band where they
     would wall off part of a plane.
 
     congestion (task N2): a `Congestion`. Its group's copper of other nets is soft (not a
     wall), and every step and via pays its cell's multiplier (the module docstring), so
-    `Path.cost` is the multiplied total. The window grows as without it: a search that
+    `Path.cost` is the multiplied total. A ViaSite goal's end via, free in the plain search,
+    pays via_cost x (multiplier - 1) at its cell. The window grows as without it: a search that
     fails in a window doubles it while the failure reached the frame, and a path found in a
     window is returned even if a cheaper one might lie outside it. None: today's search."""
     rules = grid.rules
@@ -498,18 +528,22 @@ def _multipliers(grid, net, w, box, lay, via, congestion):
     """({L: float32 (H, W)}, float32 (H, W) or None): the step and via multipliers over the
     cell box, (1 + history) x (1 + p_fac x occupancy). Refuses any below 1."""
     p = float(congestion.p_fac)
-    if not p >= 0.0:
-        raise ValueError(f"Congestion.p_fac is {p}; it must be >= 0 (the heuristic needs "
-                         f"every multiplier >= 1)")
+    if not (math.isfinite(p) and p >= 0.0):
+        raise ValueError(f"Congestion.p_fac is {p}; it must be finite and >= 0 (the "
+                         f"heuristic needs every multiplier >= 1, and inf x 0 is NaN)")
     ix0, iy0, ix1, iy1 = box
     sl = (slice(iy0, iy1 + 1), slice(ix0, ix1 + 1))
     occ, vocc = grid.occupancy(net, w, box, [LAYERS[L] for L in lay], via, congestion.group)
 
     def one(hist, o, what):
+        if hist is not None and np.shape(hist) != (grid.ny, grid.nx):
+            raise ValueError(f"Congestion.{what} has shape {np.shape(hist)}; it must be the "
+                             f"whole grid's, {(grid.ny, grid.nx)}")
         h = None if hist is None else hist[sl]
-        if h is not None and not (h >= 0.0).all():
-            raise ValueError(f"Congestion.{what} has a value below 0 in this window; it must "
-                             f"be >= 0 (the heuristic needs every multiplier >= 1)")
+        if h is not None and not (np.isfinite(h) & (h >= 0.0)).all():
+            raise ValueError(f"Congestion.{what} has a value below 0 or not finite in this "
+                             f"window; it must be finite and >= 0 (the heuristic needs "
+                             f"every multiplier >= 1)")
         m = 1.0 + p * o.astype(np.float64)
         if h is not None:
             m = (1.0 + h.astype(np.float64)) * m
@@ -608,8 +642,9 @@ def _route_in(grid, net, w, via, lay, sources, goal_terms, goal_via, box, via_co
             # Before searching the whole window: is the goal side sealed off? A bounded
             # search back from the goals that runs out without reaching a source or the
             # window's frame proves there is no path, here or in any larger window. It is
-            # run unmultiplied under congestion too: its plain costs are a lower bound on
-            # the multiplied ones, so its max_cost cut stays sound.
+            # run unmultiplied under congestion too: plain <= multiplied, cell by cell, so
+            # its max_cost cut is no tighter than before N2. (The forward and reverse cuts
+            # can differ by one step's cost, as they did before N2; N2 does not widen that.)
             back = _astar(W, H, fr, vf if allow_via else None, None, lay,
                           sorted((L, int(i)) for L, a in gmask.items() for i in np.flatnonzero(a)),
                           smask, _hbox(smask), grid.pitch, via_cost, bend_cost, mult, pref,

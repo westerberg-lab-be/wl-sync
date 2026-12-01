@@ -14,11 +14,13 @@ The fixtures are test_route_engine.py's (the obstacle schema of stage.py).
 """
 from __future__ import annotations
 
+import math
+
 import pytest
 
 np = pytest.importorskip("numpy")
 
-from hardware.gen.route import Grid, Rules, RouteResult, route_connection  # noqa: E402
+from hardware.gen.route import Grid, Rules, RouteResult, ViaSite, route_connection  # noqa: E402
 from hardware.gen.route import search  # noqa: E402
 from hardware.gen.route.grid import LI  # noqa: E402
 from hardware.gen.route.search import Congestion  # noqa: E402
@@ -433,3 +435,53 @@ def test_congestion_refuses_a_multiplier_below_one(rules):
     cg.history[LI["F.Cu"]][g.iy(10.0), g.ix(15.0)] = -0.5
     with pytest.raises(ValueError, match="history"):
         route_connection(g, net, src, dst, layers, congestion=cg)
+    # fix round 1: inf x 0 is NaN, a silent wall; and the arrays must be the whole grid's
+    with pytest.raises(ValueError, match="finite"):
+        route_connection(g, net, src, dst, layers, congestion=zero_congestion(g, p_fac=math.inf))
+    cg = zero_congestion(g)
+    cg.history[LI["F.Cu"]][g.iy(10.0), g.ix(15.0)] = math.inf
+    with pytest.raises(ValueError, match="history"):
+        route_connection(g, net, src, dst, layers, congestion=cg)
+    cg = zero_congestion(g)
+    cg.history[LI["F.Cu"]] = cg.history[LI["F.Cu"]][:-1]
+    with pytest.raises(ValueError, match="shape"):
+        route_connection(g, net, src, dst, layers, congestion=cg)
+    cg = zero_congestion(g)
+    cg.via_history = cg.via_history[:, :-1]
+    with pytest.raises(ValueError, match="via_history has shape"):
+        route_connection(g, net, src, dst, ("F.Cu", "B.Cu"), congestion=cg)
+
+
+def test_via_history_moves_viasite_end_via(rules):
+    """Fix round 1 (review, Important 1): a ViaSite goal's end via pays its via multiplier's
+    excess, so via history at the nearest via sites moves it. With no history it is the
+    plain search's end via, at the plain cost (the excess is 0.0)."""
+    g = grid_for(obstacles([pad("R1", "1", "SIG_A", 10.0, 10.0)]), rules)
+    src = pads_of(g, "R1")
+    plain = route_connection(g, "SIG_A", src, [ViaSite()], ("F.Cu",))
+    assert plain is not None and plain.end_via and plain.cells[-1][1] < 11.0
+    zero = route_connection(g, "SIG_A", src, [ViaSite()], ("F.Cu",),
+                            congestion=zero_congestion(g))
+    assert zero.cells == plain.cells and zero.cost == plain.cost and zero.end_via
+    cg = zero_congestion(g)
+    cg.via_history[:] = 1000.0
+    cg.via_history[:, g.ix(14.0):] = 0.0               # vias cheap only from x = 14 east
+    hot = route_connection(g, "SIG_A", src, [ViaSite()], ("F.Cu",), congestion=cg)
+    assert hot is not None and hot.end_via
+    (v,) = hot.vias()
+    assert v["at"][0] >= 14.0 - 1e-9
+    assert hot.cost < 1000.0                            # it went east, not paid the history
+    assert hot.cost > plain.cost
+    # a middling price: the end via pays exactly its excess, via_cost x (multiplier - 1)
+    cg = zero_congestion(g)
+    cg.via_history[:] = 0.5
+    mid = route_connection(g, "SIG_A", src, [ViaSite()], ("F.Cu",), congestion=cg)
+    assert mid.cells == plain.cells
+    assert mid.cost == pytest.approx(plain.cost + 3.0 * 0.5)
+    # max_cost bounds the multiplied total, the end via's excess included: every via site
+    # costs 1.5 over its track, so a bound 1.0 over the plain cost admits none, and 2.0 does
+    assert route_connection(g, "SIG_A", src, [ViaSite()], ("F.Cu",), congestion=cg,
+                            max_cost=plain.cost + 1.0) is None
+    ok = route_connection(g, "SIG_A", src, [ViaSite()], ("F.Cu",), congestion=cg,
+                          max_cost=plain.cost + 2.0)
+    assert ok is not None and ok.cells == mid.cells
