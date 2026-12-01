@@ -38,6 +38,17 @@ What is held, and from what (`masks`):
   the board or inside a cut-out.
 Zones are not obstacles: a pour is filled after routing and gives way to tracks.
 
+Soft copper (task N1, negotiated congestion). Copper added with `add_copper(result,
+group=..., key=...)` belongs to a negotiation group. `masks(..., soft=group)` leaves the
+group's copper of other nets out of the walls, and `occupancy(..., soft=group)` counts it
+instead: per cell, the distinct other nets of the group whose copper would block there.
+Both read one per-object rule (`_limits`), so a cell is contested exactly where it would
+otherwise be walled. A net's own group copper is free, as its own hard copper is, except
+that its drills still hold its next via `hole_to_hole` away (a drill is not a net): that
+stays a wall in `masks`, never a cost. `remove_soft` rips up one connection's soft copper.
+Removed objects are tombstoned, not deleted, so object indices (`pad_obj`, callers' lists)
+stay valid.
+
 Net ids are uint16 (the board has 747 nets); 0 is no net, foreign to everyone.
 """
 from __future__ import annotations
@@ -53,6 +64,7 @@ from .stage import Pad, validate_obstacles
 
 LI = {name: i for i, name in enumerate(LAYERS)}
 MARGIN = 0.01
+_HARD = {"group": None, "origin": "", "key": ""}
 NET_DTYPE = np.uint16
 _REPO = Path(__file__).resolve().parents[3]
 
@@ -150,7 +162,29 @@ class _Obj:
     forbids: frozenset = frozenset()
     name: str = ""
     rect: tuple = None            # (iy0, iy1, ix0, ix1) of its field, inclusive
+    group: str | None = None      # its negotiation group (soft copper); None = hard
+    origin: str = ""              # who laid it: a stage name, for `blockers`
+    key: str = ""                 # the connection it belongs to, within its group and net
+    dkey: tuple = None            # its `_added` dedupe key (shared by a track's segments)
+    removed: bool = False         # tombstoned by `remove_soft`
     _field: np.ndarray = field(default=None, repr=False)
+
+
+@dataclass(frozen=True)
+class _Query:
+    """What `_limits` needs to know about the net asking: one net, one width, one via."""
+    net: str
+    nid: int
+    hw: float                     # half the track's width
+    rv: float                     # the via's radius (0 with no via)
+    rd: float                     # the via's drill radius (0 with no via)
+    lay: tuple                    # layer indices asked about
+    via: bool
+    a_track: Item
+    a_via: Item
+
+
+_GONE = (0, -1, 0, -1)            # a tombstone's rect: meets no box
 
 
 class Grid:
@@ -172,6 +206,7 @@ class Grid:
         self.pad_obj: dict[tuple, int] = {}
         self.outline: list[np.ndarray] = []         # outer first, then cut-outs
         self._added: set = set()
+        self._soft: dict[tuple, list[int]] = {}     # (group, net, key) -> object indices
         self._arr = None
         self._on = None
         # How far an item's field must reach: the largest distance any rule asks between
@@ -285,53 +320,96 @@ class Grid:
                        Shape("poly", tuple(tuple(map(float, q)) for q in polygon)),
                        forbids=frozenset(forbids), name=name))
 
-    def _add_track(self, t: dict) -> None:
-        key = ("t", t["net"], t["layer"], round(t["width"], 4),
-               tuple((round(q[0], 4), round(q[1], 4)) for q in t["pts"]))
-        if key in self._added:
+    def _dedupe(self, base: tuple, tag: dict) -> tuple | None:
+        """The `_added` key for an item, or None if it is already on the grid. Soft copper
+        is keyed by its group and connection too, so two connections laying the same piece
+        each own a copy (removing one leaves the other's), and a hard copy is separate."""
+        dkey = base if tag["group"] is None else base + (tag["group"], tag["key"])
+        if dkey in self._added:
+            return None
+        self._added.add(dkey)
+        return dkey
+
+    def _add_tagged(self, o: _Obj, dkey: tuple, tag: dict) -> int:
+        o.group, o.origin, o.key, o.dkey = tag["group"], tag["origin"], tag["key"], dkey
+        i = self._add(o)
+        if i >= 0 and o.group is not None:
+            self._soft.setdefault((o.group, o.netname, o.key), []).append(i)
+        return i
+
+    def _add_track(self, t: dict, tag: dict | None = None) -> None:
+        tag = tag or _HARD
+        dkey = self._dedupe(("t", t["net"], t["layer"], round(t["width"], 4),
+                             tuple((round(q[0], 4), round(q[1], 4)) for q in t["pts"])), tag)
+        if dkey is None:
             return
-        self._added.add(key)
         nid = self.net_id(t["net"])
         ctx = self.rules.item(t["net"], "Track", layers=frozenset([t["layer"]]))
         for a, b in zip(t["pts"], t["pts"][1:]):
-            self._add(_Obj("track", nid, t["net"], (LI[t["layer"]],),
-                           Shape("seg", (a[0], a[1], b[0], b[1], t["width"] / 2)), ctx))
+            self._add_tagged(_Obj("track", nid, t["net"], (LI[t["layer"]],),
+                                  Shape("seg", (a[0], a[1], b[0], b[1], t["width"] / 2)),
+                                  ctx), dkey, tag)
 
-    def _add_via(self, v: dict) -> None:
-        key = ("v", v["net"], round(v["at"][0], 4), round(v["at"][1], 4))
-        if key in self._added:
+    def _add_via(self, v: dict, tag: dict | None = None) -> None:
+        tag = tag or _HARD
+        dkey = self._dedupe(("v", v["net"], round(v["at"][0], 4), round(v["at"][1], 4)), tag)
+        if dkey is None:
             return
-        self._added.add(key)
         nid = self.net_id(v["net"])
         ctx = self.rules.item(v["net"], "Via")
         x, y = v["at"]
-        self._add(_Obj("via", nid, v["net"], tuple(range(4)),
-                       Shape("circle", (x, y, v["size"] / 2)), ctx))
-        self._add(_Obj("hole", nid, v["net"], tuple(range(4)),
-                       Shape("circle", (x, y, v["drill"] / 2)), plated=True))
+        self._add_tagged(_Obj("via", nid, v["net"], tuple(range(4)),
+                              Shape("circle", (x, y, v["size"] / 2)), ctx), dkey, tag)
+        self._add_tagged(_Obj("hole", nid, v["net"], tuple(range(4)),
+                              Shape("circle", (x, y, v["drill"] / 2)), plated=True),
+                         dkey, tag)
 
-    def add_copper(self, result) -> None:
+    def add_copper(self, result, *, group: str | None = None, origin: str = "",
+                   key: str = "") -> None:
         """Add a RouteResult's tracks, vias and fixed pieces (each once, however often it is
-        called with the same result). Its zones are not obstacles (module docstring)."""
+        called with the same result). Its zones are not obstacles (module docstring).
+
+        `origin` names who laid the copper (a stage name), for `blockers`. With `group`, the
+        copper is soft: it belongs to that negotiation group, under connection `key`, and
+        `remove_soft(group, net, key)` takes it off again. Without `group` it is hard, as
+        before (and `key` is not used)."""
+        tag = {"group": group, "origin": origin, "key": key}
         for f in result.fixed:
             if "track" in f:
-                self._add_track(f["track"])
+                self._add_track(f["track"], tag)
             if "via" in f:
-                self._add_via(f["via"])
+                self._add_via(f["via"], tag)
         for t in result.tracks:
-            self._add_track(t)
+            self._add_track(t, tag)
         for v in result.vias:
-            self._add_via(v)
+            self._add_via(v, tag)
+
+    def remove_soft(self, group: str, net: str, key: str) -> int:
+        """Rip up connection `key` of `net` in `group`: tombstone the soft objects it added
+        (indices stay valid; queries skip them) and forget their dedupe keys, so the same
+        copper can be added again. Other connections, hard copper and other groups are left
+        alone. Returns how many objects were removed."""
+        idx = self._soft.pop((group, net, key), [])
+        for i in idx:
+            o = self.objs[i]
+            o.removed = True
+            o._field = None
+            self._added.discard(o.dkey)
+        if idx:
+            self._arr = None
+        return len(idx)
 
     # -- queries ---------------------------------------------------------------------------
     def _rects(self):
         if self._arr is None:
-            self._arr = np.array([o.rect for o in self.objs], dtype=np.int64).reshape(-1, 4)
+            self._arr = np.array([_GONE if o.removed else o.rect for o in self.objs],
+                                 dtype=np.int64).reshape(-1, 4)
             self._nets = np.array([o.net for o in self.objs], dtype=NET_DTYPE)
         return self._arr
 
     def objs_in(self, box) -> np.ndarray:
-        """Indices of objects whose field meets the cell box (ix0, iy0, ix1, iy1)."""
+        """Indices of objects whose field meets the cell box (ix0, iy0, ix1, iy1). A
+        removed (tombstoned) object meets no box."""
         a = self._rects()
         if not len(a):
             return np.zeros(0, dtype=np.int64)
@@ -367,74 +445,106 @@ class Grid:
         ix0, iy0, ix1, iy1 = box
         return self._on[iy0:iy1 + 1, ix0:ix1 + 1]
 
-    def masks(self, net: str, width: float, box, layers, via: tuple[float, float] | None):
-        """Blocked cells in the cell box (ix0, iy0, ix1, iy1), inclusive.
-
-        Returns ({layer index: bool array, True = no track centre of `net` at `width`},
-        bool array, True = no via centre of `net`, or None when `via` is None). `via` is
-        (diameter, drill). The window's frame is blocked, so a search never leaves it."""
+    def _query(self, net: str, width: float, layers, via) -> _Query:
+        """The asking net's side of every threshold. Refuses a width past the grid's
+        clearance budget (it would under-enforce)."""
         r = self.rules
-        nid = self.net_ids.get(net, -1)
         hw = width / 2
         half = max(hw, via[0] / 2) if via is not None else hw
         if self._need(half) > self.reach - 2 * self.pitch + 1e-9:
             raise ValueError(f"a {width} mm track is wider than this grid's clearance budget "
                              f"(the widest the rules ask for is {r.max_width} mm): items "
                              f"farther than {self.reach:.3f} mm would go unchecked")
+        rv, rd = (via[0] / 2, via[1] / 2) if via is not None else (0.0, 0.0)
+        return _Query(net, self.net_ids.get(net, -1), hw, rv, rd,
+                      tuple(sorted(LI[l] if isinstance(l, str) else l for l in layers)),
+                      via is not None, r.item(net, "Track"), r.item(net, "Via"))
+
+    def _limits(self, q: _Query, o: _Obj):
+        """The one clearance model: how close to object `o` the asking net's track centre
+        (per layer) and via centre may come. Returns ([(layer index, t)], t or None): a
+        centre is blocked where `o`'s field is < t. `masks`, `occupancy` and `blockers` all
+        threshold by this, so they cannot drift apart."""
+        r = self.rules
+        trk = []
+        vt = None
+        k = o.kind
+        if k == "edge":
+            t = r.edge_clearance + q.hw + MARGIN
+            trk = [(L, t) for L in q.lay]
+            if q.via:
+                vt = r.edge_clearance + q.rv + MARGIN
+        elif k == "keepout":
+            if "tracks" in o.forbids:
+                t = q.hw + MARGIN
+                trk = [(L, t) for L in q.lay if L in o.layers]
+            if q.via and "vias" in o.forbids:
+                vt = q.rv + MARGIN
+        elif k == "hole":
+            foreign = o.net != q.nid or o.net == 0 or not o.plated
+            if foreign:
+                t = r.hole_clearance + q.hw + MARGIN
+                trk = [(L, t) for L in q.lay]
+            if q.via:
+                t = r.hole_to_hole + q.rd
+                if foreign:
+                    t = max(t, r.hole_clearance + q.rv)
+                vt = t + MARGIN
+        else:                                           # copper: pad, track, via
+            own = o.net == q.nid and q.nid != 0
+            if not own:
+                trk = [(L, r.clearance(q.net, o.netname, LAYERS[L], q.a_track, o.ctx)
+                        + q.hw + MARGIN) for L in q.lay if L in o.layers]
+            if q.via:
+                t = -math.inf
+                if not own:
+                    t = max(r.clearance(q.net, o.netname, LAYERS[L], q.a_via, o.ctx)
+                            for L in o.layers)
+                if o.web:                      # physical_clearance (N-16), any net
+                    t = max(t, o.web)
+                if t > -math.inf:
+                    vt = t + q.rv + MARGIN
+        return trk, vt
+
+    def _is_soft(self, o: _Obj, q: _Query, soft: str) -> bool:
+        """Whether `o` is soft for the asking net in group `soft`: the group's copper of any
+        other net (or of no net). The net's own group copper is not soft: it is held as its
+        hard copper is, which for a track or via of its own is nothing, and for its own
+        drill is `hole_to_hole` from the next via."""
+        return o.group == soft and not (o.net == q.nid and q.nid != 0)
+
+    def masks(self, net: str, width: float, box, layers, via: tuple[float, float] | None,
+              *, soft: str | None = None):
+        """Blocked cells in the cell box (ix0, iy0, ix1, iy1), inclusive.
+
+        Returns ({layer index: bool array, True = no track centre of `net` at `width`},
+        bool array, True = no via centre of `net`, or None when `via` is None). `via` is
+        (diameter, drill). The window's frame is blocked, so a search never leaves it.
+
+        With `soft`, the copper of negotiation group `soft` is left out where it would block
+        as another net's (`_is_soft`); `occupancy` counts it instead. Without it, every
+        object blocks, soft or hard."""
+        q = self._query(net, width, layers, via)
         ix0, iy0, ix1, iy1 = box
         shape = (iy1 - iy0 + 1, ix1 - ix0 + 1)
-        lay = sorted(LI[l] if isinstance(l, str) else l for l in layers)
-        blk = {L: np.zeros(shape, dtype=bool) for L in lay}
+        blk = {L: np.zeros(shape, dtype=bool) for L in q.lay}
         vblk = np.zeros(shape, dtype=bool) if via is not None else None
-        rv, rd = (via[0] / 2, via[1] / 2) if via is not None else (0.0, 0.0)
-        a_track = r.item(net, "Track")
-        a_via = r.item(net, "Via")
         for i in self.objs_in(box):
             o = self.objs[i]
+            if soft is not None and self._is_soft(o, q, soft):
+                continue
+            trk, vt = self._limits(q, o)
+            if not trk and vt is None:
+                continue
             f = self.field_of(i)
             wsl, fsl = self._slices(o, box)
             sub = f[fsl]
-            k = o.kind
-            if k == "edge":
-                for L in lay:
-                    blk[L][wsl] |= sub < r.edge_clearance + hw + MARGIN
-                if vblk is not None:
-                    vblk[wsl] |= sub < r.edge_clearance + rv + MARGIN
-            elif k == "keepout":
-                if "tracks" in o.forbids:
-                    for L in lay:
-                        if L in o.layers:
-                            blk[L][wsl] |= sub < hw + MARGIN
-                if vblk is not None and "vias" in o.forbids:
-                    vblk[wsl] |= sub < rv + MARGIN
-            elif k == "hole":
-                foreign = o.net != nid or o.net == 0 or not o.plated
-                if foreign:
-                    for L in lay:
-                        blk[L][wsl] |= sub < r.hole_clearance + hw + MARGIN
-                if vblk is not None:
-                    t = r.hole_to_hole + rd
-                    if foreign:
-                        t = max(t, r.hole_clearance + rv)
-                    vblk[wsl] |= sub < t + MARGIN
-            else:                                       # copper: pad, track, via
-                own = o.net == nid and nid != 0
-                if not own:
-                    for L in lay:
-                        if L in o.layers:
-                            c = r.clearance(net, o.netname, LAYERS[L], a_track, o.ctx)
-                            blk[L][wsl] |= sub < c + hw + MARGIN
-                if vblk is not None:
-                    t = -math.inf
-                    if not own:
-                        t = max(r.clearance(net, o.netname, LAYERS[L], a_via, o.ctx)
-                                for L in o.layers)
-                    if o.web:                  # physical_clearance (N-16), any net
-                        t = max(t, o.web)
-                    if t > -math.inf:
-                        vblk[wsl] |= sub < t + rv + MARGIN
+            for L, t in trk:
+                blk[L][wsl] |= sub < t
+            if vt is not None:
+                vblk[wsl] |= sub < vt
         on = self.board_mask(box)
-        for L in lay:
+        for L in q.lay:
             blk[L] |= ~on
             blk[L][0, :] = blk[L][-1, :] = True
             blk[L][:, 0] = blk[L][:, -1] = True
@@ -443,6 +553,109 @@ class Grid:
             vblk[0, :] = vblk[-1, :] = True
             vblk[:, 0] = vblk[:, -1] = True
         return blk, vblk
+
+    def occupancy(self, net: str, width: float, box, layers, via: tuple[float, float] | None,
+                  soft: str):
+        """Contested cells in the cell box: what `masks(..., soft=soft)` left out.
+
+        Returns ({layer index: uint8 array}, uint8 array or None when `via` is None): per
+        cell, how many distinct other nets of group `soft` have copper that would block
+        `net`'s track centre at `width` (or its via centre) there, by `masks`' thresholds
+        (`_limits`). A net counts once however many of its objects reach the cell; the
+        asking net's own copper never counts. Counts saturate at 255. The board's edge and
+        the window's frame are walls, not occupancy, and are not counted."""
+        q = self._query(net, width, layers, via)
+        ix0, iy0, ix1, iy1 = box
+        shape = (iy1 - iy0 + 1, ix1 - ix0 + 1)
+        cnt = {L: np.zeros(shape, dtype=np.uint16) for L in q.lay}
+        vcnt = np.zeros(shape, dtype=np.uint16) if via is not None else None
+        by_net: dict[int, list[int]] = {}
+        for i in self.objs_in(box):
+            o = self.objs[i]
+            if self._is_soft(o, q, soft):
+                by_net.setdefault(o.net, []).append(int(i))
+        for n in sorted(by_net):
+            hits = []
+            for i in by_net[n]:
+                o = self.objs[i]
+                trk, vt = self._limits(q, o)
+                if trk or vt is not None:
+                    hits.append((i, o, trk, vt))
+            if not hits:
+                continue
+            # one net's blocks, OR-ed over the union of its objects' windows, then counted once
+            ry0 = min(max(iy0, o.rect[0]) for _, o, _, _ in hits)
+            ry1 = max(min(iy1, o.rect[1]) for _, o, _, _ in hits)
+            rx0 = min(max(ix0, o.rect[2]) for _, o, _, _ in hits)
+            rx1 = max(min(ix1, o.rect[3]) for _, o, _, _ in hits)
+            sub_box = (rx0, ry0, rx1, ry1)
+            sshape = (ry1 - ry0 + 1, rx1 - rx0 + 1)
+            one = {}
+            vone = None
+            for i, o, trk, vt in hits:
+                f = self.field_of(i)
+                wsl, fsl = self._slices(o, sub_box)
+                sub = f[fsl]
+                for L, t in trk:
+                    a = one.get(L)
+                    if a is None:
+                        a = one[L] = np.zeros(sshape, dtype=bool)
+                    a[wsl] |= sub < t
+                if vt is not None:
+                    if vone is None:
+                        vone = np.zeros(sshape, dtype=bool)
+                    vone[wsl] |= sub < vt
+            at = (slice(ry0 - iy0, ry1 - iy0 + 1), slice(rx0 - ix0, rx1 - ix0 + 1))
+            for L, a in one.items():
+                cnt[L][at] += a
+            if vone is not None:
+                vcnt[at] += vone
+        occ = {L: np.minimum(c, 255).astype(np.uint8) for L, c in cnt.items()}
+        vocc = np.minimum(vcnt, 255).astype(np.uint8) if vcnt is not None else None
+        return occ, vocc
+
+    def blockers(self, cells, net: str, width: float) -> list[tuple[str, str]]:
+        """The hard copper (and other hard obstacles) that blocks `net` at `cells`.
+
+        `cells` is a list of (layer, x, y), in mm: a layer name for a track centre of `net`
+        at `width` on that layer, or "via" for a via centre of `net` (the rules' via). Only
+        hard objects (no negotiation group) are reported, each as (netname, what):
+        - a track or via: (its net, its origin), e.g. ("DGND", "stage-07");
+        - a pad: (its net, "pad:<ref>.<num>");
+        - a drill: (its net, "hole:<origin>"), "hole:" for the board's own holes;
+        - a keep-out: ("", "keepout:<name>"); the board edge or a slot: ("", "edge:<name>").
+        Returns them once each, sorted. A cell off the board is reported by the edge that
+        holds it (a cell far outside the board, beyond every edge's reach, reports nothing);
+        a cell outside the grid is refused."""
+        out = set()
+        for lay, x, y in cells:
+            ix, iy = self.ix(x), self.iy(y)
+            if not (0 <= ix < self.nx and 0 <= iy < self.ny):
+                raise ValueError(f"({x}, {y}) is outside the grid")
+            is_via = lay == "via"
+            q = self._query(net, width, () if is_via else (lay,),
+                            self.rules.via if is_via else None)
+            box = (ix, iy, ix, iy)
+            for i in self.objs_in(box):
+                o = self.objs[i]
+                if o.group is not None:
+                    continue
+                trk, vt = self._limits(q, o)
+                t = vt if is_via else (trk[0][1] if trk else None)
+                if t is None:
+                    continue
+                oy0, _, ox0, _ = o.rect
+                if not self.field_of(i)[iy - oy0, ix - ox0] < t:
+                    continue
+                if o.kind in ("track", "via"):
+                    out.add((o.netname, o.origin))
+                elif o.kind == "pad":
+                    out.add((o.netname, f"pad:{o.name}"))
+                elif o.kind == "hole":
+                    out.add((o.netname, f"hole:{o.origin}"))
+                else:
+                    out.add(("", f"{o.kind}:{o.name}"))
+        return sorted(out)
 
     def inside_cells(self, i: int, inset: float):
         """Cells (iy, ix) whose centres lie inside object i by at least `inset` mm (or, if
@@ -457,4 +670,5 @@ class Grid:
     def copper_objs(self, net: str) -> list[int]:
         nid = self.net_ids.get(net)
         return [i for i, o in enumerate(self.objs)
-                if nid is not None and o.net == nid and o.kind in ("track", "via", "pad")]
+                if nid is not None and o.net == nid and o.kind in ("track", "via", "pad")
+                and not o.removed]
