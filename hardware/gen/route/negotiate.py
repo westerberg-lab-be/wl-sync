@@ -124,7 +124,8 @@ P_GROWTH = 1.3              # ...and its growth each round
 H_STEP = 0.0                # cell history per contested round: off (pair history does its work)
 PAIR_STEP = 1.0             # pair history per round two nets meet
 ENTRY = 10.0                # mm per unit of occupancy entered, times the present factor
-LINE_BIAS = 0.05            # the flight-line tie-break, per mm off the line
+LINE_BIAS = 0.05            # the flight-line tie-break, per mm off the line...
+LINE_CAP = math.inf         # ...up to this many mm off it
 STALL_ROUNDS = 40           # = max_rounds: progress comes in bursts (the module docstring)
 # The constant sets tried in order, as multipliers on the constants above (the module
 # docstring says why each).
@@ -288,7 +289,7 @@ def _attempt(grid: Grid, conns: list, group: str, checks: tuple, max_rounds: int
         ln = lines[c.key]
         return Congestion(group, hist, vhist, p_fac, entry, w or None,
                           None if (ln is None or c.key not in met or not line_bias)
-                          else (ln[0], ln[1], line_bias))
+                          else (ln[0], ln[1], line_bias, LINE_CAP))
 
     def lay(c):
         """Route c at the current prices, or soft-free if that fails, and lay it soft; or

@@ -133,10 +133,12 @@ class Congestion:
       enters more occupancy than it leaves (the rise only). A conflict then costs about the
       same whether it is a short crossing or a long overlap, so a net can trade two
       crossings for one overlap and lanes can be permuted.
-    - line: ((ax, ay), (bx, by), beta): adds beta x the distance (mm) from the segment ab
-      to the history term of every cell, (1 + history + beta x d). A connection's flight
-      line, as a tie-break among equally short paths that keeps a bundle in the order of
-      its pads."""
+    - line: ((ax, ay), (bx, by), beta[, cap]): adds beta x the distance (mm) from the
+      segment ab, at most cap (mm; no cap if left out), to the history term of every cell,
+      (1 + history + beta x min(d, cap)). A connection's flight line, as a tie-break among
+      equally short paths that keeps a bundle in the order of its pads. Uncapped, on a long
+      connection it prices cells far off the line well above the heuristic's 1, and the
+      search explores far more (round 4: on stage 11 it ran out of pops at p_fac 0.13)."""
     group: str
     history: dict[int, np.ndarray]
     via_history: np.ndarray | None
@@ -597,12 +599,15 @@ def _multipliers(grid, net, w, box, lay, via, congestion):
                                congestion.weights)
     line = None
     if congestion.line is not None:
-        (ax, ay), (bx, by), beta = congestion.line
+        (ax, ay), (bx, by), beta, *rest = congestion.line
+        cap = rest[0] if rest else math.inf
         if not (math.isfinite(beta) and beta >= 0.0):
             raise ValueError(f"Congestion.line's beta is {beta}; it must be finite and >= 0")
+        if not cap > 0.0:
+            raise ValueError(f"Congestion.line's cap is {cap}; it must be > 0")
         X = (grid.x0 + np.arange(ix0, ix1 + 1) * grid.pitch)[None, :]
         Y = (grid.y0 + np.arange(iy0, iy1 + 1) * grid.pitch)[:, None]
-        line = beta * _seg_dist(X, Y, ax, ay, bx, by)
+        line = beta * np.minimum(_seg_dist(X, Y, ax, ay, bx, by), cap)
 
     def one(hist, o, what, add):
         if hist is not None and np.shape(hist) != (grid.ny, grid.nx):

@@ -566,6 +566,13 @@ def test_line_breaks_ties_toward_the_flight_line(rules):
     steered = route_connection(g, "SIG_A", src, dst, ("F.Cu",), congestion=cg)
     assert off(steered) < off(plain) - 0.2
     assert _length(steered) == pytest.approx(_length(plain))
+    # round 4: a cap on the distance priced; one above every distance here changes nothing
+    cg.line = ((10.0, 10.0), (30.0, 13.0), 0.05, 50.0)
+    capped = route_connection(g, "SIG_A", src, dst, ("F.Cu",), congestion=cg)
+    assert capped.cells == steered.cells and capped.cost == pytest.approx(steered.cost)
+    cg.line = ((10.0, 10.0), (30.0, 13.0), 0.05, 0.0)
+    with pytest.raises(ValueError, match="cap"):
+        route_connection(g, "SIG_A", src, dst, ("F.Cu",), congestion=cg)
 
 
 def test_congestion_refuses_bad_extras(rules):
