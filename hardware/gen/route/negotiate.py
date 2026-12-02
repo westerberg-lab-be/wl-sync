@@ -96,7 +96,7 @@ Each set, and why it is there (the runs: task-N3-round4-report.md):
 
 With the centre moved 50% either way on each constant, one at a time, and the whole
 portfolio scaled with it, the portfolio converges at all 11 settings on each benchmark (33
-of 33), against 30 of 33 for the centre set alone. Sets 4 and 5 were never reached there;
+of 33), against 29 of 33 for the centre set alone. Sets 4 and 5 were never reached there;
 they are the next fallbacks. This was measured on the same three benchmarks the sets were
 chosen on, so it shows the portfolio covers their region, not that it generalises.
 A run that converges nowhere tries every set: up to five times max_rounds rounds.
