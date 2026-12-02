@@ -45,8 +45,9 @@ THE PLANES AND R13's WAYS (task R12 fix round 1, the controller's ruling of 2026
   group (Joiner.in2_group).
 - The LED sides' vias beside the U8 and U9 pairs keep to two columns (CANYON_KEEPS), so that
   DGND and +5V run whole between them.
-- R13's ways (r13_sites(), stage 10's PROTECT_WAYS, and FAN_RTN's way into NT2.1, FAN_WAY) are
-  held 0.2 mm clear, edge to edge, of this stage's copper (keep_areas(), keep_vias()).
+- R13's ways (r13_sites(), stage 10's PROTECT_WAYS, FAN_RTN's way into NT2.1, FAN_WAY, and its
+  hop north under stage 7's wall on In2.Cu, FAN_HOP in FAN_RTN_IN2_AREA) are held 0.2 mm
+  clear, edge to edge, of this stage's copper (keep_areas(), keep_vias()).
 - plane_check(): the stage fails if +5V, +3V3 or DGND holds a piece of 5 mm2 or more behind a
   neck under 2.0 mm (the judge's erosion and floor), or a second island of any size; every
   neck under 2.5 mm is logged.
@@ -65,8 +66,6 @@ DUE: N-4 and K-33 (the R12 row); K-2 is due from R7 and stays due.
 """
 from __future__ import annotations
 
-import fnmatch
-import os
 import math
 import time
 import types
@@ -565,9 +564,6 @@ def r13_sites():
     return out
 
 
-NETS: list = []        # filled by nets() from the board
-
-
 def complete(touched):
     return sorted(n for n in touched if n not in R13_NETS)
 
@@ -576,7 +572,9 @@ COMPLETE = complete
 
 
 def nets(board_nets):
-    return [n for n in board_nets if n in set(NETS)]
+    """None for the driver's default loop: route(ctx) lays every net this stage takes
+    (remaining(): every net of two or more pads not yet complete, but R13's)."""
+    return []
 
 
 def layers(net):
@@ -1047,7 +1045,7 @@ class Joiner:
         self.restore(snap)
         self.ex = ex0
         self.in2_ok |= set(grp)
-        return self.group(grp, opts, tries=int(os.environ.get("R12_IN2TRIES", tries)),
+        return self.group(grp, opts, tries=tries,
                           nested=True)
 
     def local(self, net):
@@ -1264,10 +1262,6 @@ class Joiner:
             if path is None:
                 missed.append(goal)
                 continue
-            if os.environ.get("R12_CHECK"):
-                c0 = path.cells[0]
-                if not self._on_copper(net, c0[0], c0[1], c0[2]):
-                    self.say(f"  GHOST {net}: source end {c0} to {goal[0]}", flush=True)
             self.ctx.result.add_path(path)
             self.g.add_copper(self.ctx.result)
             sources += [goal[1]] + _seg_areas(path)
@@ -1440,6 +1434,8 @@ def keep_areas():
         out += _way_keeps(w, pts, via)[0]
     for layer, pts, via in fan_way():
         out += _way_keeps(FAN_W, pts, via, (layer,))[0]
+    for layer, pts, via, w in fan_hop():
+        out += _way_keeps(w, pts, via, (layer,))[0]
     # P-6: no other net's copper under U3 or U4 (courtyards, F.CrtYd), on any layer
     from hardware.gen.route.search import rect_area
     # (grown by 0.3 mm: the keep holds a track's centre, the courtyard its copper)
@@ -1459,7 +1455,6 @@ def keep_areas():
 # and the east one are thin, and come away whole at once, as no piece. Over the U56/U57 and
 # U58/U59 LED sides, beside the U8 and U9 pairs.
 CANYON_KEEPS = [(73.9, 107.5, 77.0, 122.5), (73.9, 128.5, 77.0, 146.5)]
-NECK_KEEP_R = 1.55
 
 # The planes' necks that this stage's engine vias made (task R12c), each closed by keeping
 # vias out of one box (centres; rect_area on F.Cu and B.Cu), found by taking the vias out of
@@ -1474,9 +1469,9 @@ NECK_KEEP_R = 1.55
 # - +5V south-west of U15: EVT_D14_PI's via under U15's pin 10 (111.4, 87.45) closed a
 #   14.5 mm2 piece between U9's inputs' In2.Cu runs (x 107.25 to 107.95 and 113.75) on necks
 #   of 1.8 mm; without it, no neck under 2.5 mm there.
-NECK_VIA_KEEPS = [(128.6, 159.8, 130.9, 162.0),        # +5V, north of U65.5/U65.6
-                  (103.3, 34.8, 105.0, 37.3),          # +3V3, west of U6's body
-                  (110.8, 86.8, 112.0, 88.1)]          # +5V, south-west of U15
+NECK_VIA_KEEPS = [(128.6, 159.8, 130.8, 161.9),        # +5V, north of U65.5/U65.6
+                  (103.3, 34.8, 104.9, 37.2),          # +3V3, west of U6's body
+                  (110.8, 86.8, 111.9, 88.0)]          # +5V, south-west of U15
 # - Under J3's escape field (J3_NECK_KEEPS, held once J3's escapes are laid, so that their
 #   own vias are not moved): the escapes' two via rows (y 13.5 and 16.75) enclose a piece of
 #   DGND (In1.Cu, 15.8 mm2, x 114.5-121.3, y 12-17.7) whose two ways out, south between the
@@ -1488,9 +1483,28 @@ NECK_VIA_KEEPS = [(128.6, 159.8, 130.9, 162.0),        # +5V, north of U65.5/U65
 #   only and the band not at all. The boxes are as small as hold that: with the +5V box at
 #   x 126-128.6, y 17.6-20.6 the clamp ends EVT_D11, D13 and D15 failed (their resistors'
 #   pads are beside it) and their group did not join in three orders.
-J3_NECK_KEEPS = [(116.0, 17.6, 118.0, 19.4),           # DGND, the chamber's south way
-                 (121.5, 14.3, 122.8, 16.0),           # DGND, its east way
-                 (126.4, 18.2, 127.8, 20.4)]           # +5V, the band's east end
+J3_NECK_KEEPS = [(116.0, 17.6, 117.9, 19.3),           # DGND, the chamber's south way
+                 (121.5, 14.3, 122.7, 15.9),           # DGND, its east way
+                 (126.4, 18.2, 127.7, 20.3)]           # +5V, the band's east end
+
+
+# A via keep box holds its edges too (task R12 fix round 1, M-3): vias stood exactly on four
+# boxes' east or south edges (x1, y1; the review found none on a west or north one), which the
+# search leaves open. Every box of NECK_VIA_KEEPS, J3_NECK_KEEPS and LATE_RELAY is held
+# KEEP_EDGE past those two edges (as NORTH_BAND's south edge is), so that no via stands on
+# them or within KEEP_EDGE past them; and each box's east and south edges are KEEP_EDGE inside where they were,
+# so that the region held is the one the necks were measured with. (Held KEEP_EDGE further
+# instead, on all four sides or on the two open ones, the +5V box at J3's band end failed the
+# clamp ends EVT_D11, D13 and D15, whose group did not join in three orders.) CANYON_KEEPS'
+# edges stay as they are: its columns are "x 73.9 or less and x 77.0 or more", edges
+# included.
+KEEP_EDGE = 0.1
+
+
+def _keep_box(b, layers=(F, B)):
+    from hardware.gen.route.search import rect_area
+    x1, y1 = round(b[2] + KEEP_EDGE, 6), round(b[3] + KEEP_EDGE, 6)
+    return rect_area(b[0], b[1], x1, y1, layers)
 
 
 def keep_vias():
@@ -1499,13 +1513,12 @@ def keep_vias():
     canyon (CANYON_KEEPS)."""
     from hardware.gen.route.stages import s10_comparators as s10
     from hardware.gen.route.search import rect_area
-    from hardware.gen.route.stages.s08_analog_front_ends import seg_area
     # (the band's south edge itself included: the stage test holds a via centred on it as
     # in the band, and the search's rectangle leaves its edge open; task R12c)
     nb = NORTH_BAND
     out = [rect_area(nb[0], nb[1], nb[2], nb[3] + 0.1, (F, B))]
     out += [rect_area(*b, (F, B)) for b in CANYON_KEEPS]
-    out += [rect_area(*b, (F, B)) for b in NECK_VIA_KEEPS]
+    out += [_keep_box(b) for b in NECK_VIA_KEEPS]
     ways = dict(s10.PROTECT_WAYS)
     ways.update({k: (n, 0.2, pts, via) for k, (n, pts, via) in r13_sites().items()
                  if k not in LATE_WAYS})
@@ -1513,6 +1526,8 @@ def keep_vias():
         out += _way_keeps(w, pts, via)[1]
     for layer, pts, via in fan_way():
         out += _way_keeps(FAN_W, pts, via, (layer,))[1]
+    for layer, pts, via, w in fan_hop():
+        out += _way_keeps(w, pts, via, (layer,))[1]
     return out
 
 
@@ -1538,6 +1553,37 @@ FAN_WAY = [
 
 def fan_way():
     return FAN_WAY
+
+
+# FAN_RTN's hop under the wall (the controller's ruling, task R12 fix round 1, on the fan
+# probe's option 1, fan-rtn-probe.md). FAN_WAY's west way ends in a dead end at (117.95,
+# 104.05): stage 11's copper closes every way on round J7's west end. North of NT2.1's pocket
+# stand stage 7's three wall tracks (PD2_COMP, ACC_TRIG, CAM_FRAME_BEH, y 93.2 to 95.8, layers
+# alternating), with no room for a via between them. So R13 takes FAN_RTN from NT2.1 on F.Cu
+# to a via in the pocket, north under the wall on In2.Cu (inside the +3V3 pour, in the DGND
+# region) to a via north of it, and on to C148 on the outer layers. FAN_RTN_IN2_AREA is a
+# named In2.Cu area, as J3's field and the U8/U9 inputs' crossing are, and its In2.Cu counts in
+# the In2 metric. The In2.Cu run is FAN_HOP_W wide, over N-3's 0.8 mm for margin (N-3's curve
+# fit gives 0.78 mm inner at F1's 1.0 A trip). On In2.Cu only the +3V3 fill, which yields,
+# and stage 7's two wall vias at (160.5, 95.8) and (160.5, 93.6) stand near it: the run is at
+# x 161.6, 0.3 mm clear of both (the fan probe's 0.8 mm run at x 161.45 would be 0.15 mm at
+# 1.0 mm). Its north via is at (161.6, 90.0), clear of U1's tab (pad 2, +3V3, x 161.65 to
+# 163.65, y 90.6 to 94.4; N-16) by 0.3 mm: the probe's via at (161.0, 92.8) is 0.14 mm from
+# PD2_COMP's via with a 1.0 mm run ending in it, and none fits beside the tab further south.
+# So the area runs from y 89.5 (the probe's had 92.3), and 1.0 mm fits with one via at each
+# end. R13 lays this copper; stage 11
+# holds it free, 0.2 mm edge to edge, like FAN_WAY: (layer, points, the via at its far end,
+# width). FAN_WAY stays held as R13's spare.
+FAN_RTN_IN2_AREA = (160.5, 89.5, 162.0, 97.0)
+FAN_HOP_W = 1.0
+FAN_HOP = [
+    (F, [(162.85, 97.85), (161.45, 96.45)], (161.45, 96.45), FAN_W),
+    (I2, [(161.45, 96.45), (161.6, 96.3), (161.6, 90.0)], (161.6, 90.0), FAN_HOP_W),
+]
+
+
+def fan_hop():
+    return FAN_HOP
 
 
 def inner_avoid(area=None):
@@ -1855,9 +1901,6 @@ def tpc_field_keep(net):
     return [rect_area(*r, (B,)) for r in OUT_FIELD] + [j7_b_keep()]
 
 
-WHOLE_INPUTS: list = []
-
-
 def clamp_groups():
     """The inputs, one group per driver pair, in row order: at U8 and U9 their ends'
     approach lanes stack in that order north to south (Pair.join_inputs), and their input
@@ -1891,8 +1934,7 @@ def plan(nets):
     # in development (each failure first), which joins all of them on its first pass (task
     # R12 fix round 1; by name, D3, D6, D7 and D9 close each other in, and a retry costs
     # about 5 minutes)
-    local = sorted({n for g in clamp_groups() for n in g if n.endswith("_CLAMP")
-                    and n not in WHOLE_INPUTS})
+    local = sorted({n for g in clamp_groups() for n in g if n.endswith("_CLAMP")})
     first = [n for n in ("EVT_D6_CLAMP", "EVT_D7_CLAMP", "EVT_D9_CLAMP", "EVT_D12_CLAMP",
                          "EVT_D14_CLAMP", "EVT_D15_CLAMP", "EVT_D8_CLAMP", "STIM_TRIG_CLAMP")
              if n in local]
@@ -1939,7 +1981,6 @@ def route(ctx) -> None:
     j = Joiner(ctx, s7.walls() + keep_areas() + held,
                s9.no_via() + lane_via_keep() + keep_vias(), log=say)
     in2 = inner_avoid()
-    only = os.environ.get("R12_ONLY")              # development: route only these nets
 
     def opts(net):
         if any(p.ref == "J3" for p in ctx.grid.pads if p.net == net):
@@ -1955,39 +1996,26 @@ def route(ctx) -> None:
         return options(net)
     OPTO_GROUPS[:] = opto_groups(ctx.grid, set(todo))
     for grp in plan(todo):
-        grp = [n for n in grp if not only or any(fnmatch.fnmatchcase(n.split(":")[1]
-                                                                    if ":" in n else n, o)
-                                                for o in only.split(","))]
-        if os.environ.get("R12_STOP") and os.environ["R12_STOP"] in grp:
-            break
         if grp:
             n_try = 24 if len(grp) <= 4 or any(n.endswith(("_CLAMP", "_PI")) for n in grp) else 10
-            n_try = int(os.environ.get("R12_TRIES", n_try))
             if set(grp) <= IN2_INPUTS:
                 j.in2_group(grp, opts, n_try)
             else:
                 j.group(grp, opts, tries=n_try)
         if grp and any(n.startswith("jfront:") for n in grp):
             # J3's escapes are in: the planes' ways out between their vias are held from here
-            from hardware.gen.route.search import rect_area
-            j.via_avoid += [rect_area(*b, (F, B)) for b in J3_NECK_KEEPS]
+            j.via_avoid += [_keep_box(b) for b in J3_NECK_KEEPS]
         if grp and grp[0].startswith("local:"):
             # the later pads the inputs and outputs walled in development: their ways out,
             # found once the clamp ends are in (which those ways would otherwise close)
             j.avoid += ways(ctx, PROTECT_LATE, 5.0, via_avoid=s9.no_via())
     # OWN_NETS: laid with the others free of their own cores (where they hold the way the
     # U9 inputs later find to their fans), then taken up and laid again held off them, last
-    if not only:
-        j.own_on = True
-        for net in sorted(OWN_NETS):
-            j.rip(net)
-        j.group(sorted(OWN_NETS), opts, tries=2)
-    if not only:
-        late_relay(ctx, j, say)
-    if not only and os.environ.get("R12_REPAIR"):
-        # off by default: task R12 fix round 1's one trial ran 7.6 hours (27 neck points at
-        # once; the nets taken up could not all be laid again, and the round was undone)
-        repair_necks(ctx, j, opts, say)
+    j.own_on = True
+    for net in sorted(OWN_NETS):
+        j.rip(net)
+    j.group(sorted(OWN_NETS), opts, tries=2)
+    late_relay(ctx, j, say)
     say(f"stage 11: {time.time() - t0:.0f} s, {len(ctx.failed)} nets failed", flush=True)
     ctx.stats = j.stats
     undouble(ctx, say)
@@ -1999,22 +2027,17 @@ def route(ctx) -> None:
     used = sorted({t["net"] for t in ctx.result.tracks if t["layer"] == I2
                    and t["net"] in IN2_INPUTS})
     say(f"In2.Cu crossing: allowed to {sorted(j.in2_ok)}; taken by {used}", flush=True)
-    if only:
-        return
-    if not os.environ.get("R12_NOPROBE"):
-        # the escape probe (stages 4 to 10's): no later stage's pad walled off
-        from hardware.gen.route.stages.escape import probe_near
-        from hardware.gen.route.stages.s04_barrier_parts import IntanLine
-        from hardware.gen.route.stages.s09_analog_distribution import BANK_CAPS, MUX
-        line = IntanLine(ctx.grid, ctx.result, ctx.rules, log=say)
-        stuck = line.probe() + probe_near(ctx, line, set(todo),
-                                          skip_refs=frozenset(MUX + BANK_CAPS),
-                                          skip_keys=PROBE_EXCUSED, near=3.0, track=5.0)
-        say(f"escape probe: {len(stuck)} pads walled off {stuck}", flush=True)
-        for key in stuck:
-            ctx.failed[f"probe-{key}"] = [key]
-    if os.environ.get("R12_NONECK"):
-        return
+    # the escape probe (stages 4 to 10's): no later stage's pad walled off
+    from hardware.gen.route.stages.escape import probe_near
+    from hardware.gen.route.stages.s04_barrier_parts import IntanLine
+    from hardware.gen.route.stages.s09_analog_distribution import BANK_CAPS, MUX
+    line = IntanLine(ctx.grid, ctx.result, ctx.rules, log=say)
+    stuck = line.probe() + probe_near(ctx, line, set(todo),
+                                      skip_refs=frozenset(MUX + BANK_CAPS),
+                                      skip_keys=PROBE_EXCUSED, near=3.0, track=5.0)
+    say(f"escape probe: {len(stuck)} pads walled off {stuck}", flush=True)
+    for key in stuck:
+        ctx.failed[f"probe-{key}"] = [key]
     bad = plane_check(ctx, say)
     for spec, width, pieces in bad:
         ctx.failed[f"neck-{spec}-{width}"] = [f"{p['mm2']} mm2 at {p['box']}" for p in pieces]
@@ -2039,11 +2062,11 @@ LATE_WAYS = {"U15.1": ("DGND", [(110.8, 81.075), (111.7, 81.075)], (111.7, 81.07
 RELAY_IN2_KEEP = (105.5, 78.0, 113.5, 94.0)
 # EVT_D10_CLAMP's In2.Cu hop via at (93.65, 84.05), between J10's pins 1 and 2 and 0.9 mm
 # from EVT_D4_PI's hop via over BARCODE_PI's row, cut a 1 mm2 island of DGND off beside
-# J10.2 (a DGND pin) on In1.Cu: its hop is laid again with no via in RELAY_VIA_KEEP there.
-# (net, window, [via keep boxes])
+# J10.2 (a DGND pin) on In1.Cu: its hop is laid again with no via in the box LATE_RELAY's
+# third element gives. (net, window, [via keep boxes])
 LATE_RELAY = [("EVT_D15_CLAMP", (110.6, 78.5, 112.5, 88.5), []),
               ("RWD_CMD_CLAMP", (110.6, 78.5, 112.5, 88.5), []),
-              ("EVT_D10_CLAMP", (93.2, 83.6, 94.1, 84.5), [(91.0, 83.2, 94.6, 85.0)])]
+              ("EVT_D10_CLAMP", (93.2, 83.6, 94.1, 84.5), [(91.0, 83.2, 94.5, 84.9)])]
 
 
 def _in_box(q, box):
@@ -2057,7 +2080,10 @@ def _seg_hits(a, b, box, step=0.05):
 
 
 def late_relay(ctx, j, say=print):
-    """LATE_RELAY, then LATE_WAYS checked free (else the relay is put back)."""
+    """LATE_RELAY: each run's part in its window is taken up and its two cut ends joined
+    again, off LATE_WAYS and the run's via keeps. A run that cannot be (a cut without two
+    ends, or no way) is put back as it was and fails the stage; and so does LATE_WAYS not
+    free, 0.2 mm edge to edge, of this stage's other copper once the relays are done."""
     from hardware.gen.route.search import Copper, rect_area, route_connection
     from hardware.gen.route.stage import RouteResult
     keep_a, keep_v = [], []
@@ -2082,6 +2108,7 @@ def late_relay(ctx, j, say=print):
         ends = sorted(e for e in set(tips) if sum(1 for f in tips if f[0] == e[0]) == 1)
         if len(ends) != 2:
             say(f"late relay: {net}: {len(ends)} cut ends {ends}; left as it is", flush=True)
+            ctx.failed.setdefault(f"relay-{net}", []).append(f"{len(ends)} cut ends")
             continue
         snap = j.deep_snapshot()
         j.rip(net)
@@ -2100,18 +2127,50 @@ def late_relay(ctx, j, say=print):
             avoid.append(rect_area(*RELAY_IN2_KEEP, (I2,)))
         path = route_connection(j.g, net, [src], [dst], o.get("lays", (F, B)), avoid=avoid,
                                 via_avoid=j.via_avoid + keep_v
-                                + [rect_area(*b, (F, B)) for b in vkeeps],
+                                + [_keep_box(b) for b in vkeeps],
                                 layer_cost=o.get("layer_cost", {B: 3.0}),
                                 max_pops=o.get("max_pops", MAX_POPS))
         if path is None:
             say(f"late relay: {net} cannot be joined again off LATE_WAYS; put back", flush=True)
             j.deep_restore(snap)
+            ctx.failed.setdefault(f"relay-{net}", []).append("no way off LATE_WAYS")
             continue
         r.add_path(path)
         j.g.add_copper(r)
         mm = sum(math.dist(a, b) for t in path.tracks() for a, b in zip(t["pts"], t["pts"][1:]))
         say(f"late relay: {net}: {len(gone)} pieces in {win} laid again, {mm:.1f} mm, "
             f"{len(path.vias())} vias", flush=True)
+    for key, (net, pts, via) in LATE_WAYS.items():
+        hits = way_conflicts(ctx.result, net, pts, via)
+        if hits:
+            say(f"late relay: {key}'s way not free: {hits}", flush=True)
+            ctx.failed.setdefault(f"way-{key}", []).extend(hits)
+
+
+def way_conflicts(result, net, pts, via, gap=CLEAR) -> list:
+    """The nets of `result`'s copper (tracks, vias, fixed) other than `net` within `gap`,
+    edge to edge, of a way's 0.2 mm F.Cu stub `pts` or its via (every layer)."""
+    d = result.as_dict()
+    tracks = d["tracks"] + [f["track"] for f in d["fixed"] if "track" in f]
+    vias = d["vias"] + [f["via"] for f in d["fixed"] if "via" in f]
+    items = [(F, a, b, 0.1) for a, b in zip(pts, pts[1:])] + [(None, via, via, VIA_R)]
+    hits = set()
+
+    def dist(a, b, c, e):                # segment to segment, by 0.05 mm samples of a-b
+        n = max(1, int(math.dist(a, b) / 0.05))
+        return min(_seg_d((a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n), c, e)
+                   for k in range(n + 1))
+    for layer, a, b, h in items:
+        for t in tracks:
+            if t["net"] == net or (layer and t["layer"] != layer):
+                continue
+            if any(dist(a, b, c, e) - h - t["width"] / 2 < gap - 1e-6
+                   for c, e in zip(t["pts"], t["pts"][1:])):
+                hits.add(t["net"])
+        for v in vias:
+            if v["net"] != net and dist(a, b, v["at"], v["at"]) - h - v["size"] / 2 < gap - 1e-6:
+                hits.add(v["net"])
+    return sorted(hits)
 
 
 # The planes' integrity (the controller's ruling, task R12 fix round 1): on +5V, +3V3 and
@@ -2122,62 +2181,6 @@ def late_relay(ctx, j, say=print):
 NECK_NETS = ("+5V:In2.Cu", "+3V3:In2.Cu", "DGND:In1.Cu")
 NECK_FLOOR = 2.0
 PLACED = Path(__file__).resolve().parents[4] / "build" / "route" / "placed" / "breakout.kicad_pcb"
-
-
-# The planes' repair (the controller's ruling, task R12 fix round 1: "via keeps or In2 keeps
-# at the neck, then re-lay the nets that made it"). Each round measures the planes
-# (plane_check); for every piece that hangs on a neck at NECK_FLOOR or less, each point where
-# it was joined (plane_necks' necks) gets a via keep NECK_KEEP_R round it (no via antipad
-# within 1.0 mm of the point), and on +5V or +3V3 an In2.Cu keep NECK_IN2_R round it (no
-# In2.Cu track's copper within 1.0 mm), and the nets with this stage's engine vias, or In2.Cu
-# tracks, within NECK_NEAR of the point are taken up and laid again, one by one, under the
-# keeps. A round that fails to lay a net again is undone, and the repair stops there (the
-# stage then fails on the planes). The keeps stay for the rest of the stage.
-NECK_ROUNDS = 8
-NECK_NEAR = 1.8
-NECK_IN2_R = 1.35
-NECK_LOG: list = []                  # (round, NET:LAYER, point, nets laid again)
-
-
-def repair_necks(ctx, j, opts, say=print):
-    from hardware.gen.route.search import rect_area
-    from hardware.gen.route.stages.s08_analog_front_ends import seg_area
-    from hardware.gen.route.stage import _pt_seg
-    for rnd in range(1, NECK_ROUNDS + 1):
-        bad = plane_check(ctx, say)
-        if not bad:
-            say(f"necks: round {rnd}: none at {NECK_FLOOR} mm or less", flush=True)
-            return
-        pts = []
-        for spec, width, pieces in bad:
-            for pc in pieces:
-                pts += [(spec, tuple(q)) for q in pc.get("necks", [])]
-        nets = set()
-        for spec, q in pts:
-            nets |= {v["net"] for v in ctx.result.vias if math.dist(v["at"], q) < NECK_NEAR}
-            if spec.endswith(I2):
-                nets |= {t["net"] for t in ctx.result.tracks if t["layer"] == I2 and any(
-                    _pt_seg(q[0], q[1], *a, *b)[0] < NECK_NEAR - 0.2
-                    for a, b in zip(t["pts"], t["pts"][1:]))}
-        say(f"necks: round {rnd}: {len(pts)} neck points {[p for _, p in pts]}; laying again "
-            f"{sorted(nets)}", flush=True)
-        if not nets:
-            say("necks: no engine copper at them: not this stage's to close", flush=True)
-            return
-        snap = j.deep_snapshot()
-        for spec, q in pts:
-            j.via_avoid.append(seg_area(q, q, NECK_KEEP_R, (F, B)))
-            if spec.endswith(I2):
-                j.avoid.append(seg_area(q, q, NECK_IN2_R, (I2,)))
-        for n in sorted(nets):
-            j.rip_all(n)
-        failed = [n for n in sorted(nets) if not j.item(n, opts)]
-        if failed:
-            say(f"necks: round {rnd}: {failed} cannot be laid again under the keeps; undone",
-                flush=True)
-            j.deep_restore(snap)
-            return
-        NECK_LOG.append((rnd, [p for _, p in pts], sorted(nets)))
 
 
 def plane_check(ctx, say=print) -> list:

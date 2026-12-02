@@ -1164,6 +1164,8 @@ to 2026-12-01, tasks R12, R12 fix round 1 and R12c):
     all eight of U9's take the crossing.
   - A run laid again last (`late_relay`) keeps its In2.Cu out of `RELAY_IN2_KEEP` (x
     105.5-113.5, y 78-94, under U15 and between it and J12).
+  - FAN_RTN's hop, `FAN_RTN_IN2_AREA` (x 160.5-162, y 89.5-97): R13's copper, held by stage 11
+    (below).
   - No In1.Cu signal anywhere.
 - **The planes' necks after stage 11** (`plane_check`, the judge's erosion and its 5 mm2
   floor; the stage fails on a split at 2.0 mm or less, or on a second island). None of +5V
@@ -1197,26 +1199,63 @@ to 2026-12-01, tasks R12, R12 fix round 1 and R12c):
   `FAN_RTN` and `INTAN_GND`. Every other net of two or more pins is complete (438 nets, 0
   unconnected).
 - **R13's ways, held free by stage 11, 0.2 mm edge to edge** (`test_stage_11_r13_sites_stay_free`,
-  `test_stage_11_fan_way_stays_free`, `test_stage_10_protect_ways_stay_free`):
+  `test_stage_11_fan_way_stays_free`, `test_stage_11_fan_hop_stays_free`,
+  `test_stage_10_protect_ways_stay_free`):
   - `r13_sites()`: each driver pair's rail pins, U11.10 and U11.19 (N-13's exemption), the
     clamp diodes' rail pins by J3 and the others in `R13_WAYS`, and U15.1's way into U15's
     body (`LATE_WAYS`, held from the stage's last step).
   - Stage 10's `PROTECT_WAYS` and stage 9's rail and bypass sites.
-  - `FAN_WAY`, FAN_RTN's way out of NT2.1's pocket: F.Cu to a via at (148.6, 104.05), B.Cu
-    west along y 104.05 to a via at (117.95, 104.05).
-- **The fan corridor: not held beyond (117.95, 104.05), and R13 cannot go on from there.**
-  - After stage 11, the fan probe (FAN_12V and FAN_RTN routed alone, 0.8 mm, F.Cu and B.Cu,
-    x = 170 walled, no via in NO_VIA) routes FAN_12V (208 mm, 10 vias) and joins every
-    FAN_RTN pad but NT2.1.
-  - From the way's west via, the only way on is round J7's west end and north of J7 to C148
-    (the search's way on the stage-10 board: y 98.5 under J7's south row, x 101.5 past J7.1,
-    y 90.5-92.2 north of J7, B.Cu north-east to (128.65, 81.0)).
-  - On the stage-11 board, 20 of stage 11's nets lie on that way: the outputs to J7, the
-    inputs crossing J7's row, `PD2_COMP_TPC`, `RWD_DLVR` and `RWD_DLVR_PI`.
-  - Holding the whole way from the start is what R12's first round tried (the search's way
-    then, B.Cu in J7's south band): the outputs to J7 then failed in every order. A ruling is
-    needed: a fan return that does not start at NT2.1's pocket, or a stage-11 re-plan of the
-    J7 belt that keeps that way.
+  - `FAN_HOP`, FAN_RTN's hop from NT2.1 under stage 7's wall (below), and `FAN_WAY`, its
+    west way out of the pocket (F.Cu to a via at (148.6, 104.05), B.Cu west along y 104.05 to a
+    via at (117.95, 104.05)), a dead end now kept as a spare.
+- **FAN_RTN's way to NT2.1: a hop under stage 7's wall on In2.Cu** (the controller's ruling,
+  R12 fix round 1, on the fan probe's option 1, `fan-rtn-probe.md`). `FAN_WAY` ends in a dead
+  end: stage 11's copper closes every way on round J7's west end. North of NT2.1's pocket,
+  stage 7's `PD2_COMP`, `ACC_TRIG` and `CAM_FRAME_BEH` (y 93.2 to 95.8, layers alternating)
+  leave no room for a via between them. So R13 lays (`FAN_HOP`, held by stage 11, 0.2 mm edge
+  to edge):
+  - F.Cu, 0.8 mm, from NT2.1 (162.85, 97.85) to a via at (161.45, 96.45) in the pocket;
+  - **In2.Cu, 1.0 mm** (`FAN_HOP_W`), north along x 161.6 to a via at (161.6, 90.0): 6.51 mm,
+    in the +3V3 pour of the DGND region. It runs 0.3 mm clear of stage 7's wall vias at
+    (160.5, 95.8) and (160.5, 93.6). Its via stands 0.3 mm clear of U1's tab (pad 2, N-16).
+  - From there, outer layers to C148: the fan probe's way is F.Cu and B.Cu, 14.7 mm, 2 vias.
+    NT2.1's whole leg is 23.2 mm with 4 vias.
+  - **N-3:** 1.0 mm inner against the curve fit's 0.78 mm at F1's 1.0 A trip; one via at each
+    end of the hop.
+  - **The named area** `FAN_RTN_IN2_AREA` is x 160.5-162, y 89.5-97, a third named In2.Cu area
+    besides J3's field and the U8/U9 crossing. The probe's area ran from y 92.3. Its 6.51 mm
+    counts in the In2 metric.
+  - **Measured:**
+    - with the hop laid, the fan probe joins FAN_RTN to NT2.1;
+    - with the hop and that way on laid, DRC adds nothing (no clearance, hole or N-16 item);
+    - with the hop laid, +5V, +3V3 and DGND first split at 2.5 mm, one island each.
+  - **Tests:** `test_stage_11_fan_hop_stays_free`, `test_stage_11_fan_probe_joins_nt2_through_the_hop`
+    and `test_stage_11_planes_hold_with_the_fan_hop`.
+  - `FAN_WAY` stays held as R13's spare.
+- **For R13, the planes beyond what the stage checks** (R12 fix round 1, the review's M-2 and
+  M-6):
+  - **Slivers that island removal deletes.** Refilled with removal off, +5V (In2.Cu) has 8
+    pieces: the plane and 7 slivers of 0.33 to 1.49 mm2, 4.83 mm2 in all. +3V3 has 6: the
+    pour and 5 slivers of 0.35 to 0.59 mm2, 2.51 mm2 in all; one of them was there before
+    stage 11.
+    - They lie round J7.1, U15, the output fan's via rows (y 38.9 to 40) and BARCODE_PI's
+      header row.
+    - The board's island removal deletes them, so they hold no copper. The judge's island
+      count and stage 11's check (after removal) cannot see them.
+    - They are under NECK_PIECE_MM2 (the class the Notes from R10 accept).
+  - **U11.19's ground via** (the review's measurement, 0.05 mm steps). R13's way via for U11.19 (DGND, at (79.75, 159.275), `r13_sites`)
+    alone hangs about 3,120 mm2 of +5V on a neck of 2.20 to 2.25 mm. That piece is the plane's
+    south part, x 72 to 153, y 151 to 238: the U10 pair and the Intan side's +5V. It is above
+    the 2.0 floor. No other R13 site moves a +5V piece over 100 mm2.
+- **K-3 material: stage 6's two re-planned nets changed their reference plane** (R12 fix round
+  1, the review's M-7).
+  - `BARCODE_PI` ran on F.Cu over DGND (In1.Cu), with 10.8 mm of its 36.9 mm over no plane
+    (the header pins' antipads). It now runs on B.Cu over +5V (In2.Cu), with 15.4 mm of its
+    31.9 mm of B.Cu over no plane; the new gaps are at x 105.6-107.5 and x 90.9-94.6.
+  - `CAM_SYNC_BEH1` ran 160.6 mm over DGND. It now runs 156.6 mm of B.Cu over +5V, unbroken
+    but at its vias.
+  - Both are K-3-compatible: DGND-domain rails, no +/-12V under them. The other four camera
+    syncs already ran this way (as the Notes from R7 recorded for `BARCODE_BUF`).
 
 R13 also updates `placement.md` (every nudge), the `hardware/README.md` counts, and
 `routing-brief.md` §6 (closed items). It records which "by eye" items of §7 item 5 the
