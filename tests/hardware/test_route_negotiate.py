@@ -831,6 +831,9 @@ def test_impossible_is_reported(rules):
     assert neg.blockers == sorted(set(neg.blockers))
     assert len(neg.rounds) <= 40
     assert neg.hard_blocked == []
+    # round 4: an impossible group tries every set of the portfolio, in order
+    assert [a[0] for a in neg.attempts] == [name for name, _ in negotiate_mod.PORTFOLIO]
+    assert not any(a[1] for a in neg.attempts)
 
 
 def test_hard_blocked_is_not_retried(rules, monkeypatch):
@@ -886,6 +889,65 @@ def test_hotspot_rips_and_steers(rules):
     assert neg.rounds[0].hotspots == ("neck:test",)
     assert neg.rounds[1].ripped == ("V",)
     assert neg.rounds[-1].hotspots == ()
+
+
+def test_portfolio_scales_the_centre():
+    """Round 4: a portfolio set multiplies the centre's constants; p_growth's multiplier
+    scales its excess over 1."""
+    centre = dict(p_fac0=0.1, p_growth=1.3, h_step=0.0, pair_step=1.0, entry=10.0,
+                  line_bias=0.05)
+    got = negotiate_mod._scaled(centre, {"entry": 2.0, "p_growth": 0.5, "pair_step": 1.5})
+    assert got == pytest.approx(dict(centre, entry=20.0, p_growth=1.15, pair_step=1.5))
+    with pytest.raises(ValueError, match="portfolio"):
+        negotiate_mod._scaled(centre, {"stall_rounds": 2.0})
+
+
+def test_portfolio_tries_sets_in_order(rules, monkeypatch):
+    """Round 4: the sets are tried in order until one converges; the board is cleared of the
+    group's copper between attempts; a connection hard-blocked in one attempt is not searched
+    in the next, and is reported once."""
+    g, conns = bundles(rules)
+    seen = []
+    real = negotiate_mod._attempt
+
+    def fake(grid, cs, group, checks, max_rounds, hot_step, stall_rounds, **cons):
+        assert not any(k[0] == group for k in grid._soft)      # a clean board each time
+        seen.append(([c.key for c in cs], cons))
+        if len(seen) == 1:                                       # A1 hard-blocked, no luck
+            neg = real(grid, cs[1:2], group, checks, 1, hot_step, stall_rounds, **cons)
+            neg.converged = False
+            neg.hard_blocked = [("A1", [])]
+            return neg
+        return real(grid, cs[1:2], group, checks, max_rounds, hot_step, stall_rounds, **cons)
+    monkeypatch.setattr(negotiate_mod, "_attempt", fake)
+    neg = negotiate(g, conns, portfolio=(("one", {}), ("two", {"entry": 2.0}),
+                                         ("three", {"entry": 3.0})))
+    assert [a[0] for a in neg.attempts] == ["one", "two"]
+    assert [a[1] for a in neg.attempts] == [False, True]
+    assert "A1" in seen[0][0] and "A1" not in seen[1][0]
+    assert seen[1][1]["entry"] == 2.0 * seen[0][1]["entry"]
+    assert neg.constants == seen[1][1]
+    assert neg.hard_blocked == [("A1", [])]
+
+
+def test_portfolio_without_convergence_returns_the_best(rules):
+    """Round 4: when no set converges, the attempt with the fewest contested cells at its
+    stop is returned, and the grid's soft copper is exactly its paths (RF-2)."""
+    nets = ("C1", "C2", "C3", "C4")
+    g = channel_board(rules, nets, nets, half=0.85, through=False)
+    conns = [Connection(n, "SIG_" + n, tuple(pads_of(g, "L" + n)), tuple(pads_of(g, "R" + n)),
+                        ("F.Cu",)) for n in nets]
+    neg = negotiate(g, conns, max_rounds=4, portfolio=(("a", {}), ("b", {"entry": 3.0})))
+    assert not neg.converged and [a[0] for a in neg.attempts] == ["a", "b"]
+    fresh = channel_board(rules, nets, nets, half=0.85, through=False)
+    for c in conns:
+        p = neg.paths[c.key]
+        fresh.add_copper(result(p.tracks(), p.vias()), group="neg", key=c.key)
+    assert sorted(g._soft) == sorted(fresh._soft)
+    full = (0, 0, g.nx - 1, g.ny - 1)
+    got = g.occupancy("PROBE", 0.2, full, ("F.Cu",), None, "neg")[0]
+    want = fresh.occupancy("PROBE", 0.2, full, ("F.Cu",), None, "neg")[0]
+    assert all(np.array_equal(got[L], want[L]) for L in want)
 
 
 def test_negotiate_deterministic(rules, solved):

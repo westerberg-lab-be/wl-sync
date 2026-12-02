@@ -77,6 +77,29 @@ With entry 20 the faithful bundles and the belt converge at all 11 settings and 
 realistic bundles at 3 of them (entry 10, pair_step 0.5 and 1.5). The longest run of
 rounds without a new least count of contested cells before a run converged was 26, so a
 stall rule shorter than that stops runs that would converge: stall_rounds is max_rounds.
+
+The portfolio (round 4, 2026-12-02). One set of constants is a point, and for the realistic
+bundles a fragile one, so negotiate() tries a fixed, ordered list of sets, each multipliers
+on the centre above, and returns the first that converges (`PORTFOLIO`; `Negotiated.attempts`
+says which were tried). The order is fixed, so the result is as repeatable as one set's.
+Each set, and why it is there (the runs: task-N3-round4-report.md):
+
+1. centre: the constants above. All three benchmarks converge with it.
+2. dear-entry (entry x2, pair_step x0.5): for an entry too cheap. At the centre it converges
+   all three (faithful 7, realistic 17, belt 7 rounds); with the centre's entry halved (5),
+   where the centre set fails on the faithful and the realistic bundles, it converges both.
+3. cheap-entry (entry x2/3): for an entry too dear. The realistic bundles fail at entry 15,
+   20 and 30 with the other constants at the centre, and converge at 10.
+4. strong-line (line_bias x2): for a tie-break too weak. The realistic bundles fail at
+   line_bias 0.025 and converge at 0.05.
+5. slow-growth (p_growth x0.5): the quickest realistic run seen (8 rounds, at 1.15).
+
+With the centre moved 50% either way on each constant, one at a time, and the whole
+portfolio scaled with it, the portfolio converges at all 11 settings on each benchmark (33
+of 33), against 30 of 33 for the centre set alone. Sets 4 and 5 were never reached there;
+they are the next fallbacks. This was measured on the same three benchmarks the sets were
+chosen on, so it shows the portfolio covers their region, not that it generalises.
+A run that converges nowhere tries every set: up to five times max_rounds rounds.
 """
 from __future__ import annotations
 
@@ -103,6 +126,15 @@ PAIR_STEP = 1.0             # pair history per round two nets meet
 ENTRY = 10.0                # mm per unit of occupancy entered, times the present factor
 LINE_BIAS = 0.05            # the flight-line tie-break, per mm off the line
 STALL_ROUNDS = 40           # = max_rounds: progress comes in bursts (the module docstring)
+# The constant sets tried in order, as multipliers on the constants above (the module
+# docstring says why each).
+PORTFOLIO = (
+    ("centre", {}),
+    ("dear-entry", {"entry": 2.0, "pair_step": 0.5}),
+    ("cheap-entry", {"entry": 2.0 / 3.0}),
+    ("strong-line", {"line_bias": 2.0}),
+    ("slow-growth", {"p_growth": 0.5}),
+)
 _VIA = len(LAYERS)          # the via array's index in a cell key (layer index, iy, ix)
 
 
@@ -145,6 +177,8 @@ class Negotiated:
     hard_blocked: list        # [(key, [(netname, origin)])]: unroutable even ignoring soft copper
     blockers: list            # [(netname, origin)] walling the contested cells, sorted
     stop: str = ""            # "converged", "stalled" or "max_rounds"
+    attempts: list = field(default_factory=list)   # [(set name, converged, rounds)], in order
+    constants: dict = field(default_factory=dict)  # the constants of the attempt returned
 
 
 @dataclass
@@ -160,9 +194,16 @@ def negotiate(grid: Grid, conns: list[Connection], *, group: str = "neg",
               max_rounds: int = 40, p_fac0: float = P_FAC0, p_growth: float = P_GROWTH,
               h_step: float = H_STEP, pair_step: float = PAIR_STEP, entry: float = ENTRY,
               line_bias: float = LINE_BIAS, hot_step: float = 4.0,
-              stall_rounds: int = STALL_ROUNDS) -> Negotiated:
+              stall_rounds: int = STALL_ROUNDS, portfolio: tuple = PORTFOLIO) -> Negotiated:
     """Route `conns` together by negotiated congestion (the module docstring). The grid
-    keeps the final paths as soft copper of `group`, which must hold none when called."""
+    keeps the final paths as soft copper of `group`, which must hold none when called.
+
+    The constants given are the centre; `portfolio` is the ordered constant sets tried, each
+    (name, {constant: multiplier}) on that centre (p_growth's multiplier scales its excess
+    over 1). The first set that converges is returned; if none does, the attempt that ended
+    with the fewest contested cells (the earliest of equals), its paths laid again as the
+    group's soft copper. A connection hard-blocked in one attempt is hard-blocked in all
+    (soft copper ignored, no constant routes it), so it is searched in the first only."""
     keys = [c.key for c in conns]
     if len(set(keys)) != len(keys):
         dup = sorted({k for k in keys if keys.count(k) > 1})
@@ -174,7 +215,54 @@ def negotiate(grid: Grid, conns: list[Connection], *, group: str = "neg",
         raise ValueError(f"the grid already holds soft copper of group {group!r}")
     if max_rounds < 1 or stall_rounds < 1:
         raise ValueError("max_rounds and stall_rounds must be at least 1")
+    if not portfolio:
+        raise ValueError("the portfolio must hold at least one constant set")
+    centre = dict(p_fac0=p_fac0, p_growth=p_growth, h_step=h_step, pair_step=pair_step,
+                  entry=entry, line_bias=line_bias)
+    hard: list = []
+    attempts: list = []
+    best = None
+    for name, mult in portfolio:
+        cons = _scaled(centre, mult)
+        skip = {k for k, _ in hard}
+        neg = _attempt(grid, [c for c in conns if c.key not in skip], group, checks,
+                       max_rounds, hot_step, stall_rounds, **cons)
+        hard += neg.hard_blocked
+        attempts.append((name, neg.converged, len(neg.rounds)))
+        neg.constants = cons
+        if neg.converged:
+            best = neg
+            break
+        left = neg.rounds[-1].contested_cells + len(neg.rounds[-1].hotspots)
+        if best is None or left < best_left:
+            best, best_left = neg, left
+        for c in conns:                              # clear the board for the next set
+            grid.remove_soft(group, c.net, c.key)
+    else:
+        for c in conns:                              # the best attempt's copper, again
+            if c.key in best.paths:
+                p = best.paths[c.key]
+                grid.add_copper(_Laid(p.tracks(), p.vias()), group=group, key=c.key)
+    best.hard_blocked = hard
+    best.attempts = attempts
+    return best
 
+
+def _scaled(centre: dict, mult: dict) -> dict:
+    """The centre's constants with `mult` applied: p_growth's excess over 1 scaled, the
+    others scaled outright."""
+    out = dict(centre)
+    for k, m in mult.items():
+        if k not in out:
+            raise ValueError(f"portfolio names {k!r}, not one of {sorted(out)}")
+        out[k] = 1.0 + (out[k] - 1.0) * m if k == "p_growth" else out[k] * m
+    return out
+
+
+def _attempt(grid: Grid, conns: list, group: str, checks: tuple, max_rounds: int,
+             hot_step: float, stall_rounds: int, *, p_fac0: float, p_growth: float,
+             h_step: float, pair_step: float, entry: float, line_bias: float) -> Negotiated:
+    """One negotiation at one set of constants (the module docstring's loop)."""
     # history over the whole grid (N2's Congestion asks for it), on the layers in play only;
     # soft copper free is no history at all and no present price
     shape = (grid.ny, grid.nx)
