@@ -440,6 +440,27 @@ for _ref, (_x, _y, _rot, _lx, _ly) in {
     ANCHORS[_ref] = (_x, _y, _rot)
     ANCHOR_LABEL[_ref] = (_lx, _ly)
 
+# C75 (U32's -12V bypass, -12V pad 1 and AGND pad 2), nudged 1.0 mm west by task R13 (the
+# controller's ruling, 2026-12-02). Where pass 3 put it, (261.75, 207.25), both pads lie in one
+# pocket of stage 9's copper (A_EYE_LP, A_PD2_NI, A_PD2_NI_B, A_PD2_NI_BUF) that holds one via:
+# N-16 (a via's copper 0.2 mm from every SMD pad) and the 0.2 mm clearance need two vias' centres
+# 0.8 mm apart, and the pocket gives 0.66 mm, so whichever pad took the via the other had no way
+# to its plane. 1.0 mm west each pad has its own. ref -> (x, y, rot, label x, label y): its
+# text moves with it. Held where pass 3 put them: with C75 taken out of pass 3, the buffers'
+# bypass capacitors after it (C77, C79, C81, C83, C85) each shift one place along, and R85
+# 1.0 mm west into C75's old room.
+for _ref, (_x, _y, _rot, _lx, _ly) in {
+    "C75": (260.75, 207.25, 180, 260.75, 205.72),   # was (261.75, 207.25, 180)
+    "C77": (275.75, 207.25, 180, 275.75, 205.72),   # held
+    "C79": (289.75, 207.25, 180, 289.75, 205.72),   # held
+    "C81": (202.75, 21.25, 180, 202.75, 19.72),     # held
+    "C83": (218.75, 21.25, 180, 218.75, 19.72),     # held
+    "C85": (234.75, 21.25, 180, 234.75, 19.72),     # held
+    "R85": (264.25, 205.0, 90, 264.25, 202.72),     # held
+}.items():
+    ANCHORS[_ref] = (_x, _y, _rot)
+    ANCHOR_LABEL[_ref] = (_lx, _ly)
+
 # Silkscreen notes beside each slot, as the mule has: (text, centre, height).
 BARRIER_TEXT = [
     ("NI ISOLATION BARRIER", (40.0, 104.0), 1.0),
