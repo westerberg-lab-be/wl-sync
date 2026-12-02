@@ -49,11 +49,12 @@ def probe_near(ctx, line, done, skip_refs=frozenset(), skip_keys=frozenset(),
             for k in range(len(t["pts"]) - 1)]
     mine += [(v["at"], v["at"]) for v in res["vias"] + [f["via"] for f in res["fixed"]
                                                         if "via" in f]]
-    ends = []
+    ends, through = [], {}
     for r in list(ctx.earlier) + [ctx.result]:
         d = r.as_dict()
         for t in d["tracks"] + [f["track"] for f in d["fixed"] if "track" in f]:
             ends += [(t["net"], t["pts"][0]), (t["net"], t["pts"][-1])]
+            through.setdefault(t["net"], []).extend(zip(t["pts"], t["pts"][1:]))
         for v in d["vias"] + [f["via"] for f in d["fixed"] if "via" in f]:
             ends.append((v["net"], v["at"]))
     count = {}
@@ -71,6 +72,9 @@ def probe_near(ctx, line, done, skip_refs=frozenset(), skip_keys=frozenset(),
             continue
         if any(n == p.net and _inside(q[0], q[1], list(p.polygon)) for n, q in ends):
             continue                                  # it has copper: it has left
+        if any(_seg_d(p.at, a, b) < 0.05 for a, b in through.get(p.net, [])):
+            continue                # its own net's track runs through its centre (task R12c:
+            #                         stage 6's BARCODE_RAW along U15's pins 2 to 9)
         probed.append(p.key)
         path = route_connection(ctx.grid, p.net, [p], [ViaSite()], (F,), allow_via=False,
                                 max_cost=track, avoid=line.fences)

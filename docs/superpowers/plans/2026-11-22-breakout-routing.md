@@ -1100,6 +1100,124 @@ controller's fix round 1, 2026-11-29). The counts are the task review's single-n
   - U55's internal 0.2 mm gaps: pin 7's 0.15 mm neck between pin 8's via and pin 6's pad.
   - The USB pair at 0.25 mm from NT3.
 
+Notes from R12 (stage 11, the remaining digital nets; the controller's rulings of 2026-11-29
+to 2026-12-01, tasks R12, R12 fix round 1 and R12c):
+
+- **Stage 6 re-planned (task R12c, the controller's ruling of 2026-12-01; commit 894c6b6).**
+  Stage 11 did not converge for three rounds. The R12 placement probe found the cause in two
+  stage-6 F.Cu runs, not in any part's position:
+  - `CAM_SYNC_BEH1` ran on F.Cu south of J8-J12 along y 89.8 (x 80 to 114.6), then up x 78;
+  - `BARCODE_PI` ran on F.Cu along the J8-J12 pin-1 row (y 79.9 to 82.5, x 82 to 112.8).
+
+  Together they walled the F.Cu way west of J7, so 12 of the 20 buffer inputs crossed through
+  J7's pin rows. J7's north row has 19 gaps; the inputs and the outputs that reach the south
+  row from the north asked for 22. Both nets now run on B.Cu, and no part moved:
+
+  | Net | Before | After | How |
+  |---|---|---|---|
+  | `BARCODE_PI` | 36.92 mm, 0 vias, 1.087 x MST | 37.15 mm, 1 via, 1.094 x MST | `fixed()`: out of U15's top to `PI_VIA` (112.8, 79.9), then B.Cu along the header row |
+  | `CAM_SYNC_BEH1` | 160.57 mm, 0 vias, 1.165 x MST | 161.27 mm, 5 vias, 1.170 x MST | B.Cu at F.Cu cost 5, like the other camera syncs; its riser is the column beside J12 (`BEH1_RISER_X`, x 103.4-105.2) up to its lane at y 65.3. The vias: one at R199, and two F.Cu hops, over `BARCODE_BUF`'s and `BARCODE_PI`'s B.Cu runs |
+
+  - Stages 06 to 10 were routed again from their modules, in order. Stage 6 changed only
+    these two nets (18 identical). Stages 07 to 10 are identical net by net (55, 68, 74 and
+    20 nets).
+  - Stage 6's escape probe walls 0 pads. K-2, K-4 and the 1.5 x MST bound still PASS, and
+    every earlier due item too (stage tests 02 to 10). DRC still gives 24
+    `silk_edge_clearance`.
+  - The Notes from R7 describe `CAM_SYNC_BEH1` on F.Cu and the event nets' via costs north
+    of J7. Both are superseded by this re-plan.
+- **What stage 11 holds for itself, and why** (`s11_remaining_digital.py`; each constant says
+  what it fixed and how it was found):
+  - **U11's four J3 outputs go first, before the outputs to J7** (`TPC_ORDER`). Their lanes
+    end side by side beside J7's west end (`TPC_TOP`), where the outputs wrap round to J7's
+    south row. Laid after those outputs, a lane top was walled in every order. Laid first and
+    free, they crossed the outputs' field and the outputs' group did not join. So three go
+    west of the field (`TPC_GO_WEST`, `TPC_WEST`: B.Cu north-west, F.Cu north west of U5, in
+    along J3's north edge, which holds three panel nets), and `PD2_COMP_TPC` goes north-east
+    across it on F.Cu, as the inputs do. The outputs' group then starts with `PI_FIRST`, the
+    order it joined in on the probe's E2 board.
+  - **The outputs' field starts at y 67.3** (`OUT_FIELD`), below `CAM_SYNC_BEH1`'s new lane.
+  - **No via of the stage in the +5V band north of J3** (`NORTH_BAND`), its south edge
+    included: the west TPC runs' vias stand at y 4.1.
+  - **U6's input lanes reach down to y 66** (`LANE_BOTTOM`), across stages 6 and 7's B.Cu
+    rows, so that the outputs' F.Cu hops there no longer wall U9's inputs off their columns.
+  - **Pads whose ways are reserved** (`PROTECT`, from the start): the earlier list, plus
+    C28.1, R158.1, R160.1 and U11.20 (walled by `RWD_DLVR` once it had a way), R179.1, C27.2
+    and R220.1.
+  - **The escape probe** (`escape.probe_near`, shared with stages 6 to 10) now counts a pad
+    whose own net's track runs through its centre as joined: stage 6's `BARCODE_RAW` runs
+    along U15's pins 2 to 9, and the probe had flagged pins 4 to 8. Stages 06 to 10 route
+    byte-identical with the change.
+  - **Runs laid again last** (`late_relay`, `LATE_RELAY`): the part of a run inside a window
+    is taken up and its two ends joined again.
+    - `EVT_D15_CLAMP` and `RWD_CMD_CLAMP` ran up U15's body, across U15.1's only way. U15.1
+      is R13's, `LATE_WAYS`. They are laid again off it.
+    - `EVT_D10_CLAMP`'s In2.Cu hop via cut a 1 mm2 DGND island off beside J10.2. It is laid
+      again with no via there.
+    - Held from the start instead, U15.1's way moved the U9 inputs, and their In2.Cu hops
+      round U15 left +5V/DGND necks of 1.0 to 1.7 mm in every variant tried.
+- **The In2.Cu areas** (the controller's rulings, task R12):
+  - J3's escape field, `J3_AREAS`: the same polygon as stage 2's hole in +5V
+    (`s02_planes.J3_FIELD`), J3's pin field and, east of x 104.5, the escapes' via rows.
+  - U8's and U9's inputs, `INPUTS_IN2_AREA` (x 92-118, y 38-104), taken only by a pair whose
+    group fails on the outer layers (`Joiner.in2_group`). U8's eight join on the outer layers;
+    all eight of U9's take the crossing.
+  - A run laid again last (`late_relay`) keeps its In2.Cu out of `RELAY_IN2_KEEP` (x
+    105.5-113.5, y 78-94, under U15 and between it and J12).
+  - No In1.Cu signal anywhere.
+- **The planes' necks after stage 11** (`plane_check`, the judge's erosion and its 5 mm2
+  floor; the stage fails on a split at 2.0 mm or less, or on a second island). None of +5V
+  (In2.Cu), +3V3 (In2.Cu) or DGND (In1.Cu) splits at 2.0 mm or less; each is one island. The
+  judge reads every pour's neck as 2.5 mm. What splits at 2.5 mm (a neck of 2.0 to 2.5 mm),
+  for R13 to know:
+
+  | Plane | Piece, mm2 | Box (x0, y0, x1, y1) | Where |
+  |---|---|---|---|
+  | +5V | 42.6 | 114.1, 81.7, 124.1, 92.5 | east of U15, round U74 |
+  | +5V | 22.0 | 108.6, 27.7, 116.8, 32.5 | U6's north, under its clamp ends (there since R12 fix round 1) |
+  | +5V | 7.7 | 73.3, 131.5, 77.2, 140.8 | the LED canyon by U58/U59 |
+  | +5V | 6.6 | 104.8, 99.2, 108.0, 102.8 | between the TPC lanes' tops and J7.1 |
+  | +5V | 6.4 | 73.3, 111.1, 77.3, 117.5 | the LED canyon by U56/U57 |
+  | +3V3 | 27.2 | 87.3, 146.8, 104.5, 148.8 | the strip south of the U9 pair |
+  | DGND | 7.7 | 73.3, 131.5, 77.2, 140.8 | the LED canyon by U58/U59 |
+  | DGND | 7.4 | 115.5, 12.7, 119.3, 16.1 | under J3's escape field |
+  | DGND | 7.3 | 104.8, 99.2, 109.3, 102.8 | between the TPC lanes' tops and J7.1 |
+  | DGND | 6.4 | 73.3, 111.1, 77.3, 117.5 | the LED canyon by U56/U57 |
+
+  The keeps that brought the 1.6 to 1.9 mm necks over 2.0 are `NECK_VIA_KEEPS` (U65, U6's
+  west strip, south-west of U15) and `J3_NECK_KEEPS` (under and south of J3's escape field,
+  held once J3's escapes are in). Each was found by taking the vias out of a full route one
+  at a time and measuring again.
+- **R13's rail and ground pads** (each SMD pad of a rail or ground net with no copper: an F.Cu
+  stub of at most 5 mm to a via site, inside its own In2.Cu fill for +5V and +3V3), as at stage
+  10: +5V 86 of 86; +3V3 26, with the same five stuck (C7.1, R113.1, R116.1, R121.1, R220.1);
+  DGND 142, with U11.19 (N-13's exemption, `r13_sites`); +12V 83, with the mux bank's pin
+  18s, stage 9's reserved `rail_sites()`; AGND, -12V, INTAN_GND and ISO_P12 all.
+- **The nets left for R13:** `+12V`, `+3V3`, `+5V`, `-12V`, `AGND`, `DGND`, `FAN_12V`,
+  `FAN_RTN` and `INTAN_GND`. Every other net of two or more pins is complete (438 nets, 0
+  unconnected).
+- **R13's ways, held free by stage 11, 0.2 mm edge to edge** (`test_stage_11_r13_sites_stay_free`,
+  `test_stage_11_fan_way_stays_free`, `test_stage_10_protect_ways_stay_free`):
+  - `r13_sites()`: each driver pair's rail pins, U11.10 and U11.19 (N-13's exemption), the
+    clamp diodes' rail pins by J3 and the others in `R13_WAYS`, and U15.1's way into U15's
+    body (`LATE_WAYS`, held from the stage's last step).
+  - Stage 10's `PROTECT_WAYS` and stage 9's rail and bypass sites.
+  - `FAN_WAY`, FAN_RTN's way out of NT2.1's pocket: F.Cu to a via at (148.6, 104.05), B.Cu
+    west along y 104.05 to a via at (117.95, 104.05).
+- **The fan corridor: not held beyond (117.95, 104.05), and R13 cannot go on from there.**
+  - After stage 11, the fan probe (FAN_12V and FAN_RTN routed alone, 0.8 mm, F.Cu and B.Cu,
+    x = 170 walled, no via in NO_VIA) routes FAN_12V (208 mm, 10 vias) and joins every
+    FAN_RTN pad but NT2.1.
+  - From the way's west via, the only way on is round J7's west end and north of J7 to C148
+    (the search's way on the stage-10 board: y 98.5 under J7's south row, x 101.5 past J7.1,
+    y 90.5-92.2 north of J7, B.Cu north-east to (128.65, 81.0)).
+  - On the stage-11 board, 20 of stage 11's nets lie on that way: the outputs to J7, the
+    inputs crossing J7's row, `PD2_COMP_TPC`, `RWD_DLVR` and `RWD_DLVR_PI`.
+  - Holding the whole way from the start is what R12's first round tried (the search's way
+    then, B.Cu in J7's south band): the outputs to J7 then failed in every order. A ruling is
+    needed: a fan return that does not start at NT2.1's pocket, or a stage-11 re-plan of the
+    J7 belt that keeps that way.
+
 R13 also updates `placement.md` (every nudge), the `hardware/README.md` counts, and
 `routing-brief.md` §6 (closed items). It records which "by eye" items of §7 item 5 the
 judge now covers and which still need the user's one look before fab. It does not sign the

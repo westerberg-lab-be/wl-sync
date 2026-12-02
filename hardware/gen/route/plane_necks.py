@@ -1,0 +1,153 @@
+"""The planes' necks, measured as the judge measures them (task R12 fix round 1). KiCad's
+Python only.
+
+    python -m hardware.gen.route.plane_necks PLACED OUT.json NET:LAYER[,NET:LAYER...] ROUTE...
+
+PLACED is the placed board (the generator's), each ROUTE a route file applied onto it in
+order (board_io.apply_to, which fills the zones as the driver does). For each NET:LAYER the
+pour's fill is eroded as judge_layout.Judge.neck() erodes it: the islands' union deflated by
+half of each width (0.1 mm steps to 2.0 mm, then 2.5), round corners, the judge's MAXERR,
+counting only pieces of NECK_PIECE_MM2 (the judge's, 5 mm2) or more. OUT.json holds, per
+NET:LAYER, the base count of such pieces and every width up to 2.5 mm at which that count
+rises, with the pieces other than the `base` largest: each piece's area and bounding box, mm.
+A piece listed at width w hangs on the rest by a neck narrower than w.
+
+A stage calls it through `measure()` (the engine's Python, which has no pcbnew), with its
+route result written beside the earlier stages' route files.
+"""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+STEPS = [round(0.1 * k, 1) for k in range(1, 21)] + [2.5]
+NECK_PIECE_MM2 = 5.0          # judge_layout.Judge.NECK_PIECE_MM2 (checked in main())
+MAXERR_NM = 5000              # judge_layout.MAXERR
+ROOT = Path(__file__).resolve().parents[3]
+KICAD_PY = Path(os.environ.get(
+    "WL_KICAD_PYTHON",
+    "/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/Current/"
+    "bin/python3"))
+
+
+def _pieces(poly, pcbnew) -> list:
+    out = []
+    for k in range(poly.OutlineCount()):
+        a = poly.Outline(k).Area() / 1e12
+        if a >= NECK_PIECE_MM2:
+            bb = poly.Outline(k).BBox()
+            mm = pcbnew.ToMM
+            out.append({"mm2": round(a, 1), "box": [round(mm(bb.GetLeft()), 2),
+                                                    round(mm(bb.GetTop()), 2),
+                                                    round(mm(bb.GetRight()), 2),
+                                                    round(mm(bb.GetBottom()), 2)]})
+    return sorted(out, key=lambda p: -p["mm2"])
+
+
+def necks_of(b, specs) -> dict:
+    """{NET:LAYER: {"base": n, "splits": [{"width": w, "pieces": [...]}]}} on a filled board."""
+    import pcbnew
+    out = {}
+    for spec in specs:
+        net, layer = spec.split(":")
+        lid = b.GetLayerID(layer)
+        poly = pcbnew.SHAPE_POLY_SET()
+        for z in b.Zones():
+            if z.GetIsRuleArea() or z.GetNetname() != net or not z.IsOnLayer(lid):
+                continue
+            fp = pcbnew.SHAPE_POLY_SET(z.GetFilledPolysList(lid))
+            fp.Unfracture()
+            for i in range(fp.OutlineCount()):
+                poly.Append(fp.UnitSet(i))
+        base = len(_pieces(poly, pcbnew))
+        splits = []
+        prev = None
+        for w in STEPS:
+            d = pcbnew.SHAPE_POLY_SET(poly)
+            d.Deflate(pcbnew.FromMM(w / 2), pcbnew.CORNER_STRATEGY_ROUND_ALL_CORNERS, MAXERR_NM)
+            ps = _pieces(d, pcbnew)
+            if len(ps) > base:
+                for pc in ps[base:]:
+                    pc["necks"] = _necks(prev, d, pc["box"], pcbnew)
+                splits.append({"width": w, "pieces": ps[base:]})
+            prev = d
+        # every island of the fill, of any size, with its area and box (the judge's island
+        # count; task R12c: a 1 mm2 island beside a header pin is no neck at all)
+        isl = []
+        for k in range(poly.OutlineCount()):
+            bb = poly.Outline(k).BBox()
+            isl.append({"mm2": round(poly.Outline(k).Area() / 1e12, 2),
+                        "box": [round(pcbnew.ToMM(v), 2) for v in (
+                            bb.GetLeft(), bb.GetTop(), bb.GetRight(), bb.GetBottom())]})
+        out[spec] = {"base": base, "splits": splits,
+                     "islands": sorted(isl, key=lambda i: -i["mm2"])}
+    return out
+
+
+def _necks(before, after, box, pcbnew) -> list:
+    """Where a piece that splits off between two erosions was joined: the parts of the
+    earlier erosion (`before`) that the later one (`after`, grown back by 0.1 mm to take up
+    the 0.05 mm by which every edge moved) no longer covers, near the piece's box. Each is
+    given by its bounding box's centre, mm."""
+    if before is None:
+        return []
+    mm, nm = pcbnew.ToMM, pcbnew.FromMM
+    grown = pcbnew.SHAPE_POLY_SET(after)
+    grown.Inflate(nm(0.1), pcbnew.CORNER_STRATEGY_ROUND_ALL_CORNERS, MAXERR_NM)
+    gone = pcbnew.SHAPE_POLY_SET(before)
+    gone.BooleanSubtract(grown)
+    x0, y0, x1, y1 = box
+    out = []
+    for k in range(gone.OutlineCount()):
+        bb = gone.Outline(k).BBox()
+        cx, cy = mm(bb.Centre().x), mm(bb.Centre().y)
+        if gone.Outline(k).Area() / 1e12 > 0.002 and x0 - 1.0 <= cx <= x1 + 1.0 \
+                and y0 - 1.0 <= cy <= y1 + 1.0:
+            out.append([round(cx, 2), round(cy, 2)])
+    return sorted(out)
+
+
+def main(argv: list[str]) -> int:
+    sys.path.insert(0, str(ROOT / "hardware" / "gen"))
+    import judge_layout as jl
+    assert jl.Judge.NECK_PIECE_MM2 == NECK_PIECE_MM2 and jl.MAXERR == MAXERR_NM, \
+        "plane_necks no longer measures as the judge does"
+    from hardware.gen.route.board_io import _load, apply_to
+    placed, out, specs, *routes = argv
+    b = _load(Path(placed))
+    apply_to(b, [Path(f) for f in routes])
+    Path(out).write_text(json.dumps(necks_of(b, specs.split(",")), indent=1) + "\n")
+    return 0
+
+
+def measure(placed: Path, route_files: list, specs: list) -> dict:
+    """Run main() in KiCad's Python; route_files may hold RouteResult objects, written to
+    temporary files in order."""
+    with tempfile.TemporaryDirectory() as tmp:
+        files = []
+        for k, f in enumerate(route_files):
+            if not isinstance(f, (str, Path)):
+                p = Path(tmp) / f"r{k:02d}.json"
+                p.write_text(f.to_json())
+                f = p
+            files.append(str(f))
+        out = Path(tmp) / "necks.json"
+        p = subprocess.run([str(KICAD_PY), "-m", "hardware.gen.route.plane_necks", str(placed),
+                            str(out), ",".join(specs), *files], cwd=ROOT, capture_output=True,
+                           text=True, env={**os.environ, "PYTHONPATH": str(ROOT)})
+        if p.returncode != 0:
+            raise RuntimeError(f"plane_necks failed:\n{p.stderr[-3000:]}")
+        return json.loads(out.read_text())
+
+
+def first_split(m: dict):
+    """The narrowest width at which a NET:LAYER's measure splits, or None up to 2.5 mm."""
+    return m["splits"][0]["width"] if m["splits"] else None
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

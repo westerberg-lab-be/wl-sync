@@ -732,6 +732,13 @@ def test_stage_02_planes(tmp_path):
     check_stage_02(REPO, tmp_path, stage_waiver(built_through()))
 
 
+# The probe stage's track: BARCODE_HB_LED's own stage-6 run, R195.2 to D43.2, laid again, so
+# that it stays clear of whatever later stages lay round it (task R12c: TRACK's path, along
+# y 88.5, now crosses stage 11's EVT_D13_CLAMP and its via at (117.85, 88.25))
+PROBE_99_TRACK = {"net": NET, "layer": "F.Cu", "width": 0.2,
+                  "pts": [[118.4, 87.6], [118.95, 88.15], [120.45, 88.15]]}
+
+
 def test_stage_02_survives_a_later_stage(full, tmp_path):
     """Stage 2's test holds on a board with a later stage's copper on top: a probe stage 99
     that track-routes a non-plane net (BARCODE_HB_LED, so complete.nets is no longer
@@ -743,7 +750,7 @@ def test_stage_02_survives_a_later_stage(full, tmp_path):
     shutil.copytree(src, tree, ignore=shutil.ignore_patterns("__pycache__"))
     routes = tree / "hardware" / "breakout" / "routes"
     before = set((routes / "complete.nets").read_text().split())   # the committed stages'
-    write_stage(tree, 99, tracks=[TRACK])
+    write_stage(tree, 99, tracks=[PROBE_99_TRACK])
     p = drive(tree, "build")
     assert p.returncode == 0, p.stdout + p.stderr
     assert (routes / "complete.nets").read_text().split() == sorted(before | {NET})
@@ -2573,3 +2580,249 @@ def test_n13_u11_fanout_exemption_admits_exactly_the_fanout(tmp_path):
     assert got["fan-16-west"] == [] and got["fan-14-east"] == [], got
     for k in ("other-net", "off-courtyard", "beside-pad-11"):
         assert got[k] and all(r.startswith("N-13 panel-side nets") for r in got[k]), (k, got)
+
+
+# ---- stage 11 (task R12): the remaining digital nets --------------------------------------
+STAGE_11_DUE = ["K-33", "N-4"]
+# The nets stage 11 leaves for R13 (rails, grounds and the fan pair: the controller's ruling
+# on scope, 2026-11-29), of those with two or more pads not complete through stage 10.
+STAGE_11_R13 = ["+12V", "+3V3", "+5V", "-12V", "AGND", "DGND", "FAN_12V", "FAN_RTN",
+                "INTAN_GND"]
+
+
+def multi_pad_nets(root: Path) -> set:
+    """Every net of the netlist contract with two or more pins."""
+    c = json.loads((root / "hardware" / "breakout" / "netlist-contract.json").read_text())
+    return {n for n, nodes in c["nets"].items() if len(nodes) >= 2
+            and not n.startswith("unconnected-")}
+
+
+def _route_copper(root: Path):
+    cu = []
+    for f in sorted((root / "hardware" / "breakout" / "routes").glob("stage-*.json")):
+        r = json.loads(f.read_text())
+        for t in r["tracks"] + [x["track"] for x in r["fixed"] if "track" in x]:
+            cu += [(t["net"], t["layer"], a, b, t["width"] / 2)
+                   for a, b in zip(t["pts"], t["pts"][1:])]
+        for v in r["vias"] + [x["via"] for x in r["fixed"] if "via" in x]:
+            cu.append((v["net"], None, v["at"], v["at"], v.get("size", 0.6) / 2))
+    return cu
+
+
+def r13_site_conflicts(root: Path, extra=()) -> list:
+    """Stage 11's r13_sites() (R13's ways for the rail pins of the driver pairs and U11, which
+    stage 11's copper surrounds): every piece of other-net copper in any route file of
+    `root`, and in `extra`, within 0.2 mm (edge to edge, on a shared layer; a via is on every
+    layer) of a way's F.Cu stub or via site. []: all still free."""
+    mod = stage_module(11, root)
+    items = []
+    for pad, (net, pts, via) in mod.r13_sites().items():
+        items += [(pad, net, "F.Cu", a, b, 0.1) for a, b in zip(pts, pts[1:])]
+        items.append((pad, net, None, via, via, 0.3))
+    cu = _route_copper(root) + list(extra)
+    bad = []
+    for pad, net, layer, a, b, h in items:
+        for net2, layer2, c, d, h2 in cu:
+            if net2 == net or (layer and layer2 and layer != layer2):
+                continue
+            if _seg_seg(a, b, c, d) - h - h2 < 0.2 - 1e-6:
+                bad.append((pad, net, net2, layer2, c, d))
+    return bad
+
+
+def fan_way_conflicts(root: Path, extra=()) -> list:
+    """FAN_RTN's way into NT2.1 (stage 11's FAN_WAY, held for R13): every piece of other-net
+    copper in any route file of `root`, and in `extra`, within 0.2 mm (edge to edge) of the
+    way's 0.8 mm track on its layer or of its vias (every layer). []: the way is free."""
+    mod = stage_module(11, root)
+    items = []
+    for layer, pts, via in mod.fan_way():
+        items += [(layer, a, b, mod.FAN_W / 2) for a, b in zip(pts, pts[1:])]
+        if via is not None:
+            items.append((None, via, via, 0.3))
+    bad = []
+    for net2, layer2, c, d, h2 in _route_copper(root) + list(extra):
+        if net2 == "FAN_RTN":
+            continue
+        for layer, a, b, h in items:
+            if layer and layer2 and layer != layer2:
+                continue
+            if _seg_seg(a, b, c, d) - h - h2 < 0.2 - 1e-6:
+                bad.append((net2, layer2, c, d, layer, a, b))
+    return bad
+
+
+def u11_pads_outside(root: Path, poly: list) -> list:
+    """N-13 at U11 (the controller's ruling, task R12): the region of the pads' fan-out is
+    U11's courtyard grown by 0.6 mm. The DRU's exemption ("N-13 exemption, U11 pad fan-out")
+    relaxes only the clearance between a U11 pad and a track of a U11 pad net that touches the
+    courtyard; elsewhere N-13 holds. Copper within N-13's 0.6 mm of a U11 pad is inside that
+    grown region whenever every U11 pad lies inside the courtyard, so the exemption reaches
+    no copper outside the region, however long the exempt track. Returns the U11 pad corners
+    outside the courtyard ([]: none).
+
+    (Task R12c: this replaces a check that every exempt segment lie wholly inside the grown
+    region. That check flagged B.Cu runs, which no F.Cu pad's clearance touches, and stage
+    10's pad-entry stubs from outside, and it could not pass at any stage.)"""
+    obs = json.loads((root / "build" / "route" / "obstacles.json").read_text())
+    return [(f"{p['ref']}.{p['num']}", q) for p in obs["pads"] if p["ref"] == "U11"
+            for q in p["polygon"] if not _inside(q[0], q[1], poly)]
+
+
+def check_stage_11(root: Path, tmp: Path, waive: str) -> dict:
+    """Stage 11's acceptance (task R12), on `root`'s board as built through any later stage.
+    Returns the judge's checks and the measured evidence."""
+    routes = root / "hardware" / "breakout" / "routes"
+    mod = stage_module(11, root)
+    assert sorted(mod.DUE) == STAGE_11_DUE
+    route = json.loads((routes / "stage-11.json").read_text())
+    assert sorted(route["due"]) == STAGE_11_DUE
+    assert not route["zones"]
+    cu = route["tracks"] + [f["track"] for f in route["fixed"] if "track" in f]
+    vias = route["vias"] + [f["via"] for f in route["fixed"] if "via" in f]
+    nets = {c["net"] for c in cu + vias}
+    # every net it touches it completes, and none of them is R13's
+    assert route["complete"] == sorted(nets) and not nets & set(mod.R13_NETS), sorted(
+        nets & set(mod.R13_NETS))
+    # after it, every net of two or more pins is complete but R13's
+    left = multi_pad_nets(root) - set((routes / "complete.nets").read_text().split())
+    assert left <= set(STAGE_11_R13), sorted(left - set(STAGE_11_R13))
+    # layers: no In1.Cu; In2.Cu only inside J3's escape field (its pin field and the escapes'
+    # via rows, where N-13 leaves no outer-layer way out of the inner rows: stage 2's hole in
+    # +5V, the same polygon) and, for U8's and U9's inputs only, inside their named crossing
+    # (the controller's ruling)
+    assert not [t for t in cu if t["layer"] == "In1.Cu"]
+    # J3's In2.Cu area is stage 2's hole in +5V: on a 0.1 mm grid (offset off the edges), a
+    # point lies in J3_AREAS exactly when it lies inside s02_planes.J3_FIELD
+    field = [tuple(q) for q in stage_module(2, root).J3_FIELD]
+    for i in range(830, 1320):
+        for j in range(30, 210):
+            q = (i * 0.1 + 0.05, j * 0.1 + 0.05)
+            assert mod.in_j3_field([q]) == _inside(q[0], q[1], field), q
+
+    def inside(t, area):
+        x0, y0, x1, y1 = area
+        return all(x0 <= q[0] <= x1 and y0 <= q[1] <= y1 for q in t["pts"])
+    in2 = [t for t in cu if t["layer"] == "In2.Cu"]
+    assert all(mod.in_j3_field(t["pts"]) or (t["net"] in mod.IN2_INPUTS
+                                             and inside(t, mod.INPUTS_IN2_AREA))
+               for t in in2), [t for t in in2 if not mod.in_j3_field(t["pts"])]
+    # no via of the stage in the +5V band north of J3's field
+    nb = mod.NORTH_BAND
+    assert not [v for v in vias if nb[0] <= v["at"][0] <= nb[2] and nb[1] <= v["at"][1] <= nb[3]]
+    # widths: 0.2 mm, the ANALOG INTAN_AO nets 0.25 (N-7)
+    assert all(t["width"] >= 0.2 - 1e-9 for t in cu)
+    assert all(t["width"] >= 0.25 - 1e-9 for t in cu if t["net"].startswith("INTAN_AO"))
+    # no via in stage 9's NO_VIA areas (Notes from R10)
+    s9 = stage_module(9, root)
+    assert not [v for v in vias for a0, b0, a1, b1 in s9.NO_VIA
+                if a0 <= v["at"][0] <= a1 and b0 <= v["at"][1] <= b1]
+    # R13's ways at the driver pairs and U11, and FAN_RTN's into NT2.1, stay free; U11's
+    # fan-out stays in its region
+    assert r13_site_conflicts(root) == []
+    assert fan_way_conflicts(root) == []
+    assert u11_pads_outside(root, courtyard(root, "U11")) == []
+    # the contract: nothing of stage 11's lost from the union over the stages built
+    assert set(STAGE_11_DUE) <= set((routes / "due.txt").read_text().split())
+    assert set(route["complete"]) <= set((routes / "complete.nets").read_text().split())
+    assert nets <= set((routes / "touched.nets").read_text().split())
+    # the judge, partial mode: N-4 and K-33 PASS (and every other due item, by exit 0)
+    code, js, stdout = judge_board(root, tmp / "judge11.json", waive)
+    assert code == 0, stdout[-6000:]
+    conn = [g for g in js["gates"] if g["id"] == "CONNECTIVITY"][0]
+    assert conn["status"] == "PASS", conn
+    checks = {c["id"]: c for c in js["checks"]}
+    for d in STAGE_11_DUE + ["K-2", "B-13-ALL"]:
+        assert checks[d]["status"] == "PASS", (d, checks[d])
+    k33 = {cl["key"]: cl["status"] for cl in checks["K-33"]["clauses"]}
+    assert k33 == {"K-33/joined": "PASS", "K-33/legs": "PASS"}, k33
+    # the planes stage 11's copper crosses (the controller's ruling, fix round 1): the judge
+    # reads no neck under 2.5 mm on +5V, +3V3 or DGND (a split at 2.0 is a neck under 2.0)
+    pours = {p["net"]: p for p in js["metrics"]["pours"]
+             if (p["net"], p["layer"]) in (("+5V", "In2.Cu"), ("+3V3", "In2.Cu"),
+                                           ("DGND", "In1.Cu"))}
+    for net, p in pours.items():
+        assert p["islands"] == 1 and (p["neck_mm"] == ">12" or p["neck_mm"] > 2.0), p
+    return {"checks": checks, "k33": checks["K-33"]}
+
+
+def test_stage_11_remaining_digital(tmp_path):
+    """Task R12, routing-brief §3 step 11: the remaining digital nets (K-32 to K-37, G-23),
+    J3's escapes (In2.Cu in J3's area, where N-13 leaves no outer-layer way out), U8's and
+    U9's inputs' crossing of the field before J7 (In2.Cu in their named area), the
+    optocouplers' LED sides, the Intan outputs from their pull-ups on, and every other net
+    that is not a rail, a ground or the fan pair. The judge must PASS the R12 row's column
+    (N-4; K-33, every paralleled pair's two legs at most 10 mm and within 1.0 mm), with K-2
+    and B-13-ALL still PASS. Judged on the committed board as built through its latest
+    stage, with that stage's waiver."""
+    check_stage_11(REPO, tmp_path, stage_waiver(built_through()))
+
+
+def test_stage_11_r13_sites_stay_free():
+    """R13's ways at the driver pairs and U11 (stage 11's r13_sites) stay free of every other
+    net's copper in every route file. The negative control: a track of another net across
+    U8.19's stub is seen."""
+    if built_through() < 11:
+        pytest.skip("stage 11 is not built")
+    mod = stage_module(11, REPO)
+    assert r13_site_conflicts(REPO) == []
+    net, pts, via = mod.r13_sites()["U8.19"]
+    across = ("EVT_D0_BUF", "F.Cu", (pts[0][0] - 0.3, pts[0][1] - 0.5),
+              (pts[0][0] - 0.3, pts[0][1] + 0.5), 0.1)
+    assert [c for c in r13_site_conflicts(REPO, [across]) if c[0] == "U8.19"]
+
+
+def test_stage_11_fan_way_stays_free():
+    """FAN_RTN's way into NT2.1 (stage 11's FAN_WAY: NT2.1 sits in a pocket whose one way out
+    is west, south of J7; the controller's ruling, task R12 fix round 1) stays free of every
+    other net's copper in every route file, 0.2 mm edge to edge. The negative controls: a
+    0.2 mm B.Cu track 0.5 mm off the way's B.Cu run, and a via 0.7 mm from it, are each seen;
+    an F.Cu track across that run is not."""
+    if built_through() < 11:
+        pytest.skip("stage 11 is not built")
+    assert fan_way_conflicts(REPO) == []
+    near = ("EVT_D5_PI", "B.Cu", (130.0, 104.55), (131.0, 104.55), 0.1)
+    assert fan_way_conflicts(REPO, [near])
+    via = ("EVT_D5_PI", None, (130.0, 103.35), (130.0, 103.35), 0.3)
+    assert fan_way_conflicts(REPO, [via])
+    over = ("EVT_D5_PI", "F.Cu", (130.0, 103.4), (130.0, 104.7), 0.1)
+    assert not fan_way_conflicts(REPO, [over])
+
+
+def test_stage_11_plane_check_sees_a_pocket():
+    """The negative control for stage 11's plane check (plane_necks, the judge's erosion and
+    NECK_PIECE_MM2): on the committed board +5V, +3V3 and DGND split nowhere at 2.0 mm or
+    less; a probe ring of vias of a signal net, 5.6 mm square at 0.8 mm pitch round
+    (40, 72) to (45.6, 77.6) in the open DGND/+5V field, with one side's middle two vias left
+    out (a door of 1.4 mm of copper), makes a pocket the check finds on both planes, split
+    off at 1.5 mm or less, with its door among the necks it names."""
+    if built_through() < 11:
+        pytest.skip("stage 11 is not built")
+    sys.path.insert(0, str(REPO))
+    from hardware.gen.route import plane_necks
+    from hardware.gen.route.stage import RouteResult
+    mod = stage_module(11, REPO)
+    files = sorted((REPO / "hardware" / "breakout" / "routes").glob("stage-*.json"))
+    got = plane_necks.measure(mod.PLACED, files, list(mod.NECK_NETS))
+    assert all(not v["splits"] or v["splits"][0]["width"] > mod.NECK_FLOOR
+               for v in got.values()), got
+    ring = RouteResult(stage=99, name="ring")
+    x0, y0, n = 40.0, 72.0, 7
+    pts = {(x0 + 0.8 * i, y0 + 0.8 * j) for i in range(n + 1) for j in range(n + 1)
+           if i in (0, n) or j in (0, n)}
+    door = {(x0 + 0.8 * 3, y0), (x0 + 0.8 * 4, y0)}
+    for q in sorted(pts - door):
+        ring.add_via("EVT_D5_PI", [round(q[0], 4), round(q[1], 4)], 0.6, 0.3)
+    got = plane_necks.measure(mod.PLACED, files + [ring], ["+5V:In2.Cu", "DGND:In1.Cu"])
+    for spec, v in got.items():
+        sp = v["splits"][0]
+        assert sp["width"] <= 1.5, (spec, sp)
+        box = sp["pieces"][0]["box"]
+        assert x0 < box[0] and box[2] < x0 + 0.8 * n and y0 < box[1] and box[3] < y0 + 0.8 * n
+        # the door among the necks named while the pocket hangs on it (at its first split,
+        # or a 0.1 mm step later: where the erosion first closes it, what it takes away can
+        # be under plane_necks' 0.002 mm2 floor; task R12c)
+        named = [q for s in v["splits"] if s["width"] <= 1.5 for pc in s["pieces"]
+                 if pc["box"][0] > x0 and pc["box"][2] < x0 + 0.8 * n for q in pc["necks"]]
+        assert any(abs(q[0] - (x0 + 2.8)) < 1.0 and abs(q[1] - y0) < 1.0
+                   for q in named), (spec, v["splits"][:2])

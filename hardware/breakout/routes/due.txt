@@ -16,10 +16,12 @@ G-6
 K-2
 K-23/length
 K-23/vias
+K-33
 K-35/joined
 K-4
 N-1
 N-2
+N-4
 N-9
 P-5
 P-5/no-via
