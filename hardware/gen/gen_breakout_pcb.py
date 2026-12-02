@@ -446,6 +446,34 @@ BARRIER_TEXT = [
     ("INTAN ISOLATION BARRIER", (205.0, 198.0), 1.0),
 ]
 
+# M-20 (task R13, stage 13, the silkscreen pass): the board's port labels match the panel's
+# (panel-elevations.md §4). The three ports whose labels differ from their body's use are
+# the lower holes (port B, pads 3 and 4) of J5 (front, "spare"), J17 and J6 (back, the
+# frame-time inputs). Each label is behind its body, beside the port's clamp where it has one
+# (D45 for J17B, D46 for J6B; K-28), at a place clear by 0.25 mm of every pad and text and of
+# every courtyard, found on the placed board. (text, centre, height)
+PORT_LABELS = [
+    ("J5B spare", (81.0, 221.5), 0.8),
+    ("J17B CAM FRAME EYE", (45.5, 23.7), 0.8),
+    ("J6B CAM FRAME BEH", (63.5, 27.4), 0.8),
+]
+# Reference texts moved by the silkscreen pass (task R13), applied as the board is written,
+# after placement: the placer's own label boxes, and so every part's position, are unchanged.
+# Each new place is clear by 0.2 mm of every pad and other text and of other parts'
+# courtyards, and outside every mounting hole's washer (3.6 mm from an M3 hole's centre).
+# - C25, J4, R101 and R142: their texts lay inside the washer circles of H6, H8, H4 and H6
+#   (task R0's review, M-3).
+# - R70 and R71: "R71" sat directly under R70, 2.4 mm from R71, and "R70" below it (Notes
+#   from R9). Each now sits under its own part.
+LABEL_MOVED = {
+    "C25": (83.25, 119.4),
+    "J4": (106.0, 223.55),
+    "R101": (218.75, 18.1),
+    "R142": (78.95, 128.9),
+    "R70": (345.75, 55.35),
+    "R71": (343.1, 58.1),
+}
+
 # The CM5 IO Board (floorplan §6.3, §6.6): outline, and its two inboard standoff holes.
 CM5_SHADOW = (0.0, fy(240), 160.0, fy(150))           # X 0-160, floorplan Y 150-240
 CM5_HOLES = {"H1": (27.5, fy(163)), "H2": (149.0, fy(163))}
@@ -1338,6 +1366,8 @@ def build(net_path: Path = NET_PATH, contract_path: Path = CONTRACT_PATH):
                 "floorplan.md 6.3", 80.0, 86.0, size=1.5, layer="Cmts.User")
     for _text, (tx, ty), size in BARRIER_TEXT:
         b.silk_text(_text, tx, ty, size=size)
+    for ref, pos in LABEL_MOVED.items():
+        pl.label_at[ref] = pos
 
     for ref in sorted(pl.at, key=_natural_key):
         x, y, rot = pl.at[ref]
@@ -1354,6 +1384,9 @@ def build(net_path: Path = NET_PATH, contract_path: Path = CONTRACT_PATH):
         b.place(lib, mod, ref, c["value"], x, y, rot=rot, pad_nets=pin_nets[ref],
                 ref_at=pl.label_at[ref], ref_angle=0, sch_path=c["path"],
                 sheetname=f"/{c['sheet']}/", sheetfile=c["sheetfile"], dnp=c["dnp"])
+    # after the footprints, so that their seeded uuids are unchanged
+    for _text, (tx, ty), size in PORT_LABELS:
+        b.silk_text(_text, tx, ty, size=size)
     return b, pl, comps, pin_nets, contract
 
 

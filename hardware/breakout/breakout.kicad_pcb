@@ -19837,7 +19837,7 @@
 		(descr "Resistor SMD 0603 (1608 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf)")
 		(tags "resistor")
 		(property "Reference" "R71"
-			(at 0 -2.43 0)
+			(at 2.35 -0.35 0)
 			(layer "F.SilkS")
 			(uuid "e01999df-f263-57b2-af8b-b72136903d40")
 			(effects
@@ -27535,7 +27535,7 @@
 		(descr "Capacitor SMD 0603 (1608 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 76, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf)")
 		(tags "capacitor")
 		(property "Reference" "C25"
-			(at 2.28 0 0)
+			(at -0.85 -2.25 0)
 			(layer "F.SilkS")
 			(uuid "9ac9ff7a-e565-539e-9df2-016e09882e32")
 			(effects
@@ -63236,7 +63236,7 @@
 		(descr "Resistor SMD 0603 (1608 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf)")
 		(tags "resistor")
 		(property "Reference" "R101"
-			(at 2.28 0 0)
+			(at 2.65 2.5 0)
 			(layer "F.SilkS")
 			(uuid "8024e30f-55cf-5dd6-9531-7cd558a9c8ef")
 			(effects
@@ -70450,7 +70450,7 @@
 		(descr "Resistor SMD 0603 (1608 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf)")
 		(tags "resistor")
 		(property "Reference" "R142"
-			(at -3.58 0 0)
+			(at -3.45 -0.9 0)
 			(layer "F.SilkS")
 			(uuid "926e9c17-7400-5907-8049-3de28a51e6be")
 			(effects
@@ -79448,7 +79448,7 @@
 		(descr "Generic SW PUSH 12mm, e.g https://sten-eswitch-13110800-production.s3.amazonaws.com/system/asset/product_line/data_sheet/143/TL1100.pdf")
 		(tags "tact sw push 12mm")
 		(property "Reference" "J4"
-			(at 6.25 -5.55 0)
+			(at 11.75 -5.7 0)
 			(layer "F.SilkS")
 			(uuid "9ec86ad7-35df-51b2-a78d-959ae63c9961")
 			(effects
@@ -92918,7 +92918,7 @@
 		(descr "Resistor SMD 0603 (1608 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf)")
 		(tags "resistor")
 		(property "Reference" "R70"
-			(at 4.25 0 0)
+			(at 2.45 0 0)
 			(layer "F.SilkS")
 			(uuid "0baaa24c-3465-59ce-8d9d-16f4519828b2")
 			(effects
@@ -113782,6 +113782,39 @@
 		(fill no)
 		(layer "Edge.Cuts")
 		(uuid "befe7382-fe8b-501d-a26e-8560e7bc043b")
+	)
+	(gr_text "J17B CAM FRAME EYE"
+		(at 45.5 23.7 0)
+		(layer "F.SilkS")
+		(uuid "624d000c-7f3a-5375-9b90-2b7f5f27f02f")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.12)
+			)
+		)
+	)
+	(gr_text "J6B CAM FRAME BEH"
+		(at 63.5 27.4 0)
+		(layer "F.SilkS")
+		(uuid "9e0c4b90-f659-5d50-81c9-a79662e5ff2f")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.12)
+			)
+		)
+	)
+	(gr_text "J5B spare"
+		(at 81 221.5 0)
+		(layer "F.SilkS")
+		(uuid "7773c9a9-6c27-559f-8095-e1798ce01ba7")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.12)
+			)
+		)
 	)
 	(gr_text "NI ISOLATION BARRIER"
 		(at 40 104 0)
