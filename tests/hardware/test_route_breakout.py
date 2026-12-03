@@ -723,6 +723,7 @@ def built_through(root: Path = REPO) -> int:
 
 
 FINAL_STAGE = 13
+PLACEMENT_REF = "96a7d50"                    # the unrouted placement (routing-brief §7)
 
 
 def stage_waiver(stage: int) -> str:
@@ -741,18 +742,40 @@ def stage_waiver(stage: int) -> str:
     raise ValueError(f"stage {stage}: no Step 1 waiver")
 
 
+_REFERENCE: list = []
+
+
+def placement_reference() -> Path:
+    """FIXED's reference, the unrouted placement (PLACEMENT_REF, routing-brief §7), from the
+    repository's history, once per session. Given to every judge run, so that FIXED does not
+    fall back on the judge's default, the board on a local `main`: a clone checked out on
+    another branch has no local `main` (FIXED is then NOT CHECKED), and after the merge
+    `main`'s board is the routed board itself."""
+    if not _REFERENCE:
+        work = Path(tempfile.mkdtemp(prefix="wl-reference-"))
+        atexit.register(shutil.rmtree, work, True)
+        ref = work / "placement.kicad_pcb"
+        ref.write_text(subprocess.run(["git", "show", f"{PLACEMENT_REF}:hardware/breakout/"
+                                       "breakout.kicad_pcb"], cwd=REPO, capture_output=True,
+                                      text=True, check=True).stdout)
+        _REFERENCE.append(ref)
+    return _REFERENCE[0]
+
+
 def judge_board(root: Path, out: Path, waive: str, partial: bool | None = None,
                 due: Path | None = None) -> tuple[int, dict, str]:
     """The judge on `root`'s board and contract, as the stage protocol runs it: in partial
     mode (--complete-nets) until the last stage is built; on the board built through it
     (R13), without --complete-nets, as routing-brief §7 runs it (task R3's carry-over).
-    `partial` True forces partial mode, where the judge reads due.txt (or `due`)."""
+    `partial` True forces partial mode, where the judge reads due.txt (or `due`). FIXED is
+    judged against the unrouted placement (placement_reference())."""
     routes = root / "hardware" / "breakout" / "routes"
     if partial is None:
         partial = built_through(root) < FINAL_STAGE
     partial = (["--complete-nets", str(routes / "complete.nets")]
                + (["--due", str(due)] if due is not None else []) if partial else [])
     p = subprocess.run([str(KICAD_PY), str(JUDGE), str(root / BOARD_PCB), *partial,
+                        "--reference", str(placement_reference()),
                         "--allow-not-checked", waive, "--json", str(out)],
                        capture_output=True, text=True, timeout=1800)
     assert out.exists(), p.stdout[-3000:] + p.stderr[-3000:]
@@ -3584,7 +3607,6 @@ def test_stage_12_neck_ruling_sees_a_narrower_r10_neck():
 
 # ---- stage 13 (task R13): silkscreen and the final checks --------------------------------
 FINAL_WAIVER = "G-1,K-23,K-35,N-10"          # routing-brief §7: what the board cannot settle
-PLACEMENT_REF = "96a7d50"                    # the unrouted placement (routing-brief §7)
 PORT_LABELS = {"J5B spare", "J17B CAM FRAME EYE", "J6B CAM FRAME BEH"}
 M3_HOLES = {"H3": (165.5, 12.0), "H4": (212.5, 16.5), "H5": (425.0, 41.5), "H6": (83.0, 125.5),
             "H7": (287.0, 120.0), "H8": (100.0, 220.5), "H9": (300.0, 223.5),
@@ -3621,10 +3643,7 @@ def silk(root: Path) -> dict:
 def final_judge(root: Path, tmp: Path) -> tuple[int, dict, str]:
     """The judge as routing-brief §7 runs it on the routed board: no --complete-nets, against
     the unrouted placement, waiving only §7's four."""
-    ref = tmp / "placement.kicad_pcb"
-    ref.write_text(subprocess.run(["git", "show", f"{PLACEMENT_REF}:hardware/breakout/"
-                                   "breakout.kicad_pcb"], cwd=root, capture_output=True,
-                                  text=True, check=True).stdout)
+    ref = placement_reference()
     out = tmp / "judge-final.json"
     p = subprocess.run([str(KICAD_PY), str(JUDGE), str(root / BOARD_PCB), "--reference",
                         str(ref), "--allow-not-checked", FINAL_WAIVER, "--json", str(out)],
