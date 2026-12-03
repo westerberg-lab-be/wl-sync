@@ -368,14 +368,21 @@ def _ends(ctx):
     return out
 
 
+# The star's net ties: stage 3 joins NT1, NT2.2 and NT3.2 to the DGND plane on 2 mm copper, and
+# G-8 forbids anything narrower joining them (stage 3's test walks NT1's copper through them).
+# NT2.2's pad holds no track end of stage 3's bar, so todo_pads() would give it a 0.2 mm stub.
+STAR_REFS = ("NT1", "NT2", "NT3")
+
+
 def todo_pads(ctx) -> list:
-    """The SMD pads of the plane nets with no copper ending in them, by key."""
+    """The SMD pads of the plane nets with no copper ending in them, by key (the star's net
+    ties left out)."""
     ends = {}
     for n, q in _ends(ctx):
         ends.setdefault(n, []).append(q)
     out = []
     for p in sorted(ctx.grid.pads, key=lambda p: p.key):
-        if p.net not in PLANE or not p.smd:
+        if p.net not in PLANE or not p.smd or p.ref in STAR_REFS:
             continue
         x0, y0, x1, y1 = p.bbox
         if any(x0 <= q[0] <= x1 and y0 <= q[1] <= y1 for q in ends.get(p.net, ())):

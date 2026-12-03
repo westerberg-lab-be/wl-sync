@@ -714,7 +714,14 @@ def check_stage_02(root: Path, tmp: Path, waive: str) -> None:
         layer = "In1.Cu" if net in GROUNDS else "In2.Cu"
         assert [(p["zone"], p["layer"]) for p in ps] == [(mine[net], layer)], ps
         assert ps[0]["islands"] == 1, ps[0]
-        assert ps[0]["neck_mm"] == ">12" or ps[0]["neck_mm"] >= 2.0, ps[0]
+        if built_through(root) < 12:
+            assert ps[0]["neck_mm"] == ">12" or ps[0]["neck_mm"] >= 2.0, ps[0]
+        else:
+            # from stage 12, the controller's neck ruling (task R13): forced necks down to
+            # 1.4 mm, each allowed by stage 12's neck_faults (checked once, below)
+            assert ps[0]["neck_mm"] == ">12" or ps[0]["neck_mm"] > 1.4, ps[0]
+    if built_through(root) >= 12:
+        assert plane_faults(root) == []
     # and no piece of plane deleted unseen: with island removal off, still one piece of
     # 5 mm2 or more (the NECK reading's piece) per plane
     raw = plane_pieces(root, "never")
@@ -2548,12 +2555,17 @@ def test_zone_fills_repeat_exactly(full):
 # - another net's track 0.5 mm off U11.18's tip (EVT_D3_BUF has no pin on U11);
 # - a U11-net track that does not reach the courtyard, 0.5 mm off U11.14's and .15's tips;
 # - a U11-net track near another U11 pad, outside the fan-out: 0.5 mm above U11.11.
+# The controls stand clear of the copper laid since task R12 (task R13, 2026-12-03): pad 16's
+# west fan-out (a positive control until then) now passes 0.45 mm from pads 15's and 17's own
+# west fan-outs (two panel nets, track to track: not exempt, so N-13 rightly flags it), and the
+# board's own fan-outs are the positive controls in place (no DRC item, test below); the
+# other-net control stood 0.12 mm from U11.19's DGND via (laid at (79.45, 159.275), stage 12),
+# and the one by pad 11 crossed PD1_COMP_BUF's run at y 153.45 (a short, not a clearance item).
 U11_TRACKS = {
-    "fan-16-west": ("ACC_TRIG_TPC", (81.1, 157.325), (79.6, 157.325)),
     "fan-14-east": ("PD1_COMP_BUF", (81.75, 156.025), (83.0, 156.025)),
-    "other-net": ("EVT_D3_BUF", (79.75, 158.45), (79.75, 158.85)),
+    "other-net": ("EVT_D3_BUF", (79.95, 158.45), (79.95, 158.85)),
     "off-courtyard": ("ACC_TRIG_TPC", (79.75, 155.9), (79.75, 156.35)),
-    "beside-pad-11": ("RHS_STIM_OUT_TPC", (80.6, 153.25), (81.6, 153.25)),
+    "beside-pad-11": ("RHS_STIM_OUT_TPC", (80.6, 153.1), (81.6, 153.1)),
 }
 U11_ADD = r"""
 import json, sys, pcbnew
@@ -2591,9 +2603,20 @@ def u11_clearances(tmp: Path, tracks: dict) -> dict:
 def test_n13_u11_fanout_exemption_admits_exactly_the_fanout(tmp_path):
     """N-13's U11 exemption, extended to the pads' fan-out (constraints.md N-13, [extended
     since the ruling, task R12, 2026-11-29]): DRC admits the two fan-out tracks and flags
-    each of the three controls under N-13."""
+    each of the three controls under N-13. In place, the board's own fan-out tracks from
+    U11's panel-net pads (15 and 17 west, 16 east), 0.2 mm from their neighbour pads, give no
+    DRC item."""
     got = u11_clearances(tmp_path, U11_TRACKS)
-    assert got["fan-16-west"] == [] and got["fan-14-east"] == [], got
+    assert got["fan-14-east"] == [], got
+    def control(it):
+        return it["description"].startswith("Track") and any(
+            f"[{net}]" in it["description"] and min(
+                math.dist((it["pos"]["x"], it["pos"]["y"]), q) for q in (a, c)) < 0.05
+            for net, a, c in U11_TRACKS.values())
+    own = [v for v in json.loads((tmp_path / "drc.json").read_text())["violations"]
+           if any(" of U11 " in it["description"] for it in v["items"])
+           and not any(control(it) for it in v["items"])]
+    assert own == [], own
     for k in ("other-net", "off-courtyard", "beside-pad-11"):
         assert got[k] and all(r.startswith("N-13 panel-side nets") for r in got[k]), (k, got)
 
@@ -2613,9 +2636,11 @@ def multi_pad_nets(root: Path) -> set:
             and not n.startswith("unconnected-")}
 
 
-def _route_copper(root: Path):
+def _route_copper(root: Path, upto: int | None = None):
     cu = []
     for f in sorted((root / "hardware" / "breakout" / "routes").glob("stage-*.json")):
+        if upto is not None and int(f.stem.split("-")[1]) > upto:
+            continue
         r = json.loads(f.read_text())
         for t in r["tracks"] + [x["track"] for x in r["fixed"] if "track" in x]:
             cu += [(t["net"], t["layer"], a, b, t["width"] / 2)
@@ -2675,7 +2700,10 @@ def fan_way_conflicts(root: Path, extra=()) -> list:
         if via is not None:
             items.append((None, via, via, 0.3))
     bad = []
-    for net2, layer2, c, d, h2 in _route_copper(root) + list(extra):
+    # stage 11's copper only: FAN_WAY was R13's spare, and R13 did not take it (FAN_RTN reaches
+    # NT2.1 by FAN_HOP), so stage 12's own copper may use its corridor (R220.1's +3V3 long way,
+    # its only one, runs along it: task R13, 2026-12-03)
+    for net2, layer2, c, d, h2 in _route_copper(root, upto=11) + list(extra):
         if net2 == "FAN_RTN":
             continue
         for layer, a, b, h in items:
@@ -2841,8 +2869,11 @@ def check_stage_11(root: Path, tmp: Path, waive: str) -> dict:
     pours = {p["net"]: p for p in js["metrics"]["pours"]
              if (p["net"], p["layer"]) in (("+5V", "In2.Cu"), ("+3V3", "In2.Cu"),
                                            ("DGND", "In1.Cu"))}
+    # from stage 12, the controller's neck ruling (task R13): stage 12's forced necks, each
+    # allowed by its neck_faults (test_stage_12_rails_fan's plane_faults)
+    floor = 2.0 if built_through(root) < 12 else 1.4
     for net, p in pours.items():
-        assert p["islands"] == 1 and (p["neck_mm"] == ">12" or p["neck_mm"] > 2.0), p
+        assert p["islands"] == 1 and (p["neck_mm"] == ">12" or p["neck_mm"] > floor), p
     return {"checks": checks, "k33": checks["K-33"]}
 
 
@@ -2947,7 +2978,10 @@ def fan_hop_conflicts(root: Path, extra=()) -> list:
             if (layer is None or layer in p["layers"]) and \
                     _poly_seg_d(p["polygon"], a, b) - h < 0.2 - 1e-6:
                 bad.append((f"{p['ref']}.{p['num']}", p["net"], layer, a, b))
-    for net2, layer2, c, d, h2 in _route_copper(root) + list(extra):
+    # stage 11's copper only: FAN_WAY was R13's spare, and R13 did not take it (FAN_RTN reaches
+    # NT2.1 by FAN_HOP), so stage 12's own copper may use its corridor (R220.1's +3V3 long way,
+    # its only one, runs along it: task R13, 2026-12-03)
+    for net2, layer2, c, d, h2 in _route_copper(root, upto=11) + list(extra):
         if net2 == "FAN_RTN":
             continue
         for layer, a, b, h in items:
@@ -3151,11 +3185,15 @@ def fan_crossings(route_files) -> list:
 
 
 def board_pads(root: Path) -> list:
-    """The engine's pads of `root`'s placed board (build/route), for their nets and boxes."""
+    """The engine's pads of `root`'s placed board (build/route), for their nets and boxes; a
+    tree the driver has only built (no route run, so no obstacles.json) reads the repository's,
+    the same placement."""
     sys.path.insert(0, str(root))
     from hardware.gen.route.grid import Grid
     from hardware.gen.route.rules import Rules
     build = root / "build" / "route"
+    if not (build / "obstacles.json").exists():
+        build = REPO / "build" / "route"
     obs = json.loads((build / "obstacles.json").read_text())
     outer = obs["outline"]["outer"]
     g = Grid((min(q[0] for q in outer), min(q[1] for q in outer),

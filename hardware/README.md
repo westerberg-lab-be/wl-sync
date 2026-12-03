@@ -1887,7 +1887,7 @@ kicad-cli pcb drc --severity-all -o hardware/breakout/drc.rpt hardware/breakout/
 ```
 
 The board is routed (tasks R3 to R13, finished 2026-12-03: route files `stage-02.json`
-to `stage-13.json`, every net of two or more pins complete, 447 nets, 1791 connections, 2018
+to `stage-13.json`, every net of two or more pins complete, 447 nets, 1791 connections, 2017
 vias). Expected from DRC on the routed board: 24 `silk_edge_clearance` and nothing else, 0
 unconnected items; with `--schematic-parity`, 30 warnings and no error. The judge
 (`routing-brief.md` §7) exits 0 with `--allow-not-checked G-1,K-23,K-35,N-10`. What a person
