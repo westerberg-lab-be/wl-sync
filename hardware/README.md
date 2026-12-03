@@ -468,7 +468,7 @@ distributor evidence.
   widths and the clearance rules (N-12, N-13, N-16, S-5) into `breakout.kicad_dru`: KiCad does
   not enforce a net class's width as a minimum, so each is a `track_width` rule. **It writes no track: routing is a person's**, for the reason
   above. Panel connectors go at their panel positions, the parts that straddle a barrier
-  and every IC at stated coordinates (and the 24 NI pull-ups and three Intan-side parts, `placement.md` §7), and the remaining 386 parts beside the part each
+  and every IC at stated coordinates (and the 24 NI pull-ups and three Intan-side parts, `placement.md` §7), and the remaining 362 parts beside the part each
   serves, searched for only inside its own ground domain's region.
   `check_breakout_placement.py` is the check: every netlist reference placed once and on
   its contract net, each panel connector at its position, no part in the wrong domain's
@@ -1886,7 +1886,16 @@ python3 hardware/gen/check_breakout_placement.py                     # on the wr
 kicad-cli pcb drc --severity-all -o hardware/breakout/drc.rpt hardware/breakout/breakout.kicad_pcb
 ```
 
-Expected from DRC on the unrouted board: `unconnected_items` (reported as 499, which is
+The board is routed (tasks R3 to R13, finished 2026-12-03: route files `stage-02.json`
+to `stage-13.json`, every net of two or more pins complete, 447 nets, 1791 connections, 2018
+vias). Expected from DRC on the routed board: 24 `silk_edge_clearance` and nothing else, 0
+unconnected items; with `--schematic-parity`, 30 warnings and no error. The judge
+(`routing-brief.md` §7) exits 0 with `--allow-not-checked G-1,K-23,K-35,N-10`. What a person
+should look at once before fab is `hardware/breakout/fab-look.md`; nothing signs the board
+off but the user.
+
+Expected from DRC on the unrouted board (the placement alone, `build/route/placed/`):
+`unconnected_items` (reported as 499, which is
 where KiCad's report stops: the board has 1791 unrouted connections, `placement.md` §9)
 and 24 `silk_edge_clearance`
 (the twelve barrier-straddling parts' own outlines over their slots, which constraints B-21

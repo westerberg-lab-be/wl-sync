@@ -75,8 +75,9 @@ refused until it is re-routed.
 - **The slots, the rule areas and the outline.**
 - No part may cross into another domain's region; the check fails on it.
 
-Everything else may be nudged to make a route work. `placement.md` §7 says which 386
-parts were placed by rule and are proposals.
+Everything else may be nudged to make a route work. `placement.md` §7 says which 362
+parts were placed by rule and are proposals (386 at handoff; the routing tasks' nudges and the
+parts they held made 24 of them anchors).
 
 **The checks, before and after any session:**
 
@@ -428,6 +429,31 @@ cut back from it. DRC enforces the rule areas, and the placement check fails if 
 its keep-out moves. No part moved to make room (`placement.md` §7, "The board's mounting
 holes").
 
+**Closed during routing (tasks R1 to R13, 2026-11-22 to 2026-12-03):**
+
+- *Fan headers `J54`, `J55` and the pair to them* (`floorplan.md` Open question 6). The user's
+  decision of 2026-11-29: the headers stay at the left edge (P-14), and the pair is routed.
+  Task R13 routes `FAN_12V` and `FAN_RTN` from the inlet to `J52` to `J55` at 0.8 mm (N-3), in
+  `DGND` (G-24), and across the camera-sync lanes once, at 90 degrees, on their north-west runs
+  (x 49.9 to 69.4, y 45.4 to 65.0; task R13's report). `FAN_RTN` reaches `NT2.1` by an In2.Cu
+  hop in its named area (Notes from R12).
+- *DRC's exit code* (Task 14 Step 4). Settled by the judge's DRC gate: the classes against the
+  accepted 24 `silk_edge_clearance`, nothing else (§7, "The automatic judge"); `kicad-cli`'s
+  own exit code is not used.
+- *The parts placed by rule.* The routing tasks nudged nine of them, each by the nudge
+  protocol and recorded in `placement.md` §7 (R6: `C14`, `C15`, `C20`, `C21`, `R1`; R9: `R64`,
+  `R70`, `R76`; R13: `C75`), and held fifteen more where pass 3 had them (R6 four, R9 five, R13 six).
+- *The planes' 2.0 mm neck floor* (§4.6, R3's bound). The controller's ruling of 2026-12-02
+  (task R13): necks the last stage's pins force are accepted down to 1.4 mm, each listed by
+  location with what it feeds, except G-8's path to `NT1` (2.0 mm) and the main +5V path at
+  `U1`/`D3` (N-3's inner width at twice 615 mA, 1.04 mm; it is above 2.0 on the routed
+  board). The routed board's narrowest: DGND 1.6, +3V3 1.8, +5V 1.7, and R10's accepted
+  1.7 to 1.9 on +12V, -12V and AGND (`fab-look.md` §5, §6).
+- *The corner under `U11`/`U73`* (task R13). `R113.1`, `C154.2` and `C27.2` could not all
+  reach their planes past stage 11's copper. A width exception for `R113.1` (S-5/N-6, the
+  user's decision of 2026-12-03) was made and then dropped: stage 11 negotiates the corner
+  (task R13-corner), and `R113.1` reaches +3V3 at 0.4 mm. No exception to S-5 or N-6 remains.
+
 **Still open, and bearing on routing:**
 
 | | Where | What it means for you |
@@ -435,12 +461,10 @@ holes").
 | K-1's two readings | Open question 2 | §4.4: meet K-2; K-3 is undecided |
 | Series termination on the MDR68-bound buffers | Open question 9, K-32 | no footprints exist; note the lengths you route |
 | A local bypass for `U1` | Open question 20, P-13 | no part exists; `U1` is at the entry capacitors |
-| Fan headers `J54`, `J55` and the pair to them | `floorplan.md` Open question 6 | a 160 mm `FAN` pair across the barcode strip, or move the headers before routing |
 | `J4`, the reward button | Open question 14 | board-mounted or wired; its pads are placed either way |
 | Corner radius, stack-up, fab house | Open question 8 | none is on the board. The mounting holes are (above) |
-| The 386 parts placed by rule | `placement.md` §7 and §10 | proposals; read the board before routing it |
+| The 362 parts placed by rule | `placement.md` §7 and §10 | proposals; read the board before routing it |
 | The regions are deeper than the connectors now need | `placement.md` §10 item 8 | there is spare depth behind each connector row |
-| DRC's exit code | Task 14 Step 4 | "exit code 0" cannot be met while the 24 accepted warnings stand; say how you settle it |
 
 **Bring-up provisions that are board parts, to be kept reachable:** `R224` at `J19`
 (D-3), `C162` (B-15, D-4), `R196` and `R197` (K-13), `TP1` to `TP7` (P-15).
@@ -466,6 +490,13 @@ run over `AGND` to `J1` (§7 there; M-13); the MDR68 openings and jacksockets (�
    corridor); K-2 (no barcode net over, under or in `AGND`); G-1 and G-3 (one tie each,
    nothing flooded); G-16 to G-20 (no pour on the nets of §4.2); P-5 and P-8; the two
    widths and the pin rule of §2; N-10's 83 squares.
+
+   *Since the judge (task J1) and the routed board (task R13, 2026-12-03):* the judge checks
+   and passes G-10, K-2, G-3, G-16 to G-20, P-5, P-8, N-1 and N-2 (the two widths) and N-4
+   (the pin rule), and G-1's plane, pad and hole clauses. Still for the user's one look:
+   G-1's mounting hardware (NOT CHECKED: the board cannot show it), N-10's 83 squares (NOT
+   CHECKED: the judge has only a bound through a pour), and G-8 (no judge check; stage 3's
+   test measures `NT1`'s narrowest join, 2.0 mm). `fab-look.md` lists the rest.
 6. V-4, the plan's Task 15 Step 4: render top and bottom, and confirm the slots are
    unbroken, no copper crosses them, and the barcode is away from the analog region.
 7. Record in `placement.md` anything you moved, and commit `drc.rpt`.
