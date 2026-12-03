@@ -108,6 +108,7 @@ PENDING = "PENDING"   # partial mode only: a requirement whose nets are not all 
 # READINGS, the judge's own readings of words the sources leave open.
 # ---------------------------------------------------------------------------------------
 ACCEPTED_DRC = {"silk_edge_clearance": 24}          # B-21; routing-brief.md §5, §7
+R113_BRANCH_AREA = "r113_branch"   # gen_breakout_pcb.R113_BRANCH_AREA (constraints.md S-5)
 SPLIT_X = cbp.SPLIT_X                                # 170: the AGND/DGND split
 INTAN_LINE_Y = cbp.INTAN_LINE_Y                      # 165: the Intan island's back
 INTAN_X1 = cbp.INTAN_X1                              # 238: the island's right-hand side
@@ -2579,11 +2580,22 @@ class Judge:
         # shape and position the PLACEMENT gate checks: a board from before the holes, as
         # reference, still grades a board that has them
         hole_areas = {f"mh_{h}" for h in cbp.MOUNTING_HOLES}
+        # and R113.1's branch's areas (task R13, the user's decision of 2026-12-03,
+        # constraints.md S-5): named for the one DRC exception to S-5's and N-6's widths, they
+        # forbid nothing, so they hold nothing out and only that rule reads them
+        def forbids_nothing(name):
+            return all(z["keepout"] and all(v == "allowed" for k, v in z["keepout"].items()
+                                            if k in ("tracks", "vias", "copperpour"))
+                       for z in got["zones"] if z["name"] == name)
+        named = {R113_BRANCH_AREA} if forbids_nothing(R113_BRANCH_AREA) else set()
         added = sorted(set(zb) - set(za))
-        diff += [f"rule area {n} is not in the reference" for n in added if n not in hole_areas]
+        diff += [f"rule area {n} is not in the reference" for n in added
+                 if n not in hole_areas and n not in named]
         holes = [n for n in added if n in hole_areas]
         note = [f"added, mounting-hole keep-outs (M-16, PLACEMENT checks them): "
                 f"{', '.join(holes)}"] if holes else []
+        note += [f"added, {n}: forbids nothing (S-5/N-6's one exception, R113.1's branch)"
+                 for n in added if n in named]
         r.clause(f"the {len(za)} rule areas as the reference", self.verdict(diff),
                  *(diff or note))
 
