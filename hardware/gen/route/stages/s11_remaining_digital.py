@@ -61,6 +61,13 @@ TASK R12c (stage 6 re-planned first: CAM_SYNC_BEH1 and BARCODE_PI on B.Cu):
 - Last, late_relay lays again the parts of three runs (LATE_RELAY), off U15.1's way
   (LATE_WAYS) and a via site that islanded DGND by J10.2.
 
+TASK R13-CORNER (the user's decision of 2026-12-03, "Router tries the corner"): after
+late_relay, corner() negotiates the corner under U11/U73 (negotiate.py's PathFinder loop):
+this stage's engine copper in CORNER_WINDOW is taken up and laid again together with escape
+placeholders for C154.2, R113.1 and C27.2, so that all three reach their planes; the escapes
+that converge are R13's held ways (CORNER_WAYS in r13_sites(), and R13_ROUTES: R113.1 to
+R116.1 at N-6's 0.4 mm).
+
 COMPLETE: every net the stage touches; no rail, ground or fan net is touched (R13's).
 DUE: N-4 and K-33 (the R12 row); K-2 is due from R7 and stays due.
 """
@@ -559,6 +566,7 @@ def r13_sites():
     # diode's own pins where it can, an LED resistor's +5V pin and U6's DGND pin 1
     out.update(R13_WAYS)
     out.update(LATE_WAYS)          # held from the last step only (late_relay)
+    out.update(CORNER_WAYS)        # found by the corner's negotiation (corner()), last
     out["U11.10"] = ("DGND", [(86.05, 154.075), (85.5, 153.95)], (85.5, 153.95))
     out["U11.19"] = ("DGND", [(80.45, 159.275), (79.75, 159.275)], (79.75, 159.275))
     return out
@@ -1429,7 +1437,7 @@ def keep_areas():
     out = list(s10.site_keep())
     ways = dict(s10.PROTECT_WAYS)
     ways.update({k: (n, 0.2, pts, via) for k, (n, pts, via) in r13_sites().items()
-                 if k not in LATE_WAYS})
+                 if k not in LATE_WAYS and k not in CORNER_WAYS})
     for net, w, pts, via in ways.values():
         out += _way_keeps(w, pts, via)[0]
     for layer, pts, via in fan_way():
@@ -1521,7 +1529,7 @@ def keep_vias():
     out += [_keep_box(b) for b in NECK_VIA_KEEPS]
     ways = dict(s10.PROTECT_WAYS)
     ways.update({k: (n, 0.2, pts, via) for k, (n, pts, via) in r13_sites().items()
-                 if k not in LATE_WAYS})
+                 if k not in LATE_WAYS and k not in CORNER_WAYS})
     for net, w, pts, via in ways.values():
         out += _way_keeps(w, pts, via)[1]
     for layer, pts, via in fan_way():
@@ -1978,6 +1986,9 @@ def route(ctx) -> None:
     # R13's pads that this stage's copper walled in development: their ways out, found on the
     # board as the stage starts, are reserved (as stages 9 and 10 do)
     held = ways(ctx, PROTECT, 5.0, via_avoid=s9.no_via())
+    # the corner's pads' reservations among them, which corner() lifts for its own escapes
+    held_corner = ways(ctx, [k for k in PROTECT if k in CORNER_PADS], 5.0,
+                       via_avoid=s9.no_via())
     j = Joiner(ctx, s7.walls() + keep_areas() + held,
                s9.no_via() + lane_via_keep() + keep_vias(), log=say)
     in2 = inner_avoid()
@@ -2016,6 +2027,7 @@ def route(ctx) -> None:
         j.rip(net)
     j.group(sorted(OWN_NETS), opts, tries=2)
     late_relay(ctx, j, say)
+    corner(ctx, j, held_corner, say)
     say(f"stage 11: {time.time() - t0:.0f} s, {len(ctx.failed)} nets failed", flush=True)
     ctx.stats = j.stats
     undouble(ctx, say)
@@ -2145,6 +2157,448 @@ def late_relay(ctx, j, say=print):
         if hits:
             say(f"late relay: {key}'s way not free: {hits}", flush=True)
             ctx.failed.setdefault(f"way-{key}", []).extend(hits)
+
+
+# ---- the corner under U11/U73 (task R13-corner, the user's decision of 2026-12-03) -------
+# Three of R13's pads round U11, U73 and U10 could not all reach their planes past this stage's
+# copper (task R13's report, rounds 3 to 6): C154.2 (DGND, U73's bypass) has one via site,
+# south of it at (89.7, 165.05), in the one F.Cu gap under it; R113.1 (+3V3, PD1_COMP's 2.2 k
+# pull-up) has no +3V3 fill within reach and needs that gap too, at any width; and its long way
+# west (the S-5/N-6 exception's branch) walls C27.2 (DGND, U10's bypass). In each order one of
+# them was walled: stage 11's RWD_CMD_INTAN_BUF (F.Cu, y 165.75) and RWD_DLVR_INTAN_BUF (B.Cu,
+# y 165.15 to 165.75, dodging the via site) closed the gap.
+#
+# So, last, the corner is negotiated (hardware/gen/route/negotiate.py, task N3): this stage's
+# engine copper inside CORNER_WINDOW is taken up (cut at the window's edge; fixed copper, the
+# TPC lanes and stage 10's PD2_COMP included, stays) and each net's pieces are joined again,
+# routed together with an escape placeholder for each of the three pads:
+# - C154.2 and C27.2: an F.Cu stub to a via inside DGND's In1.Cu fill (stage 12's way: its
+#   copper 0.35 mm inside the fill, within CORNER_STUB of the pad);
+# - R113.1: a route to R116.1 (+3V3, PD2_COMP's pull-up, 6 mm east, whose own way reaches the
+#   +3V3 plane north of U73), at N-6's 0.4 mm if that converges, else at 0.2 mm
+#   (CORNER_R113_WIDTHS).
+# The group's copper is soft (each net may cross another's at a price); everything else is
+# hard. When it converges the nets' paths are laid as this stage's copper (a net whose
+# copper comes out where it was is put back as it was), and the escapes are R13's held ways:
+# they must come out as CORNER_WAYS and R13_ROUTES say (else the stage fails, printing what
+# it found). If it does not converge the copper is put back and the stage fails.
+# The window is the smallest round C154.2, R113.1 and R116.1 that holds the copper in their
+# way (task R13-corner's report: the brief's x 76-101, y 158-180 converges too, re-laying 14
+# nets where this re-lays 4). C27.2's way is free once R113.1 goes east.
+CORNER_WINDOW = (83.0, 159.0, 97.0, 168.0)
+CORNER_MARGIN = 0.5            # the group's paths stay within the window grown by this
+CORNER_PADS = ("C154.2", "R113.1", "C27.2")
+CORNER_GROUP = "corner"
+CORNER_STUB = 5.0              # an escape's stub (stage 12's STUB_MAX)
+CORNER_FILL_MARGIN = 0.35      # an escape via's copper inside its plane's fill (stage 12's)
+CORNER_FILL_STEP = 0.25
+CORNER_R113_GOALS = ("R116.1",)
+CORNER_R113_WIDTHS = (0.4, 0.2)
+CORNER_ROUNDS = 40             # per constant set of negotiate()'s portfolio
+CORNER_POPS = 600_000
+CORNER_CUT = 0.06              # a cut end's terminal box, each side (a cell or two)
+# What the negotiation found (task R13-corner), held for R13 as r13_sites() and R13_ROUTES say.
+CORNER_WAYS = {"C154.2": ("DGND", [(89.7, 163.4), (89.7, 165.05)], (89.7, 165.05)),
+               "C27.2": ("DGND", [(80.65, 177.2), (80.2, 176.75)], (80.2, 176.75))}
+# R13's held routes (pad: (net, width, F.Cu points, via or None)): R113.1 to R116.1's pad.
+R13_ROUTES = {"R113.1": ("+3V3", 0.4, [(87.0, 163.4), (89.4, 165.8), (90.0, 165.8),
+                                       (93.05, 162.75), (93.05, 161.9)], None)}
+
+
+def _clip_seg(a, b, w):
+    """(t0, t1): the part of segment a-b inside the box w (Liang-Barsky), or None."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    t0, t1 = 0.0, 1.0
+    for p, q in ((-dx, a[0] - w[0]), (dx, w[2] - a[0]), (-dy, a[1] - w[1]), (dy, w[3] - a[1])):
+        if abs(p) < 1e-12:
+            if q < 0:
+                return None
+            continue
+        r = q / p
+        if p < 0:
+            t0 = max(t0, r)
+        else:
+            t1 = min(t1, r)
+        if t0 > t1:
+            return None
+    return (t0, t1) if t1 - t0 > 1e-9 else None
+
+
+def _at(a, b, t):
+    return (_r(a[0] + (b[0] - a[0]) * t), _r(a[1] + (b[1] - a[1]) * t))
+
+
+def split_at(tracks, w):
+    """(kept, gone): tracks split at the box w's edge; `kept` the polylines outside, `gone`
+    the segments inside (two points each)."""
+    kept, gone = [], []
+    for t in tracks:
+        cur = []
+        pts = [tuple(q) for q in t["pts"]]
+        for a, b in zip(pts, pts[1:]):
+            c = _clip_seg(a, b, w)
+            if c is None:
+                cur = cur or [a]
+                cur.append(b)
+                continue
+            t0, t1 = c
+            if t0 > 1e-9:
+                cur = cur or [a]
+                cur.append(_at(a, b, t0))
+            if len(cur) >= 2:
+                kept.append(dict(t, pts=[list(q) for q in cur]))
+            cur = []
+            gone.append(dict(t, pts=[list(_at(a, b, t0)), list(_at(a, b, t1))]))
+            if t1 < 1 - 1e-9:
+                cur = [_at(a, b, t1), b]
+        if len(cur) >= 2:
+            kept.append(dict(t, pts=[list(q) for q in cur]))
+    return kept, gone
+
+
+def _pad_d(q, pad):
+    x0, y0, x1, y1 = pad.bbox
+    return math.hypot(max(x0 - q[0], 0.0, q[0] - x1), max(y0 - q[1], 0.0, q[1] - y1))
+
+
+def _seg_seg_d(a, b, c, d):
+    def orient(p, q, r):
+        return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+    o = (orient(a, b, c), orient(a, b, d), orient(c, d, a), orient(c, d, b))
+    if all(o) and (o[0] > 0) != (o[1] > 0) and (o[2] > 0) != (o[3] > 0):
+        return 0.0
+    return min(_seg_d(a, c, d), _seg_d(b, c, d), _seg_d(c, a, b), _seg_d(d, a, b))
+
+
+def _touch(e, f) -> bool:
+    """Whether two pieces of one net's copper touch: (kind, layer, geometry, half-width), kind
+    "pad" (a Pad), "seg" ((a, b) on its layer) or "via" (its centre, every layer)."""
+    if e[0] > f[0]:
+        e, f = f, e
+    k = (e[0], f[0])
+    tol = 0.005
+    if k == ("pad", "pad"):
+        return False
+    if k == ("pad", "seg"):
+        a, b = f[2]
+        n = max(1, int(math.dist(a, b) / 0.05))
+        return f[1] in e[2].layers and min(
+            _pad_d((a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n), e[2])
+            for i in range(n + 1)) <= f[3] - tol
+    if k == ("pad", "via"):
+        return _pad_d(f[2], e[2]) <= f[3] - tol
+    if k == ("seg", "seg"):
+        return e[1] == f[1] and _seg_seg_d(*e[2], *f[2]) <= e[3] + f[3] - tol
+    if k == ("seg", "via"):
+        return _seg_d(f[2], *e[2]) <= e[3] + f[3] - tol
+    return math.dist(e[2], f[2]) <= e[3] + f[3] - tol
+
+
+def _net_pieces(net, results, pads) -> list:
+    out = []
+    for r in results:
+        d = r.as_dict()
+        for t in d["tracks"] + [f["track"] for f in d["fixed"] if "track" in f]:
+            if t["net"] == net:
+                out += [("seg", t["layer"], (tuple(a), tuple(b)), t["width"] / 2)
+                        for a, b in zip(t["pts"], t["pts"][1:])]
+        for v in d["vias"] + [f["via"] for f in d["fixed"] if "via" in f]:
+            if v["net"] == net:
+                out.append(("via", None, tuple(v["at"]), v["size"] / 2))
+    out += [("pad", None, p, 0.0) for p in pads if p.net == net]
+    return out
+
+
+def _cut_ends(net, kept, gone, gone_v) -> dict:
+    """{piece index: {(point, layer or None)}}: for each piece of the net's kept copper (by
+    its lowest index, joined as KiCad joins), where the copper taken up touched it."""
+    root = list(range(len(kept)))
+
+    def find(i):
+        while root[i] != i:
+            root[i] = root[root[i]]
+            i = root[i]
+        return i
+    for i, e in enumerate(kept):
+        for k in range(i + 1, len(kept)):
+            if _touch(e, kept[k]):
+                root[find(i)] = find(k)
+    taken = [("seg", t["layer"], (tuple(t["pts"][0]), tuple(t["pts"][1])), t["width"] / 2)
+             for t in gone if t["net"] == net]
+    taken += [("via", None, tuple(v["at"]), v["size"] / 2) for v in gone_v if v["net"] == net]
+    def dist(q, e):
+        return (_pad_d(q, e[2]) if e[0] == "pad" else math.dist(q, e[2]) if e[0] == "via"
+                else _seg_d(q, *e[2]))
+    cuts = {}
+    for g in taken:
+        for i, e in enumerate(kept):
+            if not _touch(g, e):
+                continue
+            # where they touch: the point of the taken piece nearest the kept one (a crossing's
+            # point, a run's end on a track, a via's centre), which lies in both
+            if g[0] == "via":
+                pts = [g[2]]
+            else:
+                (ax, ay), (bx, by) = g[2]
+                n = max(1, int(math.dist(g[2][0], g[2][1]) / 0.01))
+                pts = [(ax + (bx - ax) * k / n, ay + (by - ay) * k / n) for k in range(n + 1)]
+            # (inside a pad, the point nearest its centre: a pad's corners are rounded)
+            q = min(pts, key=lambda z: (round(dist(z, e), 4),
+                                        math.dist(z, e[2].at) if e[0] == "pad" else 0.0))
+            lay = g[1] if g[0] == "seg" else (e[1] if e[0] == "seg" else None)
+            cuts.setdefault(find(i), set()).add((tuple(_r(c) for c in q), lay))
+    return {k: cuts[k] for k in sorted(cuts)}
+
+
+def corner_fill_avoid(fill, cx, cy, half):
+    """via_avoid areas round (cx, cy): every raster cell where a via's copper would not lie
+    CORNER_FILL_MARGIN inside `fill` (its centre and eight points round it), one rectangle per
+    run of such cells in a row, and the frame beyond the raster (stage 12's fill_avoid)."""
+    import numpy as np
+    from hardware.gen.route.search import rect_area
+    step = CORNER_FILL_STEP
+    n = int(math.ceil(half / step))
+    xs = cx + step * np.arange(-n, n + 1)
+    ys = cy + step * np.arange(-n, n + 1)
+    gx, gy = np.meshgrid(xs, ys)
+    rings = []
+    for poly in fill:
+        for ring in poly:
+            a = np.asarray(ring, dtype=float)
+            if not (a[:, 0].max() < cx - half - 1 or a[:, 0].min() > cx + half + 1
+                    or a[:, 1].max() < cy - half - 1 or a[:, 1].min() > cy + half + 1):
+                rings.append(a)
+
+    def inside(px, py):
+        out = np.zeros(px.shape, dtype=bool)
+        for a in rings:
+            ax, ay = a[:, 0], a[:, 1]
+            bx, by = np.roll(ax, -1), np.roll(ay, -1)
+            for k in range(len(a)):
+                c = (ay[k] > py) != (by[k] > py)
+                if not c.any():
+                    continue
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    xi = ax[k] + (py - ay[k]) * (bx[k] - ax[k]) / (by[k] - ay[k])
+                out ^= c & (px < xi)
+        return out
+    ok = inside(gx, gy)
+    m = CORNER_FILL_MARGIN
+    for k in range(8):
+        a = 2 * math.pi * k / 8
+        ok &= inside(gx + m * math.cos(a), gy + m * math.sin(a))
+    h = step / 2
+    out = []
+    for j, y in enumerate(ys):
+        i = 0
+        while i < len(xs):
+            if ok[j, i]:
+                i += 1
+                continue
+            k = i
+            while k + 1 < len(xs) and not ok[j, k + 1]:
+                k += 1
+            out.append(rect_area(xs[i] - h, y - h, xs[k] + h, y + h, (F, B)))
+            i = k + 1
+    x0, y0, x1, y1 = xs[0] - h, ys[0] - h, xs[-1] + h, ys[-1] + h
+    out += [rect_area(-1.0, -1.0, 431.0, y0, (F, B)), rect_area(-1.0, y1, 431.0, 241.0, (F, B)),
+            rect_area(-1.0, y0, x0, y1, (F, B)), rect_area(x1, y0, 431.0, y1, (F, B))]
+    return out
+
+
+def _cells(tracks, vias) -> set:
+    """A set that two copper layouts share only if they lie alike: each track sampled every
+    0.05 mm on its layer (and its width), each via."""
+    out = set()
+    for t in tracks:
+        for a, b in zip(t["pts"], t["pts"][1:]):
+            n = max(1, int(round(math.dist(a, b) / 0.05)))
+            out |= {(t["layer"], t["width"], _r(a[0] + (b[0] - a[0]) * k / n),
+                     _r(a[1] + (b[1] - a[1]) * k / n)) for k in range(n + 1)}
+    return out | {("via", _r(v["at"][0]), _r(v["at"][1])) for v in vias}
+
+
+def corner(ctx, j, held_corner=(), say=print) -> bool:
+    """The corner's negotiation (the comment above CORNER_WINDOW). True if it converged."""
+    from hardware.gen.route import plane_necks
+    from hardware.gen.route.negotiate import Connection, negotiate
+    from hardware.gen.route.search import Copper, ViaSite, rect_area
+    from hardware.gen.route.stage import RouteResult, prune_dangling
+    t0 = time.time()
+    r, g, W = ctx.result, j.g, CORNER_WINDOW
+    P = {p.key: p for p in g.pads}
+    # DGND's fill on In1.Cu as the board stands (the escapes' vias stand inside it)
+    pruned, _ = prune_dangling(r, g.pads, existing=list(ctx.earlier) + [ctx.obstacles])
+    fill = plane_necks.fills(PLACED, list(ctx.earlier) + [pruned], ["DGND:In1.Cu"])
+    fill = fill["DGND:In1.Cu"]
+    nets = sorted({t["net"] for t in r.tracks if t["net"] not in R13_NETS and any(
+        _clip_seg(tuple(a), tuple(b), W) for a, b in zip(t["pts"], t["pts"][1:]))}
+        | {v["net"] for v in r.vias if v["net"] not in R13_NETS and _in_box(v["at"], W)})
+    say(f"corner: {nets} in {W}", flush=True)
+    snap = j.deep_snapshot()
+    mine = [t for t in r.tracks if t["net"] in nets]
+    kept, gone = split_at(mine, W)
+    gone_v = [v for v in r.vias if v["net"] in nets and _in_box(v["at"], W)]
+    orig = {n: ([dict(t) for t in r.tracks if t["net"] == n],
+                [dict(v) for v in r.vias if v["net"] == n]) for n in nets}
+    r.tracks[:] = [t for t in r.tracks if t["net"] not in nets] + kept
+    r.vias[:] = [v for v in r.vias if v not in gone_v]
+    g.objs[:] = [o for o in g.objs if not (o.netname in nets and
+                                           o.kind in ("track", "via", "hole"))]
+    g._added = {k for k in g._added if k[1] not in nets}
+    g._arr = None
+    back = RouteResult(stage=r.stage, name=r.name)
+    back.fixed = [f for f in r.fixed if (f.get("track") or f.get("via"))["net"] in nets]
+    back.tracks = [t for t in r.tracks if t["net"] in nets]
+    back.vias = [v for v in r.vias if v["net"] in nets]
+    g.add_copper(back)
+    for e in ctx.earlier:
+        d = e.as_dict()
+        if any(t["net"] in nets for t in d["tracks"]) or any(v["net"] in nets for v in d["vias"]):
+            g.add_copper(e)
+    say(f"corner: took up {len(gone)} pieces "
+        f"({sum(math.dist(*t['pts']) for t in gone):.1f} mm) and {len(gone_v)} vias", flush=True)
+    lifted = set(held_corner)
+    avoid0 = [a for a in j.avoid if a not in lifted]
+    within = [rect_area(W[0] - CORNER_MARGIN, W[1] - CORNER_MARGIN, W[2] + CORNER_MARGIN,
+                        W[3] + CORNER_MARGIN, (F, B))]
+    conns, ends_of = [], {}
+    for net in nets:
+        pieces = _net_pieces(net, list(ctx.earlier) + [r], g.pads)
+        cuts = _cut_ends(net, pieces, gone, gone_v)
+        comps = list(cuts)
+        if len(comps) < 2:
+            continue
+        joined, edges = [comps[0]], []
+        while len(joined) < len(comps):       # nearest piece next (a spanning tree)
+            best = None
+            for c2 in comps:
+                if c2 in joined:
+                    continue
+                for c1 in joined:
+                    d = min(math.dist(p[0], q[0]) for p in cuts[c1] for q in cuts[c2])
+                    if best is None or d < best[0]:
+                        best = (d, c1, c2)
+            joined.append(best[2])
+            edges.append(best)
+
+        def terms(c):
+            # the cut end itself (a few cells round it, all inside the kept copper), not the
+            # net's copper round it: that would take in the group's other paths of the net,
+            # soft and laid again each round, and a path could end on one that then moves
+            h = CORNER_CUT
+            return tuple(rect_area(q[0] - h, q[1] - h, q[0] + h, q[1] + h,
+                                   (lay,) if lay else (F, B))
+                         for q, lay in sorted(cuts[c], key=lambda z: (z[0], z[1] or "")))
+        o = options(net)
+        kw = {"avoid": list(o.get("avoid", [])) + avoid0 + [a for n, a in j.lanes if n != net],
+              "via_avoid": list(j.via_avoid), "within": within, "max_pops": CORNER_POPS}
+        for k in ("layer_cost", "prefer"):
+            if k in o:
+                kw[k] = o[k]
+        for i, (d, c1, c2) in enumerate(edges):
+            conns.append(Connection(f"{net}#{i}", net, terms(c1), terms(c2), (F, B),
+                                    tuple(sorted(kw.items()))))
+            ends_of[f"{net}#{i}"] = (sorted(cuts[c1], key=lambda z: (z[0], z[1] or "")),
+                                     sorted(cuts[c2], key=lambda z: (z[0], z[1] or "")))
+    esc = []
+    for key in CORNER_PADS:
+        p = P[key]
+        if key == "R113.1":
+            continue
+        x0, y0, x1, y1 = p.bbox
+        half = CORNER_STUB + max(x1 - x0, y1 - y0) / 2 + 0.5
+        kw = {"allow_via": False, "width": 0.2, "avoid": avoid0,
+              "via_avoid": list(j.via_avoid) + corner_fill_avoid(fill, p.at[0], p.at[1], half),
+              "within": [rect_area(p.at[0] - half, p.at[1] - half, p.at[0] + half,
+                                   p.at[1] + half, (F, B))],
+              "max_pops": CORNER_POPS}
+        esc.append(Connection(f"esc:{key}", p.net, (p,), (ViaSite(),), (F,),
+                              tuple(sorted(kw.items()))))
+    neg = None
+    for w113 in CORNER_R113_WIDTHS:
+        kw = {"width": w113, "avoid": avoid0, "via_avoid": list(j.via_avoid), "within": within,
+              "max_pops": CORNER_POPS}
+        p = P["R113.1"]
+        cc = esc + [Connection("esc:R113.1", p.net, (p,), tuple(P[k] for k in CORNER_R113_GOALS),
+                               (F, B), tuple(sorted(kw.items())))] + conns
+        t1 = time.time()
+        neg = negotiate(g, cc, group=CORNER_GROUP, max_rounds=CORNER_ROUNDS, line_bias=0.0)
+        say(f"corner: R113.1 at {w113} mm: {'converged' if neg.converged else neg.stop}, "
+            f"{neg.attempts}, {time.time() - t1:.0f} s", flush=True)
+        for rl in neg.rounds:
+            say(f"  round {rl.round}: {rl.contested_cells} contested cells, {rl.vias} vias, "
+                f"{rl.length_mm:.1f} mm", flush=True)
+        for c in cc:
+            g.remove_soft(CORNER_GROUP, c.net, c.key)
+        if neg.converged:
+            break
+        say(f"corner: contested {[(k, len(c)) for k, c in neg.contested]}", flush=True)
+        say(f"corner: walled by {neg.blockers}; hard-blocked {neg.hard_blocked}", flush=True)
+    if not neg.converged:
+        j.deep_restore(snap)
+        ctx.failed["corner"] = [f"no convergence: {[(k, len(c)) for k, c in neg.contested]}",
+                                f"walled by {neg.blockers}"]
+        return False
+    ctx.corner = neg
+    # the escapes are R13's ways: as held (CORNER_WAYS, R13_ROUTES), or the stage fails
+    for key in CORNER_PADS:
+        path = neg.paths[f"esc:{key}"]
+        tr = path.tracks()
+        pts = [tuple(q) for t in tr for q in t["pts"]]
+        pts = [q for k, q in enumerate(pts) if k == 0 or q != pts[k - 1]]
+        if key in CORNER_WAYS:
+            got = (path.net, pts, tuple(path.cells[-1][1:]))
+            want = CORNER_WAYS[key]
+            same = got[0] == want[0] and got[1] == [tuple(q) for q in want[1]] and \
+                got[2] == tuple(want[2])
+        else:
+            got = (path.net, tr[0]["width"] if tr else None, pts,
+                   tuple(path.vias()[0]["at"]) if path.vias() else None)
+            want = R13_ROUTES[key]
+            same = (got[0], got[1], got[2], got[3]) == (want[0], want[1],
+                                                       [tuple(q) for q in want[2]], want[3]) \
+                and all(t["layer"] == F for t in tr)
+        say(f"corner: {key}'s way {got}" + ("" if same else f", held as {want}: NOT THE SAME"),
+            flush=True)
+        if not same:
+            ctx.failed[f"corner-way-{key}"] = [f"found {got}, held {want}"]
+    # the nets' paths are this stage's copper; a net that comes out where it was goes back
+    new = {}
+    for c in conns:
+        new.setdefault(c.net, []).append(neg.paths[c.key])
+    for net in nets:
+        paths = new.get(net, [])
+        tr = [t for t in r.tracks if t["net"] == net]
+        vi = [v for v in r.vias if v["net"] == net]
+        now = _cells(tr + [t for p in paths for t in p.tracks()],
+                     vi + [v for p in paths for v in p.vias()])
+        if now == _cells(*orig[net]):
+            r.tracks[:] = [t for t in r.tracks if t["net"] != net] + orig[net][0]
+            r.vias[:] = [v for v in r.vias if v["net"] != net] + orig[net][1]
+            say(f"corner: {net} as it was", flush=True)
+            continue
+        for p in paths:
+            r.add_path(p)
+        # each path's ends to the cut ends they stopped short of (a terminal is the cells
+        # within CORNER_CUT of a cut end, so a path may end a grid step off it, inside the
+        # copper, which KiCad joins but the judge's graph does not)
+        for c in conns:
+            if c.net != net:
+                continue
+            p = neg.paths[c.key]
+            for cell, cuts in ((p.cells[0], ends_of[c.key][0]), (p.cells[-1], ends_of[c.key][1])):
+                lay, x, y = cell
+                q = min(cuts, key=lambda z: math.dist(z[0], (x, y)))[0]
+                if 1e-6 < math.dist(q, (x, y)) <= 3 * CORNER_CUT:
+                    r.add_track(net, lay, p.width, [[_r(x), _r(y)], [q[0], q[1]]])
+        mm = sum(math.dist(a, b) for p in paths for t in p.tracks()
+                 for a, b in zip(t["pts"], t["pts"][1:]))
+        say(f"corner: {net} laid again, {mm:.1f} mm, {sum(len(p.vias()) for p in paths)} vias",
+            flush=True)
+    g.add_copper(r)
+    say(f"corner: {time.time() - t0:.0f} s", flush=True)
+    return True
 
 
 def way_conflicts(result, net, pts, via, gap=CLEAR) -> list:

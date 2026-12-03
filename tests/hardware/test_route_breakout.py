@@ -2626,6 +2626,11 @@ def r13_site_conflicts(root: Path, extra=()) -> list:
     for pad, (net, pts, via) in mod.r13_sites().items():
         items += [(pad, net, "F.Cu", a, b, 0.1) for a, b in zip(pts, pts[1:])]
         items.append((pad, net, None, via, via, 0.3))
+    # and its held routes (task R13-corner: R113.1's to R116.1, at its own width)
+    for pad, (net, w, pts, via) in getattr(mod, "R13_ROUTES", {}).items():
+        items += [(pad, net, "F.Cu", a, b, w / 2) for a, b in zip(pts, pts[1:])]
+        if via is not None:
+            items.append((pad, net, None, via, via, 0.3))
     cu = _route_copper(root) + list(extra)
     bad = []
     for pad, net, layer, a, b, h in items:
@@ -2843,6 +2848,14 @@ def test_stage_11_r13_sites_stay_free():
     across = ("EVT_D0_BUF", "F.Cu", (pts[0][0] - 0.3, pts[0][1] - 0.5),
               (pts[0][0] - 0.3, pts[0][1] + 0.5), 0.1)
     assert [c for c in r13_site_conflicts(REPO, [across]) if c[0] == "U8.19"]
+    # R113.1's held route (task R13-corner), 0.4 mm wide: a 0.2 mm track 0.45 mm off its
+    # centre line (0.05 mm edge to edge) is seen, and the same track on B.Cu is not
+    net, w, pts, via = mod.R13_ROUTES["R113.1"]
+    (ax, ay), (bx, by) = pts[1], pts[2]
+    near = ("RWD_CMD_INTAN_BUF", "F.Cu", (ax, ay + 0.45), (bx, by + 0.45), 0.1)
+    assert [c for c in r13_site_conflicts(REPO, [near]) if c[0] == "R113.1"]
+    under = ("RWD_CMD_INTAN_BUF", "B.Cu", (ax, ay + 0.45), (bx, by + 0.45), 0.1)
+    assert not [c for c in r13_site_conflicts(REPO, [under]) if c[0] == "R113.1"]
 
 
 def test_stage_11_fan_way_stays_free():
@@ -2994,6 +3007,38 @@ def test_stage_11_planes_hold_with_the_fan_hop():
     for spec, v in got.items():
         assert not v["splits"] or v["splits"][0]["width"] > mod.NECK_FLOOR, (spec, v["splits"])
         assert len(v["islands"]) == 1, (spec, v["islands"])
+
+
+def test_stage_11_corner_cuts_at_the_window():
+    """The corner's cut (task R13-corner): a run is split at the window's edge, its part
+    inside taken up, and each piece of the net it leaves is joined again from where the run
+    touched it: a run's end on a kept track, the point where it crossed one, a via's centre,
+    a pad's inside. The negative control: a piece that touched no taken copper has no cut."""
+    sys.path.insert(0, str(REPO))
+    from hardware.gen.route.stage import Pad
+    mod = stage_module(11)
+    W = (0.0, 0.0, 10.0, 10.0)
+    t = {"net": "N", "layer": "F.Cu", "width": 0.2, "pts": [[-5.0, 5.0], [5.0, 5.0], [5.0, 15.0]]}
+    kept, gone = mod.split_at([t], W)
+    assert [k["pts"] for k in kept] == [[[-5.0, 5.0], [0.0, 5.0]], [[5.0, 10.0], [5.0, 15.0]]]
+    assert [g["pts"] for g in gone] == [[[0.0, 5.0], [5.0, 5.0]], [[5.0, 5.0], [5.0, 10.0]]]
+    # a kept track crossed by a taken run (same layer), a pad a run ended in, a via
+    pad = Pad("R1", "1", "N", ("F.Cu",), True, (2.0, 2.0),
+              ((1.6, 1.6), (2.4, 1.6), (2.4, 2.4), (1.6, 2.4)))
+    pieces = [("seg", "F.Cu", ((-5.0, 5.0), (0.0, 5.0)), 0.1),
+              ("seg", "F.Cu", ((5.0, 10.0), (5.0, 15.0)), 0.1),
+              ("seg", "F.Cu", ((3.0, 0.0), (3.0, 4.0)), 0.1),
+              ("pad", None, pad, 0.0),
+              ("seg", "B.Cu", ((8.0, 8.0), (9.0, 9.0)), 0.1)]
+    taken = gone + [{"net": "N", "layer": "F.Cu", "width": 0.2, "pts": [[0.0, 0.0], [3.0, 3.0]]}]
+    cuts = mod._cut_ends("N", pieces, taken, [])
+    got = {k: sorted(v) for k, v in cuts.items()}
+    assert got[0] == [((0.0, 5.0), "F.Cu")]
+    assert got[1] == [((5.0, 10.0), "F.Cu")]
+    assert got[2] == [((3.0, 3.0), "F.Cu")]            # the run's end on the kept track
+    (q, lay), = got[3]                                 # nearest the pad's centre (0.01 mm
+    assert lay == "F.Cu" and math.dist(q, (2.0, 2.0)) < 0.01   # samples), where the run passed
+    assert 4 not in got                                # B.Cu, touched by nothing taken
 
 
 def test_stage_11_plane_check_sees_a_pocket():

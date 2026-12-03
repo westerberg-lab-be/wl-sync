@@ -1,7 +1,7 @@
 """The planes' necks, measured as the judge measures them (task R12 fix round 1). KiCad's
 Python only.
 
-    python -m hardware.gen.route.plane_necks PLACED OUT.json NET:LAYER[,NET:LAYER...] ROUTE...
+    python -m hardware.gen.route.plane_necks [--fills] PLACED OUT.json NET:LAYER[,...] ROUTE...
 
 PLACED is the placed board (the generator's), each ROUTE a route file applied onto it in
 order (board_io.apply_to, which fills the zones as the driver does). For each NET:LAYER the
@@ -13,7 +13,8 @@ rises, with the pieces other than the `base` largest: each piece's area and boun
 A piece listed at width w hangs on the rest by a neck narrower than w.
 
 A stage calls it through `measure()` (the engine's Python, which has no pcbnew), with its
-route result written beside the earlier stages' route files.
+route result written beside the earlier stages' route files. With --fills (`fills()`, task R13)
+OUT.json holds each NET:LAYER's fill instead: its islands as rings of [x, y], mm.
 """
 from __future__ import annotations
 
@@ -111,22 +112,56 @@ def _necks(before, after, box, pcbnew) -> list:
     return sorted(out)
 
 
+def fills_of(b, specs) -> dict:
+    """{NET:LAYER: [[outline, hole, ...], ...]}: each island of the pour's fill as rings of
+    [x, y] in mm (task R13: where a via of the net reaches its plane)."""
+    import pcbnew
+    out = {}
+    for spec in specs:
+        net, layer = spec.split(":")
+        lid = b.GetLayerID(layer)
+        polys = []
+        for z in b.Zones():
+            if z.GetIsRuleArea() or z.GetNetname() != net or not z.IsOnLayer(lid):
+                continue
+            f = pcbnew.SHAPE_POLY_SET(z.GetFilledPolysList(lid))
+            f.Unfracture()
+            for k in range(f.OutlineCount()):
+                rings = [f.Outline(k)] + [f.Hole(k, h) for h in range(f.HoleCount(k))]
+                polys.append([[[round(pcbnew.ToMM(r.CPoint(i).x), 4),
+                                round(pcbnew.ToMM(r.CPoint(i).y), 4)]
+                               for i in range(r.PointCount())] for r in rings])
+        out[spec] = polys
+    return out
+
+
 def main(argv: list[str]) -> int:
     sys.path.insert(0, str(ROOT / "hardware" / "gen"))
     import judge_layout as jl
     assert jl.Judge.NECK_PIECE_MM2 == NECK_PIECE_MM2 and jl.MAXERR == MAXERR_NM, \
         "plane_necks no longer measures as the judge does"
     from hardware.gen.route.board_io import _load, apply_to
-    placed, out, specs, *routes = argv
+    want_fills = argv[0] == "--fills"
+    placed, out, specs, *routes = argv[1:] if want_fills else argv
     b = _load(Path(placed))
     apply_to(b, [Path(f) for f in routes])
-    Path(out).write_text(json.dumps(necks_of(b, specs.split(",")), indent=1) + "\n")
+    got = fills_of(b, specs.split(",")) if want_fills else necks_of(b, specs.split(","))
+    Path(out).write_text(json.dumps(got, indent=1) + "\n")
     return 0
 
 
 def measure(placed: Path, route_files: list, specs: list) -> dict:
     """Run main() in KiCad's Python; route_files may hold RouteResult objects, written to
     temporary files in order."""
+    return _run(placed, route_files, specs, [])
+
+
+def fills(placed: Path, route_files: list, specs: list) -> dict:
+    """fills_of() on the placed board with the route files applied (main(), --fills)."""
+    return _run(placed, route_files, specs, ["--fills"])
+
+
+def _run(placed: Path, route_files: list, specs: list, flags: list) -> dict:
     with tempfile.TemporaryDirectory() as tmp:
         files = []
         for k, f in enumerate(route_files):
@@ -136,7 +171,8 @@ def measure(placed: Path, route_files: list, specs: list) -> dict:
                 f = p
             files.append(str(f))
         out = Path(tmp) / "necks.json"
-        p = subprocess.run([str(KICAD_PY), "-m", "hardware.gen.route.plane_necks", str(placed),
+        p = subprocess.run([str(KICAD_PY), "-m", "hardware.gen.route.plane_necks", *flags,
+                            str(placed),
                             str(out), ",".join(specs), *files], cwd=ROOT, capture_output=True,
                            text=True, env={**os.environ, "PYTHONPATH": str(ROOT)})
         if p.returncode != 0:
