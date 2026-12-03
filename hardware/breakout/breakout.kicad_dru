@@ -41,11 +41,6 @@
 (rule "S-5 U4 escape track width"
   (condition "A.Type == 'Track' && A.intersectsCourtyard('U4')")
   (constraint track_width (min 0.15mm)))
-# S-5 and N-6's one exception (the user, 2026-12-03, task R13; constraints.md S-5):
-# R113.1's +3V3 branch, a pull-up's rail end, inside its own rule areas only.
-(rule "S-5/N-6 exception, R113.1's +3V3 branch"
-  (condition "A.Type == 'Track' && A.NetName == '+3V3' && A.insideArea('r113_branch')")
-  (constraint track_width (min 0.15mm)))
 
 # ---- clearances ----------------------------------------------------------------
 # N-12: about 33 V between the raw +15 V and -15 V nets; IPC-2221 Table 6-1 B2.

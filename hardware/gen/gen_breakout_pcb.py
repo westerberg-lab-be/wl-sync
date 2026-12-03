@@ -1108,43 +1108,6 @@ N16_EXEMPT_PARTS, N16_EXEMPT_PAD = ("U3", "U4"), "9"   # N-16's exemption: P-6's
 # S-5's "where a package forces it": the parts whose stock footprints have pads 0.15 mm
 # apart. constraints.md names U55; U3 and U4 were found by DRC on this placement.
 FINE_PITCH_PARTS = ("U55", "U3", "U4")
-# The one branch S-5's 0.15 mm and N-6's 0.4 mm are relaxed for (constraints.md S-5, the
-# user's decision of 2026-12-03, task R13): R113.1's +3V3 branch, R113 being PD1_COMP's pull-up
-# (a rail end carrying under 1 mA). Under U11/U73 it has no way at 0.2 mm once U73's bypass
-# C154.2 takes the pocket's one via site, so it leaves R113.1 west at 0.15 mm and goes on at
-# 0.2 mm, by four vias, to R119.1 (task R13, stage 12 lays it: s12_rails_fan.POCKET). Each
-# segment of its centre line, (x0, y0, x1, y1), gets a rule area named R113_BRANCH_AREA,
-# R113_BRANCH_HALF mm each side and beyond each end, that forbids nothing: the DRC rule
-# "S-5/N-6 exception, R113.1's +3V3 branch" names it (insideArea), and so admits a +3V3 track
-# under 0.4 mm there and nowhere else.
-R113_BRANCH_AREA = "r113_branch"
-R113_BRANCH_HALF = 0.3
-R113_BRANCH = [
-    (86.85, 163.4, 85.45, 164.8), (85.45, 164.8, 84.7, 164.8), (84.7, 164.8, 84.15, 164.25),
-    (84.15, 164.25, 84.15, 163.55), (84.15, 163.55, 83.8, 163.2),
-    (83.8, 163.2, 82.2, 163.2), (82.2, 163.2, 81.1, 164.3), (81.1, 164.3, 79.95, 164.3),
-    (79.95, 164.3, 78.95, 165.3),
-    (78.95, 165.3, 78.95, 165.7), (78.95, 165.7, 77.35, 167.3), (77.35, 167.3, 77.25, 167.3),
-    (77.25, 167.3, 77.2, 167.35), (77.2, 167.35, 77.2, 171.05), (77.2, 171.05, 78.2, 172.05),
-    (78.2, 172.05, 78.2, 174.85), (78.2, 174.85, 79.55, 176.2), (79.55, 176.2, 79.55, 176.55),
-    (79.55, 176.55, 78.2, 176.55), (78.2, 176.55, 76.0, 174.35), (76.0, 174.35, 75.25, 174.35),
-    (75.25, 174.35, 72.25, 171.35), (72.25, 171.35, 72.25, 167.55),
-    (72.25, 167.55, 73.95, 165.85), (73.95, 165.85, 73.95, 157.1), (73.95, 157.1, 75.5, 155.55),
-    (75.5, 155.55, 75.95, 155.55), (75.95, 155.55, 76.55, 154.95), (76.55, 154.95, 78.1, 154.95),
-    (78.1, 154.95, 78.25, 154.8), (78.25, 154.8, 80.45, 154.8), (80.45, 154.8, 83.35, 151.9),
-    (83.35, 151.9, 86.3, 151.9), (86.3, 151.9, 86.5, 151.7), (86.5, 151.7, 87.8, 151.7),
-    (87.8, 151.7, 88.25, 152.15),
-]
-
-
-def segment_box(x0, y0, x1, y1, h):
-    """A segment's rectangle, h each side and beyond each end, as four corners."""
-    L = math.hypot(x1 - x0, y1 - y0)
-    ux, uy = ((x1 - x0) / L, (y1 - y0) / L) if L > 1e-9 else (1.0, 0.0)
-    nx, ny = -uy, ux
-    ax, ay, bx, by = x0 - ux * h, y0 - uy * h, x1 + ux * h, y1 + uy * h
-    return [(round(ax + nx * h, 4), round(ay + ny * h, 4)), (round(bx + nx * h, 4), round(by + ny * h, 4)),
-            (round(bx - nx * h, 4), round(by - ny * h, 4)), (round(ax - nx * h, 4), round(ay - ny * h, 4))]
 
 
 def net_class_of(net: str) -> str | None:
@@ -1279,14 +1242,6 @@ def rules_text(panel_nets: list[str], exempt_nets: list[str] = ()) -> str:
             f"  (condition \"A.Type == 'Track' && A.intersectsCourtyard('{u}')\")",
             f"  (constraint track_width (min {MIN_TRACK_GAP_MM}mm)))",
         ]
-    lines += [
-        "# S-5 and N-6's one exception (the user, 2026-12-03, task R13; constraints.md S-5):",
-        "# R113.1's +3V3 branch, a pull-up's rail end, inside its own rule areas only.",
-        '(rule "S-5/N-6 exception, R113.1\'s +3V3 branch"',
-        f"  (condition \"A.Type == 'Track' && A.NetName == '+3V3' && "
-        f"A.insideArea('{R113_BRANCH_AREA}')\")",
-        f"  (constraint track_width (min {MIN_TRACK_GAP_MM}mm)))",
-    ]
     lines += [
         "",
         "# ---- clearances ----------------------------------------------------------------",
@@ -1453,9 +1408,6 @@ def build(net_path: Path = NET_PATH, contract_path: Path = CONTRACT_PATH):
     # after the footprints, so that their seeded uuids are unchanged
     for _text, (tx, ty), size in PORT_LABELS:
         b.silk_text(_text, tx, ty, size=size)
-    for seg in R113_BRANCH:
-        b.keepout_poly(segment_box(*seg, R113_BRANCH_HALF), R113_BRANCH_AREA,
-                       layers=("F.Cu", "B.Cu"), tracks=True, vias=True, pour=True)
     return b, pl, comps, pin_nets, contract
 
 

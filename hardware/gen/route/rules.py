@@ -14,8 +14,7 @@ condition is compiled from KiCad's expression language into a Python predicate o
 item descriptions, A and B (`Item`). Only the forms this board's rules use are understood:
 `||`, `&&`, `!`, parentheses, `X.NetName == 'n'`, `X.NetClass == 'c'`, `X.Type == 't'`,
 `X.Pad_Type == 't'`, `X.Pad_Number == 'n'`, `A.Net != B.Net` (and `==`),
-`X.memberOfFootprint('R')`, `X.existsOnLayer('L')`, `X.intersectsCourtyard('R')` and
-`X.insideArea('name')` (an item lies inside a rule area: the engine's items never do).
+`X.memberOfFootprint('R')`, `X.existsOnLayer('L')` and `X.intersectsCourtyard('R')`.
 Anything else makes `load` raise, so a new kind of rule cannot be silently ignored. So does
 a constraint type the engine does not apply (only track_width, clearance and
 physical_clearance are, the last only between a via and a pad: `MODELLED`), and a
@@ -71,11 +70,6 @@ class Item:
     pad_number: str = ""
     layers: frozenset = frozenset(LAYERS)
     courtyards: frozenset = frozenset()
-    # the rule areas (by name) the item lies wholly inside, for `insideArea` (task R13: S-5's
-    # and N-6's exception for R113.1's branch). The engine sets none, so a rule that relaxes
-    # a width inside an area never applies to the engine's own search: it routes at the wider
-    # width, and the narrow copper there is a stage's fixed().
-    areas: frozenset = frozenset()
 
 
 # ---- s-expressions ------------------------------------------------------------------------
@@ -234,8 +228,6 @@ class _Cond:
                 return lambda a, b: arg in get(a, b).layers
             if attr == "intersectsCourtyard":
                 return lambda a, b: arg in get(a, b).courtyards
-            if attr == "insideArea":
-                return lambda a, b: arg in get(a, b).areas
             raise RulesError(f"function {attr} not understood in {self.text!r}")
         op = self.take()
         if op not in ("==", "!="):

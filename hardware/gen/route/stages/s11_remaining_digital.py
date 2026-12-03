@@ -2164,8 +2164,8 @@ def late_relay(ctx, j, say=print):
 # copper (task R13's report, rounds 3 to 6): C154.2 (DGND, U73's bypass) has one via site,
 # south of it at (89.7, 165.05), in the one F.Cu gap under it; R113.1 (+3V3, PD1_COMP's 2.2 k
 # pull-up) has no +3V3 fill within reach and needs that gap too, at any width; and its long way
-# west (the S-5/N-6 exception's branch) walls C27.2 (DGND, U10's bypass). In each order one of
-# them was walled: stage 11's RWD_CMD_INTAN_BUF (F.Cu, y 165.75) and RWD_DLVR_INTAN_BUF (B.Cu,
+# west (a 0.15 mm branch under an S-5/N-6 exception, 3439158, since dropped) walls C27.2
+# (DGND, U10's bypass). In each order one of them was walled: stage 11's RWD_CMD_INTAN_BUF (F.Cu, y 165.75) and RWD_DLVR_INTAN_BUF (B.Cu,
 # y 165.15 to 165.75, dodging the via site) closed the gap.
 #
 # So, last, the corner is negotiated (hardware/gen/route/negotiate.py, task N3): this stage's

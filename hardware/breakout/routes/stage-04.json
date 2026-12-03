@@ -547,8 +547,8 @@
   "STIM_TRIG_NI",
   "U63_VIN"
  ],
- "placement_sha256": "451c57c333faf0652f3a2d380f78fbeb222d2e602d0054c6e6fd1533c2989d35",
- "rules_sha256": "825d2bef7e92cc6c1d31294ed0c479b72d4a03721890a835764b73a9f861b0b3",
+ "placement_sha256": "781471ec802735e4d144cba0be4923b1df980f32d19e5e143e79ca7b6391279a",
+ "rules_sha256": "8068edc5bb0d9cbe1216e395abc45969c2f89f67e6cc04b34ecf5ced4628a7e6",
  "stage": 4,
  "tracks": [
   {
