@@ -25,28 +25,43 @@ loads both with the board.
 `constraints.md` §2 to §6. `floorplan.md` §7 is a plan view of the regions.
 
 **What the board file already has:** the 430 × 240 mm outline, four copper layers, the two
-isolation slots on Edge.Cuts, 569 footprints (567 from the netlist, and the IO Board's
-two standoff holes `H1` and `H2`), every pad on its net, nine named keep-out rule areas,
-and the IO Board's outline on User.Comments. **It has no track, no via and no pour.**
+isolation slots on Edge.Cuts, 577 footprints (567 from the netlist, the IO Board's
+two standoff holes `H1` and `H2`, and the board's eight mounting holes `H3` to `H10`, added
+by task R0 on the user's decision of 2026-11-22), every pad on its net, 17 named keep-out
+rule areas (the nine barrier and split areas, and `mh_H3` to `mh_H10` round the mounting
+holes, task R0), and the IO Board's outline on User.Comments. **It has no track, no via and no pour.**
 
-**How it was made**, in case it must be remade before routing starts:
+**How it is made** (task R1b): the driver places it and replays the route files.
 
 ```bash
 kicad-cli sch export netlist --format kicadsexpr \
     -o hardware/breakout/breakout.net hardware/breakout/breakout.kicad_sch
-python3 hardware/gen/gen_breakout_pcb.py
-kicad-cli pcb upgrade hardware/breakout/breakout.kicad_pcb
+python hardware/gen/route_breakout.py build        # a Python with numpy; writes the board,
+                                                   # routes/built.json and the stage contract
+                                                   # (complete.nets, touched.nets, due.txt)
 python3 hardware/gen/check_breakout_placement.py
 ```
 
 `hardware/README.md`, "Regenerating fab outputs", has the full sequence with the netlist
 checkers. `breakout.net` is not committed.
 
-**Once the board has a track, never run `gen_breakout_pcb.py` again.** It writes the file
-whole. It refuses to overwrite a board with routed items unless given `--force`, and
-`--force` discards the routing. To move a part before routing, move it in the generator
-(`ANCHORS`, `placement.md` §7) and regenerate. To move a part after routing has begun,
-move it in pcbnew and say so in `placement.md`.
+**The generator writes only to the build directory; copper comes only from `routes/`;
+rebuild with the driver** (task R1b). `python hardware/gen/route_breakout.py build` runs
+`gen_breakout_pcb.py --out build/route/placed`, replays the committed route files
+`hardware/breakout/routes/stage-NN.json` onto that placement with no search, and writes
+this board, `routes/complete.nets`, `routes/touched.nets` and `routes/due.txt` (the stage
+contract, §7's partial mode); `route_breakout.py route N` routes stage N on top of
+the stages before it, writes its route file, then builds. The commands above are how the
+placement was first made: do not run the generator into `hardware/breakout/` now. Nobody
+edits copper in pcbnew; a hand fix goes into its stage module's `fixed()`, and `route N`
+carries it into the route file.
+Before writing anything, the driver refuses a route file recorded against another
+placement or other rules (re-route that stage), a route file whose `fixed` is not its
+stage module's `fixed()` (a hand fix goes into the module; route files are generated), and
+a committed board that is not what the driver last wrote (`routes/built.json`: any copper,
+footprint or other edit made in pcbnew). To move a part, move it in the generator
+(`ANCHORS`, `placement.md` §7) and rebuild; each stage routed before the move is then
+refused until it is re-routed.
 
 **What must not move.**
 
@@ -60,8 +75,9 @@ move it in pcbnew and say so in `placement.md`.
 - **The slots, the rule areas and the outline.**
 - No part may cross into another domain's region; the check fails on it.
 
-Everything else may be nudged to make a route work. `placement.md` §7 says which 386
-parts were placed by rule and are proposals.
+Everything else may be nudged to make a route work. `placement.md` §7 says which 362
+parts were placed by rule and are proposals (386 at handoff; the routing tasks' nudges and the
+parts they held made 24 of them anchors).
 
 **The checks, before and after any session:**
 
@@ -155,7 +171,8 @@ Derived from `constraints.md` and the plan's Task 14. The reasoning is that a po
 keep-out drawn late moves tracks, and that the nets with the least freedom should choose
 their paths first. **[engineering judgment]** for the order itself; no source gives one.
 
-1. **Confirm the fences.** Run both checks. Look at the nine rule areas and the two
+1. **Confirm the fences.** Run both checks. Look at the 17 rule areas (the nine of
+   `placement.md` §3.4, and the eight mounting-hole keep-outs of task R0) and the two
    slots in pcbnew so that you know where copper cannot go (`placement.md` §3.4).
 2. **Draw the planes: L2, then L3** (§5 below; S-6, S-7, G-9). Everything else is routed
    against them, and K-2, K-3, K-18 and N-9 are all statements about which plane lies
@@ -310,10 +327,11 @@ relying on the line.
 - **K-3, if taken:** over the barcode strip L3 must be `+5V` or `+3V3`.
 - No outer-layer ground flood is asked for anywhere. If you add one, G-1, G-3, G-16 to
   G-20, X-6 and B-16 all bear on it.
-- The only holes for hardware on the board are `J56`, the earth stud, and `H1` and `H2`,
-  the IO Board's two standoff holes, which are non-plated and carry no net (M-16). No
-  board mounting hole is placed and none is in the sources (Open question 8). If holes
-  are added they are isolated from every plane.
+- The only holes for hardware on the board are `J56`, the earth stud; `H1` and `H2`,
+  the IO Board's two standoff holes; and `H3` to `H10`, the board's eight mounting holes,
+  placed by task R0 on the user's decision of 2026-11-22. All ten are non-plated and carry
+  no net (M-16), and each of `H3` to `H10` is isolated from every plane by its 3.6 mm
+  keep-out `mh_<ref>` (§6).
 
 ### 4.7 Supplies, thermal and the PowerPAD
 
@@ -369,7 +387,9 @@ for it (Open question 9).
 - Move a panel connector, a straddler, a slot or `NT1`.
 - Change a net, a footprint's pads or the schematic. If a route cannot be made, stop and
   say which rule blocks it.
-- Run `gen_breakout_pcb.py`.
+- Run `gen_breakout_pcb.py` into `hardware/breakout/`, or edit copper in pcbnew. The
+  generator writes only to the build directory, copper comes only from `routes/`, and the
+  board is rebuilt with `hardware/gen/route_breakout.py` (§1).
 - Accept a new DRC class as "expected". The only accepted violations are the 24
   `silk_edge_clearance`.
 
@@ -400,6 +420,40 @@ J2's escapes (`placement.md` §7, "Pin-13 pull-ups moved by task J3"). In the sa
 `U64`'s pin-15/16 bypass `C139`, which pass 3 had put 25 mm away, is at the pair, and
 `R176` moved to make room (`placement.md` §7, "`U64`'s second bypass").
 
+**Closed on 2026-11-22, by adding parts:** *the board's mounting holes* (task R0, the user's
+decision; M-16). Eight unplated 3.2 mm holes with no net, `H3` to `H10`, at (165.5, 12),
+(212.5, 16.5), (425, 41.5), (83, 125.5), (287, 120), (100, 220.5), (300, 223.5) and
+(425, 225). Each sits in a 3.6 mm circular rule area, `mh_H3` to `mh_H10`, on all four
+copper layers, that no track, via or pour may enter: route round it, and leave the planes
+cut back from it. DRC enforces the rule areas, and the placement check fails if a hole or
+its keep-out moves. No part moved to make room (`placement.md` §7, "The board's mounting
+holes").
+
+**Closed during routing (tasks R1 to R13, 2026-11-22 to 2026-12-03):**
+
+- *Fan headers `J54`, `J55` and the pair to them* (`floorplan.md` Open question 6). The user's
+  decision of 2026-11-29: the headers stay at the left edge (P-14), and the pair is routed.
+  Task R13 routes `FAN_12V` and `FAN_RTN` from the inlet to `J52` to `J55` at 0.8 mm (N-3), in
+  `DGND` (G-24), and across the camera-sync lanes once, at 90 degrees, on their north-west runs
+  (x 49.9 to 69.4, y 45.4 to 65.0; task R13's report). `FAN_RTN` reaches `NT2.1` by an In2.Cu
+  hop in its named area (Notes from R12).
+- *DRC's exit code* (Task 14 Step 4). Settled by the judge's DRC gate: the classes against the
+  accepted 24 `silk_edge_clearance`, nothing else (§7, "The automatic judge"); `kicad-cli`'s
+  own exit code is not used.
+- *The parts placed by rule.* The routing tasks nudged nine of them, each by the nudge
+  protocol and recorded in `placement.md` §7 (R6: `C14`, `C15`, `C20`, `C21`, `R1`; R9: `R64`,
+  `R70`, `R76`; R13: `C75`), and held fifteen more where pass 3 had them (R6 four, R9 five, R13 six).
+- *The planes' 2.0 mm neck floor* (§4.6, R3's bound). The controller's ruling of 2026-12-02
+  (task R13): necks the last stage's pins force are accepted down to 1.4 mm, each listed by
+  location with what it feeds, except G-8's path to `NT1` (2.0 mm) and the main +5V path at
+  `U1`/`D3` (N-3's inner width at twice 615 mA, 1.04 mm; it is above 2.0 on the routed
+  board). The routed board's narrowest: DGND 1.6, +3V3 1.8, +5V 1.7, and R10's accepted
+  1.7 to 1.9 on +12V, -12V and AGND (`fab-look.md` §5, §6).
+- *The corner under `U11`/`U73`* (task R13). `R113.1`, `C154.2` and `C27.2` could not all
+  reach their planes past stage 11's copper. A width exception for `R113.1` (S-5/N-6, the
+  user's decision of 2026-12-03) was made and then dropped: stage 11 negotiates the corner
+  (task R13-corner), and `R113.1` reaches +3V3 at 0.4 mm. No exception to S-5 or N-6 remains.
+
 **Still open, and bearing on routing:**
 
 | | Where | What it means for you |
@@ -407,12 +461,10 @@ J2's escapes (`placement.md` §7, "Pin-13 pull-ups moved by task J3"). In the sa
 | K-1's two readings | Open question 2 | §4.4: meet K-2; K-3 is undecided |
 | Series termination on the MDR68-bound buffers | Open question 9, K-32 | no footprints exist; note the lengths you route |
 | A local bypass for `U1` | Open question 20, P-13 | no part exists; `U1` is at the entry capacitors |
-| Fan headers `J54`, `J55` and the pair to them | `floorplan.md` Open question 6 | a 160 mm `FAN` pair across the barcode strip, or move the headers before routing |
 | `J4`, the reward button | Open question 14 | board-mounted or wired; its pads are placed either way |
-| Board mounting holes, corner radius, stack-up, fab house | Open question 8 | none is on the board; mounting holes will take routing room when they come |
-| The 386 parts placed by rule | `placement.md` §7 and §10 | proposals; read the board before routing it |
+| Corner radius, stack-up, fab house | Open question 8 | none is on the board. The mounting holes are (above) |
+| The 362 parts placed by rule | `placement.md` §7 and §10 | proposals; read the board before routing it |
 | The regions are deeper than the connectors now need | `placement.md` §10 item 8 | there is spare depth behind each connector row |
-| DRC's exit code | Task 14 Step 4 | "exit code 0" cannot be met while the 24 accepted warnings stand; say how you settle it |
 
 **Bring-up provisions that are board parts, to be kept reachable:** `R224` at `J19`
 (D-3), `C162` (B-15, D-4), `R196` and `R197` (K-13), `TP1` to `TP7` (P-15).
@@ -438,6 +490,13 @@ run over `AGND` to `J1` (§7 there; M-13); the MDR68 openings and jacksockets (�
    corridor); K-2 (no barcode net over, under or in `AGND`); G-1 and G-3 (one tie each,
    nothing flooded); G-16 to G-20 (no pour on the nets of §4.2); P-5 and P-8; the two
    widths and the pin rule of §2; N-10's 83 squares.
+
+   *Since the judge (task J1) and the routed board (task R13, 2026-12-03):* the judge checks
+   and passes G-10, K-2, G-3, G-16 to G-20, P-5, P-8, N-1 and N-2 (the two widths) and N-4
+   (the pin rule), and G-1's plane, pad and hole clauses. Still for the user's one look:
+   G-1's mounting hardware (NOT CHECKED: the board cannot show it), N-10's 83 squares (NOT
+   CHECKED: the judge has only a bound through a pour), and G-8 (no judge check; stage 3's
+   test measures `NT1`'s narrowest join, 2.0 mm). `fab-look.md` lists the rest.
 6. V-4, the plan's Task 15 Step 4: render top and bottom, and confirm the slots are
    unbroken, no copper crosses them, and the barcode is away from the analog region.
 7. Record in `placement.md` anything you moved, and commit `drc.rpt`.
@@ -465,7 +524,7 @@ person, once, before fab. Run it with KiCad's own Python, from the repository ro
     hardware/gen/judge_layout.py hardware/breakout/breakout.kicad_pcb \
     [--baseline UNROUTED.kicad_pcb] [--reference REF.kicad_pcb] \
     [--nets NETS.txt --region x0,y0,x1,y1] [--json OUT.json] [--kicad-happy] \
-    [--allow-not-checked ID,ID,...]
+    [--allow-not-checked ID,ID,...] [--complete-nets routes/complete.nets]
 ```
 
 - **Layer 1, gates:** DRC with `--severity-all`, on a copy staged as `breakout.kicad_pcb`
@@ -478,7 +537,12 @@ person, once, before fab. Run it with KiCad's own Python, from the repository ro
 - **Layer 2:** item 5's checks and the prohibitions of §5 that DRC cannot see, each by rule
   ID, split into the clauses its rule asks for, with coordinates. Where a rule's words leave
   a number open the judge states one and marks it `[judge's reading]`; the readings are in
-  the JSON. `N/A` means the rule's nets are absent or not yet routed, never a pass.
+  the JSON. The user accepted all 27 readings as written on 2026-11-22
+  (`judge-readings-2026-11-22.md`, in the one-clock workspace); the summary prints
+  `[reading accepted 2026-11-22]` beside the mark, which stays, so a reading can still be
+  told from a sourced value. G-1's and FIXED's readings were extended after that sheet
+  (task R0, mounting holes), and say so. `N/A` means the rule's nets are absent or not yet
+  routed, never a pass.
   `NOT CHECKED` means a clause the board cannot settle (G-1's mounting hardware, K-23's hand
   access), or a figure the judge has only as a bound that does not decide it (N-10 through a
   pour); it is printed with its reason. A list of the rules no check holds is printed too.
@@ -492,8 +556,47 @@ person, once, before fab. Run it with KiCad's own Python, from the repository ro
   Its return-path figures are re-measured on the adjacent plane: with no stack-up in the
   board file it samples the opposite outer layer instead.
 
-Exit code 0 only when every gate and every layer-2 check is `PASS` or `N/A`. A rule check's
-`NOT CHECKED` counts against it unless that check's ID is named in `--allow-not-checked`; a
+**Partial mode, the stage contract** (task R2, amended in its fix round 1). A board routed
+through stage N is judged against three lists `route_breakout.py` writes, each the union over
+the stages built: `routes/complete.nets` (the nets the stages complete, every pad joined: by
+default those a stage routes with tracks or vias, never by a zone alone), `routes/touched.nets`
+(every net with copper) and `routes/due.txt` (each stage module's `DUE`: check IDs, or
+check/clause keys such as `G-1/overlap`). Run the judge with
+`--complete-nets routes/complete.nets`; it reads the other two beside it (`--touched-nets`,
+`--due` to name others; `--routed-nets` is the old name). Each layer-2 check, and each of its
+clauses, is printed with its key and its class:
+
+- a **prohibition**, which any copper present can break (G-10's foreign crossings, K-2,
+  P-8's and K-11's no-via, N-16, B-16), is judged on all the copper, on any net;
+- a **requirement**, which needs copper to exist (N-4's pins, B-18's pairs, K-35's joined
+  bypass, N-1/N-2's widths along a path, N-10's squares, every SHORT ratio, G-10's corridor
+  and every G-11 net crossing, S-7's every plane poured), is `PENDING` until every net it
+  needs is complete, unless it is due. A `PENDING` clause prints what it found so far and
+  the nets it waits on, and does not count against the exit code;
+- a **due** check or clause is judged on the copper present, and anything but `PASS`, `N/A`
+  included, fails the run. A requirement that is judged (due, or its nets complete) holds
+  for every net it names: a net it needs with no copper FAILs it, so it cannot pass on the
+  subset of its nets that has copper.
+
+CONNECTIVITY counts the complete nets' unrouted connections (the whole board's count is
+printed beside it); DRC sets aside an `unconnected_items` entry only when every item in it
+is on a net that is not complete, and every other class keeps the accepted 24
+`silk_edge_clearance` (DRC lists at most 499 `unconnected_items`, so the CONNECTIVITY count
+is the complete one); the NET-LISTS gate fails copper on a net in neither list. A SHORT
+ratio on a net whose pads are not all joined is a lower bound: over 1.5 it FAILs, under it
+it is NOT CHECKED, never PASS, in either mode; B-18's, N-9's, K-23's and K-33's length
+comparisons are the same (out of tolerance FAILs, else NOT CHECKED until the net is joined). Without `--complete-nets` everything is
+judged and nothing is ever `PENDING`. G-1's mounting-hardware clause is `NOT CHECKED` on
+every board, so a stage run waives G-1 (`--allow-not-checked G-1`) and makes `G-1/overlap`
+due; from R9, once K-23's nets are complete, its `K-23/block` clause is NOT CHECKED too, and
+the stage run waives `G-1,K-23`. On the committed, unrouted board, empty lists exit 1 on G-1 alone: DRC, connectivity
+and NET-LISTS pass, and every requirement is `PENDING`.
+
+Exit code 0 only when every gate and every layer-2 check is `PASS` or `N/A` (or `PENDING`, in
+partial mode); 2 on a bad argument, such as a name in the lists that is not a net of the
+board, a `due.txt` entry that is neither a check ID nor a clause key, or `--complete-nets`
+with `--nets`/`--region`. A rule check's `NOT CHECKED` counts
+against it unless that check's ID is named in `--allow-not-checked`; a
 `FAIL` is never waived, and no gate (DRC, connectivity, placement, region) can be named.
 `--skip-drc` is for development only: a run that uses it never exits 0. The summary lists
 every waived ID with its reason. On the committed, unrouted board it exits 1 on DRC

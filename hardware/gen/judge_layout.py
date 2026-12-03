@@ -4,11 +4,33 @@ Run it with the Python that ships inside KiCad 10.0.5 (it needs `pcbnew`):
 
     /Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/Current/bin/python3 \\
         hardware/gen/judge_layout.py BOARD [--baseline UNROUTED_BOARD] [--nets NETS_FILE] \\
-        [--region x0,y0,x1,y1] [--json OUT.json] [--kicad-happy] [--skip-drc]
+        [--region x0,y0,x1,y1] [--complete-nets COMPLETE_NETS [--touched-nets FILE]
+        [--due FILE]] [--json OUT.json] [--kicad-happy] [--skip-drc]
 
 It grades a routed board, or a region-only copy of it, against this board's own rules and
 prints comparable numbers, so two candidate layouts can be ranked without a person. It does
 not sign a board off: a person still does that once before fab (routing-brief.md §7).
+
+PARTIAL MODE (task R2, 2026-11-24; the stage contract of fix round 1). A board routed
+through stage N is judged against the stage contract route_breakout.py writes, each list one
+per line, the union over the stages so far:
+
+- `--complete-nets routes/complete.nets`: the nets the stages complete (every pad joined).
+  CONNECTIVITY counts these nets' unrouted connections (the whole board's count is printed
+  beside it), and DRC sets aside an `unconnected_items` entry only when every item in it
+  lies on a net that is not complete. Every other DRC class keeps the accepted set.
+  `--routed-nets` is its old name.
+- `--touched-nets` (default: touched.nets beside it): every net with copper. Copper on a
+  net in neither list FAILs the NET-LISTS gate.
+- `--due` (default: due.txt beside it): check IDs, or check/clause keys such as
+  `G-1/overlap`, that the stages declare must PASS. A due check or clause is judged on the
+  copper present, and anything but PASS (N/A included) is a FAIL.
+
+Each layer-2 clause is a PROHIBITION, which any copper present can break and which is judged
+on all the copper, or a REQUIREMENT, which needs copper to exist; a requirement that is not
+due is PENDING until every net it needs is complete (CLASSES below; the class and the key
+are printed beside each clause, and a PENDING clause prints what it found so far). Without
+the flags everything is judged and nothing is ever PENDING.
 
 FOUR LAYERS.
 
@@ -28,8 +50,11 @@ FOUR LAYERS.
 2. This board's rules that no tool checks (routing-brief.md §7 item 5 and §5), each read
    from constraints.md. Each reports PASS, FAIL, N/A or NOT CHECKED, the rule ID and
    evidence a person can find in pcbnew. Where a rule leaves a number open, the judge states
-   a numeric reading and marks it [judge's reading] (READINGS below). N/A means the rule's
-   nets are absent from the board, or carry no copper yet; it never means PASS.
+   a numeric reading and marks it [judge's reading] (READINGS below); the user accepted
+   all 27 on 2026-11-22 (ACCEPTED_READINGS), and the mark stays, so a reading can still be
+   told from a sourced value. N/A means the rule's nets are absent from the board, or carry
+   no copper yet; it never means PASS. PENDING (partial mode only) means a requirement
+   whose nets are not all routed yet.
 
 3. Metrics (numbers, not pass/fail), per board and against --baseline.
 
@@ -37,7 +62,8 @@ FOUR LAYERS.
    reporting only what is new in the board. Advisory: it never changes the exit code. Its
    return-path figures are re-measured against the adjacent plane (see kicad_happy()).
 
-Exit code 0 only when every gate and every rule check is PASS or N/A.
+Exit code 0 only when every gate and every rule check is PASS or N/A (or PENDING, in
+partial mode), or a NOT CHECKED named in --allow-not-checked; 2 on a bad argument.
 
 Coordinates are the board file's (x right, y down, back edge y = 0, front edge y = 240),
 in mm.
@@ -62,6 +88,7 @@ import check_breakout_placement as cbp  # noqa: E402  (REGIONS, domains, crossin
 
 try:
     import pcbnew  # noqa: E402
+    from zone_fill import fill_zones  # noqa: E402  (the driver's ordered fill, R4 fix round 1)
 except ImportError:  # pragma: no cover - the judge needs KiCad's Python
     pcbnew = None
 
@@ -74,6 +101,7 @@ KICAD_HAPPY = (Path.home() / ".claude/plugins/cache/kicad-happy/kicad-happy/2.1.
                "skills/kicad/scripts/analyze_pcb.py")
 
 PASS, FAIL, NA, NOT_CHECKED = "PASS", "FAIL", "N/A", "NOT CHECKED"
+PENDING = "PENDING"   # partial mode only: a requirement whose nets are not all routed yet
 
 # ---------------------------------------------------------------------------------------
 # What the sources fix. Every number here is either quoted from a named source or is in
@@ -106,7 +134,8 @@ READINGS = {
     "K-4": "\"the shortest path inside their own islands\": BARCODE_NI's copper inside the "
            "NI region and BARCODE_INTAN/_BNC's inside the Intan region, each at most 1.5 x "
            "its MST (SHORT); \"clear of INTAN_AO* and the INA105s\": no Intan barcode track "
-           "within 2.5 mm (the B-7 band) of INTAN_AO* copper or an INA105 pad",
+           "or via within 2.5 mm (the B-7 band) of INTAN_AO* copper, an INTAN_AO* pad on any "
+           "part, or an INA105 pad",
     "G-20": "\"R224 is placed at J19\": an R224 pad within 10 mm of a J19 shell pad",
     "S-7": "S-6 puts the four grounds on L2 and S-7 the rails on L3: a plane net's pour on "
            "In1.Cu/In2.Cu must be on that layer (outer-layer areas such as P-6's and P-12's "
@@ -122,14 +151,18 @@ READINGS = {
                 "no track end inside a straddler's pad nearer its barrier line than the "
                 "pad's centre",
     "FIXED": "the reference is --reference, else --baseline, else the board as committed "
-             "on main; never the working-tree file, which is the routed board itself",
+             "on main; never the working-tree file, which is the routed board itself. "
+             "\"Rule areas as in the reference\": each of the reference's is on the board, "
+             "unchanged, and the board has no other, except a mounting hole's keep-out "
+             "mh_<ref> for a hole of MOUNTING_HOLES (task R0), whose shape PLACEMENT checks",
     "K-2": "\"barcode-family net\": every net named BARCODE_* or CAM_SYNC_* (constraints "
            "§5.1 cites NET:1883-1931 and 1996-2028, which hold all 21), not only the 13 "
            "routing-brief §4.4 lists; \"enters, over or under\": any of its copper "
            "(track, via or pour) with area inside an AGND rectangle of REGIONS",
     "G-1": "\"no pour overlap\": the AGND and DGND fills, projected onto one plane from "
-           "all four layers, share no area; \"no mounting-hardware path\": H1 and H2 "
-           "carry no net and no copper touches them",
+           "all four layers, share no area; \"no mounting-hardware path\": every hole of "
+           "MECHANICAL (H1 and H2, the IO Board's standoffs; H3 to H10, the board's own, "
+           "task R0) carries no net and no copper touches it",
     "G-3": "\"never flood it into the plane it ties to\": no pour of FAN_RTN, "
            "CHASSIS_GND or ISO_5V_RTN on In1.Cu or In2.Cu, the plane layers",
     "G-4": "\"beside NT1\": NT2's centre within 10 mm of NT1's",
@@ -179,6 +212,38 @@ READINGS = {
            "(F.Cu->In1.Cu, B.Cu->In2.Cu, and for a track on a plane layer the other plane), "
            "since the board has no stack-up block to say which is nearer",
 }
+# The user's ruling on READINGS (task R2): "all 27 accepted as written", 2026-11-22, on the
+# sheet .superpowers/sdd/2026-11-07-one-clock/judge-readings-2026-11-22.md, which quotes
+# each reading. Written out key by key, so that a reading added later is not accepted by
+# default. A reading stays marked [judge's reading] beside its acceptance: it is still the
+# judge's number, not a source's.
+READINGS_RULING = ("the user, 2026-11-22: all 27 accepted as written "
+                   "(.superpowers/sdd/2026-11-07-one-clock/judge-readings-2026-11-22.md)")
+ACCEPTED_READINGS = {
+    "G-10": "2026-11-22", "K-4": "2026-11-22", "G-20": "2026-11-22", "S-7": "2026-11-22",
+    "P-5": "2026-11-22", "K-35": "2026-11-22", "B-13-ALL": "2026-11-22",
+    "FIXED": "2026-11-22", "K-2": "2026-11-22", "G-1": "2026-11-22", "G-3": "2026-11-22",
+    "G-4": "2026-11-22", "G-5": "2026-11-22", "G-6": "2026-11-22", "G-16": "2026-11-22",
+    "SHORT": "2026-11-22", "N-4": "2026-11-22", "N-1": "2026-11-22", "N-10": "2026-11-22",
+    "B-13": "2026-11-22", "B-16": "2026-11-22", "B-18": "2026-11-22", "N-9": "2026-11-22",
+    "K-33": "2026-11-22", "K-23": "2026-11-22", "NECK": "2026-11-22", "REF": "2026-11-22",
+}
+# Two readings were extended on this branch after the sheet was written (it quotes them as
+# they stood on main): what the user accepted is the sheet's text; the extension has not
+# been put to the user. Printed beside the acceptance.
+READINGS_EXTENDED_SINCE_RULING = {
+    "G-1": "extended by task R0 (a0915f8, mounting holes) after the sheet: the sheet's "
+           "reading names H1 and H2 only; H3 to H10 were added",
+    "FIXED": "extended by task R0 (a0915f8, mounting holes) after the sheet: its \"rule "
+             "areas as in the reference\" sentence, with the mh_<hole> exception, is not on "
+             "the sheet",
+    "K-4": "extended by task R7 fix round 1 (M-5) after the sheet: the sheet's clearance "
+           "clause grows the Intan barcode tracks only and tests INTAN_AO* copper and the "
+           "INA105 pads; the barcode nets' vias, and INTAN_AO* pads on every part (R103.2, "
+           "say), were added, so the clause measures what its words say",
+}
+# The task that made each extension, for the summary's mark.
+READINGS_EXTENDED_BY = {"G-1": "task R0", "FIXED": "task R0", "K-4": "task R7"}
 SHORT_RATIO = 1.5
 # The plane layer next to each copper layer in S-1's order (L1 signal, L2 ground, L3
 # power, L4 signal); for the two plane layers, the other plane.
@@ -252,6 +317,11 @@ def poly_bbox(p):
 
 def bbox_hit(a, b, gap=0.0):
     return a[0] <= b[2] + gap and b[0] <= a[2] + gap and a[1] <= b[3] + gap and b[1] <= a[3] + gap
+
+
+def short_list(names, n=6) -> str:
+    names = list(names)
+    return ", ".join(names[:n]) + (f" ... (+{len(names) - n})" if len(names) > n else "")
 
 
 MAXERR = 5000  # 5 um polygon approximation
@@ -359,7 +429,8 @@ class Model:
         b = pcbnew.LoadBoard(str(path))
         self.board = b
         if fill:
-            pcbnew.ZONE_FILLER(b).Fill(b.Zones())
+            fill_zones(b)     # one zone at a time, highest priority first: the same fill on
+                              # every run (one Fill over every zone is not; zone_fill.py)
         b.BuildConnectivity()
         self.unconnected = b.GetConnectivity().GetUnconnectedCount(False)
         self.lid = {b.GetLayerName(l): l for l in b.GetEnabledLayers().CuStack()}
@@ -683,7 +754,9 @@ class NetGraph:
 # Results. A layer-2 check is a list of CLAUSES, one per thing its rule asks; each clause
 # is PASS, FAIL, N/A or NOT CHECKED with its own evidence. The check is FAIL if any clause
 # fails, else NOT CHECKED if any clause could not be checked, else PASS if any passed,
-# else N/A. A check whose nets are absent or unrouted is N/A as a whole.
+# else N/A. A check whose nets are absent or unrouted is N/A as a whole. In partial mode
+# PENDING ranks below NOT CHECKED and above PASS: a check with a clause still waiting is
+# PENDING unless another clause FAILs or cannot be checked.
 # ---------------------------------------------------------------------------------------
 class Result:
     def __init__(self, rid, title, layer):
@@ -691,8 +764,13 @@ class Result:
         self.status = NA
         self.evidence: list[str] = []
         self.reading = None
+        self.reading_key = None
+        self.cls = None     # layer 2: "prohibition", "requirement" or both (CLASSES)
+        self.data = None    # a gate's structured figures, for the JSON
         self.clauses: list[dict] = []
-        self.whole = None   # a status for the whole check (N/A, or a crash)
+        self.whole = None   # a status for the whole check (N/A, PENDING, or a crash)
+        self.so_far = None  # a whole-check PENDING: the status it had before
+        self.pending_on: list[str] = []
 
     def set(self, status, *evidence):
         """A gate's status, or a whole-check status (N/A: nets absent or unrouted)."""
@@ -710,20 +788,43 @@ class Result:
             return self
         st = [c["status"] for c in self.clauses]
         self.status = (FAIL if FAIL in st else NOT_CHECKED if NOT_CHECKED in st
-                       else PASS if PASS in st else NA)
+                       else PENDING if PENDING in st else PASS if PASS in st else NA)
         return self
 
     def as_dict(self):
         d = {"id": self.id, "title": self.title, "status": self.status,
              "evidence": self.evidence}
+        if self.cls:
+            d["class"] = self.cls
+        if self.so_far is not None:
+            d["so_far"] = self.so_far
+            d["pending_on"] = self.pending_on
         if self.clauses:
             d["clauses"] = self.clauses
+        if self.data is not None:
+            d["data"] = self.data
         if self.reading:
             d["judges_reading"] = self.reading
+            d["reading_accepted"] = ACCEPTED_READINGS.get(self.reading_key)
+            if self.reading_key in READINGS_EXTENDED_SINCE_RULING:
+                d["reading_extended_since_ruling"] = \
+                    READINGS_EXTENDED_SINCE_RULING[self.reading_key]
         return d
 
+    def reading_mark(self) -> str:
+        """The summary's provenance for a check that uses a reading: still the judge's,
+        and accepted by the user on the date ACCEPTED_READINGS gives."""
+        if not self.reading:
+            return ""
+        s = "  [judge's reading]"
+        if self.reading_key in ACCEPTED_READINGS:
+            s += f" [reading accepted {ACCEPTED_READINGS[self.reading_key]}]"
+        if self.reading_key in READINGS_EXTENDED_SINCE_RULING:
+            s += f" [extended since the ruling, {READINGS_EXTENDED_BY[self.reading_key]}]"
+        return s
 
-GATE_IDS = frozenset(["DRC-RULES", "DRC", "CONNECTIVITY", "PLACEMENT", "REGION"])
+
+GATE_IDS = frozenset(["DRC-RULES", "DRC", "CONNECTIVITY", "PLACEMENT", "REGION", "NET-LISTS"])
 GAP_MM = 5.0        # G-10 [judge's reading]: no gap wider than this inside the corridor
 AT_PINS_MM = 6.0    # P-5 [judge's reading]: "at the pins"
 AT_J19_MM = 10.0    # G-20 [judge's reading]: "R224 is placed at J19"
@@ -747,23 +848,392 @@ NOT_JUDGED = [
                  "G-24, X-9, X-10, V-4: not implemented"),
 ]
 
+# ---------------------------------------------------------------------------------------
+# Task R2: every layer-2 clause is a PROHIBITION or a REQUIREMENT. A prohibition is broken
+# by copper that is present (or by placement or netlist facts that hold now), so partial
+# mode judges it on the board as it stands, on every net. A requirement needs copper to
+# exist (a path, a length, a pair, a ratio), so, unless a stage has declared it DUE, it is
+# PENDING until every net it names is in --complete-nets. Per check: (key, which with the
+# check's ID is the clause's DUE key, e.g. "G-1/overlap"; clause pattern, matched from the
+# clause name's start; class; for a requirement, the nets it needs, as a function of the
+# Judge; why).
+# ---------------------------------------------------------------------------------------
+PRO, REQ = "prohibition", "requirement"
+
+
+def _nets(*names):
+    return lambda j: frozenset(names)
+
+
+SHORT_WHY = ("SHORT: routed length against the MST of the net's pads, which needs the "
+             "whole net routed")
+NO_POUR = [
+    ("own-pour", r"no pour on the net", PRO, None, "any pour of the net breaks it"),
+    ("touch", r"no other pour touches its copper", PRO, None,
+     "any other net's pour touching its pads or tracks breaks it"),
+]
+CLASSES = {
+    "G-10": [
+        ("foreign", r"only G-11 nets cross", PRO, None, "any other net's copper across x = 170 breaks it"),
+        ("once", r"each G-11 net crosses once", PRO, None,
+         "a second crossing breaks it; later copper only adds crossings"),
+        ("stretch", r"every crossing at y", PRO, None, "a crossing outside y 50 to 165 breaks it"),
+        ("corridor", r"one corridor", REQ, lambda j: G11_NETS,
+         "a gap between crossings can close when another G-11 net crosses: judged once every "
+         "G-11 net is routed"),
+        ("all-cross", r"every G-11 net crosses x = 170", REQ, lambda j: G11_NETS,
+         "G-11 lists the nets that must cross: needs each one's crossing to exist (fix round "
+         "1, M-3)"),
+    ],
+    "K-2": [("agnd", r"no barcode copper in AGND", PRO, None,
+             "any barcode-family copper inside AGND breaks it")],
+    "K-4": [
+        ("island", r"inside its own island", PRO, None, "any piece outside its island breaks it"),
+        ("short", r"the shortest path \(SHORT\)", REQ,
+         _nets("BARCODE_NI", "BARCODE_INTAN", "BARCODE_INTAN_BNC"), SHORT_WHY),
+        ("clear", r"Intan barcode clear of", PRO, None,
+         "any Intan barcode track within 2.5 mm of INTAN_AO* copper or an INA105 pad breaks it"),
+    ],
+    "G-1": [
+        ("pads", r"only NT1 has pads on both", PRO, None, "a netlist fact of the placed board"),
+        ("overlap", r"no AGND/DGND pour overlap", PRO, None, "any overlapping fill breaks it"),
+        ("holes", r"the \d+ holes of MECHANICAL", PRO, None,
+         "a net on a hole, or any copper touching one, breaks it"),
+        ("hardware", r"no mounting-hardware path", PRO, None,
+         "a property of hardware, not copper: NOT CHECKED at every stage"),
+    ],
+    "G-3": [
+        ("tie", r"only its tie joins it to its plane", PRO, None, "a netlist fact of the placed board"),
+        ("plane", r"not poured on a plane layer", PRO, None, "any such pour breaks it"),
+    ],
+    "G-4": [("near", r"NT2 within", PRO, None, "placement: holds on the board as placed")],
+    "G-5": [
+        ("near", r"NT3 within", PRO, None, "placement: holds on the board as placed"),
+        ("pour", r"no CHASSIS_GND pour", PRO, None, "any CHASSIS_GND pour breaks it"),
+        ("trace", r"J56 reaches NT3 by tracks", REQ, _nets("CHASSIS_GND"),
+         "needs the J56-to-NT3 track to exist"),
+    ],
+    "G-6": [
+        ("near", r"NT4 within", PRO, None, "placement: holds on the board as placed"),
+        ("pins", r"ISO_5V_RTN has exactly its five pins", PRO, None, "a netlist fact of the placed board"),
+    ],
+    "G-7": [("ties", r"the four ties as drawn", PRO, None, "footprints: hold on the board as placed")],
+    "G-16": [
+        ("pin62", r"pin 62 on AGND", PRO, None, "a netlist fact of the placed board"),
+        ("bare", r"unused pins bare", PRO, None, "any copper on an unused pin breaks it"),
+    ],
+    "G-17": NO_POUR, "G-18": NO_POUR, "G-19": NO_POUR,
+    "G-20": NO_POUR + [("r224", r"R224 within", PRO, None, "placement: holds on the board as placed")],
+    "S-7": [
+        ("layer", r"each plane net on its plane layer", PRO, None,
+         "any plane-net pour on the other plane layer breaks it"),
+        ("region", r"each plane-net pour inside its domain's region", PRO, None,
+         "any fill outside its domain breaks it"),
+        ("poured", r"every plane net poured on its plane layer", REQ, lambda j: PLANE_NETS,
+         "S-7 \"L3 carries ...\" and S-6's L2 grounds: needs each plane's pour to exist (fix "
+         "round 1, I-2)"),
+    ],
+    "X-6": [("clear", r"post-mount pads clear by", PRO, None,
+             "any copper within 0.2 mm of a retention terminal breaks it")],
+    "P-5": [
+        ("pin7", r"pin 7 gets no copper", PRO, None, "any copper on pin 7 breaks it"),
+        ("short", r"FB and NR/SS on short traces \(SHORT\)", REQ,
+         _nets("U3_FB", "U3_NRSS", "U4_FB", "U4_NRSS"), SHORT_WHY),
+        ("caps", r"input and output capacitors within", PRO, None, "placement: pad distances"),
+        ("fbnr", r"FB and NR/SS parts within", PRO, None, "placement: pad distances"),
+        ("no-via", r"each input and output capacitor joins its pin with no via", REQ,
+         _nets("ISO_P15_FILT", "ISO_P12", "ISO_N15_FILT", "ISO_N12"),
+         "needs the capacitor-to-pin copper to exist (SBVS121E §9.1.3, added to P-5 by the "
+         "user's decision of 2026-11-26)"),
+    ],
+    "P-8": [
+        ("via", r"no via", PRO, None, "any U63_VIN via breaks it"),
+        ("layer", r"F\.Cu only", PRO, None, "any U63_VIN track off F.Cu breaks it"),
+        ("pour", r"no pour", PRO, None, "any U63_VIN pour breaks it"),
+        ("short", r"short \(SHORT\)", REQ, _nets("U63_VIN"), SHORT_WHY),
+        ("pins", r"two pins only", PRO, None, "a netlist fact of the placed board"),
+        ("plus5v", r"no contact with \+5V", PRO, None, "any U63_VIN track touching +5V copper breaks it"),
+    ],
+    "K-11": [
+        ("via", r"no via", PRO, None, "any via on the two clamp nets breaks it"),
+        ("layer", r"F\.Cu only", PRO, None, "any clamp-net track off F.Cu breaks it"),
+        ("pour", r"no pour", PRO, None, "any clamp-net pour breaks it"),
+        ("short", r"short \(SHORT\)", REQ, _nets("A_PD1_CLAMP", "A_PD2_CLAMP"), SHORT_WHY),
+    ],
+    "N-16": [
+        ("in-pad", r"no via's hole or annulus overlaps", PRO, None, "any via in an SMD pad breaks it"),
+        ("web", r"every via 0\.2 mm from every SMD pad", PRO, None,
+         "any via within 0.2 mm of an SMD pad breaks it"),
+    ],
+    "K-35": [
+        ("joined", r"a capacitor at each pin pair", REQ, lambda j: j.k35_nets(),
+         "\"joined\": needs the bypass capacitors' supply and ground copper to exist"),
+        ("other-part", r"U\d+ \(.*\) supply pair", REQ, lambda j: j.k35_nets(),
+         "the same requirement, for a part whose pins K-35 does not name"),
+    ],
+    "N-4": [
+        ("gnd-pins", r"all twelve NI_GND pins used", REQ, _nets("NI_GND"), "needs copper on every pin"),
+        ("5v-pins", r"both NI_5V pins", REQ, _nets("NI_5V"), "needs copper on both pins"),
+        ("symmetric", r"symmetric copper", REQ, _nets("NI_5V"), "compares the two pins' finished copper"),
+    ],
+    "N-1": [
+        ("width", r"every track before the", REQ, _nets("+5V"),
+         "a width along the path to the plane, which needs the path and the plane"),
+        ("pours", r"pours of \S+ on the way", REQ, _nets("+5V"), "the same path"),
+        ("reaches", r"reaches its", REQ, _nets("+5V"), "needs the path to reach the plane"),
+    ],
+    "N-2": [
+        ("width", r"every track before the", REQ, _nets("-12V"),
+         "a width along the path to the plane, which needs the path and the plane"),
+        ("pours", r"pours of \S+ on the way", REQ, _nets("-12V"), "the same path"),
+        ("reaches", r"reaches its", REQ, _nets("-12V"), "needs the path to reach the plane"),
+    ],
+    "N-10": [
+        ("squares", r"at most 83 squares", REQ, _nets("+5V"), "squares along a finished path"),
+        ("reached", r"every LED resistor reached", REQ, _nets("+5V"), "needs every path to exist"),
+    ],
+    "B-13": [
+        ("c162-1", r"C162\.1 to U63\.1", REQ, lambda j: j.nets_of_pins(("C162", "1")),
+         "needs the C162-to-U63 trace to exist"),
+        ("c162-2", r"C162\.2 to U63\.6", REQ, lambda j: j.nets_of_pins(("C162", "2")),
+         "needs the C162-to-U63 trace to exist"),
+        ("outer-end", r"each trace leaves its pad from the outer end", PRO, None,
+         "any track end in a pad's inner half breaks it"),
+        ("pad2", r"C162 pad 2 never on the INTAN_GND plane", PRO, None,
+         "any INTAN_GND fill touching the pad breaks it"),
+    ],
+    "B-13-ALL": [("outer-end", r"every straddler pad left from its outer end", PRO, None,
+                  "any track end in a straddler pad's inner half breaks it")],
+    "B-16": [
+        ("primary", r"no Intan copper within", PRO, None, "any Intan copper there breaks it"),
+        ("secondary", r"no DGND copper under a secondary pin", PRO, None, "any DGND copper there breaks it"),
+    ],
+    "B-17": [
+        ("only", r"only MUX_OUTn and AGND cross", PRO, None, "any other net crossing y = 165 breaks it"),
+        ("agnd-count", r"AGND crosses at most eight times", PRO, None,
+         "a ninth crossing breaks it; later copper only adds crossings"),
+    ],
+    "B-18": [
+        ("once", r"each MUX_OUTn crosses once", REQ, lambda j: frozenset(MUX_OUT + ["AGND"]),
+         "\"once\" needs the crossing to exist"),
+        ("beside", r"an AGND crossing beside it", REQ, lambda j: frozenset(MUX_OUT + ["AGND"]),
+         "needs both traces of the pair"),
+        ("sense", r"an AGND sense trace", REQ, lambda j: frozenset(MUX_OUT + ["AGND"]),
+         "needs the sense trace to exist"),
+        ("length", r"MUX_OUTn and its sense trace within", REQ, lambda j: frozenset(MUX_OUT + ["AGND"]),
+         "compares two finished lengths"),
+        ("at-mux", r"the sense trace taken from the pour", REQ, lambda j: frozenset(MUX_OUT + ["AGND"]),
+         "needs the sense trace and the AGND pour"),
+    ],
+    "N-9": [
+        ("vbus", r"J18 pin 1", PRO, None, "any copper on J18 pin 1 breaks it"),
+        ("length", r"lengths within", REQ, _nets("USB_DP_PI", "USB_DM_PI"), "compares finished lengths"),
+        ("coupled", r"coupled", REQ, _nets("USB_DP_PI", "USB_DM_PI"), "needs both traces of the pair"),
+        ("dgnd", r"over unbroken DGND", REQ, _nets("USB_DP_PI", "USB_DM_PI", "DGND"),
+         "needs the pair and the DGND plane under it"),
+    ],
+    "K-33": [
+        ("joined", r"both outputs joined to the LED", REQ, lambda j: j.k33_nets(),
+         "needs the legs to exist"),
+        ("legs", r"legs at most 10 mm", REQ, lambda j: j.k33_nets(), "compares two finished legs"),
+    ],
+    "K-23": [
+        ("length", r"each leg's twin within 1\.0 mm", REQ, lambda j: j.k23_nets(),
+         "compares finished lengths"),
+        ("vias", r"each leg's twin with as many vias", REQ, lambda j: j.k23_nets(),
+         "compares finished via counts"),
+        ("block", r"a 2-gang block", REQ, lambda j: j.k23_nets(),
+         "a property of the finished block: NOT CHECKED once due"),
+    ],
+    "FIXED": [
+        ("parts", r"\d+ fixed parts", PRO, None, "a moved fixed part breaks it"),
+        ("edges", r"Edge\.Cuts", PRO, None, "a changed outline or slot breaks it"),
+        ("areas", r"the \d+ rule areas", PRO, None, "a changed or added rule area breaks it"),
+        ("reference", r"against a reference", PRO, None, "no reference: NOT CHECKED at every stage"),
+    ],
+}
+
+
+def check_class(rid) -> str:
+    kinds = sorted({k for _, _, k, _, _ in CLASSES.get(rid, [])})
+    return "+".join(kinds) if kinds else PRO
+
+
+def clause_keys(rid) -> list[str]:
+    """The DUE keys of a check's clauses, "G-1/overlap" and so on."""
+    return [f"{rid}/{k}" for k in dict.fromkeys(s[0] for s in CLASSES.get(rid, []))]
+
 
 class Judge:
     def __init__(self, model: Model, contract: dict, nets_filter=None, region=None,
-                 reference=None):
+                 reference=None, complete=None, due=()):
         self.m = model
         self.contract = contract
         self.nets_filter = nets_filter
         self.region = region
         self.reference = reference      # (label, text) for FIXED
+        # partial mode (task R2; the stage contract of fix round 1): the nets the stages
+        # complete, and what they declare DUE (check IDs, or check/clause keys)
+        self.complete = None if complete is None else frozenset(complete)
+        self.due = frozenset(due)
+        self._open = {}
         self.dom = cbp.derive_domains(contract)
         self.net_dom = self.dom["net_dom"]
+        self.pin_net = {(ref, pin): net for net, nodes in contract["nets"].items()
+                        for ref, pin, *_ in nodes}
         present = set(model.pad_nets)
         if nets_filter is not None:
             present &= nets_filter
         self.present = present
         self.results: list[Result] = []
         self._edges = {}
+
+    # the nets a requirement needs (CLASSES)
+    def nets_of_pins(self, *pins):
+        return frozenset(self.pin_net[p] for p in pins if p in self.pin_net)
+
+    OPTOS = [f"U{n}" for n in range(56, 62)] + ["U64", "U65"]
+
+    def k35_nets(self):
+        pins, out = self.dom["pins"], set()
+        for u in self.OPTOS:
+            if u not in pins:
+                continue
+            nums = (("10", "9", "15", "16")
+                    if self.contract["component_values"][u].startswith("ACSL-6400") else ("9", "12"))
+            out |= {pins[u][k] for k in nums if pins[u].get(k)}
+        return frozenset(out)
+
+    def k33_legs(self):
+        """The paralleled LED-driver outputs: (net, (ref, pin), (ref, pin)) per pair."""
+        legs = []
+        for a, b in (("U8", "U70"), ("U9", "U71"), ("U11", "U73"), ("U10", "U72")):
+            for net, nodes in self.contract["nets"].items():
+                fa = [pin for ref, pin, fn, _ in nodes if ref == a and fn.startswith("Y")]
+                fb = [pin for ref, pin, fn, _ in nodes if ref == b and fn.startswith("Y")]
+                if fa and fb:
+                    legs.append((net, (a, fa[0]), (b, fb[0])))
+        return legs
+
+    def k33_nets(self):
+        return frozenset(n for n, *_ in self.k33_legs())
+
+    K23_PAIRS = [p for m_ in ("A_MISC1", "A_MISC2", "A_MISC3")
+                 for p in ((f"{m_}_MID", f"{m_}_SHLD_MID"), (f"{m_}_DIV", f"{m_}_SHLD_DIV"))]
+
+    def k23_nets(self):
+        return frozenset(n for p in self.K23_PAIRS for n in p)
+
+    # -- task R2: classes, DUE and PENDING in partial mode ---------------------------
+    def net_open(self, net) -> int:
+        """KiCad's unrouted connections of one net (0: every pad joined)."""
+        if net not in self._open:
+            self._open[net] = listed_unconnected(self.m, {net}).get(net, 0)
+        return self._open[net]
+
+    def classify(self, r: Result):
+        """Each clause's class and key (CLASSES). In partial mode: a DUE clause (its key, or
+        its check's ID, in --due) is judged on the copper present and anything but PASS is
+        a FAIL; a requirement that is not due waits, PENDING, until every net it needs is
+        complete; a prohibition is always judged on all the copper."""
+        specs = CLASSES.get(r.id, [])
+        r.cls = check_class(r.id)
+        partial = self.complete is not None
+        due_whole = r.id in self.due
+        due_keys = {d for d in self.due if d.startswith(r.id + "/")}
+        matched = set()
+        for c in r.clauses:
+            spec = None if c["clause"] == "the check ran" else \
+                next((s for s in specs if re.match(s[1], c["clause"])), None)
+            # a crash is never held back as PENDING; a clause CLASSES does not name is
+            # judged on the copper present, the stricter treatment
+            c["class"] = (None if c["clause"] == "the check ran" else
+                          spec[2] if spec else "unclassified")
+            c["key"] = f"{r.id}/{spec[0]}" if spec else None
+            if not partial:
+                continue
+            due = due_whole or c["key"] in due_keys
+            need = (set(spec[3](self)) & self.present
+                    if spec is not None and spec[2] == REQ else set())
+            missing = sorted(need - self.complete)
+            if need and (due or not missing):
+                # judged: a requirement must hold for every net it names, not for the ones
+                # that happen to have copper (fix round 2, NB-1)
+                bare = sorted(need - self.m.copper_nets)
+                if bare and c["status"] != FAIL:
+                    c["no_copper"] = bare
+                    c["evidence"] = [f"{c['status']} on the nets with copper, but {len(bare)} "
+                                     f"net(s) it needs have none: {short_list(bare)}"] \
+                        + list(c["evidence"])
+                    c["status"] = FAIL
+            if due:
+                matched.add(c["key"])
+                self._due(c, r.id if due_whole else c["key"])
+            elif missing:
+                c["so_far"] = c["status"]
+                c["status"] = PENDING
+                c["pending_on"] = missing
+        if not partial:
+            return
+        # a due clause the check did not write is not a PASS either; for a check due as a
+        # whole, every clause it always writes (not the ones with \d, \S or .*, which
+        # exist only in some cases)
+        want = set(due_keys)
+        if due_whole:
+            want |= {f"{r.id}/{s[0]}" for s in specs if not re.search(r"\\[dS]|\.\*", s[1])}
+        if r.whole is not None and (due_whole or due_keys):
+            # a due check that is N/A as a whole is not a PASS
+            why = r.evidence[-1] if r.evidence else r.whole
+            r.whole = None
+            if due_whole and not want - matched:
+                r.clauses.append(self._due({"clause": "the check as a whole", "status": NA,
+                                            "evidence": [why], "class": None, "key": None},
+                                           r.id))
+        for key in sorted(want - matched):
+            pat = next((s for s in specs if f"{r.id}/{s[0]}" == key), None)
+            r.clauses.append(self._due(
+                {"clause": re.sub(r"\\(.)", r"\1", pat[1]) if pat else key, "status": NA,
+                 "evidence": ["the check wrote no such clause: its copper is not there"
+                              + (f" ({r.evidence[-1]})" if r.evidence else "")],
+                 "class": pat[2] if pat else None, "key": key}, r.id if due_whole else key))
+        if r.whole is None and not due_whole:
+            # a requirement that wrote no clause because its nets carry no copper yet (a
+            # SHORT clause, say) would otherwise leave the check PASS: it is PENDING too.
+            # Clauses that exist only in some cases (patterns with \d, \S or .*) are left.
+            for key, pat, kind, nets, _ in specs:
+                if kind != REQ or re.search(r"\\[dS]|\.\*", pat) or \
+                        f"{r.id}/{key}" in due_keys or \
+                        any(re.match(pat, c["clause"]) for c in r.clauses):
+                    continue
+                missing = sorted(set(nets(self)) & self.present - self.complete)
+                if missing:
+                    r.clauses.append({"clause": re.sub(r"\\(.)", r"\1", pat), "status": PENDING,
+                                      "evidence": ["not yet evaluated: its nets carry no copper "
+                                                   "yet"], "class": REQ,
+                                      "key": f"{r.id}/{key}", "so_far": NA,
+                                      "pending_on": missing})
+            return
+        if r.whole != NA or due_whole:
+            return
+        # a whole-check N/A ("no copper routed yet") that a requirement still waits on
+        need_all = set()
+        for _, _, kind, nets, _ in specs:
+            if kind == REQ:
+                need_all |= set(nets(self)) & self.present
+        missing = sorted(need_all - self.complete)
+        if missing:
+            r.so_far, r.whole, r.status, r.pending_on = NA, PENDING, PENDING, missing
+            r.evidence.append(f"PENDING: a requirement of this check waits on {len(missing)} "
+                              f"net(s) not complete: {short_list(missing)}")
+
+    @staticmethod
+    def _due(c, source):
+        c["due"] = source
+        if c["status"] != PASS:
+            c["due_was"] = c["status"]
+            c["evidence"] = [f"DUE ({source}): {c['status']}, not PASS"] + list(c["evidence"])
+            c["status"] = FAIL
+        return c
 
     # nets' state for the N/A rule
     def state(self, nets):
@@ -787,11 +1257,13 @@ class Judge:
     def add(self, rid, title, fn, reading=None):
         r = Result(rid, title, 2)
         r.reading = READINGS.get(reading) if reading else None
+        r.reading_key = reading if r.reading else None
         try:
             fn(r)
         except Exception as e:  # a check that crashes is not a pass
             r.whole = None
             r.clause("the check ran", NOT_CHECKED, f"it raised {type(e).__name__}: {e}")
+        self.classify(r)
         self.results.append(r.finish())
         return r
 
@@ -932,6 +1404,12 @@ class Judge:
                if not CORRIDOR_Y[0] <= c[1] <= CORRIDOR_Y[1]]
         r.clause(f"every crossing at y {CORRIDOR_Y[0]:.0f} to {CORRIDOR_Y[1]:.0f}",
                  self.verdict(out), *out)
+        # "Those cross once each": G-11 is the list of nets that must cross, so each crosses
+        # at least once (fix round 1, M-3)
+        absent = sorted(n for n in G11_NETS & self.present if n not in per)
+        r.clause("every G-11 net crosses x = 170", self.verdict(absent),
+                 *([f"{len(absent)} G-11 net(s) do not cross: {short_list(absent, 12)}"] if absent
+                   else [f"all {len(G11_NETS & self.present)} G-11 nets on the board cross"]))
         cor = self.corridor()
         ys = sorted(y for _, _, y, _ in xs)
         gaps = [(b - a, a, b) for a, b in zip(ys, ys[1:]) if b - a > GAP_MM]
@@ -981,28 +1459,34 @@ class Judge:
                 if a > 1e-3:
                     bad.append(f"{item!r} on {ln}: {a:.3f} mm2 outside the {home[n]} island")
         r.clause("inside its own island", self.verdict(bad), *bad)
-        short = []
-        for n in routed:
-            L, lb = self.short_net(n)
-            line = f"{n}: {L:.2f} mm routed against {lb:.2f} mm MST"
-            (short.append(line + f" (over {SHORT_RATIO}x)") if lb > 0 and L > SHORT_RATIO * lb + 1e-6
-             else r.evidence.append(line))
-        r.clause("the shortest path (SHORT)", self.verdict(short), *short)
+        self.short_clause(r, routed, "the shortest path (SHORT)")
         intan = [n for n in ("BARCODE_INTAN", "BARCODE_INTAN_BNC") if n in routed]
         if intan:
             ao = {n for n in self.contract["nets"] if n.startswith("INTAN_AO")}
             inas = {f"U{k}" for k in range(39, 54, 2)}
+            # every INA105 pad, and every INTAN_AO* pad on any part (R7 fix round 1, M-5)
+            pads = [p for p in self.m.pads if p.ref in inas or p.net in ao]
             near = []
+            # each Intan barcode track and via, grown by the band (R7 fix round 1, M-5: the
+            # vias were left out)
+            grown_items = []
             for s in [s for s in self.m.segs if s.net in intan]:
                 grown = pcbnew.SHAPE_POLY_SET()
-                t = s.obj
-                t.TransformShapeToPolygon(grown, s.lid, nm(CLEAR_MM), MAXERR, pcbnew.ERROR_INSIDE)
+                s.obj.TransformShapeToPolygon(grown, s.lid, nm(CLEAR_MM), MAXERR,
+                                              pcbnew.ERROR_INSIDE)
+                grown_items.append((s, grown))
+            for v in [v for v in self.m.vias if v.net in intan]:
+                grown = pcbnew.SHAPE_POLY_SET()
+                v.obj.TransformShapeToPolygon(grown, self.m.lid[v.layers[0]], nm(CLEAR_MM),
+                                              MAXERR, pcbnew.ERROR_INSIDE)
+                grown_items.append((v, grown))
+            for s, grown in grown_items:
                 gb = poly_bbox(grown)
                 for item, ln, thunk, bb in self.m.copper_items(ao):
                     if bbox_hit(gb, bb) and overlap_mm2(grown, thunk()) > 1e-4:
                         near.append(f"{s!r} within {CLEAR_MM} mm of {item!r}")
-                for p in self.m.pads:
-                    if p.ref in inas and bbox_hit(gb, (p.x, p.y, p.x, p.y), p.reach):
+                for p in pads:
+                    if bbox_hit(gb, (p.x, p.y, p.x, p.y), p.reach):
                         if overlap_mm2(grown, p.poly(p.layers[0], self.m.lid[p.layers[0]])) > 1e-4:
                             near.append(f"{s!r} within {CLEAR_MM} mm of {p!r}")
             r.clause(f"Intan barcode clear of INTAN_AO* and the INA105s by {CLEAR_MM} mm",
@@ -1036,7 +1520,9 @@ class Judge:
                 if p.net:
                     hw.append(f"{p!r} carries net {p.net}")
                 hw.extend(f"copper touches {p!r}: {h}" for h in self.m.touching(p))
-        r.clause("H1 and H2 carry no net and no copper", self.verdict(hw), *hw)
+        r.clause(f"the {len(cbp.MECHANICAL)} holes of MECHANICAL (H1, H2 the IO Board's "
+                 f"standoffs; H3-H10 the board's mounting holes) carry no net and no copper",
+                 self.verdict(hw), *hw)
         r.clause("no mounting-hardware path", NOT_CHECKED,
                  "the screws and standoffs are not on the board; whether one joins two "
                  "pours through hardware cannot be read from it")
@@ -1227,6 +1713,20 @@ class Judge:
             if a > 0.01:
                 out.append(f"{i!r}: {a:.2f} mm2 outside the {dom} region")
         r.clause("each plane-net pour inside its domain's region", self.verdict(out), *out)
+        # S-7's own words, "L3 carries ...", and S-6's L2 grounds: every plane net on the
+        # board has a fill on its plane layer, inside its domain's region (fix round 1, I-2)
+        unpoured, poured = [], []
+        for n in sorted(planes):
+            want = "In1.Cu" if n in grounds else "In2.Cu"
+            dom = cbp.SEED_DOMAIN[n]
+            area = sum(overlap_mm2(i.poly, rect_poly(*rc)) for i in isl
+                       if i.net == n and i.layer == want
+                       for rc in cbp.REGIONS[dom] if bbox_hit(i.bbox, rc))
+            (poured if area > 1.0 else unpoured).append(
+                f"{n}: {area:.0f} mm2 of fill on {want} inside the {dom} region")
+        r.clause("every plane net poured on its plane layer, in its region",
+                 self.verdict(unpoured), *(unpoured or [f"{len(poured)} plane nets poured"]
+                                           + poured))
 
     # -- P-5, P-8, K-11 ------------------------------------------------------------------
     def short_net(self, net):
@@ -1234,16 +1734,28 @@ class Judge:
         return self.m.track_length(net), mst_length(pads)
 
     def short_clause(self, r, nets, name="short (SHORT)"):
-        bad, ok = [], []
+        """SHORT over the nets with copper. On a net whose pads are not all joined the
+        routed length is only a lower bound on the finished one (copper is never taken
+        up): over the ratio it is a FAIL; under it, NOT CHECKED, never a PASS (fix round
+        1, M-1)."""
+        bad, open_, ok = [], [], []
         for n in nets:
             if n not in self.m.copper_nets:
                 continue
             L, lb = self.short_net(n)
             line = f"{n}: {L:.2f} mm routed against {lb:.2f} mm MST"
-            (bad.append(line + f" (over {SHORT_RATIO}x)") if lb > 0 and L > SHORT_RATIO * lb + 1e-6
-             else ok.append(line))
-        if bad or ok:
-            r.clause(name, self.verdict(bad), *(bad or ok))
+            k = self.net_open(n)
+            if lb > 0 and L > SHORT_RATIO * lb + 1e-6:
+                bad.append(line + f" (over {SHORT_RATIO}x"
+                           + (", already, with the net not yet joined)" if k else ")"))
+            elif k:
+                open_.append(line + f"; the net is not fully joined ({k} unrouted "
+                             "connection(s)), so the length is only a lower bound")
+            else:
+                ok.append(line)
+        if bad or open_ or ok:
+            r.clause(name, FAIL if bad else NOT_CHECKED if open_ else PASS,
+                     *(bad or open_ or ok))
 
     def at_pins(self, r, name, parts, ic):
         far, ok = [], []
@@ -1277,6 +1789,61 @@ class Judge:
                      ["R1", "R2", "C13", "C12"], "U3")
         self.at_pins(r, f"FB and NR/SS parts within {AT_PINS_MM} mm of the pins",
                      ["R3", "R4", "C19", "C18"], "U4")
+        self.p5_no_via(r)
+
+    # P-5's input and output capacitors and the LDO pin each joins: (capacitor, LDO, pin).
+    # Pin 8 is IN, pin 1 OUT (TPS7A49/TPS7A30 pinout: 1 OUT, 2 FB, 3 NC, 4 GND, 5 EN,
+    # 6 NR/SS, 7 DNC, 8 IN).
+    # C15 and C21, the 100 nF output capacitors beside C14 and C20, are C_OUT under §11.1 too
+    # (R6 re-review N-2, added in R7 fix round 1).
+    P5_CAP_PINS = [("C11", "U3", "8"), ("C14", "U3", "1"), ("C15", "U3", "1"),
+                   ("C17", "U4", "8"), ("C20", "U4", "1"), ("C21", "U4", "1")]
+
+    def no_via_path(self, net, src, dst):
+        """The shortest copper path from pad `src` to pad `dst` (each (ref, num)) on `net`
+        through tracks and pads only: no via and no pour, so no change of layer. Its length
+        in mm, or None."""
+        g = self.m.graph(net)
+        s, t = g.pad(*src), g.pad(*dst)
+        if s is None or t is None:
+            return None
+        dist, heap = {s: 0.0}, [(0.0, s)]
+        while heap:
+            d, u = heapq.heappop(heap)
+            if u == t:
+                return d
+            if d > dist.get(u, float("inf")):
+                continue
+            for v, length, _w, kind in g.adj[u]:
+                if kind == "via":
+                    continue
+                nd = d + length
+                if nd < dist.get(v, float("inf")):
+                    dist[v] = nd
+                    heapq.heappush(heap, (nd, v))
+        return None
+
+    def p5_no_via(self, r):
+        """P-5, with its source SBVS121E §9.1.3: "do not use vias between the capacitor and
+        the pin". Each input and output capacitor's pad on the LDO's IN or OUT net joins that
+        pin by tracks and pads alone. A net with no copper is left out (the requirement's
+        class makes it PENDING, or a FAIL once due)."""
+        bad, ok = [], []
+        for cap, ic, pin in self.P5_CAP_PINS:
+            ip = self.m.pad_by.get((ic, pin))
+            if ip is None:
+                continue
+            for cp in (p for p in self.m.pads if p.ref == cap and p.net == ip.net):
+                if cp.net not in self.m.copper_nets:
+                    continue
+                L = self.no_via_path(cp.net, (cp.ref, cp.num), (ic, pin))
+                if L is None:
+                    bad.append(f"{cp!r} reaches {ip!r} only through a via, or not at all")
+                else:
+                    ok.append(f"{cp!r} to {ip!r}: {L:.2f} mm of track, no via")
+        if bad or ok:
+            r.clause("each input and output capacitor joins its pin with no via "
+                     "(SBVS121E §9.1.3)", self.verdict(bad), *(bad or ok))
 
     def via_layer_pour(self, r, nets):
         vias = [f"via on {n}: {v!r}" for n in nets for v in self.m.vias_of(n)]
@@ -1345,7 +1912,7 @@ class Judge:
     # -- K-35 ----------------------------------------------------------------------------
     def k35(self, r):
         pins = self.dom["pins"]
-        optos = [f"U{n}" for n in range(56, 62)] + ["U64", "U65"]
+        optos = self.OPTOS
         pairs = []
         for u in optos:
             if u not in pins:
@@ -1807,6 +2374,7 @@ class Judge:
         g = self.m.graph("AGND") if "AGND" in self.m.copper_nets else None
         cl = {k: [] for k in ("once", "beside", "sense", "length", "at mux")}
         bad = {k: [] for k in cl}
+        unjoined = []       # the length clause on a MUX_OUTn not yet joined (fix round 2)
         for net in [n for n in MUX_OUT if n in self.m.copper_nets]:
             ina = next((ref for ref, pin, *_ in self.contract["nets"][net] if pin == "3"), None)
             mux = next((ref for ref, pin, *_ in self.contract["nets"][net] if pin == "28"), None)
@@ -1826,8 +2394,14 @@ class Judge:
                 continue
             cl["sense"].append(f"{net}: {ina}.2 to the AGND pour by {ls:.2f} mm of track")
             L = self.m.track_length(net)
-            (bad if abs(L - ls) > 1.0 else cl)["length"].append(
-                f"{net} {L:.2f} mm, its sense trace {ls:.2f} mm")
+            line = f"{net} {L:.2f} mm, its sense trace {ls:.2f} mm"
+            if abs(L - ls) > 1.0:
+                bad["length"].append(line)
+            elif self.net_open(net):
+                unjoined.append(line + f"; {net} is not fully joined, so its length so far "
+                                "decides nothing")
+            else:
+                cl["length"].append(line)
             targets = [n for n in range(len(g.xy)) if g.is_contact(n)]
             dist, _ = g.shortest([start], targets, use_zones=False)
             t = min((n for n in targets if n in dist), key=lambda n: dist[n])
@@ -1842,7 +2416,9 @@ class Judge:
                  "length": "MUX_OUTn and its sense trace within 1.0 mm in length",
                  "at mux": "the sense trace taken from the pour within 10 mm of the mux"}
         for k, name in names.items():
-            if bad[k] or cl[k]:
+            if k == "length" and unjoined and not bad[k]:
+                r.clause(name, NOT_CHECKED, *unjoined)
+            elif bad[k] or cl[k]:
                 r.clause(name, self.verdict(bad[k]), *(bad[k] or cl[k]))
 
     # -- N-9 -----------------------------------------------------------------------------
@@ -1857,8 +2433,12 @@ class Judge:
         if self.state(nets) != "routed":
             return
         L = {n: self.m.track_length(n) for n in nets}
-        r.clause("lengths within 1.0 mm", self.verdict(abs(L[nets[0]] - L[nets[1]]) > 1.0),
-                 f"D+ {L[nets[0]]:.2f} mm, D- {L[nets[1]]:.2f} mm")
+        open_ = [n for n in nets if self.net_open(n)]
+        line = f"D+ {L[nets[0]]:.2f} mm, D- {L[nets[1]]:.2f} mm"
+        r.clause("lengths within 1.0 mm",
+                 FAIL if abs(L[nets[0]] - L[nets[1]]) > 1.0 else NOT_CHECKED if open_ else PASS,
+                 line + (f"; {', '.join(open_)} not fully joined, so the lengths so far decide "
+                         "nothing" if open_ else ""))
         own = [p for p in self.m.pads if p.net in nets]
         dgnd = {ln: [i for i in self.m.islands_of("DGND") if i.layer == ln] for ln in self.m.cu}
         loose, gaps = [], []
@@ -1892,18 +2472,11 @@ class Judge:
 
     # -- K-33 ----------------------------------------------------------------------------
     def k33(self, r):
-        pairs = [("U8", "U70"), ("U9", "U71"), ("U11", "U73"), ("U10", "U72")]
         nets = self.contract["nets"]
-        legs = []
-        for a, b in pairs:
-            for net, nodes in nets.items():
-                fa = [pin for ref, pin, fn, _ in nodes if ref == a and fn.startswith("Y")]
-                fb = [pin for ref, pin, fn, _ in nodes if ref == b and fn.startswith("Y")]
-                if fa and fb:
-                    legs.append((net, (a, fa[0]), (b, fb[0])))
+        legs = self.k33_legs()
         if self.na_if(r, [n for n, *_ in legs], "the LED-driver output nets"):
             return
-        apart, ok, bad = [], [], []
+        apart, ok, bad, unjoined, joined = [], [], [], [], []
         for net, pa, pb in legs:
             if net not in self.m.copper_nets:
                 continue
@@ -1921,30 +2494,48 @@ class Judge:
                 apart.append(f"{net}: {pa[0]}.{pa[1]} and {pb[0]}.{pb[1]} not joined to the LED")
                 continue
             j = min(common, key=lambda n: da[n] + db[n] + dl[n])
+            joined.append(f"{net}: {pa[0]}.{pa[1]} and {pb[0]}.{pb[1]} joined to the LED")
             line = (f"{net}: legs {da[j]:.2f} mm ({pa[0]}.{pa[1]}) and {db[j]:.2f} mm "
                     f"({pb[0]}.{pb[1]}), junction ({g.xy[j][0]:.2f},{g.xy[j][1]:.2f})")
-            (bad if abs(da[j] - db[j]) > 1.0 or max(da[j], db[j]) > 10.0 else ok).append(line)
-        if apart:
-            r.clause("both outputs joined to the LED", FAIL, *apart)
-        if bad or ok:
-            r.clause("legs at most 10 mm and within 1.0 mm", self.verdict(bad), *(bad or ok))
+            if abs(da[j] - db[j]) > 1.0 or max(da[j], db[j]) > 10.0:
+                bad.append(line)
+            elif self.net_open(net):
+                unjoined.append(line + f"; {net} is not fully joined, so the legs so far "
+                                "decide nothing")
+            else:
+                ok.append(line)
+        # written PASS as well as FAIL, so that K-33 due as a whole can PASS (fix round 2,
+        # NB-2)
+        if apart or joined:
+            r.clause("both outputs joined to the LED", self.verdict(apart), *(apart or joined))
+        if bad or unjoined or ok:
+            r.clause("legs at most 10 mm and within 1.0 mm",
+                     FAIL if bad else NOT_CHECKED if unjoined else PASS,
+                     *(bad or unjoined or ok))
 
     # -- K-23 ----------------------------------------------------------------------------
     def k23(self, r):
-        pairs = []
-        for m in ("A_MISC1", "A_MISC2", "A_MISC3"):
-            pairs += [(f"{m}_MID", f"{m}_SHLD_MID"), (f"{m}_DIV", f"{m}_SHLD_DIV")]
+        pairs = self.K23_PAIRS
         if self.na_if(r, [n for p in pairs for n in p], "the divider nets"):
             return
-        lb, lo, vb, vo = [], [], [], []
+        lb, lo, lu, vb, vo = [], [], [], [], []
         for a, b in pairs:
             if a not in self.m.copper_nets and b not in self.m.copper_nets:
                 continue
             la, lb_ = self.m.track_length(a), self.m.track_length(b)
             va, vb_ = len(self.m.vias_of(a)), len(self.m.vias_of(b))
-            (lb if abs(la - lb_) > 1.0 else lo).append(f"{a} {la:.2f} mm, {b} {lb_:.2f} mm")
+            line = f"{a} {la:.2f} mm, {b} {lb_:.2f} mm"
+            open_ = [n for n in (a, b) if self.net_open(n)]
+            if abs(la - lb_) > 1.0:
+                lb.append(line)
+            elif open_:
+                lu.append(line + f"; {', '.join(open_)} not fully joined, so the lengths so "
+                          "far decide nothing")
+            else:
+                lo.append(line)
             (vb if va != vb_ else vo).append(f"{a} {va} vias, {b} {vb_} vias")
-        r.clause("each leg's twin within 1.0 mm in length", self.verdict(lb), *(lb or lo))
+        r.clause("each leg's twin within 1.0 mm in length",
+                 FAIL if lb else NOT_CHECKED if lu else PASS, *(lb or lu or lo))
         r.clause("each leg's twin with as many vias", self.verdict(vb), *(vb or vo))
         r.clause("a 2-gang block fitted and moved by hand, clear of the BNC bodies",
                  NOT_CHECKED, "access by hand is not a property the board file holds")
@@ -1983,8 +2574,18 @@ class Judge:
               for z in ref["zones"] if z["keepout"]}
         zb = {z["name"]: (sorted((round(x, 3), round(y, 3)) for x, y in z["pts"]), z["keepout"])
               for z in got["zones"] if z["keepout"]}
-        diff = [f"rule area {n} differs" for n in sorted(set(za) | set(zb)) if za.get(n) != zb.get(n)]
-        r.clause(f"the {len(za)} rule areas as the reference", self.verdict(diff), *diff)
+        diff = [f"rule area {n} differs" for n in sorted(za) if za[n] != zb.get(n)]
+        # an added rule area FAILs, unless it is a mounting hole's keep-out (task R0), whose
+        # shape and position the PLACEMENT gate checks: a board from before the holes, as
+        # reference, still grades a board that has them
+        hole_areas = {f"mh_{h}" for h in cbp.MOUNTING_HOLES}
+        added = sorted(set(zb) - set(za))
+        diff += [f"rule area {n} is not in the reference" for n in added if n not in hole_areas]
+        holes = [n for n in added if n in hole_areas]
+        note = [f"added, mounting-hole keep-outs (M-16, PLACEMENT checks them): "
+                f"{', '.join(holes)}"] if holes else []
+        r.clause(f"the {len(za)} rule areas as the reference", self.verdict(diff),
+                 *(diff or note))
 
     # ===================================================================================
     # Layer 3
@@ -2050,7 +2651,15 @@ class Judge:
                           key=lambda d: -d["vias"])[:5]}
         return out
 
+    # NECK's piece floor (READINGS["NECK"]): a split counts only when a piece of at least
+    # this many mm2 comes away. A smaller piece hanging on a neck carries no plane current
+    # between regions, which is what the neck bound protects (the controller's ruling, task
+    # R10 fix round 2: such pockets are accepted, and each is listed in Notes from R10).
+    NECK_PIECE_MM2 = 5.0
+
     def neck(self, islands):
+        """The narrowest neck of a pour's islands (READINGS["NECK"]): the first erosion width
+        at which the count of pieces of at least NECK_PIECE_MM2 rises."""
         if not islands:
             return None
         poly = pcbnew.SHAPE_POLY_SET()
@@ -2058,7 +2667,8 @@ class Judge:
             poly.Append(i.poly)
 
         def sig(p):
-            return sum(1 for k in range(p.OutlineCount()) if p.Outline(k).Area() / 1e12 >= 5.0)
+            return sum(1 for k in range(p.OutlineCount())
+                       if p.Outline(k).Area() / 1e12 >= self.NECK_PIECE_MM2)
         base = sig(poly)
         steps = [round(0.1 * k, 1) for k in range(1, 21)] + [2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6] \
             + [7, 8, 9, 10, 11, 12]
@@ -2157,9 +2767,37 @@ def run_drc(pcb: Path, refill: bool = True) -> dict:
     return json.loads(out.read_text())
 
 
-def drc_gates(board: Path, work: Path):
+DRC_NET = re.compile(r"\[([^\]]+)\]")   # "PTH pad 1 [FAN_RTN] of J55": the item's net
+
+
+def split_unconnected(items, routed):
+    """Partial mode: DRC's unconnected_items entries, as (set aside, counted). An entry is
+    set aside only when every item in it names a net and none of those nets is listed;
+    anything else (a listed net, or an item whose net the judge cannot read) counts."""
+    aside, counted = [], []
+    for v in items:
+        nets = [DRC_NET.search(it.get("description", "")) for it in v.get("items", [])]
+        if nets and all(nets) and not any(m.group(1) in routed for m in nets):
+            aside.append(v)
+        else:
+            counted.append(v)
+    return aside, counted
+
+
+def prefill(pcb: Path) -> None:
+    """Fill the staged board's zones in place with the ordered fill (zone_fill.py), so DRC
+    judges the same fill on every run: kicad-cli's own --refill-zones is one fill over every
+    zone (R4 fix round 1)."""
+    b = pcbnew.LoadBoard(str(pcb))
+    fill_zones(b)
+    if not pcbnew.SaveBoard(str(pcb), b, True):
+        raise RuntimeError(f"pcbnew could not save {pcb}")
+
+
+def drc_gates(board: Path, work: Path, routed=None):
     staged = stage(board, work / "main")
-    drc = run_drc(staged)
+    prefill(staged)
+    drc = run_drc(staged, refill=False)
     # the control: one 0.5 mm track on P5_RAW, off the board, which only the custom rule
     # "N-1 INLET track width" can flag, and only once the project puts P5_RAW in INLET
     ctl = stage(board, work / "control")
@@ -2199,17 +2837,41 @@ def drc_gates(board: Path, work: Path):
                 m = re.search(r" of (\S+) on ", it.get("description", ""))
                 if m:
                     silk_refs[m.group(1)] = silk_refs.get(m.group(1), 0) + 1
-    unc = len(drc.get("unconnected_items", []))
+    unc_items = drc.get("unconnected_items", [])
+    partial = []
+    if routed is None:
+        unc = len(unc_items)
+    else:
+        aside, counted = split_unconnected(unc_items, routed)
+        unc = len(counted)
+        aside_nets = sorted({m.group(1) for v in aside for it in v["items"]
+                             for m in [DRC_NET.search(it["description"])]})
+        partial.append(f"partial (--complete-nets): {len(aside)} of {len(unc_items)} "
+                       f"unconnected_items set aside, every item on a net not complete "
+                       f"({len(aside_nets)} nets); {len(counted)} on a listed net (or a net "
+                       "the judge could not read), which count")
+        partial += [f"unconnected on a listed net: " + " - ".join(
+            it.get("description", "?") for it in v.get("items", [])) for v in counted[:6]]
+        if len(unc_items) >= 499:
+            partial.append("DRC lists at most 499 unconnected_items, so an entry on a listed "
+                           "net can be missing here: the CONNECTIVITY gate's count over the "
+                           "listed nets is the complete one")
     if unc:
         counts["unconnected_items"] = unc
     g = Result("DRC", "DRC classes against the accepted set (24 silk_edge_clearance, "
                "nothing else)", 1)
+    if routed is not None:
+        g.data = {"unconnected_listed_by_drc": len(unc_items),
+                  "unconnected_set_aside": len(aside), "unconnected_on_listed": len(counted),
+                  "set_aside_nets": aside_nets}
     bad = []
     for k, n in sorted(counts.items()):
         want = ACCEPTED_DRC.get(k, 0)
         if n != want:
             bad.append(f"{k}: {n}, accepted {want}"
-                       + (" (DRC lists at most 499)" if k == "unconnected_items" and n >= 499 else ""))
+                       + (" (DRC lists at most 499)" if k == "unconnected_items" and n >= 499 else "")
+                       + (" (on listed nets)" if k == "unconnected_items" and routed is not None
+                          else ""))
     for k, want in ACCEPTED_DRC.items():
         if k not in counts:
             bad.append(f"{k}: 0, accepted {want} (B-21: the straddlers' own outlines)")
@@ -2218,7 +2880,7 @@ def drc_gates(board: Path, work: Path):
         bad.append(f"silk_edge_clearance on parts that are not straddlers: {off}")
     g.set(FAIL if bad or rules.status != PASS else PASS,
           "every class: " + (", ".join(f"{k} {n}" for k, n in sorted(counts.items())) or "none"),
-          *bad)
+          *bad, *partial)
     if rules.status != PASS:
         g.evidence.append("not trusted: the rules were not shown to be loaded")
     return [rules, g], drc, counts
@@ -2249,6 +2911,70 @@ def placement_gate(board: Path, contract: dict, nets_filter) -> Result:
     r.set(FAIL if fails else PASS, *(fails[:40] or ["PASS"]), *extra,
           f"routed items: {report.get('routed_items')}")
     return r
+
+
+def listed_unconnected(m: Model, nets) -> dict:
+    """Partial mode: KiCad's unrouted-connection count per listed net, after the zone fill
+    (pad clusters through tracks, vias and filled zones, less one, per net). The same count
+    as route/board_io.py's connectivity_of, which the driver prints."""
+    conn = m.board.GetConnectivity()
+    pads = {}
+    for f in m.board.GetFootprints():
+        for p in f.Pads():
+            if p.GetNetCode() > 0 and p.GetNetname() in nets:
+                pads.setdefault(p.GetNetname(), []).append(p)
+    per = {}
+    for net, ps in pads.items():
+        seen, clusters = set(), 0
+        for p in ps:
+            k = p.m_Uuid.AsString()
+            if k in seen:
+                continue
+            clusters += 1
+            seen.add(k)
+            seen.update(q.m_Uuid.AsString() for q in conn.GetConnectedItems(p)
+                        if q.GetClass() == "PAD")
+        per[net] = clusters - 1
+    return per
+
+
+def connectivity_gate(m: Model, complete) -> Result:
+    cg = Result("CONNECTIVITY", "KiCad's unrouted-connection count after filling every "
+                "zone (routing-brief §1)", 1)
+    whole = (f"GetUnconnectedCount(False) = {m.unconnected} after filling "
+             f"{len(m.zones_meta)} pours")
+    if complete is None:
+        return cg.set(PASS if m.unconnected == 0 else FAIL, whole)
+    per = listed_unconnected(m, complete)
+    total = sum(per.values())
+    open_ = sorted((n for n, k in per.items() if k), key=lambda n: (-per[n], n))
+    cg.title = ("KiCad's unrouted-connection count over the complete nets "
+                "(--complete-nets), after filling every zone (routing-brief §1)")
+    cg.data = {"listed_nets": len(complete), "listed_unconnected": total,
+               "whole_board_unconnected": m.unconnected}
+    cg.set(PASS if total == 0 else FAIL,
+           f"listed nets: {total} unconnected over {len(complete)} complete "
+           f"net{'' if len(complete) == 1 else 's'}"
+           + (f" ({', '.join(f'{n} {per[n]}' for n in open_[:12])}"
+              f"{' ...' if len(open_) > 12 else ''})" if open_ else ""),
+           f"whole board: {whole} (the nets not complete are not finished yet; not a gate "
+           "in partial mode)")
+    return cg
+
+
+def net_lists_gate(m: Model, complete, touched) -> Result:
+    """Partial mode (fix round 1, folds M-4): every net with copper on the board is in
+    complete.nets or touched.nets, so the board and the driver's lists agree. Copper on a
+    net in neither is copper no stage put there."""
+    g = Result("NET-LISTS", "every net with copper is in --complete-nets or --touched-nets", 1)
+    if complete is None:
+        return g.set(NA, "no --complete-nets given")
+    stray = sorted(n for n in m.copper_nets - set(complete) - set(touched) if n)
+    g.data = {"complete": len(complete), "touched": len(touched), "stray": stray}
+    return g.set(FAIL if stray else PASS,
+                 *([f"copper on {len(stray)} net(s) in neither list: {short_list(stray, 12)}"]
+                   if stray else [f"{len(m.copper_nets)} nets with copper, every one listed "
+                                  f"({len(complete)} complete, {len(touched)} touched)"]))
 
 
 def region_gate(m: Model, nets_filter, region) -> Result:
@@ -2505,6 +3231,23 @@ def main(argv=None) -> int:
     ap.add_argument("--allow-not-checked", metavar="IDS", default="",
                     help="comma-separated layer-2 rule IDs (e.g. G-1,K-23) whose NOT CHECKED "
                          "does not count against the exit code; never a gate, never FAIL")
+    ap.add_argument("--complete-nets", "--routed-nets", dest="complete_nets", type=Path,
+                    metavar="FILE",
+                    help="partial mode (task R2; the stage contract, fix round 1): the nets "
+                         "the stages so far complete, one per line (hardware/breakout/routes/"
+                         "complete.nets). Connectivity and DRC's unconnected_items count these "
+                         "nets only; a requirement that is not due waits, PENDING, until all "
+                         "its nets are complete; prohibitions are judged on all copper. "
+                         "--routed-nets is the old name")
+    ap.add_argument("--touched-nets", type=Path, metavar="FILE",
+                    help="with --complete-nets: every net with copper of the stages "
+                         "(default: touched.nets beside the complete-nets file). Copper on a "
+                         "net in neither list FAILs the NET-LISTS gate")
+    ap.add_argument("--due", type=Path, metavar="FILE",
+                    help="with --complete-nets: check IDs or check/clause keys (G-1/overlap), "
+                         "one per line, that must PASS (default: due.txt beside the "
+                         "complete-nets file). A due item is judged on the copper present, "
+                         "and anything but PASS is a FAIL")
     a = ap.parse_args(argv)
     waive = [w.strip() for w in a.allow_not_checked.split(",") if w.strip()]
     if any(w in GATE_IDS for w in waive):
@@ -2518,6 +3261,41 @@ def main(argv=None) -> int:
     contract = json.loads(cbp.CONTRACT_PATH.read_text())
     nets_filter = set(a.nets.read_text().split()) if a.nets else None
     region = tuple(float(v) for v in a.region.split(",")) if a.region else None
+    complete = touched = None
+    due: list[str] = []
+    if a.complete_nets is None and (a.touched_nets or a.due):
+        print("--touched-nets and --due belong to partial mode: give --complete-nets too")
+        return 2
+    if a.complete_nets is not None:
+        if a.nets or a.region:
+            print("--complete-nets judges the whole board as routed so far; --nets/--region "
+                  "judge a region copy. Give one or the other")
+            return 2
+        a.touched_nets = a.touched_nets or a.complete_nets.parent / "touched.nets"
+        a.due = a.due or a.complete_nets.parent / "due.txt"
+        lists = {}
+        for flag, path in (("--complete-nets", a.complete_nets),
+                           ("--touched-nets", a.touched_nets), ("--due", a.due)):
+            try:
+                lists[flag] = sorted({ln.strip() for ln in path.read_text().splitlines()
+                                      if ln.strip()})
+            except OSError as e:
+                print(f"{flag}: cannot read {path}: {e}")
+                return 2
+        complete, touched, due = (lists["--complete-nets"], lists["--touched-nets"],
+                                  lists["--due"])
+        for flag, names in (("--complete-nets", complete), ("--touched-nets", touched)):
+            unknown = sorted(set(names) - set(contract["nets"]))
+            if unknown:
+                print(f"{flag}: {len(unknown)} name(s) that are not nets of this board "
+                      f"(netlist-contract.json): {short_list(unknown, 12)}")
+                return 2
+        keys = {k for rid in CLASSES for k in clause_keys(rid)}
+        bad = sorted(d for d in due if d not in CLASSES and d not in keys)
+        if bad:
+            print(f"--due: {len(bad)} entr(ies) that are neither a check ID nor a check/clause "
+                  f"key: {short_list(bad, 12)}")
+            return 2
 
     work = Path(tempfile.mkdtemp(prefix="judge-"))
     try:
@@ -2526,21 +3304,17 @@ def main(argv=None) -> int:
             gates.append(Result("DRC", "DRC classes against the accepted set", 1).set(
                 NOT_CHECKED, "--skip-drc"))
         else:
-            gl, _drc, _counts = drc_gates(board, work)
+            gl, _drc, _counts = drc_gates(board, work, complete)
             gates += gl
         staged = stage(board, work / "model")
         m = Model(staged)
         m.path = board  # FIXED reads the original file's text
-        cg = Result("CONNECTIVITY", "KiCad's unrouted-connection count after filling every "
-                    "zone (routing-brief §1)", 1)
-        cg.set(PASS if m.unconnected == 0 else FAIL,
-               f"GetUnconnectedCount(False) = {m.unconnected} after filling "
-               f"{len(m.zones_meta)} pours")
-        gates.append(cg)
+        gates.append(connectivity_gate(m, complete))
+        gates.append(net_lists_gate(m, complete, touched))
         gates.append(placement_gate(board, contract, nets_filter))
         gates.append(region_gate(m, nets_filter, region))
 
-        j = Judge(m, contract, nets_filter, region, reference_of(a))
+        j = Judge(m, contract, nets_filter, region, reference_of(a), complete, due)
         j.run_rules()
         metrics = j.metrics()
         base_metrics = base_m = None
@@ -2561,9 +3335,12 @@ def main(argv=None) -> int:
         # A gate that did not PASS (or is not N/A) always fails the run, NOT CHECKED
         # included: a skipped DRC can never be waived. A rule check's NOT CHECKED is waived
         # only when its ID is named; a FAIL is never waived.
+        # PENDING exists only in partial mode, and only on a requirement whose nets are
+        # not all listed: it is not yet due, so it does not count against the exit code.
         failing = [g.id for g in gates if g.status not in (PASS, NA)] + \
-                  [r.id for r in j.results if r.status not in (PASS, NA)
+                  [r.id for r in j.results if r.status not in (PASS, NA, PENDING)
                    and not (r.status == NOT_CHECKED and r.id in waive)]
+        pending = [r.id for r in j.results if r.status == PENDING]
         waived = [r for r in j.results if r.status == NOT_CHECKED and r.id in waive]
         named_not_nc = [(r.id, r.status) for r in j.results
                         if r.id in waive and r.status != NOT_CHECKED]
@@ -2576,6 +3353,17 @@ def main(argv=None) -> int:
             "metrics": metrics, "baseline_metrics": base_metrics,
             "metrics_delta": delta(metrics, base_metrics) if base_metrics else None,
             "kicad_happy": kh, "judges_readings": READINGS,
+            "readings_accepted": {k: ACCEPTED_READINGS.get(k) for k in READINGS},
+            "readings_ruling": READINGS_RULING,
+            "readings_extended_since_ruling": READINGS_EXTENDED_SINCE_RULING,
+            "complete_nets_file": str(a.complete_nets) if a.complete_nets else None,
+            "touched_nets_file": str(a.touched_nets) if a.complete_nets else None,
+            "due_file": str(a.due) if a.complete_nets else None,
+            "complete_nets": complete, "touched_nets": touched, "due": due,
+            "pending": pending,
+            "classes": {rid: [{"key": f"{rid}/{key}", "clause": pat, "class": k, "why": why}
+                              for key, pat, k, _, why in specs]
+                        for rid, specs in CLASSES.items()},
             "not_passing": failing, "not_checked_allowed": [r.id for r in waived],
             "waiver_named_but_not_not_checked": named_not_nc, "drc_skipped": a.skip_drc,
             "exit_code": code,
@@ -2588,21 +3376,35 @@ def main(argv=None) -> int:
         P(f"judge_layout: {board}")
         if nets_filter is not None or region:
             P(f"  region copy: {len(nets_filter or [])} listed nets, region {region}")
+        if complete is not None:
+            P(f"  partial: {len(complete)} complete net(s) ({a.complete_nets}), "
+              f"{len(touched)} touched ({a.touched_nets}), {len(due)} due ({a.due}): "
+              f"{short_list(due, 12) or 'none'}")
+            P("  A prohibition is judged on all the copper; a due check or clause must PASS; "
+              "a requirement that is not due is PENDING until every net it needs is complete")
         P("LAYER 1  GATES")
         for g in gates:
             P(f"  [{g.status:^11}] {g.id}: {g.title}")
             for e in g.evidence[:12]:
                 P(f"      {e}")
-        P("LAYER 2  RULES NO TOOL CHECKS ([judge's reading] where the rule leaves a number open)")
+        P("LAYER 2  RULES NO TOOL CHECKS ([judge's reading] where the rule leaves a number "
+          f"open; {READINGS_RULING}); each check's class in parentheses")
         for r in j.results:
-            P(f"  [{r.status:^11}] {r.id}: {r.title}" + ("  [judge's reading]" if r.reading else ""))
+            P(f"  [{r.status:^11}] {r.id}: {r.title}  ({r.cls})"
+              + ("  DUE" if r.id in due else "") + r.reading_mark())
             if not r.clauses:
                 for e in r.evidence[:4]:
                     P(f"      {e}")
             for c in r.clauses:
                 if c["status"] == NA and r.status != NA:
                     continue
-                P(f"      - [{c['status']}] {c['clause']}")
+                note = "; ".join(x for x in (c.get("key"), c.get("class")) if x) or "-"
+                if c.get("due"):
+                    note += f"; DUE ({c['due']})"
+                if c["status"] == PENDING:
+                    note += (f"; so far {c['so_far']}; waits on {len(c['pending_on'])} net(s) "
+                             f"not complete: {short_list(c['pending_on'], 4)}")
+                P(f"      - [{c['status']}] {c['clause']}  ({note})")
                 lim = 6 if c["status"] in (FAIL, NOT_CHECKED) else 2
                 for e in c["evidence"][:lim]:
                     P(f"          {e}")
@@ -2651,7 +3453,11 @@ def main(argv=None) -> int:
         nc = [x for x in everything if x.status == NOT_CHECKED and x not in waived]
         P(f"RESULT: exit {code}" + (f"; not passing: {', '.join(failing)}" if failing else
                                     "; every gate and rule check PASS or N/A"
+                                    + (" or PENDING" if complete is not None else "")
                                     + (" except the waived NOT CHECKED below" if waived else "")))
+        if pending:
+            P(f"  PENDING (requirements not due, on nets not yet complete; not counted): "
+              f"{', '.join(pending)}")
         if a.skip_drc:
             P("  DRC was skipped (--skip-drc): this run cannot exit 0, whatever is waived")
         if nc:

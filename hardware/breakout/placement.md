@@ -32,7 +32,7 @@ nothing mirrored. Every coordinate below is given as (x, y) in the board file's 
 | Thickness | 1.6 mm | S-3 |
 | Stack-up block | **not written** | The three dielectric thicknesses are not in the sources (S-3; constraints Open question 8). pcbnew derives a default from the layer count and the thickness, and that default is not design data. |
 | Components | all on F.Cu | S-4 |
-| Board mounting holes | **none placed** | Not in the sources (M-16; floorplan §1; constraints Open question 8). |
+| Board mounting holes | **eight placed**, `H3` to `H10` | Not in the sources; placed by task R0 on the user's decision of 2026-11-22: unplated 3.2 mm, no net, each in a 3.6 mm keep-out (M-16; §7, "The board's mounting holes"; constraints Open question 8). |
 
 ## 2. Panel connectors
 
@@ -466,6 +466,217 @@ courtyard or its reference text. So:
   `OWNER_OVERRIDE`. `R178` is held where pass 3 put it, because anchoring `R176` would
   otherwise turn it (the `ISO_5V` pin dealing, as in J2).
 - The board differs from task J3's first commit in `C139` and `R176` only.
+
+### `U3`/`U4` output capacitors moved by task R6 (fix round 1, 2026-11-26)
+
+The user's decision: "Move the caps". P-5's source, TI SBVS121E §9.1.3 (TPS7A49, `U3`):
+"Place the input and output capacitors as close to the pin as possible, on the same side as
+the device; do not use vias between the capacitor and the pin." SBVS121E and SBVS125D §11.1
+(both parts): "The use of vias and long traces is strongly discouraged". Pass 3 put each
+LDO's output capacitors (`C14`/`C15` at `U3`, `C20`/`C21` at `U4`) south of the part. There
+the FB pin's escape (pin 2 west to `C13`/`C19`, `R2`, and north to `R1`) cuts OUT (pin 1) off
+from them on F.Cu, so task R6 could join them to OUT only through two vias and the output
+plane (8.04 and 7.45 mm). A via hop on the FB net does not fit (1.0 mm needed, 0.8 to 0.9
+there).
+
+| Ref | Was | Now | |
+|---|---|---|---|
+| `C14` | (139.5, 186.25, 270) | (143.15, 180.4, 0) | 10 µF: north of `U3`, pad 1 (OUT) over pin 1, pad 2 (GND) over pad 9; its courtyard 0.28 mm from `U3`'s |
+| `C15` | (142.5, 186.25, 0) | (146.72, 180.4, 180) | 100 nF: east of `C14`, turned so the two ground pads face; `NT4` leaves no room above `C14` |
+| `C20` | (139.5, 194.75, 270) | (142.8, 188.9, 0) | 10 µF: north of `U4`, as `C14` at `U3`, in the space `C14`/`C15` held |
+| `C21` | (142.5, 194.75, 0) | (142.8, 186.6, 0) | 100 nF: above `C20`, so that OUT and GND each run as one straight column |
+| `R1` | (141.0, 178.75, 180) | (140.0, 177.4, 90) | `U3`'s FB top resistor, out of `C14`'s way, clear of `R185`'s text |
+
+- **P-5 and P-5/no-via, on the routed board.** Each 10 µF output capacitor is joined to OUT
+  by **1.40 mm** of F.Cu, with no via. Its ground pad drops **1.70 mm** straight into pad 9,
+  as SBVS121E §11.1.1 asks: "the ground connection for the bypass capacitor must connect
+  directly to the GND pin". `C15.1` is 8.42 mm from pin 1 (over a run 0.35 mm under `NT4`)
+  and `C21.1` 2.80 mm, both by track with no via. `P-5/caps` (within 6 mm): `C14.1` 2.15 mm
+  from pin 1, `C20.1` 2.12 mm.
+- **C14 sits 0.35 mm east of `C20`'s x** so that its courtyard keeps 0.25 mm from `C13`'s
+  reference text. That text is a pass-3 part's, which would otherwise be dealt a new place.
+- **No reshuffle.** With `C14` and `C20` gone from south of each LDO, pass 3 would move:
+  - `R3` and `R4` into that space;
+  - `C13` 0.25 mm south;
+  - `C12`'s text below the part.
+  So those four are held where pass 3 had them: `C12` (146.25, 187.0, 270), `C13`
+  (139.75, 182.75, 90), `R3` (137.5, 193.75, 270) and `R4` (136.25, 189.5, 180), each with its
+  text where it was. Every new courtyard is 0.25 mm or more from every other courtyard and
+  every pass-3 text.
+- **Reference text.** The eight anchors whose text these moves displace (the five parts,
+  plus `U3`, `U4` and `NT4`, whose texts were where `C14`, `C20` and `C14`/`C15` now are) each
+  take the nearest free place, found by a search against every courtyard and text box:
+
+  | Ref | Text at |
+  |---|---|
+  | `C14` | (143.15, 175.65) |
+  | `C15` | (149.67, 180.4) |
+  | `C20` | (139.65, 188.9) |
+  | `C21` | (139.85, 186.6) |
+  | `R1` | (138.2, 179.0) |
+  | `U3` | (139.8, 184.9) |
+  | `U4` | (144.0, 194.4) |
+  | `NT4` | (146.0, 175.65) |
+
+  `C14`'s text is 4.75 mm from the part, north of `NT4`, the nearest free place: move it when
+  the silkscreen is finished (R13, M-20).
+- **Checks.** Placement PASS. Judge `FIXED` PASS against main d10df6c (panel connectors,
+  straddlers, `NT1`, `J1`, slots and rule areas unchanged). The parts placed by rule fall
+  from 386 to 377, and the anchors rise from 158 to 167.
+- The placed board differs from task R6's (000b681) in these five parts and the eight texts
+  only.
+
+### Divider resistors moved by task R9 (2026-11-28)
+
+The user's decision: "Move the 3 resistors". K-23: "both legs' matched divider pairs are
+laid out symmetrically".
+
+**Before.** Pass 3 put each shield leg's top resistor (`R64`, `R70`, `R76`:
+`A_MISCn_SHLD` to `A_MISCn_SHLD_MID`) at its BNC, beside the 10 Ω. That is about 30 mm north
+of its ÷1/÷2 header. The signal leg's (`R62`, `R68`, `R74`: `A_MISCn_CLAMP` to
+`A_MISCn_MID`) sits beside the header. So `A_MISCn_SHLD_MID` was 34-37 mm and
+`A_MISCn_MID` about 6, and task R9 could match them only with a 29 mm comb on each signal
+leg.
+
+**Now.** Each shield-leg resistor mirrors its signal-leg twin across its header's centre
+line, with the same turn: pad 1 (the shield) north, pad 2 (the mid net) south.
+
+| Ref | Was | Now | |
+|---|---|---|---|
+| `R64` | (364.0, 19.25, 270), at `J26` | (372.75, 49.5, 270) | the mirror of `R62` (364.25, 49.5) across `J28`'s centre, x 368.5 |
+| `R70` | (346.0, 19.25, 270), at `J29` | (345.75, 52.9, 270) | the mirror of `R68` (337.25, 49.5) across `J30`'s centre is (345.75, 49.5), which is `R74`'s own place, so `R70` goes 3.4 mm south at the same x, between `J30`'s and `J32`'s pins and north of `R71`'s text; its mid net reaches `J30.6` by the same 3.4 mm as `R68`'s reaches `J30.5` |
+| `R76` | (354.25, 17.0, 0), at `J29` | (355.0, 49.5, 270) | the mirror of `R74` (346.0, 49.5) across `J32`'s centre, x 350.5 |
+
+- **Reference text.**
+  - `R64`'s text is at (375.18, 49.5) and `R76`'s at (355.0, 47.22), each mirroring its
+    twin's.
+  - `R70`'s courtyard leaves no room for its text beside it: `R74`'s courtyard is above,
+    `J30`'s and `J32`'s are either side, and `R71`'s text is below. So its text goes below
+    `R71`'s, at (345.75, 57.15).
+- **No reshuffle.** With the three resistors gone from the BNCs, pass 3 would move the clamp
+  diodes `D35` to `D38` 1 mm into the space they left, and `R71` 0.5 mm east, with its text,
+  for `R70`'s. So those five are held where pass 3 had them, each with its text:
+  - `D35` (360.5, 23.0, 90), `D36` (367.5, 23.0, 90), `D37` (342.5, 23.0, 90) and `D38`
+    (349.5, 23.0, 90);
+  - `R71` (342.75, 55.75, 270), its text at (345.18, 55.75).
+- **The new places' clearances.** Each new courtyard is 0.25 mm or more from every other
+  courtyard and every text. Each shield pad (an N-13 panel net) is 0.6 mm or more from every
+  other net's pad. DRC on the routed board has no clearance class.
+- **Checks.** Placement PASS. Judge `FIXED` PASS against main d10df6c. The parts placed by
+  rule fall from 377 to 369, and the anchors rise from 167 to 175. The placed board differs
+  from task R9's first routing (0cde0ce) in these three parts and their texts only.
+- **Routing.** Stages 2 to 8 were routed again on the new placement (task R9 continuation).
+
+### The board's mounting holes (task R0, 2026-11-22)
+
+The user's decision: "Use these 8"; then (5, 20), which lies under the CM5 IO Board (x 0 to
+160, y 0 to 90), moved to (165.5, 12) ("Move to (165.5, 12)"). The positions are proposals
+measured on the placed board. Each is an unplated 3.2 mm hole with no net (M-16), the stock
+`MountingHole:MountingHole_3.2mm_M3`, marked board-only as `H1` and `H2` are. Each has a rule
+area `mh_<ref>` on all four copper layers that allows no track, via or pour: a 32-sided
+polygon drawn round a circle of 3.6 mm, so the whole circle is inside it. The radius is
+**[engineering judgment]**, an M3 washer of 7 mm plus margin.
+
+| Ref | Position (mm) | Region | Nearest courtyard (to its bounding box) | Reference text at |
+|---|---|---|---|---|
+| `H3` | (165.5, 12) | `DGND` | `J57`, 8.80 | (165.5, 7.5) |
+| `H4` | (212.5, 16.5) | `AGND` | `J2`, 4.00; `R101`, 4.10 | (210.75, 20.75) |
+| `H5` | (425, 41.5) | `AGND` | `R197`, 4.27; `R40`, 4.45 | (425, 46) |
+| `H6` | (83, 125.5) | `DGND` | `C25`, 3.98; `R136`, 4.17 | (83, 121) |
+| `H7` | (287, 120) | `AGND` | `C115`, 58.8 | (287, 115.5) |
+| `H8` | (100, 220.5) | `DGND` | `J4`, 4.00 | (100, 216) |
+| `H9` | (300, 223.5) | `AGND` | `J36`, 4.00 | (300, 219) |
+| `H10` | (425, 225) | `AGND` | `J36`, 117.6 | (425, 220.5) |
+
+- **No part moved.** The generator places the holes with `H1` and `H2`, before pass 3, and
+  reserves each as a disc of 3.7 mm (the hole's round 3.45 mm courtyard plus the 0.25 mm
+  courtyard gap, which is more than the 3.6 mm keep-out) that no courtyard may enter. A
+  first try reserved the courtyard's square box instead, as every other part is reserved,
+  and seven parts near `H4`, `H5` and `H6` moved, and the texts of two more (`C25`, `J4`):
+  the square's corners reach courtyards the circle clears, and the holes' own texts landed
+  where others had been. Each hole's text is put by hand (`HOLE_LABEL`) at the nearest place,
+  outside its disc, where the placed board had no courtyard or text. No anchor was added,
+  so the count of parts placed by rule is still 386.
+- **Checks.** `check_breakout_placement.py` asserts each hole's position (to 0.01 mm), its one
+  unplated 3.2 mm hole with no net, its keep-out (layers, what it forbids, and that no edge of
+  it comes inside 3.6 mm), that no courtyard comes within 3.6 mm of its centre, and that the
+  circle is in neither island nor under the IO Board.
+- **Reference text left inside the circles.** The generator's text boxes of four parts that
+  pass 3 had placed come within 3.6 mm of a hole's centre: `R101`'s 2.4 mm from `H4`'s, `C25`'s
+  2.4 and `R142`'s 2.8 from `H6`'s, and `J4`'s 2.6 from `H8`'s. Silk is not copper and the rule
+  areas do not forbid it, so they were left where they are rather than move four texts; a
+  washer will cover them. Moved by task R13's silkscreen pass (below).
+- The board differs from main d10df6c in the eight holes and their eight rule areas, every
+  other line and uuid unchanged.
+
+### The silkscreen pass (task R13, 2026-12-02)
+
+routing-brief §3 step 13 (M-20) and the text moves the routing tasks deferred to it. **No part
+moved.** The generator writes the moved texts (`LABEL_MOVED`) as the board is written, after
+placement, so the placer's own label boxes, and so every part's position and pass 3's choices,
+are unchanged; the three port labels (`PORT_LABELS`) are written after the footprints, so every
+footprint's seeded uuid is unchanged too. The placed board differs from task R12's in the six
+texts and the three labels only. Each new place was found by a search on the placed board,
+clear by 0.2 mm or more of every pad, every other text and every other courtyard (0.25 mm for
+the labels), and outside every mounting hole's washer circle (3.6 mm from an M3 hole's
+centre).
+
+| Text | Was | Now | Why |
+|---|---|---|---|
+| `J5B spare` | none | (81.0, 221.5), 0.8 mm | M-20: the front's one spare port (`panel-elevations.md` §4), behind `J5` |
+| `J17B CAM FRAME EYE` | none | (45.5, 23.7), 0.8 mm | M-20: the eye camera's frame-time input, behind `J17`, beside its clamp `D45` (K-28) |
+| `J6B CAM FRAME BEH` | none | (63.5, 27.4), 0.8 mm | M-20: the behaviour cameras' frame-time input, behind `J6`, beside its clamp `D46` |
+| `C25` | (81.0, 122.53) | (83.25, 119.4) | was 2.4 mm from `H6`'s centre (task R0's review, M-3) |
+| `J4` | (100.5, 223.7) | (106.0, 223.55) | was 2.5 mm from `H8`'s |
+| `R101` | (216.25, 18.47) | (218.75, 18.1) | was 2.45 mm from `H4`'s |
+| `R142` | (79.08, 128.0) | (78.95, 128.9) | was 2.9 mm from `H6`'s; now 3.63 mm. West of the part it would cross the NI slot's edge (a 25th `silk_edge_clearance`) |
+| `R70` | (345.75, 57.15) | (345.75, 55.35) | "R71" sat directly under `R70` and "R70" below it (Notes from R9); each now under its own part |
+| `R71` | (345.18, 55.75) | (343.1, 58.1) | the same |
+
+- **`C14`'s text is not moved.** It is 3.0 mm (to the courtyard) north of the part, above
+  `NT4`'s pad 1 (task R6). The search found no free place nearer than 3.8 mm: `NT4`, `R1`, `C13`,
+  `C15`, `U3` and their texts close every side. It is on the fab-look list.
+- **Checks.** Placement PASS. DRC on the placed board: 24 `silk_edge_clearance` and no
+  `silk_overlap` or `silk_over_copper`. Stages 2 to 11 were routed again on the new placement
+  and gave the same copper, net by net (only `placement_sha256` changed).
+
+### `C75` nudged by task R13 (2026-12-02)
+
+The controller's ruling (task R13): nudge `C75` 1.0 mm west by the nudge protocol. `C75` is
+`U32`'s -12V bypass (pad 1 -12V, pad 2 AGND), a part placed by rule (pass 3). Where pass 3 put
+it, both pads lay in one pocket of stage 9's copper (`A_EYE_LP` to the north-west, `A_PD2_NI`
+and `A_PD2_NI_B` to the east, `A_PD2_NI_BUF` to the south) that holds one via: N-16 (a via's
+copper 0.2 mm from every SMD pad) and the 0.2 mm clearance need two vias' centres 0.8 mm apart,
+and the pocket gives 0.66 mm. Whichever pad took the via, the other had no way to its plane on
+either layer (stage 12's probe, both orders).
+
+| Ref | Was | Now | |
+|---|---|---|---|
+| `C75` | (261.75, 207.25, 180) | (260.75, 207.25, 180) | 1.0 mm west; its text moves with it, to (260.75, 205.72) |
+
+- **To `U32`'s -12V pin (pin 11, centre (265.0, 209.525)).** Pad 1's centre: 3.36 mm before, 4.15
+  mm after; pad to pad (copper edges): 1.91 mm before, 2.84 mm after. `U32` has no ground pin;
+  pad 2 (AGND) goes to the plane by its own via. The routed loop is in task R13's report.
+- **No reshuffle.** With `C75` out of pass 3, the buffers' bypass capacitors placed after it
+  would each shift one place along (`C77` to (268.25, 207.25), `C79` to `C77`'s place, `C81` to
+  `C79`'s, `C83` to `C81`'s, `C85` to `C83`'s) and `R85` 1.0 mm west. So `C77`, `C79`, `C81`,
+  `C83`, `C85` and `R85` are held where pass 3 had them, each with its text.
+- **Clearances.** `C75`'s courtyard is 0.21 mm from `R80`'s and 0.22 mm from `U32`'s (pass 3 had
+  it 0.22 mm from `U32`'s); DRC on the placed board has no courtyard class.
+- **Checks.** Placement PASS. The placed board differs from task R13's silkscreen pass (5da0106)
+  in `C75` and its text only (every other footprint's position, turn and text unchanged). The
+  parts placed by rule fall from 369 to 362, and the anchors rise from 175 to 182.
+- **Routing.** Stages 2 to 11 were routed again on the new placement (task R13).
+
+### `C15`, a recorded deviation (task R6, recorded by task R13)
+
+The controller's ruling (task R6 fix round 1): `C15` (100 nF, `U3`'s second output capacitor) is
+joined to OUT (pin 1) by **8.42 mm** of F.Cu with no via, over a run 0.35 mm under `NT4`, while
+the 10 µF stability capacitor `C14` is at 1.40 mm. P-5 asks for the output capacitors at the pins
+(SBVS121E §9.1.3); another nudge and a re-route of stages 2 to 5 for `C15` alone were judged not
+worth it. The cost, if it matters: slightly worse high-frequency decoupling on `ISO_P12`'s
+output. `C21` at `U4` is 2.80 mm. Both are in the judge's `P5_CAP_PINS`, and `P-5/no-via`
+passes both (track and pads only, no via).
 
 ## 8. Rules entered for DRC (V-2)
 
