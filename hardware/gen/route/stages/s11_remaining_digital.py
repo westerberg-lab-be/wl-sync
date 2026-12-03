@@ -2429,7 +2429,7 @@ def corner(ctx, j, held_corner=(), say=print) -> bool:
     P = {p.key: p for p in g.pads}
     # DGND's fill on In1.Cu as the board stands (the escapes' vias stand inside it)
     pruned, _ = prune_dangling(r, g.pads, existing=list(ctx.earlier) + [ctx.obstacles])
-    fill = plane_necks.fills(PLACED, list(ctx.earlier) + [pruned], ["DGND:In1.Cu"])
+    fill = plane_necks.fills(placed_board(ctx), list(ctx.earlier) + [pruned], ["DGND:In1.Cu"])
     fill = fill["DGND:In1.Cu"]
     nets = sorted({t["net"] for t in r.tracks if t["net"] not in R13_NETS and any(
         _clip_seg(tuple(a), tuple(b), W) for a, b in zip(t["pts"], t["pts"][1:]))}
@@ -2648,7 +2648,20 @@ def way_conflicts(result, net, pts, via, gap=CLEAR) -> list:
 # split at 2.0 or less; the splits at 2.5 (necks of 2.0 to 2.5 mm) are listed, not failed.
 NECK_NETS = ("+5V:In2.Cu", "+3V3:In2.Cu", "DGND:In1.Cu")
 NECK_FLOOR = 2.0
-PLACED = Path(__file__).resolve().parents[4] / "build" / "route" / "placed" / "breakout.kicad_pcb"
+
+
+def placed_board(ctx) -> Path:
+    """The placed board this stage routes on: the driver's (ctx.placed, the generator's board in
+    the build directory), refused unless it is the board ctx.obstacles was extracted from (its
+    placement_sha256), so that the planes are never measured on another placement. A caller
+    outside the driver (a test) gives it a ctx with `placed` and `obstacles` of its own."""
+    import hashlib
+    placed = Path(ctx.placed)
+    sha = hashlib.sha256(placed.read_bytes()).hexdigest()
+    if sha != ctx.obstacles["placement_sha256"]:
+        raise RuntimeError(f"{placed} (sha256 {sha[:12]}) is not the placement the obstacles "
+                           f"were extracted from ({ctx.obstacles['placement_sha256'][:12]})")
+    return placed
 
 
 def plane_check(ctx, say=print) -> list:
@@ -2660,7 +2673,7 @@ def plane_check(ctx, say=print) -> list:
     from hardware.gen.route.stage import prune_dangling
     pruned, _ = prune_dangling(ctx.result, ctx.grid.pads,
                                existing=list(ctx.earlier) + [ctx.obstacles])
-    got = plane_necks.measure(PLACED, list(ctx.earlier) + [pruned], list(NECK_NETS))
+    got = plane_necks.measure(placed_board(ctx), list(ctx.earlier) + [pruned], list(NECK_NETS))
     ctx.necks = got
     bad = []
     for spec in NECK_NETS:

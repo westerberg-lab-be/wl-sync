@@ -18,7 +18,7 @@ reads (task R2, fix round 1), each the union over the stages replayed:
   from that stage on: each stage module's DUE.
 
 The route file records its stage's `complete` and `due`; a route file whose record is not
-its module's (when the module is there and imports) is refused, as `fixed` is. The judge
+its module's (when the module is there) is refused, as `fixed` is. The judge
 runs `judge_layout.py BOARD --complete-nets routes/complete.nets`, and reads touched.nets
 and due.txt beside it. (routes/routed.nets, R1b's list of every touched net, is retired: a
 zone listed there made a plane net look complete.) The generator's breakout.kicad_pro
@@ -40,7 +40,12 @@ three refusals, each before anything is written:
   defaults). A file whose hashes differ from this build's is refused, by name: its copper
   would land on moved pads or against changed clearances. Re-route that stage.
 - A HAND-EDITED ROUTE FILE. A route file whose `fixed` differs from its stage module's
-  fixed() is refused (when the module is there and imports): the fix belongs in the module.
+  fixed() is refused (when the module is there; a module that is there and does not import
+  is refused itself): the fix belongs in the module. And a route file that is not the one
+  the board was last built from (built.json's digest of it, for a file of the same name) is
+  refused: route files are written by `route N`, which builds at once, so a route file that
+  changed since the last build was edited by hand. (A file the stamp does not list, as after
+  `build --through N`, has nothing to be compared with.)
 - HAND EDITS ON THE BOARD (Review Focus 4). The committed board must be what the driver
   last wrote: built.json holds digests of its tracks, vias, pours (fills aside), copper
   drawings and text, footprints and everything else, taken from the file's own top-level
@@ -55,10 +60,11 @@ A stage module defines STAGE (int), NAME (str), nets(board_nets) -> [net], zones
 driver lays `fixed` first, adds the zones, then routes each net in `order`: pad by pad,
 nearest unjoined pad first, from the pads and copper already joined, starting from the
 net's fixed copper if it has some. A module may instead define route(ctx) to route its nets
-itself (ctx: grid, result, nets, obstacles, rules, route_net, failed, earlier_nets, and
+itself (ctx: grid, result, nets, obstacles, rules, route_net, failed, earlier_nets,
 earlier: the earlier stages' RouteResults, for a stage that searches on a grid of its own,
-task R5). The result is pruned of dangling copper, with every earlier stage's copper and
-the extracted board's as `existing`.
+task R5, and placed: the placed board the obstacles were extracted from). The result is
+pruned of dangling copper, with every earlier stage's copper and the extracted board's as
+`existing`.
 
 It runs under a Python with numpy (the engine's search); pcbnew work runs in KiCad's own
 Python (board_io.py, in a subprocess; $WL_KICAD_PYTHON overrides its path). The build
@@ -155,16 +161,29 @@ def route_files() -> dict[int, Path]:
     return out
 
 
-def module_fixed(n: int):
-    """Stage n's module's fixed(), as a route file holds it, or None if there is no module
-    or it does not import."""
-    try:
-        mod = stage_module(n)
-    except Refused:
+def module_of(n: int):
+    """Stage n's module, or None if there is none (a route file of a stage no module plans,
+    such as a test's). A module that is there but does not import, or does not meet the stage
+    interface, is refused: it would switch off the checks of its route file's `fixed` and
+    contract, and stage modules import each other, so one broken module can switch them off
+    for several stages (final review, Minor 4)."""
+    found = sorted(STAGES.glob(f"s{n:02d}_*.py")) if STAGES.exists() else []
+    if not found:
         return None
+    try:
+        return stage_module(n)
+    except Refused:
+        raise
     except Exception as e:                                   # noqa: BLE001
-        say(f"note: stage {n}'s module does not import ({type(e).__name__}: {e}); its "
-            f"route file's `fixed` is not checked against it")
+        raise Refused(f"stage {n}'s module {found[0].name} does not import ({type(e).__name__}: "
+                      f"{e}); its route file's `fixed` and contract cannot be checked against "
+                      f"it. Fix the module, then build.") from e
+
+
+def module_fixed(n: int):
+    """Stage n's module's fixed(), as a route file holds it, or None if there is no module."""
+    mod = module_of(n)
+    if mod is None:
         return None
     return RouteResult(fixed=_norm_fixed(mod.fixed())).as_dict()["fixed"]
 
@@ -189,11 +208,10 @@ def bad_due(due) -> list[str]:
 
 def module_contract(n: int, r: RouteResult):
     """(due, complete) as stage n's module gives them for its route file `r`, or None if
-    there is no module or it does not import."""
-    try:
-        mod = stage_module(n)
-    except Exception:                                        # noqa: BLE001
-        return None                       # module_fixed has already said why, if it did
+    there is no module."""
+    mod = module_of(n)
+    if mod is None:
+        return None
     c = declared_complete(mod, r.nets)
     return (sorted(set(getattr(mod, "DUE", []))),
             sorted(r.track_nets()) if c is None else c)
@@ -352,14 +370,40 @@ def write_stamp(board: Path, files: dict[int, Path], through: int) -> None:
     STAMP.write_text(json.dumps({
         "schema": "wl-sync-route-built", "version": 1, "board": board.name,
         "through": through,
-        "route_files": {files[n].name: hashlib.sha256(files[n].read_bytes()).hexdigest()
-                        for n in sorted(files)},
+        "route_files": {files[n].name: _sha(files[n]) for n in sorted(files)},
         "digests": dig, "counts": counts}, indent=1, sort_keys=True) + "\n")
 
 
-def check_committed(files: dict[int, Path]) -> None:
-    """Refuse a committed board that is not what the driver last wrote (built.json); with
+def _sha(f: Path) -> str:
+    return hashlib.sha256(f.read_bytes()).hexdigest()
+
+
+def check_route_files(files: dict[int, Path], skip=()) -> None:
+    """Refuse a route file that is not the one the board was last built from (built.json's
+    digest of the file of that name): route files are generated, and `route N` builds at
+    once, so a route file that differs from its stamped digest was edited by hand (its tracks
+    or vias, which nothing else holds to the module). Stages in `skip` (the one `route N` is
+    replacing) and files the stamp does not list are not compared."""
+    if not STAMP.exists():
+        return
+    stamped = json.loads(STAMP.read_text()).get("route_files", {})
+    for n in sorted(files):
+        f = files[n]
+        if n in skip or f.name not in stamped or _sha(f) == stamped[f.name]:
+            continue
+        raise Refused(
+            f"hand-edited route file: {f.relative_to(ROOT)} is not the file the board was last "
+            f"built from ({STAMP.relative_to(ROOT)} holds its sha256 {stamped[f.name][:12]}, "
+            f"the file is now {_sha(f)[:12]}). Route files are generated and never edited by "
+            f"hand: put the fix in stage {n}'s module, then route_breakout.py route {n}; or "
+            f"restore the file with git.")
+
+
+def check_committed(files: dict[int, Path], skip=()) -> None:
+    """Refuse a route file edited since the last build (check_route_files; stages in `skip`
+    aside) and a committed board that is not what the driver last wrote (built.json); with
     no stamp, one whose copper no prefix of the route files holds."""
+    check_route_files(files, skip)
     if not BOARD.exists():
         return
     dig, counts, odd = board_digests(BOARD.read_text())
@@ -442,7 +486,9 @@ def replay(files: dict[int, Path], placement: str, rules: str, through: int | No
     routes/) is moved into routes/ only once the apply has succeeded."""
     use = {n: f for n, f in files.items() if through is None or n <= through}
     results = check_fresh(use, placement, rules)
-    check_committed(files)
+    # the stage `route N` has just searched is new, not edited
+    check_committed(files, skip={n for n, f in files.items()
+                                 if promote is not None and f == promote[0]})
     contract = contract_of(results)
     nets_file = BUILD / "complete.nets"
     nets_file.write_text(_lines(contract["complete"]))
@@ -572,7 +618,7 @@ def search(n: int, mod, placement: str, rules: Rules, earlier: list[RouteResult]
     if hasattr(mod, "route"):
         ctx = SimpleNamespace(grid=grid, result=res, nets=nets, obstacles=obs, rules=rules,
                               route_net=route_net, failed=failed, earlier_nets=earlier_nets,
-                              earlier=list(earlier))
+                              earlier=list(earlier), placed=PLACED / BOARD.name)
         mod.route(ctx)
     else:
         for net in mod.order(nets):
@@ -606,7 +652,7 @@ def route(n: int) -> int:
                       f"were routed on the old stage {n}'s copper. Delete them, route {n}, "
                       f"then re-route them after it.")
     earlier = check_fresh({k: f for k, f in files.items() if k < n}, placement, rules_sha)
-    check_committed(files)
+    check_committed(files, skip={n})          # stage n's file is about to be replaced
     rules = Rules.load(PLACED)
     result, failed = search(n, mod, placement, rules, earlier)
     if failed:

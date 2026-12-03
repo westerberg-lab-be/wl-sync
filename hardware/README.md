@@ -1890,9 +1890,12 @@ The board is routed (tasks R3 to R13, finished 2026-12-03: route files `stage-02
 to `stage-13.json`, every net of two or more pins complete, 447 nets, 1791 connections, 2017
 vias). Expected from DRC on the routed board: 24 `silk_edge_clearance` and nothing else, 0
 unconnected items; with `--schematic-parity`, 30 warnings and no error. The judge
-(`routing-brief.md` §7) exits 0 with `--allow-not-checked G-1,K-23,K-35,N-10`. What a person
-should look at once before fab is `hardware/breakout/fab-look.md`; nothing signs the board
-off but the user.
+(`routing-brief.md` §7) exits 0 with `--allow-not-checked G-1,K-23,K-35,N-10`, in full mode
+and in partial mode (`--complete-nets hardware/breakout/routes/complete.nets`, the run that
+reads `due.txt`). The stage tests (`tests/hardware/test_route_breakout.py`) need only the
+exported netlist: they place the board themselves, each tree's own, and never read
+`build/route/`. What a person should look at once before fab is
+`hardware/breakout/fab-look.md`; nothing signs the board off but the user.
 
 Expected from DRC on the unrouted board (the placement alone, `build/route/placed/`):
 `unconnected_items` (reported as 499, which is

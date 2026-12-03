@@ -201,9 +201,9 @@ FILL_MARGIN = 0.35      # a via's copper (0.3) and a little inside its own plane
 FILL_STEP = 0.25        # the via-site raster
 
 
-def _placed():
+def _placed(ctx):
     from hardware.gen.route.stages import s11_remaining_digital as s11
-    return s11.PLACED
+    return s11.placed_board(ctx)
 
 
 def _rings(fill, box):
@@ -281,7 +281,7 @@ def fill_avoid(fill, cx, cy, half, step=FILL_STEP):
 
 def plane_fills(ctx):
     from hardware.gen.route import plane_necks
-    return plane_necks.fills(_placed(), list(ctx.earlier) + [ctx.result],
+    return plane_necks.fills(_placed(ctx), list(ctx.earlier) + [ctx.result],
                              [f"{n}:{l}" for n, l in sorted(PLANE.items())])
 
 
@@ -781,57 +781,66 @@ def fan(ctx, say=print) -> None:
 # ---- the planes ---------------------------------------------------------------------------------
 # The controller's ruling (task R13, 2026-12-02), on the necks this stage cannot keep at R3's
 # 2.0 mm: a neck this stage's pins force is accepted down to NECK_FORCED, each listed by location
-# with what its piece feeds (FORCED_NECKS, and fab-look.md); nothing at NECK_FORCED or under.
-# Two exceptions keep more:
-# - G-8 is a rule: no DGND piece on the path to NT1 hangs on a neck under NECK_FLOOR. A piece
-#   that splits off is a dead end of the plane; it is on that path only if it holds the star
-#   (STAR: NT1, NT2 and NT3 and the copper between them), which plane_check refuses.
+# with what its piece feeds and the width it was measured at (FORCED_NECKS, and fab-look.md);
+# nothing at NECK_FORCED or under. Two exceptions keep more:
+# - G-8 is a rule: no DGND piece on the path to NT1 hangs on a neck under NECK_FLOOR. A DGND
+#   piece under NECK_FLOOR is allowed only as a dead end of the plane: it holds no DGND pad and
+#   no DGND via (so no return current crosses its neck), and not the star (STAR: NT1, NT2 and
+#   NT3 and the copper between them).
 # - Main supply paths: a +5V piece holding the inlet's D3 or U1 (G-8's 615 mA) keeps N-3's
 #   inner width for twice that current: by N-3's curve fit (0.78 mm inner at 1.0 A, IPC-2221's
-#   internal-layer form, 10 C rise, 35 um), 1.04 mm at 1.23 A (MAIN_NECK).
+#   internal-layer form, 10 C rise, 35 um), 1.04 mm at 1.23 A (MAIN_NECK). NECK_FORCED is wider,
+#   so the floor below holds every neck the ruling admits to it, the main path's included; the
+#   assertion keeps it so (lowering the floor under MAIN_NECK needs the main path's own clause).
 # A piece listed at width w hangs on a neck narrower than w (plane_necks), so a split at w is
-# held to w > the bound.
+# held to w > the bound, and a piece measured at w is held to splitting at w or wider.
 NECK_FLOOR = 2.0
 NECK_FORCED = 1.4
 MAIN_NECK = 1.04
+assert MAIN_NECK < NECK_FORCED, "the forced floor no longer holds the main +5V path"
 STAR = (159.5, 91.0, 171.0, 104.0)
-MAIN_PADS = ("D3", "U1")
 NECK_SPECS = [f"{n}:{l}" for n, l in sorted({**PLANE, "NI_GND": I1, "NI_5V": I2,
                                              "ISO_P12": I2, "ISO_N12": I2, "ISO_5V": I2}.items())]
 # The necks under NECK_FLOOR that the earlier stages' rulings accepted (Notes from R10, the
-# controller's rulings in R10 fix rounds 2 and 3): {NET:LAYER: [box round the piece's neck]}.
+# controller's rulings in R10 fix rounds 1 and 2: the ledger's "Ruling (C99.2/C114.2)"), each
+# with the width it was ruled at: {NET:LAYER: [(the box its joins lie in, the ruled width, a box
+# that holds the piece it hangs)]}. A piece is accepted only if it splits off at the ruled width
+# or wider and every one of its joins (plane_necks: where it met the rest) lies in the neck's
+# box; listed again at a wider step (no joins then), only if it lies in the piece's box.
 ACCEPTED_NECKS = {
-    "-12V:In2.Cu": [(226.0, 144.0, 232.0, 150.0)],       # C114.2's north site, 1.90 mm
-    "AGND:In1.Cu": [(199.0, 150.0, 205.0, 154.0)],       # C99.2's south site, 1.70 mm
-    "+12V:In2.Cu": [(199.0, 149.0, 205.0, 154.0)],       # the same, 1.70 mm
+    # C114.2's north site: the -12V strip west of it, 1.90 mm
+    "-12V:In2.Cu": [((226.0, 144.0, 232.0, 150.0), 1.9, (176.5, 143.5, 230.5, 149.0))],
+    # C99.2's south site: U44's body, AGND (x 198 to 203.7, y 153 to 162, 14.6 mm2), 1.70 mm
+    "AGND:In1.Cu": [((199.0, 150.0, 205.0, 154.0), 1.7, (197.5, 152.5, 204.5, 162.5))],
+    # the same: the band at U44's south vias, 1.70 mm; the piece is the source side (D1,
+    # TP1), 7942 mm2
+    "+12V:In2.Cu": [((199.0, 149.0, 205.0, 154.0), 1.7, (171.0, 1.0, 243.5, 163.5))],
 }
-# and the pieces those necks hang (a piece whose necks the erosion step no longer names):
-# U44's body, AGND (x 198 to 203.7, y 153 to 162, 14.6 mm2)
-ACCEPTED_PIECES = {"AGND:In1.Cu": [(197.5, 152.5, 204.5, 162.5)]}
 # This stage's forced necks (the ruling above), by measurement on the routed stage:
-# {NET:LAYER: [(x0, y0, x1, y1): a box that holds the piece]}. Each is in fab-look.md §6 with
-# what it feeds.
+# {NET:LAYER: [((x0, y0, x1, y1): a box that holds the piece, the width it splits off at)]}.
+# Each is in fab-look.md §6 with what it feeds.
 FORCED_NECKS = {
     # U5's and U6's supply strip (In2.Cu y 34 to 40, under the output fan's via rows): split
     # at 1.8 mm by U6.19's DGND via (REPLACED), the one way that pin has; feeds C22.1, U5.20 and
     # U6.20 (the buffers' +3V3), a few mA each
-    "+3V3:In2.Cu": [(86.5, 34.5, 111.0, 39.5)],
+    "+3V3:In2.Cu": [((86.5, 34.5, 111.0, 39.5), 1.8)],
     "+5V:In2.Cu": [
         # east of U15, round U74 (and its 5 mm2 tongue at x 118.4-123.4, y 81.2-83.7): split at
         # 1.7 mm by U74's and U15's own DGND pins' vias and the held pair sites; no +5V pad in
         # it, a dead end of the plane
-        (110.5, 80.5, 125.5, 93.5),
+        ((110.5, 80.5, 125.5, 93.5), 1.7),
         # between the TPC lanes' tops and J7.1: split at 1.7 mm by R220.1's +3V3 long way's
         # vias (its only way: with them held out it has none); no +5V pad in it
-        (114.5, 98.0, 118.8, 103.0),
+        ((114.5, 98.0, 118.8, 103.0), 1.7),
         # U6's north, under its clamp diodes' ends: split at 1.9 to 2.0 mm by the clamps' DGND
         # vias; feeds D6.2, D7.2, D10.2, D11.2 and D13.2 (the clamps' +5V, no standing current)
-        (107.0, 21.5, 127.5, 33.5),
+        ((107.0, 21.5, 127.5, 33.5), 1.9),
     ],
     # the LED canyon, x 72.7 to 77.8: split at 1.6 to 2.0 mm by the LED resistors' +5V vias
-    # (CANYON_OPEN) between stage 11's columns; no DGND pad in any piece: dead ends of the plane
-    "DGND:In1.Cu": [(72.5, 105.5, 78.0, 118.0), (72.5, 117.5, 78.0, 134.5),
-                    (74.0, 133.5, 79.0, 138.0)],
+    # (CANYON_OPEN) between stage 11's columns; no DGND pad or via in any piece: dead ends of
+    # the plane
+    "DGND:In1.Cu": [((72.5, 105.5, 78.0, 118.0), 1.6), ((72.5, 117.5, 78.0, 134.5), 1.9),
+                    ((74.0, 133.5, 79.0, 138.0), 1.8)],
 }
 
 
@@ -844,33 +853,68 @@ def _overlaps(b, box):
     return not (b[2] < box[0] or box[2] < b[0] or b[3] < box[1] or box[3] < b[1])
 
 
-def _accepted(spec, piece) -> bool:
-    if any(x0 <= q[0] <= x1 and y0 <= q[1] <= y1 for q in piece.get("necks", [])
-           for x0, y0, x1, y1 in ACCEPTED_NECKS.get(spec, [])):
-        return True
-    return any(_inside_box(piece["box"], b) for b in ACCEPTED_PIECES.get(spec, []))
+def _in(q, box) -> bool:
+    return box[0] <= q[0] <= box[2] and box[1] <= q[1] <= box[3]
 
 
-def _forced(spec, piece) -> bool:
-    return any(_inside_box(piece["box"], b) for b in FORCED_NECKS.get(spec, []))
+def _accepted(spec, piece):
+    """The ruled width of the R10 neck that `piece` hangs on, or None if it is not one: its
+    joins all in that neck's box (a piece that has just split off), or, with no joins (a piece
+    that split off at a narrower step), its box inside that neck's piece box."""
+    joins = piece.get("joins", [])
+    for neck, ruled, holds in ACCEPTED_NECKS.get(spec, []):
+        if joins and all(_in(q, neck) for q in joins) and _inside_box(piece["box"], holds):
+            return ruled
+        if not joins and _inside_box(piece["box"], holds):
+            return ruled
+    return None
 
 
-def neck_faults(spec, width, piece, pads=()) -> list:
+def _forced(spec, piece):
+    """The width a FORCED_NECKS piece was measured at, if `piece` lies in its box; else None."""
+    for box, width in FORCED_NECKS.get(spec, []):
+        if _inside_box(piece["box"], box):
+            return width
+    return None
+
+
+def neck_faults(spec, width, piece, pads=(), vias=()) -> list:
     """Why a piece that splits off at `width` is not allowed (the ruling above): [] if it is.
-    `pads`: the board's pads, for the main supply's."""
+    `pads`: the board's pads (grid.Pad); `vias`: the board's vias as (net, (x, y)); for G-8's
+    dead-end clause, which holds a DGND piece to having neither of its own net."""
     out = []
-    if _accepted(spec, piece):
-        return out
     if width <= NECK_FORCED + 1e-9:
         out.append(f"neck under {width} mm, at or under the forced floor {NECK_FORCED}")
-    if spec.startswith("DGND:") and _overlaps(piece["box"], STAR):
-        out.append("a DGND piece at the star: G-8's 2.0 mm")
-    if spec.startswith("+5V:") and width <= MAIN_NECK + 1e-9 and any(
-            p.ref in MAIN_PADS and p.net == "+5V" and _overlaps(piece["box"], p.bbox)
-            for p in pads):
-        out.append(f"the main +5V path under {MAIN_NECK} mm")
-    if not _forced(spec, piece):
+    if spec.startswith("DGND:"):
+        if _overlaps(piece["box"], STAR):
+            out.append("a DGND piece at the star: G-8's 2.0 mm")
+        own = sorted({p.key for p in pads if p.net == "DGND" and _in(p.at, piece["box"])}
+                     | {f"via {tuple(at)}" for net, at in vias
+                        if net == "DGND" and _in(at, piece["box"])})
+        if own:
+            out.append(f"a DGND piece holding {', '.join(own)}: G-8's 2.0 mm (return current "
+                       f"crosses its neck)")
+    ruled = _accepted(spec, piece)
+    if ruled is not None:
+        if width < ruled - 1e-9:
+            out.append(f"an R10 neck ruled at {ruled} mm, now under {width} mm")
+        return out
+    measured = _forced(spec, piece)
+    if measured is None:
         out.append("not in FORCED_NECKS")
+    elif width < measured - 1e-9:
+        out.append(f"a forced neck measured at {measured} mm, now under {width} mm")
+    return out
+
+
+def board_vias(results) -> list:
+    """[(net, (x, y))] of every via, laid or fixed, in route results (RouteResult or the
+    route files' dicts)."""
+    out = []
+    for r in results:
+        d = r if isinstance(r, dict) else r.as_dict()
+        for v in d["vias"] + [f["via"] for f in d["fixed"] if "via" in f]:
+            out.append((v["net"], tuple(v["at"])))
     return out
 
 
@@ -883,8 +927,9 @@ def plane_check(ctx, say=print) -> list:
     from hardware.gen.route.stage import prune_dangling
     pruned, _ = prune_dangling(ctx.result, ctx.grid.pads,
                                existing=list(ctx.earlier) + [ctx.obstacles])
-    got = plane_necks.measure(_placed(), list(ctx.earlier) + [pruned], NECK_SPECS)
+    got = plane_necks.measure(_placed(ctx), list(ctx.earlier) + [pruned], NECK_SPECS)
     ctx.necks = got
+    vias = board_vias(list(ctx.earlier) + [pruned])
     bad = []
     for spec in NECK_SPECS:
         v = got[spec]
@@ -892,10 +937,10 @@ def plane_check(ctx, say=print) -> list:
                                   f"first split at {v['splits'][0]['width']} mm"), flush=True)
         for sp in v["splits"]:
             for pc in sp["pieces"]:
-                why = (neck_faults(spec, sp["width"], pc, ctx.grid.pads)
+                why = (neck_faults(spec, sp["width"], pc, ctx.grid.pads, vias)
                        if sp["width"] <= NECK_FLOOR + 1e-9 else [])
-                tag = (" (accepted)" if _accepted(spec, pc) else " (forced)" if not why and
-                       sp["width"] <= NECK_FLOOR + 1e-9 else "")
+                tag = (" (accepted)" if _accepted(spec, pc) is not None else
+                       " (forced)" if not why and sp["width"] <= NECK_FLOOR + 1e-9 else "")
                 say(f"  neck under {sp['width']} mm: {pc['mm2']} mm2 at {pc['box']}, joined at "
                     f"{pc['necks']}{tag}{' BAD: ' + '; '.join(why) if why else ''}", flush=True)
                 if why:

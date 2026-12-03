@@ -10,7 +10,11 @@ half of each width (0.1 mm steps to 2.0 mm, then 2.5), round corners, the judge'
 counting only pieces of NECK_PIECE_MM2 (the judge's, 5 mm2) or more. OUT.json holds, per
 NET:LAYER, the base count of such pieces and every width up to 2.5 mm at which that count
 rises, with the pieces other than the `base` largest: each piece's area and bounding box, mm.
-A piece listed at width w hangs on the rest by a neck narrower than w.
+A piece listed at width w hangs on the rest by a neck narrower than w. Each piece's
+`necks` are what that erosion step took away near it; its `joins` (task R13's final fix) are
+the true necks among them: the parts taken away that touched both the piece and another piece
+of NECK_PIECE_MM2 or more, which is where the piece was joined to the rest. A piece listed
+again at a wider step, having split off at a narrower one, has no joins.
 
 A stage calls it through `measure()` (the engine's Python, which has no pcbnew), with its
 route result written beside the earlier stages' route files. With --fills (`fills()`, task R13)
@@ -35,7 +39,9 @@ KICAD_PY = Path(os.environ.get(
     "bin/python3"))
 
 
-def _pieces(poly, pcbnew) -> list:
+def _pieces(poly, pcbnew, index: bool = False) -> list:
+    """The outlines of NECK_PIECE_MM2 or more, largest first; with `index`, each with its
+    outline's index in `poly` as "k"."""
     out = []
     for k in range(poly.OutlineCount()):
         a = poly.Outline(k).Area() / 1e12
@@ -45,7 +51,8 @@ def _pieces(poly, pcbnew) -> list:
             out.append({"mm2": round(a, 1), "box": [round(mm(bb.GetLeft()), 2),
                                                     round(mm(bb.GetTop()), 2),
                                                     round(mm(bb.GetRight()), 2),
-                                                    round(mm(bb.GetBottom()), 2)]})
+                                                    round(mm(bb.GetBottom()), 2)]}
+                       | ({"k": k} if index else {}))
     return sorted(out, key=lambda p: -p["mm2"])
 
 
@@ -70,11 +77,15 @@ def necks_of(b, specs) -> dict:
         for w in STEPS:
             d = pcbnew.SHAPE_POLY_SET(poly)
             d.Deflate(pcbnew.FromMM(w / 2), pcbnew.CORNER_STRATEGY_ROUND_ALL_CORNERS, MAXERR_NM)
-            ps = _pieces(d, pcbnew)
+            ps = _pieces(d, pcbnew, index=True)
             if len(ps) > base:
+                big = [pc["k"] for pc in ps]
                 for pc in ps[base:]:
                     pc["necks"] = _necks(prev, d, pc["box"], pcbnew)
+                    pc["joins"] = _joins(prev, d, pc["k"], big, pc["box"], pcbnew)
                 splits.append({"width": w, "pieces": ps[base:]})
+            for pc in ps:
+                pc.pop("k")
             prev = d
         # every island of the fill, of any size, with its area and box (the judge's island
         # count; task R12c: a 1 mm2 island beside a header pin is no neck at all)
@@ -108,6 +119,51 @@ def _necks(before, after, box, pcbnew) -> list:
         cx, cy = mm(bb.Centre().x), mm(bb.Centre().y)
         if gone.Outline(k).Area() / 1e12 > 0.002 and x0 - 1.0 <= cx <= x1 + 1.0 \
                 and y0 - 1.0 <= cy <= y1 + 1.0:
+            out.append([round(cx, 2), round(cy, 2)])
+    return sorted(out)
+
+
+def _joins(before, after, k, big, box, pcbnew) -> list:
+    """The true necks of `after`'s outline `k` (a piece that splits off between two erosions):
+    each part that the step took away (as _necks() finds them) which touches both outline k
+    and another of the outlines `big` (the pieces of NECK_PIECE_MM2 or more), given by its
+    bounding box's centre, mm. A part that touches only the piece is a sliver of its own edge
+    gone, and one that touches only a fragment under NECK_PIECE_MM2 joins nothing the judge
+    counts."""
+    if before is None:
+        return []
+    mm, nm = pcbnew.ToMM, pcbnew.FromMM
+    grown = pcbnew.SHAPE_POLY_SET(after)
+    grown.Inflate(nm(0.1), pcbnew.CORNER_STRATEGY_ROUND_ALL_CORNERS, MAXERR_NM)
+    gone = pcbnew.SHAPE_POLY_SET(before)
+    gone.BooleanSubtract(grown)
+    # each counted outline, grown a little past the 0.1 mm above so that a part taken away
+    # overlaps the outlines it lay between
+    outs = {}
+    for j in big:
+        o = pcbnew.SHAPE_POLY_SET()
+        o.AddOutline(after.Outline(j))
+        o.Inflate(nm(0.12), pcbnew.CORNER_STRATEGY_ROUND_ALL_CORNERS, MAXERR_NM)
+        outs[j] = (o, o.BBox())
+    x0, y0, x1, y1 = box
+    out = []
+    for g in range(gone.OutlineCount()):
+        if gone.Outline(g).Area() / 1e12 <= 0.002:
+            continue
+        bb = gone.Outline(g).BBox()
+        cx, cy = mm(bb.Centre().x), mm(bb.Centre().y)
+        if not (x0 - 1.0 <= cx <= x1 + 1.0 and y0 - 1.0 <= cy <= y1 + 1.0):
+            continue
+        part = pcbnew.SHAPE_POLY_SET()
+        part.AddOutline(gone.Outline(g))
+        touch = set()
+        for j, (o, obb) in outs.items():
+            if obb.Intersects(bb):
+                c = pcbnew.SHAPE_POLY_SET(part)
+                c.BooleanIntersection(o)
+                if c.OutlineCount():
+                    touch.add(j)
+        if k in touch and len(touch) >= 2:
             out.append([round(cx, 2), round(cy, 2)])
     return sorted(out)
 

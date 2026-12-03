@@ -16,14 +16,18 @@ The one test that searches (`route N`) also needs numpy.
 """
 from __future__ import annotations
 
+import atexit
 import hashlib
 import json
 import math
+import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -131,6 +135,57 @@ t.SetWidth(F(0.25)); t.SetLayer(pcbnew.F_Cu); t.SetNet(b.FindNet("BARCODE_HB_LED
 b.Add(t)
 b.Save(sys.argv[1])
 '''
+
+
+# ---- the placed board a tree's route files were routed on ---------------------------------
+# The stage tests measure the committed copper against the placed board (its pads, its
+# obstacles, the planes as filled on it). That board is a build product in the git-ignored
+# build/route/, which only the driver writes and nothing holds to the tree, so it is not read
+# from there (final review, Important 1): placement(root) runs `root`'s own generator into a
+# directory of its own, extracts the obstacles from what it wrote, and refuses the pair unless
+# every committed route file of `root` was routed on that very placement (placement_sha256).
+# Once per tree per session. Needs what the driver needs: the exported breakout.net.
+_PLACEMENTS: dict = {}
+
+
+def placement(root: Path = REPO) -> SimpleNamespace:
+    """`root`'s placed board, checked: .board (the .kicad_pcb), .dir (it, the generator's
+    .kicad_pro and .kicad_dru: Rules.load(.dir)), .sha256, and .obstacles (board_io.extract's
+    JSON of it, as the driver's `route N` extracts it)."""
+    key = Path(root).resolve()
+    if key in _PLACEMENTS:
+        return _PLACEMENTS[key]
+    work = Path(tempfile.mkdtemp(prefix="wl-placed-"))
+    atexit.register(shutil.rmtree, work, True)
+    out = work / "placed"
+    p = subprocess.run([sys.executable, str(key / "hardware" / "gen" / "gen_breakout_pcb.py"),
+                        "--out", str(out)], cwd=key, capture_output=True, text=True,
+                       timeout=600)
+    assert p.returncode == 0, (p.stdout + p.stderr)[-3000:]
+    board = out / "breakout.kicad_pcb"
+    sha = hashlib.sha256(board.read_bytes()).hexdigest()
+    stale = []
+    for f in sorted((key / "hardware" / "breakout" / "routes").glob("stage-*.json")):
+        routed_on = json.loads(f.read_text())["placement_sha256"]
+        if routed_on != sha:
+            stale.append(f"{f.name} ({routed_on[:12]})")
+    assert not stale, (f"the tree's generator places {sha[:12]}, and these route files were "
+                       f"routed on another placement: {stale}")
+    obs_path = work / "obstacles.json"
+    q = subprocess.run([str(KICAD_PY), "-m", "hardware.gen.route.board_io", "extract",
+                        str(board), str(obs_path)], cwd=key, capture_output=True, text=True,
+                       timeout=600, env={**os.environ, "PYTHONPATH": str(key)})
+    assert q.returncode == 0, q.stderr[-3000:]
+    obs = json.loads(obs_path.read_text())
+    assert obs["placement_sha256"] == sha, "the obstacles are not the placed board's"
+    _PLACEMENTS[key] = SimpleNamespace(board=board, dir=out, sha256=sha, obstacles=obs)
+    return _PLACEMENTS[key]
+
+
+def placed_ctx(root: Path = REPO) -> SimpleNamespace:
+    """A stage's ctx as far as s11.placed_board() reads it, for `root`'s placement."""
+    pl = placement(root)
+    return SimpleNamespace(placed=pl.board, obstacles=pl.obstacles)
 
 
 def connectivity(out: str) -> tuple[int, int]:
@@ -555,12 +610,57 @@ def test_the_stage_contract_for_two_stages(tree):
     assert p.returncode == 0, p.stdout + p.stderr
     assert contract_files(tree) == {"complete.nets": [NET], "touched.nets": sorted([NET, "DGND"]),
                                     "due.txt": ["S-7"]}
-    # a stage that only pours: nothing complete
+    # a stage that only pours: nothing complete (stage 98: a new file, not stage-01.json
+    # rewritten, which the stamp would refuse as a hand edit)
     for f in (tree / "hardware/breakout/routes").glob("stage-*.json"):
         f.unlink()
-    write_stage(tree, 1, zones=[DGND_ZONE])
+    write_stage(tree, 98, zones=[DGND_ZONE])
     assert drive(tree, "build").returncode == 0
     assert contract_files(tree) == {"complete.nets": [], "touched.nets": ["DGND"], "due.txt": []}
+
+
+def test_build_refuses_a_stage_module_that_does_not_import(tree):
+    """A stage module that is there and does not import is a refusal, not a note: it would
+    switch off the checks of its route file's `fixed` and contract (final review, Minor 4).
+    The control: the same module importing, the same route file builds."""
+    write_stage(tree, 1, tracks=[TRACK])
+    f = probe(tree)
+    f.write_text(f.read_text() + "\nraise ImportError('broken on purpose')\n")
+    before = (tree / BOARD_PCB).read_bytes()
+    p = drive(tree, "build")
+    assert p.returncode == 1, p.stdout + p.stderr
+    assert "REFUSED: stage 1's module s01_probe.py does not import (ImportError: broken on " \
+           "purpose)" in p.stdout, p.stdout
+    assert (tree / BOARD_PCB).read_bytes() == before
+    probe(tree)
+    p = drive(tree, "build")
+    assert p.returncode == 0, p.stdout + p.stderr
+
+
+def test_build_refuses_a_hand_edited_route_file(tree):
+    """A route file that is not the one the board was last built from (built.json's digest)
+    was edited by hand: its tracks or vias, which no module holds, would be built and
+    stamped (final review, Minor 5). Refused, by name, with the board untouched; the file
+    restored, the build goes through. `route N` replaces stage N's file and is not refused
+    for it (test_fixed_via_is_replayed_and_edits_go_through_the_module)."""
+    stage = write_stage(tree, 1, tracks=[TRACK])
+    assert drive(tree, "build").returncode == 0
+    good = stage.read_bytes()
+    stamp = json.loads((tree / "hardware/breakout/routes/built.json").read_text())
+    assert stamp["route_files"]["stage-01.json"] == hashlib.sha256(good).hexdigest()
+    d = json.loads(good)
+    d["tracks"][0]["pts"][-1] = [120.875, 88.6]
+    stage.write_text(json.dumps(d, indent=1, sort_keys=True) + "\n")
+    before = (tree / BOARD_PCB).read_bytes()
+    p = drive(tree, "build")
+    assert p.returncode == 1, p.stdout + p.stderr
+    assert "REFUSED: hand-edited route file: hardware/breakout/routes/stage-01.json" in \
+        p.stdout, p.stdout
+    assert (tree / BOARD_PCB).read_bytes() == before
+    stage.write_bytes(good)
+    p = drive(tree, "build")
+    assert p.returncode == 0, p.stdout + p.stderr
+    assert (tree / BOARD_PCB).read_bytes() == before
 
 
 def test_route_records_the_module_contract(tree):
@@ -641,13 +741,17 @@ def stage_waiver(stage: int) -> str:
     raise ValueError(f"stage {stage}: no Step 1 waiver")
 
 
-def judge_board(root: Path, out: Path, waive: str) -> tuple[int, dict, str]:
+def judge_board(root: Path, out: Path, waive: str, partial: bool | None = None,
+                due: Path | None = None) -> tuple[int, dict, str]:
     """The judge on `root`'s board and contract, as the stage protocol runs it: in partial
     mode (--complete-nets) until the last stage is built; on the board built through it
-    (R13), without --complete-nets, as routing-brief §7 runs it (task R3's carry-over)."""
+    (R13), without --complete-nets, as routing-brief §7 runs it (task R3's carry-over).
+    `partial` True forces partial mode, where the judge reads due.txt (or `due`)."""
     routes = root / "hardware" / "breakout" / "routes"
-    partial = ([] if built_through(root) >= FINAL_STAGE
-               else ["--complete-nets", str(routes / "complete.nets")])
+    if partial is None:
+        partial = built_through(root) < FINAL_STAGE
+    partial = (["--complete-nets", str(routes / "complete.nets")]
+               + (["--due", str(due)] if due is not None else []) if partial else [])
     p = subprocess.run([str(KICAD_PY), str(JUDGE), str(root / BOARD_PCB), *partial,
                         "--allow-not-checked", waive, "--json", str(out)],
                        capture_output=True, text=True, timeout=1800)
@@ -2636,17 +2740,21 @@ def multi_pad_nets(root: Path) -> set:
             and not n.startswith("unconnected-")}
 
 
-def _route_copper(root: Path, upto: int | None = None):
+def _route_copper(root: Path, upto: int | None = None, stages: bool = False):
+    """Every track segment and via of `root`'s route files (through stage `upto`), as (net,
+    layer or None for a via, a, b, half width); with `stages`, the stage first."""
     cu = []
     for f in sorted((root / "hardware" / "breakout" / "routes").glob("stage-*.json")):
-        if upto is not None and int(f.stem.split("-")[1]) > upto:
+        n = int(f.stem.split("-")[1])
+        if upto is not None and n > upto:
             continue
         r = json.loads(f.read_text())
+        pre = (n,) if stages else ()
         for t in r["tracks"] + [x["track"] for x in r["fixed"] if "track" in x]:
-            cu += [(t["net"], t["layer"], a, b, t["width"] / 2)
+            cu += [pre + (t["net"], t["layer"], a, b, t["width"] / 2)
                    for a, b in zip(t["pts"], t["pts"][1:])]
         for v in r["vias"] + [x["via"] for x in r["fixed"] if "via" in x]:
-            cu.append((v["net"], None, v["at"], v["at"], v.get("size", 0.6) / 2))
+            cu.append(pre + (v["net"], None, v["at"], v["at"], v.get("size", 0.6) / 2))
     return cu
 
 
@@ -2692,7 +2800,8 @@ def r13_site_conflicts(root: Path, extra=()) -> list:
 def fan_way_conflicts(root: Path, extra=()) -> list:
     """FAN_RTN's way into NT2.1 (stage 11's FAN_WAY, held for R13): every piece of other-net
     copper in any route file of `root`, and in `extra`, within 0.2 mm (edge to edge) of the
-    way's 0.8 mm track on its layer or of its vias (every layer). []: the way is free."""
+    way's 0.8 mm track on its layer or of its vias (every layer), as (stage, net, layer or None
+    for a via, a, b), the stage None for `extra`. []: the way is free."""
     mod = stage_module(11, root)
     items = []
     for layer, pts, via in mod.fan_way():
@@ -2700,17 +2809,42 @@ def fan_way_conflicts(root: Path, extra=()) -> list:
         if via is not None:
             items.append((None, via, via, 0.3))
     bad = []
-    # stage 11's copper only: FAN_WAY was R13's spare, and R13 did not take it (FAN_RTN reaches
-    # NT2.1 by FAN_HOP), so stage 12's own copper may use its corridor (R220.1's +3V3 long way,
-    # its only one, runs along it: task R13, 2026-12-03)
-    for net2, layer2, c, d, h2 in _route_copper(root, upto=11) + list(extra):
+    for n, net2, layer2, c, d, h2 in (_route_copper(root, stages=True)
+                                      + [(None,) + tuple(e) for e in extra]):
         if net2 == "FAN_RTN":
             continue
-        for layer, a, b, h in items:
-            if layer and layer2 and layer != layer2:
-                continue
-            if _seg_seg(a, b, c, d) - h - h2 < 0.2 - 1e-6:
-                bad.append((net2, layer2, c, d, layer, a, b))
+        if any((not layer or not layer2 or layer == layer2)
+               and _seg_seg(a, b, c, d) - h - h2 < 0.2 - 1e-6 for layer, a, b, h in items):
+            bad.append((n, net2, layer2, tuple(c), tuple(d)))
+    return bad
+
+
+# FAN_WAY after R13 (the controller's ruling, task R13, 2026-12-03): it was R13's spare, and
+# R13 did not take it (FAN_RTN reaches NT2.1 by FAN_HOP), so the corridor was released to
+# stage 12, whose copper in it is exactly this: R220.1's +3V3 long way (its only way: the
+# B.Cu run along y 104.1 and its two vias) and R209.1's +5V stub via. Stages 2 to 11 keep it
+# free; anything else in it is a new use, for a new ruling.
+FAN_WAY_RELEASED = sorted([
+    (12, "+3V3", "B.Cu", (121.55, 103.2), (122.9, 104.55)),
+    (12, "+3V3", "B.Cu", (122.9, 104.55), (124.55, 104.55)),
+    (12, "+3V3", "B.Cu", (124.55, 104.55), (125.0, 104.1)),
+    (12, "+3V3", "B.Cu", (125.0, 104.1), (145.85, 104.1)),
+    (12, "+3V3", None, (121.55, 103.2), (121.55, 103.2)),
+    (12, "+3V3", None, (145.85, 104.1), (145.85, 104.1)),
+    (12, "+5V", None, (123.2, 103.8), (123.2, 103.8)),
+], key=repr)
+
+
+def fan_way_faults(root: Path, extra=(), released=None) -> list:
+    """FAN_WAY's conflicts (fan_way_conflicts) that the ruling above does not release: any from
+    stages 2 to 11 or from `extra`, and any of a later stage's not in FAN_WAY_RELEASED. With
+    the board built through stage 12 or later, a released item missing is listed too, as
+    ("released, not on the board", item), so that the list stays what the board holds."""
+    released = FAN_WAY_RELEASED if released is None else released
+    got = fan_way_conflicts(root, extra)
+    bad = [c for c in got if c[0] is None or c[0] <= 11 or c not in released]
+    if built_through(root) >= 12:
+        bad += [("released, not on the board", c) for c in released if c not in got]
     return bad
 
 
@@ -2744,7 +2878,7 @@ def u11_exposures(root: Path, extra=()) -> list:
     net is a fault. Route files'
     copper and `extra` [(net, layer or None for a via, a, b, half width)] are measured.
     Returns the faults []."""
-    obs = json.loads((root / "build" / "route" / "obstacles.json").read_text())
+    obs = placement(root).obstacles
     u11 = [p for p in obs["pads"] if p["ref"] == "U11"]
     u11_nets = {p["net"] for p in u11}
     panel = panel_nets(root)
@@ -2848,7 +2982,7 @@ def check_stage_11(root: Path, tmp: Path, waive: str) -> dict:
     # R13's ways at the driver pairs and U11, and FAN_RTN's into NT2.1, stay free; U11's
     # fan-out stays in its region
     assert r13_site_conflicts(root) == []
-    assert fan_way_conflicts(root) == []
+    assert fan_way_faults(root) == []
     assert u11_exposures(root) == []
     # the contract: nothing of stage 11's lost from the union over the stages built
     assert set(STAGE_11_DUE) <= set((routes / "due.txt").read_text().split())
@@ -2914,18 +3048,24 @@ def test_stage_11_r13_sites_stay_free():
 def test_stage_11_fan_way_stays_free():
     """FAN_RTN's way into NT2.1 (stage 11's FAN_WAY: NT2.1 sits in a pocket whose one way out
     is west, south of J7; the controller's ruling, task R12 fix round 1) stays free of every
-    other net's copper in every route file, 0.2 mm edge to edge. The negative controls: a
-    0.2 mm B.Cu track 0.5 mm off the way's B.Cu run, and a via 0.7 mm from it, are each seen;
-    an F.Cu track across that run is not."""
+    other net's copper of stages 2 to 11, 0.2 mm edge to edge, judged on every route file; from
+    stage 12 the corridor holds exactly what R13's ruling released (FAN_WAY_RELEASED: R220.1's
+    +3V3 long way and R209.1's +5V via). The negative controls: a 0.2 mm B.Cu track 0.5 mm off
+    the way's B.Cu run, and a via 0.7 mm from it, are each seen; an F.Cu track across that run
+    is not; and with the released list one item short, the board's item is a fault."""
     if built_through() < 11:
         pytest.skip("stage 11 is not built")
-    assert fan_way_conflicts(REPO) == []
+    assert fan_way_faults(REPO) == []
+    if built_through() >= 12:
+        assert sorted(fan_way_conflicts(REPO), key=repr) == FAN_WAY_RELEASED
     near = ("EVT_D5_PI", "B.Cu", (130.0, 104.55), (131.0, 104.55), 0.1)
-    assert fan_way_conflicts(REPO, [near])
+    assert fan_way_faults(REPO, [near])
     via = ("EVT_D5_PI", None, (130.0, 103.35), (130.0, 103.35), 0.3)
-    assert fan_way_conflicts(REPO, [via])
+    assert fan_way_faults(REPO, [via])
     over = ("EVT_D5_PI", "F.Cu", (130.0, 103.4), (130.0, 104.7), 0.1)
-    assert not fan_way_conflicts(REPO, [over])
+    assert not fan_way_faults(REPO, [over])
+    if built_through() >= 12:
+        assert FAN_WAY_RELEASED[0] in fan_way_faults(REPO, released=FAN_WAY_RELEASED[1:])
 
 
 def test_stage_11_u11_exposures_see_what_is_no_fanout():
@@ -2970,7 +3110,7 @@ def fan_hop_conflicts(root: Path, extra=()) -> list:
         items += [(layer, a, b, w / 2) for a, b in zip(pts, pts[1:])]
         items.append((None, via, via, 0.3))
     bad = []
-    obs = json.loads((root / "build" / "route" / "obstacles.json").read_text())
+    obs = placement(root).obstacles
     for p in obs["pads"]:
         if p["net"] == "FAN_RTN":
             continue
@@ -2978,10 +3118,7 @@ def fan_hop_conflicts(root: Path, extra=()) -> list:
             if (layer is None or layer in p["layers"]) and \
                     _poly_seg_d(p["polygon"], a, b) - h < 0.2 - 1e-6:
                 bad.append((f"{p['ref']}.{p['num']}", p["net"], layer, a, b))
-    # stage 11's copper only: FAN_WAY was R13's spare, and R13 did not take it (FAN_RTN reaches
-    # NT2.1 by FAN_HOP), so stage 12's own copper may use its corridor (R220.1's +3V3 long way,
-    # its only one, runs along it: task R13, 2026-12-03)
-    for net2, layer2, c, d, h2 in _route_copper(root, upto=11) + list(extra):
+    for net2, layer2, c, d, h2 in _route_copper(root) + list(extra):
         if net2 == "FAN_RTN":
             continue
         for layer, a, b, h in items:
@@ -3027,12 +3164,12 @@ def test_stage_11_fan_probe_joins_nt2_through_the_hop():
     from hardware.gen.route.stage import RouteResult
     mod = stage_module(11, REPO)
     s7, s9 = stage_module(7, REPO), stage_module(9, REPO)
-    build = REPO / "build" / "route"
-    obs = json.loads((build / "obstacles.json").read_text())
+    pl = placement(REPO)
+    obs = pl.obstacles
     outer = obs["outline"]["outer"]
     g = Grid((min(q[0] for q in outer), min(q[1] for q in outer),
               max(q[0] for q in outer), max(q[1] for q in outer)),
-             rules=Rules.load(build / "placed"))
+             rules=Rules.load(pl.dir))
     g.add_obstacles(obs)
     for f in sorted((REPO / "hardware" / "breakout" / "routes").glob("stage-*.json")):
         g.add_copper(RouteResult.from_json(f.read_text()))
@@ -3067,7 +3204,7 @@ def test_stage_11_planes_hold_with_the_fan_hop():
     from hardware.gen.route import plane_necks
     mod = stage_module(11, REPO)
     files = stage_files(11)
-    got = plane_necks.measure(mod.PLACED, files + [fan_hop_copper(mod)], list(mod.NECK_NETS))
+    got = plane_necks.measure(mod.placed_board(placed_ctx()), files + [fan_hop_copper(mod)], list(mod.NECK_NETS))
     for spec, v in got.items():
         assert not v["splits"] or v["splits"][0]["width"] > mod.NECK_FLOOR, (spec, v["splits"])
         assert len(v["islands"]) == 1, (spec, v["islands"])
@@ -3119,7 +3256,7 @@ def test_stage_11_plane_check_sees_a_pocket():
     from hardware.gen.route.stage import RouteResult
     mod = stage_module(11, REPO)
     files = stage_files(11)
-    got = plane_necks.measure(mod.PLACED, files, list(mod.NECK_NETS))
+    got = plane_necks.measure(mod.placed_board(placed_ctx()), files, list(mod.NECK_NETS))
     assert all(not v["splits"] or v["splits"][0]["width"] > mod.NECK_FLOOR
                for v in got.values()), got
     ring = RouteResult(stage=99, name="ring")
@@ -3129,7 +3266,7 @@ def test_stage_11_plane_check_sees_a_pocket():
     door = {(x0 + 0.8 * 3, y0), (x0 + 0.8 * 4, y0)}
     for q in sorted(pts - door):
         ring.add_via("EVT_D5_PI", [round(q[0], 4), round(q[1], 4)], 0.6, 0.3)
-    got = plane_necks.measure(mod.PLACED, files + [ring], ["+5V:In2.Cu", "DGND:In1.Cu"])
+    got = plane_necks.measure(mod.placed_board(placed_ctx()), files + [ring], ["+5V:In2.Cu", "DGND:In1.Cu"])
     for spec, v in got.items():
         sp = v["splits"][0]
         assert sp["width"] <= 1.5, (spec, sp)
@@ -3185,41 +3322,59 @@ def fan_crossings(route_files) -> list:
 
 
 def board_pads(root: Path) -> list:
-    """The engine's pads of `root`'s placed board (build/route), for their nets and boxes; a
-    tree the driver has only built (no route run, so no obstacles.json) reads the repository's,
-    the same placement."""
-    sys.path.insert(0, str(root))
+    """The engine's pads of `root`'s placed board (placement()), for their nets and boxes."""
+    sys.path.insert(0, str(REPO))
     from hardware.gen.route.grid import Grid
     from hardware.gen.route.rules import Rules
-    build = root / "build" / "route"
-    if not (build / "obstacles.json").exists():
-        build = REPO / "build" / "route"
-    obs = json.loads((build / "obstacles.json").read_text())
+    pl = placement(root)
+    obs = pl.obstacles
     outer = obs["outline"]["outer"]
     g = Grid((min(q[0] for q in outer), min(q[1] for q in outer),
               max(q[0] for q in outer), max(q[1] for q in outer)),
-             rules=Rules.load(build / "placed"))
+             rules=Rules.load(pl.dir))
     g.add_obstacles(obs)
     return list(g.pads)
 
 
-def plane_faults(root: Path) -> list:
-    """Stage 12's plane ruling on `root`'s committed copper: every piece split off at
-    NECK_FLOOR or less that neck_faults() does not allow, and every second island, as
-    (spec, width, box, why)."""
-    sys.path.insert(0, str(root))
-    from hardware.gen.route import plane_necks
+_NECKS: dict = {}
+
+
+def plane_measure(root: Path) -> dict:
+    """plane_necks on `root`'s placed board (placement()) with every committed route file of
+    `root` applied, over stage 12's NECK_SPECS; once per tree per session."""
+    key = Path(root).resolve()
+    if key not in _NECKS:
+        sys.path.insert(0, str(REPO))
+        from hardware.gen.route import plane_necks
+        mod = stage_module(12, root)
+        files = sorted((root / "hardware" / "breakout" / "routes").glob("stage-*.json"))
+        _NECKS[key] = plane_necks.measure(mod._placed(placed_ctx(root)), files,
+                                          mod.NECK_SPECS)
+    return _NECKS[key]
+
+
+def route_vias(root: Path) -> list:
+    """[(net, (x, y))] of every via in `root`'s committed route files."""
     mod = stage_module(12, root)
-    files = sorted((root / "hardware" / "breakout" / "routes").glob("stage-*.json"))
-    got = plane_necks.measure(mod._placed(), files, mod.NECK_SPECS)
-    pads = board_pads(root)
+    return mod.board_vias([json.loads(f.read_text()) for f in
+                           sorted((root / "hardware" / "breakout" / "routes")
+                                  .glob("stage-*.json"))])
+
+
+def plane_faults(root: Path, got: dict | None = None) -> list:
+    """Stage 12's plane ruling on `root`'s committed copper (or on the measure `got`): every
+    piece split off at NECK_FLOOR or less that neck_faults() does not allow, and every second
+    island, as (spec, width, box, why)."""
+    mod = stage_module(12, root)
+    got = plane_measure(root) if got is None else got
+    pads, vias = board_pads(root), route_vias(root)
     bad = []
     for spec, v in got.items():
         for sp in v["splits"]:
             if sp["width"] > mod.NECK_FLOOR + 1e-9:
                 continue
             for pc in sp["pieces"]:
-                why = mod.neck_faults(spec, sp["width"], pc, pads)
+                why = mod.neck_faults(spec, sp["width"], pc, pads, vias)
                 if why:
                     bad.append((spec, sp["width"], pc["box"], why))
         bad += [(spec, 0.0, i, ["a second island"]) for i in v["islands"][1:]]
@@ -3330,9 +3485,10 @@ def check_stage_12(root: Path, tmp: Path, waive: str) -> dict:
     assert checks["G-3"]["status"] == "PASS", checks["G-3"]
     # the planes: one island each; no neck at or under the forced floor (1.4 mm) anywhere, and
     # every piece that splits off at 2.0 mm or less allowed by the rulings: the three of Notes
-    # from R10 (-12V at C114.2, AGND and +12V at C99.2) and this stage's FORCED_NECKS (the
-    # controller's neck ruling, task R13), none of them a DGND piece at the star (G-8) or the
-    # main +5V path under MAIN_NECK (stage 12's neck_faults, as its plane_check runs it)
+    # from R10 (-12V at C114.2, AGND and +12V at C99.2), each at its ruled width or wider, and
+    # this stage's FORCED_NECKS (the controller's neck ruling, task R13), each at its measured
+    # width or wider; no DGND piece among them at the star or holding a DGND pad or via (G-8)
+    # (stage 12's neck_faults, as its plane_check runs it)
     for p in js["metrics"]["pours"]:
         if p["net"] in PLANE_NETS and p["layer"] in ("In1.Cu", "In2.Cu"):
             assert p["islands"] == 1, p
@@ -3351,6 +3507,79 @@ def test_stage_12_rails_fan(tmp_path):
     connectivity is 0 on the whole board. Judged on the committed board as built through its
     latest stage, with that stage's waiver."""
     check_stage_12(REPO, tmp_path, stage_waiver(built_through()))
+
+
+def _first(got: dict, spec: str, inside: tuple) -> tuple:
+    """(width, piece): the first split of `spec` whose piece lies in `inside`."""
+    for sp in got[spec]["splits"]:
+        for pc in sp["pieces"]:
+            b = pc["box"]
+            if inside[0] <= b[0] and b[2] <= inside[2] and inside[1] <= b[1] and b[3] <= inside[3]:
+                return sp["width"], pc
+    raise AssertionError(f"no piece of {spec} in {inside}")
+
+
+def test_stage_12_neck_ruling_holds_the_ruled_widths():
+    """The plane ruling's exceptions are no wider than the rulings (final review, Important 3
+    and Minor 2). On the committed board each of R10's three accepted necks splits off at its
+    ruled width (-12V 1.9 at C114.2, AGND and +12V 1.7 at C99.2) with every join in its box,
+    and each forced neck at its measured width. The negative controls, on the board's own
+    pieces: each R10 piece re-judged 0.2 mm narrower, the +12V source piece with a second join
+    away from C99.2, a canyon piece of DGND 0.1 mm under its measured width, and that DGND
+    piece holding a DGND via, or a DGND pad, are each refused."""
+    if built_through() < 12:
+        pytest.skip("stage 12 is not built")
+    mod = stage_module(12, REPO)
+    got = plane_measure(REPO)
+    pads = board_pads(REPO)
+    for spec, ((neck, ruled, holds),) in mod.ACCEPTED_NECKS.items():
+        w, pc = _first(got, spec, holds)
+        assert w == ruled and pc["joins"], (spec, w, pc)
+        assert all(neck[0] <= q[0] <= neck[2] and neck[1] <= q[1] <= neck[3]
+                   for q in pc["joins"]), (spec, pc["joins"])
+        assert mod.neck_faults(spec, w, pc, pads) == []
+        narrower = round(w - 0.2, 1)
+        assert f"an R10 neck ruled at {ruled} mm, now under {narrower} mm" in \
+            mod.neck_faults(spec, narrower, pc, pads), spec
+    w, pc = _first(got, "+12V:In2.Cu", mod.ACCEPTED_NECKS["+12V:In2.Cu"][0][2])
+    second = dict(pc, joins=pc["joins"] + [[190.0, 100.0]])
+    assert "not in FORCED_NECKS" in mod.neck_faults("+12V:In2.Cu", w, second, pads)
+    for spec, boxes in mod.FORCED_NECKS.items():
+        for box, measured in boxes:
+            w, pc = _first(got, spec, box)
+            assert w == measured, (spec, box, w)
+    box, measured = mod.FORCED_NECKS["DGND:In1.Cu"][0]
+    w, pc = _first(got, "DGND:In1.Cu", box)
+    assert mod.neck_faults("DGND:In1.Cu", w, pc, pads, route_vias(REPO)) == []
+    assert f"a forced neck measured at {measured} mm, now under 1.5 mm" in \
+        mod.neck_faults("DGND:In1.Cu", 1.5, pc, pads)
+    cx, cy = (pc["box"][0] + pc["box"][2]) / 2, (pc["box"][1] + pc["box"][3]) / 2
+    why = mod.neck_faults("DGND:In1.Cu", w, pc, pads, [("DGND", (cx, cy))])
+    assert any("a DGND piece holding via" in y for y in why), why
+    pad = SimpleNamespace(key="TP99.1", net="DGND", at=(cx, cy), bbox=(cx, cy, cx, cy))
+    why = mod.neck_faults("DGND:In1.Cu", w, pc, list(pads) + [pad])
+    assert any("a DGND piece holding TP99.1" in y for y in why), why
+
+
+def test_stage_12_neck_ruling_sees_a_narrower_r10_neck():
+    """The negative control on copper: a via of another net laid at (202.1, 152.6), beside
+    C99.2's south site, narrows U44's AGND neck from 1.7 to under 1.5 mm, its join still in the
+    ruled box; plane_faults refuses it as an R10 neck under its ruled width."""
+    if built_through() < 12:
+        pytest.skip("stage 12 is not built")
+    sys.path.insert(0, str(REPO))
+    from hardware.gen.route import plane_necks
+    from hardware.gen.route.stage import RouteResult
+    mod = stage_module(12, REPO)
+    probe = RouteResult(stage=99, name="narrow")
+    probe.add_via("EVT_D5_PI", [202.1, 152.6], 0.6, 0.3)
+    files = sorted((REPO / "hardware" / "breakout" / "routes").glob("stage-*.json"))
+    got = plane_necks.measure(mod._placed(placed_ctx()), files + [probe], mod.NECK_SPECS)
+    w, pc = _first(got, "AGND:In1.Cu", mod.ACCEPTED_NECKS["AGND:In1.Cu"][0][2])
+    assert w == 1.5 and pc["joins"], (w, pc)
+    faults = [f for f in plane_faults(REPO, got) if f[0] == "AGND:In1.Cu"]
+    assert faults and all(why == [f"an R10 neck ruled at 1.7 mm, now under {fw} mm"]
+                          for _, fw, _, why in faults), faults
 
 
 # ---- stage 13 (task R13): silkscreen and the final checks --------------------------------
@@ -3404,6 +3633,26 @@ def final_judge(root: Path, tmp: Path) -> tuple[int, dict, str]:
     return p.returncode, json.loads(out.read_text()), p.stdout
 
 
+def due_faults(js: dict, due) -> list:
+    """The judge's JSON `js` against DUE entries: [(entry, status)] for each check ID whose
+    check is not PASS and each check/clause key whose clause is not PASS (or not there)."""
+    checks = {c["id"]: c for c in js["checks"]}
+    clauses = {}                                  # a key's clauses, all of which must PASS
+    for c in js["checks"]:
+        for cl in c["clauses"]:
+            clauses.setdefault(cl.get("key"), []).append(cl["status"])
+    out = []
+    for d in sorted(set(due)):
+        if d in checks:
+            st = checks[d]["status"]
+        else:
+            got = clauses.get(d, ["missing"])
+            st = "PASS" if set(got) == {"PASS"} else next(x for x in got if x != "PASS")
+        if st != "PASS":
+            out.append((d, st))
+    return out
+
+
 def check_stage_13(root: Path, tmp: Path) -> dict:
     routes = root / "hardware" / "breakout" / "routes"
     mod = stage_module(13, root)
@@ -3444,6 +3693,14 @@ def check_stage_13(root: Path, tmp: Path) -> dict:
     assert not [c for c, v in checks.items() if v["status"] not in ("PASS", "N/A")
                 and c not in waived], {c: v["status"] for c, v in checks.items()}
     assert checks["FIXED"]["status"] == "PASS"
+    # DUE (final review, Important 2): a full run has no DUE and lets a check be N/A, so every
+    # DUE ID and clause must read PASS in it, and the partial run, the one that reads due.txt
+    # (a due check N/A, or a due clause NOT CHECKED or missing, is a FAIL there), exits 0 too
+    assert due_faults(js, want) == [], due_faults(js, want)
+    code, pjs, pout = judge_board(root, tmp / "judge13-partial.json", FINAL_WAIVER, partial=True)
+    assert code == 0, pout[-8000:]
+    assert set(want) <= set(pjs["due"]), sorted(set(want) - set(pjs["due"]))
+    assert due_faults(pjs, want) == [], due_faults(pjs, want)
     # DRC: nothing but the 24 accepted silk_edge_clearance, and the schematic parity of
     # placement.md §9: 30 warnings and no error
     # (in place: the project, its rules, library tables and schematic are beside the board;
@@ -3464,13 +3721,32 @@ def check_stage_13(root: Path, tmp: Path) -> dict:
     return {"checks": checks, "gates": gates}
 
 
+def test_stage_13_partial_judge_sees_an_unmet_due_item(tmp_path):
+    """The negative control for stage 13's partial run (final review, Important 2): with one
+    DUE item the board cannot meet added to the committed due.txt (G-1/hardware, a property of
+    hardware, NOT CHECKED at every stage), the partial run with the same waiver exits non-zero,
+    with that clause a FAIL, though the waiver names G-1."""
+    if built_through() < 13:
+        pytest.skip("stage 13 is not built")
+    due = tmp_path / "due.txt"
+    due.write_text((REPO / "hardware/breakout/routes/due.txt").read_text() + "G-1/hardware\n")
+    code, js, stdout = judge_board(REPO, tmp_path / "judge.json", FINAL_WAIVER, partial=True,
+                                   due=due)
+    assert code != 0, stdout[-4000:]
+    assert ("G-1/hardware", "FAIL") in due_faults(js, ["G-1/hardware"]), due_faults(
+        js, ["G-1/hardware"])
+    assert [d for d, _ in due_faults(js, js["due"])] == ["G-1/hardware"]
+
+
 def test_stage_13_final(tmp_path):
     """Task R13, routing-brief §3 step 13 and §7 items 1 to 6: the silkscreen (M-20's three
     port labels; no reference text under a washer; R70 and R71 each labelled at its own part),
     and the routed board as a whole. The judge without --complete-nets, against the unrouted
     placement, exits 0 waiving only §7's four (G-1, K-23, K-35, N-10): DRC 0 and the 24
-    silk_edge_clearance, connectivity 0, placement PASS, FIXED PASS; DRC with schematic parity
-    gives 30 warnings and no error."""
+    silk_edge_clearance, connectivity 0, placement PASS, FIXED PASS, and every DUE item of
+    stage 13 PASS; the judge in partial mode, the run that reads due.txt, exits 0 with the
+    same waiver and every DUE item PASS; DRC with schematic parity gives 30 warnings and no
+    error."""
     if built_through() < 13:
         pytest.fail(f"the board is built through stage {built_through()}, not 13")
     check_stage_13(REPO, tmp_path)
@@ -3546,9 +3822,9 @@ def r13_pair_conflicts(root: Path, near=PAIR_NEAR, only=None, log=None) -> dict:
     from hardware.gen.route.stage import RouteResult
     from hardware.gen.route.stages.s04_barrier_parts import LINES, IntanLine
     s7 = stage_module(7, root)
-    build = root / "build" / "route"
-    obs = json.loads((build / "obstacles.json").read_text())
-    rules = Rules.load(build / "placed")
+    pl = placement(root)
+    obs = pl.obstacles
+    rules = Rules.load(pl.dir)
     files = [f for f in sorted((root / "hardware" / "breakout" / "routes").glob("stage-*.json"))
              if int(f.stem.split("-")[1]) <= 11]
     earlier = [RouteResult.from_json(f.read_text()) for f in files]
@@ -3596,7 +3872,7 @@ def r13_pair_conflicts(root: Path, near=PAIR_NEAR, only=None, log=None) -> dict:
     fills = None
     if s12 is not None:
         from hardware.gen.route import plane_necks
-        fills = plane_necks.fills(build / "placed" / "breakout.kicad_pcb", files + [held],
+        fills = plane_necks.fills(pl.board, files + [held],
                                   [f"{n}:{l}" for n, l in s12.PLANE.items()])
 
     def way(p):
