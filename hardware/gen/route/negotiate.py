@@ -181,6 +181,14 @@ class Negotiated:
     attempts: list = field(default_factory=list)   # [(set name, converged, rounds)], in order
     constants: dict = field(default_factory=dict)  # the constants of the attempt returned
 
+    @property
+    def complete(self) -> bool:
+        """Converged with every connection routed. `converged` alone is not enough: a
+        hard-blocked connection is missing from `paths` in a converged result (it contests
+        nothing). A caller must check this before laying any path (task R13, the corner
+        review's I-2)."""
+        return self.converged and not self.hard_blocked
+
 
 @dataclass
 class _Laid:
@@ -204,7 +212,11 @@ def negotiate(grid: Grid, conns: list[Connection], *, group: str = "neg",
     over 1). The first set that converges is returned; if none does, the attempt that ended
     with the fewest contested cells (the earliest of equals), its paths laid again as the
     group's soft copper. A connection hard-blocked in one attempt is hard-blocked in all
-    (soft copper ignored, no constant routes it), so it is searched in the first only."""
+    (soft copper ignored, no constant routes it), so it is searched in the first only. A set
+    whose scaled constants equal an earlier set's is skipped (recorded in `attempts` with
+    converged None and 0 rounds): the search is deterministic, so it would repeat that one.
+    A caller lays the paths only if `Negotiated.complete`: a converged result can still
+    leave a hard-blocked connection out of `paths`."""
     keys = [c.key for c in conns]
     if len(set(keys)) != len(keys):
         dup = sorted({k for k in keys if keys.count(k) > 1})
@@ -223,8 +235,13 @@ def negotiate(grid: Grid, conns: list[Connection], *, group: str = "neg",
     hard: list = []
     attempts: list = []
     best = None
+    tried: list = []
     for name, mult in portfolio:
         cons = _scaled(centre, mult)
+        if cons in tried:                # a set equal to an earlier one (line_bias 0 makes
+            attempts.append((name, None, 0))     # strong-line the centre): its rounds would
+            continue                             # repeat that attempt's exactly
+        tried.append(cons)
         skip = {k for k, _ in hard}
         neg = _attempt(grid, [c for c in conns if c.key not in skip], group, checks,
                        max_rounds, hot_step, stall_rounds, **cons)

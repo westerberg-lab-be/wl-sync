@@ -2443,6 +2443,10 @@ def corner(ctx, j, held_corner=(), say=print) -> bool:
                 [dict(v) for v in r.vias if v["net"] == n]) for n in nets}
     r.tracks[:] = [t for t in r.tracks if t["net"] not in nets] + kept
     r.vias[:] = [v for v in r.vias if v not in gone_v]
+    # (as Joiner.rip does, this also drops the board's plated pad holes of the group's nets,
+    # which re-adding the route results never restores: harmless here, since no such pad lies
+    # in CORNER_WINDOW, and it weakens only same-net hole-to-hole checks on the grid used after
+    # the corner; DRC checks the board. The corner review's M-3.)
     g.objs[:] = [o for o in g.objs if not (o.netname in nets and
                                            o.kind in ("track", "via", "hole"))]
     g._added = {k for k in g._added if k[1] not in nets}
@@ -2524,21 +2528,27 @@ def corner(ctx, j, held_corner=(), say=print) -> bool:
                                (F, B), tuple(sorted(kw.items())))] + conns
         t1 = time.time()
         neg = negotiate(g, cc, group=CORNER_GROUP, max_rounds=CORNER_ROUNDS, line_bias=0.0)
-        say(f"corner: R113.1 at {w113} mm: {'converged' if neg.converged else neg.stop}, "
+        say(f"corner: R113.1 at {w113} mm: "
+            f"{'converged' if neg.converged else neg.stop}"
+            f"{'' if neg.complete or not neg.converged else ' but hard-blocked'}, "
             f"{neg.attempts}, {time.time() - t1:.0f} s", flush=True)
         for rl in neg.rounds:
             say(f"  round {rl.round}: {rl.contested_cells} contested cells, {rl.vias} vias, "
                 f"{rl.length_mm:.1f} mm", flush=True)
         for c in cc:
             g.remove_soft(CORNER_GROUP, c.net, c.key)
-        if neg.converged:
+        # complete, not only converged: a hard-blocked connection (an escape or a re-join no
+        # search reaches, soft copper ignored) contests nothing and is missing from neg.paths
+        # (the corner review's I-2); that width fails, and the next is tried
+        if neg.complete:
             break
         say(f"corner: contested {[(k, len(c)) for k, c in neg.contested]}", flush=True)
         say(f"corner: walled by {neg.blockers}; hard-blocked {neg.hard_blocked}", flush=True)
-    if not neg.converged:
+    if not neg.complete:
         j.deep_restore(snap)
         ctx.failed["corner"] = [f"no convergence: {[(k, len(c)) for k, c in neg.contested]}",
-                                f"walled by {neg.blockers}"]
+                                f"walled by {neg.blockers}",
+                                f"hard-blocked {neg.hard_blocked}"]
         return False
     ctx.corner = neg
     # the escapes are R13's ways: as held (CORNER_WAYS, R13_ROUTES), or the stage fails
@@ -2590,6 +2600,10 @@ def corner(ctx, j, held_corner=(), say=print) -> bool:
             for cell, cuts in ((p.cells[0], ends_of[c.key][0]), (p.cells[-1], ends_of[c.key][1])):
                 lay, x, y = cell
                 q = min(cuts, key=lambda z: math.dist(z[0], (x, y)))[0]
+                # (outside negotiate's legality check, by construction legal: at most
+                # 3 x CORNER_CUT long, on the net's own copper, between two centres the
+                # negotiation and the kept copper already hold clear; DRC checks the board.
+                # The corner review's M-4.)
                 if 1e-6 < math.dist(q, (x, y)) <= 3 * CORNER_CUT:
                     r.add_track(net, lay, p.width, [[_r(x), _r(y)], [q[0], q[1]]])
         mm = sum(math.dist(a, b) for p in paths for t in p.tracks()

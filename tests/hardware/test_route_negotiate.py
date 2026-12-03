@@ -870,6 +870,39 @@ def test_hard_blocked_is_not_retried(rules, monkeypatch):
     assert len(neg.rounds) > 1
     assert all("S" not in r.ripped for r in neg.rounds)
     assert neg.converged                                # the rest still converges
+    assert not neg.complete                             # but S is missing: not complete
+
+
+def test_complete_needs_every_connection():
+    """Negotiated.complete (task R13, the corner review's I-2): converged and nothing
+    hard-blocked. A converged result with a hard-blocked connection is not complete, nor is
+    an unconverged one; a caller lays paths only when it is."""
+    from hardware.gen.route.negotiate import Negotiated
+    assert Negotiated({}, True, [], [], [], []).complete
+    assert not Negotiated({}, True, [], [], [("A1", [("DGND", "stage-05")])], []).complete
+    assert not Negotiated({}, False, [], [("A1", [])], [], []).complete
+
+
+def test_portfolio_skips_a_set_equal_to_an_earlier_one(rules, monkeypatch):
+    """With line_bias 0, the portfolio's strong-line set (line_bias x 2) equals the centre:
+    the search is deterministic, so it is skipped, recorded with converged None and 0 rounds
+    (the corner review's M-1); a set that differs is still tried."""
+    g, conns = bundles(rules)
+    seen = []
+    real = negotiate_mod._attempt
+
+    def fake(grid, cs, group, checks, max_rounds, hot_step, stall_rounds, **cons):
+        seen.append(cons)
+        neg = real(grid, cs, group, checks, 1, hot_step, stall_rounds, **cons)
+        neg.converged = False
+        return neg
+    monkeypatch.setattr(negotiate_mod, "_attempt", fake)
+    neg = negotiate(g, conns, line_bias=0.0,
+                    portfolio=(("centre", {}), ("strong-line", {"line_bias": 2.0}),
+                               ("dear", {"entry": 2.0})))
+    assert [a[0] for a in neg.attempts] == ["centre", "strong-line", "dear"]
+    assert neg.attempts[1] == ("strong-line", None, 0)
+    assert len(seen) == 2 and seen[1]["entry"] == 2.0 * seen[0]["entry"]
 
 
 def test_hotspot_rips_and_steers(rules):
