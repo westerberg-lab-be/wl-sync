@@ -12,9 +12,13 @@ driver's copper comes only from route files):
 
 DUE: the R13 row's column, "the judge without --complete-nets: exit 0 with --allow-not-checked
 limited to what §7 names". As check IDs: every layer-2 check of the judge but the four §7
-waives (G-1, K-23, K-35, N-10), whose settled clauses are due instead, and FIXED, which only
-a run against the unrouted placement (--reference) judges. With every net complete, a partial
-run judges all of it, as the full run does.
+waives (G-1, K-23, K-35, N-10), whose settled clauses are due instead (G-1's pads, overlap and
+holes; K-23's length and vias; K-35's joined; N-10's reached, every LED resistor joined to D3
+on +5V: final review, Minor 10), and FIXED, which only a run against the unrouted placement
+(--reference) judges. What stays NOT CHECKED is what the board cannot settle: G-1/hardware,
+K-23/block, K-35/other-part and N-10/squares (a path through a pour). With every net complete,
+a partial run judges all of it, as the full run does; the stage's test runs both, since only
+the partial run reads this list (a full run has no DUE).
 """
 from __future__ import annotations
 
@@ -25,7 +29,7 @@ DUE = sorted(["G-10", "K-2", "K-4", "G-3", "G-4", "G-5", "G-6", "G-7", "G-16", "
               "G-19", "G-20", "S-7", "X-6", "P-5", "P-8", "K-11", "N-16", "N-4", "N-1", "N-2",
               "B-13", "B-13-ALL", "B-16", "B-17", "B-18", "N-9", "K-33",
               "G-1/pads", "G-1/overlap", "G-1/holes", "K-23/length", "K-23/vias",
-              "K-35/joined"])
+              "K-35/joined", "N-10/reached"])
 COMPLETE = []
 
 

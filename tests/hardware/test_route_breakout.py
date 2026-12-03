@@ -3663,7 +3663,7 @@ def check_stage_13(root: Path, tmp: Path) -> dict:
     waived = set(FINAL_WAIVER.split(","))
     want = sorted([c for c in jl.CLASSES if c not in waived | {"FIXED"}]
                   + ["G-1/pads", "G-1/overlap", "G-1/holes", "K-23/length", "K-23/vias",
-                     "K-35/joined"])
+                     "K-35/joined", "N-10/reached"])
     assert sorted(mod.DUE) == want
     route = json.loads((routes / "stage-13.json").read_text())
     assert sorted(route["due"]) == want and route["complete"] == []
