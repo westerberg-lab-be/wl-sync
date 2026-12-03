@@ -14,7 +14,8 @@ A piece listed at width w hangs on the rest by a neck narrower than w. Each piec
 `necks` are what that erosion step took away near it; its `joins` (task R13's final fix) are
 the true necks among them: the parts taken away that touched both the piece and another piece
 of NECK_PIECE_MM2 or more, which is where the piece was joined to the rest. A piece listed
-again at a wider step, having split off at a narrower one, has no joins.
+again at a wider step, having split off at a narrower one, has no joins unless it splits
+again there.
 
 A stage calls it through `measure()` (the engine's Python, which has no pcbnew), with its
 route result written beside the earlier stages' route files. With --fills (`fills()`, task R13)
