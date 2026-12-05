@@ -16,5 +16,8 @@
 (rule "JLC pad hole to hole" (condition "A.Type == 'Pad' || B.Type == 'Pad'") (constraint hole_to_hole (min 0.45mm)))
 (rule "JLC edge" (constraint edge_clearance (min 0.2mm)))
 (rule "JLC silk to pad" (layer "F.SilkS") (constraint silk_clearance (min 0.15mm)))
-(rule "JLC silk height" (layer "F.SilkS") (constraint text_height (min 0.8mm)))
+# Not JLCPCB's figure: JLCPCB publishes a least text height of 1.0 mm; this rule holds the
+# routing brief's 0.8 mm, which the board's 580 references meet. Whether 0.8 mm is
+# acceptable at JLCPCB is open for the user (README.md section 4, item 15; section 6).
+(rule "Brief silk text height 0.8 (JLC publishes 1.0)" (layer "F.SilkS") (constraint text_height (min 0.8mm)))
 (rule "JLC silk thick" (layer "F.SilkS") (constraint text_thickness (min 0.15mm)))

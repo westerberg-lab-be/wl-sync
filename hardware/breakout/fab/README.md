@@ -26,10 +26,13 @@ Settings on JLCPCB's PCB quote form. Each is a selection on the form, not an ord
 | Via covering | Tented | the board's own setting (`tenting front back`); see fab-look A1 for the `U3`/`U4` pad vias |
 | Solder mask colour | the user's choice | every colour's mask bridge is met (§4, item 14) |
 | Silkscreen | the user's choice of colour | |
-| Board outline tolerance | regular (±0.2 mm) | the slots keep 0.50 mm of laminate (§4, item 11) |
+| Board outline tolerance | regular (±0.2 mm) | copper stays 0.50 mm or more from each slot's edge (§4, item 12) |
 | Quantity | the user's choice | |
 | PCB assembly | Standard, top side | 504 SMD parts; nothing on the bottom |
 | Edge rails / fiducials | see §5 | the board has neither; Standard assembly asks for both |
+| Material | leave the form's default | this build, `JLC041611-7628`, is not offered with Shengyi TG170 (the stack-up record's `unsupportedPlateBrandTagList`, `sources/`); choosing that material changes the build |
+| Mark on PCB | **the user's choice** | JLCPCB's [mark help page](https://jlcpcb.com/help/article/how-to-mark-on-pcb) (updated 2026-05-22, read 2026-12-05): "No mark will be added on the PCB by default", and "Order Number is not available since May 2026". The option now offered is a 2D barcode and/or serial number (QR or Data Matrix, 5 × 5, 8 × 8 or 10 × 10 mm, or a number alone), free. Its position: unspecified, it goes in an empty area (and may not print if there is none); specified, the board must carry a solid silkscreen square of the code's size (2 × 10 mm for a number alone), which this board does not. The page says not to add `JLCJLCJLCJLC` to the silkscreen. So: no mark (the default), or a code wherever JLCPCB finds room |
+| Confirm production file | **Yes** (recommended) | after payment JLCPCB's engineers turn the Gerbers into production files, and the order waits until they are approved ([confirm the production file](https://jlcpcb.com/help/article/how-to-confirm-the-production-file), read 2026-12-05; JLCPCB recommends it for high-value boards). It shows JLCPCB's handling of the open DFM items (§6) and of the rails and fiducials it adds (§5) before anything is made |
 
 The assembly upload is `breakout-bom-jlc.csv` and `breakout-cpl-jlc.csv`; the PCB upload is
 `breakout-gerber-jlc.zip`.
@@ -75,7 +78,11 @@ PTH and NPTH apart, a map. **One departure:** the guide asks to check zone fills
 plotting. This never refills: the fills are the routing driver's, and a refill rewrites
 them (fab-look A4). The tools' write-time stamps are fixed, so the same board gives the
 same bytes, and `tests/hardware/test_export_fab.py` fails when a committed output no longer
-matches the board or the schematic. The BOM and CPL follow JLCPCB's
+matches the board or the schematic. **That test needs `kicad-cli`, and is skipped where it is
+missing, CI included**: stale fab files are caught only on a machine with KiCad 10.0.5, so
+run the suite there after any change to the board. A KiCad upgrade fails it by design (the
+version is in every file's header); regenerate then. The tests that read only the committed
+files (the BOM's lines, the parts map, the plated holes' spacing) run everywhere. The BOM and CPL follow JLCPCB's
 [KiCad BOM and centroid guide](https://jlcpcb.com/help/article/how-to-generate-the-bom-and-centroid-file-from-kicad)
 (column names as above, mm).
 
@@ -109,8 +116,11 @@ help page that names these structures
 ([standard laminated structures](https://jlcpcb.com/help/article/multi-layer-pcb-standard-laminated-structures))
 gives them as images only; its copper table gives 1 oz inner as 1.2 mil finished, which is
 the 0.030 mm above. ε_r 4.4 is JLCPCB's figure for 7628
-([capabilities](https://jlcpcb.com/capabilities/pcb-capabilities)); it publishes none for
-the core, and 4.4 is used for it too. Nothing is impedance-controlled.
+([capabilities](https://jlcpcb.com/capabilities/pcb-capabilities)). **The core's 4.4 is
+assumed**: JLCPCB publishes no ε_r for the core (its capabilities page lists the prepregs
+only; its impedance-calculator guide gives only the mask's figures), and a third-party table
+of JLCPCB materials uses 4.6. It matters only for impedance, and nothing is
+impedance-controlled.
 
 **Inner copper is 0.030 mm finished, not 35 µm.** The inner-layer widths in
 `constraints.md` §4 were computed at 35 µm; S-3 gives them again at 30 µm. The one inner
@@ -132,35 +142,39 @@ again with tighter ones to find the least value.
 | 3 | Track width (1 oz, multilayer) | 0.09 mm | 0.15 F.Cu (S-5, inside `U55`, `U3`, `U4`); 0.20 B.Cu and In2.Cu; 0.40 In1.Cu | pass |
 | 4 | Track space (1 oz, multilayer) | 0.09 mm | 0.15 (S-5, those three parts' own pads); 0.200 elsewhere (fab-look Z1) | pass |
 | 5 | Pad to track; SMD pad to pad | 0.10; 0.15 mm | 0.15 at least; 0.15 (`U55` MSOP-10, `U3`/`U4` HVSSOP-8, their own pads) | pass, the pads at the limit |
-| 6 | Via hole / diameter | 0.15 / 0.25 mm | 0.30 / 0.60 (all 2017 vias), ring 0.15 | pass |
+| 6 | Via hole / diameter | 0.15 / 0.25 mm | 0.30 / 0.60 (all 2014 vias), ring 0.15 | pass |
 | 7 | PTH annular ring, multilayer 1 oz | 0.20 recommended, 0.15 minimum | 0.25 least (`U62` pad 1) | pass |
 | 8 | PTH drill | 0.15 to 6.3 mm | 0.85 to 3.2 mm (0.85, 0.89, 1.0, 1.3, 2.01, 3.2) | pass |
 | 9 | NPTH | 0.50 mm least | 2.70 (`H1`, `H2`), 2.77 (MDR68 bosses), 3.20 (`H3` to `H10`); NPTH drill file apart | pass |
 | 10 | Hole clearances: via hole to copper 0.2, PTH hole to track 0.28 (0.35 recommended), NPTH to track 0.2; inner layers: via hole 0.2, PTH hole 0.3 | | via hole 0.350; PTH hole 0.493; NPTH 2.05, on any layer, pours included | pass |
-| 11 | Hole to hole: via 0.2, pad hole 0.45 mm | | vias: pass at 0.2. **Three via-to-pad-hole pairs at 0.264 to 0.273 mm**, each a via beside its own pad on the same net: `J3` pad 46 (`PD1_COMP_TPC`), `J3` pad 1 (`RHS_STIM_OUT_TPC`), `J7` pad 22 (`ACC_TRIG`) | **flag**: below the 0.45 pad figure; moving them is a copper change, not made (§6) |
+| 11 | Hole to hole: via 0.2, pad hole 0.45 mm | | vias: pass at 0.2. Via to plated pad hole: **0.710 mm** least (`EVT_D8_CLAMP`'s via at (115.7, 93.1), by `J7` pad 12's 1.0 mm hole), none under 0.45 (`tests/hardware/test_export_fab.py` reads the PTH drill file). Three vias that stood 0.264 to 0.273 mm from their own pads' holes (`J3` pads 1 and 46, `J7` pad 22) were taken out in fab fix round 1 (`pad_vias.py`) | pass |
 | 12 | Copper to routed edge | 0.2 mm (V-cut 0.4); routing ±0.2 mm | 0.500 least (the optocouplers' pads at their 2.0 mm slots, B-11); 0.55 at `C162` (B-14); 0.54 at `U62`/`U63` | pass; 0.30 left at the worst tolerance |
 | 13 | Non-plated slots | 1.0 mm least, ±0.2 mm; drawn on the outline layer | 1.5 (`C162`), 2.0 (optocouplers), 2.5 elsewhere, all on Edge.Cuts (`Edge_Cuts.gm1`); no plated slot, no oval hole | pass |
 | 14 | Solder mask bridge | 0.10 mm (green, red, yellow, blue, purple), 0.13 (black, white) | least pad gap 0.15 with no mask expansion, so 0.15 | pass, any colour |
 | 15 | Silkscreen text height | 1.0 mm ("less than 1.0 mm will be unidentifiable"); the brief's criterion 0.8 | 0.8 (580 texts), 1.0 (2) | pass at 0.8; **flag** against JLCPCB's 1.0 (§6) |
-| 16 | Silkscreen line width | 0.15 mm | text strokes 0.15 (were 0.13 and 0.12: fixed in the generator); **footprint outlines 0.12 mm**, 1745 library graphics | text pass; **flag** the outlines (§6) |
+| 16 | Silkscreen line width | 0.15 mm | 0.15: the text strokes (were 0.13 and 0.12) and, since fab fix round 1, 1743 of the footprints' 1745 outline graphics (the library's 0.12), raised in the generator (`SILK_STROKE_MIN_MM`). `J19`'s two side lines keep 0.12: they end 0.06 mm from the back edge, where a wider stroke would cross it | pass but those two, at the edge JLCPCB clips (item 18) |
 | 17 | Pad to silkscreen | 0.15 mm | DRC at 0.15: no silk over an opening; the Gerbers subtract the mask from the silk as well | pass |
 | 18 | Silk off the board | | 26 silk items cross an edge: the 24 straddler outlines B-21 accepts, and `J19`'s outline at the back edge | JLCPCB clips them |
 | 19 | ENIG and fine pitch | ENIG offered on 4 layers; required only for 0.2 to 0.25 mm BGA pads and 0.1 mm vias | finest pitch 0.5 mm (`U55`), then 0.65 mm (TSSOP, HVSSOP); no BGA, no QFN | pass: ENIG's flat pads suit them |
 | 20 | Assembly pitch, Standard PCBA | 0.35 mm least ([assembly capabilities](https://jlcpcb.com/capabilities/pcb-assembly-capabilities)) | 0.5 mm | pass |
 | 21 | Inner copper | 0.5 / 1 / 2 oz, 0.5 default ([copper weight](https://jlcpcb.com/help/article/jlcpcb-copper-weight)) | 1 oz wanted | select it (§1) |
+| 22 | Same-net track spacing | 0.25 mm | 41 gaps under 0.25 mm between two tracks of one net on one layer (a pcbnew scan of segment pairs that share no end, so approximate; the same 41 as before fab fix round 1). Least 0.002 mm (`A_EYE_LX`, B.Cu, at (247.85, 152.3)); the next few, 0.025 mm, between jogs of `EVT_D10_PI`, `EVT_D13_PI` and `EVT_D14_PI` near x 105 | listed, not changed: each is a gap between two pieces of one net, which cannot short, and JLCPCB's CAM fills such gaps when it prepares the production files. (That is the fab-prep review's reading and the controller's ruling of 2026-12-05; JLCPCB's page gives the figure with no note.) "Confirm production file" (§1) shows the result |
 
 The DRC run with JLCPCB's figures as rules is `jlc-dfm.kicad_dru` (how to run it is in its
-header), beside the board's own `breakout.kicad_dru`. On the committed board
-it reports item 11's six entries (three pairs), item 18's 26, and one silkscreen-to-silkscreen
-gap of 0.133 mm (`U2`'s outline to `C162`'s reference), and nothing else; before the stroke
-fix it reported the text strokes of item 16. Item 16's outline widths and item 15's heights
-were read with pcbnew.
+header), beside the board's own `breakout.kicad_dru`. On the committed board it reports
+item 18's 26 and one silkscreen-to-silkscreen gap of 0.1445 mm (`U2`'s outline to `C162`'s
+reference, under its 0.15), and nothing else. Before fab fix round 1 it also reported item
+11's six entries (three pairs); before the stroke fix, the text strokes of item 16. Among
+item 18's 26, `U63`'s outline at the Intan slot is 0.105 mm from the slot's edge (0.120 with
+the library's stroke). Its rule for text height is named for what it holds, the brief's
+0.8 mm, not JLCPCB's 1.0 (item 15). Item 16's outline widths and item 15's heights were read
+with pcbnew.
 
 ## 5. Assembly: the BOM, the CPL and what JLCPCB does not place
 
 `breakout-sourcing-jlc.csv` lists all 567 parts of the schematic. Of them:
 
-- **504 are placed by JLCPCB** (the BOM and the CPL): 63 BOM lines.
+- **504 are placed by JLCPCB** (the BOM and the CPL): 61 BOM lines, one per LCSC part (JLCPCB's format).
 - **42 are fitted by hand**: the 18 dual BNCs, the four MDR68s, `J19` (DB37), the
   2.54 mm headers, the reward button `J4`, the chassis stud `J56`, and the two
   through-hole DC/DC converters `U2` (IH1215D) and `U63` (TMR 1-0511), which JLCPCB lists
@@ -170,9 +184,11 @@ were read with pcbnew.
   `R197`, `R224`. None is in the BOM or the CPL.
 - **11 have no part**: `TP1` to `TP7` are bare plated pads, `NT1` to `NT4` net ties.
 
-The 63 BOM lines, by JLCPCB's library on 2026-12-05: 22 Basic (309 parts), 2 Extended
-"preferred" (3), 37 Extended (190; 36 distinct parts, the two MCP23017 lines sharing one),
-and 2 unmatched (2). Each line's reason is in the sourcing CSV. In short:
+The 61 BOM lines, by JLCPCB's library on 2026-12-05: 21 Basic (309 parts), 2 Extended
+"preferred" (3), 36 Extended (190) and 2 unmatched (2). Two schematic values that map to one
+part share its line, the values joined by " / ": "10.0k / 10k" (C25804) and `U67`/`U68`'s
+MCP23017s, told apart by their I2C address (C47023). The sourcing CSV keeps one line per
+value, with each line's reason. In short:
 
 - **Matched and in stock**: every line but the five below.
 - **Matched, no stock at JLCPCB on 2026-12-05** (pre-order, global sourcing or consign):
@@ -201,12 +217,13 @@ copper change and was not made.
 
 - **The user's sign-off**, after the one look at `../fab-look.md`.
 - **The panel drawings** (Task 15 Steps 1 and 2), after the cable coupon test-fit.
+- **The mark on the board** (§1): none, the default, or a code where JLCPCB finds room.
 - **The parts JLCPCB does not stock or place** (§5): `C162`, `F4`, the five no-stock
   lines' supply, the two converters and every connector.
-- **Three DFM flags, each the user's call** (§4): the three same-net via-to-pad-hole pairs
-  at 0.26 to 0.27 mm (item 11); silkscreen text at 0.8 mm against JLCPCB's 1.0 mm
-  (item 15; raising it re-opens the silkscreen pass); the 0.12 mm footprint outlines
-  (item 16; library graphics). JLCPCB's own DFM review at upload will say whether it
-  accepts them.
+- **DFM, the user's call** (§4): silkscreen text at 0.8 mm against JLCPCB's published 1.0 mm
+  (item 15; `jlc-dfm.kicad_dru` holds the brief's 0.8, by name; raising it re-opens the
+  silkscreen pass), and the same-net gaps under 0.25 mm (item 22). JLCPCB's own review, with
+  "Confirm production file", will say whether it accepts them. The via-to-pad-hole pairs and
+  the 0.12 mm outlines were fixed in fab fix round 1 (items 11 and 16).
 - **Open question 8's remainder**: corner radius, standoffs' material, stiffness,
   impedance control.
