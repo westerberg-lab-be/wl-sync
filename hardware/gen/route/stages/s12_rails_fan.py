@@ -40,6 +40,10 @@ taking the vias out one at a time and measuring again.
 
 COMPLETE: the nine nets left for this stage. DUE: G-3 (FAN_RTN's one tie, never flooded),
 from R3 already, which the fan pair's copper is the first to bear on.
+
+FAB FIX ROUND 1 (2026-12-05): the vias stages 10 and 11 took out of their own pads' rings
+(pad_vias.py) keep their places in this stage's grid (pad_vias.hold_removed), so the search
+lays what it laid before.
 """
 from __future__ import annotations
 
@@ -956,6 +960,9 @@ def route(ctx) -> None:
     from hardware.gen.route.stages.s04_barrier_parts import LINES, IntanLine
     say = print
     t0 = time.time()
+    # the vias stages 10 and 11 removed keep their places in the grid (pad_vias.hold_removed)
+    from hardware.gen.route.stages.pad_vias import hold_removed
+    hold_removed(ctx, say)
     ctx.fills = plane_fills(ctx)
     line = IntanLine(ctx.grid, ctx.result, ctx.rules, log=say)
     line.add_fences(sorted(r for r in LINES if r != "C162"))

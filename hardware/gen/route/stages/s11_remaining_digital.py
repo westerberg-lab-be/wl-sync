@@ -68,6 +68,12 @@ placeholders for C154.2, R113.1 and C27.2, so that all three reach their planes;
 that converge are R13's held ways (CORNER_WAYS in r13_sites(), and R13_ROUTES: R113.1 to
 R116.1 at N-6's 0.4 mm).
 
+FAB FIX ROUND 1 (2026-12-05): the engine ended J3.1's and J3.46's runs on vias in the pads' own
+rings, 0.26 mm from their holes, under JLCPCB's pad hole-to-hole 0.45 mm. After bridges(),
+pad_vias.drop_pad_vias() takes them out with their In2.Cu stubs, and carries J3.1's F.Cu and
+J3.46's B.Cu ends into their pads. Stage 10's removed via at J7.22 keeps its place in this
+stage's grid (pad_vias.hold_removed), so the search lays what it laid before.
+
 COMPLETE: every net the stage touches; no rail, ground or fan net is touched (R13's).
 DUE: N-4 and K-33 (the R12 row); K-2 is due from R7 and stays due.
 """
@@ -1980,6 +1986,9 @@ def route(ctx) -> None:
     from hardware.gen.route.stages import s09_analog_distribution as s9
     say = print
     t0 = time.time()
+    # stage 10's removed via at J7.22 keeps its place in the grid (pad_vias.hold_removed)
+    from hardware.gen.route.stages.pad_vias import hold_removed
+    hold_removed(ctx, say)
     todo = remaining(ctx)
     say(f"stage 11: {len(todo)} nets", flush=True)
     from hardware.gen.route.stages.escape import ways
@@ -2032,6 +2041,10 @@ def route(ctx) -> None:
     ctx.stats = j.stats
     undouble(ctx, say)
     bridges(ctx, say)
+    # a via the engine put in its own plated pad's ring (J3.1's and J3.46's) goes: JLCPCB's
+    # pad hole-to-hole 0.45 mm (pad_vias.py, fab fix round 1)
+    from hardware.gen.route.stages.pad_vias import drop_pad_vias
+    drop_pad_vias(ctx, say)
     # every net this stage completes is one piece as KiCad joins it (islands())
     for net, parts in islands(ctx, [n for n in todo if n not in R13_NETS]).items():
         say(f"  {net}: in {len(parts)} pieces {parts}", flush=True)

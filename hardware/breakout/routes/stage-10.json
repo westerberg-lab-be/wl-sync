@@ -914,7 +914,7 @@
   "USB_DM_PI",
   "USB_DP_PI"
  ],
- "placement_sha256": "ff8c2e76e6640990cbdcfffc13caee506a2f17395e495768628bf9091df92ed1",
+ "placement_sha256": "517763deea41c7ca379c27779ee47cc46544c8e43f1fce2390fcc6141a56276a",
  "rules_sha256": "8068edc5bb0d9cbe1216e395abc45969c2f89f67e6cc04b34ecf5ced4628a7e6",
  "stage": 10,
  "tracks": [
@@ -1193,8 +1193,8 @@
    "net": "ACC_TRIG",
    "pts": [
     [
-     129.25,
-     94.1
+     129.1,
+     94.25
     ],
     [
      127.05,
@@ -2778,15 +2778,6 @@
    "at": [
     124.85,
     105.2
-   ],
-   "drill": 0.3,
-   "net": "ACC_TRIG",
-   "size": 0.6
-  },
-  {
-   "at": [
-    129.25,
-    94.1
    ],
    "drill": 0.3,
    "net": "ACC_TRIG",

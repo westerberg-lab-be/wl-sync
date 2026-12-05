@@ -112,6 +112,9 @@ STACKUP = four_layer_stackup(
 # JLCPCB's least silkscreen line width, "Minimum Line Width >=0.15mm ... Characters width
 # less than 0.15mm will be unidentifiable" (jlcpcb.com/capabilities/pcb-capabilities,
 # 2026-12-05). The references were 0.13 and the port labels 0.12. A text-only change.
+# Fab fix round 1 (2026-12-05): the footprints' silkscreen outlines too, 0.12 in KiCad's
+# stock libraries: 1743 of their 1745 graphics are now 0.15. J19's two side lines, which end
+# 0.06 mm from the back edge, keep 0.12 (Board._widen_silk). No copper moves.
 SILK_STROKE_MIN_MM = 0.15
 
 # ===========================================================================

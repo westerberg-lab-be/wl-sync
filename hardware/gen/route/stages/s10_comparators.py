@@ -59,7 +59,9 @@ THE ENGINE (route(ctx), LEGS) finishes the comparator outputs from their stage-7
 frame hysteresis nodes, the frame connector legs and I2C. x = 170 is walled (stage 7's
 walls()); no via goes in stage 9's NO_VIA areas; R13's rail and bypass sites at the mux bank
 (stage 9's rail_sites(), cap_sites(), each mux's pin-27 stub) and R12_SITES are kept clear.
-Then the escape probe of stages 4 to 9.
+Then ACC_TRIG's via in J7.22's ring (the engine's, 0.27 mm from the pad's hole, under
+JLCPCB's pad hole-to-hole 0.45 mm) is taken out (pad_vias.py, fab fix round 1, 2026-12-05),
+and the escape probe of stages 4 to 9 runs.
 
 COMPLETE: the 19 nets above. Partial: AGND (U55's two pins). DUE: N-9 (the R11 row).
 """
@@ -369,6 +371,10 @@ def route(ctx) -> None:
         ctx.result.add_path(path)
         ctx.grid.add_copper(ctx.result)
     say(f"stage 10: {time.time() - t0:.0f} s, {len(ctx.failed)} nets failed", flush=True)
+    # a via the engine put in its own plated pad's ring (ACC_TRIG's at J7.22) goes: JLCPCB's
+    # pad hole-to-hole 0.45 mm (pad_vias.py, fab fix round 1)
+    from hardware.gen.route.stages.pad_vias import drop_pad_vias
+    drop_pad_vias(ctx, say)
     # the escape probe (stages 4 to 9's): no later stage's pad walled off
     from hardware.gen.route.stages.s04_barrier_parts import IntanLine
     line = IntanLine(ctx.grid, ctx.result, ctx.rules, log=say)

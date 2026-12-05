@@ -294,6 +294,12 @@ _UUID_TAGS = frozenset({
 # instance (confirmed against the same real board -- no version/generator info survives
 # placement, only the geometry and pads do).
 _DROP_TAGS = frozenset({"version", "generator", "generator_version", "property"})
+# A footprint's silkscreen graphics, whose stroke Board.silk_stroke_min raises (fab fix
+# round 1, 2026-12-05): `(stroke (width W) ...)` on F.SilkS or B.SilkS.
+_SILK_GEOMETRY_TAGS = frozenset({"fp_line", "fp_rect", "fp_circle", "fp_poly", "fp_arc"})
+_SILK_LAYER_RE = re.compile(r'\(layer\s+"[FB]\.SilkS"\)')
+_STROKE_WIDTH_RE = re.compile(r'(\(stroke\s*\(width\s+)(-?[\d.]+)')
+_SILK_PT_RE = re.compile(r'\((start|end|xy)\s+(-?[\d.]+)\s+(-?[\d.]+)\)')
 
 
 _FOOTPRINT_CACHE: dict[str, str] = {}
@@ -495,10 +501,11 @@ class Board:
     # Four-layer boards only: the fabricator's build, from four_layer_stackup(). Empty
     # writes no (stackup ...) block, as before (see _render_four_layer).
     stackup: str = ""
-    # The least stroke, mm, for silkscreen text this board writes (references and
-    # silk_text notes). 0 keeps the old strokes (0.13 for references, size x 0.15 for
-    # notes), as the mule's files were written; the breakout asks 0.15, its fab's minimum
-    # silkscreen line width (hardware/breakout/fab/README.md).
+    # The least stroke, mm, for silkscreen this board writes: references, silk_text notes,
+    # and (fab fix round 1) its footprints' silkscreen graphics. 0 keeps the old strokes
+    # (0.13 for references, size x 0.15 for notes, the library's own for graphics), as the
+    # mule's files were written; the breakout asks 0.15, its fab's minimum silkscreen line
+    # width (hardware/breakout/fab/README.md).
     silk_stroke_min: float = 0.0
 
     def __post_init__(self):
@@ -652,6 +659,9 @@ class Board:
                 child = _inject_before_close(child, fields)
             elif tag in _UUID_TAGS:
                 child = _inject_before_close(child, f'\n\t\t(uuid "{uid()}")')
+            if (self.silk_stroke_min and tag in _SILK_GEOMETRY_TAGS
+                    and _SILK_LAYER_RE.search(child)):
+                child = self._widen_silk(child, tag, x, y, rot)
             assert not (rot and tag in _UNROTATABLE_TAGS), (
                 f"{lib_id}: contains a `{tag}`, whose orientation this generator does not "
                 f"know how to transform, and {ref} is placed at rot={rot}. Place it "
@@ -926,6 +936,29 @@ class Board:
 
     def _stroke(self, t: float) -> float:
         return max(t, self.silk_stroke_min)
+
+    def _widen_silk(self, child: str, tag: str, x: float, y: float, rot: float) -> str:
+        """A footprint's silkscreen graphic with its stroke raised to silk_stroke_min (the
+        library's outlines are 0.12 mm in KiCad's stock footprints), unless the wider stroke
+        would carry it over the board's outer edge (0, 0, width, height) where the library's
+        stroke stays on the board: that graphic keeps the library's width. Moving it in
+        instead makes KiCad report the footprint as no longer the library's
+        (lib_footprint_mismatch), and widening it in place adds a silk_edge_clearance item.
+        J19's two side lines, which end 0.06 mm from the back edge, are the one case."""
+        m = _STROKE_WIDTH_RE.search(child)
+        if not m:
+            return child
+        old_w = float(m.group(2))
+        new_w = max(old_w, self.silk_stroke_min)
+        if new_w == old_w:
+            return child
+        if tag in ("fp_line", "fp_rect", "fp_poly"):
+            lo, hi = old_w / 2 - 1e-9, new_w / 2
+            for mm in _SILK_PT_RE.finditer(child):
+                ax, ay = place_point(x, y, rot, float(mm.group(2)), float(mm.group(3)))
+                if any(lo <= d < hi for d in (ax, self.width - ax, ay, self.height - ay)):
+                    return child
+        return child[:m.start(2)] + _fmt(new_w) + child[m.end(2):]
 
     def silk_text(self, contents: str, x: float, y: float, size: float = 1.5, layer: str = "F.SilkS") -> None:
         """An on-board documentation note (e.g. the isolation-barrier warning silkscreened
