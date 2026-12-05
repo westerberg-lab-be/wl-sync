@@ -629,7 +629,7 @@ centre).
 | `C25` | (81.0, 122.53) | (83.25, 119.4) | was 2.4 mm from `H6`'s centre (task R0's review, M-3) |
 | `J4` | (100.5, 223.7) | (106.0, 223.55) | was 2.5 mm from `H8`'s |
 | `R101` | (216.25, 18.47) | (218.75, 18.1) | was 2.45 mm from `H4`'s |
-| `R142` | (79.08, 128.0) | (78.95, 128.9) | was 2.9 mm from `H6`'s; now 3.63 mm. West of the part it would cross the NI slot's edge (a 25th `silk_edge_clearance`) |
+| `R142` | (79.08, 128.0) | (78.95, 128.9); (78.75, 128.9) since 2026-12-05 | was 2.9 mm from `H6`'s; then 3.63 mm. The 0.15 mm text strokes of fab prep (2026-12-05) made it 3.56 mm, so it moved 0.2 mm west: 3.70 mm. West of the part it would cross the NI slot's edge (a 25th `silk_edge_clearance`) |
 | `R70` | (345.75, 57.15) | (345.75, 55.35) | "R71" sat directly under `R70` and "R70" below it (Notes from R9); each now under its own part |
 | `R71` | (345.18, 55.75) | (343.1, 58.1) | the same |
 

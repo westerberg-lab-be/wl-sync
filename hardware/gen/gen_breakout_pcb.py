@@ -517,11 +517,13 @@ PORT_LABELS = [
 #   (task R0's review, M-3).
 # - R70 and R71: "R71" sat directly under R70, 2.4 mm from R71, and "R70" below it (Notes
 #   from R9). Each now sits under its own part.
+# - R142 again (fab prep, 2026-12-05): with the 0.15 mm strokes (SILK_STROKE_MIN_MM) its
+#   text box grew to 3.56 mm from H6's centre; 0.2 mm west it is 3.70 mm.
 LABEL_MOVED = {
     "C25": (83.25, 119.4),
     "J4": (106.0, 223.55),
     "R101": (218.75, 18.1),
-    "R142": (78.95, 128.9),
+    "R142": (78.75, 128.9),       # 0.2 mm west of R13's place (fab prep, 2026-12-05)
     "R70": (345.75, 55.35),
     "R71": (343.1, 58.1),
 }

@@ -914,7 +914,7 @@
   "USB_DM_PI",
   "USB_DP_PI"
  ],
- "placement_sha256": "a63e674c39673b27b5b91b5bd9b29a2124405d475b04c586f9dc868794191288",
+ "placement_sha256": "ff8c2e76e6640990cbdcfffc13caee506a2f17395e495768628bf9091df92ed1",
  "rules_sha256": "8068edc5bb0d9cbe1216e395abc45969c2f89f67e6cc04b34ecf5ced4628a7e6",
  "stage": 10,
  "tracks": [

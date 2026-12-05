@@ -70511,7 +70511,7 @@
 		(descr "Resistor SMD 0603 (1608 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf)")
 		(tags "resistor")
 		(property "Reference" "R142"
-			(at -3.45 -0.9 0)
+			(at -3.25 -0.9 0)
 			(layer "F.SilkS")
 			(uuid "926e9c17-7400-5907-8049-3de28a51e6be")
 			(effects
