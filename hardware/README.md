@@ -1897,6 +1897,20 @@ exported netlist: they place the board themselves, each tree's own, and never re
 `build/route/`. What a person should look at once before fab is
 `hardware/breakout/fab-look.md`; nothing signs the board off but the user.
 
+The fab and assembly outputs for JLCPCB (the user's choice of 2026-12-05) come from the
+routed board and the schematic, after the build above:
+
+```bash
+python3 hardware/gen/export_fab.py        # kicad-cli on PATH; writes hardware/breakout/fab/
+```
+
+It writes the Gerbers, the drill files and maps, their zip, the position file, and JLCPCB's
+BOM and CPL with a sourcing list, from the parts map `hardware/breakout/fab/jlc-parts.csv`.
+`hardware/breakout/fab/README.md` has the order settings (1 oz inner copper, which is not
+JLCPCB's default), the DFM check against JLCPCB's capabilities, and what still waits.
+`tests/hardware/test_export_fab.py` regenerates the outputs and fails if a committed one is
+stale.
+
 Expected from DRC on the unrouted board (the placement alone, `build/route/placed/`):
 `unconnected_items` (reported as 499, which is
 where KiCad's report stops: the board has 1791 unrouted connections, `placement.md` §9)

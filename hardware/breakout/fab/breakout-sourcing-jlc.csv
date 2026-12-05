@@ -1,0 +1,122 @@
+Designators,Qty,Value,Footprint,Placement,LCSC Part #,Library,Manufacturer,MPN,Rotation check,Note
+"C1,C3,C5,C8,C10,C11,C14,C16,C17,C20,C147",11,10uF,C_0805_2012Metric,jlc,C3039694,Extended,Samsung,CL21B106KAYQNNE,,"10uF 25V X7R 0805. The sources ask X7R; the Basic C15850 is X5R. Up to 16.5 V across (ISO_P15_RAW), so 25 V"
+"C2,C4,C6,C7,C9,C15,C21,C22,C23,C24,C25,C26,C27,C28,C30,C31,C32,C33,C34,C35,C36,C37,C38,C39,C40,C41,C42,C43,C44,C45,C46,C47,C52,C53,C58,C59,C60,C61,C62,C63,C64,C65,C66,C67,C68,C69,C70,C71,C72,C73,C74,C75,C76,C77,C78,C79,C80,C81,C82,C83,C84,C85,C86,C87,C88,C89,C90,C91,C92,C93,C94,C95,C96,C97,C98,C99,C100,C101,C102,C103,C104,C105,C106,C107,C108,C109,C110,C111,C112,C113,C114,C115,C116,C117,C118,C119,C120,C121,C122,C123,C124,C125,C126,C127,C128,C129,C130,C131,C132,C134,C137,C139,C140,C141,C142,C143,C145,C146,C148,C150,C151,C152,C153,C154,C156,C157,C158,C159,C160",129,100nF,C_0603_1608Metric,jlc,C14663,Basic,YAGEO,CC0603KRX7R9BB104,,"100nF 50V X7R 0603. Rated for the +/-12V rails, the highest any of the 129 sees (breakout-bom-order.csv: 0603 X7R, multi-source)"
+"C12,C13,C18,C19",4,10nF,C_0603_1608Metric,jlc,C57112,Basic,FH,0603B103K500NT,,10nF 50V X7R 0603 (sources: 0603 ceramic)
+"C29,C149",2,1uF,C_0603_1608Metric,jlc,C106858,Extended,YAGEO,CC0603KRX7R8BB105,,"1uF 25V X7R 0603. The sources ask X7R (breakout-bom-order.csv), so the Basic C15849 (X5R) is not used"
+"C48,C50",2,22pF,C_0603_1608Metric,jlc,C1653,Basic,Samsung,CL10C220JB8NNNC,,22pF 50V C0G 0603: C0G as the sources require (TIA compensation)
+"C49,C51",2,6.8nF,C_0603_1608Metric,jlc,C1631,Basic,FH,0603B682K500NT,,6.8nF 50V X7R 0603 (sources: 0603 ceramic; no dielectric named)
+C54,1,1.2nF,C_0603_1608Metric,jlc,C107073,Extended,YAGEO,CC0603KRX7R9BB122,,1.2nF 50V X7R 0603 (sources: 0603 ceramic; no dielectric named; no Basic part at this value). Microphone Sallen-Key filter: see the fab README on C0G
+C55,1,1.0nF,C_0603_1608Metric,jlc,C1588,Basic,Samsung,CL10B102KB8NNNC,,1nF 50V X7R 0603 (sources: 0603 ceramic; no dielectric named). Microphone Sallen-Key filter
+C56,1,1.5nF,C_0603_1608Metric,jlc,C1595,Extended (preferred),FH,0603B152K500NT,,1.5nF 50V X7R 0603 (sources: 0603 ceramic; no dielectric named; no Basic part). Microphone Sallen-Key filter
+C57,1,220pF,C_0603_1608Metric,jlc,C1603,Basic,Samsung,CL10B221KB8NNNC,,220pF 50V X7R 0603 (sources: 0603 ceramic; no dielectric named). Microphone Sallen-Key filter
+"C133,C138,C155",3,10uF,C_1206_3216Metric,jlc,C14860,Extended,Samsung,CL31B106KAHNNNE,,10uF 25V X7R 1206 (the sources ask X7R; the Basic C13585 is X5R). 5 V rails
+"C135,C136",2,10uF,C_1206_3216Metric,dnp,C14860,Extended,Samsung,CL31B106KAHNNNE,,DNP in the schematic: not fitted
+C144,1,220nF,C_0603_1608Metric,jlc,C21120,Basic,Samsung,CL10B224KA8NNNC,,220nF 25V X7R 0603 on +3V3 (sources: 0603 ceramic)
+C161,1,4.7uF/50V,C_1210_3225Metric,jlc,C2183952,Extended,TDK,C3225X7R1H475K250AB,,"The locked MPN (U63's EMI filter). JLC lists it with no stock on 2026-12-05: pre-order, global sourcing or consign"
+C162,1,220pF/2kV,C_1808_4520Metric,jlc,,,KEMET,C1808C221KGRACTU,,The locked MPN and rating (crosses the Intan barrier). Not in JLC's library on 2026-12-05: global sourcing or consign. Never an ordinary 220pF
+"D1,D2,D3,D44",4,SS14,D_SMA_Handsoldering,jlc,C2480,Basic,MDD (Microdiode),SS14,yes,40V 1A Schottky SMA (sources: commodity SS14). SMA: polarity and rotation
+"D4,D5,D6,D7,D8,D9,D10,D11,D12,D13,D14,D15,D16,D17,D18,D19,D20,D21,D22,D23,D24,D25,D26,D27,D28,D29,D30,D31,D32,D33,D34,D35,D36,D37,D38,D39,D45,D46",38,BAT54S,SOT-23,jlc,C47546,Extended,Nexperia,"BAT54S,215",yes,"BAT54S, Nexperia (one of the makers the sources list); no Basic BAT54S. SOT-23: rotation"
+"D40,D41,D42,D43",4,LED,LED_0603_1608Metric_Pad1.05x0.95mm_HandSolder,jlc,C2286,Basic,Hubei KENTO,KT-0603R,yes,"0603 red LED, Vf 1.8-2.4 V (sources: any 0603 red/green ~2V Vf). Polarity and rotation"
+"F1,F2,F3",3,1206L050/15YR,Fuse_1206_3216Metric_Pad1.42x1.75mm_HandSolder,jlc,C151162,Extended,Littelfuse,1206L050/15YR,,The named part
+F4,1,1206L110-C,Fuse_1206_3216Metric_Pad1.42x1.75mm_HandSolder,jlc,,,Littelfuse,1206L110-C,,"No part of this number in JLC's library on 2026-12-05. The +5V input fuse: 1.10A hold, 2.20A trip, 6V; JLC has other makers' 1206L110 parts (e.g. C49318378, YTL 1206L110/6V), not substituted here: the user's choice"
+"FB1,FB2",2,600R@100MHz,L_0805_2012Metric_Pad1.05x1.20mm_HandSolder,jlc,C1017,Basic,Sunlord,GZ2012D601TF,,600 ohm at 100 MHz 0805 bead (sources: commodity); 500 mA rated; carries the ISO 15 V rails (66 mA)
+FB3,1,600R@100MHz,L_0805_2012Metric,dnp,C1017,Basic,Sunlord,GZ2012D601TF,,DNP in the schematic: not fitted
+J1,1,Supply inlet header (M12 panel connector flying leads),PinHeader_1x05_P2.54mm_Vertical,hand-fit,,,,,,"2.54 mm through-hole header, generic; fitted by hand"
+J2,1,"Connector 0 (analog + AISENSE, task PC NI)",MDR68_Male_RightAngle,hand-fit,,,MH Connectors,3700-0121-01,,Panel connector (NI cable); through-hole
+J3,1,"Connector 1 (digital, task PC NI)",MDR68_Male_RightAngle,hand-fit,,,MH Connectors,3700-0121-01,,Panel connector (NI cable); through-hole
+J4,1,"Manual reward button (panel, recessed)",SW_PUSH-12mm,hand-fit,,,,,,"Reward button: not locked (Open question 14), through-hole"
+J5,1,Dual panel BNC: Remote reward BNC (parallel to panel button; locking -- no TRS m,BNC_Dual_RA_Isolated,hand-fit,,,Amphenol RF,031-6575,,"Panel connector, through-hole; fitted by hand once the panels are drawn (M-2)"
+J6,1,"Dual panel BNC: Reward driver out (BNC) | Behaviour camera frame time in (BNC, B",BNC_Dual_RA_Isolated,hand-fit,,,Amphenol RF,031-6575,,"Panel connector, through-hole; fitted by hand once the panels are drawn (M-2)"
+J7,1,Sync-module 40-pin GPIO header (Raspberry Pi 5 / CM5 IO Board -- see module docs,PinHeader_2x20_P2.54mm_Vertical,hand-fit,,,,,,"2.54 mm through-hole header, generic; fitted by hand"
+J8,1,Barcode -> NI optocoupler (Task 11 placeholder),PinHeader_1x02_P2.54mm_Vertical,hand-fit,,,,,,"2.54 mm through-hole header, generic; fitted by hand"
+J9,1,Barcode -> Intan optocoupler (Task 11 placeholder),PinHeader_1x02_P2.54mm_Vertical,hand-fit,,,,,,"2.54 mm through-hole header, generic; fitted by hand"
+J10,1,Barcode spare 1,PinHeader_1x02_P2.54mm_Vertical,hand-fit,,,,,,"2.54 mm through-hole header, generic; fitted by hand"
+J11,1,Barcode spare 2,PinHeader_1x02_P2.54mm_Vertical,hand-fit,,,,,,"2.54 mm through-hole header, generic; fitted by hand"
+J12,1,Barcode spare 3,PinHeader_1x02_P2.54mm_Vertical,hand-fit,,,,,,"2.54 mm through-hole header, generic; fitted by hand"
+J13,1,Dual panel BNC: Eye camera sync/barcode out (BNC) | Behavior camera sync/barcode,BNC_Dual_RA_Isolated,hand-fit,,,Amphenol RF,031-6575,,"Panel connector, through-hole; fitted by hand once the panels are drawn (M-2)"
+J15,1,Dual panel BNC: Behavior camera sync/barcode out 2 (BNC) | Behavior camera sync/,BNC_Dual_RA_Isolated,hand-fit,,,Amphenol RF,031-6575,,"Panel connector, through-hole; fitted by hand once the panels are drawn (M-2)"
+J17,1,Dual panel BNC: Behavior camera sync/barcode out 4 (BNC) | Eye/ohDPI camera fram,BNC_Dual_RA_Isolated,hand-fit,,,Amphenol RF,031-6575,,"Panel connector, through-hole; fitted by hand once the panels are drawn (M-2)"
+J18,1,Internal USB-A (sync-module port -> Task 12 USB-I2C bridge),PinHeader_1x04_P2.54mm_Vertical,hand-fit,,,,,,"2.54 mm through-hole header, generic; fitted by hand"
+J19,1,ACCES I/O USB-AO16-8A mating DB37 -- six eye channels (spec Sec.3.2),DSUB-37_Pins_Horizontal_P2.77x2.84mm_EdgePinOffset9.90mm_Housed_MountingHolesOffset11.32mm,hand-fit,,,,,,DB37 panel connector; not sourced (breakout-bom-order.csv: NOT SOURCED)
+J20,1,"Dual panel BNC: Photodiode 1 (passive, coax, photovoltaic mode) | Photodiode 2 (",BNC_Dual_RA_Isolated,hand-fit,,,Amphenol RF,031-6575,,"Panel connector, through-hole; fitted by hand once the panels are drawn (M-2)"
+J22,1,"Dual panel BNC: Microphone (battery-powered, in booth) | Ambient light sensor (b",BNC_Dual_RA_Isolated,hand-fit,,,Amphenol RF,031-6575,,"Panel connector, through-hole; fitted by hand once the panels are drawn (M-2)"
+J24,1,Dual panel BNC: Accelerometer motion energy (battery-powered custom device) | Jo,BNC_Dual_RA_Isolated,hand-fit,,,Amphenol RF,031-6575,,"Panel connector, through-hole; fitted by hand once the panels are drawn (M-2)"
+J26,1,"Dual panel BNC: Joystick Y (battery-powered, in booth) | Misc analog input 1 (pa",BNC_Dual_RA_Isolated,hand-fit,,,Amphenol RF,031-6575,,"Panel connector, through-hole; fitted by hand once the panels are drawn (M-2)"
+J28,1,"Misc analog input 1 (panel BNC, /1//2 selectable) -- /1//2 shunt header, BOTH le",PinHeader_2x03_P2.54mm_Vertical,hand-fit,,,,,,"2.54 mm through-hole header, generic; fitted by hand"
+J29,1,"Dual panel BNC: Misc analog input 2 (panel BNC, /1//2 selectable) | Misc analog ",BNC_Dual_RA_Isolated,hand-fit,,,Amphenol RF,031-6575,,"Panel connector, through-hole; fitted by hand once the panels are drawn (M-2)"
+J30,1,"Misc analog input 2 (panel BNC, /1//2 selectable) -- /1//2 shunt header, BOTH le",PinHeader_2x03_P2.54mm_Vertical,hand-fit,,,,,,"2.54 mm through-hole header, generic; fitted by hand"
+J32,1,"Misc analog input 3 (panel BNC, /1//2 selectable) -- /1//2 shunt header, BOTH le",PinHeader_2x03_P2.54mm_Vertical,hand-fit,,,,,,"2.54 mm through-hole header, generic; fitted by hand"
+J36,1,"Connector 0 (analog + AISENSE, recording NI)",MDR68_Male_RightAngle,hand-fit,,,MH Connectors,3700-0121-01,,Panel connector (NI cable); through-hole
+J37,1,Dual panel BNC: Intan analog output 1 (BNC) | Intan analog output 2 (BNC),BNC_Dual_RA_Isolated,hand-fit,,,Amphenol RF,031-6575,,"Panel connector, through-hole; fitted by hand once the panels are drawn (M-2)"
+J39,1,Dual panel BNC: Intan analog output 3 (BNC) | Intan analog output 4 (BNC),BNC_Dual_RA_Isolated,hand-fit,,,Amphenol RF,031-6575,,"Panel connector, through-hole; fitted by hand once the panels are drawn (M-2)"
+J41,1,Dual panel BNC: Intan analog output 5 (BNC) | Intan analog output 6 (BNC),BNC_Dual_RA_Isolated,hand-fit,,,Amphenol RF,031-6575,,"Panel connector, through-hole; fitted by hand once the panels are drawn (M-2)"
+J43,1,Dual panel BNC: Intan analog output 7 (BNC) | Intan analog output 8 (BNC),BNC_Dual_RA_Isolated,hand-fit,,,Amphenol RF,031-6575,,"Panel connector, through-hole; fitted by hand once the panels are drawn (M-2)"
+J45,1,"Connector 1 (digital, recording NI)",MDR68_Male_RightAngle,hand-fit,,,MH Connectors,3700-0121-01,,Panel connector (NI cable); through-hole
+J46,1,Dual panel BNC: Intan opto out: EVT_STROBE_INTAN (BNC) | Intan opto out: BARCODE,BNC_Dual_RA_Isolated,hand-fit,,,Amphenol RF,031-6575,,"Panel connector, through-hole; fitted by hand once the panels are drawn (M-2)"
+J48,1,Dual panel BNC: Intan opto out: RWD_CMD_INTAN (BNC) | Intan opto out: RWD_DLVR_I,BNC_Dual_RA_Isolated,hand-fit,,,Amphenol RF,031-6575,,"Panel connector, through-hole; fitted by hand once the panels are drawn (M-2)"
+J50,1,Dual panel BNC: Intan opto out: STIM_TRIG_INTAN (BNC) | Intan RHS stim status in,BNC_Dual_RA_Isolated,hand-fit,,,Amphenol RF,031-6575,,"Panel connector, through-hole; fitted by hand once the panels are drawn (M-2)"
+J52,1,Chassis fan 1,PinHeader_1x03_P2.54mm_Vertical,hand-fit,,,,,,"2.54 mm through-hole header, generic; fitted by hand"
+J53,1,Chassis fan 2,PinHeader_1x03_P2.54mm_Vertical,hand-fit,,,,,,"2.54 mm through-hole header, generic; fitted by hand"
+J54,1,Chassis fan 3,PinHeader_1x03_P2.54mm_Vertical,hand-fit,,,,,,"2.54 mm through-hole header, generic; fitted by hand"
+J55,1,Chassis fan 4,PinHeader_1x03_P2.54mm_Vertical,hand-fit,,,,,,"2.54 mm through-hole header, generic; fitted by hand"
+J56,1,Chassis earth stud,MountingHole_3.2mm_M3_Pad,hand-fit,,,,,,"J56, the chassis earth stud: M3 hardware and a lug (mechanical)"
+J57,1,Dual panel BNC: Line-out L (task PC AO 0) | Line-out R (task PC AO 1),BNC_Dual_RA_Isolated,hand-fit,,,Amphenol RF,031-6575,,"Panel connector, through-hole; fitted by hand once the panels are drawn (M-2)"
+L1,1,4.7uH/1.2A,L_Ferrocore_DLG-0302,jlc,C2041976,Extended,BOURNS,SDR0302-4R7ML,,"The named part (U63's EMI filter). JLC lists it with no stock on 2026-12-05: pre-order, global sourcing or consign"
+"NT1,NT2,NT3,NT4",4,NetTie_2,NetTie-2_SMD_Pad2.0mm,no-part,,,,,,"A net tie is copper, not a part"
+R1,1,90.9k,R_0603_1608Metric,jlc,C23129,Extended,UNI-ROYAL,0603WAF9092T5E,,1% thick film 0603 (E96)
+"R2,R4",2,10.0k,R_0603_1608Metric,jlc,C25804,Basic,UNI-ROYAL,0603WAF1002T5E,,1% thick film 0603
+R3,1,93.1k,R_0603_1608Metric,jlc,C23266,Extended,UNI-ROYAL,0603WAF9312T5E,,1% thick film 0603 (E96)
+"R5,R6,R7,R8,R9,R10,R11,R12,R13,R14,R15,R16,R17,R18,R19,R20,R21,R22,R23,R78,R79,R80,R81,R82,R83,R84,R85,R86,R87,R88,R89,R90,R91,R92,R93,R94,R95,R96,R97,R98,R99,R100,R101,R102,R103,R104,R105,R106,R107,R108,R109,R110,R187,R203,R204,R205,R206,R207,R208,R211,R216,R221,R222,R223",64,100,R_0603_1608Metric,jlc,C22775,Basic,UNI-ROYAL,0603WAF1000T5E,,1% thick film 0603
+"R24,R111,R114,R117,R190,R209,R210,R213,R218",9,10k,R_0603_1608Metric,jlc,C25804,Basic,UNI-ROYAL,0603WAF1002T5E,,1% thick film 0603
+"R25,R26",2,330,R_0603_1608Metric,jlc,C23138,Basic,UNI-ROYAL,0603WAF3300T5E,,1% thick film 0603
+"R27,R35,R37,R43,R53,R55,R57,R59,R61,R67,R73",11,10,R_0603_1608Metric,jlc,C22859,Basic,UNI-ROYAL,0603WAF100JT5E,,1% thick film 0603
+"R28,R29,R30,R31,R32,R33,R34,R36,R42,R52,R54,R56,R58,R60,R66,R72,R212,R217",18,1k,R_0603_1608Metric,jlc,C21190,Basic,UNI-ROYAL,0603WAF1001T5E,,1% thick film 0603
+"R38,R40",2,180k,R_0603_1608Metric,jlc,C22827,Extended (preferred),UNI-ROYAL,0603WAF1803T5E,,1% thick film 0603 (sources: 1%)
+"R39,R41",2,1.6k,R_0603_1608Metric,jlc,C22847,Extended,UNI-ROYAL,0603WAF1601T5E,,1% thick film 0603
+"R44,R45,R46,R47,R62,R63,R64,R65,R68,R69,R70,R71,R74,R75,R76,R77",16,10.0k 0.1%,R_0603_1608Metric,jlc,C95204,Extended,YAGEO,RT0603BRD0710KL,,"10k 0.1% 25ppm thin film 0603 (sources: 0.1% thin film, e.g. Yageo)"
+"R48,R49",2,12.1k,R_0603_1608Metric,jlc,C22864,Extended,UNI-ROYAL,0603WAF1212T5E,,1% thick film 0603 (E96)
+"R50,R51",2,23.2k,R_0603_1608Metric,jlc,C23346,Extended,UNI-ROYAL,0603WAF2322T5E,,1% thick film 0603 (E96)
+"R112,R115,R118,R214,R219",5,1M,R_0603_1608Metric,jlc,C22935,Basic,UNI-ROYAL,0603WAF1004T5E,,1% thick film 0603
+"R113,R116,R119,R188,R189,R192,R193,R215,R220",9,2.2k,R_0603_1608Metric,jlc,C4190,Basic,UNI-ROYAL,0603WAF2201T5E,,1% thick film 0603
+R120,1,1M,R_0603_1608Metric,dnp,C22935,Basic,UNI-ROYAL,0603WAF1004T5E,,DNP in the schematic: not fitted
+R121,1,2.2k,R_0603_1608Metric,dnp,C4190,Basic,UNI-ROYAL,0603WAF2201T5E,,DNP in the schematic: not fitted
+"R122,R124,R126,R128,R130,R132,R134,R136,R138,R140,R142,R144,R146,R148,R150,R152,R154,R156,R158,R160,R162,R164,R166,R168,R171,R173,R175,R177,R179,R181",30,249,R_0603_1608Metric,jlc,C22919,Extended,UNI-ROYAL,0603WAF2490T5E,,1% thick film 0603 (sources: E96 1%; load-bearing)
+"R123,R125,R127,R129,R131,R133,R135,R137,R139,R141,R143,R145,R147,R149,R151,R153,R155,R157,R159,R161,R163,R165,R167,R169,R172,R174,R176,R178,R180,R182,R184,R186",32,3.9k,R_0603_1608Metric,jlc,C23018,Basic,UNI-ROYAL,0603WAF3901T5E,,1% thick film 0603
+R170,1,0,R_0603_1608Metric,dnp,,,,,,"R170, the isolated-5V fallback bridge: DNP on every board built to this lock (B-22)"
+"R183,R185",2,301,R_0603_1608Metric,jlc,C25192,Extended,UNI-ROYAL,0603WAF3010T5E,,1% thick film 0603 (sources: E96 1%)
+R191,1,442k,R_0603_1608Metric,jlc,C23175,Extended,UNI-ROYAL,0603WAF4423T5E,,1% thick film 0603 (sources: E96 1%)
+R194,1,680,R_0603_1608Metric,jlc,C23228,Basic,UNI-ROYAL,0603WAF6800T5E,,1% thick film 0603
+R195,1,390,R_0603_1608Metric,jlc,C23151,Basic,UNI-ROYAL,0603WAF3900T5E,,1% thick film 0603
+"R196,R197",2,DNP,R_0603_1608Metric,dnp,,,,,,"R196, R197: gain-trim positions, DNP, fitted at bring-up if needed (K-13)"
+"R198,R199,R200,R201,R202",5,47,R_0603_1608Metric,jlc,C23182,Basic,UNI-ROYAL,0603WAF470JT5E,,1% thick film 0603 (sources: 1%)
+R224,1,0R/10R,R_0603_1608Metric,dnp,C21189,Basic,UNI-ROYAL,0603WAF0000T5E,,R224: DNP by default; 0R (C21189) or 10R (C22859) chosen at bring-up (D-3)
+TP1,1,+12V,TestPoint_THTPad_2.0x2.0mm_Drill1.0mm,no-part,,,,,,A bare plated pad (TP1-TP7); nothing to place
+TP2,1,-12V,TestPoint_THTPad_2.0x2.0mm_Drill1.0mm,no-part,,,,,,A bare plated pad (TP1-TP7); nothing to place
+TP3,1,+5V,TestPoint_THTPad_2.0x2.0mm_Drill1.0mm,no-part,,,,,,A bare plated pad (TP1-TP7); nothing to place
+TP4,1,+3V3,TestPoint_THTPad_2.0x2.0mm_Drill1.0mm,no-part,,,,,,A bare plated pad (TP1-TP7); nothing to place
+TP5,1,ISO_P12,TestPoint_THTPad_2.0x2.0mm_Drill1.0mm,no-part,,,,,,A bare plated pad (TP1-TP7); nothing to place
+TP6,1,ISO_N12,TestPoint_THTPad_2.0x2.0mm_Drill1.0mm,no-part,,,,,,A bare plated pad (TP1-TP7); nothing to place
+TP7,1,INTAN_GND,TestPoint_THTPad_2.0x2.0mm_Drill1.0mm,no-part,,,,,,A bare plated pad (TP1-TP7); nothing to place
+U1,1,LD1117S33TR_SOT223,SOT-223-3_TabPin2,jlc,C86781,Extended,STMicroelectronics,LD1117S33TR,yes,The named part. SOT-223: rotation
+U2,1,IH1215D,Converter_DCDC_XP_POWER-IHxxxxD_THT,hand-fit,C5740737,Extended,XP Power,IH1215D,,Through-hole DC/DC; JLC lists it with no stock on 2026-12-05. Buy and fit by hand (or consign for THT assembly). Straddles the Intan slot
+U3,1,TPS7A4901,HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm,jlc,C16430,Extended,Texas Instruments,TPS7A4901DGNR,yes,The named part. HVSSOP-8 with exposed pad: rotation; fab-look A1 (vias under the pad)
+U4,1,TPS7A3001,HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm,jlc,C33835,Extended,Texas Instruments,TPS7A3001DGNR,yes,The named part. HVSSOP-8 with exposed pad: rotation; fab-look A1
+"U5,U6,U7,U14",4,SN74LVC541APW,Texas_PW0020A_TSSOP-20_4.4x6.5mm_P0.65mm,jlc,C113281,Extended,Texas Instruments,SN74LVC541APWR,yes,"The named part, on reel (APWR). TSSOP-20: rotation"
+"U8,U9,U10,U11,U15,U70,U71,U72,U73,U74,U75",11,SN74AHCT541PW,Texas_PW0020A_TSSOP-20_4.4x6.5mm_P0.65mm,jlc,C50989,Extended,Texas Instruments,SN74AHCT541PWR,yes,The named part (procurement-check.md: AHCT not HCT). TSSOP-20: rotation
+U12,1,SN74HCT32D,SOIC-14_3.9x8.7mm_P1.27mm,jlc,C6781,Extended,Texas Instruments,SN74HCT32DR,yes,"The named part, on reel (DR). SOIC: rotation"
+U13,1,SN74HCT14D,SOIC-14_3.9x8.7mm_P1.27mm,jlc,C6769,Extended,Texas Instruments,SN74HCT14DR,yes,The named part. SOIC: rotation
+"U16,U17,U18,U19,U20,U21,U24,U25,U26,U27,U28,U29,U30,U39,U41,U43,U45,U47,U49,U51,U53",21,INA105KU,SOIC-8_3.9x4.9mm_P1.27mm,jlc,C364891,Extended,Texas Instruments,INA105KU/2K5,yes,The named part. SOIC: rotation
+U22,1,OPA2197IDR,SOIC-8_3.9x4.9mm_P1.27mm,jlc,C139363,Extended,Texas Instruments,OPA2197IDR,yes,The named part. SOIC: rotation
+U23,1,OPA4197IDR,SOIC-14_3.9x8.7mm_P1.27mm,jlc,C2058532,Extended,Texas Instruments,OPA4197IDR,yes,The named part. SOIC: rotation
+"U31,U32,U33,U34,U35,U36,U37",7,OPA4192IDR,SOIC-14_3.9x8.7mm_P1.27mm,jlc,C2057908,Extended,Texas Instruments,OPA4192IDR,yes,The named part. SOIC: rotation
+"U38,U40,U42,U44,U46,U48,U50,U52",8,ADG1206YRUZ,TSSOP-28_4.4x9.7mm_P0.65mm,jlc,C578998,Extended,Analog Devices,ADG1206YRUZ-REEL7,yes,"The named part. JLC lists it with no stock on 2026-12-05 (C578998; C578997 is the tube): pre-order, global sourcing or consign. TSSOP-28: rotation"
+"U54,U76",2,LM339,SOIC-14_3.9x8.7mm_P1.27mm,jlc,C74559,Extended,Texas Instruments,LM339ADR,yes,"The named part LM339AD, on reel (ADR). SOIC: rotation"
+U55,1,MCP4728,MSOP-10_3x3mm_P0.5mm,jlc,C108207,Extended,Microchip,MCP4728-E/UN,yes,The named part (0.5 mm pitch). MSOP-10: rotation
+"U56,U57,U58,U59,U60,U61,U64",7,ACSL-6400-00TE,SOIC-16_3.9x9.9mm_P1.27mm,jlc,C2926376,Extended,Broadcom,ACSL-6400-00TE,yes,The named part. SOIC-16: rotation; it straddles a slot (B-11)
+U62,1,TMA-0505S,Converter_DCDC_TRACO_TMA-05xxS_12xxS_Single_THT,dnp,C5454708,Extended,TRACO POWER,TMA0505S,,DNP by design (B-22): not fitted
+U63,1,TMR 1-0511,Converter_DCDC_TRACO_TMR-1-xxxx_Single_THT,hand-fit,C7362907,Extended,TRACO POWER,TMR 1-0511,,Through-hole DC/DC; JLC lists it with no stock on 2026-12-05. Buy and fit by hand. Straddles the Intan slot
+U65,1,ACSL-6420-00TE,SOIC-16_3.9x9.9mm_P1.27mm,jlc,C6795979,Extended,Broadcom,ACSL-6420-00TE,yes,The named part; JLC stock 48 on 2026-12-05 (one a board). SOIC-16: rotation; straddles a slot
+U66,1,MCP2221A,SOIC-14_3.9x8.7mm_P1.27mm,jlc,C626750,Extended,Microchip,MCP2221AT-I/SL,yes,"The named part in SOIC-14, on reel (AT-I/SL). SOIC: rotation"
+U67,1,MCP23017 (I2C 0x20),SOIC-28W_7.5x17.9mm_P1.27mm,jlc,C47023,Extended,Microchip,MCP23017-E/SO,yes,The named part (SOIC-28W). SOIC: rotation
+U68,1,MCP23017 (I2C 0x21),SOIC-28W_7.5x17.9mm_P1.27mm,jlc,C47023,Extended,Microchip,MCP23017-E/SO,yes,The named part (SOIC-28W). SOIC: rotation
+U69,1,74HCT123D,SOIC-16_3.9x9.9mm_P1.27mm,jlc,C5961,Extended,Nexperia,"74HCT123D,653",yes,The named part (Nexperia). SOIC-16: rotation
