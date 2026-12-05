@@ -210,19 +210,35 @@ def bom_cpl(parts: list[dict], pmap: list[dict], pos: list[dict], out: Path) -> 
         groups[(placement(p, row), pmap.index(row), p["Value"], fp)].append(ref)
     order = sorted(groups, key=lambda k: (_key(sorted(groups[k], key=_key)[0])))
 
-    bom, sourcing = [], []
+    # JLCPCB's BOM: one line per LCSC part (fab fix round 1). Two schematic values can map
+    # to one part ("10.0k" and "10k", both C25804; U67 and U68's MCP23017s, told apart by
+    # their I2C address, both C47023): their lines are merged, the values joined by " / ".
+    lines = {}                       # LCSC part -> [values, refs, footprint, MPN]
+    sourcing = []
     for k in order:
         how, i, value, fp = k
         refs = sorted(groups[k], key=_key)
         r = pmap[i]
-        comment = value if not r["MPN"] or r["Value"] == "*" else f"{value} {r['MPN']}"
         if how == "jlc":
-            bom.append([comment, ",".join(refs), fp, r["LCSC Part #"]])
+            # an unmatched part (empty LCSC cell: C162, F4) keeps a line of its own
+            line = lines.setdefault(r["LCSC Part #"] or k,
+                                    [[], [], fp, "" if r["Value"] == "*" else r["MPN"]])
+            if line[2] != fp:
+                raise FabError(f"{r['LCSC Part #']}: one part on two footprints, "
+                               f"{line[2]} and {fp}")
+            line[0].append(value)
+            line[1] += refs
         why = r["Note"] if how != "dnp" or r["Placement"] == "dnp" else \
             "DNP in the schematic: not fitted"
         sourcing.append([",".join(refs), len(refs), value[:80], fp, how,
                          r["LCSC Part #"] if how != "no-part" else "", r["Library"],
                          r["Manufacturer"], r["MPN"], r["Rotation check"], why])
+    bom = []
+    for key, (values, refs, fp, mpn) in lines.items():
+        value = " / ".join(dict.fromkeys(values))
+        comment = f"{value} {mpn}" if mpn else value
+        bom.append([comment, ",".join(sorted(refs, key=_key)), fp,
+                    key if isinstance(key, str) else ""])
     write_csv(out / f"{NAME}-bom-jlc.csv", ["Comment", "Designator", "Footprint",
                                             "LCSC Part #"], bom)
     write_csv(out / f"{NAME}-sourcing-jlc.csv",

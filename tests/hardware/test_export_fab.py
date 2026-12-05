@@ -105,6 +105,81 @@ def test_assign_refuses_an_unmapped_part_and_a_map_that_would_fit_a_dnp_part():
     assert ef.placement({"DNP": "DNP"}, got["R3"]) == "dnp"
 
 
+def test_bom_has_one_line_per_lcsc_part():
+    """JLCPCB's BOM format: one line per LCSC part (fab fix round 1: C25804 and C47023 were
+    each on two lines). Unmatched parts (an empty LCSC cell) keep a line each."""
+    lcsc = [row["LCSC Part #"] for row in rows(FAB / "breakout-bom-jlc.csv")
+            if row["LCSC Part #"]]
+    assert len(lcsc) == len(set(lcsc)), sorted({c for c in lcsc if lcsc.count(c) > 1})
+
+
+# ---- holes: JLCPCB's pad hole to hole (fab fix round 1) -------------------------------------
+PAD_HOLE_TO_HOLE = 0.45     # JLCPCB capabilities, "Pad Hole-to-Hole Spacing", edge to edge
+
+
+def drill_holes(text: str) -> list[tuple[str, float, float, float]]:
+    """(kind, x, y, diameter) for every hole of a KiCad Excellon file, kind "via" or "pad" by
+    the tool's TA.AperFunction (ViaDrill or ComponentDrill). Refuses a routed slot (G85,
+    G00), which this check does not model."""
+    kind, tools, tool, out = None, {}, None, []
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("; #@! TA.AperFunction"):
+            kind = "via" if line.endswith("ViaDrill") else "pad"
+        elif line[:1] == "T" and "C" in line:
+            n, d = line[1:].split("C")
+            tools[n] = (kind, float(d))
+        elif line[:1] == "T" and line[1:].isdigit():
+            tool = line[1:]
+        elif line[:1] == "X":
+            assert "G85" not in line and "G00" not in line, f"a routed hole: {line}"
+            x, y = line[1:].split("Y")
+            k, d = tools[tool]
+            out.append((k, float(x), float(y), d))
+        assert not line.startswith(("G85", "G00", "M15")), f"a routed hole: {line}"
+    return out
+
+
+def via_pad_pairs(holes, limit=PAD_HOLE_TO_HOLE) -> list[tuple[float, tuple, tuple]]:
+    """(gap, via, pad) for every via whose hole is under `limit` mm, edge to edge, from a
+    plated pad's hole."""
+    pads = [h for h in holes if h[0] == "pad"]
+    out = []
+    for v in (h for h in holes if h[0] == "via"):
+        for p in pads:
+            gap = ((v[1] - p[1]) ** 2 + (v[2] - p[2]) ** 2) ** 0.5 - v[3] / 2 - p[3] / 2
+            if gap < limit:
+                out.append((round(gap, 4), v, p))
+    return sorted(out)
+
+
+def test_no_via_within_jlcs_pad_hole_to_hole_of_a_plated_pad():
+    """No via's hole within 0.45 mm of a plated pad's hole, edge to edge, in the plated drill
+    file JLCPCB drills from. The engine holds a via only the board's 0.25 mm from any drill;
+    three vias it put in their own pads' rings (J3.1, J3.46, J7.22, 0.26 to 0.27 mm) were
+    taken out by pad_vias.py (stages 10 and 11)."""
+    holes = drill_holes((FAB / "gerber" / "breakout-PTH.drl").read_text())
+    assert sum(h[0] == "via" for h in holes) > 1000 and sum(h[0] == "pad" for h in holes) > 100
+    assert via_pad_pairs(holes) == []
+
+
+def test_via_pad_check_sees_a_via_by_a_pad():
+    """Negative control: the committed drill file with one via added 0.27 mm (edge to edge)
+    from J7.22's 1.0 mm hole, where the engine had put ACC_TRIG's, is caught; and one at
+    0.46 mm is not."""
+    text = (FAB / "gerber" / "breakout-PTH.drl").read_text()
+    holes = drill_holes(text)
+    pad = next(h for h in holes if h[0] == "pad" and abs(h[1] - 128.4) < 1e-6
+               and abs(h[2] + 94.46) < 1e-6)
+    assert pad[3] == 1.0
+    centre = 0.27 + 0.15 + 0.5
+    near = text.replace("\nT1\n", f"\nT1\nX{128.4 + centre:.3f}Y-94.46\n", 1)
+    got = via_pad_pairs(drill_holes(near))
+    assert len(got) == 1 and abs(got[0][0] - 0.27) < 1e-3 and got[0][2] == pad
+    far = text.replace("\nT1\n", f"\nT1\nX{128.4 + 0.46 + 0.65:.3f}Y-94.46\n", 1)
+    assert via_pad_pairs(drill_holes(far)) == []
+
+
 def test_committed_file_set():
     have = sorted(str(p.relative_to(FAB)) for p in FAB.rglob("*") if p.is_file()
                   and p.parent.name != "sources" and p.name not in ("README.md", "jlc-parts.csv", "jlc-dfm.kicad_dru"))
