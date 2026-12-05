@@ -78,7 +78,7 @@ R13's own necks are in §6.
 | R0 | `C75`, `U32`'s -12V bypass, (260.75, 207.25) | nudged 1.0 mm west (the controller's ruling): pad 1 is now 4.15 mm from `U32` pin 11 centre to centre (3.36 before), 2.84 mm copper to copper (1.91 before), about 0.8 mm farther | a bypass capacitor farther from its pin; where it was, only one of its pads could reach its plane |
 | R1 | the fan pair, inlet to the left edge | `FAN_RTN` does not run beside `FAN_12V` through the buffers' field: between the inlet and their diagonals the two are up to 10.65 mm apart (at (100.1, 33.75)), and the loop between their legs is about 622 mm². `FAN_12V` 214.3 mm, 10 vias; `FAN_RTN` 256.5 mm, 16 vias (6.51 mm of it the In2.Cu hop). Both 0.8 mm (N-3), both at x < 169 (G-24) | accepted as G-24 reads (the controller's ruling): a dedicated pair, never over AGND. Fan noise couples into a loop this size; the fans' current is about 240 mA |
 | R2 | the pair across the camera-sync lanes, x 49.9 to 69.4, y 45.4 to 65.0 | 10 crossings (each fan net over `CAM_SYNC_BEH1` to `BEH4` and `CAM_SYNC_EYE`), each at 90.0°, the pair on F.Cu over the lanes on B.Cu with In1 and In2 between, on the lanes' north-west runs | the user's decision (2026-11-29): the headers stay, the pair crosses square. `floorplan.md`'s "barcode strip" (x 75 to 110, y 80 to 150) is not crossed |
-| R3 | `FAN_RTN`'s In2.Cu hop, x 160.5-162, y 89.5-97 (`FAN_RTN_IN2_AREA`) | 1.0 mm on In2.Cu, 6.51 mm, inside the +3V3 pour of the DGND region, one via each end | N-3's curve gives 0.78 mm inner at F1's 1.0 A trip: 0.22 mm of margin |
+| R3 | `FAN_RTN`'s In2.Cu hop, x 160.5-162, y 89.5-97 (`FAN_RTN_IN2_AREA`) | 1.0 mm on In2.Cu, 6.51 mm, inside the +3V3 pour of the DGND region, one via each end | N-3's curve gives 0.78 mm inner at F1's 1.0 A trip in 35 µm copper: 0.22 mm of margin. **2026-12-05:** JLCPCB's finished 1 oz inner copper is 0.030 mm (S-3), where the curve gives 0.91 mm: 0.09 mm of margin |
 | R4 | the corner under `U11`/`U73` (x 83-97, y 159-168) | stage 11's negotiated corner (task R13-corner) re-laid `RHS_STIM_OUT`, `RWD_CMD_INTAN_BUF`, `RWD_DLVR` and `RWD_DLVR_INTAN_BUF` there. Least gaps, measured by the corner's review: 0.218 mm (`RWD_CMD_INTAN_BUF` to `STIM_TRIG_INTAN_BUF`'s via), 0.236 mm (`C154.2`'s via to `RWD_DLVR_INTAN_BUF`, B.Cu), 0.242 mm (`R113.1`'s 0.4 mm route to `C154.2`'s via, on the diagonal leg), 0.65 mm (`C154.2`'s via to `PD2_COMP_TPC`, N-13's 0.6) | DRC passes each; all within 0.05 mm of their limits |
 | R5 | `R113.1`, `R116.1`, `R119.1` (`PD1_COMP`'s, `PD2_COMP`'s and the next pull-up's +3V3 pads) | `R113.1` reaches +3V3 only through `R116.1`'s pad (its 0.4 mm route ends there), and `R116.1` only by F.Cu to a via at (94.4, 160.3) and B.Cu north along x 95.05 to `R119.1`'s way, which reaches the plane by a via at (88.6, 149.5): three pull-ups on one 0.4 mm chain, 3 vias, about 25 mm | +3V3's In2.Cu fill ends at y 150 here (In2.Cu under the corner is +5V). Pull-up currents are 1.5 mA at most each. History: an S-5/N-6 exception (0.15 mm DRC rule areas for `R113.1`'s +3V3 branch) was made in 3439158 and dropped in ba62e83, once stage 11's corner gave `R113.1` a 0.4 mm way; no track on the board is under S-5 or N-6 (routing-brief §6; `test_s5_n6_hold_with_no_exception`) |
 | R6 | `U6.19`/`U6.20`, `U8.20`, `U9.20`, `U10.20`, `U11.19` | five of stage 11's held ways are not laid as held (`s12_rails_fan.REPLACED`): `U6.20`'s site walled `U6.19` (laid to (110.8, 37.95), `U6.19` to (111.5, 35.95)); the driver pairs' pin-20 +5V stubs, drawn for 0.2 mm, stand 0.15 mm from pin 19's DGND via at N-6's 0.4 mm (laid 0.075 mm further south, 0.225 mm); `U11.19`'s site via was 0.48 mm from `U11.18` (`PD1_COMP_TPC`, N-13's 0.6 mm; laid 0.3 mm further west, 0.695 mm) | each the same pad and plane, by a way DRC passes; the held ways were never tried at their laid width |
@@ -120,3 +120,19 @@ or less. Each accepted and forced piece is held to the width in its row: stage 1
 `ACCEPTED_NECKS` and `FORCED_NECKS` record it, and `neck_faults` refuses the piece if it
 splits off narrower, or, for R10's three, if it meets the rest anywhere but at its ruled site
 (`plane_necks`' joins).
+
+## 7. Fab preparation (2026-12-05)
+
+JLCPCB, 1.6 mm, 1 oz copper on all four layers, ENIG: the user's decisions of 2026-12-05
+(`constraints.md` S-3). The DFM check is `fab/README.md` §4; these are what it leaves for a
+person.
+
+| # | Where | What | Why it is listed |
+|---|---|---|---|
+| F1 | the quote form | **inner copper weight 1 oz**, which is not JLCPCB's default (0.5 oz) | every inner-layer current figure assumes it |
+| F2 | the inner layers | JLCPCB's finished 1 oz inner copper is 0.030 mm, not the 35 µm `constraints.md` §4 used: N-3's inner width at 1.0 A is 0.91 mm (R3 above keeps 0.09 mm), N-10's 41 mΩ about 71 squares, not 83 | a margin the routing tasks did not see |
+| F3 | `J3` pads 1 and 46, `J7` pad 22 | a via 0.264 to 0.273 mm (hole to hole) from its own pad's hole, same net; JLCPCB asks 0.45 mm between pad holes, 0.2 between vias | moving the vias changes copper |
+| F4 | the silkscreen | text 0.8 mm high (JLCPCB: 1.0 mm, "will be unidentifiable" below); footprint outlines 0.12 mm (JLCPCB: 0.15) | the text heights came from R13's silkscreen pass; the outlines are the library's |
+| F5 | the whole board | no fiducials and no rails; Standard assembly asks for both | JLCPCB can add them on rails |
+| F6 | `C162`, `F4`, `U38`-`U52`, `C161`, `L1` | not in JLCPCB's library, or listed with no stock (`fab/README.md` §5) | they must be sourced before assembly |
+

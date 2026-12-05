@@ -999,6 +999,13 @@ kicad-cli pcb export pos --format csv --units mm \
   -o hardware/breakout/fab/breakout-pos.csv hardware/breakout/breakout.kicad_pcb
 ```
 
+> **Note from fab prep (2026-12-05).** Step 3 is done for JLCPCB, the user's choice of fab
+> house (with 1.6 mm, 1 oz copper on all four layers, ENIG: `constraints.md` S-3), by
+> `hardware/gen/export_fab.py` rather than the three commands above: the same exports with
+> JLCPCB's settings, the PTH and NPTH drills apart, the position file, and JLCPCB's BOM and
+> CPL. `hardware/breakout/fab/README.md` has the quote-form settings and the DFM check.
+> Steps 1 and 2, the panel drawings, wait for the cable coupon test-fit.
+
 - [ ] **Step 4: Render and read both sides**
 
 ```bash

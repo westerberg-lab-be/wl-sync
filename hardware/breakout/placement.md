@@ -29,8 +29,8 @@ nothing mirrored. Every coordinate below is given as (x, y) in the board file's 
 |---|---|---|
 | Outline | 430 × 240 mm, corners at (0, 0) and (430, 240), square | floorplan §1; S-2. No corner radius is in the sources. |
 | Copper layers | F.Cu, In1.Cu, In2.Cu, B.Cu; the two inner layers typed as planes | S-1 |
-| Thickness | 1.6 mm | S-3 |
-| Stack-up block | **not written** | The three dielectric thicknesses are not in the sources (S-3; constraints Open question 8). pcbnew derives a default from the layer count and the thickness, and that default is not design data. |
+| Thickness | 1.6 mm nominal; the stack-up adds up to 1.596 mm (1.566 mm pressed, JLCPCB's figure, plus the two masks), which is what pcbnew records | S-3 |
+| Stack-up block | **JLCPCB's `JLC041611-7628`** (since 2026-12-05) | S-3, the user's decision of 2026-12-05: JLCPCB, 1.6 mm, 1 oz copper on all four layers, ENIG. Copper 0.035 / 7628 prepreg 0.203 / copper 0.030 / core 1.03 / copper 0.030 / prepreg 0.203 / copper 0.035 mm, written by the generator (`STACKUP`). Until then it was not written: the three dielectric thicknesses were not in the sources, and pcbnew's default is not design data. |
 | Components | all on F.Cu | S-4 |
 | Board mounting holes | **eight placed**, `H3` to `H10` | Not in the sources; placed by task R0 on the user's decision of 2026-11-22: unplated 3.2 mm, no net, each in a 3.6 mm keep-out (M-16; §7, "The board's mounting holes"; constraints Open question 8). |
 

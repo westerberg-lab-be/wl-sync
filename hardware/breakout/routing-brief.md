@@ -117,10 +117,15 @@ the NI island reports 144 by both this count and DRC.
 ## 2. Stack-up and net classes
 
 **Stack-up** (S-1, S-3, S-4): four layers, signal / ground / power / signal; 1.6 mm;
-35 µm copper on all four; every part on L1. The two inner layers are typed as planes.
-**The board file has no stack-up block**: the dielectric thicknesses are not in the
-sources (`constraints.md` Open question 8), so no impedance figure can be computed, and
-none is asked for except N-9's pair.
+1 oz copper on all four, ENIG, made by JLCPCB **[the user, 2026-12-05]**; every part on L1.
+The two inner layers are typed as planes. **The board file has a stack-up block since
+2026-12-05**, JLCPCB's build `JLC041611-7628` (S-3): copper 0.035 / prepreg 0.203 / copper
+0.030 / core 1.03 / copper 0.030 / prepreg 0.203 / copper 0.035 mm. Note the inner copper:
+JLCPCB's finished 1 oz inner layer is 0.030 mm, and this brief's and `constraints.md`'s
+inner-layer widths were computed at 35 µm (S-3 gives them again at 30 µm; `FAN_RTN`'s
+1.0 mm hop still clears N-3's 0.91 mm). No impedance is controlled; whether any should be
+is still open (Open question 8), and N-9's pair is full-speed USB. Before 2026-12-05 the
+file had no stack-up block, because the dielectric thicknesses were not in the sources.
 
 **Classes.** Membership is in `breakout.kicad_pro` (`net_settings`), one class per net,
 written by the generator from `constraints.md` §4. The widths are enforced as minimums by
@@ -358,7 +363,9 @@ relying on the line.
 **There is no length-matching or skew rule on this board except these four:**
 
 - N-9: `USB_DP_PI` and `USB_DM_PI` as one coupled pair, matched, over unbroken `DGND`.
-  No width or gap is given, because the dielectric is not in the sources.
+  No width or gap is given: the dielectric was not in the sources when the rule was
+  written, and with JLCPCB's build now known (S-3) the pair is still uncontrolled, being
+  full-speed USB; impedance control is open (Open question 8).
 - B-18: each `MUX_OUTn` and its `AGND` sense trace equal in length across the gap.
 - K-33: the two paralleled outputs of each LED-driver pair join by short, equal traces.
 - K-23: the two legs of each ÷1/÷2 divider laid out symmetrically.
@@ -462,7 +469,7 @@ holes").
 | Series termination on the MDR68-bound buffers | Open question 9, K-32 | no footprints exist; note the lengths you route |
 | A local bypass for `U1` | Open question 20, P-13 | no part exists; `U1` is at the entry capacitors |
 | `J4`, the reward button | Open question 14 | board-mounted or wired; its pads are placed either way |
-| Corner radius, stack-up, fab house | Open question 8 | none is on the board. The mounting holes are (above) |
+| Corner radius, standoff material, stiffness, impedance control | Open question 8 | none is on the board. The mounting holes are (above); the fab house and stack-up were decided on 2026-12-05 (JLCPCB, 1.6 mm, 1 oz on all four layers, ENIG; §2) |
 | The 362 parts placed by rule | `placement.md` §7 and §10 | proposals; read the board before routing it |
 | The regions are deeper than the connectors now need | `placement.md` §10 item 8 | there is spare depth behind each connector row |
 
@@ -507,8 +514,9 @@ run over `AGND` to `J1` (§7 there; M-13); the MDR68 openings and jacksockets (�
   V-3). The plan's Step 1 exports `User.Drawings`, which is empty today: the panel
   outlines, the sub-plate windows of `panel-elevations.md` §6 and the MDR68 openings and
   counterbores of §8 have still to be drawn, the last after the coupon test-fit;
-- Gerbers, drill and position files from the routed board (Step 3), which want a
-  stack-up and a fab house first (Open question 8);
+- Gerbers, drill and position files from the routed board (Step 3). With the fab house
+  and stack-up decided (2026-12-05, §2) they are written by `hardware/gen/export_fab.py`
+  into `fab/`, with JLCPCB's BOM and CPL (`fab/README.md`);
 - the renders of Step 4;
 - the BNC holes at 5.56 mm (R10) and the labels by hole (R11, `panel-elevations.md` §4).
 
@@ -554,7 +562,10 @@ person, once, before fab. Run it with KiCad's own Python, from the repository ro
   against `--baseline` if given.
 - **Layer 4, `--kicad-happy`:** kicad-happy's findings new in the board, advisory only.
   Its return-path figures are re-measured on the adjacent plane: with no stack-up in the
-  board file it samples the opposite outer layer instead.
+  board file it sampled the opposite outer layer instead. The board has carried JLCPCB's
+  stack-up since 2026-12-05, so the analyzer now reads the adjacent layer itself, and the
+  judge's "analyzer artefact" verdict (given only when the board has no stack-up) no longer
+  arises.
 
 **Partial mode, the stage contract** (task R2, amended in its fix round 1). A board routed
 through stage N is judged against three lists `route_breakout.py` writes, each the union over
