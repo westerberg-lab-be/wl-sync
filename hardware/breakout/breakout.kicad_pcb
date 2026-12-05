@@ -3,7 +3,7 @@
 	(generator "pcbnew")
 	(generator_version "10.0")
 	(general
-		(thickness 1.6)
+		(thickness 1.59648)
 		(legacy_teardrops no)
 	)
 	(paper "A2")
@@ -32,6 +32,67 @@
 		(33 "B.Fab" user)
 	)
 	(setup
+		(stackup
+			(layer "F.SilkS"
+				(type "Top Silk Screen")
+			)
+			(layer "F.Paste"
+				(type "Top Solder Paste")
+			)
+			(layer "F.Mask"
+				(type "Top Solder Mask")
+				(thickness 0.01524)
+			)
+			(layer "F.Cu"
+				(type "copper")
+				(thickness 0.035)
+			)
+			(layer "dielectric 1"
+				(type "prepreg")
+				(thickness 0.203)
+				(material "FR4 7628 (JLC041611-7628)")
+				(epsilon_r 4.4)
+				(loss_tangent 0.02)
+			)
+			(layer "In1.Cu"
+				(type "copper")
+				(thickness 0.03)
+			)
+			(layer "dielectric 2"
+				(type "core")
+				(thickness 1.03)
+				(material "FR4 core (JLC041611-7628)")
+				(epsilon_r 4.4)
+				(loss_tangent 0.02)
+			)
+			(layer "In2.Cu"
+				(type "copper")
+				(thickness 0.03)
+			)
+			(layer "dielectric 3"
+				(type "prepreg")
+				(thickness 0.203)
+				(material "FR4 7628 (JLC041611-7628)")
+				(epsilon_r 4.4)
+				(loss_tangent 0.02)
+			)
+			(layer "B.Cu"
+				(type "copper")
+				(thickness 0.035)
+			)
+			(layer "B.Mask"
+				(type "Bottom Solder Mask")
+				(thickness 0.01524)
+			)
+			(layer "B.Paste"
+				(type "Bottom Solder Paste")
+			)
+			(layer "B.SilkS"
+				(type "Bottom Silk Screen")
+			)
+			(copper_finish "ENIG")
+			(dielectric_constraints no)
+		)
 		(pad_to_mask_clearance 0)
 		(allow_soldermask_bridges_in_footprints no)
 		(tenting
@@ -98,7 +159,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -328,7 +389,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -468,7 +529,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -818,7 +879,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -958,7 +1019,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -1318,7 +1379,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -1474,7 +1535,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -1614,7 +1675,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -2020,7 +2081,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -2160,7 +2221,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -2300,7 +2361,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -2440,7 +2501,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -2580,7 +2641,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -2940,7 +3001,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -3080,7 +3141,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -3220,7 +3281,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -3570,7 +3631,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -3710,7 +3771,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -3850,7 +3911,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -3990,7 +4051,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -4130,7 +4191,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -4270,7 +4331,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -4410,7 +4471,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -4550,7 +4611,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -4690,7 +4751,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -4830,7 +4891,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -5098,7 +5159,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -5238,7 +5299,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -5378,7 +5439,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -5518,7 +5579,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -5757,7 +5818,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -5897,7 +5958,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -6037,7 +6098,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -6397,7 +6458,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -6653,7 +6714,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -6793,7 +6854,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -6933,7 +6994,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -7073,7 +7134,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -7213,7 +7274,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -7611,7 +7672,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -7751,7 +7812,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -7891,7 +7952,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -8031,7 +8092,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -8171,7 +8232,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -8311,7 +8372,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -8398,7 +8459,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -8538,7 +8599,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -8678,7 +8739,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -8818,7 +8879,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -8958,7 +9019,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -9364,7 +9425,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -9504,7 +9565,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -9910,7 +9971,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -10050,7 +10111,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -10190,7 +10251,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -10330,7 +10391,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -10470,7 +10531,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -10610,7 +10671,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -10750,7 +10811,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -10890,7 +10951,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -11250,7 +11311,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -11600,7 +11661,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -11740,7 +11801,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -11880,7 +11941,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -12020,7 +12081,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -12380,7 +12441,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -12520,7 +12581,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -12623,7 +12684,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -12763,7 +12824,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -13123,7 +13184,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -13263,7 +13324,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -13419,7 +13480,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -13608,7 +13669,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -13748,7 +13809,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -14473,7 +14534,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -14613,7 +14674,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -14753,7 +14814,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -15113,7 +15174,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -15273,7 +15334,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -15413,7 +15474,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -15553,7 +15614,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -15913,7 +15974,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -16053,7 +16114,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -16193,7 +16254,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -16333,7 +16394,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -16473,7 +16534,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -16629,7 +16690,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -16979,7 +17040,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -17119,7 +17180,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -17259,7 +17320,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -17842,7 +17903,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -18192,7 +18253,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -18332,7 +18393,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -18472,7 +18533,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -18822,7 +18883,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -18978,7 +19039,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -19118,7 +19179,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -19843,7 +19904,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -19983,7 +20044,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -20123,7 +20184,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -20537,7 +20598,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -20677,7 +20738,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -20817,7 +20878,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -21542,7 +21603,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -21639,7 +21700,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -21779,7 +21840,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -21919,7 +21980,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -22059,7 +22120,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -22199,7 +22260,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -22549,7 +22610,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -22689,7 +22750,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -22829,7 +22890,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -22969,7 +23030,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -23109,7 +23170,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -23249,7 +23310,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -23389,7 +23450,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -23529,7 +23590,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -23669,7 +23730,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -23809,7 +23870,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -23949,7 +24010,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -24089,7 +24150,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -24229,7 +24290,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -24389,7 +24450,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -24587,7 +24648,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -24947,7 +25008,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -25087,7 +25148,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -25227,7 +25288,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -25367,7 +25428,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -25507,7 +25568,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -25867,7 +25928,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -26007,7 +26068,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -26147,7 +26208,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -26287,7 +26348,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -26427,7 +26488,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -26841,7 +26902,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -26981,7 +27042,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -27121,7 +27182,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -27261,7 +27322,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -27401,7 +27462,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -27541,7 +27602,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -27681,7 +27742,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -27821,7 +27882,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -28181,7 +28242,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -28587,7 +28648,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -28727,7 +28788,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -28867,7 +28928,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -29007,7 +29068,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -29357,7 +29418,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -29717,7 +29778,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -29857,7 +29918,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -29997,7 +30058,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -30137,7 +30198,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -30277,7 +30338,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -30417,7 +30478,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -30557,7 +30618,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -30746,7 +30807,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -31160,7 +31221,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -31300,7 +31361,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -31440,7 +31501,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -31580,7 +31641,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -31720,7 +31781,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -31860,7 +31921,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -32000,7 +32061,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -32140,7 +32201,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -32280,7 +32341,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -32420,7 +32481,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -32576,7 +32637,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -32716,7 +32777,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -33114,7 +33175,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -33254,7 +33315,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -33410,7 +33471,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -33550,7 +33611,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -33690,7 +33751,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -33830,7 +33891,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -33970,7 +34031,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -34368,7 +34429,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -34508,7 +34569,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -34648,7 +34709,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -34788,7 +34849,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -35513,7 +35574,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -35743,7 +35804,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -36149,7 +36210,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -36289,7 +36350,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -36429,7 +36490,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -36569,7 +36630,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -36729,7 +36790,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -36869,7 +36930,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -37009,7 +37070,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -37149,7 +37210,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -37289,7 +37350,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -37478,7 +37539,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -37618,7 +37679,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -37774,7 +37835,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -37914,7 +37975,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -38054,7 +38115,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -38194,7 +38255,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -38334,7 +38395,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -38694,7 +38755,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -38834,7 +38895,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -39184,7 +39245,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -39324,7 +39385,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -39464,7 +39525,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -39604,7 +39665,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -39744,7 +39805,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -39884,7 +39945,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -40234,7 +40295,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -40374,7 +40435,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -40514,7 +40575,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -40654,7 +40715,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -40794,7 +40855,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -40934,7 +40995,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -41074,7 +41135,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -41214,7 +41275,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -41354,7 +41415,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -41510,7 +41571,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -41650,7 +41711,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -42010,7 +42071,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -42150,7 +42211,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -42290,7 +42351,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -42430,7 +42491,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -42790,7 +42851,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -42930,7 +42991,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -43070,7 +43131,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -43430,7 +43491,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -43570,7 +43631,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -43710,7 +43771,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -44070,7 +44131,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -44347,7 +44408,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -44487,7 +44548,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -44885,7 +44946,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -45283,7 +45344,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -45423,7 +45484,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -45810,7 +45871,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -45950,7 +46011,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -46348,7 +46409,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -46488,7 +46549,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -46648,7 +46709,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -46788,7 +46849,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -46928,7 +46989,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -47084,7 +47145,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -47224,7 +47285,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -47364,7 +47425,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -47504,7 +47565,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -47644,7 +47705,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -47784,7 +47845,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -47924,7 +47985,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -48064,7 +48125,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -48462,7 +48523,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -48602,7 +48663,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -48742,7 +48803,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -48964,7 +49025,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -49061,7 +49122,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -49201,7 +49262,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -49561,7 +49622,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -49701,7 +49762,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -49861,7 +49922,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -49958,7 +50019,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -50098,7 +50159,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -50238,7 +50299,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -50378,7 +50439,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -50518,7 +50579,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -50658,7 +50719,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -50798,7 +50859,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -50938,7 +50999,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -51078,7 +51139,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -51218,7 +51279,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -51358,7 +51419,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -51498,7 +51559,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -51638,7 +51699,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -51778,7 +51839,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -51999,7 +52060,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -52139,7 +52200,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -52295,7 +52356,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -52435,7 +52496,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -52785,7 +52846,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -52925,7 +52986,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -53285,7 +53346,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -53912,7 +53973,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -54052,7 +54113,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -54192,7 +54253,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -54332,7 +54393,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -54472,7 +54533,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -54612,7 +54673,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -54752,7 +54813,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -54892,7 +54953,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -55032,7 +55093,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -55188,7 +55249,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -55328,7 +55389,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -55468,7 +55529,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -55855,7 +55916,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -55995,7 +56056,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -56355,7 +56416,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -56495,7 +56556,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -56635,7 +56696,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -56791,7 +56852,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -56931,7 +56992,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -57071,7 +57132,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -57301,7 +57362,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -57441,7 +57502,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -57581,7 +57642,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -57849,7 +57910,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -57989,7 +58050,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -58403,7 +58464,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -58543,7 +58604,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -58683,7 +58744,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -58960,7 +59021,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -59100,7 +59161,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -59240,7 +59301,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -59380,7 +59441,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -59786,7 +59847,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -59926,7 +59987,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -60066,7 +60127,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -60206,7 +60267,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -60566,7 +60627,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -60972,7 +61033,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -61112,7 +61173,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -61518,7 +61579,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -61658,7 +61719,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -61798,7 +61859,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -61938,7 +61999,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -62078,7 +62139,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -62428,7 +62489,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -62568,7 +62629,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -62836,7 +62897,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -63242,7 +63303,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -63382,7 +63443,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -63522,7 +63583,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -63662,7 +63723,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -63892,7 +63953,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -64242,7 +64303,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -64382,7 +64443,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -64522,7 +64583,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -64662,7 +64723,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -64802,7 +64863,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -64942,7 +65003,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -65082,7 +65143,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -65222,7 +65283,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -65362,7 +65423,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -65502,7 +65563,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -65642,7 +65703,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -66152,7 +66213,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -66292,7 +66353,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -66432,7 +66493,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -66830,7 +66891,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -66970,7 +67031,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -67110,7 +67171,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -67250,7 +67311,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -67390,7 +67451,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -67530,7 +67591,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -67936,7 +67997,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -68286,7 +68347,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -68426,7 +68487,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -68703,7 +68764,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -68843,7 +68904,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -68983,7 +69044,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -69493,7 +69554,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -69649,7 +69710,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -69999,7 +70060,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -70096,7 +70157,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -70456,7 +70517,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -70596,7 +70657,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -70736,7 +70797,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -70876,7 +70937,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -71226,7 +71287,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -71366,7 +71427,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -71506,7 +71567,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -71646,7 +71707,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -71786,7 +71847,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -71926,7 +71987,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -72066,7 +72127,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -72426,7 +72487,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -72786,7 +72847,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -72883,7 +72944,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -73233,7 +73294,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -73373,7 +73434,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -73513,7 +73574,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -73863,7 +73924,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -73950,7 +74011,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -74090,7 +74151,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -74488,7 +74549,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -74628,7 +74689,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -74768,7 +74829,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -74908,7 +74969,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -75048,7 +75109,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -75188,7 +75249,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -75698,7 +75759,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -75838,7 +75899,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -76198,7 +76259,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -76338,7 +76399,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -76478,7 +76539,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -76634,7 +76695,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -76794,7 +76855,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -76934,7 +76995,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -77074,7 +77135,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -77214,7 +77275,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -77354,7 +77415,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -77494,7 +77555,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -78004,7 +78065,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -78410,7 +78471,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -78550,7 +78611,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -78690,7 +78751,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -78830,7 +78891,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -78970,7 +79031,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -79110,7 +79171,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -79314,7 +79375,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -79454,7 +79515,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -79685,7 +79746,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -79825,7 +79886,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -79965,7 +80026,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -80105,7 +80166,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -80465,7 +80526,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -80605,7 +80666,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -80745,7 +80806,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -80885,7 +80946,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -81025,7 +81086,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -81165,7 +81226,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -81413,7 +81474,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -81553,7 +81614,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -81693,7 +81754,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -81833,7 +81894,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -81930,7 +81991,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -82070,7 +82131,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -82226,7 +82287,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -82586,7 +82647,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -82726,7 +82787,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -83076,7 +83137,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -83216,7 +83277,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -83566,7 +83627,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -83980,7 +84041,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -84340,7 +84401,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -84480,7 +84541,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -84701,7 +84762,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -84841,7 +84902,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -85255,7 +85316,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -85395,7 +85456,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -85535,7 +85596,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -85675,7 +85736,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -85815,7 +85876,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -85955,7 +86016,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -86233,7 +86294,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -86373,7 +86434,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -86513,7 +86574,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -86653,7 +86714,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -86793,7 +86854,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -86933,7 +86994,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -87293,7 +87354,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -87433,7 +87494,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -87573,7 +87634,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -87713,7 +87774,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -87853,7 +87914,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -88259,7 +88320,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -88399,7 +88460,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -88539,7 +88600,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -88679,7 +88740,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -88819,7 +88880,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -89329,7 +89390,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -89689,7 +89750,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -89849,7 +89910,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -89946,7 +90007,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -90086,7 +90147,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -90492,7 +90553,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -90648,7 +90709,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -90788,7 +90849,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -90928,7 +90989,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -91068,7 +91129,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -91257,7 +91318,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -91354,7 +91415,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -91494,7 +91555,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -91634,7 +91695,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -91774,7 +91835,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -92134,7 +92195,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -92644,7 +92705,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -92784,7 +92845,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -92924,7 +92985,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -93064,7 +93125,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -93285,7 +93346,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -93425,7 +93486,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -93581,7 +93642,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -93721,7 +93782,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -93861,7 +93922,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -94001,7 +94062,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -94141,7 +94202,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -94555,7 +94616,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -94695,7 +94756,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -94835,7 +94896,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -94975,7 +95036,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -95115,7 +95176,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -95255,7 +95316,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -95653,7 +95714,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -96059,7 +96120,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -96199,7 +96260,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -96339,7 +96400,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -96479,7 +96540,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -96839,7 +96900,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -97245,7 +97306,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -97385,7 +97446,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -97541,7 +97602,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -97681,7 +97742,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -97821,7 +97882,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -97961,7 +98022,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -98101,7 +98162,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -98241,7 +98302,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -98601,7 +98662,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -98741,7 +98802,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -98828,7 +98889,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -98968,7 +99029,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -99328,7 +99389,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -99468,7 +99529,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -99608,7 +99669,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -99705,7 +99766,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -99926,7 +99987,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -100066,7 +100127,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -100206,7 +100267,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -100346,7 +100407,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -100486,7 +100547,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -100900,7 +100961,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -101040,7 +101101,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -101137,7 +101198,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -101647,7 +101708,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -101787,7 +101848,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -101927,7 +101988,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -102067,7 +102128,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -102207,7 +102268,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -102347,7 +102408,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -102487,7 +102548,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -102627,7 +102688,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -102767,7 +102828,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -102907,7 +102968,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -103047,7 +103108,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -103557,7 +103618,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -103778,7 +103839,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -103918,7 +103979,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -104268,7 +104329,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -104408,7 +104469,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -104548,7 +104609,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -104908,7 +104969,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -105268,7 +105329,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -105408,7 +105469,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -105548,7 +105609,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -105688,7 +105749,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -105828,7 +105889,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -105968,7 +106029,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -106108,7 +106169,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -106376,7 +106437,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -106516,7 +106577,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -106656,7 +106717,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -106796,7 +106857,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -106936,7 +106997,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -107076,7 +107137,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -107474,7 +107535,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -107614,7 +107675,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -107754,7 +107815,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -107894,7 +107955,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -108034,7 +108095,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -108544,7 +108605,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -108684,7 +108745,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -109194,7 +109255,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -109544,7 +109605,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -109958,7 +110019,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -110098,7 +110159,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -110238,7 +110299,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -110378,7 +110439,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -110518,7 +110579,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -110884,7 +110945,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -111024,7 +111085,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -111384,7 +111445,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -111524,7 +111585,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -111664,7 +111725,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -111804,7 +111865,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -111944,7 +112005,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -112084,7 +112145,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -112224,7 +112285,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -112364,7 +112425,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -112724,7 +112785,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -113122,7 +113183,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -113209,7 +113270,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -113607,7 +113668,7 @@
 			(effects
 				(font
 					(size 0.8 0.8)
-					(thickness 0.13)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -113790,7 +113851,7 @@
 		(effects
 			(font
 				(size 0.8 0.8)
-				(thickness 0.12)
+				(thickness 0.15)
 			)
 		)
 	)
@@ -113801,7 +113862,7 @@
 		(effects
 			(font
 				(size 0.8 0.8)
-				(thickness 0.12)
+				(thickness 0.15)
 			)
 		)
 	)
@@ -113812,7 +113873,7 @@
 		(effects
 			(font
 				(size 0.8 0.8)
-				(thickness 0.12)
+				(thickness 0.15)
 			)
 		)
 	)

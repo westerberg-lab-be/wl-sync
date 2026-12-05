@@ -451,6 +451,36 @@ def _escape(s: str) -> str:
     return s.replace("\\", "\\\\").replace('"', '\\"')
 
 
+def four_layer_stackup(*, outer_cu: float, inner_cu: float, prepreg: float, core: float,
+                       prepreg_material: str, core_material: str, epsilon_r: float,
+                       loss_tangent: float, mask: float, finish: str) -> str:
+    """A KiCad `(stackup ...)` block for a symmetric four-layer build: outer copper,
+    prepreg, inner copper, core, inner copper, prepreg, outer copper, with a solder mask of
+    `mask` mm on each side. Thicknesses in mm. The figures are the caller's, and should be
+    the fabricator's own for the build ordered. Indented for Board's (setup ...)."""
+    def diel(n, kind, t, mat):
+        return (f'\t\t\t(layer "dielectric {n}" (type "{kind}") (thickness {t:g}) '
+                f'(material "{_escape(mat)}") (epsilon_r {epsilon_r:g}) '
+                f'(loss_tangent {loss_tangent:g}))\n')
+
+    def cu(name, t):
+        return f'\t\t\t(layer "{name}" (type "copper") (thickness {t:g}))\n'
+    return ("\t\t(stackup\n"
+            '\t\t\t(layer "F.SilkS" (type "Top Silk Screen"))\n'
+            '\t\t\t(layer "F.Paste" (type "Top Solder Paste"))\n'
+            f'\t\t\t(layer "F.Mask" (type "Top Solder Mask") (thickness {mask:g}))\n'
+            + cu("F.Cu", outer_cu) + diel(1, "prepreg", prepreg, prepreg_material)
+            + cu("In1.Cu", inner_cu) + diel(2, "core", core, core_material)
+            + cu("In2.Cu", inner_cu) + diel(3, "prepreg", prepreg, prepreg_material)
+            + cu("B.Cu", outer_cu)
+            + f'\t\t\t(layer "B.Mask" (type "Bottom Solder Mask") (thickness {mask:g}))\n'
+            '\t\t\t(layer "B.Paste" (type "Bottom Solder Paste"))\n'
+            '\t\t\t(layer "B.SilkS" (type "Bottom Silk Screen"))\n'
+            f'\t\t\t(copper_finish "{_escape(finish)}")\n'
+            "\t\t\t(dielectric_constraints no)\n"
+            "\t\t)\n")
+
+
 @dataclass
 class Board:
     """Accumulates the pieces of a .kicad_pcb file as it's built."""
@@ -462,6 +492,14 @@ class Board:
     # 2 or 4. Four adds In1.Cu and In2.Cu as plane layers between F.Cu and B.Cu (signal /
     # plane / plane / signal). The default leaves the mule's two-layer file as it was.
     copper_layers: int = 2
+    # Four-layer boards only: the fabricator's build, from four_layer_stackup(). Empty
+    # writes no (stackup ...) block, as before (see _render_four_layer).
+    stackup: str = ""
+    # The least stroke, mm, for silkscreen text this board writes (references and
+    # silk_text notes). 0 keeps the old strokes (0.13 for references, size x 0.15 for
+    # notes), as the mule's files were written; the breakout asks 0.15, its fab's minimum
+    # silkscreen line width (hardware/breakout/fab/README.md).
+    silk_stroke_min: float = 0.0
 
     def __post_init__(self):
         assert self.copper_layers in (2, 4), "only 2- and 4-layer boards are generated"
@@ -662,7 +700,7 @@ class Board:
             f'\t\t\t(at {ref_x} {ref_y} {rprot})\n'
             f'\t\t\t(layer "F.SilkS")\n'
             f'\t\t\t(uuid "{uid()}")\n'
-            f'\t\t\t(effects (font (size 0.8 0.8) (thickness 0.13)))\n'
+            f'\t\t\t(effects (font (size 0.8 0.8) (thickness {self._stroke(0.13):g})))\n'
             f'\t\t)\n'
             f'\t\t(property "Value" "{_escape(value)}"\n'
             f'\t\t\t(at 0 0 {prot})\n'
@@ -886,6 +924,9 @@ class Board:
             f'\t)'
         )
 
+    def _stroke(self, t: float) -> float:
+        return max(t, self.silk_stroke_min)
+
     def silk_text(self, contents: str, x: float, y: float, size: float = 1.5, layer: str = "F.SilkS") -> None:
         """An on-board documentation note (e.g. the isolation-barrier warning silkscreened
         right next to the slot it describes)."""
@@ -894,7 +935,7 @@ class Board:
             f'\t\t(at {x} {y} 0)\n'
             f'\t\t(layer "{layer}")\n'
             f'\t\t(uuid "{uid()}")\n'
-            f'\t\t(effects (font (size {size} {size}) (thickness {size * 0.15:.3f})))\n'
+            f'\t\t(effects (font (size {size} {size}) (thickness {self._stroke(size * 0.15):.3f})))\n'
             f'\t)'
         )
 
@@ -964,24 +1005,32 @@ class Board:
 )
 """
 
+    def _stackup_thickness(self) -> float:
+        """The board thickness the stack-up adds up to, as pcbnew computes it on save (the
+        sum of every layer's `(thickness ...)`), so the file is as pcbnew writes it."""
+        return round(sum(float(t) for t in re.findall(r"\(thickness ([0-9.]+)\)",
+                                                      self.stackup)), 6)
+
     def _render_four_layer(self, net_lines: str) -> str:
         """The same file as render()'s, with In1.Cu and In2.Cu declared as plane layers.
 
-        No `(stackup ...)` block is written, deliberately. The two-layer block above states
-        one dielectric, and its thickness follows from the board's: 1.6 less the copper and
-        the mask. A four-layer board has three dielectrics, and how 1.6 mm is divided among
-        them is the fabricator's build, which the breakout's sources do not give
-        (hardware/breakout/constraints.md, S-3 and Open question 8). pcbnew derives a
-        default stack-up from the layer count and `(general (thickness ...))` when a board
-        has none, and that default is not design data. Layer numbers are KiCad's own for
-        this file format: F.Cu 0, B.Cu 2, In1.Cu 4, In2.Cu 6.
+        A four-layer board has three dielectrics, and how its thickness is divided among
+        them is the fabricator's build. So the `(stackup ...)` block is written only when
+        the caller gives one (`self.stackup`, from four_layer_stackup(), with the
+        fabricator's figures and their source); with none, pcbnew derives a default from
+        the layer count and `(general (thickness ...))`, and that default is not design
+        data. The breakout gives one since the user chose the fab and its build
+        (2026-12-05; hardware/breakout/constraints.md, S-3). Layer numbers are KiCad's own
+        for this file format: F.Cu 0, B.Cu 2, In1.Cu 4, In2.Cu 6.
         """
+        thickness = self._stackup_thickness() if self.stackup else 1.6
+        stackup = self.stackup
         return f"""(kicad_pcb
 \t(version 20241229)
 \t(generator "wl-sync-gen")
 \t(generator_version "10.0")
 \t(general
-\t\t(thickness 1.6)
+\t\t(thickness {thickness:g})
 \t\t(legacy_teardrops no)
 \t)
 \t(paper "A2")
@@ -1010,7 +1059,7 @@ class Board:
 \t\t(33 "B.Fab" user)
 \t)
 \t(setup
-\t\t(pad_to_mask_clearance 0)
+{stackup}\t\t(pad_to_mask_clearance 0)
 \t\t(allow_soldermask_bridges_in_footprints no)
 \t\t(tenting front back)
 \t)

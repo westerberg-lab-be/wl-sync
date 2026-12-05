@@ -1,9 +1,9 @@
 """Generator for hardware/breakout/breakout.kicad_pcb -- the breakout's generated placement
 (layout task L4; plan Task 14 Step 3, "Place connectors first, everything else after").
 
-What it writes: the board outline; four copper layers; the two isolation slots as Edge.Cuts
-cutouts (2.0 mm under the SOIC-16 optocouplers, 1.5 mm under C162, 2.5 mm elsewhere);
-every footprint in the netlist, placed; each pad's net; the barrier keep-outs as rule
+What it writes: the board outline; four copper layers and their stack-up (STACKUP, below);
+the two isolation slots as Edge.Cuts cutouts (2.0 mm under the SOIC-16 optocouplers,
+1.5 mm under C162, 2.5 mm elsewhere); every footprint in the netlist, placed; each pad's net; the barrier keep-outs as rule
 areas; the CM5 IO Board's outline and its two inboard standoff holes; the board's eight
 mounting holes, each in its own keep-out rule area (task R0). Beside the board it
 writes the net classes into breakout.kicad_pro, and their minimum track widths and the
@@ -73,7 +73,7 @@ from gen_breakout_netlist_contract import (  # noqa: E402
 )
 from kicad_pcb import (  # noqa: E402
     Board, _child_at, _child_tag, _split_children, extract_footprint,
-    footprint_courtyard_bbox, place_point, seed_uuids,
+    footprint_courtyard_bbox, four_layer_stackup, place_point, seed_uuids,
 )
 
 OUT = Path(__file__).resolve().parent.parent / "breakout"
@@ -82,6 +82,37 @@ NET_PATH = OUT / "breakout.net"
 PRO_PATH = OUT / "breakout.kicad_pro"
 DRU_PATH = OUT / "breakout.kicad_dru"
 CONTRACT_PATH = OUT / "netlist-contract.json"
+
+# ===========================================================================
+# 0. The stack-up (S-3, as decided by the user on 2026-12-05: JLCPCB, 1.6 mm, 1 oz copper
+#    on all four layers, ENIG). The figures are JLCPCB's own build for that order,
+#    JLC041611-7628, the one its order page offers as "No requirement" (the default) for
+#    4 layers, 1.6 mm, outer 1 oz, inner 1 oz: top copper 0.035, 7628 prepreg 0.203,
+#    inner copper 0.030, core 1.03 ("1.1mm 1/1OZ with copper"), inner copper 0.030,
+#    7628 prepreg 0.203, bottom copper 0.035; pressed thickness 1.566 mm. Source: the
+#    impedance-template service behind JLCPCB's impedance calculator and stack-up picker,
+#    POST https://cart.jlcpcb.com/api/overseas-shop-cart/v1/shoppingCart/
+#    getImpedanceTemplateSettings {"stencilLayer":4,"stencilPly":1.6,"cuprumThickness":1,
+#    "insideCuprumThickness":1}, fetched 2026-12-05 and kept at
+#    hardware/breakout/fab/sources/jlc-stackup-4L-1.6mm-1oz-1oz-2026-12-05.json.
+#    Note the inner copper: JLCPCB's finished 1 oz inner layer is 0.030 mm, not the
+#    35 um this repository's inner-layer current figures assume (fab-prep report).
+#    epsilon_r 4.4 is JLCPCB's figure for 7628 prepreg (jlcpcb.com/capabilities/
+#    pcb-capabilities, 2026-12-05); it publishes none for the core, and 4.4 is used for
+#    it too. The solder mask is 0.6 mil (0.01524 mm) on copper and its epsilon_r 3.8
+#    (jlcpcb.com/help/article/User-Guide-to-the-JLCPCB-Impedance-Calculator). Nothing on
+#    this board is impedance-controlled (N-9's pair is full-speed USB), so the dielectric
+#    figures are recorded, not relied on. loss_tangent 0.02 is KiCad's own FR4 figure.
+# ===========================================================================
+STACKUP = four_layer_stackup(
+    outer_cu=0.035, inner_cu=0.030, prepreg=0.203, core=1.03,
+    prepreg_material="FR4 7628 (JLC041611-7628)", core_material="FR4 core (JLC041611-7628)",
+    epsilon_r=4.4, loss_tangent=0.02, mask=0.01524, finish="ENIG")
+
+# JLCPCB's least silkscreen line width, "Minimum Line Width >=0.15mm ... Characters width
+# less than 0.15mm will be unidentifiable" (jlcpcb.com/capabilities/pcb-capabilities,
+# 2026-12-05). The references were 0.13 and the port labels 0.12. A text-only change.
+SILK_STROKE_MIN_MM = 0.15
 
 # ===========================================================================
 # 1. Panel connectors. Centre X along each face, mm. floorplan.md §2.1 and §2.2 for the
@@ -1144,8 +1175,9 @@ def project_json(existing: dict, nets: list[str]) -> str:
                 "schematic_color": "rgba(0, 0, 0, 0.000)"}
     classes = [cls("Default", DEFAULT_WIDTH_MM)]
     classes += [cls(n, w) for n, w in NET_CLASS_WIDTH_MM.items()]
-    # N-9 gives the pair no width or gap (the dielectric is not in the sources); the class
-    # exists so the two nets are named as a pair, at the default width until that is known.
+    # N-9 gives the pair no width or gap (the dielectric was not in the sources); the class
+    # exists so the two nets are named as a pair, at the default width. With JLCPCB's build
+    # known (STACKUP, 2026-12-05) it stays so: full-speed USB, no impedance control decided.
     classes.append(cls("USB", DEFAULT_WIDTH_MM))
     patterns = [{"netclass": c, "pattern": n}
                 for n in sorted(nets, key=_natural_key) if (c := net_class_of(n))]
@@ -1364,7 +1396,8 @@ def build(net_path: Path = NET_PATH, contract_path: Path = CONTRACT_PATH):
 
     # --- the board ----------------------------------------------------------
     b = Board(project="breakout", width=BOARD_W, height=BOARD_H,
-              sch_filename="breakout.kicad_sch", copper_layers=4)
+              sch_filename="breakout.kicad_sch", copper_layers=4, stackup=STACKUP,
+              silk_stroke_min=SILK_STROKE_MIN_MM)
     b.edge_rect(0, 0, BOARD_W, BOARD_H)
     sections = slot_sections(pl)
     m = KEEPOUT_MARGIN_MM
