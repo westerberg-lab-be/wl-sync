@@ -1,4 +1,5 @@
-"""Fabrication and assembly outputs for the breakout board, for JLCPCB (plan Task 15 Step 3).
+"""Fabrication and assembly outputs for the breakout board, for JLCPCB and PCBWay (plan Task 15
+Step 3; PCBWay's files added 2026-12-06, when the user asked for both quotes).
 
     python hardware/gen/export_fab.py [--board BOARD] [--schematic SCH] [--out DIR]
 
@@ -15,6 +16,11 @@ Writes, from the routed board and its schematic, into hardware/breakout/fab/ by 
     breakout-cpl-jlc.csv         JLCPCB's CPL: Designator, Mid X, Mid Y, Layer, Rotation,
                                  only the BOM's designators
     breakout-sourcing-jlc.csv    every part of the schematic: who places it and why
+    breakout-bom-pcbway.csv      PCBWay's turnkey BOM: Line#, Qty, Designator, MPN,
+                                 Manufacturer, Description, Package, Type (SMD/THT); every
+                                 fitted part, connectors and through-hole parts included
+    breakout-cpl-pcbway.csv      PCBWay's centroid: Designator, Mid X, Mid Y, Layer,
+                                 Rotation (mm), the BOM's SMD parts only
 
 The settings follow JLCPCB's KiCad guide ("How to generate Gerber and drill files in KiCad
 8", jlcpcb.com/help, read 2026-12-05): copper, paste, silkscreen, mask and Edge.Cuts, the
@@ -30,7 +36,22 @@ who places it: `jlc` (in the BOM and CPL), `hand-fit` (through-hole and panel pa
 and fitted by hand), `dnp`, or `no-part` (a bare pad or a net tie). A part of the schematic
 that no row matches stops the run, as does a part the schematic marks DNP that the map
 would place: the map never decides population. A `jlc` row with no LCSC number stays in the
-BOM with the cell empty, so JLCPCB's tool shows it unmatched.
+BOM with the cell empty, so JLCPCB's tool shows it unmatched. A row's `JLC MPN`, when set,
+is the part JLCPCB places in place of `MPN` (F4 only, the user's decision of 2026-12-06:
+1206L110THYR, C126818, for the design's 1206L110-C); its BOM comment and the sourcing CSV
+name it.
+
+PCBWay buys every part itself by its MPN (turnkey), so its BOM is every part the map places
+(`jlc` and `hand-fit`), DNP and `no-part` references left off, one line per MPN, from the
+map's Manufacturer and MPN: the design's part, never the `JLC MPN`. That is the same source
+the JLCPCB list is matched from: the schematic itself carries no MPN or manufacturer field
+(its symbols hold Reference, Value, Footprint, Datasheet and, for a few, Description), and
+the map's locked parts are breakout-bom-order.csv's order codes. A part with no MPN in the
+map keeps its line with the MPN cell empty and its Description beginning "NO MPN", so
+PCBWay's quote flags it rather than guessing. Type is the footprint's own: SMD or through
+hole (KiCad's footprint attribute; one with neither, J56's stud pad, by its pads). PCBWay's
+centroid lists "only surface mounting parts" (its assembly file requirements page,
+pcbway.com/assembly-file-requirements.html, read 2026-12-06).
 
 The KiCad tools stamp each file with the time it was written; this rewrites those stamps to
 a fixed one (STAMP), so the same board gives the same bytes and a stale output shows in a
@@ -72,7 +93,8 @@ STAMP = "2000-01-01T00:00:00"    # what every write-time stamp is rewritten to
 GERBER_FILES = [f"{NAME}-{g}" for g in GERBERS.values()] + [f"{NAME}-job.gbrjob"]
 DRILL_FILES = [f"{NAME}-{d}" for d in DRILLS]
 TOP_FILES = [f"{NAME}-gerber-jlc.zip", f"{NAME}-pos.csv", f"{NAME}-bom-jlc.csv",
-             f"{NAME}-cpl-jlc.csv", f"{NAME}-sourcing-jlc.csv"]
+             f"{NAME}-cpl-jlc.csv", f"{NAME}-sourcing-jlc.csv", f"{NAME}-bom-pcbway.csv",
+             f"{NAME}-cpl-pcbway.csv"]
 
 
 def expected_files() -> list[str]:
@@ -192,6 +214,11 @@ def placement(part: dict, row: dict) -> str:
     return "dnp" if part["DNP"] else row["Placement"]
 
 
+def jlc_mpn(row: dict) -> str:
+    """The part JLCPCB places for a map row: its `JLC MPN` if set, else its MPN."""
+    return row.get("JLC MPN") or row["MPN"]
+
+
 def write_csv(path: Path, header: list[str], rows: list[list]) -> None:
     buf = io.StringIO()
     w = csv.writer(buf, lineterminator="\n")
@@ -222,7 +249,7 @@ def bom_cpl(parts: list[dict], pmap: list[dict], pos: list[dict], out: Path) -> 
         if how == "jlc":
             # an unmatched part (empty LCSC cell: C162, F4) keeps a line of its own
             line = lines.setdefault(r["LCSC Part #"] or k,
-                                    [[], [], fp, "" if r["Value"] == "*" else r["MPN"]])
+                                    [[], [], fp, "" if r["Value"] == "*" else jlc_mpn(r)])
             if line[2] != fp:
                 raise FabError(f"{r['LCSC Part #']}: one part on two footprints, "
                                f"{line[2]} and {fp}")
@@ -232,7 +259,8 @@ def bom_cpl(parts: list[dict], pmap: list[dict], pos: list[dict], out: Path) -> 
             "DNP in the schematic: not fitted"
         sourcing.append([",".join(refs), len(refs), value[:80], fp, how,
                          r["LCSC Part #"] if how != "no-part" else "", r["Library"],
-                         r["Manufacturer"], r["MPN"], r["Rotation check"], why])
+                         r["Manufacturer"], jlc_mpn(r) if how == "jlc" else r["MPN"],
+                         r["Rotation check"], why])
     bom = []
     for key, (values, refs, fp, mpn) in lines.items():
         value = " / ".join(dict.fromkeys(values))
@@ -261,6 +289,80 @@ def bom_cpl(parts: list[dict], pmap: list[dict], pos: list[dict], out: Path) -> 
     return {"bom_lines": len(bom), "placed": len(placed), "by_placement": dict(count)}
 
 
+# ---- PCBWay ------------------------------------------------------------------------------
+KINDS = {"C": "Capacitor", "R": "Resistor", "L": "Inductor", "FB": "Ferrite bead",
+         "D": "Diode", "F": "PTC resettable fuse", "U": "IC", "J": "Connector",
+         "SW": "Switch", "Q": "Transistor"}
+
+
+def footprint_types(board_text: str) -> dict[str, str]:
+    """Each footprint's mounting type, "SMD" or "THT", by reference: KiCad's footprint
+    attribute (smd or through_hole), else by its pads (any plated or unplated hole: THT)."""
+    out = {}
+    starts = [m.start() for m in re.finditer(r"^\t\(footprint ", board_text, re.M)]
+    for a, b in zip(starts, starts[1:] + [len(board_text)]):
+        block = board_text[a:b]
+        ref = re.search(r'\(property "Reference" "([^"]*)"', block).group(1)
+        attr = re.search(r"\(attr ([^)]*)\)", block)
+        words = attr.group(1).split() if attr else []
+        if "smd" in words:
+            out[ref] = "SMD"
+        elif "through_hole" in words or re.search(r"\(pad \S+ (np_)?thru_hole", block):
+            out[ref] = "THT"
+        else:
+            out[ref] = "SMD"
+    return out
+
+
+def pcbway(parts: list[dict], pmap: list[dict], pos: list[dict], types: dict[str, str],
+           out: Path) -> dict:
+    """PCBWay's turnkey BOM and its centroid (see the module docstring)."""
+    rows = assign(parts, pmap)
+    by_ref = {p["Reference"]: p for p in parts}
+    lines: dict = {}           # (MPN, Manufacturer) or (row, value, fp) -> [refs, values, fp, row]
+    for ref in sorted(rows, key=_key):
+        p, r = by_ref[ref], rows[ref]
+        if placement(p, r) not in ("jlc", "hand-fit"):
+            continue
+        fp = p["Footprint"].split(":", 1)[-1]
+        mpn = "" if r["Value"] == "*" and not r["MPN"] else r["MPN"]
+        k = (mpn, r["Manufacturer"]) if mpn else (pmap.index(r), p["Value"], fp)
+        line = lines.setdefault(k, [[], [], fp, r])
+        if line[2] != fp:
+            raise FabError(f"{mpn}: one part on two footprints, {line[2]} and {fp}")
+        line[0].append(ref)
+        if p["Value"] not in line[1]:
+            line[1].append(p["Value"])
+    bom, missing = [], []
+    for refs, values, fp, r in sorted(lines.values(), key=lambda v: _key(v[0][0])):
+        kinds = {types[x] for x in refs}
+        if len(kinds) != 1:
+            raise FabError(f"{refs}: SMD and THT on one line")
+        prefix = re.match(r"[A-Za-z]+", refs[0]).group(0)
+        desc = f"{KINDS.get(prefix, 'Part')}, {' / '.join(values)}"
+        mpn = "" if r["Value"] == "*" and not r["MPN"] else r["MPN"]
+        if not mpn:
+            desc = f"NO MPN in the sources: {desc}. {r['Note']}"
+            missing += refs
+        bom.append([len(bom) + 1, len(refs), ",".join(refs), mpn, r["Manufacturer"], desc, fp,
+                    kinds.pop()])
+    write_csv(out / f"{NAME}-bom-pcbway.csv", ["Line#", "Qty", "Designator", "MPN",
+                                               "Manufacturer", "Description", "Package",
+                                               "Type"], bom)
+    at = {p["Ref"]: p for p in pos}
+    smd = sorted((x for row in bom if row[7] == "SMD" for x in row[2].split(",")), key=_key)
+    lost = [x for x in smd if x not in at]
+    if lost:
+        raise FabError(f"in PCBWay's BOM but not in the position file: {lost}")
+    cpl = [[x, f"{float(at[x]['PosX']):.4f}mm", f"{float(at[x]['PosY']):.4f}mm",
+            "Top" if at[x]["Side"] == "top" else "Bottom", f"{float(at[x]['Rot']):g}"]
+           for x in smd]
+    write_csv(out / f"{NAME}-cpl-pcbway.csv", ["Designator", "Mid X", "Mid Y", "Layer",
+                                               "Rotation"], cpl)
+    return {"pcbway_lines": len(bom), "pcbway_parts": sum(r[1] for r in bom),
+            "pcbway_smd": len(smd), "pcbway_no_mpn": missing}
+
+
 def export(board: Path = BOARD, sch: Path = SCHEMATIC, out: Path = OUT,
            parts_map: Path = PARTS) -> dict:
     out.mkdir(parents=True, exist_ok=True)
@@ -275,7 +377,9 @@ def export(board: Path = BOARD, sch: Path = SCHEMATIC, out: Path = OUT,
         raise FabError(f"unexpected files from kicad-cli: {extra}")
     zip_gerbers(gdir, out / f"{NAME}-gerber-jlc.zip")
     pos = positions(board, out / f"{NAME}-pos.csv")
-    summary = bom_cpl(schematic_parts(sch), read_map(parts_map), pos, out)
+    parts, pmap = schematic_parts(sch), read_map(parts_map)
+    summary = bom_cpl(parts, pmap, pos, out)
+    summary.update(pcbway(parts, pmap, pos, footprint_types(board.read_text()), out))
     return summary
 
 
@@ -292,7 +396,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"FAILED: {e}")
         return 1
     print(f"wrote {len(expected_files())} files into {a.out}: {s['bom_lines']} BOM lines, "
-          f"{s['placed']} parts placed by JLCPCB; by placement {s['by_placement']}")
+          f"{s['placed']} parts placed by JLCPCB; by placement {s['by_placement']}; PCBWay: "
+          f"{s['pcbway_lines']} lines, {s['pcbway_parts']} parts ({s['pcbway_smd']} SMD), "
+          f"no MPN: {','.join(s['pcbway_no_mpn']) or 'none'}")
     return 0
 
 

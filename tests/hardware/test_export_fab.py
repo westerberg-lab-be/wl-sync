@@ -113,6 +113,84 @@ def test_bom_has_one_line_per_lcsc_part():
     assert len(lcsc) == len(set(lcsc)), sorted({c for c in lcsc if lcsc.count(c) > 1})
 
 
+
+def test_parts_map_jlc_mpn_is_only_a_placed_substitute():
+    """`JLC MPN` (the part JLCPCB places in place of the design's MPN) is set on F4's row
+    alone, the user's decision of 2026-12-06, and only with an LCSC number."""
+    subs = [r for r in rows(FAB / "jlc-parts.csv") if r["JLC MPN"]]
+    assert [(r["MPN"], r["JLC MPN"], r["LCSC Part #"]) for r in subs] == [
+        ("1206L110-C", "1206L110THYR", "C126818")]
+    assert all(r["Placement"] == "jlc" for r in subs)
+
+
+def test_f4_is_1206l110thyr_at_jlc_and_1206l110_c_at_pcbway():
+    jlc = {r: row for row in rows(FAB / "breakout-bom-jlc.csv") for r in refs(row["Designator"])}
+    assert jlc["F4"]["LCSC Part #"] == "C126818" and "1206L110THYR" in jlc["F4"]["Comment"]
+    way = {r: row for row in rows(FAB / "breakout-bom-pcbway.csv") for r in refs(row["Designator"])}
+    assert (way["F4"]["MPN"], way["F4"]["Manufacturer"]) == ("1206L110-C", "Littelfuse")
+
+
+# ---- PCBWay ---------------------------------------------------------------------------------
+def test_pcbway_bom_header_and_lines():
+    first = (FAB / "breakout-bom-pcbway.csv").read_text().splitlines()[0]
+    assert first == "Line#,Qty,Designator,MPN,Manufacturer,Description,Package,Type"
+    bom = rows(FAB / "breakout-bom-pcbway.csv")
+    assert [int(r["Line#"]) for r in bom] == list(range(1, len(bom) + 1))
+    assert all(int(r["Qty"]) == len(refs(r["Designator"])) for r in bom)
+    assert {r["Type"] for r in bom} == {"SMD", "THT"}
+    first = (FAB / "breakout-cpl-pcbway.csv").read_text().splitlines()[0]
+    assert first == "Designator,Mid X,Mid Y,Layer,Rotation"
+
+
+def test_pcbway_bom_is_every_fitted_part_and_no_dnp_or_no_part():
+    """Turnkey: every part JLCPCB places and every hand-fit part (connectors, the two
+    through-hole converters) once; the DNP and no-part references never."""
+    src = rows(FAB / "breakout-sourcing-jlc.csv")
+    fitted = {r for row in src if row["Placement"] in ("jlc", "hand-fit")
+              for r in refs(row["Designators"])}
+    off = {r for row in src if row["Placement"] in ("dnp", "no-part")
+           for r in refs(row["Designators"])}
+    way = [r for row in rows(FAB / "breakout-bom-pcbway.csv") for r in refs(row["Designator"])]
+    assert len(way) == len(set(way))
+    assert set(way) == fitted and not set(way) & off
+    assert len(off) == 21 and len(way) == 546
+
+
+def test_pcbway_one_line_per_mpn_and_every_missing_mpn_flagged():
+    bom = rows(FAB / "breakout-bom-pcbway.csv")
+    mpns = [r["MPN"] for r in bom if r["MPN"]]
+    assert len(mpns) == len(set(mpns))
+    for r in bom:
+        assert (r["MPN"] == "") == r["Description"].startswith("NO MPN"), r
+        assert (r["MPN"] == "") == (r["Manufacturer"] == ""), r
+    # the design's locked parts, never a substitute
+    by_ref = {x: r for r in bom for x in refs(r["Designator"])}
+    assert by_ref["C162"]["MPN"] == "C1808C221KGRACTU"
+    assert by_ref["C161"]["MPN"] == "C3225X7R1H475K250AB"
+    assert by_ref["L1"]["MPN"] == "SDR0302-4R7ML"
+    assert (by_ref["U2"]["MPN"], by_ref["U2"]["Type"]) == ("IH1215D", "THT")
+    assert by_ref["J2"]["MPN"] == "3700-0121-01" and by_ref["J5"]["MPN"] == "031-6575"
+
+
+def test_pcbway_cpl_is_its_smd_parts_where_the_jlc_cpl_has_them():
+    """PCBWay's centroid lists the surface-mount parts only (its file requirements); each is
+    where JLCPCB's CPL puts it (one position file feeds both)."""
+    bom = rows(FAB / "breakout-bom-pcbway.csv")
+    smd = {x for r in bom if r["Type"] == "SMD" for x in refs(r["Designator"])}
+    cpl = rows(FAB / "breakout-cpl-pcbway.csv")
+    assert [r["Designator"] for r in cpl] == sorted(smd, key=ef._key)
+    jlc = {r["Designator"]: r for r in rows(FAB / "breakout-cpl-jlc.csv")}
+    for r in cpl:
+        assert r == jlc[r["Designator"]]
+
+
+def test_footprint_types_reads_the_attribute_then_the_pads():
+    text = ("\t(footprint \"L:A\"\n\t\t(property \"Reference\" \"U1\")\n\t\t(attr smd)\n\t)\n"
+            "\t(footprint \"L:B\"\n\t\t(property \"Reference\" \"J1\")\n\t\t(attr through_hole)\n\t)\n"
+            "\t(footprint \"L:C\"\n\t\t(property \"Reference\" \"J56\")\n"
+            "\t\t(attr exclude_from_pos_files exclude_from_bom)\n\t\t(pad \"1\" thru_hole circle)\n\t)\n")
+    assert ef.footprint_types(text) == {"U1": "SMD", "J1": "THT", "J56": "THT"}
+
 # ---- holes: JLCPCB's pad hole to hole (fab fix round 1) -------------------------------------
 PAD_HOLE_TO_HOLE = 0.45     # JLCPCB capabilities, "Pad Hole-to-Hole Spacing", edge to edge
 

@@ -1,0 +1,84 @@
+Line#,Qty,Designator,MPN,Manufacturer,Description,Package,Type
+1,11,"C1,C3,C5,C8,C10,C11,C14,C16,C17,C20,C147",CL21B106KAYQNNE,Samsung,"Capacitor, 10uF",C_0805_2012Metric,SMD
+2,129,"C2,C4,C6,C7,C9,C15,C21,C22,C23,C24,C25,C26,C27,C28,C30,C31,C32,C33,C34,C35,C36,C37,C38,C39,C40,C41,C42,C43,C44,C45,C46,C47,C52,C53,C58,C59,C60,C61,C62,C63,C64,C65,C66,C67,C68,C69,C70,C71,C72,C73,C74,C75,C76,C77,C78,C79,C80,C81,C82,C83,C84,C85,C86,C87,C88,C89,C90,C91,C92,C93,C94,C95,C96,C97,C98,C99,C100,C101,C102,C103,C104,C105,C106,C107,C108,C109,C110,C111,C112,C113,C114,C115,C116,C117,C118,C119,C120,C121,C122,C123,C124,C125,C126,C127,C128,C129,C130,C131,C132,C134,C137,C139,C140,C141,C142,C143,C145,C146,C148,C150,C151,C152,C153,C154,C156,C157,C158,C159,C160",CC0603KRX7R9BB104,YAGEO,"Capacitor, 100nF",C_0603_1608Metric,SMD
+3,4,"C12,C13,C18,C19",0603B103K500NT,FH,"Capacitor, 10nF",C_0603_1608Metric,SMD
+4,2,"C29,C149",CC0603KRX7R8BB105,YAGEO,"Capacitor, 1uF",C_0603_1608Metric,SMD
+5,2,"C48,C50",CL10C220JB8NNNC,Samsung,"Capacitor, 22pF",C_0603_1608Metric,SMD
+6,2,"C49,C51",0603B682K500NT,FH,"Capacitor, 6.8nF",C_0603_1608Metric,SMD
+7,1,C54,CC0603KRX7R9BB122,YAGEO,"Capacitor, 1.2nF",C_0603_1608Metric,SMD
+8,1,C55,CL10B102KB8NNNC,Samsung,"Capacitor, 1.0nF",C_0603_1608Metric,SMD
+9,1,C56,0603B152K500NT,FH,"Capacitor, 1.5nF",C_0603_1608Metric,SMD
+10,1,C57,CL10B221KB8NNNC,Samsung,"Capacitor, 220pF",C_0603_1608Metric,SMD
+11,3,"C133,C138,C155",CL31B106KAHNNNE,Samsung,"Capacitor, 10uF",C_1206_3216Metric,SMD
+12,1,C144,CL10B224KA8NNNC,Samsung,"Capacitor, 220nF",C_0603_1608Metric,SMD
+13,1,C161,C3225X7R1H475K250AB,TDK,"Capacitor, 4.7uF/50V",C_1210_3225Metric,SMD
+14,1,C162,C1808C221KGRACTU,KEMET,"Capacitor, 220pF/2kV",C_1808_4520Metric,SMD
+15,4,"D1,D2,D3,D44",SS14,MDD (Microdiode),"Diode, SS14",D_SMA_Handsoldering,SMD
+16,38,"D4,D5,D6,D7,D8,D9,D10,D11,D12,D13,D14,D15,D16,D17,D18,D19,D20,D21,D22,D23,D24,D25,D26,D27,D28,D29,D30,D31,D32,D33,D34,D35,D36,D37,D38,D39,D45,D46","BAT54S,215",Nexperia,"Diode, BAT54S",SOT-23,SMD
+17,4,"D40,D41,D42,D43",KT-0603R,Hubei KENTO,"Diode, LED",LED_0603_1608Metric_Pad1.05x0.95mm_HandSolder,SMD
+18,3,"F1,F2,F3",1206L050/15YR,Littelfuse,"PTC resettable fuse, 1206L050/15YR",Fuse_1206_3216Metric_Pad1.42x1.75mm_HandSolder,SMD
+19,1,F4,1206L110-C,Littelfuse,"PTC resettable fuse, 1206L110-C",Fuse_1206_3216Metric_Pad1.42x1.75mm_HandSolder,SMD
+20,2,"FB1,FB2",GZ2012D601TF,Sunlord,"Ferrite bead, 600R@100MHz",L_0805_2012Metric_Pad1.05x1.20mm_HandSolder,SMD
+21,1,J1,,,"NO MPN in the sources: Connector, Supply inlet header (M12 panel connector flying leads). 2.54 mm through-hole header, generic; fitted by hand",PinHeader_1x05_P2.54mm_Vertical,THT
+22,4,"J2,J3,J36,J45",3700-0121-01,MH Connectors,"Connector, Connector 0 (analog + AISENSE, task PC NI) / Connector 1 (digital, task PC NI) / Connector 0 (analog + AISENSE, recording NI) / Connector 1 (digital, recording NI)",MDR68_Male_RightAngle,THT
+23,1,J4,,,"NO MPN in the sources: Connector, Manual reward button (panel, recessed). Reward button: not locked (Open question 14), through-hole",SW_PUSH-12mm,THT
+24,18,"J5,J6,J13,J15,J17,J20,J22,J24,J26,J29,J37,J39,J41,J43,J46,J48,J50,J57",031-6575,Amphenol RF,"Connector, Dual panel BNC: Remote reward BNC (parallel to panel button; locking -- no TRS mating transient) | Spare panel BNC (2nd port of the reward remote's dual body, FRONT face) / Dual panel BNC: Reward driver out (BNC) | Behaviour camera frame time in (BNC, BACK face) / Dual panel BNC: Eye camera sync/barcode out (BNC) | Behavior camera sync/barcode out 1 (BNC) / Dual panel BNC: Behavior camera sync/barcode out 2 (BNC) | Behavior camera sync/barcode out 3 (BNC) / Dual panel BNC: Behavior camera sync/barcode out 4 (BNC) | Eye/ohDPI camera frame time in (BNC) / Dual panel BNC: Photodiode 1 (passive, coax, photovoltaic mode) | Photodiode 2 (passive, coax, photovoltaic mode) / Dual panel BNC: Microphone (battery-powered, in booth) | Ambient light sensor (battery-powered, in booth) / Dual panel BNC: Accelerometer motion energy (battery-powered custom device) | Joystick X (battery-powered, in booth) / Dual panel BNC: Joystick Y (battery-powered, in booth) | Misc analog input 1 (panel BNC, /1//2 selectable) / Dual panel BNC: Misc analog input 2 (panel BNC, /1//2 selectable) | Misc analog input 3 (panel BNC, /1//2 selectable) / Dual panel BNC: Intan analog output 1 (BNC) | Intan analog output 2 (BNC) / Dual panel BNC: Intan analog output 3 (BNC) | Intan analog output 4 (BNC) / Dual panel BNC: Intan analog output 5 (BNC) | Intan analog output 6 (BNC) / Dual panel BNC: Intan analog output 7 (BNC) | Intan analog output 8 (BNC) / Dual panel BNC: Intan opto out: EVT_STROBE_INTAN (BNC) | Intan opto out: BARCODE_INTAN (BNC) / Dual panel BNC: Intan opto out: RWD_CMD_INTAN (BNC) | Intan opto out: RWD_DLVR_INTAN (BNC) / Dual panel BNC: Intan opto out: STIM_TRIG_INTAN (BNC) | Intan RHS stim status in (BNC) / Dual panel BNC: Line-out L (task PC AO 0) | Line-out R (task PC AO 1)",BNC_Dual_RA_Isolated,THT
+25,1,J7,,,"NO MPN in the sources: Connector, Sync-module 40-pin GPIO header (Raspberry Pi 5 / CM5 IO Board -- see module docstring). 2.54 mm through-hole header, generic; fitted by hand",PinHeader_2x20_P2.54mm_Vertical,THT
+26,1,J8,,,"NO MPN in the sources: Connector, Barcode -> NI optocoupler (Task 11 placeholder). 2.54 mm through-hole header, generic; fitted by hand",PinHeader_1x02_P2.54mm_Vertical,THT
+27,1,J9,,,"NO MPN in the sources: Connector, Barcode -> Intan optocoupler (Task 11 placeholder). 2.54 mm through-hole header, generic; fitted by hand",PinHeader_1x02_P2.54mm_Vertical,THT
+28,1,J10,,,"NO MPN in the sources: Connector, Barcode spare 1. 2.54 mm through-hole header, generic; fitted by hand",PinHeader_1x02_P2.54mm_Vertical,THT
+29,1,J11,,,"NO MPN in the sources: Connector, Barcode spare 2. 2.54 mm through-hole header, generic; fitted by hand",PinHeader_1x02_P2.54mm_Vertical,THT
+30,1,J12,,,"NO MPN in the sources: Connector, Barcode spare 3. 2.54 mm through-hole header, generic; fitted by hand",PinHeader_1x02_P2.54mm_Vertical,THT
+31,1,J18,,,"NO MPN in the sources: Connector, Internal USB-A (sync-module port -> Task 12 USB-I2C bridge). 2.54 mm through-hole header, generic; fitted by hand",PinHeader_1x04_P2.54mm_Vertical,THT
+32,1,J19,,,"NO MPN in the sources: Connector, ACCES I/O USB-AO16-8A mating DB37 -- six eye channels (spec Sec.3.2). DB37 panel connector; not sourced (breakout-bom-order.csv: NOT SOURCED)",DSUB-37_Pins_Horizontal_P2.77x2.84mm_EdgePinOffset9.90mm_Housed_MountingHolesOffset11.32mm,THT
+33,1,J28,,,"NO MPN in the sources: Connector, Misc analog input 1 (panel BNC, /1//2 selectable) -- /1//2 shunt header, BOTH legs (fix round 3, task-10b-report.md): column A (pins 1,3,5) = SIGNAL leg raw/div/mid, column B (pins 2,4,6) = SHIELD leg raw/div/mid -- confirmed 2.54mm-pitch adjacent pairs on the REAL PinHeader_2x03_P2.54mm_Vertical footprint (kicad-cli fp export svg + kicad_pcb.footprint_pads(), not just the schematic symbol -- fix round 2's Conn_02x03_Top_Bottom/row assignment assumed a pin adjacency this footprint does not actually have). Populate with ONE 2-GANG SHORTING BLOCK spanning both columns at the same row-pair -- pins 1-3 + 2-4 for x1 (direct), pins 3-5 + 4-6 for x2 (divider tap) -- NEVER two independent 1-gang shunts: that is the exact defect this header replaces (fix round 1 left it physically possible for the two legs' own jumpers to disagree; a mechanically-ganged 2-gang block makes disagreement physically impossible instead of merely documented against).. 2.54 mm through-hole header, generic; fitted by hand",PinHeader_2x03_P2.54mm_Vertical,THT
+34,1,J30,,,"NO MPN in the sources: Connector, Misc analog input 2 (panel BNC, /1//2 selectable) -- /1//2 shunt header, BOTH legs (fix round 3, task-10b-report.md): column A (pins 1,3,5) = SIGNAL leg raw/div/mid, column B (pins 2,4,6) = SHIELD leg raw/div/mid -- confirmed 2.54mm-pitch adjacent pairs on the REAL PinHeader_2x03_P2.54mm_Vertical footprint (kicad-cli fp export svg + kicad_pcb.footprint_pads(), not just the schematic symbol -- fix round 2's Conn_02x03_Top_Bottom/row assignment assumed a pin adjacency this footprint does not actually have). Populate with ONE 2-GANG SHORTING BLOCK spanning both columns at the same row-pair -- pins 1-3 + 2-4 for x1 (direct), pins 3-5 + 4-6 for x2 (divider tap) -- NEVER two independent 1-gang shunts: that is the exact defect this header replaces (fix round 1 left it physically possible for the two legs' own jumpers to disagree; a mechanically-ganged 2-gang block makes disagreement physically impossible instead of merely documented against).. 2.54 mm through-hole header, generic; fitted by hand",PinHeader_2x03_P2.54mm_Vertical,THT
+35,1,J32,,,"NO MPN in the sources: Connector, Misc analog input 3 (panel BNC, /1//2 selectable) -- /1//2 shunt header, BOTH legs (fix round 3, task-10b-report.md): column A (pins 1,3,5) = SIGNAL leg raw/div/mid, column B (pins 2,4,6) = SHIELD leg raw/div/mid -- confirmed 2.54mm-pitch adjacent pairs on the REAL PinHeader_2x03_P2.54mm_Vertical footprint (kicad-cli fp export svg + kicad_pcb.footprint_pads(), not just the schematic symbol -- fix round 2's Conn_02x03_Top_Bottom/row assignment assumed a pin adjacency this footprint does not actually have). Populate with ONE 2-GANG SHORTING BLOCK spanning both columns at the same row-pair -- pins 1-3 + 2-4 for x1 (direct), pins 3-5 + 4-6 for x2 (divider tap) -- NEVER two independent 1-gang shunts: that is the exact defect this header replaces (fix round 1 left it physically possible for the two legs' own jumpers to disagree; a mechanically-ganged 2-gang block makes disagreement physically impossible instead of merely documented against).. 2.54 mm through-hole header, generic; fitted by hand",PinHeader_2x03_P2.54mm_Vertical,THT
+36,1,J52,,,"NO MPN in the sources: Connector, Chassis fan 1. 2.54 mm through-hole header, generic; fitted by hand",PinHeader_1x03_P2.54mm_Vertical,THT
+37,1,J53,,,"NO MPN in the sources: Connector, Chassis fan 2. 2.54 mm through-hole header, generic; fitted by hand",PinHeader_1x03_P2.54mm_Vertical,THT
+38,1,J54,,,"NO MPN in the sources: Connector, Chassis fan 3. 2.54 mm through-hole header, generic; fitted by hand",PinHeader_1x03_P2.54mm_Vertical,THT
+39,1,J55,,,"NO MPN in the sources: Connector, Chassis fan 4. 2.54 mm through-hole header, generic; fitted by hand",PinHeader_1x03_P2.54mm_Vertical,THT
+40,1,J56,,,"NO MPN in the sources: Connector, Chassis earth stud. J56, the chassis earth stud: M3 hardware and a lug (mechanical)",MountingHole_3.2mm_M3_Pad,THT
+41,1,L1,SDR0302-4R7ML,BOURNS,"Inductor, 4.7uH/1.2A",L_Ferrocore_DLG-0302,SMD
+42,1,R1,0603WAF9092T5E,UNI-ROYAL,"Resistor, 90.9k",R_0603_1608Metric,SMD
+43,11,"R2,R4,R24,R111,R114,R117,R190,R209,R210,R213,R218",0603WAF1002T5E,UNI-ROYAL,"Resistor, 10.0k / 10k",R_0603_1608Metric,SMD
+44,1,R3,0603WAF9312T5E,UNI-ROYAL,"Resistor, 93.1k",R_0603_1608Metric,SMD
+45,64,"R5,R6,R7,R8,R9,R10,R11,R12,R13,R14,R15,R16,R17,R18,R19,R20,R21,R22,R23,R78,R79,R80,R81,R82,R83,R84,R85,R86,R87,R88,R89,R90,R91,R92,R93,R94,R95,R96,R97,R98,R99,R100,R101,R102,R103,R104,R105,R106,R107,R108,R109,R110,R187,R203,R204,R205,R206,R207,R208,R211,R216,R221,R222,R223",0603WAF1000T5E,UNI-ROYAL,"Resistor, 100",R_0603_1608Metric,SMD
+46,2,"R25,R26",0603WAF3300T5E,UNI-ROYAL,"Resistor, 330",R_0603_1608Metric,SMD
+47,11,"R27,R35,R37,R43,R53,R55,R57,R59,R61,R67,R73",0603WAF100JT5E,UNI-ROYAL,"Resistor, 10",R_0603_1608Metric,SMD
+48,18,"R28,R29,R30,R31,R32,R33,R34,R36,R42,R52,R54,R56,R58,R60,R66,R72,R212,R217",0603WAF1001T5E,UNI-ROYAL,"Resistor, 1k",R_0603_1608Metric,SMD
+49,2,"R38,R40",0603WAF1803T5E,UNI-ROYAL,"Resistor, 180k",R_0603_1608Metric,SMD
+50,2,"R39,R41",0603WAF1601T5E,UNI-ROYAL,"Resistor, 1.6k",R_0603_1608Metric,SMD
+51,16,"R44,R45,R46,R47,R62,R63,R64,R65,R68,R69,R70,R71,R74,R75,R76,R77",RT0603BRD0710KL,YAGEO,"Resistor, 10.0k 0.1%",R_0603_1608Metric,SMD
+52,2,"R48,R49",0603WAF1212T5E,UNI-ROYAL,"Resistor, 12.1k",R_0603_1608Metric,SMD
+53,2,"R50,R51",0603WAF2322T5E,UNI-ROYAL,"Resistor, 23.2k",R_0603_1608Metric,SMD
+54,5,"R112,R115,R118,R214,R219",0603WAF1004T5E,UNI-ROYAL,"Resistor, 1M",R_0603_1608Metric,SMD
+55,9,"R113,R116,R119,R188,R189,R192,R193,R215,R220",0603WAF2201T5E,UNI-ROYAL,"Resistor, 2.2k",R_0603_1608Metric,SMD
+56,30,"R122,R124,R126,R128,R130,R132,R134,R136,R138,R140,R142,R144,R146,R148,R150,R152,R154,R156,R158,R160,R162,R164,R166,R168,R171,R173,R175,R177,R179,R181",0603WAF2490T5E,UNI-ROYAL,"Resistor, 249",R_0603_1608Metric,SMD
+57,32,"R123,R125,R127,R129,R131,R133,R135,R137,R139,R141,R143,R145,R147,R149,R151,R153,R155,R157,R159,R161,R163,R165,R167,R169,R172,R174,R176,R178,R180,R182,R184,R186",0603WAF3901T5E,UNI-ROYAL,"Resistor, 3.9k",R_0603_1608Metric,SMD
+58,2,"R183,R185",0603WAF3010T5E,UNI-ROYAL,"Resistor, 301",R_0603_1608Metric,SMD
+59,1,R191,0603WAF4423T5E,UNI-ROYAL,"Resistor, 442k",R_0603_1608Metric,SMD
+60,1,R194,0603WAF6800T5E,UNI-ROYAL,"Resistor, 680",R_0603_1608Metric,SMD
+61,1,R195,0603WAF3900T5E,UNI-ROYAL,"Resistor, 390",R_0603_1608Metric,SMD
+62,5,"R198,R199,R200,R201,R202",0603WAF470JT5E,UNI-ROYAL,"Resistor, 47",R_0603_1608Metric,SMD
+63,1,U1,LD1117S33TR,STMicroelectronics,"IC, LD1117S33TR_SOT223",SOT-223-3_TabPin2,SMD
+64,1,U2,IH1215D,XP Power,"IC, IH1215D",Converter_DCDC_XP_POWER-IHxxxxD_THT,THT
+65,1,U3,TPS7A4901DGNR,Texas Instruments,"IC, TPS7A4901",HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm,SMD
+66,1,U4,TPS7A3001DGNR,Texas Instruments,"IC, TPS7A3001",HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm,SMD
+67,4,"U5,U6,U7,U14",SN74LVC541APWR,Texas Instruments,"IC, SN74LVC541APW",Texas_PW0020A_TSSOP-20_4.4x6.5mm_P0.65mm,SMD
+68,11,"U8,U9,U10,U11,U15,U70,U71,U72,U73,U74,U75",SN74AHCT541PWR,Texas Instruments,"IC, SN74AHCT541PW",Texas_PW0020A_TSSOP-20_4.4x6.5mm_P0.65mm,SMD
+69,1,U12,SN74HCT32DR,Texas Instruments,"IC, SN74HCT32D",SOIC-14_3.9x8.7mm_P1.27mm,SMD
+70,1,U13,SN74HCT14DR,Texas Instruments,"IC, SN74HCT14D",SOIC-14_3.9x8.7mm_P1.27mm,SMD
+71,21,"U16,U17,U18,U19,U20,U21,U24,U25,U26,U27,U28,U29,U30,U39,U41,U43,U45,U47,U49,U51,U53",INA105KU/2K5,Texas Instruments,"IC, INA105KU",SOIC-8_3.9x4.9mm_P1.27mm,SMD
+72,1,U22,OPA2197IDR,Texas Instruments,"IC, OPA2197IDR",SOIC-8_3.9x4.9mm_P1.27mm,SMD
+73,1,U23,OPA4197IDR,Texas Instruments,"IC, OPA4197IDR",SOIC-14_3.9x8.7mm_P1.27mm,SMD
+74,7,"U31,U32,U33,U34,U35,U36,U37",OPA4192IDR,Texas Instruments,"IC, OPA4192IDR",SOIC-14_3.9x8.7mm_P1.27mm,SMD
+75,8,"U38,U40,U42,U44,U46,U48,U50,U52",ADG1206YRUZ-REEL7,Analog Devices,"IC, ADG1206YRUZ",TSSOP-28_4.4x9.7mm_P0.65mm,SMD
+76,2,"U54,U76",LM339ADR,Texas Instruments,"IC, LM339",SOIC-14_3.9x8.7mm_P1.27mm,SMD
+77,1,U55,MCP4728-E/UN,Microchip,"IC, MCP4728",MSOP-10_3x3mm_P0.5mm,SMD
+78,7,"U56,U57,U58,U59,U60,U61,U64",ACSL-6400-00TE,Broadcom,"IC, ACSL-6400-00TE",SOIC-16_3.9x9.9mm_P1.27mm,SMD
+79,1,U63,TMR 1-0511,TRACO POWER,"IC, TMR 1-0511",Converter_DCDC_TRACO_TMR-1-xxxx_Single_THT,THT
+80,1,U65,ACSL-6420-00TE,Broadcom,"IC, ACSL-6420-00TE",SOIC-16_3.9x9.9mm_P1.27mm,SMD
+81,1,U66,MCP2221AT-I/SL,Microchip,"IC, MCP2221A",SOIC-14_3.9x8.7mm_P1.27mm,SMD
+82,2,"U67,U68",MCP23017-E/SO,Microchip,"IC, MCP23017 (I2C 0x20) / MCP23017 (I2C 0x21)",SOIC-28W_7.5x17.9mm_P1.27mm,SMD
+83,1,U69,"74HCT123D,653",Nexperia,"IC, 74HCT123D",SOIC-16_3.9x9.9mm_P1.27mm,SMD
