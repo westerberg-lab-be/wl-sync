@@ -297,3 +297,21 @@ publishes:
       GET /session reads the open session; POST /session/open and /session/close
       (bearer token) open and close one per animal's visit. The task PC and
       MonkeyLogic call it; the box is the only thing that mints a session id.
+
+tools:
+  - name: kicad-sch
+    at: hardware/gen/kicad_sch.py
+    topics: [kicad, pcb]
+    what: >-
+      Helpers that generate KiCad .kicad_sch files from Python: symbols placed
+      on a grid, connectivity by global label rather than wire. Copied, not
+      imported, into wl-shook and wl-juicer.
+
+  - name: kicad-pcb
+    at: hardware/gen/kicad_pcb.py
+    topics: [kicad, pcb]
+    what: >-
+      Helpers that generate KiCad .kicad_pcb files from Python: stock
+      footprints placed on the board, each pad's net read from the
+      schematic's exported netlist. Copied, not imported, into wl-shook and
+      wl-juicer.
