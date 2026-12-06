@@ -63,6 +63,8 @@ def make_tree(dst: Path, stages: bool = True) -> Path:
     (dst / "hardware" / "breakout").mkdir(parents=True)
     for f in BREAKOUT_FILES:
         shutil.copy2(REPO / "hardware" / "breakout" / f, dst / "hardware" / "breakout" / f)
+    # the lab's mark, which the generator puts on the back silkscreen (fab, 2026-12-06)
+    shutil.copytree(REPO / "hardware" / "breakout" / "art", dst / "hardware" / "breakout" / "art")
     if (REPO / "hardware" / "breakout" / "routes").exists():
         shutil.copytree(REPO / "hardware" / "breakout" / "routes",
                         dst / "hardware" / "breakout" / "routes",
