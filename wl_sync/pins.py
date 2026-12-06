@@ -79,6 +79,24 @@ def frame_time_gpio(gpio_map: Mapping[str, int]) -> dict[str, int]:
     return {name: pin for name, pin in gpio_map.items() if name in FRAME_TIME_NAMES}
 
 
+def _pairs(slots: object, where: str) -> tuple[tuple[str, int], ...]:
+    """`slots` as a tuple of 2-tuples, or BoardProfileError: a malformed slot is a profile
+    fault like any other, not a TypeError or ValueError from unpacking it."""
+    if isinstance(slots, (str, bytes, Mapping)) or not isinstance(slots, Iterable):
+        raise BoardProfileError(
+            f"{where}: slots must be (name, GPIO) pairs, not {type(slots).__name__}"
+        )
+    pairs = []
+    for pair in slots:
+        if isinstance(pair, (str, bytes)) or not isinstance(pair, Iterable):
+            raise BoardProfileError(f"{where}: slot {pair!r} is not a (name, GPIO) pair")
+        pair = tuple(pair)
+        if len(pair) != 2:
+            raise BoardProfileError(f"{where}: slot {pair!r} is not a (name, GPIO) pair")
+        pairs.append(pair)
+    return tuple(pairs)
+
+
 @dataclass(frozen=True)
 class BoardProfile:
     """One board's names for the fixed allocation, checked when it is made.
@@ -99,12 +117,12 @@ class BoardProfile:
     slots: tuple[tuple[str, int], ...]
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "slots", tuple(tuple(pair) for pair in self.slots))
         if not isinstance(self.name, str) or not _NAME.fullmatch(self.name):
             raise BoardProfileError(
                 f"board name {self.name!r} must be a lower-case identifier"
             )
         where = f"board {self.name!r}"
+        object.__setattr__(self, "slots", _pairs(self.slots, where))
         by_name: dict[str, int] = {}
         by_pin: dict[int, str] = {}
         for slot, pin in self.slots:

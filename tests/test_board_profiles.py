@@ -194,6 +194,19 @@ def test_a_renamed_code_bit_is_refused():
         BoardProfile("test", _slots(evt_d7=None, trig7=7))
 
 
+@pytest.mark.parametrize("slots", [
+    (("lick", 24, "extra"),),  # a slot that is not a pair
+    (("lick",),),
+    (24,),                     # a slot that is not a sequence at all
+    {"lick": 24},              # a dict, not pairs: iterating it gives the names
+    24,                        # not a collection of slots
+])
+def test_malformed_slots_are_refused_as_a_board_profile_error(slots):
+    """Not a bare TypeError or ValueError from unpacking: the caller catches one error."""
+    with pytest.raises(BoardProfileError, match="slot"):
+        BoardProfile("test", slots)
+
+
 def test_a_profile_needs_a_name():
     with pytest.raises(BoardProfileError, match="board name"):
         BoardProfile("", _slots())
@@ -286,7 +299,7 @@ def test_the_kiosk_still_captures_every_edge_pin(tmp_path):
         backend=backend,
         now_fn=_clock_from(datetime.datetime(2026, 12, 6, 9, 0, tzinfo=UTC)),
         duration_s=2,
-        tick_fn=lambda _s: _inject_once(backend),
+        tick_fn=_injecting_once(backend),
         board=KIOSK,
     )
     _, records = read_log(folder / segment_name(0))
@@ -294,15 +307,19 @@ def test_the_kiosk_still_captures_every_edge_pin(tmp_path):
     assert seen == set(EDGE_PINS)
 
 
-_injected = set()
+def _injecting_once(backend):
+    """A tick_fn that puts one rising edge on every edge pin at its first call, and does
+    nothing after. Its state is its own, so no other test's backend can share it."""
+    done = []
 
+    def tick_fn(_seconds):
+        if done:
+            return
+        done.append(True)
+        for gpio in EDGE_PINS:
+            backend.inject_edge(gpio, 1, backend.now_us())
 
-def _inject_once(backend):
-    if id(backend) in _injected:
-        return
-    _injected.add(id(backend))
-    for gpio in EDGE_PINS:
-        backend.inject_edge(gpio, 1, backend.now_us())
+    return tick_fn
 
 
 def test_record_takes_the_board_on_the_command_line(tmp_path, monkeypatch):
@@ -321,10 +338,15 @@ def test_record_takes_the_board_on_the_command_line(tmp_path, monkeypatch):
     assert seen["board"] is BREAKOUT
 
 
-def test_record_refuses_an_unknown_board(tmp_path, capsys):
+def test_record_refuses_an_unknown_board(tmp_path, monkeypatch, capsys):
+    """run() is replaced, so a refusal that broke fails at once rather than recording
+    with no end."""
+    ran = []
+    monkeypatch.setattr(cli, "run", lambda **kwargs: ran.append(kwargs) or tmp_path)
     with pytest.raises(SystemExit) as exit_info:
         main(["record", "--out", str(tmp_path), "--fake", "--board", "rig9"])
     assert exit_info.value.code == 2
+    assert ran == []
     error = capsys.readouterr().err
     assert "unknown board 'rig9'" in error
     assert "breakout" in error and "kiosk" in error
