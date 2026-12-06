@@ -353,6 +353,10 @@ def test_the_start_journal_line_names_the_board(tmp_path, caplog):
         _record(tmp_path, board=KIOSK)
     lines = [m for m in caplog.messages if m.startswith("board ")]
     assert lines == ["board kiosk: GPIO21, GPIO26 captured with no name"]
+    # After the start line, which stays the run's first (tests/test_cli.py reads it so).
+    cli_lines = [r.getMessage() for r in caplog.records if r.name == "wl_sync.cli"]
+    assert cli_lines[0].startswith("recording ")
+    assert cli_lines[1] == lines[0]
 
 
 # --- The bench and the service pick up the profile's names -----------------------------

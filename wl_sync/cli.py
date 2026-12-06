@@ -601,13 +601,6 @@ def run(
     # Every edge pin, on every board: one a board leaves unnamed is still recorded, under
     # its number, so a stray wire is seen rather than lost.
     recorder.capture_edges(EDGE_PINS)
-    unnamed = board.unnamed_edge_pins
-    log.info(
-        "board %s%s",
-        board.name,
-        f": {', '.join(f'GPIO{pin}' for pin in unnamed)} captured with no name"
-        if unnamed else "",
-    )
 
     # journald is the only status surface this box has -- spec Sec.7 calls it "the
     # honest status surface" and Sec.10 records that no software-controllable panel
@@ -624,6 +617,15 @@ def run(
         trust.reason or "-",
         probe_boot_id() or "-",
         process_uuid,
+    )
+    # The board, on its own line AFTER the start line, so the start line stays the run's
+    # first and reads as it did before boards existed (tests/test_cli.py reads it first).
+    unnamed = board.unnamed_edge_pins
+    log.info(
+        "board %s%s",
+        board.name,
+        f": {', '.join(f'GPIO{pin}' for pin in unnamed)} captured with no name"
+        if unnamed else "",
     )
 
     values = _ValueSource(now_fn, first_value, mono_fn)
