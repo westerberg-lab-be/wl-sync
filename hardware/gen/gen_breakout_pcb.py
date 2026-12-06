@@ -5,7 +5,8 @@ What it writes: the board outline; four copper layers and their stack-up (STACKU
 the two isolation slots as Edge.Cuts cutouts (2.0 mm under the SOIC-16 optocouplers,
 1.5 mm under C162, 2.5 mm elsewhere); every footprint in the netlist, placed; each pad's net; the barrier keep-outs as rule
 areas; the CM5 IO Board's outline and its two inboard standoff holes; the board's eight
-mounting holes, each in its own keep-out rule area (task R0). Beside the board it
+mounting holes, each in its own keep-out rule area (task R0); and on the back silkscreen the
+lab's mark and the board's name (LOCKUP_*, fab 2026-12-06). Beside the board it
 writes the net classes into breakout.kicad_pro, and their minimum track widths and the
 clearance rules into breakout.kicad_dru.
 
@@ -62,6 +63,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_breakout_placement as chk  # noqa: E402
+import silk_art  # noqa: E402
 from check_breakout_placement import (  # noqa: E402
     BACK_Y, BAND_MM, BOARD_H, BOARD_W, COPPER_LAYERS, FRONT_Y, INTAN_LINE_Y, INTAN_X0,
     INTAN_X1, KEEPOUT_MARGIN_MM, NI_BACK_Y, NI_X, SLOT_C162_MM, SLOT_MM, SLOT_OPTO_MM,
@@ -530,6 +532,36 @@ LABEL_MOVED = {
     "R70": (345.75, 55.35),
     "R71": (343.1, 58.1),
 }
+
+# The lab's mark on the back silkscreen (fab, the user's decision of 2026-12-06: no
+# fabricator's mark; the board carries "Westerberg Lab", westerberglab.be and the logo).
+# The art is wl-style's outlined one-color domain lockup, copied unchanged from
+# wl-style 01-logo/svg/outlined/ at 8235b0a (sha256 99ecf8d6...79ba53): one-color because
+# silkscreen is one ink, so the magenta singleton is BRAND.md §1's open circle; outlined,
+# so the type is already paths; "domain" because it carries westerberglab.be. It has no
+# background plate. silk_art.py reads it and cuts the glyphs' counters in; nothing is drawn
+# by hand. The back holds no components (S-4).
+#   LOCKUP_SCALE, mm per art unit: 0.2 makes the lockup 133.9 x 29.5 mm and its items
+#   4.4 mm. Its thinnest strokes (the italic "lab"'s hairlines, about 0.94 art units away
+#   from their tapered tips) are 0.19 mm, and its narrowest gaps (the notches where two
+#   italic strokes meet, about 0.83 units) 0.17 mm: over JLCPCB's and PCBWay's 0.15 mm.
+#   The open circle's ring is 0.75 mm.
+#   LOCKUP_AT: where the art's top-left corner, as seen from the back, lands. Mirrored, so
+#   it is the art box's top right on the board: the box is x 284.8-418.7, y 71.5-101.0.
+#   It, its clear space (BRAND.md §1: one item diameter, 22 units, 4.4 mm, all round) and
+#   the caption under it hold no pad, via, hole, slot or mounting-hole keep-out, 0.5 mm
+#   spare; that is the one place on the back for a box this size (found by a search of
+#   the routed board's back). It is 71 mm from the back panel's edge, 130 from the front's.
+#   B.Cu tracks run under it, under the mask, as under any silkscreen.
+#   CAPTION: the board's name, which the lockup does not say. Lower case like the
+#   wordmark; KiCad's stroke font. Under the clear space, its left edge on the
+#   wordmark's (art x 71), as seen from the back.
+LOCKUP_SVG = OUT / "art" / "westerberg-lab-domain-black.svg"
+LOCKUP_SCALE = 0.2
+LOCKUP_AT = (418.7, 71.5)
+LOCKUP_TOL_MM = 0.005           # chord error of the flattened curves on the board
+CAPTION = "wl-sync breakout"
+CAPTION_SIZE = 2.5
 
 # The CM5 IO Board (floorplan §6.3, §6.6): outline, and its two inboard standoff holes.
 CM5_SHADOW = (0.0, fy(240), 160.0, fy(150))           # X 0-160, floorplan Y 150-240
@@ -1446,7 +1478,32 @@ def build(net_path: Path = NET_PATH, contract_path: Path = CONTRACT_PATH):
     # after the footprints, so that their seeded uuids are unchanged
     for _text, (tx, ty), size in PORT_LABELS:
         b.silk_text(_text, tx, ty, size=size)
+    # the lab's mark and the board's name on the back, last, so no earlier uuid moves
+    b.silk_shapes(lockup_shapes(), "B.SilkS")
+    cx, cy = caption_at()
+    b.silk_text(CAPTION, cx, cy, size=CAPTION_SIZE, layer="B.SilkS", justify="left top")
     return b, pl, comps, pin_nets, contract
+
+
+def lockup_shapes() -> list[tuple]:
+    """The lockup as board shapes on the back (LOCKUP_*)."""
+    art = silk_art.parse(LOCKUP_SVG.read_text(), LOCKUP_TOL_MM / LOCKUP_SCALE)
+    return silk_art.board_shapes(art, LOCKUP_AT, LOCKUP_SCALE, mirror=True)
+
+
+def lockup_box() -> tuple[float, float, float, float]:
+    """The art box on the board (x0, y0, x1, y1), from the SVG's viewBox."""
+    art = silk_art.parse(LOCKUP_SVG.read_text(), 1.0)
+    x1, y0 = LOCKUP_AT
+    return (x1 - art.width * LOCKUP_SCALE, y0, x1, y0 + art.height * LOCKUP_SCALE)
+
+
+def caption_at() -> tuple[float, float]:
+    """The caption's anchor: its top left as seen from the back (KiCad's justify left top,
+    mirrored), one clear space (22 art units) under the lockup, under the wordmark's left
+    edge (art x 71)."""
+    x0, y0, x1, y1 = lockup_box()
+    return (round(x1 - 71 * LOCKUP_SCALE, 3), round(y1 + 22 * LOCKUP_SCALE, 3))
 
 
 def main(argv: list[str] | None = None) -> int:
