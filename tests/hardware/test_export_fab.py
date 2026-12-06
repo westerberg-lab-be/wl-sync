@@ -13,6 +13,7 @@ import csv
 import fnmatch
 import io
 import json
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -133,18 +134,21 @@ def test_f4_is_1206l110thyr_at_jlc_and_1206l110_c_at_pcbway():
 # ---- PCBWay ---------------------------------------------------------------------------------
 def test_pcbway_bom_header_and_lines():
     first = (FAB / "breakout-bom-pcbway.csv").read_text().splitlines()[0]
-    assert first == "Line#,Qty,Designator,MPN,Manufacturer,Description,Package,Type"
+    assert first == "Line#,Qty,Designator,MPN,Manufacturer,Description,Package,Type,Substitutes"
     bom = rows(FAB / "breakout-bom-pcbway.csv")
     assert [int(r["Line#"]) for r in bom] == list(range(1, len(bom) + 1))
     assert all(int(r["Qty"]) == len(refs(r["Designator"])) for r in bom)
     assert {r["Type"] for r in bom} == {"SMD", "THT"}
+    assert {r["Substitutes"] for r in bom} == {"Yes", "No"}
     first = (FAB / "breakout-cpl-pcbway.csv").read_text().splitlines()[0]
     assert first == "Designator,Mid X,Mid Y,Layer,Rotation"
 
 
 def test_pcbway_bom_is_every_fitted_part_and_no_dnp_or_no_part():
     """Turnkey: every part JLCPCB places and every hand-fit part (connectors, the two
-    through-hole converters) once; the DNP and no-part references never."""
+    through-hole converters) once; the DNP and no-part references never, and never J56,
+    the chassis stud, or J4, the panel-mounted reward button (the user, 2026-12-06: chassis
+    furniture, bought with the panel)."""
     src = rows(FAB / "breakout-sourcing-jlc.csv")
     fitted = {r for row in src if row["Placement"] in ("jlc", "hand-fit")
               for r in refs(row["Designators"])}
@@ -152,8 +156,116 @@ def test_pcbway_bom_is_every_fitted_part_and_no_dnp_or_no_part():
            for r in refs(row["Designators"])}
     way = [r for row in rows(FAB / "breakout-bom-pcbway.csv") for r in refs(row["Designator"])]
     assert len(way) == len(set(way))
-    assert set(way) == fitted and not set(way) & off
-    assert len(off) == 21 and len(way) == 546
+    assert set(way) == fitted - {"J56", "J4"} and not set(way) & off
+    assert len(off) == 21 and len(way) == 544
+
+
+def test_j56_and_j4_are_off_the_turnkey_order_and_hand_fit_at_jlc():
+    """J56 and J4 are in neither PCBWay file and neither JLCPCB file; JLCPCB's side still
+    lists them hand-fit, as before. J4's chosen button (the user, 2026-12-06: E-Switch
+    PV6F240SS, panel-mounted, Open question 14) is recorded in the parts map."""
+    way = {r for row in rows(FAB / "breakout-bom-pcbway.csv") for r in refs(row["Designator"])}
+    cpl = {row["Designator"] for row in rows(FAB / "breakout-cpl-pcbway.csv")}
+    jlc = {r for row in rows(FAB / "breakout-bom-jlc.csv") for r in refs(row["Designator"])}
+    src = {r: row for row in rows(FAB / "breakout-sourcing-jlc.csv")
+           for r in refs(row["Designators"])}
+    for ref in ("J56", "J4"):
+        assert ref not in way and ref not in cpl and ref not in jlc
+        assert src[ref]["Placement"] == "hand-fit"
+    assert (src["J4"]["Manufacturer"], src["J4"]["MPN"]) == ("E-Switch", "PV6F240SS")
+    offs = sorted(r["Footprint"] for r in rows(FAB / "jlc-parts.csv") if r["PCBWay"] == "off")
+    assert offs == ["MountingHole_3.2mm_M3_Pad", "SW_PUSH-12mm"]
+
+
+HEADERS = {"J1", "J7", "J8", "J9", "J10", "J11", "J12", "J18", "J28", "J30", "J32",
+           "J52", "J53", "J54", "J55"}
+
+
+def test_the_generic_headers_have_a_matching_mpn_and_substitutes_yes():
+    """Each 2.54 mm header carries a Sullins PRPC part whose positions and rows are its
+    footprint's (PRPC + positions per row + S single or D dual row + AAN-RC), and allows
+    substitutes. No line is left without an MPN."""
+    src = {r: row for row in rows(FAB / "breakout-sourcing-jlc.csv")
+           for r in refs(row["Designators"])}
+    assert {r for r, row in src.items() if row["Footprint"].startswith("PinHeader_")} == HEADERS
+    way = {x: r for r in rows(FAB / "breakout-bom-pcbway.csv") for x in refs(r["Designator"])}
+    for ref in HEADERS:
+        m = re.fullmatch(r"PinHeader_(\d)x(\d\d)_P2\.54mm_Vertical", src[ref]["Footprint"])
+        n_rows, per_row = int(m.group(1)), int(m.group(2))
+        want = f"PRPC{per_row:03d}{'S' if n_rows == 1 else 'D'}AAN-RC"
+        assert (way[ref]["MPN"], way[ref]["Manufacturer"], way[ref]["Type"],
+                way[ref]["Substitutes"]) == (want, "Sullins Connector Solutions", "THT", "Yes")
+    assert {x for x, r in way.items() if not r["MPN"]} == set()
+
+
+def test_j19_is_the_amphenol_1b_part():
+    """J19 is Amphenol L717SDC37P1BCH4F: footprint code 1B, the European 10.3 mm backset with
+    2.84 mm rows (Amphenol "SD / E7 Right Angle Board Mount Connectors", E7/F, pages 2-3),
+    never 1A, whose rows are 2.54 mm. No substitutes; hand-fit at JLCPCB, as before."""
+    way = {x: r for r in rows(FAB / "breakout-bom-pcbway.csv") for x in refs(r["Designator"])}
+    j19 = way["J19"]
+    assert (j19["MPN"], j19["Manufacturer"], j19["Substitutes"], j19["Type"]) == (
+        "L717SDC37P1BCH4F", "Amphenol ICC", "No", "THT")
+    assert "SD / E7" in j19["Description"] and "618037231421" in j19["Description"]
+    src = {r: row for row in rows(FAB / "breakout-sourcing-jlc.csv")
+           for r in refs(row["Designators"])}
+    assert src["J19"]["Placement"] == "hand-fit"
+    jlc = {r for row in rows(FAB / "breakout-bom-jlc.csv") for r in refs(row["Designator"])}
+    assert "J19" not in jlc
+    assert "P1ACH4F" not in (FAB / "breakout-bom-pcbway.csv").read_text()
+
+
+def test_pcbway_substitutes_rule():
+    """The rule of fab/README.md §1b: Yes for the generic headers and for the generic
+    passives, each with the specification a substitute must meet; No for every IC, diode,
+    fuse, connector with a named part, converter and locked or precision passive."""
+    bom = rows(FAB / "breakout-bom-pcbway.csv")
+    by_ref = {x: r for r in bom for x in refs(r["Designator"])}
+    locked = {"C161", "C162", "L1"}
+    precision = {x for x, r in by_ref.items() if r["MPN"] == "RT0603BRD0710KL"}
+    assert len(precision) == 16
+    for x, r in by_ref.items():
+        kind = re.match(r"[A-Z]+", x).group(0)
+        yes = (x in HEADERS or kind == "FB"
+               or (kind in ("R", "C") and x not in locked | precision))
+        assert r["Substitutes"] == ("Yes" if yes else "No"), (x, r["Substitutes"])
+    for r in bom:
+        if r["Substitutes"] == "Yes":
+            assert r["MPN"] and r["Description"] and "NO MPN" not in r["Description"]
+    # the parts a rule or ruling names, by name
+    for x in ("C162", "C161", "L1", "F4", "F1", "U38", "U56", "U65", "J2", "J5", "U2",
+              "U63", "J19", "D4", "D40"):
+        assert by_ref[x]["Substitutes"] == "No", x
+    assert "C0G" in by_ref["C48"]["Description"] and "X7R" in by_ref["C1"]["Description"]
+
+
+def test_parts_map_substitutes_need_a_spec():
+    for r in rows(FAB / "jlc-parts.csv"):
+        assert r["Substitutes"] in ("", "Yes", "No"), r
+        assert r["PCBWay"] in ("", "off"), r
+        if r["Placement"] in ("jlc", "hand-fit"):
+            assert r["Substitutes"] in ("Yes", "No"), r
+        if r["Substitutes"] == "Yes":
+            assert r["Spec"] and r["MPN"], r
+
+
+def test_pcbway_refuses_a_line_without_substitutes_or_a_yes_without_spec(tmp_path):
+    part = [{"Reference": "R1", "Value": "10k", "Footprint": "L:R_0603_1608Metric", "DNP": ""}]
+    pos = [{"Ref": "R1", "PosX": "1", "PosY": "2", "Side": "top", "Rot": "0"}]
+    row = {"Value": "10k", "Footprint": "R_0603*", "Placement": "jlc", "MPN": "X",
+           "Manufacturer": "M", "Note": "", "PCBWay": ""}
+    for sub, spec, msg in (("", "", "Yes or No"), ("Yes", "", "Spec")):
+        with pytest.raises(ef.FabError, match=msg):
+            ef.pcbway(part, [dict(row, Substitutes=sub, Spec=spec)], pos, {"R1": "SMD"},
+                      tmp_path)
+    got = ef.pcbway(part, [dict(row, Substitutes="Yes", Spec="10k, 1%")], pos, {"R1": "SMD"},
+                    tmp_path)
+    assert got["pcbway_parts"] == 1
+    line = rows(tmp_path / "breakout-bom-pcbway.csv")[0]
+    assert (line["Description"], line["Substitutes"]) == ("Resistor, 10k, 1%", "Yes")
+    got = ef.pcbway(part, [dict(row, Substitutes="Yes", Spec="10k, 1%", PCBWay="off")], pos,
+                    {"R1": "SMD"}, tmp_path)
+    assert got["pcbway_off"] == ["R1"] and got["pcbway_parts"] == 0
 
 
 def test_pcbway_one_line_per_mpn_and_every_missing_mpn_flagged():

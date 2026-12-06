@@ -17,8 +17,10 @@ Writes, from the routed board and its schematic, into hardware/breakout/fab/ by 
                                  only the BOM's designators
     breakout-sourcing-jlc.csv    every part of the schematic: who places it and why
     breakout-bom-pcbway.csv      PCBWay's turnkey BOM: Line#, Qty, Designator, MPN,
-                                 Manufacturer, Description, Package, Type (SMD/THT); every
-                                 fitted part, connectors and through-hole parts included
+                                 Manufacturer, Description, Package, Type (SMD/THT),
+                                 Substitutes (Yes/No); every fitted part, connectors and
+                                 through-hole parts included, but the map's `PCBWay` "off"
+                                 rows (J56)
     breakout-cpl-pcbway.csv      PCBWay's centroid: Designator, Mid X, Mid Y, Layer,
                                  Rotation (mm), the BOM's SMD parts only
 
@@ -52,6 +54,15 @@ PCBWay's quote flags it rather than guessing. Type is the footprint's own: SMD o
 hole (KiCad's footprint attribute; one with neither, J56's stud pad, by its pads). PCBWay's
 centroid lists "only surface mounting parts" (its assembly file requirements page,
 pcbway.com/assembly-file-requirements.html, read 2026-12-06).
+
+Three more map columns serve PCBWay alone (the user's decisions of 2026-12-06). PCBWay asks
+for "a column of substitutes (Yes or No) in BOM", with "detailed specification of
+components" (its help page "Will you recommend substitutes when you quote?", read
+2026-12-06): `Substitutes` is that column, Yes or No on every row the BOM uses, and a Yes
+row's `Spec` is the specification a substitute must meet, which becomes the line's
+Description (a No row's Spec, when set, describes the part the same way: J19's). `PCBWay` "off" leaves a fitted part off the turnkey order (J56, the chassis
+stud: hardware chosen with the panel); JLCPCB's files do not read it. The rule that sets
+Substitutes is in fab/README.md §1b.
 
 The KiCad tools stamp each file with the time it was written; this rewrites those stamps to
 a fixed one (STAMP), so the same board gives the same bytes and a stale output shows in a
@@ -184,6 +195,10 @@ def read_map(path: Path) -> list[dict]:
     for r in rows:
         if r["Placement"] not in ("jlc", "hand-fit", "dnp", "no-part"):
             raise FabError(f"{path.name}: placement {r['Placement']!r} for {r['Value']!r}")
+        if r.get("PCBWay", "") not in ("", "off"):
+            raise FabError(f"{path.name}: PCBWay {r['PCBWay']!r} for {r['Value']!r}")
+        if r.get("Substitutes", "") not in ("", "Yes", "No"):
+            raise FabError(f"{path.name}: Substitutes {r['Substitutes']!r} for {r['Value']!r}")
     return rows
 
 
@@ -320,9 +335,13 @@ def pcbway(parts: list[dict], pmap: list[dict], pos: list[dict], types: dict[str
     rows = assign(parts, pmap)
     by_ref = {p["Reference"]: p for p in parts}
     lines: dict = {}           # (MPN, Manufacturer) or (row, value, fp) -> [refs, values, fp, row]
+    off = []                   # fitted, but left off the turnkey order (the map's `PCBWay`)
     for ref in sorted(rows, key=_key):
         p, r = by_ref[ref], rows[ref]
         if placement(p, r) not in ("jlc", "hand-fit"):
+            continue
+        if r.get("PCBWay") == "off":
+            off.append(ref)
             continue
         fp = p["Footprint"].split(":", 1)[-1]
         mpn = "" if r["Value"] == "*" and not r["MPN"] else r["MPN"]
@@ -330,6 +349,8 @@ def pcbway(parts: list[dict], pmap: list[dict], pos: list[dict], types: dict[str
         line = lines.setdefault(k, [[], [], fp, r])
         if line[2] != fp:
             raise FabError(f"{mpn}: one part on two footprints, {line[2]} and {fp}")
+        if line[3].get("Substitutes") != r.get("Substitutes"):
+            raise FabError(f"{mpn}: one part, Substitutes both Yes and No")
         line[0].append(ref)
         if p["Value"] not in line[1]:
             line[1].append(p["Value"])
@@ -339,16 +360,21 @@ def pcbway(parts: list[dict], pmap: list[dict], pos: list[dict], types: dict[str
         if len(kinds) != 1:
             raise FabError(f"{refs}: SMD and THT on one line")
         prefix = re.match(r"[A-Za-z]+", refs[0]).group(0)
-        desc = f"{KINDS.get(prefix, 'Part')}, {' / '.join(values)}"
+        sub, spec = r.get("Substitutes", ""), r.get("Spec", "")
+        if sub not in ("Yes", "No"):
+            raise FabError(f"{refs}: Substitutes must be Yes or No, not {sub!r}")
+        if sub == "Yes" and not spec:
+            raise FabError(f"{refs}: Substitutes Yes needs the Spec a substitute must meet")
+        desc = f"{KINDS.get(prefix, 'Part')}, {spec or ' / '.join(values)}"
         mpn = "" if r["Value"] == "*" and not r["MPN"] else r["MPN"]
         if not mpn:
             desc = f"NO MPN in the sources: {desc}. {r['Note']}"
             missing += refs
         bom.append([len(bom) + 1, len(refs), ",".join(refs), mpn, r["Manufacturer"], desc, fp,
-                    kinds.pop()])
+                    kinds.pop(), sub])
     write_csv(out / f"{NAME}-bom-pcbway.csv", ["Line#", "Qty", "Designator", "MPN",
                                                "Manufacturer", "Description", "Package",
-                                               "Type"], bom)
+                                               "Type", "Substitutes"], bom)
     at = {p["Ref"]: p for p in pos}
     smd = sorted((x for row in bom if row[7] == "SMD" for x in row[2].split(",")), key=_key)
     lost = [x for x in smd if x not in at]
@@ -360,7 +386,7 @@ def pcbway(parts: list[dict], pmap: list[dict], pos: list[dict], types: dict[str
     write_csv(out / f"{NAME}-cpl-pcbway.csv", ["Designator", "Mid X", "Mid Y", "Layer",
                                                "Rotation"], cpl)
     return {"pcbway_lines": len(bom), "pcbway_parts": sum(r[1] for r in bom),
-            "pcbway_smd": len(smd), "pcbway_no_mpn": missing}
+            "pcbway_smd": len(smd), "pcbway_no_mpn": missing, "pcbway_off": off}
 
 
 def export(board: Path = BOARD, sch: Path = SCHEMATIC, out: Path = OUT,
@@ -398,7 +424,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"wrote {len(expected_files())} files into {a.out}: {s['bom_lines']} BOM lines, "
           f"{s['placed']} parts placed by JLCPCB; by placement {s['by_placement']}; PCBWay: "
           f"{s['pcbway_lines']} lines, {s['pcbway_parts']} parts ({s['pcbway_smd']} SMD), "
-          f"no MPN: {','.join(s['pcbway_no_mpn']) or 'none'}")
+          f"no MPN: {','.join(s['pcbway_no_mpn']) or 'none'}; off the turnkey order: "
+          f"{','.join(s['pcbway_off']) or 'none'}")
     return 0
 
 
