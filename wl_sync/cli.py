@@ -65,11 +65,17 @@ from wl_sync.log import SyncBoxLogHeader
 from wl_sync.manifest import write_manifest
 from wl_sync.pins import (
     BARCODE_PIN,
+    BOARDS,
+    BREAKOUT,
     CODE_DATA_BASE,
     CODE_DATA_COUNT,
     CODE_STROBE_PIN,
+    DEFAULT_BOARD,
     EDGE_PINS,
-    GPIO_MAP,
+    GPIO_MAP,  # noqa: F401 -- the breakout's, read as cli.GPIO_MAP by tests/test_cli.py
+    BoardProfile,
+    BoardProfileError,
+    board_profile,
 )
 from wl_sync.segment import SegmentWriter, next_segment_index, segment_name
 from wl_sync.service import BarcodeGenerator, QueuedSink, Recorder
@@ -262,6 +268,7 @@ def _segment_factory(
     process_uuid: str,
     barcode_delay_us: int | None,
     timebase: str,
+    gpio_map: dict[str, int],
 ) -> tuple[Path, Callable[[], SegmentWriter]]:
     """The path of the next segment in `folder`, and a zero-argument factory that writes it.
 
@@ -271,7 +278,8 @@ def _segment_factory(
     a run and miss the ones after a session change. `process_uuid`, `barcode_delay_us`
     and `timebase` have no defaults here for the same reason: a call that forgot one
     would write a header saying "written before this field existed" or "unmeasured", and
-    be wrong.
+    be wrong. Nor has `gpio_map`, the chosen board's (wl_sync.pins.BoardProfile): a
+    default would let a roll write the breakout's names into a kiosk's day.
 
     A FACTORY, NOT A WRITER, because QueuedSink.roll() calls it on the owner thread after
     the old segment's trailer is written. Opening the file here, on the run loop's thread,
@@ -293,7 +301,7 @@ def _segment_factory(
         rig=rig,
         boot_id=probe_boot_id(),
         written_at=written_at,
-        gpio_map=GPIO_MAP,
+        gpio_map=gpio_map,
         segment_index=index,
         clock_trusted=trust.trusted,
         clock_reason=trust.reason,
@@ -432,8 +440,14 @@ def run(
     mono_fn=time.monotonic,
     requests: queue.SimpleQueue[SessionRequest] | None = None,
     barcode_delay_us: int | None = None,
+    board: BoardProfile = BREAKOUT,
 ) -> Path:
     """Record until `duration_s` elapses or a termination signal arrives.
+
+    `board` is the board this box is fitted to (wl_sync.pins.BOARDS; `--board`). It names
+    the pins in every segment header's `gpio_map` and nothing else: capture, PIO and the
+    barcode pin are the same on every board. The breakout by default, which is what the
+    deployed unit runs.
 
     `barcode_delay_us` is the bench loopback's measured delay from a `B` tick to the
     frame's lead edge, written into every segment's header; None until it is measured
@@ -572,6 +586,7 @@ def run(
         process_uuid=process_uuid,
         barcode_delay_us=barcode_delay_us,
         timebase=backend.timebase,
+        gpio_map=board.gpio_map,
     )
     writer = make_writer()
     # ONE OWNER THREAD FOR THE SEGMENT, on every backend. The RP1 backend delivers from
@@ -583,6 +598,8 @@ def run(
 
     recorder = Recorder(backend, sink=sink, scale=IDENTITY if scale is None else scale)
     recorder.capture_codes(CODE_DATA_BASE, CODE_DATA_COUNT, CODE_STROBE_PIN)
+    # Every edge pin, on every board: one a board leaves unnamed is still recorded, under
+    # its number, so a stray wire is seen rather than lost.
     recorder.capture_edges(EDGE_PINS)
 
     # journald is the only status surface this box has -- spec Sec.7 calls it "the
@@ -600,6 +617,15 @@ def run(
         trust.reason or "-",
         probe_boot_id() or "-",
         process_uuid,
+    )
+    # The board, on its own line AFTER the start line, so the start line stays the run's
+    # first and reads as it did before boards existed (tests/test_cli.py reads it first).
+    unnamed = board.unnamed_edge_pins
+    log.info(
+        "board %s%s",
+        board.name,
+        f": {', '.join(f'GPIO{pin}' for pin in unnamed)} captured with no name"
+        if unnamed else "",
     )
 
     values = _ValueSource(now_fn, first_value, mono_fn)
@@ -680,6 +706,7 @@ def run(
             process_uuid=process_uuid,
             barcode_delay_us=barcode_delay_us,
             timebase=backend.timebase,
+            gpio_map=board.gpio_map,
         )
         sink.roll(make_writer, now_fn())
         folder, session_id = new_folder, new_id
@@ -1787,6 +1814,16 @@ def _listen_address(text: str) -> tuple[str, int]:
     return host, port
 
 
+def _board(text: str) -> BoardProfile:
+    """Parse `--board`: a board wl_sync.pins defines. An unknown name is an argparse
+    error (exit 2), for the reason `--listen` is one: a unit naming a board that does not
+    exist must fail where the operator sees it, not record under the wrong names."""
+    try:
+        return board_profile(text)
+    except BoardProfileError as error:
+        raise argparse.ArgumentTypeError(str(error)) from None
+
+
 # The largest --barcode-delay-us accepted: 100 ms. The real delay is the software path
 # from reading the counter to the pin rising, microseconds to a few milliseconds. More
 # than this is a unit or measurement error, such as nanoseconds typed as microseconds,
@@ -1908,6 +1945,16 @@ def main(argv: list[str] | None = None) -> int:
         "backend's fallback, as a failed start-up test does, saying so at ERROR at "
         "start, in the health check and in the run's summary. Refused with --fake",
     )
+    record.add_argument(
+        "--board",
+        type=_board,
+        default=board_profile(DEFAULT_BOARD),
+        metavar="{" + ",".join(BOARDS) + "}",
+        help=f"the board this box is fitted to, which names its pins in every segment "
+        f"header's gpio_map; default {DEFAULT_BOARD}, the rig's breakout, which the "
+        "deployed unit runs with no flag. kiosk is wl-touchtrain's cage-side kiosk "
+        "(lick on GPIO24, scale_drdy on GPIO25). Capture is the same on every board",
+    )
     args = parser.parse_args(argv)
     # Task 1.24: FakeBackend has no split to force (its timebase is "fake",
     # wl_sync/backend.py:242), and a flag that did nothing would pass silently.
@@ -1937,6 +1984,7 @@ def main(argv: list[str] | None = None) -> int:
             tick_fn=time.sleep,
             requests=requests if server is not None else None,
             barcode_delay_us=args.barcode_delay_us,
+            board=args.board,
         )
     finally:
         if server is not None:

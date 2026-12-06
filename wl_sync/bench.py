@@ -1,6 +1,6 @@
 """Bench checks. Not part of the recording path.
 
-    python -m wl_sync.bench loopback <segment or day directory> [--gpio 20]
+    python -m wl_sync.bench loopback <segment or day directory> [--gpio N]
     python -m wl_sync.bench stamps [--stamp-pin {17,18,19}] [--frames N] [--gpiochip PATH]
     python -m wl_sync.bench skew [--machines {2,3}] [--edges N] [--record CSV]
     python -m wl_sync.bench streams [--dense-pin {18,19}] [--duration S] [--rate R]
@@ -61,9 +61,17 @@ from wl_sync.pins import (
 )
 from wl_sync.segment import SEGMENT_PATTERN, segment_index_of
 
-# pd1_comp's line, free while no breakout board is fitted: GPIO17 -> GPIO20 is header
-# pin 11 -> pin 38.
-DEFAULT_LOOP_GPIO = GPIO_MAP["pd1_comp"]
+# The loopback's input is the line named LOOP_NAME in the segment's own header (its
+# gpio_map, the board's: wl_sync.pins.BoardProfile), so a segment is read on its own
+# board's line.
+# pd1_comp's line is free while no board is fitted: GPIO17 -> GPIO20 is header pin 11 ->
+# pin 38. GPIO20 on the breakout and on the kiosk alike.
+LOOP_NAME = "pd1_comp"
+DEFAULT_LOOP_GPIO = GPIO_MAP[LOOP_NAME]
+
+
+class LoopbackLineUnnamed(ValueError):
+    """The segment's header names no LOOP_NAME line, and no `--gpio` was given."""
 
 
 # The timebases that put W, B and E on one PIO count (wl_sync/log.py:201).
@@ -142,8 +150,12 @@ class LoopbackReport:
         return "\n".join(lines)
 
 
-def loopback(path: Path, gpio: int = DEFAULT_LOOP_GPIO) -> LoopbackReport:
+def loopback(path: Path, gpio: int | None = None) -> LoopbackReport:
     """Match the barcodes this segment logged against the ones decoded from `gpio`.
+
+    `gpio` None is the line the segment's header names LOOP_NAME, on whichever board
+    wrote it; a header that names none raises LoopbackLineUnnamed rather than guess a
+    number.
 
     THE FIRST FRAME IS NOT CHECKABLE, and is reported as such rather than as a failure.
     A frame is found by a rising edge after IDLE_MIN_US of LOW, and nothing in the
@@ -155,6 +167,13 @@ def loopback(path: Path, gpio: int = DEFAULT_LOOP_GPIO) -> LoopbackReport:
     `B` for every frame, so a frame without one there was never logged. Both fail.
     """
     header, records = read_log(path)
+    if gpio is None:
+        if LOOP_NAME not in header.gpio_map:
+            raise LoopbackLineUnnamed(
+                f"{path}'s header names no {LOOP_NAME} line: give --gpio, the edge input "
+                f"jumpered to GPIO{BARCODE_PIN}"
+            )
+        gpio = header.gpio_map[LOOP_NAME]
     barcodes = [r for r in records if isinstance(r, BarcodeEmitted)]
     edges = [(r.tick_us, r.level) for r in records if isinstance(r, Edge) and r.gpio == gpio]
     report = LoopbackReport(gpio=gpio, emitted=[b.value for b in barcodes],
@@ -1489,8 +1508,10 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     check = commands.add_parser("loopback", help="the box's own barcode, read back")
     check.add_argument("path", type=Path, help="a segment, or a day directory")
-    check.add_argument("--gpio", type=int, default=DEFAULT_LOOP_GPIO,
-                       help=f"the edge input jumpered to GPIO{BARCODE_PIN}")
+    check.add_argument("--gpio", type=int, default=None,
+                       help=f"the edge input jumpered to GPIO{BARCODE_PIN}; default the "
+                            f"line the segment's header names {LOOP_NAME} (GPIO"
+                            f"{DEFAULT_LOOP_GPIO} on every board so far)")
     stamps = commands.add_parser(
         "stamps", help="the box's own barcode, stamped by its stamp machine, live"
     )
@@ -1559,7 +1580,10 @@ def main(argv: list[str] | None = None) -> int:
         return _override(args.pin, args.clear, args.gpiochip)
     if args.command == "parity":
         return _parity(args.paths)
-    report = loopback(_segment_of(args.path), args.gpio)
+    try:
+        report = loopback(_segment_of(args.path), args.gpio)
+    except LoopbackLineUnnamed as error:
+        parser.error(str(error))
     print(report.summary())
     return 0 if report.passed else 1
 

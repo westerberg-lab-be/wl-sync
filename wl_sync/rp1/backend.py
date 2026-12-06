@@ -54,7 +54,7 @@ from wl_sync.clockmap import (
     MappedTimebase, MonoRawTable, RawToP, TickScale, match_lead_stamp, unwrap_near,
 )
 from wl_sync.pins import (
-    BARCODE_PIN, CODE_DATA_BASE, CODE_DATA_COUNT, CODE_STROBE_PIN, GPIO_MAP, SPARE_PINS,
+    ALLOCATED_PINS, BARCODE_PIN, CODE_DATA_BASE, CODE_DATA_COUNT, CODE_STROBE_PIN, SPARE_PINS,
 )
 from wl_sync.rp1 import program
 from wl_sync.rp1.gpio import EDGE_READ_MAX, EDGE_STAMP_LAG_US, EdgePump, pulse_deadlines
@@ -179,8 +179,9 @@ _STOP_JOIN_S = 1.0
 
 log = logging.getLogger(__name__)
 
-# The bank must reach every pin this box uses: GPIO 0-27, from wl_sync.pins.
-_LINES_NEEDED = max(GPIO_MAP.values()) + 1
+# The bank must reach every pin this box uses: GPIO 0-27, from wl_sync.pins. The fixed
+# allocation, not a board's names, so no board changes which chip is accepted.
+_LINES_NEEDED = max(ALLOCATED_PINS) + 1
 
 
 def _check_chip(chip_path: str) -> None:
