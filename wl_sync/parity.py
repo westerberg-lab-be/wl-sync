@@ -77,7 +77,7 @@ from wl_sync.backend import CaptureLoss, FakeBackend
 from wl_sync.clock import ClockTrust
 from wl_sync.cli import _segment_factory
 from wl_sync.log import BarcodeEmitted, CodeWord, Edge, Loss, iter_records
-from wl_sync.pins import CODE_DATA_BASE, CODE_DATA_COUNT, CODE_STROBE_PIN, EDGE_PINS
+from wl_sync.pins import CODE_DATA_BASE, CODE_DATA_COUNT, CODE_STROBE_PIN, EDGE_PINS, GPIO_MAP
 from wl_sync.segment import SEGMENT_PATTERN, segment_index_of
 from wl_sync.service import Recorder
 from wl_sync.session import SessionId
@@ -268,6 +268,9 @@ def replay(path: Path, folder: Path, close: bool = True) -> Path:
         process_uuid=str(uuid.uuid4()),
         barcode_delay_us=backend.barcode_delay_us,
         timebase=backend.timebase,
+        # The default board's. gpio_map is not compared (EXCLUDED), and capture is the
+        # same on every board, so a kiosk segment replays exactly as a breakout one.
+        gpio_map=GPIO_MAP,
     )
     writer = make()
     recorder = Recorder(backend, sink=writer)

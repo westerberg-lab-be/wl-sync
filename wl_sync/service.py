@@ -6,8 +6,10 @@ generator jitter of a few hundred microseconds is harmless. Precision is spent
 where it is needed — strobed capture, which on training days is the sole record
 of event times.
 
-Camera frame times arrive as ordinary edges on GPIO26/27 (`FRAME_TIME_GPIO`) and
-need no new capture machinery. What they do need is `frame_times()`, which encodes
+Camera frame times arrive as ordinary edges on the lines a board names
+`cam_frame_eye`/`cam_frame_beh` (`frame_time_gpio`, of a board profile's map or a
+segment header's: GPIO26/27 on the breakout, `FRAME_TIME_GPIO`; GPIO27 alone on the
+kiosk) and need no new capture machinery. What they do need is `frame_times()`, which encodes
 the one non-obvious thing about them: only the FALLING edge is trustworthy.
 """
 
@@ -23,7 +25,7 @@ from wl_sync.backend import CaptureDegraded, CaptureLoss, FrameStamp, SyncBacken
 from wl_sync.barcode import encode
 from wl_sync.clockmap import IDENTITY, TickScale
 from wl_sync.log import TICK_WRAP_US, BarcodeEmitted, CodeWord, Edge, Loss, Record
-from wl_sync.pins import FRAME_TIME_GPIO
+from wl_sync.pins import FRAME_TIME_GPIO, frame_time_gpio  # noqa: F401 -- re-exported
 
 _FALLING = 0
 
