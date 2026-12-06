@@ -5,11 +5,17 @@ day: **1.6 mm, 1 oz copper on all four layers, ENIG** (`constraints.md` S-3, Ope
 question 8). The panel drawings (Steps 1 and 2) wait for the cable coupon test-fit.
 
 The user's decisions of 2026-12-06: **quote both JLCPCB (§1) and PCBWay (§1a), then
-compare**; **5 boards**; **black solder mask**; silkscreen text stays at 0.8 mm (§4 item 15);
+compare**; **5 boards** (at both fabs 5 bare boards with 2 of them assembled: §1, §1a); **black solder mask**; silkscreen text stays at 0.8 mm (§4 item 15);
 `J19`'s two 0.12 mm silk lines are accepted (§4 item 16); for the JLCPCB BOM only, `F4`
 becomes Littelfuse 1206L110THYR (C126818) after a datasheet check (§5a), while the PCBWay
 list keeps the design's 1206L110-C; and no fabricator's mark: the back carries the lab's
 branding instead (§4a).
+
+Later that day, for the PCBWay list: **let PCBWay pick the generic 2.54 mm headers**, each
+now carrying a named part with substitutes allowed, under a Substitutes rule for the whole
+BOM (§1b); **find `J19`'s DB37 now** (no part matches its footprint exactly: §1c, so it stays
+flagged); **find candidates for the reward button `J4`**, for the user to choose (§1d);
+and **take `J56`, the chassis stud, off the turnkey order** (§1a).
 
 **Nothing here signs the board off, and nothing has been ordered.** The user's one look
 before fab is `../fab-look.md`; uploading, quoting and ordering are the user's.
@@ -32,8 +38,8 @@ Settings on JLCPCB's PCB quote form. Each is a selection on the form, not an ord
 | Solder mask colour | **Black** | the user's decision (2026-12-06); its 0.13 mm mask bridge is met (§4, item 14) |
 | Silkscreen | White | the form's colour for black mask |
 | Board outline tolerance | regular (±0.2 mm) | copper stays 0.50 mm or more from each slot's edge (§4, item 12) |
-| Quantity | **5** | the user's decision (2026-12-06) |
-| PCB assembly | Standard, top side | 504 SMD parts; nothing on the bottom |
+| Quantity | **5** | the user's decision (2026-12-06): 5 bare boards, JLCPCB's least (the user's figure; the page below states no bare-board minimum) |
+| PCB assembly | **Standard**, top side, **PCBA quantity 2** | the user's decision (2026-12-06): 2 of the 5 assembled. JLCPCB's [prototype assembly page](https://jlcpcb.com/solutions/pcb-prototype-assembly) (read 2026-12-06) lists "Standard PCBA 2–80,000 pcs" and "Prototype orders start at 2 boards"; its price table's Standard column reads "50 – 80,000 boards", so confirm on the quote form that 2 is accepted. 504 SMD parts; nothing on the bottom |
 | Edge rails / fiducials | see §5 | the board has neither; Standard assembly asks for both |
 | Material | leave the form's default | this build, `JLC041611-7628`, is not offered with Shengyi TG170 (the stack-up record's `unsupportedPlateBrandTagList`, `sources/`); choosing that material changes the build |
 | Mark on PCB | **None** (the default) | the user's decision (2026-12-06): the lab's branding on the back (§4a) replaces it. JLCPCB's [mark help page](https://jlcpcb.com/help/article/how-to-mark-on-pcb) (updated 2026-05-22, read 2026-12-05): "No mark will be added on the PCB by default", and "Order Number is not available since May 2026". The option now offered is a 2D barcode and/or serial number (QR or Data Matrix, 5 × 5, 8 × 8 or 10 × 10 mm, or a number alone), free. Its position: unspecified, it goes in an empty area (and may not print if there is none); specified, the board must carry a solid silkscreen square of the code's size (2 × 10 mm for a number alone), which this board does not. The page says not to add `JLCJLCJLCJLC` to the silkscreen (the board has none) |
@@ -67,29 +73,46 @@ price. Labels below are what to set; the form's own wording may differ.
 | Solder mask | **Black** | PCBWay's black mask dam: 4.5 mil (0.114 mm); the board's least pad gap is 0.15 |
 | Silkscreen | White | PCBWay: 0.15 mm least line, **0.8 mm least character height** (capabilities): the board's 0.8 mm text meets PCBWay's published figure |
 | Via treatment | Tented | the board's own setting; PCBWay's capabilities page names plugged vias only (0.20 to 0.40 mm holes, 70 % fill): ask, or let its review choose |
-| Quantity | **5** | |
+| Quantity | **5 PCBs, 2 assembled** | the user's decision (2026-12-06), the same as at JLCPCB (§1). PCBWay's own pages disagree on its least assembly quantity: its help centre, [What's the min quantity of assembly?](https://www.pcbway.com/helpcenter/pcb_assembly_ordering/What_s_the_min_quantity_of_assembly_.html) (updated 12/05/2020), says "Assembly MOQ is 1 piece"; its [assembly capabilities](https://www.pcbway.com/assembly-capabilities.html) say "Our minimum is as low as 5 pieces" (both read 2026-12-06). **The quote form decides** |
 | Assembly | **Turnkey**, top side, SMT and through-hole | PCBWay sources every part by its MPN (`breakout-bom-pcbway.csv`); it offers "Surface Mount (SMT), Thru-Hole (THT) and hybrid" ([assembly capabilities](https://www.pcbway.com/assembly-capabilities.html), read 2026-12-06) |
 
 Uploads: the Gerbers `breakout-gerber-jlc.zip` (the same files: nothing in them is
 JLCPCB's), the BOM `breakout-bom-pcbway.csv` and the centroid `breakout-cpl-pcbway.csv`.
 
+- **Parts quantities on a 2-board order.** PCBWay's [assembly FAQ](https://www.pcbway.com/assembly-faq.html)
+  (read 2026-12-06) asks, under its overage question for consigned and kitted orders, for at
+  least 50 pieces, and 30 over the quantity used, of each resistor, capacitor or diode in
+  0603, 0805, 1206, SOT, SOD or MELF packages, and 100 pieces, and 50 over, in 0201 or 0402;
+  and "a small number of excess (1-5 pieces based on the total quantity of assemblies)" of
+  expensive parts "such as IC, BGA, QFP, Connectors". For turnkey orders it says "we will
+  buy more for the same purpose". Either way, buying every passive line at 50 or more and
+  1-5 spare ICs and connectors raises a 2-board quote well above two boards' worth of parts;
+  the unused parts can be shipped back with the boards or kept for the next order (same FAQ).
 - **The BOM**: Line#, Qty, Designator, MPN, Manufacturer, Description, Package, Type
   (SMD/THT), PCBWay's turnkey columns (its [assembly file requirements](https://www.pcbway.com/assembly-file-requirements.html):
-  "Manufacturers Part Number" and manufacturer for turnkey). 83 lines, **546 parts**: the 504
-  JLCPCB would place and the 42 fitted by hand there (§5), connectors and the two through-hole
-  converters included; the 10 DNP and 11 no-part references are left off. Every part keeps
-  the design's MPN: `F4` is 1206L110-C here, `C162` KEMET C1808C221KGRACTU.
-- **18 parts have no MPN** in the sources, and are listed with the MPN cell empty and the
-  Description beginning "NO MPN" (none is invented): the 2.54 mm headers `J1`, `J7`,
-  `J8`-`J12`, `J18`, `J28`, `J30`, `J32`, `J52`-`J55`; `J4`, the reward button (Open
-  question 14); `J19`, the DB37 (not sourced); `J56`, the chassis stud (M3 hardware and a
-  lug). Give PCBWay a part for each, supply them, or strike them from the turnkey order.
+  "Manufacturers Part Number" and manufacturer for turnkey), and **Substitutes**, Yes or No
+  on every line (§1b). 73 lines, **545 parts**: the 504 JLCPCB would place and 41 of the 42
+  fitted by hand there (§5), connectors and the two through-hole converters included; the
+  10 DNP and 11 no-part references are left off, and so is `J56`. Every part keeps the
+  design's MPN: `F4` is 1206L110-C here, `C162` KEMET C1808C221KGRACTU.
+- **`J56`, the chassis earth stud, is off the turnkey order** (the user, 2026-12-06). It is
+  chassis hardware, an M3 screw or stud and a solder lug or ring terminal chosen at panel
+  machining (`breakout-bom-order.csv`:59, `procurement-check.md`:139-142), not a board part
+  PCBWay could buy. It is in neither PCBWay file; the centroid never held it (it is
+  through-hole). JLCPCB's side is unchanged: the sourcing CSV still lists it hand-fit. In the
+  parts map, its row's `PCBWay` cell is "off", and no other row's is.
+- **2 parts have no MPN**, listed with the MPN cell empty and the Description beginning "NO
+  MPN" (none is invented): `J4`, the reward button (Open question 14; candidates for the
+  user in §1d), and `J19`, the DB37 (no part was found that matches its footprint exactly,
+  §1c). Give PCBWay a part for each, supply them, or strike them from the turnkey order. The
+  15 generic headers flagged until 2026-12-06 now carry parts (§1b).
 - **Where the MPNs come from.** The schematic's symbols carry no MPN or manufacturer field
   (Reference, Value, Footprint, Datasheet, and a Description on a few), so the BOM is built
   from `jlc-parts.csv`'s Manufacturer and MPN, the same source the JLCPCB list is matched
   from. Its locked parts are `breakout-bom-order.csv`'s order codes; its commodity parts
   (resistors, ceramics, the LEDs, SS14, BAT54S, the bead) are the makers' parts JLCPCB's
-  matches name, which PCBWay may source as they are or offer equivalents for.
+  matches name; the headers' parts were chosen for this list (§1b). Which of them PCBWay
+  may replace is the Substitutes column's to say, not its buyer's.
 - **The centroid**: Designator, Mid X, Mid Y (mm), Layer, Rotation, for the **504 SMD
   parts only**: PCBWay's page asks the centroid to list "only surface mounting parts".
   Positions and rotations are JLCPCB's CPL's, unchanged (one position file feeds both).
@@ -100,6 +123,149 @@ JLCPCB's), the BOM `breakout-bom-pcbway.csv` and the centroid `breakout-cpl-pcbw
 - **`F4`'s part number**: Littelfuse's current 1206L datasheet says the "–C" of older part
   numbers "should be omitted when placing new orders"; the device is now 1206L110TH (§5a). If
   PCBWay's buyer cannot find 1206L110-C it will offer that one.
+
+## 1b. PCBWay: the Substitutes column, and the generic headers
+
+The user's decision of 2026-12-06: let PCBWay pick the generic 2.54 mm headers, give each
+a common, well-stocked part, and add a Substitutes column to the PCBWay BOM.
+
+**What PCBWay's pages say** (read 2026-12-06). Its help page [Will you recommend
+substitutes when you quote?](https://www.pcbway.com/helpcenter/pcb_assembly_ordering/Will_you_recommend_substitutes_when_you_quote_.html)
+(updated 13/05/2020): "If you accept to use substitutes for assembly, please list a column of
+substitutes (Yes or No) in BOM and detailed specification of components is a must." That is
+the column, and the reason every Yes line's Description is a full specification. Its
+[assembly file requirements](https://www.pcbway.com/assembly-file-requirements.html) say
+less than was expected: a turnkey BOM "may include" "Manufacturers Name", "Manufacturers
+Part Number" and "Distributors Part Number"; the page does **not** say that a part number is
+needed for exact pricing and stock, and nothing else read here does. A third help page,
+[Can I list capacitors or resistors in BOM without exact part numbers?](https://www.pcbway.com/helpcenter/pcb_assembly_ordering/Can_I_list_capacitors_or_resistors_in_BOM_without_exact_part_numbers_.html),
+answers "Yes, you can", given capacitance, package, voltage and temperature coefficient (or
+resistance, package and tolerance). Every line keeps an MPN regardless.
+
+**The rule.** A line is **Yes** when all three hold: it is a generic header or a generic
+passive (a resistor, a ceramic capacitor, the ferrite bead); no rule, ruling or locked order
+code names that part, or a rating its specification does not state; and its Description
+states what a substitute must meet (value, tolerance, voltage, dielectric, package; for the
+headers, rows, pitch, posts and lengths). Everything else is **No**: every IC and the two
+converters; every diode and LED (the decision names headers and passives, and nothing else
+is opened up); both fuse lines (`F4` rests on §5a's datasheet check); the locked passives
+`C161`, `C162` (2 kV across the Intan barrier) and `L1`; the sixteen 0.1 % thin-film
+resistors (`breakout-bom-order.csv`:75: "confirm tolerance grade at order time"); the
+MDR68s and BNCs; `J4` and `J19`, which have no part. Where the sources ask a dielectric
+the spec says so ("X7R required, not X5R"; "C0G required" for the TIA's 22 pF), since that
+is the substitution a buyer would otherwise make. The parts map holds the decision per row
+(`Substitutes`, `Spec`); the exporter refuses a fitted part with neither Yes nor No, and a
+Yes with no Spec.
+
+**How the 73 lines came out: 39 Yes (377 parts), 34 No (168 parts).**
+
+| | Lines |
+|---|---|
+| Yes | the twelve ceramic capacitor lines (1-12); the bead (20); the six header lines (21, 25, 26, 27, 29, 30); every 1 % resistor line (32-40, 42-52) |
+| No | `C161`, `C162` (13, 14); `SS14`, `BAT54S`, the LEDs (15-17); the polyfuses (18, 19); MDR68s (22); `J4` (23); BNCs (24); `J19` (28); `L1` (31); the 0.1 % resistors (41); every IC and both converters (53-73) |
+
+**The headers.** There are 15 references on 6 footprints, not 12: `J1`, `J7`, `J8`-`J12`,
+`J18`, `J28`, `J30`, `J32`, `J52`-`J55`. The documents name no part for any of them
+(`breakout-bom-order.csv` gives each as GENERIC or PLACEHOLDER), and `procurement-check.md`:60
+names Sullins PRPC as the family it checked. Each is the Sullins PRPC part of its footprint's
+size; PRPC + positions per row + S (one row) or D (two rows) + AAN-RC, gold flash on
+mating and post. All six: straight (vertical), through-hole, male, 2.54 mm pitch (and row
+spacing for the two-row parts), 0.64 mm square posts, 5.84 mm mating length, 3.05 mm tail,
+2.50 mm insulator, 3 A a contact, Active. Sullins' drawings recommend a **1.00 mm** PCB
+hole on 2.54 mm centres (drawing 11635 rev B, one row, "Header male .100" pitch, straight";
+11636 rev F, two rows), and the board's KiCad `PinHeader_*_P2.54mm_Vertical` footprints
+drill 1.0 mm on 2.54 mm (pads 1.7 mm). Stock and price are DigiKey's, read 2026-12-06, at
+quantity 1.
+
+| Refs | Footprint | MPN | Why it matches | DigiKey, 2026-12-06 |
+|---|---|---|---|---|
+| `J1` | `PinHeader_1x05_P2.54mm_Vertical` | PRPC005SAAN-RC | 5 positions, 1 row, straight, THT; the M12 inlet's flying leads land here (on a crimp housing) | "CONN HEADER VERT 5POS 2.54MM", 8,505 in stock, $0.11 |
+| `J7` | `PinHeader_2x20_P2.54mm_Vertical` | PRPC020DAAN-RC | 40 positions, 2 rows at 2.54 mm, straight, THT; 5.84 mm posts take the CM5 IO Board's 40-way IDC ribbon (M-17) | "CONN HEADER VERT 40POS 2.54MM", 4,392 in stock, $0.95 |
+| `J8`-`J12` | `PinHeader_1x02_P2.54mm_Vertical` | PRPC002SAAN-RC | 2 positions, 1 row, straight, THT | "CONN HEADER VERT 2POS 2.54MM", 114,424 in stock, $0.10 |
+| `J18` | `PinHeader_1x04_P2.54mm_Vertical` | PRPC004SAAN-RC | 4 positions, 1 row, straight, THT; the internal USB lead lands here | "CONN HEADER VERT 4POS 2.54MM", 4,074 in stock, $0.10 |
+| `J28`, `J30`, `J32` | `PinHeader_2x03_P2.54mm_Vertical` | PRPC003DAAN-RC | 6 positions, 2 rows at 2.54 mm, straight, THT; standard 0.64 mm posts for the 2-gang shorting block each takes (not on this order: `procurement-check.md`:314, 403) | "CONN HEADER VERT 6POS 2.54MM", 57,205 in stock, $0.12 |
+| `J52`-`J55` | `PinHeader_1x03_P2.54mm_Vertical` | PRPC003SAAN-RC | 3 positions, 1 row, straight, THT; a 3- or 4-pin PC fan plug seats on it (spec §9.5, M-18); `procurement-check.md`:60 checked this very part (0 in stock then, 2026-08-15) | "CONN HEADER VERT 3POS 2.54MM", 50,682 in stock, $0.10 |
+
+Sources: DigiKey's product pages, reached by MPN
+(`digikey.com/en/products/result?keywords=<MPN>`; `PRPC020DAAN-RC` is
+[2775274](https://www.digikey.com/en/products/detail/sullins-connector-solutions/PRPC020DAAN-RC/2775274)),
+and Sullins' drawings as DigiKey links them,
+[11635](https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/386/xRxCzzzSxxN-RC_ST_11635-B.pdf)
+and [11636](https://drawings-pdf.s3.amazonaws.com/11636.pdf). With Substitutes Yes, PCBWay
+may fit any maker's equal; the Spec says what equal means.
+
+## 1c. `J19`, the DB37: no exact match found
+
+The user's decision of 2026-12-06 was to find the part now, and to put it on the list only if
+it matches the footprint exactly. **None was found**, so `J19` stays flagged on the PCBWay BOM
+and in `jlc-parts.csv`. The candidates and how each misses:
+
+**What it must mate with.** ACCES I/O's [USB-AO16-16A manual](https://accesio.com/MANUALS/USB-AO16-16A.pdf)
+(the one the design cites; the -8A shares its connector, SPEC §3.2 note): "Analog outputs on
+female 37-pin D type connector"; "Both J1 (Female, Analog signals) and P4 (Male, Digital
+signals) have female 4-40 UNC jack-screws"; and among its accessories "CAB37MF-36 36 inch flat
+ribbon cable Male to Female". So the card's J1 is a DB37 **female** with 4-40 female
+jack-screws, and the board's `J19` is a DB37 **male** ("Pins", as the footprint and the symbol
+`ACCESIO_AO16_DB37M` say), joined by a male-to-female cable such as CAB37MF-36. The part
+wanted: DB37 male, standard density, right angle (horizontal), board-mount through-hole,
+4-40 UNC female threads (inserts or jack-screws) for the cable's screws.
+
+**What the footprint is** (read from `breakout.kicad_pcb`): KiCad's
+`DSUB-37_Pins_Horizontal_P2.77x2.84mm_EdgePinOffset9.90mm_Housed_MountingHolesOffset11.32mm`,
+at (322.93, 12.74), rotated 180°. Contacts 1-19 and 20-37 at 2.77 mm, rows 2.84 mm apart,
+1.0 mm holes; the two `SH` holes 3.2 mm (4.0 mm pads), 63.5 mm apart, on the line midway
+between the rows. From the board edge (y = 0): the 20-37 row at **9.90 mm**, the shell holes
+at **11.32 mm**, the 1-19 row at 12.74 mm; the flange, 69.4 mm wide, from the edge outward
+(M-14 and `panel-elevations.md`:78 allow 69.4 mm). KiCad's generator built it from a
+datasheet's 10.30 mm (row) and 11.72 mm (holes), less a 0.4 mm shell
+(`scripts/Connectors_DSub/make_dsubs.py` in the kicad-footprint-generator mirror); the
+datasheet it cites (`disti-assets.s3.amazonaws.com/tonar/files/datasheets/16730.pdf`) now
+returns 403, so the maker behind it is not known.
+
+| Candidate | Matches | Misses |
+|---|---|---|
+| **Würth Elektronik 618037231421**, WR-DSUB male angled PCB connector with hex screw (4-40 UNC), "10.30 mm" ([datasheet](https://www.we-online.com/catalog/datasheet/618037231421.pdf), rev 002.001, 2023-12-01) | male, 37 pins, 2.77 mm pitch, 2.84 mm rows, 63.5 mm hole spacing, ⌀3.2 holes for its harpoons on the mid-row line, flange 69.32 mm, 4-40 UNC | its recommended pattern puts the near row **10.22 mm** and the holes 11.64 mm from "EDGE OF PCB": **0.32 mm** more than the footprint's 9.90 and 11.32, so on this footprint its flange would stand 0.32 mm proud of the board edge, where the panel's inner face is (M-9). Its pin holes are ⌀1.09, the footprint's 1.0 (the 0.64 mm square tail, 0.91 mm across corners, still fits). DigiKey has no listing (2026-12-06); stock not checked elsewhere |
+| **TE Connectivity 5747843-4**, AMPLIMITE D-sub plug, right angle, shell size 4, boardlock, threaded inserts ([product sheet](https://zoro.com/static/cms/enhanced_pdf/Waldom%20Electronics_productxx5747843xx4.datasheetxx9c9faf.pdf), TE data of 2022-10-31) | male, 37, 2.77 mm pitch, 2.84 mm rows, boardlocks, threaded inserts | "Footprint 8.08 mm [.318 in]": about 1.8 mm short of the footprint's offset; a 3.18 mm mounting hole. Not a match |
+| **HARTING 09 65 463 781x**, D-Sub male, stamped pins, angled, grounding board locks, 2.84 mm row pitch; last digit 2 for a 4-40 UNC flange thread or 3 for fitted 4-40 screw locks ([D-Sub catalogue](https://datasheet.octopart.com/09672094704-HARTING-Elektronik-datasheet-21201153.pdf), pages 05.14-05.15) | male, 37, 63.5 mm hole spacing, ⌀1 pin holes, flange 69.40 mm | its drawing dimensions 10.4 mm from the near row to the flange and ⌀3.1 holes; its mounting-detail page does not tie that to a board edge in a way that could be read to 0.1 mm; the 2.84 mm row-pitch versions are marked "Not normally kept in stock". Not shown to match |
+
+The nearest is the Würth part, 0.32 mm off. Whether to accept that offset, move `J19` (a
+board change, not made here), or keep looking is the user's call.
+
+## 1d. `J4`, the reward button: candidates for the user
+
+Open question 14 asks whether `J4` is soldered to the board at the front edge or
+panel-mounted and wired to the board's pads. What the documents say:
+
+- The board's `J4` is KiCad's `Button_Switch_THT:SW_PUSH-12mm`, a board tact-switch
+  footprint (its description cites E-Switch's TL1100): four 1.3 mm plated holes, pads 1-1
+  12.5 mm apart and 2-2 5.0 mm below them. Its plunger points up, not at the panel
+  (`placement.md`:63), and its courtyard sits 1 mm from the front edge so panel wiring can
+  reach its pads.
+- The button belongs on the front face (M-19), recessed "so a sleeve or cable cannot dispense
+  fluid" (SPEC §3.1, line 91), with 20.0 mm of panel width for "12 mm pushbutton + bezel"
+  (`panel-elevations.md`:67). Its hole is in the front window's insulating sub-plate, 3.0 mm
+  thick (`panel-elevations.md`, "The front is one window because of the reward button").
+- `procurement-check.md`:143-147 and `breakout-bom-order.csv`:24 give only the family, "12-16mm
+  IP65 metal pushbutton" (APEM/E-Switch), and `design-review.md`:330 and :407 leave the MPN
+  to a human step.
+
+So on these documents `J4`'s pads are where a **panel-mounted** button's two leads land
+(pins 1 and 2, each pair of holes common); a board-mounted 12 mm tact switch could not
+reach the panel. The candidates are panel-mount momentary buttons for a 16 mm hole in a
+3.0 mm plate. The switch feeds a logic input behind a 10 kΩ / 1 µF debounce (SPEC §3.1), so
+any rating below suffices.
+
+| Candidate | Size | Actuator, recess | Rating, terminals | Stock, price | Source |
+|---|---|---|---|---|---|
+| **E-Switch PV6F240SS** (PV6: F flat actuator, 2 solder lug, 4 Off-(On), 0 2 A, stainless body and actuator) | 16 mm cutout; M16 × 1.0 thread; bezel ⌀18 mm, 1.50 mm in front of the panel; 20.0 mm behind it; panel 1-10 mm | flat actuator, flush with the bezel: **not recessed below it** | SPST-NO momentary, 2 A 48 VDC, IP65; solder lugs | DigiKey EG5434-ND, 708 in stock, $12.84 (2026-12-06) | [DigiKey](https://www.digikey.com/en/products/detail/e-switch/PV6F240SS/4028824); [PV6 datasheet](https://configured-product-images.s3.amazonaws.com/Datasheets/PV6.pdf), 8.28.2025 |
+| **APEM AV0630C900K** (AV, Ø16 snap action: 06 flat actuator, 3 NO, 0 short case, C brass silver-plated contacts, 9 screw terminals; 00 nickel-plated brass bushing and actuator; K front-panel sealing, IP65) | 16.2 mm cutout; bezel ⌀18 mm, actuator ⌀12 mm, 1.50 mm in front; panel 1-6 mm | flat actuator, flush: **not recessed below the bezel** | NO momentary, 200 mA 48 VDC; screw terminals (wires to 1.5 mm²) | DigiKey 182 in stock, $18.83 (2026-12-06); stainless AV0630C940K, 25 at $66.39 | DigiKey (`?keywords=AV0630C9`); [APEM AV catalogue](https://www.farnell.com/datasheets/1817214.pdf), pages B2-80 and B2-82 |
+
+Neither is recessed below its bezel: both are anti-vandal parts whose flat actuator sits
+level with an 18 mm bezel standing 1.5 mm off the plate. No 12-16 mm part with a
+below-bezel actuator was found in this pass (E-Switch's 12 mm PV5 offers raised and domed
+actuators only, [PV5 datasheet](https://configured-product-images.s3.amazonaws.com/Datasheets/PV5.pdf)).
+Choosing a part, or a recess by other means, is the user's (Open question 14). `J4` stays
+flagged on the PCBWay BOM.
 
 ## 2. The files, and how to make them again
 
@@ -118,9 +284,9 @@ JLCPCB's), the BOM `breakout-bom-pcbway.csv` and the centroid `breakout-cpl-pcbw
 | `breakout-bom-jlc.csv` | JLCPCB's BOM: Comment, Designator, Footprint, LCSC Part # |
 | `breakout-cpl-jlc.csv` | JLCPCB's CPL: Designator, Mid X, Mid Y, Layer, Rotation; only the BOM's parts |
 | `breakout-sourcing-jlc.csv` | every part of the schematic, who places it and why |
-| `breakout-bom-pcbway.csv` | PCBWay's turnkey BOM: Line#, Qty, Designator, MPN, Manufacturer, Description, Package, Type (§1a) |
+| `breakout-bom-pcbway.csv` | PCBWay's turnkey BOM: Line#, Qty, Designator, MPN, Manufacturer, Description, Package, Type, Substitutes (§1a, §1b) |
 | `breakout-cpl-pcbway.csv` | PCBWay's centroid: the BOM's SMD parts, mm (§1a) |
-| `jlc-parts.csv` | the hand-kept map from each part to its maker's part, LCSC number and placement (input); its `JLC MPN` column names the part JLCPCB places when it is not the design's (`F4` only) |
+| `jlc-parts.csv` | the hand-kept map from each part to its maker's part, LCSC number and placement (input); its `JLC MPN` column names the part JLCPCB places when it is not the design's (`F4` only); `Substitutes`, `Spec` and `PCBWay` serve the PCBWay list alone (§1b; `PCBWay` "off" on `J56`'s row, §1a) |
 | `sources/jlc-stackup-4L-1.6mm-1oz-1oz-2026-12-05.json` | JLCPCB's stack-up data, as fetched (§3) |
 
 All but `jlc-parts.csv` and the stack-up record are written by one command, from the committed board and schematic:
@@ -352,9 +518,10 @@ copper change and was not made.
 
 - **The user's sign-off**, after the one look at `../fab-look.md`.
 - **The panel drawings** (Task 15 Steps 1 and 2), after the cable coupon test-fit.
-- **The two quotes** (§1, §1a), and the comparison. PCBWay's needs parts for the 18 lines
-  with no MPN, or their removal from the turnkey order, and an answer on rails for its
-  250 mm assembly limit.
+- **The two quotes** (§1, §1a), and the comparison. PCBWay's needs a part for `J4` (the
+  user's choice among §1d's candidates, Open question 14) and for `J19` (§1c: the nearest,
+  Würth 618037231421, is 0.32 mm off the footprint), or their removal from the turnkey
+  order, and an answer on rails for its 250 mm assembly limit.
 - **The parts JLCPCB does not stock or place** (§5): `C162`, the five no-stock lines'
   supply, `F4`'s stock (C126818, unconfirmed), the two converters and every connector.
 - **DFM** (§4): the same-net gaps under 0.25 mm (item 22). JLCPCB's own review, with

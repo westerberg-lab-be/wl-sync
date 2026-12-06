@@ -1,77 +1,82 @@
-Value,Footprint,LCSC Part #,Library,Manufacturer,MPN,JLC MPN,Placement,Rotation check,Note
-100nF,C_0603_1608Metric,C14663,Basic,YAGEO,CC0603KRX7R9BB104,,jlc,,"100nF 50V X7R 0603. Rated for the +/-12V rails, the highest any of the 129 sees (breakout-bom-order.csv: 0603 X7R, multi-source)"
-10nF,C_0603_1608Metric,C57112,Basic,FH,0603B103K500NT,,jlc,,10nF 50V X7R 0603 (sources: 0603 ceramic)
-1uF,C_0603_1608Metric,C106858,Extended,YAGEO,CC0603KRX7R8BB105,,jlc,,"1uF 25V X7R 0603. The sources ask X7R (breakout-bom-order.csv), so the Basic C15849 (X5R) is not used"
-22pF,C_0603_1608Metric,C1653,Basic,Samsung,CL10C220JB8NNNC,,jlc,,22pF 50V C0G 0603: C0G as the sources require (TIA compensation)
-6.8nF,C_0603_1608Metric,C1631,Basic,FH,0603B682K500NT,,jlc,,6.8nF 50V X7R 0603 (sources: 0603 ceramic; no dielectric named)
-1.2nF,C_0603_1608Metric,C107073,Extended,YAGEO,CC0603KRX7R9BB122,,jlc,,1.2nF 50V X7R 0603 (sources: 0603 ceramic; no dielectric named; no Basic part at this value). Microphone Sallen-Key filter: see the fab README on C0G
-1.0nF,C_0603_1608Metric,C1588,Basic,Samsung,CL10B102KB8NNNC,,jlc,,1nF 50V X7R 0603 (sources: 0603 ceramic; no dielectric named). Microphone Sallen-Key filter
-1.5nF,C_0603_1608Metric,C1595,Extended (preferred),FH,0603B152K500NT,,jlc,,1.5nF 50V X7R 0603 (sources: 0603 ceramic; no dielectric named; no Basic part). Microphone Sallen-Key filter
-220pF,C_0603_1608Metric,C1603,Basic,Samsung,CL10B221KB8NNNC,,jlc,,220pF 50V X7R 0603 (sources: 0603 ceramic; no dielectric named). Microphone Sallen-Key filter
-220nF,C_0603_1608Metric,C21120,Basic,Samsung,CL10B224KA8NNNC,,jlc,,220nF 25V X7R 0603 on +3V3 (sources: 0603 ceramic)
-10uF,C_0805_2012Metric,C3039694,Extended,Samsung,CL21B106KAYQNNE,,jlc,,"10uF 25V X7R 0805. The sources ask X7R; the Basic C15850 is X5R. Up to 16.5 V across (ISO_P15_RAW), so 25 V"
-10uF,C_1206_3216Metric,C14860,Extended,Samsung,CL31B106KAHNNNE,,jlc,,10uF 25V X7R 1206 (the sources ask X7R; the Basic C13585 is X5R). 5 V rails
-4.7uF/50V,C_1210_3225Metric,C2183952,Extended,TDK,C3225X7R1H475K250AB,,jlc,,"The locked MPN (U63's EMI filter). JLC lists it with no stock on 2026-12-05: pre-order, global sourcing or consign"
-220pF/2kV,C_1808_4520Metric,,,KEMET,C1808C221KGRACTU,,jlc,,The locked MPN and rating (crosses the Intan barrier). Not in JLC's library on 2026-12-05: global sourcing or consign. Never an ordinary 220pF
-4.7uH/1.2A,L_Ferrocore_DLG-0302,C2041976,Extended,BOURNS,SDR0302-4R7ML,,jlc,,"The named part (U63's EMI filter). JLC lists it with no stock on 2026-12-05: pre-order, global sourcing or consign"
-600R@100MHz,L_0805_2012Metric*,C1017,Basic,Sunlord,GZ2012D601TF,,jlc,,600 ohm at 100 MHz 0805 bead (sources: commodity); 500 mA rated; carries the ISO 15 V rails (66 mA)
-1206L050/15YR,Fuse_1206_3216Metric*,C151162,Extended,Littelfuse,1206L050/15YR,,jlc,,The named part
-1206L110-C,Fuse_1206_3216Metric*,C126818,Extended,Littelfuse,1206L110-C,1206L110THYR,jlc,,"JLC only: Littelfuse 1206L110THYR (C126818) for the design's 1206L110-C (the user's decision of 2026-12-06), after a datasheet check (fab/README.md, F4): Littelfuse's 1206L datasheet, revised 03/22/17, marks 1206L110TH as the device older references call 1206L110-C. Same 1.10 A hold / 2.20 A trip, 100 A Imax, 0.040 ohm Rmin, 0.8 W, marking H and 1206 body; 8 V max (was 6), 0.10 s to trip at 8 A (was 0.30), R1max 0.210 ohm (was 0.180), 0.30-0.60 mm thick (was 0.75-1.00). The PCBWay list keeps 1206L110-C"
-SS14,D_SMA_Handsoldering,C2480,Basic,MDD (Microdiode),SS14,,jlc,yes,40V 1A Schottky SMA (sources: commodity SS14). SMA: polarity and rotation
-BAT54S,SOT-23,C47546,Extended,Nexperia,"BAT54S,215",,jlc,yes,"BAT54S, Nexperia (one of the makers the sources list); no Basic BAT54S. SOT-23: rotation"
-LED,LED_0603_1608Metric*,C2286,Basic,Hubei KENTO,KT-0603R,,jlc,yes,"0603 red LED, Vf 1.8-2.4 V (sources: any 0603 red/green ~2V Vf). Polarity and rotation"
-90.9k,R_0603_1608Metric,C23129,Extended,UNI-ROYAL,0603WAF9092T5E,,jlc,,1% thick film 0603 (E96)
-10.0k,R_0603_1608Metric,C25804,Basic,UNI-ROYAL,0603WAF1002T5E,,jlc,,1% thick film 0603
-93.1k,R_0603_1608Metric,C23266,Extended,UNI-ROYAL,0603WAF9312T5E,,jlc,,1% thick film 0603 (E96)
-100,R_0603_1608Metric,C22775,Basic,UNI-ROYAL,0603WAF1000T5E,,jlc,,1% thick film 0603
-10k,R_0603_1608Metric,C25804,Basic,UNI-ROYAL,0603WAF1002T5E,,jlc,,1% thick film 0603
-330,R_0603_1608Metric,C23138,Basic,UNI-ROYAL,0603WAF3300T5E,,jlc,,1% thick film 0603
-10,R_0603_1608Metric,C22859,Basic,UNI-ROYAL,0603WAF100JT5E,,jlc,,1% thick film 0603
-1k,R_0603_1608Metric,C21190,Basic,UNI-ROYAL,0603WAF1001T5E,,jlc,,1% thick film 0603
-1M,R_0603_1608Metric,C22935,Basic,UNI-ROYAL,0603WAF1004T5E,,jlc,,1% thick film 0603
-180k,R_0603_1608Metric,C22827,Extended (preferred),UNI-ROYAL,0603WAF1803T5E,,jlc,,1% thick film 0603 (sources: 1%)
-1.6k,R_0603_1608Metric,C22847,Extended,UNI-ROYAL,0603WAF1601T5E,,jlc,,1% thick film 0603
-10.0k 0.1%,R_0603_1608Metric,C95204,Extended,YAGEO,RT0603BRD0710KL,,jlc,,"10k 0.1% 25ppm thin film 0603 (sources: 0.1% thin film, e.g. Yageo)"
-12.1k,R_0603_1608Metric,C22864,Extended,UNI-ROYAL,0603WAF1212T5E,,jlc,,1% thick film 0603 (E96)
-23.2k,R_0603_1608Metric,C23346,Extended,UNI-ROYAL,0603WAF2322T5E,,jlc,,1% thick film 0603 (E96)
-249,R_0603_1608Metric,C22919,Extended,UNI-ROYAL,0603WAF2490T5E,,jlc,,1% thick film 0603 (sources: E96 1%; load-bearing)
-301,R_0603_1608Metric,C25192,Extended,UNI-ROYAL,0603WAF3010T5E,,jlc,,1% thick film 0603 (sources: E96 1%)
-3.9k,R_0603_1608Metric,C23018,Basic,UNI-ROYAL,0603WAF3901T5E,,jlc,,1% thick film 0603
-2.2k,R_0603_1608Metric,C4190,Basic,UNI-ROYAL,0603WAF2201T5E,,jlc,,1% thick film 0603
-47,R_0603_1608Metric,C23182,Basic,UNI-ROYAL,0603WAF470JT5E,,jlc,,1% thick film 0603 (sources: 1%)
-442k,R_0603_1608Metric,C23175,Extended,UNI-ROYAL,0603WAF4423T5E,,jlc,,1% thick film 0603 (sources: E96 1%)
-680,R_0603_1608Metric,C23228,Basic,UNI-ROYAL,0603WAF6800T5E,,jlc,,1% thick film 0603
-390,R_0603_1608Metric,C23151,Basic,UNI-ROYAL,0603WAF3900T5E,,jlc,,1% thick film 0603
-LD1117S33TR_SOT223,SOT-223-3_TabPin2,C86781,Extended,STMicroelectronics,LD1117S33TR,,jlc,yes,The named part. SOT-223: rotation
-TPS7A4901,HVSSOP-8-1EP*,C16430,Extended,Texas Instruments,TPS7A4901DGNR,,jlc,yes,The named part. HVSSOP-8 with exposed pad: rotation; fab-look A1 (vias under the pad)
-TPS7A3001,HVSSOP-8-1EP*,C33835,Extended,Texas Instruments,TPS7A3001DGNR,,jlc,yes,The named part. HVSSOP-8 with exposed pad: rotation; fab-look A1
-SN74LVC541APW,Texas_PW0020A_TSSOP-20*,C113281,Extended,Texas Instruments,SN74LVC541APWR,,jlc,yes,"The named part, on reel (APWR). TSSOP-20: rotation"
-SN74AHCT541PW,Texas_PW0020A_TSSOP-20*,C50989,Extended,Texas Instruments,SN74AHCT541PWR,,jlc,yes,The named part (procurement-check.md: AHCT not HCT). TSSOP-20: rotation
-SN74HCT32D,SOIC-14_3.9x8.7mm_P1.27mm,C6781,Extended,Texas Instruments,SN74HCT32DR,,jlc,yes,"The named part, on reel (DR). SOIC: rotation"
-SN74HCT14D,SOIC-14_3.9x8.7mm_P1.27mm,C6769,Extended,Texas Instruments,SN74HCT14DR,,jlc,yes,The named part. SOIC: rotation
-INA105KU,SOIC-8_3.9x4.9mm_P1.27mm,C364891,Extended,Texas Instruments,INA105KU/2K5,,jlc,yes,The named part. SOIC: rotation
-OPA2197IDR,SOIC-8_3.9x4.9mm_P1.27mm,C139363,Extended,Texas Instruments,OPA2197IDR,,jlc,yes,The named part. SOIC: rotation
-OPA4197IDR,SOIC-14_3.9x8.7mm_P1.27mm,C2058532,Extended,Texas Instruments,OPA4197IDR,,jlc,yes,The named part. SOIC: rotation
-OPA4192IDR,SOIC-14_3.9x8.7mm_P1.27mm,C2057908,Extended,Texas Instruments,OPA4192IDR,,jlc,yes,The named part. SOIC: rotation
-ADG1206YRUZ,TSSOP-28_4.4x9.7mm_P0.65mm,C578998,Extended,Analog Devices,ADG1206YRUZ-REEL7,,jlc,yes,"The named part. JLC lists it with no stock on 2026-12-05 (C578998; C578997 is the tube): pre-order, global sourcing or consign. TSSOP-28: rotation"
-LM339,SOIC-14_3.9x8.7mm_P1.27mm,C74559,Extended,Texas Instruments,LM339ADR,,jlc,yes,"The named part LM339AD, on reel (ADR). SOIC: rotation"
-MCP4728,MSOP-10_3x3mm_P0.5mm,C108207,Extended,Microchip,MCP4728-E/UN,,jlc,yes,The named part (0.5 mm pitch). MSOP-10: rotation
-ACSL-6400-00TE,SOIC-16_3.9x9.9mm_P1.27mm,C2926376,Extended,Broadcom,ACSL-6400-00TE,,jlc,yes,The named part. SOIC-16: rotation; it straddles a slot (B-11)
-ACSL-6420-00TE,SOIC-16_3.9x9.9mm_P1.27mm,C6795979,Extended,Broadcom,ACSL-6420-00TE,,jlc,yes,The named part; JLC stock 48 on 2026-12-05 (one a board). SOIC-16: rotation; straddles a slot
-MCP2221A,SOIC-14_3.9x8.7mm_P1.27mm,C626750,Extended,Microchip,MCP2221AT-I/SL,,jlc,yes,"The named part in SOIC-14, on reel (AT-I/SL). SOIC: rotation"
-MCP23017*,SOIC-28W_7.5x17.9mm_P1.27mm,C47023,Extended,Microchip,MCP23017-E/SO,,jlc,yes,The named part (SOIC-28W). SOIC: rotation
-74HCT123D,SOIC-16_3.9x9.9mm_P1.27mm,C5961,Extended,Nexperia,"74HCT123D,653",,jlc,yes,The named part (Nexperia). SOIC-16: rotation
-0,R_0603_1608Metric,,,,,,dnp,,"R170, the isolated-5V fallback bridge: DNP on every board built to this lock (B-22)"
-DNP,R_0603_1608Metric,,,,,,dnp,,"R196, R197: gain-trim positions, DNP, fitted at bring-up if needed (K-13)"
-0R/10R,R_0603_1608Metric,C21189,Basic,UNI-ROYAL,0603WAF0000T5E,,dnp,,R224: DNP by default; 0R (C21189) or 10R (C22859) chosen at bring-up (D-3)
-IH1215D,Converter_DCDC_XP_POWER-IHxxxxD_THT,C5740737,Extended,XP Power,IH1215D,,hand-fit,,Through-hole DC/DC; JLC lists it with no stock on 2026-12-05. Buy and fit by hand (or consign for THT assembly). Straddles the Intan slot
-TMR 1-0511,Converter_DCDC_TRACO_TMR-1-xxxx_Single_THT,C7362907,Extended,TRACO POWER,TMR 1-0511,,hand-fit,,Through-hole DC/DC; JLC lists it with no stock on 2026-12-05. Buy and fit by hand. Straddles the Intan slot
-TMA-0505S,Converter_DCDC_TRACO_TMA-05xxS*,C5454708,Extended,TRACO POWER,TMA0505S,,dnp,,DNP by design (B-22): not fitted
-*,BNC_Dual_RA_Isolated,,,Amphenol RF,031-6575,,hand-fit,,"Panel connector, through-hole; fitted by hand once the panels are drawn (M-2)"
-*,MDR68_Male_RightAngle,,,MH Connectors,3700-0121-01,,hand-fit,,Panel connector (NI cable); through-hole
-*,DSUB-37_Pins_Horizontal*,,,,,,hand-fit,,"DB37 panel connector; not sourced. No document names its part: breakout-bom-order.csv:37 says ""NOT SOURCED THIS SESSION"", the mating MPN ""not identified/distributor-checked"", to be verified against ACCES I/O USB-AO16-8A's connector spec; constraints.md:387 (M-14) and panel-elevations.md:78 give only a board-mounted horizontal DB37 on the stock footprint"
-*,PinHeader_*,,,,,,hand-fit,,"2.54 mm through-hole header, generic; fitted by hand. No document names a part: breakout-bom-order.csv:21, 27-32, 36, 42, 44, 45, 55-58 give each header as GENERIC or PLACEHOLDER with no MPN required (J1: the M12 inlet, Phoenix Contact 1551833, is chassis furniture with flying leads, not this header). procurement-check.md:60 names Sullins PRPC003SFAN-RC and PRPC003SAAN-RC only as checks that the 1x03 family is in production, not as the part. J28, J30, J32 each also take one 2-gang shorting block, not in this BOM (procurement-check.md:314, 403)"
-*,SW_PUSH-12mm,,,,,,hand-fit,,"Reward button: not locked (Open question 14, constraints.md:526), through-hole. No document names a part: breakout-bom-order.csv:24 and procurement-check.md:143-147 give only a 12-16 mm recessed panel pushbutton family (e.g. APEM/E-Switch); design-review.md:330 and :407 leave the MPN to a human step"
-*,TestPoint_THTPad*,,,,,,no-part,,A bare plated pad (TP1-TP7); nothing to place
-*,NetTie-2_SMD*,,,,,,no-part,,"A net tie is copper, not a part"
-*,MountingHole_3.2mm_M3_Pad,,,,,,hand-fit,,"J56, the chassis earth stud: M3 hardware and a lug (mechanical). No document names a part: breakout-bom-order.csv:59 and procurement-check.md:139-142 say it is not a single orderable MPN but an M3 screw or stud plus a solder lug or ring terminal, chosen at panel machining"
+Value,Footprint,LCSC Part #,Library,Manufacturer,MPN,JLC MPN,Placement,Rotation check,Note,Substitutes,Spec,PCBWay
+100nF,C_0603_1608Metric,C14663,Basic,YAGEO,CC0603KRX7R9BB104,,jlc,,"100nF 50V X7R 0603. Rated for the +/-12V rails, the highest any of the 129 sees (breakout-bom-order.csv: 0603 X7R, multi-source)",Yes,"100nF, 50V, X7R, 10%, 0603 MLCC",
+10nF,C_0603_1608Metric,C57112,Basic,FH,0603B103K500NT,,jlc,,10nF 50V X7R 0603 (sources: 0603 ceramic),Yes,"10nF, 50V, X7R, 10%, 0603 MLCC",
+1uF,C_0603_1608Metric,C106858,Extended,YAGEO,CC0603KRX7R8BB105,,jlc,,"1uF 25V X7R 0603. The sources ask X7R (breakout-bom-order.csv), so the Basic C15849 (X5R) is not used",Yes,"1uF, 25V, X7R, 10%, 0603 MLCC (X7R required, not X5R)",
+22pF,C_0603_1608Metric,C1653,Basic,Samsung,CL10C220JB8NNNC,,jlc,,22pF 50V C0G 0603: C0G as the sources require (TIA compensation),Yes,"22pF, 50V, C0G/NP0, 5%, 0603 MLCC (C0G required)",
+6.8nF,C_0603_1608Metric,C1631,Basic,FH,0603B682K500NT,,jlc,,6.8nF 50V X7R 0603 (sources: 0603 ceramic; no dielectric named),Yes,"6.8nF, 50V, X7R, 10%, 0603 MLCC",
+1.2nF,C_0603_1608Metric,C107073,Extended,YAGEO,CC0603KRX7R9BB122,,jlc,,1.2nF 50V X7R 0603 (sources: 0603 ceramic; no dielectric named; no Basic part at this value). Microphone Sallen-Key filter: see the fab README on C0G,Yes,"1.2nF, 50V, X7R, 10%, 0603 MLCC",
+1.0nF,C_0603_1608Metric,C1588,Basic,Samsung,CL10B102KB8NNNC,,jlc,,1nF 50V X7R 0603 (sources: 0603 ceramic; no dielectric named). Microphone Sallen-Key filter,Yes,"1.0nF, 50V, X7R, 10%, 0603 MLCC",
+1.5nF,C_0603_1608Metric,C1595,Extended (preferred),FH,0603B152K500NT,,jlc,,1.5nF 50V X7R 0603 (sources: 0603 ceramic; no dielectric named; no Basic part). Microphone Sallen-Key filter,Yes,"1.5nF, 50V, X7R, 10%, 0603 MLCC",
+220pF,C_0603_1608Metric,C1603,Basic,Samsung,CL10B221KB8NNNC,,jlc,,220pF 50V X7R 0603 (sources: 0603 ceramic; no dielectric named). Microphone Sallen-Key filter,Yes,"220pF, 50V, X7R, 10%, 0603 MLCC",
+220nF,C_0603_1608Metric,C21120,Basic,Samsung,CL10B224KA8NNNC,,jlc,,220nF 25V X7R 0603 on +3V3 (sources: 0603 ceramic),Yes,"220nF, 25V, X7R, 10%, 0603 MLCC",
+10uF,C_0805_2012Metric,C3039694,Extended,Samsung,CL21B106KAYQNNE,,jlc,,"10uF 25V X7R 0805. The sources ask X7R; the Basic C15850 is X5R. Up to 16.5 V across (ISO_P15_RAW), so 25 V",Yes,"10uF, 25V, X7R, 10%, 0805 MLCC (X7R required, not X5R)",
+10uF,C_1206_3216Metric,C14860,Extended,Samsung,CL31B106KAHNNNE,,jlc,,10uF 25V X7R 1206 (the sources ask X7R; the Basic C13585 is X5R). 5 V rails,Yes,"10uF, 25V, X7R, 10%, 1206 MLCC (X7R required, not X5R)",
+4.7uF/50V,C_1210_3225Metric,C2183952,Extended,TDK,C3225X7R1H475K250AB,,jlc,,"The locked MPN (U63's EMI filter). JLC lists it with no stock on 2026-12-05: pre-order, global sourcing or consign",No,,
+220pF/2kV,C_1808_4520Metric,,,KEMET,C1808C221KGRACTU,,jlc,,The locked MPN and rating (crosses the Intan barrier). Not in JLC's library on 2026-12-05: global sourcing or consign. Never an ordinary 220pF,No,,
+4.7uH/1.2A,L_Ferrocore_DLG-0302,C2041976,Extended,BOURNS,SDR0302-4R7ML,,jlc,,"The named part (U63's EMI filter). JLC lists it with no stock on 2026-12-05: pre-order, global sourcing or consign",No,,
+600R@100MHz,L_0805_2012Metric*,C1017,Basic,Sunlord,GZ2012D601TF,,jlc,,600 ohm at 100 MHz 0805 bead (sources: commodity); 500 mA rated; carries the ISO 15 V rails (66 mA),Yes,"Ferrite bead, 600 ohm at 100 MHz, 0805, 500 mA rated or more",
+1206L050/15YR,Fuse_1206_3216Metric*,C151162,Extended,Littelfuse,1206L050/15YR,,jlc,,The named part,No,,
+1206L110-C,Fuse_1206_3216Metric*,C126818,Extended,Littelfuse,1206L110-C,1206L110THYR,jlc,,"JLC only: Littelfuse 1206L110THYR (C126818) for the design's 1206L110-C (the user's decision of 2026-12-06), after a datasheet check (fab/README.md, F4): Littelfuse's 1206L datasheet, revised 03/22/17, marks 1206L110TH as the device older references call 1206L110-C. Same 1.10 A hold / 2.20 A trip, 100 A Imax, 0.040 ohm Rmin, 0.8 W, marking H and 1206 body; 8 V max (was 6), 0.10 s to trip at 8 A (was 0.30), R1max 0.210 ohm (was 0.180), 0.30-0.60 mm thick (was 0.75-1.00). The PCBWay list keeps 1206L110-C",No,,
+SS14,D_SMA_Handsoldering,C2480,Basic,MDD (Microdiode),SS14,,jlc,yes,40V 1A Schottky SMA (sources: commodity SS14). SMA: polarity and rotation,No,,
+BAT54S,SOT-23,C47546,Extended,Nexperia,"BAT54S,215",,jlc,yes,"BAT54S, Nexperia (one of the makers the sources list); no Basic BAT54S. SOT-23: rotation",No,,
+LED,LED_0603_1608Metric*,C2286,Basic,Hubei KENTO,KT-0603R,,jlc,yes,"0603 red LED, Vf 1.8-2.4 V (sources: any 0603 red/green ~2V Vf). Polarity and rotation",No,,
+90.9k,R_0603_1608Metric,C23129,Extended,UNI-ROYAL,0603WAF9092T5E,,jlc,,1% thick film 0603 (E96),Yes,"90.9k ohm, 1%, 1/10 W, 0603 thick-film chip resistor",
+10.0k,R_0603_1608Metric,C25804,Basic,UNI-ROYAL,0603WAF1002T5E,,jlc,,1% thick film 0603,Yes,"10.0k ohm, 1%, 1/10 W, 0603 thick-film chip resistor",
+93.1k,R_0603_1608Metric,C23266,Extended,UNI-ROYAL,0603WAF9312T5E,,jlc,,1% thick film 0603 (E96),Yes,"93.1k ohm, 1%, 1/10 W, 0603 thick-film chip resistor",
+100,R_0603_1608Metric,C22775,Basic,UNI-ROYAL,0603WAF1000T5E,,jlc,,1% thick film 0603,Yes,"100 ohm, 1%, 1/10 W, 0603 thick-film chip resistor",
+10k,R_0603_1608Metric,C25804,Basic,UNI-ROYAL,0603WAF1002T5E,,jlc,,1% thick film 0603,Yes,"10k ohm, 1%, 1/10 W, 0603 thick-film chip resistor",
+330,R_0603_1608Metric,C23138,Basic,UNI-ROYAL,0603WAF3300T5E,,jlc,,1% thick film 0603,Yes,"330 ohm, 1%, 1/10 W, 0603 thick-film chip resistor",
+10,R_0603_1608Metric,C22859,Basic,UNI-ROYAL,0603WAF100JT5E,,jlc,,1% thick film 0603,Yes,"10 ohm, 1%, 1/10 W, 0603 thick-film chip resistor",
+1k,R_0603_1608Metric,C21190,Basic,UNI-ROYAL,0603WAF1001T5E,,jlc,,1% thick film 0603,Yes,"1k ohm, 1%, 1/10 W, 0603 thick-film chip resistor",
+1M,R_0603_1608Metric,C22935,Basic,UNI-ROYAL,0603WAF1004T5E,,jlc,,1% thick film 0603,Yes,"1M ohm, 1%, 1/10 W, 0603 thick-film chip resistor",
+180k,R_0603_1608Metric,C22827,Extended (preferred),UNI-ROYAL,0603WAF1803T5E,,jlc,,1% thick film 0603 (sources: 1%),Yes,"180k ohm, 1%, 1/10 W, 0603 thick-film chip resistor",
+1.6k,R_0603_1608Metric,C22847,Extended,UNI-ROYAL,0603WAF1601T5E,,jlc,,1% thick film 0603,Yes,"1.6k ohm, 1%, 1/10 W, 0603 thick-film chip resistor",
+10.0k 0.1%,R_0603_1608Metric,C95204,Extended,YAGEO,RT0603BRD0710KL,,jlc,,"10k 0.1% 25ppm thin film 0603 (sources: 0.1% thin film, e.g. Yageo)",No,,
+12.1k,R_0603_1608Metric,C22864,Extended,UNI-ROYAL,0603WAF1212T5E,,jlc,,1% thick film 0603 (E96),Yes,"12.1k ohm, 1%, 1/10 W, 0603 thick-film chip resistor",
+23.2k,R_0603_1608Metric,C23346,Extended,UNI-ROYAL,0603WAF2322T5E,,jlc,,1% thick film 0603 (E96),Yes,"23.2k ohm, 1%, 1/10 W, 0603 thick-film chip resistor",
+249,R_0603_1608Metric,C22919,Extended,UNI-ROYAL,0603WAF2490T5E,,jlc,,1% thick film 0603 (sources: E96 1%; load-bearing),Yes,"249 ohm, 1%, 1/10 W, 0603 thick-film chip resistor",
+301,R_0603_1608Metric,C25192,Extended,UNI-ROYAL,0603WAF3010T5E,,jlc,,1% thick film 0603 (sources: E96 1%),Yes,"301 ohm, 1%, 1/10 W, 0603 thick-film chip resistor",
+3.9k,R_0603_1608Metric,C23018,Basic,UNI-ROYAL,0603WAF3901T5E,,jlc,,1% thick film 0603,Yes,"3.9k ohm, 1%, 1/10 W, 0603 thick-film chip resistor",
+2.2k,R_0603_1608Metric,C4190,Basic,UNI-ROYAL,0603WAF2201T5E,,jlc,,1% thick film 0603,Yes,"2.2k ohm, 1%, 1/10 W, 0603 thick-film chip resistor",
+47,R_0603_1608Metric,C23182,Basic,UNI-ROYAL,0603WAF470JT5E,,jlc,,1% thick film 0603 (sources: 1%),Yes,"47 ohm, 1%, 1/10 W, 0603 thick-film chip resistor",
+442k,R_0603_1608Metric,C23175,Extended,UNI-ROYAL,0603WAF4423T5E,,jlc,,1% thick film 0603 (sources: E96 1%),Yes,"442k ohm, 1%, 1/10 W, 0603 thick-film chip resistor",
+680,R_0603_1608Metric,C23228,Basic,UNI-ROYAL,0603WAF6800T5E,,jlc,,1% thick film 0603,Yes,"680 ohm, 1%, 1/10 W, 0603 thick-film chip resistor",
+390,R_0603_1608Metric,C23151,Basic,UNI-ROYAL,0603WAF3900T5E,,jlc,,1% thick film 0603,Yes,"390 ohm, 1%, 1/10 W, 0603 thick-film chip resistor",
+LD1117S33TR_SOT223,SOT-223-3_TabPin2,C86781,Extended,STMicroelectronics,LD1117S33TR,,jlc,yes,The named part. SOT-223: rotation,No,,
+TPS7A4901,HVSSOP-8-1EP*,C16430,Extended,Texas Instruments,TPS7A4901DGNR,,jlc,yes,The named part. HVSSOP-8 with exposed pad: rotation; fab-look A1 (vias under the pad),No,,
+TPS7A3001,HVSSOP-8-1EP*,C33835,Extended,Texas Instruments,TPS7A3001DGNR,,jlc,yes,The named part. HVSSOP-8 with exposed pad: rotation; fab-look A1,No,,
+SN74LVC541APW,Texas_PW0020A_TSSOP-20*,C113281,Extended,Texas Instruments,SN74LVC541APWR,,jlc,yes,"The named part, on reel (APWR). TSSOP-20: rotation",No,,
+SN74AHCT541PW,Texas_PW0020A_TSSOP-20*,C50989,Extended,Texas Instruments,SN74AHCT541PWR,,jlc,yes,The named part (procurement-check.md: AHCT not HCT). TSSOP-20: rotation,No,,
+SN74HCT32D,SOIC-14_3.9x8.7mm_P1.27mm,C6781,Extended,Texas Instruments,SN74HCT32DR,,jlc,yes,"The named part, on reel (DR). SOIC: rotation",No,,
+SN74HCT14D,SOIC-14_3.9x8.7mm_P1.27mm,C6769,Extended,Texas Instruments,SN74HCT14DR,,jlc,yes,The named part. SOIC: rotation,No,,
+INA105KU,SOIC-8_3.9x4.9mm_P1.27mm,C364891,Extended,Texas Instruments,INA105KU/2K5,,jlc,yes,The named part. SOIC: rotation,No,,
+OPA2197IDR,SOIC-8_3.9x4.9mm_P1.27mm,C139363,Extended,Texas Instruments,OPA2197IDR,,jlc,yes,The named part. SOIC: rotation,No,,
+OPA4197IDR,SOIC-14_3.9x8.7mm_P1.27mm,C2058532,Extended,Texas Instruments,OPA4197IDR,,jlc,yes,The named part. SOIC: rotation,No,,
+OPA4192IDR,SOIC-14_3.9x8.7mm_P1.27mm,C2057908,Extended,Texas Instruments,OPA4192IDR,,jlc,yes,The named part. SOIC: rotation,No,,
+ADG1206YRUZ,TSSOP-28_4.4x9.7mm_P0.65mm,C578998,Extended,Analog Devices,ADG1206YRUZ-REEL7,,jlc,yes,"The named part. JLC lists it with no stock on 2026-12-05 (C578998; C578997 is the tube): pre-order, global sourcing or consign. TSSOP-28: rotation",No,,
+LM339,SOIC-14_3.9x8.7mm_P1.27mm,C74559,Extended,Texas Instruments,LM339ADR,,jlc,yes,"The named part LM339AD, on reel (ADR). SOIC: rotation",No,,
+MCP4728,MSOP-10_3x3mm_P0.5mm,C108207,Extended,Microchip,MCP4728-E/UN,,jlc,yes,The named part (0.5 mm pitch). MSOP-10: rotation,No,,
+ACSL-6400-00TE,SOIC-16_3.9x9.9mm_P1.27mm,C2926376,Extended,Broadcom,ACSL-6400-00TE,,jlc,yes,The named part. SOIC-16: rotation; it straddles a slot (B-11),No,,
+ACSL-6420-00TE,SOIC-16_3.9x9.9mm_P1.27mm,C6795979,Extended,Broadcom,ACSL-6420-00TE,,jlc,yes,The named part; JLC stock 48 on 2026-12-05 (one a board). SOIC-16: rotation; straddles a slot,No,,
+MCP2221A,SOIC-14_3.9x8.7mm_P1.27mm,C626750,Extended,Microchip,MCP2221AT-I/SL,,jlc,yes,"The named part in SOIC-14, on reel (AT-I/SL). SOIC: rotation",No,,
+MCP23017*,SOIC-28W_7.5x17.9mm_P1.27mm,C47023,Extended,Microchip,MCP23017-E/SO,,jlc,yes,The named part (SOIC-28W). SOIC: rotation,No,,
+74HCT123D,SOIC-16_3.9x9.9mm_P1.27mm,C5961,Extended,Nexperia,"74HCT123D,653",,jlc,yes,The named part (Nexperia). SOIC-16: rotation,No,,
+0,R_0603_1608Metric,,,,,,dnp,,"R170, the isolated-5V fallback bridge: DNP on every board built to this lock (B-22)",,,
+DNP,R_0603_1608Metric,,,,,,dnp,,"R196, R197: gain-trim positions, DNP, fitted at bring-up if needed (K-13)",,,
+0R/10R,R_0603_1608Metric,C21189,Basic,UNI-ROYAL,0603WAF0000T5E,,dnp,,R224: DNP by default; 0R (C21189) or 10R (C22859) chosen at bring-up (D-3),,,
+IH1215D,Converter_DCDC_XP_POWER-IHxxxxD_THT,C5740737,Extended,XP Power,IH1215D,,hand-fit,,Through-hole DC/DC; JLC lists it with no stock on 2026-12-05. Buy and fit by hand (or consign for THT assembly). Straddles the Intan slot,No,,
+TMR 1-0511,Converter_DCDC_TRACO_TMR-1-xxxx_Single_THT,C7362907,Extended,TRACO POWER,TMR 1-0511,,hand-fit,,Through-hole DC/DC; JLC lists it with no stock on 2026-12-05. Buy and fit by hand. Straddles the Intan slot,No,,
+TMA-0505S,Converter_DCDC_TRACO_TMA-05xxS*,C5454708,Extended,TRACO POWER,TMA0505S,,dnp,,DNP by design (B-22): not fitted,,,
+*,BNC_Dual_RA_Isolated,,,Amphenol RF,031-6575,,hand-fit,,"Panel connector, through-hole; fitted by hand once the panels are drawn (M-2)",No,,
+*,MDR68_Male_RightAngle,,,MH Connectors,3700-0121-01,,hand-fit,,Panel connector (NI cable); through-hole,No,,
+*,DSUB-37_Pins_Horizontal*,,,,,,hand-fit,,"DB37 panel connector; not sourced. No document names its part: breakout-bom-order.csv:37 says ""NOT SOURCED THIS SESSION"", the mating MPN ""not identified/distributor-checked"", to be verified against ACCES I/O USB-AO16-8A's connector spec; constraints.md:387 (M-14) and panel-elevations.md:78 give only a board-mounted horizontal DB37 on the stock footprint. Checked 2026-12-06 against ACCES I/O's manual (J1 is DB37 female) and makers' drawings: no part found that matches this footprint exactly (fab/README.md 1c)",No,,
+*,PinHeader_1x02_P2.54mm_Vertical,,,Sullins Connector Solutions,PRPC002SAAN-RC,,hand-fit,,"2.54 mm 1x02 straight through-hole header (J8-J12, the barcode positions). The documents name no part (breakout-bom-order.csv: GENERIC or PLACEHOLDER); this one was chosen 2026-12-06 for PCBWay's turnkey order, from the Sullins PRPC family procurement-check.md:60 names, with substitutes allowed (fab/README.md 1b). Fitted by hand at JLCPCB",Yes,"Male pin header, 1x02, 2.54 mm pitch, straight, through-hole, 0.64 mm square posts, 5.84 mm mating length, 3.05 mm tail, 2.5 mm insulator, gold flash (any maker's equal fits the 1.0 mm holes)",
+*,PinHeader_1x03_P2.54mm_Vertical,,,Sullins Connector Solutions,PRPC003SAAN-RC,,hand-fit,,"2.54 mm 1x03 straight through-hole header (J52-J55, the fan headers: a 3- or 4-pin PC fan plug seats on it (spec 9.5)). The documents name no part (breakout-bom-order.csv: GENERIC or PLACEHOLDER); this one was chosen 2026-12-06 for PCBWay's turnkey order, from the Sullins PRPC family procurement-check.md:60 names, with substitutes allowed (fab/README.md 1b). Fitted by hand at JLCPCB",Yes,"Male pin header, 1x03, 2.54 mm pitch, straight, through-hole, 0.64 mm square posts, 5.84 mm mating length, 3.05 mm tail, 2.5 mm insulator, gold flash (any maker's equal fits the 1.0 mm holes)",
+*,PinHeader_1x04_P2.54mm_Vertical,,,Sullins Connector Solutions,PRPC004SAAN-RC,,hand-fit,,"2.54 mm 1x04 straight through-hole header (J18, the internal USB lead). The documents name no part (breakout-bom-order.csv: GENERIC or PLACEHOLDER); this one was chosen 2026-12-06 for PCBWay's turnkey order, from the Sullins PRPC family procurement-check.md:60 names, with substitutes allowed (fab/README.md 1b). Fitted by hand at JLCPCB",Yes,"Male pin header, 1x04, 2.54 mm pitch, straight, through-hole, 0.64 mm square posts, 5.84 mm mating length, 3.05 mm tail, 2.5 mm insulator, gold flash (any maker's equal fits the 1.0 mm holes)",
+*,PinHeader_1x05_P2.54mm_Vertical,,,Sullins Connector Solutions,PRPC005SAAN-RC,,hand-fit,,"2.54 mm 1x05 straight through-hole header (J1, where the M12 inlet's flying leads land). The documents name no part (breakout-bom-order.csv: GENERIC or PLACEHOLDER); this one was chosen 2026-12-06 for PCBWay's turnkey order, from the Sullins PRPC family procurement-check.md:60 names, with substitutes allowed (fab/README.md 1b). Fitted by hand at JLCPCB",Yes,"Male pin header, 1x05, 2.54 mm pitch, straight, through-hole, 0.64 mm square posts, 5.84 mm mating length, 3.05 mm tail, 2.5 mm insulator, gold flash (any maker's equal fits the 1.0 mm holes)",
+*,PinHeader_2x03_P2.54mm_Vertical,,,Sullins Connector Solutions,PRPC003DAAN-RC,,hand-fit,,"2.54 mm 2x03 straight through-hole header (J28, J30, J32, the /1 /2 shunt headers; each also takes one 2-gang shorting block, not on this order (procurement-check.md:314, 403)). The documents name no part (breakout-bom-order.csv: GENERIC or PLACEHOLDER); this one was chosen 2026-12-06 for PCBWay's turnkey order, from the Sullins PRPC family procurement-check.md:60 names, with substitutes allowed (fab/README.md 1b). Fitted by hand at JLCPCB",Yes,"Male pin header, 2x03, 2.54 mm pitch, 2.54 mm row spacing, straight, through-hole, 0.64 mm square posts, 5.84 mm mating length, 3.05 mm tail, 2.5 mm insulator, gold flash (any maker's equal fits the 1.0 mm holes)",
+*,PinHeader_2x20_P2.54mm_Vertical,,,Sullins Connector Solutions,PRPC020DAAN-RC,,hand-fit,,"2.54 mm 2x20 straight through-hole header (J7, the CM5 IO Board's 40-pin GPIO ribbon). The documents name no part (breakout-bom-order.csv: GENERIC or PLACEHOLDER); this one was chosen 2026-12-06 for PCBWay's turnkey order, from the Sullins PRPC family procurement-check.md:60 names, with substitutes allowed (fab/README.md 1b). Fitted by hand at JLCPCB",Yes,"Male pin header, 2x20, 2.54 mm pitch, 2.54 mm row spacing, straight, through-hole, 0.64 mm square posts, 5.84 mm mating length, 3.05 mm tail, 2.5 mm insulator, gold flash (any maker's equal fits the 1.0 mm holes)",
+*,SW_PUSH-12mm,,,,,,hand-fit,,"Reward button: not locked (Open question 14, constraints.md:526), through-hole. No document names a part: breakout-bom-order.csv:24 and procurement-check.md:143-147 give only a 12-16 mm recessed panel pushbutton family (e.g. APEM/E-Switch); design-review.md:330 and :407 leave the MPN to a human step. Candidates for the user, not chosen: fab/README.md 1d",No,,
+*,TestPoint_THTPad*,,,,,,no-part,,A bare plated pad (TP1-TP7); nothing to place,,,
+*,NetTie-2_SMD*,,,,,,no-part,,"A net tie is copper, not a part",,,
+*,MountingHole_3.2mm_M3_Pad,,,,,,hand-fit,,"J56, the chassis earth stud: M3 hardware and a lug (mechanical). No document names a part: breakout-bom-order.csv:59 and procurement-check.md:139-142 say it is not a single orderable MPN but an M3 screw or stud plus a solder lug or ring terminal, chosen at panel machining. Off PCBWay's turnkey order (the user, 2026-12-06): chassis hardware, chosen with the panel (fab/README.md 1a)",No,,off
