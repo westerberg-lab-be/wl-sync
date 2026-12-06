@@ -29,8 +29,8 @@ nothing mirrored. Every coordinate below is given as (x, y) in the board file's 
 |---|---|---|
 | Outline | 430 × 240 mm, corners at (0, 0) and (430, 240), square | floorplan §1; S-2. No corner radius is in the sources. |
 | Copper layers | F.Cu, In1.Cu, In2.Cu, B.Cu; the two inner layers typed as planes | S-1 |
-| Thickness | 1.6 mm | S-3 |
-| Stack-up block | **not written** | The three dielectric thicknesses are not in the sources (S-3; constraints Open question 8). pcbnew derives a default from the layer count and the thickness, and that default is not design data. |
+| Thickness | 1.6 mm nominal; the stack-up adds up to 1.596 mm (1.566 mm pressed, JLCPCB's figure, plus the two masks), which is what pcbnew records | S-3 |
+| Stack-up block | **JLCPCB's `JLC041611-7628`** (since 2026-12-05) | S-3, the user's decision of 2026-12-05: JLCPCB, 1.6 mm, 1 oz copper on all four layers, ENIG. Copper 0.035 / 7628 prepreg 0.203 / copper 0.030 / core 1.03 / copper 0.030 / prepreg 0.203 / copper 0.035 mm, written by the generator (`STACKUP`). Until then it was not written: the three dielectric thicknesses were not in the sources, and pcbnew's default is not design data. |
 | Components | all on F.Cu | S-4 |
 | Board mounting holes | **eight placed**, `H3` to `H10` | Not in the sources; placed by task R0 on the user's decision of 2026-11-22: unplated 3.2 mm, no net, each in a 3.6 mm keep-out (M-16; §7, "The board's mounting holes"; constraints Open question 8). |
 
@@ -629,7 +629,7 @@ centre).
 | `C25` | (81.0, 122.53) | (83.25, 119.4) | was 2.4 mm from `H6`'s centre (task R0's review, M-3) |
 | `J4` | (100.5, 223.7) | (106.0, 223.55) | was 2.5 mm from `H8`'s |
 | `R101` | (216.25, 18.47) | (218.75, 18.1) | was 2.45 mm from `H4`'s |
-| `R142` | (79.08, 128.0) | (78.95, 128.9) | was 2.9 mm from `H6`'s; now 3.63 mm. West of the part it would cross the NI slot's edge (a 25th `silk_edge_clearance`) |
+| `R142` | (79.08, 128.0) | (78.95, 128.9); (78.75, 128.9) since 2026-12-05 | was 2.9 mm from `H6`'s; then 3.63 mm. The 0.15 mm text strokes of fab prep (2026-12-05) made it 3.56 mm, so it moved 0.2 mm west: 3.70 mm. West of the part it would cross the NI slot's edge (a 25th `silk_edge_clearance`) |
 | `R70` | (345.75, 57.15) | (345.75, 55.35) | "R71" sat directly under `R70` and "R70" below it (Notes from R9); each now under its own part |
 | `R71` | (345.18, 55.75) | (343.1, 58.1) | the same |
 

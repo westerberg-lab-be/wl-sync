@@ -438,3 +438,107 @@ def test_n13_u11_fanout_exemption(rules):
     r5 = rules.item("RHS_STIM_OUT_TPC", type="Pad", footprint="R5", pad_number="1",
                     pad_type="SMD")
     assert rules.clearance("RHS_STIM_OUT_TPC", "ACC_TRIG_TPC", "F.Cu", r5, fan) == 0.6
+
+
+# ---- pad_vias (fab fix round 1, 2026-12-05) -------------------------------------------------
+def _round_pad(ref, num, net, at, r, n=32):
+    return Pad(ref, num, net, ("F.Cu", "In1.Cu", "In2.Cu", "B.Cu"), False, at,
+               tuple((at[0] + r * math.cos(2 * math.pi * k / n),
+                      at[1] + r * math.sin(2 * math.pi * k / n)) for k in range(n)))
+
+
+def _pad_via_ctx(via_at, earlier_end=None):
+    """J3.46 as the engine left it: a 1.4 mm pad on a 0.85 mm hole at (113.985, 5.1), a via
+    in its ring at `via_at`, an In2.Cu stub from the pad to the via, and a B.Cu run whose end
+    meets the via short of the pad. Optionally an earlier stage's track ending in the via."""
+    from types import SimpleNamespace
+    net = "PD1_COMP_TPC"
+    pad = _round_pad("J3", "46", net, (113.985, 5.1), 0.7)
+    r = RouteResult(stage=11)
+    r.add_track(net, "B.Cu", 0.2, [[103.9, 3.65], [112.85, 3.65], [113.4, 4.2]])
+    r.add_track(net, "In2.Cu", 0.2, [[113.75, 4.5], list(via_at)])
+    r.add_via(net, list(via_at), 0.6, 0.3)
+    r.add_track("OTHER", "B.Cu", 0.2, [[110.0, 8.0], [112.0, 8.0]])
+    earlier = []
+    if earlier_end:
+        e = RouteResult(stage=7)
+        e.add_track(net, "F.Cu", 0.2, [[118.0, 2.0], list(earlier_end)])
+        earlier.append(e)
+    obstacles = {"holes": [{"at": [113.985, 5.1], "diameter": 0.85, "plated": True,
+                            "net": net}]}
+    return SimpleNamespace(result=r, grid=SimpleNamespace(pads=[pad]), obstacles=obstacles,
+                           failed={}, earlier=earlier), pad
+
+
+ONE_REMOVED = {11: [("PD1_COMP_TPC", (113.6, 4.35), [[[113.75, 4.5], [113.6, 4.35]]])]}
+
+
+def test_pad_vias_takes_out_a_via_in_its_own_pads_ring(monkeypatch):
+    from hardware.gen.route.stage import _in_poly, _poly_dist
+    from hardware.gen.route.stages import pad_vias
+    from hardware.gen.route.stages.pad_vias import drop_pad_vias
+    monkeypatch.setattr(pad_vias, "REMOVED", ONE_REMOVED)
+    ctx, pad = _pad_via_ctx((113.6, 4.35))
+    done = drop_pad_vias(ctx, say=lambda *a, **k: None)
+    assert [d["pad"] for d in done] == ["J3.46"] and abs(done[0]["gap"] - 0.268) < 1e-3
+    assert ctx.result.vias == [] and ctx.failed == {}
+    assert not [t for t in ctx.result.tracks if t["layer"] == "In2.Cu"], "the stub goes"
+    run = next(t for t in ctx.result.tracks if t["net"] == "PD1_COMP_TPC")
+    end = run["pts"][-1]
+    assert run["pts"][:2] == [[103.9, 3.65], [112.85, 3.65]]
+    # carried on along its own 45-degree line, into the pad by at least half its width
+    assert abs((end[0] - 113.4) - (end[1] - 4.2)) < 1e-9 and end[0] > 113.4
+    assert _in_poly(end[0], end[1], pad.polygon) and _poly_dist(end[0], end[1], pad.polygon) >= 0.1
+    assert any(t["net"] == "OTHER" for t in ctx.result.tracks)
+
+
+def test_pad_vias_leaves_a_via_clear_of_the_pad_and_flags_an_earlier_end(monkeypatch):
+    from hardware.gen.route.stages import pad_vias
+    from hardware.gen.route.stages.pad_vias import drop_pad_vias
+    monkeypatch.setattr(pad_vias, "REMOVED", ONE_REMOVED)
+    quiet = {"say": lambda *a, **k: None}
+    # negative control: 0.46 mm from the hole, edge to edge, the via stays
+    far = 113.985 - (0.46 + 0.425 + 0.15) / math.sqrt(2)
+    ctx, _ = _pad_via_ctx((far, 5.1 - (113.985 - far)))
+    assert drop_pad_vias(ctx, **quiet) == [] and len(ctx.result.vias) == 1
+    # an earlier stage's end that only the via joined to the pad cannot be moved: a failure
+    ctx, _ = _pad_via_ctx((113.6, 4.35), earlier_end=(113.65, 4.3))
+    drop_pad_vias(ctx, **quiet)
+    assert "PD1_COMP_TPC" in ctx.failed and "stage 7" in ctx.failed["PD1_COMP_TPC"][0]
+
+
+def test_pad_vias_leaves_a_one_layer_leftover_to_the_prune(monkeypatch):
+    """A via the engine left joined on one layer only (ACC_TRIG_TPC's by J3.40: its run
+    stays on In2.Cu) is not this pass's: prune_dangling removes it, and its run stays."""
+    from hardware.gen.route.stages import pad_vias
+    monkeypatch.setattr(pad_vias, "REMOVED", {11: []})
+    ctx, _ = _pad_via_ctx((113.6, 4.35))
+    ctx.result.tracks = [t for t in ctx.result.tracks if t["layer"] != "B.Cu"]
+    before = [dict(t) for t in ctx.result.tracks]
+    assert pad_vias.drop_pad_vias(ctx, say=lambda *a, **k: None) == []
+    assert ctx.result.tracks == before and len(ctx.result.vias) == 1 and ctx.failed == {}
+
+
+def test_pad_vias_fails_a_pass_that_is_not_its_record(monkeypatch):
+    """A via REMOVED does not list, or one it lists and the pass did not find, fails the
+    stage: later stages hold exactly REMOVED's places (hold_removed)."""
+    from hardware.gen.route.stages import pad_vias
+    monkeypatch.setattr(pad_vias, "REMOVED", {11: []})
+    ctx, _ = _pad_via_ctx((113.6, 4.35))
+    pad_vias.drop_pad_vias(ctx, say=lambda *a, **k: None)
+    assert "pad-vias" in ctx.failed
+
+
+def test_hold_removed_puts_earlier_stages_pieces_in_the_grid_only():
+    from types import SimpleNamespace
+    from hardware.gen.route.stages.pad_vias import REMOVED, hold_removed
+    added = []
+    grid = SimpleNamespace(add_copper=lambda r, origin="": added.append((origin, r)))
+    ctx = SimpleNamespace(grid=grid, result=RouteResult(stage=12))
+    n = hold_removed(ctx, say=lambda *a, **k: None)
+    assert n == 5 and [o for o, _ in added] == ["stage-10-removed", "stage-11-removed"]
+    assert ctx.result.vias == [] and ctx.result.tracks == []
+    assert sorted(v["at"] for _, r in added for v in r.vias) == sorted(
+        list(at) for items in REMOVED.values() for _, at, _ in items)
+    ctx = SimpleNamespace(grid=grid, result=RouteResult(stage=10))
+    assert hold_removed(ctx, say=lambda *a, **k: None) == 0

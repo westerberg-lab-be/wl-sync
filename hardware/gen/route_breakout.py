@@ -44,8 +44,9 @@ three refusals, each before anything is written:
   is refused itself): the fix belongs in the module. And a route file that is not the one
   the board was last built from (built.json's digest of it, for a file of the same name) is
   refused: route files are written by `route N`, which builds at once, so a route file that
-  changed since the last build was edited by hand. (A file the stamp does not list, as after
-  `build --through N`, has nothing to be compared with.)
+  changed since the last build was edited by hand. (A file the stamp has never listed has
+  nothing to be compared with; `build --through N` keeps the digests of the files after N
+  that the previous stamp held.)
 - HAND EDITS ON THE BOARD (Review Focus 4). The committed board must be what the driver
   last wrote: built.json holds digests of its tracks, vias, pours (fills aside), copper
   drawings and text, footprints and everything else, taken from the file's own top-level
@@ -366,11 +367,18 @@ def board_digests(text: str) -> tuple[dict, dict, list[str]]:
 
 
 def write_stamp(board: Path, files: dict[int, Path], through: int) -> None:
+    """The stamp of the board just built from `files`. A route file the build did not use
+    (after stage `through`, as `build --through N` leaves them) keeps its digest from the
+    previous stamp, which check_route_files() held it to before this build: so a hand edit to
+    it is still refused by the next build, not stamped by it."""
     dig, counts, _ = board_digests(board.read_text())
+    old = json.loads(STAMP.read_text()).get("route_files", {}) if STAMP.exists() else {}
+    used = {files[n].name: _sha(files[n]) for n in sorted(files)}
+    kept = {name: d for name, d in old.items()
+            if name not in used and (ROUTES / name).exists()}
     STAMP.write_text(json.dumps({
         "schema": "wl-sync-route-built", "version": 1, "board": board.name,
-        "through": through,
-        "route_files": {files[n].name: _sha(files[n]) for n in sorted(files)},
+        "through": through, "route_files": kept | used,
         "digests": dig, "counts": counts}, indent=1, sort_keys=True) + "\n")
 
 
@@ -383,7 +391,8 @@ def check_route_files(files: dict[int, Path], skip=()) -> None:
     digest of the file of that name): route files are generated, and `route N` builds at
     once, so a route file that differs from its stamped digest was edited by hand (its tracks
     or vias, which nothing else holds to the module). Stages in `skip` (the one `route N` is
-    replacing) and files the stamp does not list are not compared."""
+    replacing) and files the stamp does not list are not compared (write_stamp() keeps the
+    digests of files a `build --through N` did not use)."""
     if not STAMP.exists():
         return
     stamped = json.loads(STAMP.read_text()).get("route_files", {})

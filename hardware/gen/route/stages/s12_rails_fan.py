@@ -40,6 +40,10 @@ taking the vias out one at a time and measuring again.
 
 COMPLETE: the nine nets left for this stage. DUE: G-3 (FAN_RTN's one tie, never flooded),
 from R3 already, which the fan pair's copper is the first to bear on.
+
+FAB FIX ROUND 1 (2026-12-05): the vias stages 10 and 11 took out of their own pads' rings
+(pad_vias.py) keep their places in this stage's grid (pad_vias.hold_removed), so the search
+lays what it laid before.
 """
 from __future__ import annotations
 
@@ -806,7 +810,9 @@ NECK_SPECS = [f"{n}:{l}" for n, l in sorted({**PLANE, "NI_GND": I1, "NI_5V": I2,
 # with the width it was ruled at: {NET:LAYER: [(the box its joins lie in, the ruled width, a box
 # that holds the piece it hangs)]}. A piece is accepted only if it splits off at the ruled width
 # or wider and every one of its joins (plane_necks: where it met the rest) lies in the neck's
-# box; listed again at a wider step (no joins then), only if it lies in the piece's box.
+# box; listed again at a wider step (no joins then), only if it lies inside a piece of its
+# NET:LAYER that was found by its joins at a narrower step and is the one piece of its step
+# there (judge_splits): never by the box alone, which for +12V is the whole +12V region.
 ACCEPTED_NECKS = {
     # C114.2's north site: the -12V strip west of it, 1.90 mm
     "-12V:In2.Cu": [((226.0, 144.0, 232.0, 150.0), 1.9, (176.5, 143.5, 230.5, 149.0))],
@@ -857,15 +863,21 @@ def _in(q, box) -> bool:
     return box[0] <= q[0] <= box[2] and box[1] <= q[1] <= box[3]
 
 
-def _accepted(spec, piece):
+def _accepted(spec, piece, before=()):
     """The ruled width of the R10 neck that `piece` hangs on, or None if it is not one: its
-    joins all in that neck's box (a piece that has just split off), or, with no joins (a piece
-    that split off at a narrower step), its box inside that neck's piece box."""
+    joins all in that neck's box and its box in that neck's piece box (a piece that has just
+    split off); or, with no joins, its box inside one of `before` (the same piece, listed again
+    at a wider step). `before`: [(box, ruled width)] of the pieces of this NET:LAYER found by
+    their joins at a narrower step, each the one piece of this step in its box (judge_splits);
+    a piece with no joins judged alone is never accepted."""
     joins = piece.get("joins", [])
-    for neck, ruled, holds in ACCEPTED_NECKS.get(spec, []):
-        if joins and all(_in(q, neck) for q in joins) and _inside_box(piece["box"], holds):
-            return ruled
-        if not joins and _inside_box(piece["box"], holds):
+    if joins:
+        for neck, ruled, holds in ACCEPTED_NECKS.get(spec, []):
+            if all(_in(q, neck) for q in joins) and _inside_box(piece["box"], holds):
+                return ruled
+        return None
+    for box, ruled in before:
+        if _inside_box(piece["box"], box):
             return ruled
     return None
 
@@ -878,10 +890,11 @@ def _forced(spec, piece):
     return None
 
 
-def neck_faults(spec, width, piece, pads=(), vias=()) -> list:
+def neck_faults(spec, width, piece, pads=(), vias=(), before=()) -> list:
     """Why a piece that splits off at `width` is not allowed (the ruling above): [] if it is.
     `pads`: the board's pads (grid.Pad); `vias`: the board's vias as (net, (x, y)); for G-8's
-    dead-end clause, which holds a DGND piece to having neither of its own net."""
+    dead-end clause, which holds a DGND piece to having neither of its own net. `before`: the
+    R10 pieces it may be listed again from (_accepted; judge_splits passes them)."""
     out = []
     if width <= NECK_FORCED + 1e-9:
         out.append(f"neck under {width} mm, at or under the forced floor {NECK_FORCED}")
@@ -894,7 +907,7 @@ def neck_faults(spec, width, piece, pads=(), vias=()) -> list:
         if own:
             out.append(f"a DGND piece holding {', '.join(own)}: G-8's 2.0 mm (return current "
                        f"crosses its neck)")
-    ruled = _accepted(spec, piece)
+    ruled = _accepted(spec, piece, before)
     if ruled is not None:
         if width < ruled - 1e-9:
             out.append(f"an R10 neck ruled at {ruled} mm, now under {width} mm")
@@ -918,11 +931,40 @@ def board_vias(results) -> list:
     return out
 
 
+def judge_splits(spec, splits, pads=(), vias=()) -> list:
+    """Each piece of a NET:LAYER's splits (plane_necks.measure()'s, narrowest first) with the
+    ruling's decision: [(width, piece, why, decided)], `why` neck_faults()'s ([] if allowed),
+    `decided` what was decided, for the log. A piece over NECK_FLOOR is not judged. A piece
+    found to hang on an R10 neck by its joins is carried to the wider steps: a piece with no
+    joins there is that piece listed again only if it lies in its box and is the one piece of
+    its step that does (a second one there, its joins unseen, is a new neck: both refused)."""
+    before, out = [], []
+    for sp in splits:
+        w = sp["width"]
+        if w > NECK_FLOOR + 1e-9:
+            out += [(w, pc, [], f"not judged: over {NECK_FLOOR} mm") for pc in sp["pieces"]]
+            continue
+        here = [(box, ruled) for box, ruled in before
+                if sum(_inside_box(pc["box"], box) for pc in sp["pieces"]) == 1]
+        found = []
+        for pc in sp["pieces"]:
+            why = neck_faults(spec, w, pc, pads, vias, here)
+            ruled = _accepted(spec, pc, here)
+            if ruled is not None and pc.get("joins"):
+                found.append((pc["box"], ruled))
+            decided = ("BAD: " + "; ".join(why) if why else
+                       f"accepted: an R10 neck ruled at {ruled} mm" if ruled is not None else
+                       f"forced: measured at {_forced(spec, pc)} mm")
+            out.append((w, pc, why, decided))
+        before += found
+    return out
+
+
 def plane_check(ctx, say=print) -> list:
     """Every plane's necks on the board with this stage's copper as the driver will write it
     (pruned): [(spec, width, piece, why)] for each piece split off at NECK_FLOOR or less that
-    the rulings do not allow (neck_faults), and each second island. Logs every split up to
-    2.5 mm."""
+    the rulings do not allow (judge_splits), and each second island. Logs every split up to
+    2.5 mm, with what was decided."""
     from hardware.gen.route import plane_necks
     from hardware.gen.route.stage import prune_dangling
     pruned, _ = prune_dangling(ctx.result, ctx.grid.pads,
@@ -935,16 +977,11 @@ def plane_check(ctx, say=print) -> list:
         v = got[spec]
         say(f"plane {spec}: " + ("no neck under 2.5 mm" if not v["splits"] else
                                   f"first split at {v['splits'][0]['width']} mm"), flush=True)
-        for sp in v["splits"]:
-            for pc in sp["pieces"]:
-                why = (neck_faults(spec, sp["width"], pc, ctx.grid.pads, vias)
-                       if sp["width"] <= NECK_FLOOR + 1e-9 else [])
-                tag = (" (accepted)" if _accepted(spec, pc) is not None else
-                       " (forced)" if not why and sp["width"] <= NECK_FLOOR + 1e-9 else "")
-                say(f"  neck under {sp['width']} mm: {pc['mm2']} mm2 at {pc['box']}, joined at "
-                    f"{pc['necks']}{tag}{' BAD: ' + '; '.join(why) if why else ''}", flush=True)
-                if why:
-                    bad.append((spec, sp["width"], pc, why))
+        for w, pc, why, decided in judge_splits(spec, v["splits"], ctx.grid.pads, vias):
+            say(f"  neck under {w} mm: {pc['mm2']} mm2 at {pc['box']}, joined at "
+                f"{pc['necks']} ({decided})", flush=True)
+            if why:
+                bad.append((spec, w, pc, why))
         if len(v["islands"]) > 1:
             say(f"plane {spec}: {len(v['islands'])} islands {v['islands'][1:]}", flush=True)
             bad += [(spec, 0.0, i, ["a second island"]) for i in v["islands"][1:]]
@@ -956,6 +993,9 @@ def route(ctx) -> None:
     from hardware.gen.route.stages.s04_barrier_parts import LINES, IntanLine
     say = print
     t0 = time.time()
+    # the vias stages 10 and 11 removed keep their places in the grid (pad_vias.hold_removed)
+    from hardware.gen.route.stages.pad_vias import hold_removed
+    hold_removed(ctx, say)
     ctx.fills = plane_fills(ctx)
     line = IntanLine(ctx.grid, ctx.result, ctx.rules, log=say)
     line.add_fences(sorted(r for r in LINES if r != "C162"))

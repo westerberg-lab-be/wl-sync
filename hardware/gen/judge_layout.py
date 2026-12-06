@@ -3023,7 +3023,7 @@ def kicad_happy(board_staged: Path, base_staged: Path | None, model: Model, work
 
     Its return_path_continuity samples each track every 2 mm and looks for copper on a
     reference layer it takes from the board's stack-up; with no stack-up block (this
-    board has none, routing-brief.md §2) it falls back to F.Cu <-> B.Cu and maps every
+    board had none until 2026-12-05, routing-brief.md §2) it falls back to F.Cu <-> B.Cu and maps every
     inner layer to F.Cu (analyze_pcb.py, _build_reference_layer_map and
     analyze_return_path_continuity). So a F.Cu track over a filled In1.Cu plane is judged
     against B.Cu. The judge re-measures each such net against the adjacent plane

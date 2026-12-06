@@ -1,11 +1,12 @@
 """Generator for hardware/breakout/breakout.kicad_pcb -- the breakout's generated placement
 (layout task L4; plan Task 14 Step 3, "Place connectors first, everything else after").
 
-What it writes: the board outline; four copper layers; the two isolation slots as Edge.Cuts
-cutouts (2.0 mm under the SOIC-16 optocouplers, 1.5 mm under C162, 2.5 mm elsewhere);
-every footprint in the netlist, placed; each pad's net; the barrier keep-outs as rule
+What it writes: the board outline; four copper layers and their stack-up (STACKUP, below);
+the two isolation slots as Edge.Cuts cutouts (2.0 mm under the SOIC-16 optocouplers,
+1.5 mm under C162, 2.5 mm elsewhere); every footprint in the netlist, placed; each pad's net; the barrier keep-outs as rule
 areas; the CM5 IO Board's outline and its two inboard standoff holes; the board's eight
-mounting holes, each in its own keep-out rule area (task R0). Beside the board it
+mounting holes, each in its own keep-out rule area (task R0); and on the back silkscreen the
+lab's mark and the board's name (LOCKUP_*, fab 2026-12-06). Beside the board it
 writes the net classes into breakout.kicad_pro, and their minimum track widths and the
 clearance rules into breakout.kicad_dru.
 
@@ -62,6 +63,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_breakout_placement as chk  # noqa: E402
+import silk_art  # noqa: E402
 from check_breakout_placement import (  # noqa: E402
     BACK_Y, BAND_MM, BOARD_H, BOARD_W, COPPER_LAYERS, FRONT_Y, INTAN_LINE_Y, INTAN_X0,
     INTAN_X1, KEEPOUT_MARGIN_MM, NI_BACK_Y, NI_X, SLOT_C162_MM, SLOT_MM, SLOT_OPTO_MM,
@@ -73,7 +75,7 @@ from gen_breakout_netlist_contract import (  # noqa: E402
 )
 from kicad_pcb import (  # noqa: E402
     Board, _child_at, _child_tag, _split_children, extract_footprint,
-    footprint_courtyard_bbox, place_point, seed_uuids,
+    footprint_courtyard_bbox, four_layer_stackup, place_point, seed_uuids,
 )
 
 OUT = Path(__file__).resolve().parent.parent / "breakout"
@@ -82,6 +84,40 @@ NET_PATH = OUT / "breakout.net"
 PRO_PATH = OUT / "breakout.kicad_pro"
 DRU_PATH = OUT / "breakout.kicad_dru"
 CONTRACT_PATH = OUT / "netlist-contract.json"
+
+# ===========================================================================
+# 0. The stack-up (S-3, as decided by the user on 2026-12-05: JLCPCB, 1.6 mm, 1 oz copper
+#    on all four layers, ENIG). The figures are JLCPCB's own build for that order,
+#    JLC041611-7628, the one its order page offers as "No requirement" (the default) for
+#    4 layers, 1.6 mm, outer 1 oz, inner 1 oz: top copper 0.035, 7628 prepreg 0.203,
+#    inner copper 0.030, core 1.03 ("1.1mm 1/1OZ with copper"), inner copper 0.030,
+#    7628 prepreg 0.203, bottom copper 0.035; pressed thickness 1.566 mm. Source: the
+#    impedance-template service behind JLCPCB's impedance calculator and stack-up picker,
+#    POST https://cart.jlcpcb.com/api/overseas-shop-cart/v1/shoppingCart/
+#    getImpedanceTemplateSettings {"stencilLayer":4,"stencilPly":1.6,"cuprumThickness":1,
+#    "insideCuprumThickness":1}, fetched 2026-12-05 and kept at
+#    hardware/breakout/fab/sources/jlc-stackup-4L-1.6mm-1oz-1oz-2026-12-05.json.
+#    Note the inner copper: JLCPCB's finished 1 oz inner layer is 0.030 mm, not the
+#    35 um this repository's inner-layer current figures assume (fab-prep report).
+#    epsilon_r 4.4 is JLCPCB's figure for 7628 prepreg (jlcpcb.com/capabilities/
+#    pcb-capabilities, 2026-12-05); it publishes none for the core, and 4.4 is used for
+#    it too. The solder mask is 0.6 mil (0.01524 mm) on copper and its epsilon_r 3.8
+#    (jlcpcb.com/help/article/User-Guide-to-the-JLCPCB-Impedance-Calculator). Nothing on
+#    this board is impedance-controlled (N-9's pair is full-speed USB), so the dielectric
+#    figures are recorded, not relied on. loss_tangent 0.02 is KiCad's own FR4 figure.
+# ===========================================================================
+STACKUP = four_layer_stackup(
+    outer_cu=0.035, inner_cu=0.030, prepreg=0.203, core=1.03,
+    prepreg_material="FR4 7628 (JLC041611-7628)", core_material="FR4 core (JLC041611-7628)",
+    epsilon_r=4.4, loss_tangent=0.02, mask=0.01524, finish="ENIG")
+
+# JLCPCB's least silkscreen line width, "Minimum Line Width >=0.15mm ... Characters width
+# less than 0.15mm will be unidentifiable" (jlcpcb.com/capabilities/pcb-capabilities,
+# 2026-12-05). The references were 0.13 and the port labels 0.12. A text-only change.
+# Fab fix round 1 (2026-12-05): the footprints' silkscreen outlines too, 0.12 in KiCad's
+# stock libraries: 1743 of their 1745 graphics are now 0.15. J19's two side lines, which end
+# 0.06 mm from the back edge, keep 0.12 (Board._widen_silk). No copper moves.
+SILK_STROKE_MIN_MM = 0.15
 
 # ===========================================================================
 # 1. Panel connectors. Centre X along each face, mm. floorplan.md §2.1 and §2.2 for the
@@ -486,14 +522,46 @@ PORT_LABELS = [
 #   (task R0's review, M-3).
 # - R70 and R71: "R71" sat directly under R70, 2.4 mm from R71, and "R70" below it (Notes
 #   from R9). Each now sits under its own part.
+# - R142 again (fab prep, 2026-12-05): with the 0.15 mm strokes (SILK_STROKE_MIN_MM) its
+#   text box grew to 3.56 mm from H6's centre; 0.2 mm west it is 3.70 mm.
 LABEL_MOVED = {
     "C25": (83.25, 119.4),
     "J4": (106.0, 223.55),
     "R101": (218.75, 18.1),
-    "R142": (78.95, 128.9),
+    "R142": (78.75, 128.9),       # 0.2 mm west of R13's place (fab prep, 2026-12-05)
     "R70": (345.75, 55.35),
     "R71": (343.1, 58.1),
 }
+
+# The lab's mark on the back silkscreen (fab, the user's decision of 2026-12-06: no
+# fabricator's mark; the board carries "Westerberg Lab", westerberglab.be and the logo).
+# The art is wl-style's outlined one-color domain lockup, copied unchanged from
+# wl-style 01-logo/svg/outlined/ at 8235b0a (sha256 99ecf8d6...79ba53): one-color because
+# silkscreen is one ink, so the magenta singleton is BRAND.md §1's open circle; outlined,
+# so the type is already paths; "domain" because it carries westerberglab.be. It has no
+# background plate. silk_art.py reads it and cuts the glyphs' counters in; nothing is drawn
+# by hand. The back holds no components (S-4).
+#   LOCKUP_SCALE, mm per art unit: 0.2 makes the lockup 133.9 x 29.5 mm and its items
+#   4.4 mm. Its thinnest strokes (the italic "lab"'s hairlines, about 0.94 art units away
+#   from their tapered tips) are 0.19 mm, and its narrowest gaps (the notches where two
+#   italic strokes meet, about 0.83 units) 0.17 mm: over JLCPCB's and PCBWay's 0.15 mm.
+#   The open circle's ring is 0.75 mm.
+#   LOCKUP_AT: where the art's top-left corner, as seen from the back, lands. Mirrored, so
+#   it is the art box's top right on the board: the box is x 284.8-418.7, y 71.5-101.0.
+#   It, its clear space (BRAND.md §1: one item diameter, 22 units, 4.4 mm, all round) and
+#   the caption under it hold no pad, via, hole, slot or mounting-hole keep-out, 0.5 mm
+#   spare; that is the one place on the back for a box this size (found by a search of
+#   the routed board's back). It is 71 mm from the back panel's edge, 130 from the front's.
+#   B.Cu tracks run under it, under the mask, as under any silkscreen.
+#   CAPTION: the board's name, which the lockup does not say. Lower case like the
+#   wordmark; KiCad's stroke font. Under the clear space, its left edge on the
+#   wordmark's (art x 71), as seen from the back.
+LOCKUP_SVG = OUT / "art" / "westerberg-lab-domain-black.svg"
+LOCKUP_SCALE = 0.2
+LOCKUP_AT = (418.7, 71.5)
+LOCKUP_TOL_MM = 0.005           # chord error of the flattened curves on the board
+CAPTION = "wl-sync breakout"
+CAPTION_SIZE = 2.5
 
 # The CM5 IO Board (floorplan §6.3, §6.6): outline, and its two inboard standoff holes.
 CM5_SHADOW = (0.0, fy(240), 160.0, fy(150))           # X 0-160, floorplan Y 150-240
@@ -1144,8 +1212,9 @@ def project_json(existing: dict, nets: list[str]) -> str:
                 "schematic_color": "rgba(0, 0, 0, 0.000)"}
     classes = [cls("Default", DEFAULT_WIDTH_MM)]
     classes += [cls(n, w) for n, w in NET_CLASS_WIDTH_MM.items()]
-    # N-9 gives the pair no width or gap (the dielectric is not in the sources); the class
-    # exists so the two nets are named as a pair, at the default width until that is known.
+    # N-9 gives the pair no width or gap (the dielectric was not in the sources); the class
+    # exists so the two nets are named as a pair, at the default width. With JLCPCB's build
+    # known (STACKUP, 2026-12-05) it stays so: full-speed USB, no impedance control decided.
     classes.append(cls("USB", DEFAULT_WIDTH_MM))
     patterns = [{"netclass": c, "pattern": n}
                 for n in sorted(nets, key=_natural_key) if (c := net_class_of(n))]
@@ -1364,7 +1433,8 @@ def build(net_path: Path = NET_PATH, contract_path: Path = CONTRACT_PATH):
 
     # --- the board ----------------------------------------------------------
     b = Board(project="breakout", width=BOARD_W, height=BOARD_H,
-              sch_filename="breakout.kicad_sch", copper_layers=4)
+              sch_filename="breakout.kicad_sch", copper_layers=4, stackup=STACKUP,
+              silk_stroke_min=SILK_STROKE_MIN_MM)
     b.edge_rect(0, 0, BOARD_W, BOARD_H)
     sections = slot_sections(pl)
     m = KEEPOUT_MARGIN_MM
@@ -1408,7 +1478,32 @@ def build(net_path: Path = NET_PATH, contract_path: Path = CONTRACT_PATH):
     # after the footprints, so that their seeded uuids are unchanged
     for _text, (tx, ty), size in PORT_LABELS:
         b.silk_text(_text, tx, ty, size=size)
+    # the lab's mark and the board's name on the back, last, so no earlier uuid moves
+    b.silk_shapes(lockup_shapes(), "B.SilkS")
+    cx, cy = caption_at()
+    b.silk_text(CAPTION, cx, cy, size=CAPTION_SIZE, layer="B.SilkS", justify="left top")
     return b, pl, comps, pin_nets, contract
+
+
+def lockup_shapes() -> list[tuple]:
+    """The lockup as board shapes on the back (LOCKUP_*)."""
+    art = silk_art.parse(LOCKUP_SVG.read_text(), LOCKUP_TOL_MM / LOCKUP_SCALE)
+    return silk_art.board_shapes(art, LOCKUP_AT, LOCKUP_SCALE, mirror=True)
+
+
+def lockup_box() -> tuple[float, float, float, float]:
+    """The art box on the board (x0, y0, x1, y1), from the SVG's viewBox."""
+    art = silk_art.parse(LOCKUP_SVG.read_text(), 1.0)
+    x1, y0 = LOCKUP_AT
+    return (x1 - art.width * LOCKUP_SCALE, y0, x1, y0 + art.height * LOCKUP_SCALE)
+
+
+def caption_at() -> tuple[float, float]:
+    """The caption's anchor: its top left as seen from the back (KiCad's justify left top,
+    mirrored), one clear space (22 art units) under the lockup, under the wordmark's left
+    edge (art x 71)."""
+    x0, y0, x1, y1 = lockup_box()
+    return (round(x1 - 71 * LOCKUP_SCALE, 3), round(y1 + 22 * LOCKUP_SCALE, 3))
 
 
 def main(argv: list[str] | None = None) -> int:

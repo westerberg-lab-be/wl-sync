@@ -17,6 +17,7 @@ The one test that searches (`route N`) also needs numpy.
 from __future__ import annotations
 
 import atexit
+import copy
 import hashlib
 import json
 import math
@@ -62,6 +63,8 @@ def make_tree(dst: Path, stages: bool = True) -> Path:
     (dst / "hardware" / "breakout").mkdir(parents=True)
     for f in BREAKOUT_FILES:
         shutil.copy2(REPO / "hardware" / "breakout" / f, dst / "hardware" / "breakout" / f)
+    # the lab's mark, which the generator puts on the back silkscreen (fab, 2026-12-06)
+    shutil.copytree(REPO / "hardware" / "breakout" / "art", dst / "hardware" / "breakout" / "art")
     if (REPO / "hardware" / "breakout" / "routes").exists():
         shutil.copytree(REPO / "hardware" / "breakout" / "routes",
                         dst / "hardware" / "breakout" / "routes",
@@ -661,6 +664,36 @@ def test_build_refuses_a_hand_edited_route_file(tree):
     p = drive(tree, "build")
     assert p.returncode == 0, p.stdout + p.stderr
     assert (tree / BOARD_PCB).read_bytes() == before
+
+
+def test_partial_build_keeps_the_later_route_files_digests(tree):
+    """`build --through N` keeps the digests of the route files after N in the stamp (final
+    fix re-review, N3): a hand edit to one of them after the partial build is refused by the
+    next full build, by name, with the board untouched, not stamped by it. The control: the
+    file restored, the full build goes through."""
+    write_stage(tree, 1, tracks=[TRACK])
+    later = write_stage(tree, 99, tracks=[RWD], complete=["RWD_BTN"])
+    assert drive(tree, "build").returncode == 0
+    good = later.read_bytes()
+    p = drive(tree, "build", "--through", "1")
+    assert p.returncode == 0, p.stdout + p.stderr
+    stamp = json.loads((tree / "hardware/breakout/routes/built.json").read_text())
+    assert stamp["through"] == 1
+    assert stamp["route_files"]["stage-99.json"] == hashlib.sha256(good).hexdigest()
+    d = json.loads(good)
+    d["tracks"][0]["pts"][-1] = [31.0, 28.5]
+    later.write_text(json.dumps(d, indent=1, sort_keys=True) + "\n")
+    before = (tree / BOARD_PCB).read_bytes()
+    p = drive(tree, "build")
+    assert p.returncode == 1, p.stdout + p.stderr
+    assert "REFUSED: hand-edited route file: hardware/breakout/routes/stage-99.json" in \
+        p.stdout, p.stdout
+    assert (tree / BOARD_PCB).read_bytes() == before
+    later.write_bytes(good)
+    p = drive(tree, "build")
+    assert p.returncode == 0, p.stdout + p.stderr
+    stamp = json.loads((tree / "hardware/breakout/routes/built.json").read_text())
+    assert stamp["through"] == 99
 
 
 def test_route_records_the_module_contract(tree):
@@ -3386,20 +3419,15 @@ def route_vias(root: Path) -> list:
 
 def plane_faults(root: Path, got: dict | None = None) -> list:
     """Stage 12's plane ruling on `root`'s committed copper (or on the measure `got`): every
-    piece split off at NECK_FLOOR or less that neck_faults() does not allow, and every second
-    island, as (spec, width, box, why)."""
+    piece split off at NECK_FLOOR or less that the ruling does not allow (judge_splits, as
+    stage 12's plane_check runs it), and every second island, as (spec, width, box, why)."""
     mod = stage_module(12, root)
     got = plane_measure(root) if got is None else got
     pads, vias = board_pads(root), route_vias(root)
     bad = []
     for spec, v in got.items():
-        for sp in v["splits"]:
-            if sp["width"] > mod.NECK_FLOOR + 1e-9:
-                continue
-            for pc in sp["pieces"]:
-                why = mod.neck_faults(spec, sp["width"], pc, pads, vias)
-                if why:
-                    bad.append((spec, sp["width"], pc["box"], why))
+        bad += [(spec, w, pc["box"], why)
+                for w, pc, why, _ in mod.judge_splits(spec, v["splits"], pads, vias) if why]
         bad += [(spec, 0.0, i, ["a second island"]) for i in v["islands"][1:]]
     return bad
 
@@ -3582,6 +3610,61 @@ def test_stage_12_neck_ruling_holds_the_ruled_widths():
     pad = SimpleNamespace(key="TP99.1", net="DGND", at=(cx, cy), bbox=(cx, cy, cx, cy))
     why = mod.neck_faults("DGND:In1.Cu", w, pc, list(pads) + [pad])
     assert any("a DGND piece holding TP99.1" in y for y in why), why
+
+
+def test_stage_12_neck_ruling_needs_an_r10_piece_to_list_again():
+    """A piece with no joins (plane_necks did not see where it split off) is accepted as an
+    R10 piece only as that piece listed again: inside a piece of its NET:LAYER found by its
+    joins at a narrower step, and the one piece of its step there; never by its box alone
+    (the final fix re-review's N1: +12V's box is the whole +12V region). On the board each
+    R10 piece's wider listings are accepted, and the pieces at 2.5 mm are logged as not
+    judged (N2). The negative controls, joinless pieces at 1.8 mm added to the board's own
+    measure, each refused as not in FORCED_NECKS: a -12V piece in the C114.2 strip (no -12V
+    piece is found before 1.9 mm), a +12V piece inside +12V's ruled box but outside the
+    source piece found at 1.7 mm, and a +12V piece inside that source piece beside its own
+    listing at 1.8 mm (two pieces there: neither is accepted)."""
+    if built_through() < 12:
+        pytest.skip("stage 12 is not built")
+    mod = stage_module(12, REPO)
+    got = plane_measure(REPO)
+    pads, vias = board_pads(REPO), route_vias(REPO)
+    for spec, ((neck, ruled, holds),) in mod.ACCEPTED_NECKS.items():
+        got_spec = mod.judge_splits(spec, got[spec]["splits"], pads, vias)
+        mine = [(w, pc, decided) for w, pc, why, decided in got_spec
+                if w <= mod.NECK_FLOOR and not pc["joins"]
+                and mod._inside_box(pc["box"], holds)]
+        assert mine, spec
+        assert all(d == f"accepted: an R10 neck ruled at {ruled} mm" for _, _, d in mine), mine
+        assert all(d == "not judged: over 2.0 mm" for w, _, _, d in got_spec if w > 2.0)
+    # a joinless piece judged alone is not accepted, wherever it lies
+    _, pc = _first(got, "+12V:In2.Cu", mod.ACCEPTED_NECKS["+12V:In2.Cu"][0][2])
+    alone = dict(pc, joins=[])
+    assert "not in FORCED_NECKS" in mod.neck_faults("+12V:In2.Cu", 1.8, alone, pads, vias)
+
+    def with_piece(spec, box):
+        g = copy.deepcopy(got)
+        sp = [s for s in g[spec]["splits"] if s["width"] == 1.8]
+        if not sp:
+            sp = [{"width": 1.8, "pieces": []}]
+            g[spec]["splits"] = sorted(g[spec]["splits"] + sp, key=lambda s: s["width"])
+        sp[0]["pieces"].append({"mm2": 11.6, "box": box, "necks": [], "joins": []})
+        return [f for f in plane_faults(REPO, g) if f[0] == spec]
+
+    assert plane_faults(REPO, got) == []
+    strip = [180.0, 144.0, 190.0, 148.0]
+    assert mod._inside_box(strip, mod.ACCEPTED_NECKS["-12V:In2.Cu"][0][2])
+    assert with_piece("-12V:In2.Cu", strip) == [("-12V:In2.Cu", 1.8, strip,
+                                                 ["not in FORCED_NECKS"])]
+    corner = [172.0, 160.0, 175.0, 163.2]
+    assert mod._inside_box(corner, mod.ACCEPTED_NECKS["+12V:In2.Cu"][0][2])
+    assert not mod._inside_box(corner, pc["box"])
+    assert with_piece("+12V:In2.Cu", corner) == [("+12V:In2.Cu", 1.8, corner,
+                                                  ["not in FORCED_NECKS"])]
+    front = [177.84, 150.96, 182.7, 158.74]
+    assert mod._inside_box(front, pc["box"])
+    faults = with_piece("+12V:In2.Cu", front)
+    assert ("+12V:In2.Cu", 1.8, front, ["not in FORCED_NECKS"]) in faults, faults
+    assert {(f[1], tuple(f[3])) for f in faults} == {(1.8, ("not in FORCED_NECKS",))}, faults
 
 
 def test_stage_12_neck_ruling_sees_a_narrower_r10_neck():
