@@ -69,9 +69,9 @@ TMR 1-0511,Converter_DCDC_TRACO_TMR-1-xxxx_Single_THT,C7362907,Extended,TRACO PO
 TMA-0505S,Converter_DCDC_TRACO_TMA-05xxS*,C5454708,Extended,TRACO POWER,TMA0505S,,dnp,,DNP by design (B-22): not fitted
 *,BNC_Dual_RA_Isolated,,,Amphenol RF,031-6575,,hand-fit,,"Panel connector, through-hole; fitted by hand once the panels are drawn (M-2)"
 *,MDR68_Male_RightAngle,,,MH Connectors,3700-0121-01,,hand-fit,,Panel connector (NI cable); through-hole
-*,DSUB-37_Pins_Horizontal*,,,,,,hand-fit,,DB37 panel connector; not sourced (breakout-bom-order.csv: NOT SOURCED)
-*,PinHeader_*,,,,,,hand-fit,,"2.54 mm through-hole header, generic; fitted by hand"
-*,SW_PUSH-12mm,,,,,,hand-fit,,"Reward button: not locked (Open question 14), through-hole"
+*,DSUB-37_Pins_Horizontal*,,,,,,hand-fit,,"DB37 panel connector; not sourced. No document names its part: breakout-bom-order.csv:37 says ""NOT SOURCED THIS SESSION"", the mating MPN ""not identified/distributor-checked"", to be verified against ACCES I/O USB-AO16-8A's connector spec; constraints.md:387 (M-14) and panel-elevations.md:78 give only a board-mounted horizontal DB37 on the stock footprint"
+*,PinHeader_*,,,,,,hand-fit,,"2.54 mm through-hole header, generic; fitted by hand. No document names a part: breakout-bom-order.csv:21, 27-32, 36, 42, 44, 45, 55-58 give each header as GENERIC or PLACEHOLDER with no MPN required (J1: the M12 inlet, Phoenix Contact 1551833, is chassis furniture with flying leads, not this header). procurement-check.md:60 names Sullins PRPC003SFAN-RC and PRPC003SAAN-RC only as checks that the 1x03 family is in production, not as the part. J28, J30, J32 each also take one 2-gang shorting block, not in this BOM (procurement-check.md:314, 403)"
+*,SW_PUSH-12mm,,,,,,hand-fit,,"Reward button: not locked (Open question 14, constraints.md:526), through-hole. No document names a part: breakout-bom-order.csv:24 and procurement-check.md:143-147 give only a 12-16 mm recessed panel pushbutton family (e.g. APEM/E-Switch); design-review.md:330 and :407 leave the MPN to a human step"
 *,TestPoint_THTPad*,,,,,,no-part,,A bare plated pad (TP1-TP7); nothing to place
 *,NetTie-2_SMD*,,,,,,no-part,,"A net tie is copper, not a part"
-*,MountingHole_3.2mm_M3_Pad,,,,,,hand-fit,,"J56, the chassis earth stud: M3 hardware and a lug (mechanical)"
+*,MountingHole_3.2mm_M3_Pad,,,,,,hand-fit,,"J56, the chassis earth stud: M3 hardware and a lug (mechanical). No document names a part: breakout-bom-order.csv:59 and procurement-check.md:139-142 say it is not a single orderable MPN but an M3 screw or stud plus a solder lug or ring terminal, chosen at panel machining"
