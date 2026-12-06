@@ -404,7 +404,7 @@ Recorded here so signing this document does not lose them:
 | Dual BNC protrusion through the panel measured | before the board outline is fixed | `panel-elevations.md` §3 |
 | Standoff height chosen (it sets where the BNC row lands on the panel) | during layout | `panel-elevations.md` §3 |
 | Panel connector positions checked against real placed coordinates | **before panels are machined** | Task 15 Step 2 |
-| Recessed pushbutton (`J4`) MPN locked | during early layout | `procurement-check.md` |
+| Recessed pushbutton (`J4`) MPN locked — **done 2026-12-06 [the user]: E-Switch `PV6F240SS`, panel-mounted** | during early layout | `procurement-check.md` |
 
 **The layout constraint set is `hardware/breakout/constraints.md`** (added 2026-11-20). It
 carries the items in this table into numbered layout rules or open questions, each with its

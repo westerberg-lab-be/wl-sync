@@ -389,7 +389,7 @@ was meant.
 | M-16 | Board mounting holes other than `J56` are isolated: non-plated, or plated with no net and clear of every plane. | **[engineering judgment]** The schematic has no mounting-hole part other than `J56` (NET `component_values`; `J19`'s two `SH` pads are the D-sub's own shell holes, G-20), and a second metal path to the chassis would defeat the single-point bond of G-3. **Placed 2026-11-22 (task R0), the user's decision:** "Use these 8", then the one at (5, 20), which lies under the CM5 IO Board, moved to (165.5, 12) ("Move to (165.5, 12)"). Eight unplated 3.2 mm (M3) holes with no net, `H3` to `H10`, at (165.5, 12), (212.5, 16.5), (425, 41.5), (83, 125.5), (287, 120), (100, 220.5), (300, 223.5) and (425, 225) mm in the board frame. The positions are proposals measured on the placed board: none is in the NI or Intan island, and a 3.6 mm radius about each clears every courtyard. Each has a rule area `mh_H3` to `mh_H10`, a circle of 3.6 mm on all four copper layers with no track, via or pour, so the hole is clear of every plane; the radius is **[engineering judgment]**, an M3 washer of 7 mm plus margin (`placement.md` §7). |
 | M-17 | `J7` (the 40-pin GPIO header) and `J18` (the internal USB header) are placed where the ribbon and the USB cable from the CM5 IO Board reach them, inside the digital region. | NET:226, 235; SPEC:206–209; SPEC:909–912. Position is **[engineering judgment]**; it depends on Step 1b. |
 | M-18 | The four fan headers are 3-pin 2.54 mm on the PC fan pinout, with pin 3 left unconnected but present. | SPEC:880–882; SPEC:903–907; `power.kicad_sch`:3269; NET:254–257 |
-| M-19 | The reward button `J4` belongs to the front face. | SPEC:91; SPEC:798; `taskpc-digital.kicad_sch`:24922. Whether it is soldered to the board at the front edge or panel-mounted and wired is Open question 14. |
+| M-19 | The reward button `J4` belongs to the front face. | SPEC:91; SPEC:798; `taskpc-digital.kicad_sch`:24922. Whether it is soldered to the board at the front edge or panel-mounted and wired is Open question 14, **decided [the user, 2026-12-06]: panel-mounted (E-Switch `PV6F240SS`) and wired to `J4`'s pads.** |
 | M-20 | Board silkscreen port labels match the panel's: `J5B` "spare" (front), `J17B` "CAM FRAME EYE" and `J6B` "CAM FRAME BEH" (back). **2026-11-21 (ruling R11):** port A of each body is the upper panel hole and port B the lower, so these three are lower holes; `panel-elevations.md` §4 has every port. | PE:152–161 |
 
 ---
@@ -527,6 +527,11 @@ was meant.
     PE lists the button as chassis furniture and the design review calls it panel or chassis
     mount, with its MPN still open. Is it soldered to the board at the front edge, or
     panel-mounted and wired to those pads?
+    **Decided [the user, 2026-12-06]: panel-mounted and wired to those pads.** The button is
+    E-Switch `PV6F240SS` (16 mm cutout, flat actuator flush with its 18 mm bezel, SPST-NO
+    momentary, 2 A 48 VDC, solder lugs), in the front window's 3.0 mm sub-plate. It is
+    chassis furniture: not placed on the board, not on PCBWay's turnkey order
+    (`fab/README.md` §1d).
 
 15. **Indicator visibility.** The power-good LEDs (`D40` to `D42`) and the barcode heartbeat
     (`D43`) are parts on the board, and SPEC wants the heartbeat visible "from across the
