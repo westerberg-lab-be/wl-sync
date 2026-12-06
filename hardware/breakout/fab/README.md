@@ -17,6 +17,10 @@ now carrying a named part with substitutes allowed, under a Substitutes rule for
 BOM (§1b); **find `J19`'s DB37 now** (Amphenol L717SDC37P1BCH4F, from Amphenol's own drawing: §1c); **the reward button `J4` is E-Switch `PV6F240SS`**, panel-mounted (§1d);
 and **take `J56`, the chassis stud, off the turnkey order** (§1a).
 
+**PCBWay is the lab's fab house** (the user's standing rule, recorded 2026-12-06: PCB orders go
+to PCBWay, 5 boards with 1 assembled). The order is §1a's. JLCPCB's files (§1) stay as a
+comparison quote only, not an alternative order.
+
 **Nothing here signs the board off, and nothing has been ordered.** The user's one look
 before fab is `../fab-look.md`; uploading, quoting and ordering are the user's.
 

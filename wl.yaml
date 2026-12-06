@@ -315,3 +315,22 @@ tools:
       footprints placed on the board, each pad's net read from the
       schematic's exported netlist. Copied, not imported, into wl-shook and
       wl-juicer.
+
+  - name: silk-art
+    at: hardware/gen/silk_art.py
+    topics: [kicad, pcb, brand]
+    what: >-
+      Turns wl-style's outlined one-color lockups (01-logo/svg/outlined/) into
+      KiCad silkscreen polygons: a standard-library SVG reader limited to what
+      those files hold, curves flattened within a tolerance, glyph counters
+      fractured into one outline, mirrored for the back. Copied, not imported,
+      into wl-shook.
+
+  - name: export-fab
+    at: hardware/gen/export_fab.py
+    topics: [kicad, pcb, fab]
+    what: >-
+      Fabrication and assembly outputs from a routed board and its schematic,
+      through kicad-cli: Gerbers, drill files and position file, JLCPCB's BOM
+      and CPL by LCSC number, and PCBWay's turnkey BOM by MPN with a
+      Substitutes column it refuses to leave blank. Ported into wl-shook.
