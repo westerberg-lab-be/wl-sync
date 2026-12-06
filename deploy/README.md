@@ -10,6 +10,13 @@ The folder names the rig box: rig0 is the first, and the next box writes `/data/
 
 A new box needs its OS first: see [Setting up the OS](#setting-up-the-os-once-per-box).
 
+**Which board.** *(Added 2026-12-06.)* `--board` names the board the box is fitted to,
+which names its pins in every segment header's `gpio_map`. The default, `breakout`, is
+the rig's breakout board, so the unit as shipped needs no flag and its headers are
+unchanged. `--board kiosk` is wl-touchtrain's cage-side kiosk (`lick` on GPIO24,
+`scale_drdy` on GPIO25; no names on 21 or 26). Capture is the same on every board, and
+an unknown board is refused at start. The boards and their maps: `docs/boards.md`.
+
 **The unit ships in fake mode on purpose, until bench acceptance.** `ExecStart`
 carries `--fake`. Without it `wl-sync record` runs the RP1 backend, which is wired into
 the run loop (2026-10-18) but has never run on silicon. If the backend cannot be built
