@@ -184,7 +184,7 @@ HEADERS = {"J1", "J7", "J8", "J9", "J10", "J11", "J12", "J18", "J28", "J30", "J3
 def test_the_generic_headers_have_a_matching_mpn_and_substitutes_yes():
     """Each 2.54 mm header carries a Sullins PRPC part whose positions and rows are its
     footprint's (PRPC + positions per row + S single or D dual row + AAN-RC), and allows
-    substitutes. Only J19 is left with no MPN."""
+    substitutes. No line is left without an MPN."""
     src = {r: row for row in rows(FAB / "breakout-sourcing-jlc.csv")
            for r in refs(row["Designators"])}
     assert {r for r, row in src.items() if row["Footprint"].startswith("PinHeader_")} == HEADERS
@@ -195,7 +195,24 @@ def test_the_generic_headers_have_a_matching_mpn_and_substitutes_yes():
         want = f"PRPC{per_row:03d}{'S' if n_rows == 1 else 'D'}AAN-RC"
         assert (way[ref]["MPN"], way[ref]["Manufacturer"], way[ref]["Type"],
                 way[ref]["Substitutes"]) == (want, "Sullins Connector Solutions", "THT", "Yes")
-    assert {x for x, r in way.items() if not r["MPN"]} == {"J19"}
+    assert {x for x, r in way.items() if not r["MPN"]} == set()
+
+
+def test_j19_is_the_amphenol_1b_part():
+    """J19 is Amphenol L717SDC37P1BCH4F: footprint code 1B, the European 10.3 mm backset with
+    2.84 mm rows (Amphenol "SD / E7 Right Angle Board Mount Connectors", E7/F, pages 2-3),
+    never 1A, whose rows are 2.54 mm. No substitutes; hand-fit at JLCPCB, as before."""
+    way = {x: r for r in rows(FAB / "breakout-bom-pcbway.csv") for x in refs(r["Designator"])}
+    j19 = way["J19"]
+    assert (j19["MPN"], j19["Manufacturer"], j19["Substitutes"], j19["Type"]) == (
+        "L717SDC37P1BCH4F", "Amphenol ICC", "No", "THT")
+    assert "SD / E7" in j19["Description"] and "618037231421" in j19["Description"]
+    src = {r: row for row in rows(FAB / "breakout-sourcing-jlc.csv")
+           for r in refs(row["Designators"])}
+    assert src["J19"]["Placement"] == "hand-fit"
+    jlc = {r for row in rows(FAB / "breakout-bom-jlc.csv") for r in refs(row["Designator"])}
+    assert "J19" not in jlc
+    assert "P1ACH4F" not in (FAB / "breakout-bom-pcbway.csv").read_text()
 
 
 def test_pcbway_substitutes_rule():

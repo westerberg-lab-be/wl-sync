@@ -60,7 +60,7 @@ for "a column of substitutes (Yes or No) in BOM", with "detailed specification o
 components" (its help page "Will you recommend substitutes when you quote?", read
 2026-12-06): `Substitutes` is that column, Yes or No on every row the BOM uses, and a Yes
 row's `Spec` is the specification a substitute must meet, which becomes the line's
-Description. `PCBWay` "off" leaves a fitted part off the turnkey order (J56, the chassis
+Description (a No row's Spec, when set, describes the part the same way: J19's). `PCBWay` "off" leaves a fitted part off the turnkey order (J56, the chassis
 stud: hardware chosen with the panel); JLCPCB's files do not read it. The rule that sets
 Substitutes is in fab/README.md §1b.
 

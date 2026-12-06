@@ -14,8 +14,7 @@ branding instead (§4a).
 
 Later that day, for the PCBWay list: **let PCBWay pick the generic 2.54 mm headers**, each
 now carrying a named part with substitutes allowed, under a Substitutes rule for the whole
-BOM (§1b); **find `J19`'s DB37 now** (no part was shown to match its footprint exactly: §1c, so it
-stays flagged); **the reward button `J4` is E-Switch `PV6F240SS`**, panel-mounted (§1d);
+BOM (§1b); **find `J19`'s DB37 now** (Amphenol L717SDC37P1BCH4F, from Amphenol's own drawing: §1c); **the reward button `J4` is E-Switch `PV6F240SS`**, panel-mounted (§1d);
 and **take `J56`, the chassis stud, off the turnkey order** (§1a).
 
 **Nothing here signs the board off, and nothing has been ordered.** The user's one look
@@ -105,10 +104,9 @@ JLCPCB's), the BOM `breakout-bom-pcbway.csv` and the centroid `breakout-cpl-pcbw
 - **`J4`, the reward button, is off the turnkey order too** (the user, 2026-12-06): it is
   E-Switch `PV6F240SS`, panel-mounted and wired to `J4`'s pads, chassis furniture like
   `J56` (§1d). Its parts-map row carries the MPN and `PCBWay` "off".
-- **1 part has no MPN**, listed with the MPN cell empty and the Description beginning "NO
-  MPN" (none is invented): `J19`, the DB37 (no part was shown to match its footprint exactly,
-  §1c). Give PCBWay a part for it, supply it, or strike it from the turnkey order. The 15
-  generic headers flagged until 2026-12-06 now carry parts (§1b).
+- **Every line has an MPN.** The 15 generic headers flagged until 2026-12-06 now carry parts
+  (§1b), and `J19` is Amphenol L717SDC37P1BCH4F (§1c), Substitutes No: check its stock at
+  quote.
 - **Where the MPNs come from.** The schematic's symbols carry no MPN or manufacturer field
   (Reference, Value, Footprint, Datasheet, and a Description on a few), so the BOM is built
   from `jlc-parts.csv`'s Manufacturer and MPN, the same source the JLCPCB list is matched
@@ -154,7 +152,7 @@ converters; every diode and LED (the decision names headers and passives, and no
 is opened up); both fuse lines (`F4` rests on §5a's datasheet check); the locked passives
 `C161`, `C162` (2 kV across the Intan barrier) and `L1`; the sixteen 0.1 % thin-film
 resistors (`breakout-bom-order.csv`:75: "confirm tolerance grade at order time"); the
-MDR68s and BNCs; `J19`, which has no part. Where the sources ask a dielectric
+MDR68s, the BNCs and the DB37 `J19` (its footprint code decides the fit, §1c). Where the sources ask a dielectric
 the spec says so ("X7R required, not X5R"; "C0G required" for the TIA's 22 pF), since that
 is the substitution a buyer would otherwise make. The parts map holds the decision per row
 (`Substitutes`, `Spec`); the exporter refuses a fitted part with neither Yes nor No, and a
@@ -197,13 +195,29 @@ and Sullins' drawings as DigiKey links them,
 and [11636](https://drawings-pdf.s3.amazonaws.com/11636.pdf). With Substitutes Yes, PCBWay
 may fit any maker's equal; the Spec says what equal means.
 
-## 1c. `J19`, the DB37: no exact match found
+## 1c. `J19`, the DB37: Amphenol L717SDC37P1BCH4F
 
-The user's decisions of 2026-12-06: find the part now; put it on the list only if it matches
-the footprint exactly (within about 0.05 mm); if none does, move nothing and report the
-closest. **None was shown to match**, so `J19` stays flagged on the PCBWay BOM and unsourced
-in `jlc-parts.csv`. Moving `J19` inward is the fallback; it is a placement change (it
-re-routes and moves a panel cutout) and is not made here.
+The user's decisions of 2026-12-06: find the part now, and put it on the list only if it
+matches the footprint exactly (within about 0.05 mm). **It is Amphenol `L717SDC37P1BCH4F`**,
+read from Amphenol's own drawing, which the user supplied: "SD / E7 Right Angle Board Mount
+Connectors" (Amphenol IT & Communication Products, document E7/F), pages 2-3. Its ordering
+code is L717 SD C 37 P [footprint] CH 4F, and the footprint code decides the fit:
+
+- **1B**: European footprint, 10.3 mm (0.406") backset, **2.84 mm (0.112") rows**. This one.
+- **1A**: European footprint, 10.3 mm backset, **2.54 mm** rows: **rejected on that drawing.**
+  It is the part DigiKey stocks (`L717SDC37P1ACH4F`, below), and its rows do not fit the
+  footprint's 2.84 mm.
+- **A4**: MIL footprint, 8.08 mm backset: rejected.
+
+`L717SDC37P1BCH4F` matches the footprint on the 10.3 mm backset (the footprint's flange front
+face, below), the 2.84 mm rows, B = 63.50 mm between Ø3.2 mounting holes, pin pitch F =
+2.77 mm and Ø1 pin holes; CH gives the grounding tabs and board locks, and 4F the front 4-40
+screwlocks that mate the card's female 4-40 jack-screws. It is on the PCBWay BOM and in
+`jlc-parts.csv` with **Substitutes No**, the drawing cited on its line; JLCPCB's side is
+unchanged (hand-fit). **Check its stock at quote; the fallback is Würth 618037231421**, whose
+flange front face is 0.08 mm short of the footprint's, inside Würth's own ±0.2 mm (below).
+
+The search that led here, kept for the record:
 
 **What it must mate with.** ACCES I/O's [USB-AO16-16A manual](https://accesio.com/MANUALS/USB-AO16-16A.pdf)
 (the one the design cites; the -8A shares its connector, SPEC §3.2 note): "Analog outputs on
@@ -236,7 +250,7 @@ where the flange thickness is given, the rear face against the footprint's 9.90 
 | Candidate | Backset (front face) | Rear face / edge | Rows, holes | Verdict |
 |---|---|---|---|---|
 | **Würth Elektronik 618037231421**, WR-DSUB male angled, hex screw 4-40 UNC, "10.30 mm" ([datasheet](https://www.we-online.com/catalog/datasheet/618037231421.pdf), rev 002.001, 2023-12-01) | **10.22 ±0.2** (side view, to the flange's front face): **−0.08** | flange 0.45, so rear face 9.77: **−0.13**. Its pattern puts "EDGE OF PCB" at 10.22, flush with the flange front | 2.84 rows, 2.77 pitch, 63.5 mm, Ø3.2 harpoon holes on the mid-row line, flange 69.32; recommended pin holes Ø1.09 (the footprint's 1.0 still takes its 0.64 mm square tail, 0.91 mm across corners) | **closest**, inside its own ±0.2 tolerance but outside 0.05. Not at DigiKey (2026-12-06) |
-| **Amphenol ICC L717SDC37P1ACH4F**, SD series plug, right angle, board lock, "Mating Side, Female Screwlock (4-40)" ([DigiKey](https://www.digikey.com/en/products/detail/amphenol-cs-commercial-products/L717SDC37P1ACH4F/4886686): 39 in stock, $5.16, 2026-12-06) | DigiKey: "Backset Spacing 0.406" (10.30mm)": **0.00** on DigiKey's figure | not dimensioned in any drawing obtained | **row spacing not confirmed**: Amphenol's own drawing could not be fetched (its CDN returned 403, Mouser and LCSC copies would not load), and Amphenol's L77 catalogue ([CERN copy](https://sy-dep-epc-lpc.web.cern.ch/components/datasheets/epc-lpc%20(converters)/L77DF%20-%20D-SUB%20Connector%20-%20AMPHENOL.pdf), p. 4 and 6) gives its 10.3 (.406") "European footprint" with rows at "2.54mm (.100"), 2.84mm in option", codes 1A… for 2.54 and 1B… for 2.84 | **the backset matches; the rows may not.** If its rows are 2.54 mm it cannot fit this footprint at all. Its drawing settles it |
+| **Amphenol ICC L717SDC37P1ACH4F**, SD series plug, right angle, board lock, "Mating Side, Female Screwlock (4-40)" ([DigiKey](https://www.digikey.com/en/products/detail/amphenol-cs-commercial-products/L717SDC37P1ACH4F/4886686): 39 in stock, $5.16, 2026-12-06) | DigiKey: "Backset Spacing 0.406" (10.30mm)": **0.00** on DigiKey's figure | not dimensioned in any drawing obtained | **row spacing not confirmed**: Amphenol's own drawing could not be fetched (its CDN returned 403, Mouser and LCSC copies would not load), and Amphenol's L77 catalogue ([CERN copy](https://sy-dep-epc-lpc.web.cern.ch/components/datasheets/epc-lpc%20(converters)/L77DF%20-%20D-SUB%20Connector%20-%20AMPHENOL.pdf), p. 4 and 6) gives its 10.3 (.406") "European footprint" with rows at "2.54mm (.100"), 2.84mm in option", codes 1A… for 2.54 and 1B… for 2.84 | **rejected**: Amphenol's drawing (E7/F, pp. 2-3) gives code 1A 2.54 mm rows; the fitting code is 1B, `L717SDC37P1BCH4F` |
 | **HARTING 09 65 463 781x**, male, stamped, angled, grounding board locks, 2.84 mm rows; x = 2 for a 4-40 UNC flange thread, 3 for fitted 4-40 screw locks ([D-Sub catalogue](https://datasheet.octopart.com/09672094704-HARTING-Elektronik-datasheet-21201153.pdf), p. 05.14-05.15, 05.24) | 10.4 from the near row to the flange: **+0.10** if that is the front face | not stated | 2.84 rows, 63.5 mm, Ø1 pin holes, Ø3.1 board-lock holes, flange 69.40 | close, not exact; the 2.84 mm versions are "Not normally kept in stock" |
 | **TE Connectivity 5747843-4**, AMPLIMITE, right angle, boardlock, threaded inserts ([product sheet](https://zoro.com/static/cms/enhanced_pdf/Waldom%20Electronics_productxx5747843xx4.datasheetxx9c9faf.pdf)) | "Footprint 8.08 mm [.318 in]": **−2.22** | — | 2.84 rows, 2.77 pitch; 3.18 mm holes | no |
 | **Assmann WSW A-DS 37 A/KG-T2S / -T4S** (A-DF is the female) | DigiKey lists its 9-way siblings A-DS-09-A-KG-T2S and A-DF-09-A-KG-T4S at "Backset Spacing 0.319" (8.10mm)" (the 37-way not read): **−2.20** | — | — | no |
@@ -246,9 +260,8 @@ where the flange thickness is given, the rear face against the footprint's 9.90 
 Not reached: TE's 1-1734530 family, Conec, CUI/Same Sky and Amphenol's 17EHD were not
 checked against a drawing in this pass.
 
-**What would settle it.** Amphenol's L717SD right-angle drawing (row spacing of the
-L717SDC37P1ACH4F, or the 2.84 mm code), or accepting Würth's 0.08 mm at the front face. Either
-is the user's call; moving `J19` is the controller's separate task.
+Amphenol's drawing (above) settled the row spacing: 1A is 2.54 mm, 1B 2.84 mm. Nothing on the
+board moved.
 
 ## 1d. `J4`, the reward button: E-Switch PV6F240SS, panel-mounted
 
@@ -535,10 +548,8 @@ copper change and was not made.
 
 - **The user's sign-off**, after the one look at `../fab-look.md`.
 - **The panel drawings** (Task 15 Steps 1 and 2), after the cable coupon test-fit.
-- **The two quotes** (§1, §1a), and the comparison. PCBWay's needs a part for `J19` (§1c:
-  Würth 618037231421 is 0.08 mm off at the flange face; Amphenol L717SDC37P1ACH4F has the
-  footprint's 0.406" backset but its row spacing is unconfirmed), or its removal from the
-  turnkey order, and an answer on rails for its 250 mm assembly limit. `J4`'s button
+- **The two quotes** (§1, §1a), and the comparison. PCBWay's needs `J19`'s stock checked
+  (Amphenol L717SDC37P1BCH4F; fallback Würth 618037231421, §1c) and an answer on rails for its 250 mm assembly limit. `J4`'s button
   (`PV6F240SS`) is bought with the panel hardware (§1d).
 - **The parts JLCPCB does not stock or place** (§5): `C162`, the five no-stock lines'
   supply, `F4`'s stock (C126818, unconfirmed), the two converters and every connector.
