@@ -61,8 +61,9 @@ from wl_sync.pins import (
 )
 from wl_sync.segment import SEGMENT_PATTERN, segment_index_of
 
-# The loopback's input is the line a segment's own header names this (its gpio_map, the
-# board's: wl_sync.pins.BoardProfile), so a segment is read on its own board's line.
+# The loopback's input is the line named LOOP_NAME in the segment's own header (its
+# gpio_map, the board's: wl_sync.pins.BoardProfile), so a segment is read on its own
+# board's line.
 # pd1_comp's line is free while no board is fitted: GPIO17 -> GPIO20 is header pin 11 ->
 # pin 38. GPIO20 on the breakout and on the kiosk alike.
 LOOP_NAME = "pd1_comp"
