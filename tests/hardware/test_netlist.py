@@ -2957,6 +2957,13 @@ def test_mcp4728_ldac_fires_when_tied_to_agnd(nodes, values):
         _check_mcp4728_ldac(corrupted, values)
 
 
+# 47k 1%, not the design's "about 100k" (controller ruling, 2026-12-07): at the datasheets'
+# worst-case leakage, 11 uA on STIM_TRIG_CLAMP, 100k holds the node at 1.1 V, over the
+# LVC541's 0.8 V V_IL; 47k holds it at 0.52 V. Both sides of the calculation are in
+# datasheet-params.toml [task_pc_input_pulldown].
+TASK_PC_PULLDOWN_OHMS = 47e3
+
+
 def _check_task_pc_inputs_pulled_down(nodes, values) -> None:
     clamps = sorted(
         n for n, nl in nodes.items()
@@ -2966,11 +2973,11 @@ def _check_task_pc_inputs_pulled_down(nodes, values) -> None:
     floating = []
     for net in clamps:
         pd = [r for r in _bridging_resistor_refs(nodes, net, "DGND")
-              if (ohms := _parse_ohms(values.get(r, ""))) and abs(ohms - 100e3) <= 1e3]
+              if (ohms := _parse_ohms(values.get(r, ""))) and abs(ohms - TASK_PC_PULLDOWN_OHMS) <= 1]
         if not pd:
             floating.append(net)
     assert not floating, (
-        f"task-PC inputs with no 100k pull-down to DGND: {floating} -- with J3 unplugged they "
+        f"task-PC inputs with no 47k pull-down to DGND: {floating} -- with J3 unplugged they "
         f"float, and STIM_TRIG fires stimulation on the RHS (design §4a item 1)"
     )
 
@@ -2984,6 +2991,14 @@ def test_task_pc_inputs_pulled_down_fires_on_a_missing_pulldown(nodes, values):
     corrupted = {k: [n for n in v if n[0] not in victims] for k, v in nodes.items()}
     with pytest.raises(AssertionError, match=r"STIM_TRIG_CLAMP"):
         _check_task_pc_inputs_pulled_down(corrupted, values)
+
+
+def test_task_pc_inputs_pulled_down_fires_on_100k(nodes, values):
+    """The design's first-draft value, which fails the worst-case low (1.1 V > 0.8 V)."""
+    victims = _bridging_resistor_refs(nodes, "STIM_TRIG_CLAMP", "DGND")
+    corrupted = dict(values) | {r: "100k" for r in victims}
+    with pytest.raises(AssertionError, match=r"STIM_TRIG_CLAMP"):
+        _check_task_pc_inputs_pulled_down(nodes, corrupted)
 
 
 def test_fan_headers_two(nodes, values):

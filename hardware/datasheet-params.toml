@@ -1404,17 +1404,46 @@ the load the board already draws; 909 ohm is the largest value that alone brings
 25% of rating. A 2010 holds a 0.25 W part with margin."""
 
 [task_pc_input_pulldown]
-role = "R239-R257, 100k from every inbound *_CLAMP node to DGND (design Sec.4a item 1)"
-r_ohm = 100000.0
-lvc541_i_i_max_ua = 5.0       # SN74LVC541A, TI SCAS298O p.7, II at VI = 0 to 5.5 V, VCC 3.6 V
-ahct541_i_i_max_ua = 1.0      # SN74AHCT541, TI SCLS269Q p.5, II at VI = 5.5 V or GND
-bat54s_i_r_max_ua = 2.0       # BAT54S (onsemi BAT54SLT1/D Rev. 18, p.2), IR at VR = 25 V, 25 C
-lvc541_v_il_max_v = 0.8       # [sn74lvc541a]
-driver_load_at_5v_ua = 50.0   # 5 V / 100k, drawn from the task PC's output when it drives high
+role = "R239-R257, 47k 1% from every inbound *_CLAMP node to DGND (design Sec.4a item 1)"
+r_ohm = 47000.0
+tolerance = "1%"
+ruling = "controller, 2026-12-07: the design's 'about 100k' fails worst case low; use 47k 1%"
+series_r_ohm = 100.0          # the Value "100" series resistor on every node, J3 pin -> clamp node (e.g. R5 on EVT_D0, R23 on STIM_TRIG)
+# Loads on each clamp node: 1 SN74LVC541A input, 2 SN74AHCT541 inputs (4 on STIM_TRIG_CLAMP,
+# which also feeds the Intan leg and its parallel copy), 1 BAT54S.
+lvc541_i_i_max_ua = 5.0       # TI SCAS298O (rev. June 2026) p.7: II, VI = 0 to 5.5 V, VCC 3.6 V, +/-5 uA
+ahct541_i_i_max_ua = 1.0      # TI SCLS269Q (rev. Aug 2024) p.5: II, VI = 5.5 V or GND, +/-1 uA
+bat54s_i_r_max_ua = 2.0       # onsemi BAT54SLT1/D Rev. 18 (May 2021) p.2: IR max at VR = 25 V, 25 C
+lvc541_v_il_max_v = 0.8       # TI SCAS298O p.6: VIL, VCC 2.7-3.6 V
+ahct541_v_il_max_v = 0.8      # TI SCLS269Q p.4: VIL
+lvc541_v_ih_min_v = 2.0       # TI SCAS298O p.6: VIH, VCC 2.7-3.6 V
+ahct541_v_ih_min_v = 2.0      # TI SCLS269Q p.4: VIH
+# LOW SIDE: J3 unplugged, every leakage sourcing into the node at once.
+i_leak_worst_ua = 11.0        # STIM_TRIG_CLAMP: 5 + 4 x 1 + 2. Other nodes: 5 + 2 x 1 + 2 = 9 uA
+v_low_worst_v = 0.52          # 11 uA x 47k = 0.517 V (other nodes 0.42 V), under V_IL 0.8 V by 0.28 V
+v_low_worst_at_100k_v = 1.1   # 11 uA x 100k -- the rejected first value, over V_IL
+r_max_for_v_il_kohm = 72.7    # 0.8 V / 11 uA; 47k leaves 35% margin on resistance
+# HIGH SIDE: task PC (NI PCIe-6343, P0 lines) driving high through the 100 ohm series R.
+task_pc_document = "NI PXIe-6343 Specifications, 2026-01-12 (sha256 9c594e57529f1265c630eb38711a472b9cc6b3971b31680a5bf22786ad8787b3)"
+task_pc_v_oh_worst_v = 4.25   # p.16 Figure 2, P0 IOH vs VOH, worst curve (55 C, Vdd 4.5 V), read at IOH = -5 mA
+task_pc_own_pulldown_min_kohm = 20.0  # p.15: DIO pull-down 50k typical, 20k minimum, on the task PC's side
+i_source_worst_ma = 0.31      # 4.25/47k + 11 uA (node) + 4.25/20k (NI's own pull-down) = 0.09 + 0.01 + 0.21
+v_high_worst_v = 4.24         # 4.25 V - (0.10 mA through the 100 ohm series R = 10 mV)
+v_high_margin_v = 2.24        # over V_IH 2.0 V on both buffer families
 feeds = []
-note = """Each clamp node carries one LVC541 input and two AHCT541 inputs (four on
-STIM_TRIG_CLAMP), plus the BAT54S. At the datasheets' worst-case leakage the sum is 9-11 uA,
-which across 100k is 0.9-1.1 V -- above the LVC541's 0.8 V V_IL maximum. So 100k holds an
-unplugged input LOW at typical leakage, not at the datasheet's worst case; a value of 68k or
-less would cover the worst case (11 uA x 68k = 0.75 V). 100k is the value the rev B design
-and its test specify; this note records the margin, and the choice is reported for review."""
+note = """WHY 47k AND NOT 100k. The design asked for "about 100k" so an unplugged J3 reads LOW,
+and its intent is fail-safe at worst case. With every input's datasheet leakage sourcing at
+once, 100k holds STIM_TRIG_CLAMP at 1.1 V, above the LVC541's 0.8 V VIL; 47k holds it at
+0.52 V. Any value up to 72.7k passes the low side; 47k 1% is the controller's ruling.
+
+THE HIGH SIDE PASSES WITH ROOM TO SPARE. The pull-down costs the task PC 0.09 mA, which on
+the worst published IOH-VOH curve leaves VOH well above 4.25 V (the curve's value at 5 mA),
+and the 100 ohm series resistor drops 10 mV. The buffers see about 4.2 V against VIH 2.0 V.
+No E96 fallback was needed.
+
+WHAT THE DOCUMENTS DO NOT GIVE. NI publishes VOH for X Series P0 only as a curve, not a
+tabulated minimum; the value above is read off Figure 2 at a load fifty times the real one,
+so it is conservative. The document is the PXIe-6343 specification: the PCIe-6343 page on
+ni.com serves no text to a script, and the two cards are the same X Series 6343 device on
+different buses. The BAT54S leakage is the 25 C figure at 25 V reverse bias; at 5 V it is
+lower, at 55 C higher, and at 2 uA of 11 it is not the term that binds."""

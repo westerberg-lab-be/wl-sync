@@ -930,15 +930,17 @@ SECOND_LEG_CHANNELS = [
 assert len(SECOND_LEG_CHANNELS) == 2
 assert {c[0] for c in SECOND_LEG_CHANNELS} == {5, 6}, "U10 channels 5 and 6; 3, 4 and 7 are spare"
 
-# REV B (2026-12-07, design §4a item 1): A 100k PULL-DOWN TO DGND ON EVERY TASK-PC INPUT,
+# REV B (2026-12-07, design §4a item 1): A 47k PULL-DOWN TO DGND ON EVERY TASK-PC INPUT,
 # at the clamp node. With J3 unplugged (or the task PC's DIO lines tri-stated at its own
 # boot), a clamp node carried only the 100R series resistor, the BAT54S and CMOS inputs,
 # so it floated: RWD_CMD ORs into the reward driver, and STIM_TRIG fires microstimulation
-# on the RHS. 100k holds each node within the LVC541/AHCT541 input-leakage error of DGND
-# and costs the task PC's driver 50 uA at 5 V -- see datasheet-params.toml
+# on the RHS. The design asked for "about 100k"; 100k fails at worst-case leakage (11 uA
+# x 100k = 1.1 V, over the LVC541's 0.8 V V_IL), so the controller ruled 47k 1%
+# (2026-12-07): 0.52 V worst case low, and the task PC's high still reaches the buffers
+# at ~4.2 V against V_IH 2.0 V -- both calculations in datasheet-params.toml
 # [task_pc_input_pulldown]. Refs R239-R257, one per INBOUND_CHANNELS entry in order,
 # minted out of band (Task 3's ECO holds R225-R238).
-INPUT_PULLDOWN_OHMS = "100k"
+INPUT_PULLDOWN_OHMS = "47k"
 INPUT_PULLDOWN_REF0 = 239
 X_PULLDOWN = GRID(155)  # between the series R (X_R_IN) and the clamp (X_CLAMP)
 
@@ -1279,8 +1281,8 @@ def _place_inbound(sch, refs):
         "hanging off it. RWD_DLVR_BUF taps RWD_DLVR itself, which afterwards drives",
         "only CMOS inputs and a panel header: ~0mA DC out of the 74HCT32.",
         "",
-        "100k PULL-DOWNS (rev B, design Sec.4a item 1): every inbound clamp node has",
-        "100k to DGND (R239-R257), so an unplugged J3 reads LOW. Before, RWD_CMD and",
+        "47k PULL-DOWNS (rev B, design Sec.4a item 1): every inbound clamp node has",
+        "47k 1% to DGND (R239-R257), so an unplugged J3 reads LOW. Before, RWD_CMD and",
         "STIM_TRIG floated: one ORs into the reward driver, the other fires",
         "microstimulation on the RHS.",
         "",

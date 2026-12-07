@@ -209,10 +209,12 @@ SECOND_LEG_CHANNELS = [
 ]
 REMOVED_SECOND_LEG_NETS = ["EVT_STROBE_INTAN_BUF", "RWD_CMD_INTAN_BUF", "RWD_DLVR_INTAN_BUF"]
 
-# REV B (2026-12-07, design §4a item 1): every inbound clamp node carries a 100k
+# REV B (2026-12-07, design §4a item 1): every inbound clamp node carries a 47k 1%
 # pull-down to DGND, so an unplugged J3 reads LOW instead of floating (RWD_CMD ORs into
-# the reward driver; STIM_TRIG fires stimulation on the RHS).
-INPUT_PULLDOWN_OHMS = "100k"
+# the reward driver; STIM_TRIG fires stimulation on the RHS). 47k, not the design's
+# "about 100k": the controller's ruling of 2026-12-07, because 100k does not hold the node
+# under 0.8 V at worst-case leakage (datasheet-params.toml [task_pc_input_pulldown]).
+INPUT_PULLDOWN_OHMS = "47k"
 # Clamp nodes that legitimately carry a THIRD buffer input (the LVC541, the HCT541 _BUF
 # leg, and one *_INTAN_BUF leg) rather than the usual two -- derived from the table above
 # so the two cannot drift apart.
@@ -326,14 +328,14 @@ def _walk_inbound_channel(
     # precisely the class of thing this hop exists to catch, and F1 doubling the legs is
     # a reason to re-derive the number, never to relax it into ">=".
     #
-    # Rev B (2026-12-07): + 1 everywhere for the 100k pull-down to DGND (design §4a item
+    # Rev B (2026-12-07): + 1 everywhere for the 47k pull-down to DGND (design §4a item
     # 1), so 6 normally and 8 on STIM_TRIG_CLAMP, the one clamp node still feeding an
     # *_INTAN_BUF leg.
     expected_nodes = 8 if clamp_net in CLAMP_NETS_WITH_SECOND_LEG else 6
     extra = " + one *_INTAN_BUF second leg + its own parallel leg" if expected_nodes == 8 else ""
     check(
         len(clamp_nodes) == expected_nodes,
-        f"{clamp_net}: expected exactly {expected_nodes} nodes (series R, 100k pull-down, "
+        f"{clamp_net}: expected exactly {expected_nodes} nodes (series R, pull-down, "
         f"clamp diode, LVC541 input, HCT541_BUF input, F1 parallel-leg input{extra}), found "
         f"{len(clamp_nodes)}: {clamp_nodes}",
     )
@@ -1301,7 +1303,7 @@ def self_test(
     # again if another buffered copy were ever added, and a control pinned to the number
     # fails as "wrong complaint" every time -- which is how this one behaved when F1 first
     # changed it. The property under test is that the node-count check fires at all.
-    msg = _assert_fails(dropped_fork, good_values, "nodes (series R, 100k pull-down, clamp diode", "EVT_D0_CLAMP loses its _BUF fork")
+    msg = _assert_fails(dropped_fork, good_values, "nodes (series R, pull-down, clamp diode", "EVT_D0_CLAMP loses its _BUF fork")
     results.append(f"Missing _BUF-bank fan-out (EVT_D0_CLAMP's HCT541 input dropped): caught -- {msg}")
 
     # Outbound-channel permutation: swap PD1_COMP_TPC's and PD2_COMP_TPC's own outbound
@@ -1510,7 +1512,7 @@ def self_test(
     results.append(f"PD1_COMP's PFI copy moved to pin 37 (PFI 8): caught -- {msg}")
 
 
-    # --- Rev B (design §4a item 1): the 100k pull-downs. ---
+    # --- Rev B (design §4a item 1): the 47k pull-downs. ---
     # (pd1) STIM_TRIG_CLAMP's pull-down removed -- the input that fires stimulation floats.
     no_pd = copy.deepcopy(good_nets)
     pd = next(n.ref for n in good_nets["STIM_TRIG_CLAMP"] if n.ref.startswith("R")
@@ -1529,10 +1531,11 @@ def self_test(
     msg = _assert_fails(pu, good_values, "expected exactly 1 pull-down resistor to DGND", f"{pd} returned to +3V3")
     results.append(f"STIM_TRIG_CLAMP 'pull-down' returned to +3V3 ({pd}): caught -- {msg}")
 
-    # (pd2) A pull-down's value drifted to 1M -- too weak against the LVC/AHCT input leakage.
-    weak = dict(good_values) | {pd: "1M"}
-    msg = _assert_fails(good_nets, weak, f"pull-down {pd} expected '100k'", f"{pd} drifted 100k->1M")
-    results.append(f"Pull-down value drift ({pd} 100k -> 1M): caught -- {msg}")
+    # (pd2) A pull-down put back at the design's first-draft 100k -- too weak against the
+    # LVC/AHCT input leakage at worst case (1.1 V against V_IL 0.8 V).
+    weak = dict(good_values) | {pd: "100k"}
+    msg = _assert_fails(good_nets, weak, f"pull-down {pd} expected '47k'", f"{pd} drifted 47k->100k")
+    results.append(f"Pull-down value drift ({pd} 47k -> 100k): caught -- {msg}")
 
     # (pd3) An Intan leg put back on the strobe.
     back = copy.deepcopy(good_nets)
