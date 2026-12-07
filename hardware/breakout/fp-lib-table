@@ -9,6 +9,7 @@
 	(lib (name "Connector_PinHeader_2.54mm") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/Connector_PinHeader_2.54mm.pretty") (options "") (descr "Pin headers, 2.54mm pitch"))
 	(lib (name "Converter_DCDC") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/Converter_DCDC.pretty") (options "") (descr "DC/DC converter footprints"))
 	(lib (name "Diode_SMD") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/Diode_SMD.pretty") (options "") (descr "Diode footprints, surface mount"))
+	(lib (name "Fiducial") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/Fiducial.pretty") (options "") (descr "Fiducial markings"))
 	(lib (name "Fuse") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/Fuse.pretty") (options "") (descr "Fuse and fuse holder footprints"))
 	(lib (name "Inductor_SMD") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/Inductor_SMD.pretty") (options "") (descr "Inductor and ferrite bead footprints, surface mount"))
 	(lib (name "LED_SMD") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/LED_SMD.pretty") (options "") (descr "LED footprints, surface mount"))

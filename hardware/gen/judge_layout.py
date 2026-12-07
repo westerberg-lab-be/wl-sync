@@ -35,14 +35,17 @@ the flags everything is judged and nothing is ever PENDING.
 FOUR LAYERS.
 
 1. Gates. DRC with --severity-all and breakout's rules loaded: the board is staged in a
-   temporary directory as `breakout.kicad_pcb` beside copies of breakout.kicad_pro,
-   breakout.kicad_dru, fp-lib-table and sym-lib-table, with `../lib` resolving to
+   temporary directory as `breakout.kicad_pcb` beside breakout.kicad_pro and
+   breakout.kicad_dru as the generator writes them from today's sources (rules_texts(): the
+   committed files are rev A's until rev B's task 12, and a router's own copies are never
+   read), and copies of fp-lib-table and sym-lib-table, with `../lib` resolving to
    hardware/lib, because kicad-cli loads rules and net classes only from files named after
    the board. That the rules were loaded is PROVED, not assumed: a second staged copy gets
    one 0.5 mm track on `P5_RAW`, which only the custom rule "N-1 INLET track width" can
    flag, and only when the project's net classes put `P5_RAW` in INLET. The DRC classes are
-   compared with the accepted set (24 silk_edge_clearance, all on the twelve straddlers,
-   B-21; routing-brief.md §5 and §7). Then KiCad's connectivity count after filling every
+   compared with the accepted set (two silk_edge_clearance per straddler, on its own outline
+   across its slot, B-21; routing-brief.md §5 and §7: 24 on rev A's twelve, 22 on rev B's
+   eleven). Then KiCad's connectivity count after filling every
    zone (routing-brief.md §1); the placement check (check_breakout_placement.py, §7 item 1);
    and, with --nets/--region, every track, via and zone vertex inside the region and on a
    listed net.
@@ -65,8 +68,15 @@ FOUR LAYERS.
 Exit code 0 only when every gate and every rule check is PASS or N/A (or PENDING, in
 partial mode), or a NOT CHECKED named in --allow-not-checked; 2 on a bad argument.
 
-Coordinates are the board file's (x right, y down, back edge y = 0, front edge y = 240),
-in mm.
+Coordinates are the board file's (x right, y down, back edge y = 0, front edge y =
+check_breakout_placement.BOARD_H), in mm.
+
+REV B (task 7 of docs/superpowers/plans/2026-12-07-breakout-rev-b.md, 2026-12-07). Every
+geometric constant is check_breakout_placement's (floorplan.md §R), never a copy; the parts
+and nets a check names are read from the contract where they can be (the INA105s, the
+optocouplers, the LED resistors, B-17's sources); and the readings rev B changed are marked
+as extended since the user's ruling (READINGS_EXTENDED_BY). The rulings are 88 to 92 of
+docs/superpowers/plans/2026-11-22-breakout-routing-rulings.md.
 """
 from __future__ import annotations
 
@@ -107,28 +117,40 @@ PENDING = "PENDING"   # partial mode only: a requirement whose nets are not all 
 # What the sources fix. Every number here is either quoted from a named source or is in
 # READINGS, the judge's own readings of words the sources leave open.
 # ---------------------------------------------------------------------------------------
-ACCEPTED_DRC = {"silk_edge_clearance": 24}          # B-21; routing-brief.md §5, §7
-SPLIT_X = cbp.SPLIT_X                                # 170: the AGND/DGND split
-INTAN_LINE_Y = cbp.INTAN_LINE_Y                      # 165: the Intan island's back
-INTAN_X1 = cbp.INTAN_X1                              # 238: the island's right-hand side
-CORRIDOR_Y = (50.0, 165.0)  # floorplan.md §3.3 (floorplan Y 75 to 190); routing-brief §4.3
-# G-11's nets (the placement check's EXPECTED_CROSSINGS less the eight MUX_OUTn, which
-# cross into the Intan island, B-17) and the two rails G-11 names, +12V and +3V3.
+# B-21: the straddlers' own silk outlines cross their slots' board edge, two findings
+# each (routing-brief.md §5, §7). Rev A's twelve gave 24; rev B's eleven (U64 removed) give
+# 22 (ruling 90). Counted from the placement check's STRADDLERS, so it cannot drift from them.
+ACCEPTED_DRC = {"silk_edge_clearance": 2 * len(cbp.STRADDLERS)}
+SPLIT_X = cbp.SPLIT_X                                # the AGND/DGND split (B-1, ruling 74)
+INTAN_LINE_Y = cbp.INTAN_LINE_Y                      # the Intan island's back (ruling 77)
+INTAN_X1 = cbp.INTAN_X1                              # the island's right-hand side
+CORRIDOR_Y = cbp.CORRIDOR_Y                          # G-10's corridor on the split (ruling 75)
+# B-17 rev B (ruling 83): the two AGND-domain signals that cross the Intan line into the
+# INA105s' pin 3, U39 and U41, beside their AGND sense traces into pin 2.
+B17_NETS = ("A_PD1_NI_BUF", "A_PD2_NI_BUF")
+# G-11's nets (the placement check's EXPECTED_CROSSINGS less B-17's, which cross into the
+# Intan island) and the two rails G-11 names, +12V and +3V3.
 G11_NETS = frozenset(
-    [n for n in cbp.EXPECTED_CROSSINGS if not n.startswith("MUX_OUT")] + ["+12V", "+3V3"])
-MUX_OUT = [f"MUX_OUT{n}" for n in range(1, 9)]
+    [n for n in cbp.EXPECTED_CROSSINGS if n not in B17_NETS] + ["+12V", "+3V3"])
 PLANE_NETS = frozenset([                             # S-6 (L2) and S-7 (L3)
     "AGND", "DGND", "NI_GND", "INTAN_GND",
     "+12V", "-12V", "+5V", "+3V3", "NI_5V", "ISO_P12", "ISO_N12", "ISO_5V"])
 SHIELD_NETS = ["A_PD1_SHLD", "A_PD2_SHLD", "A_MIC_SHLD", "A_AMB_SHLD", "A_ACC_SHLD",
                "A_JOY_X_SHLD", "A_JOY_Y_SHLD", "A_MISC1_SHLD", "A_MISC2_SHLD",
                "A_MISC3_SHLD"]                       # G-18: the ten rig-facing shields
+# Rev B (task 3; ruling 88): the 13 shield legs, each shield's 1k to its receiver's
+# inverting input (R225 to R237, K-15 rev B). A pour on or touching one bypasses that 1k and
+# ties the shield's reference to the pour, which is what G-18 forbids for the shield itself.
+SHIELD_NETS += [f"A_EYE_{c}_INN" for c in ("LX", "LY", "RX", "RY", "LP", "RP")] + \
+    [f"A_{c}_SHLD_IN" for c in ("AMB", "ACC", "JOY_X", "JOY_Y", "MISC1", "MISC2", "MISC3")]
 BAND_W = cbp.BAND_MM                                 # 2.5, B-7
 
 READINGS = {
     "G-10": "\"one corridor ... as close to NT1 as the floorplan allows\": every crossing "
-            "lies on x = 170 between y = 50 and 165, the stretch floorplan.md §3.3 and "
-            "routing-brief.md §4.3 expect; \"one corridor\": sorted by y, no two successive "
+            f"lies on the split, x = {SPLIT_X:g}, between y = {CORRIDOR_Y[0]:g} and "
+            f"{CORRIDOR_Y[1]:g}, the stretch beside NT1 at the back edge that rev B's "
+            "floorplan expects (floorplan.md §R.1, ruling 75; rev A's was mid-board, "
+            "floorplan.md §3.3, routing-brief.md §4.3); \"one corridor\": sorted by y, no two successive "
             "crossings more than 5 mm apart (about ten tracks at the 0.2 mm width and gap); a "
             "filled pour island that spans the line counts as one crossing of its net",
     "K-4": "\"the shortest path inside their own islands\": BARCODE_NI's copper inside the "
@@ -142,7 +164,9 @@ READINGS = {
            "are allowed); every plane-net fill lies inside its domain's REGIONS rectangles",
     "P-5": "\"at the pins\": the nearest same-net pads of each of C11/C14 (U3), C17/C20 (U4) "
            "and of the FB and NR/SS parts within 6 mm of the LDO's pin (the placement has "
-           "5.25 mm at most)",
+           "5.25 mm at most). Rev B (ruling 89): U4 is the ADP7182 (VIN pin 2, VOUT pin 5), "
+           "whose FB and NR parts are its ADJ divider R3/R4 and its noise-reduction pair "
+           "R262/C164; rev B's placement has 4.68 mm at most",
     "K-35": "\"a 100 nF bypass sits at each optocoupler supply pin pair\": for each "
             "ACSL-6400's pairs 10/9 and 15/16, its own capacitor on that rail and ground with "
             "each pad within 5 mm of its pin and joined to it (KiCad's own connectivity, by "
@@ -180,21 +204,26 @@ READINGS = {
            "track reachable from D3 pad 1 through tracks, vias and outer-layer pours of the "
            "net before that plane; an outer-layer pour on the way is NOT CHECKED (its "
            "width is not measured)",
-    "N-10": "squares along the least-squares copper path from D3 pad 1 to each 249 ohm "
-            "LED resistor on +5V: track length/width (vias add nothing), plus, for each "
+    "N-10": "squares along the least-squares copper path from D3 pad 1 to each optocoupler "
+            "LED resistor on +5V (rev B, ruling 91: a resistor with one pad on +5V whose "
+            "other pad's net reaches an optocoupler's LED pin, read from the contract; rev A "
+            "picked them by their 249 ohm value): track length/width (vias add nothing), plus, for each "
             "crossing of a pour, a LOWER bound: the larger of ln(d/0.3 mm)/pi (an unbounded "
             "sheet) and the integral of dt/L(t) over the pour's cross-sections. A path over "
             "83 on that bound FAILs; a track-only path at most 83 PASSes (a single path is an "
             "upper bound); a path through a pour at most 83 is NOT CHECKED",
     "B-13": "\"shortest trace\": a track-only path no longer than the pads' straight "
             "distance plus 2.0 mm; \"from the outer end\": every track end inside "
-            "C162 pads 1 and 2 and U63 pads 2 and 4 no nearer y = 165 than the pad centre",
+            "C162 pads 1 and 2 and U63 pads 2 and 4 no nearer the Intan line "
+            f"(y = {INTAN_LINE_Y:g}; rev A's was 165) than the pad centre",
     "B-16": "\"under or beside\" a primary pin: within 2.5 mm (the B-7 band) of the pad, "
             "on any layer; \"under\" a secondary pin: overlapping the pad in plan",
-    "B-18": "\"side by side\": each MUX_OUTn crossing of y = 165 has an AGND crossing "
-            "within 1.5 mm with no other crossing between; \"the same length\": within "
-            "1.0 mm; \"taken from the AGND plane at that channel's mux\": the sense "
-            "trace meets the pour within 10 mm of the mux's centre",
+    "B-18": "\"side by side\": each B-17 signal's crossing of the Intan line has an AGND "
+            "crossing within 1.5 mm with no other crossing between; \"the same length\": "
+            "within 1.0 mm; \"taken from the AGND pour within 10 mm of U32\" (rev B, ruling "
+            "83, in place of rev A's \"at that channel's mux\"): the sense trace meets the "
+            "pour within 10 mm of the centre of the part whose output pin drives the signal "
+            "(the contract's; U32 for A_PD1_NI_BUF and A_PD2_NI_BUF)",
     "N-9": "\"coupled\": at least 80% of each trace's length within a 0.4 mm edge gap "
            "of the other on the same layer; \"matched\": lengths within 1.0 mm; "
            "\"over unbroken DGND\": every 0.25 mm sample of both traces over a DGND fill "
@@ -242,8 +271,29 @@ READINGS_EXTENDED_SINCE_RULING = {
            "INA105 pads; the barcode nets' vias, and INTAN_AO* pads on every part (R103.2, "
            "say), were added, so the clause measures what its words say",
 }
+# Rev B (task 7, 2026-12-07): five readings whose words named rev A's geometry or parts. What
+# the user accepted on 2026-11-22 is the sheet's rev-A text; each change follows a dated
+# ruling (83, 89, 91) or only moves a coordinate with the floorplan (75, 77), and none has
+# been put to the user.
+READINGS_EXTENDED_SINCE_RULING.update({
+    "G-10": "extended by rev B's task 7 after the sheet: the corridor moved with ruling 75 "
+            "(x = 172, y 16 to 70, beside NT1 at the back edge); the sheet's reading has "
+            "x = 170, y 50 to 165",
+    "B-13": "extended by rev B's task 7 after the sheet: the Intan line is y = 120 in rev B "
+            "(ruling 77); the sheet's reading has y = 165. The clause is otherwise unchanged",
+    "B-18": "extended by rev B's task 7 after the sheet: ruling 83 replaces the eight "
+            "mux outputs and \"at that channel's mux\" with A_PD1_NI_BUF/A_PD2_NI_BUF and "
+            "\"within 10 mm of U32\", their source",
+    "N-10": "extended by rev B's task 7 after the sheet (ruling 91): the LED resistors are "
+            "found from the contract (+5V to an optocoupler's LED pin), not by their 249 ohm "
+            "value",
+    "P-5": "extended by rev B's task 7 after the sheet (ruling 89): rev B's U4 is the "
+           "ADP7182, whose pins and FB/NR parts differ from the TPS7A30's the sheet names",
+})
 # The task that made each extension, for the summary's mark.
-READINGS_EXTENDED_BY = {"G-1": "task R0", "FIXED": "task R0", "K-4": "task R7"}
+READINGS_EXTENDED_BY = {"G-1": "task R0", "FIXED": "task R0", "K-4": "task R7",
+                        "G-10": "rev B task 7", "B-13": "rev B task 7", "B-18": "rev B task 7",
+                        "N-10": "rev B task 7", "P-5": "rev B task 7"}
 SHORT_RATIO = 1.5
 # The plane layer next to each copper layer in S-1's order (L1 signal, L2 ground, L3
 # power, L4 signal); for the two plane layers, the other plane.
@@ -832,20 +882,31 @@ K35_MM = 5.0        # K-35 [judge's reading]: "sits at each supply pin pair"
 CLEAR_MM = BAND_W   # K-4 [judge's reading]: "clear of INTAN_AO* and the INA105s"
 NEAR_TIE_MM = 10.0  # G-4, G-5, G-6 [judge's reading]
 N16_WEB_MM = 0.2    # N-16: via copper to any SMD pad (constraints.md; not a reading)
-N16_EXEMPT_PARTS, N16_EXEMPT_PAD = ("U3", "U4"), "9"   # N-16's exemption: P-6's PowerPADs
+# N-16's exemption: P-6's PowerPAD. Rev B (ruling 89): U3 only; rev B's U4 is the ADP7182,
+# a TSOT-23-5 with no exposed pad (task 2). The generator's rules carry the same pair.
+N16_EXEMPT_PARTS, N16_EXEMPT_PAD = ("U3",), "9"
+# P-5's LDOs, their FB and NR nets, and each input and output capacitor with the pin it joins.
+# U3 is the TPS7A4901 (1 OUT, 2 FB, 3 NC, 4 GND, 5 EN, 6 NR/SS, 7 DNC, 8 IN, 9 PowerPAD);
+# rev B's U4 is the ADP7182 (1 GND, 2 VIN, 3 EN, 4 ADJ, 5 VOUT; ADI Rev. M Table 5, p.7;
+# ruling 89), whose FB divider R3/R4 is on U4_ADJ and noise-reduction pair R262/C164 on U4_NR.
+P5_LDOS = ("U3", "U4")
+P5_FB_NR_NETS = ("U3_FB", "U3_NRSS", "U4_ADJ", "U4_NR")
+P5_FB_NR_PARTS = {"U3": ["R1", "R2", "C13", "C12"], "U4": ["R3", "R4", "R262", "C164"]}
+P5_CAPS = {"U3": ["C11", "C14"], "U4": ["C17", "C20"]}
 
 # Rules that bear on routing and that layer 2 does not judge, printed with every run so
 # that "every check PASS or N/A" is not read as "every rule met".
 NOT_JUDGED = [
     ("DRC", "B-5 to B-9, B-14, B-23 (slots, keep-outs, bands), N-1 to N-8 class widths, "
             "N-11 to N-14, S-5, X-7: by DRC with the rules loaded (layer 1)"),
-    ("PLACEMENT", "K-5 to K-8, K-14, K-17, K-25 to K-28, K-30, K-31, K-34, K-36, K-37, "
+    ("PLACEMENT", "K-5 to K-8, K-14, K-17, K-25 to K-28, K-30, K-34, K-36, K-37, "
                   "P-1, P-7, P-9, P-13, P-14, G-2, G-12 to G-15, G-21 to G-23, B-10 to "
-                  "B-12, B-19, M-*: placement, held by the PLACEMENT gate only as far as "
-                  "check_breakout_placement.py checks it"),
+                  "B-12, M-*: placement, held by the PLACEMENT gate only as far as "
+                  "check_breakout_placement.py checks it (rev B retires B-19, K-31, M-6 "
+                  "and X-9, constraints.md §12)"),
     ("a person", "K-1/K-3 (undecided, Open question 2), K-4's DGND-side clause, K-9, "
                  "K-12, K-15, K-18 to K-22, K-24, K-29, K-32, P-4, P-6, P-10, P-12, G-8, "
-                 "G-24, X-9, X-10, V-4: not implemented"),
+                 "G-24, X-10, V-4: not implemented"),
 ]
 
 # ---------------------------------------------------------------------------------------
@@ -874,14 +935,16 @@ NO_POUR = [
 ]
 CLASSES = {
     "G-10": [
-        ("foreign", r"only G-11 nets cross", PRO, None, "any other net's copper across x = 170 breaks it"),
+        ("foreign", r"only G-11 nets cross", PRO, None,
+         f"any other net's copper across x = {SPLIT_X:g} breaks it"),
         ("once", r"each G-11 net crosses once", PRO, None,
          "a second crossing breaks it; later copper only adds crossings"),
-        ("stretch", r"every crossing at y", PRO, None, "a crossing outside y 50 to 165 breaks it"),
+        ("stretch", r"every crossing at y", PRO, None,
+         f"a crossing outside y {CORRIDOR_Y[0]:g} to {CORRIDOR_Y[1]:g} breaks it"),
         ("corridor", r"one corridor", REQ, lambda j: G11_NETS,
          "a gap between crossings can close when another G-11 net crosses: judged once every "
          "G-11 net is routed"),
-        ("all-cross", r"every G-11 net crosses x = 170", REQ, lambda j: G11_NETS,
+        ("all-cross", r"every G-11 net crosses x = ", REQ, lambda j: G11_NETS,
          "G-11 lists the nets that must cross: needs each one's crossing to exist (fix round "
          "1, M-3)"),
     ],
@@ -938,7 +1001,7 @@ CLASSES = {
     "P-5": [
         ("pin7", r"pin 7 gets no copper", PRO, None, "any copper on pin 7 breaks it"),
         ("short", r"FB and NR/SS on short traces \(SHORT\)", REQ,
-         _nets("U3_FB", "U3_NRSS", "U4_FB", "U4_NRSS"), SHORT_WHY),
+         _nets(*P5_FB_NR_NETS), SHORT_WHY),
         ("caps", r"input and output capacitors within", PRO, None, "placement: pad distances"),
         ("fbnr", r"FB and NR/SS parts within", PRO, None, "placement: pad distances"),
         ("no-via", r"each input and output capacitor joins its pin with no via", REQ,
@@ -1009,21 +1072,26 @@ CLASSES = {
         ("secondary", r"no DGND copper under a secondary pin", PRO, None, "any DGND copper there breaks it"),
     ],
     "B-17": [
-        ("only", r"only MUX_OUTn and AGND cross", PRO, None, "any other net crossing y = 165 breaks it"),
-        ("agnd-count", r"AGND crosses at most eight times", PRO, None,
-         "a ninth crossing breaks it; later copper only adds crossings"),
+        ("only", r"only the B-17 signals and AGND cross", PRO, None,
+         f"any other net crossing y = {INTAN_LINE_Y:g} between x {SPLIT_X:g} and "
+         f"{INTAN_X1:g} breaks it"),
+        ("agnd-count", r"AGND crosses at most", PRO, None,
+         "a crossing beyond one sense trace per signal breaks it; later copper only adds "
+         "crossings"),
     ],
+    # Rev B (ruling 83): the pairs are A_PD1_NI_BUF / A_PD2_NI_BUF and their sense traces;
+    # rev A's "at-mux" clause is "at-source" ("within 10 mm of U32", the signals' source).
     "B-18": [
-        ("once", r"each MUX_OUTn crosses once", REQ, lambda j: frozenset(MUX_OUT + ["AGND"]),
+        ("once", r"each B-17 signal crosses once", REQ, lambda j: frozenset(B17_NETS + ("AGND",)),
          "\"once\" needs the crossing to exist"),
-        ("beside", r"an AGND crossing beside it", REQ, lambda j: frozenset(MUX_OUT + ["AGND"]),
+        ("beside", r"an AGND crossing beside it", REQ, lambda j: frozenset(B17_NETS + ("AGND",)),
          "needs both traces of the pair"),
-        ("sense", r"an AGND sense trace", REQ, lambda j: frozenset(MUX_OUT + ["AGND"]),
+        ("sense", r"an AGND sense trace", REQ, lambda j: frozenset(B17_NETS + ("AGND",)),
          "needs the sense trace to exist"),
-        ("length", r"MUX_OUTn and its sense trace within", REQ, lambda j: frozenset(MUX_OUT + ["AGND"]),
-         "compares two finished lengths"),
-        ("at-mux", r"the sense trace taken from the pour", REQ, lambda j: frozenset(MUX_OUT + ["AGND"]),
-         "needs the sense trace and the AGND pour"),
+        ("length", r"each B-17 signal and its sense trace within", REQ,
+         lambda j: frozenset(B17_NETS + ("AGND",)), "compares two finished lengths"),
+        ("at-source", r"the sense trace taken from the pour", REQ,
+         lambda j: frozenset(B17_NETS + ("AGND",)), "needs the sense trace and the AGND pour"),
     ],
     "N-9": [
         ("vbus", r"J18 pin 1", PRO, None, "any copper on J18 pin 1 breaks it"),
@@ -1087,16 +1155,24 @@ class Judge:
         self.present = present
         self.results: list[Result] = []
         self._edges = {}
+        cv = contract["component_values"]
+        # Read from the placement check and the contract, not listed (task 7): the
+        # optocouplers are the straddlers that are ACSL-64x0s (K-35, B-10), and B-17's and
+        # K-4's INA105s are the INA105s declared at home on the Intan island (B-17; rev B's
+        # two, U39 and U41; the front ends' INA105s are AGND parts).
+        self.optos = sorted((u for u in cbp.STRADDLERS if cv.get(u, "").startswith("ACSL-")),
+                            key=lambda r: int(r[1:]))
+        self.inas = sorted((u for u, (home, _why) in cbp.DECLARED_HOME.items()
+                            if home == "INTAN" and cv.get(u, "").startswith("INA105")),
+                           key=lambda r: int(r[1:]))
 
     # the nets a requirement needs (CLASSES)
     def nets_of_pins(self, *pins):
         return frozenset(self.pin_net[p] for p in pins if p in self.pin_net)
 
-    OPTOS = [f"U{n}" for n in range(56, 62)] + ["U64", "U65"]
-
     def k35_nets(self):
         pins, out = self.dom["pins"], set()
-        for u in self.OPTOS:
+        for u in self.optos:
             if u not in pins:
                 continue
             nums = (("10", "9", "15", "16")
@@ -1303,7 +1379,7 @@ class Judge:
           self.g16, "G-16")
         A("G-17", "AO_GND_TPC is a trace only: no pour carries or touches it",
           lambda r: self.no_pour(r, ["AO_GND_TPC"]))
-        A("G-18", "The ten *_SHLD nets: no pour on or touching them",
+        A("G-18", "The ten *_SHLD nets and their 13 shield legs: no pour on or touching them",
           lambda r: self.no_pour(r, SHIELD_NETS))
         A("G-19", "ACCESIO_AGND kept out of every pour",
           lambda r: self.no_pour(r, ["ACCESIO_AGND"]))
@@ -1312,13 +1388,13 @@ class Judge:
         A("S-7", "Plane nets poured on their own layer (S-6, S-7) and inside their own "
           "domain's region", self.s7, "S-7")
         A("X-6", "BNC post-mount pads: every net and pour clear by 0.2 mm", self.x6)
-        A("P-5", "U3/U4: pin 7 bare; FB and NR/SS short; capacitors and FB/NR parts at "
+        A("P-5", "U3/U4: U3's pin 7 bare; FB and NR short; capacitors and FB/NR parts at "
           "the pins", self.p5, "P-5")
         A("P-8", "U63_VIN: one short F.Cu trace, no via, no pour, no +5V contact",
           self.p8, "SHORT")
         A("K-11", "A_PD1_CLAMP, A_PD2_CLAMP: F.Cu only, no via, short", self.k11, "SHORT")
         A("N-16", "No via in an SMD pad, and every via 0.2 mm from every SMD pad, its own "
-          "net's included (P-6's U3/U4 pad 9 exempt)", self.n16)
+          "net's included (P-6's U3 pad 9 exempt)", self.n16)
         A("K-35", "A bypass capacitor at each optocoupler's isolated supply pin pair",
           self.k35, "K-35")
         A("N-4", "J45: both NI_5V pins with symmetric copper, all twelve NI_GND pins used",
@@ -1335,10 +1411,10 @@ class Judge:
           self.b13_all, "B-13-ALL")
         A("B-16", "No Intan copper at U2/U63's primary pins, no DGND copper under their "
           "secondary pins", self.b16, "B-16")
-        A("B-17", "Only the sixteen MUX_OUTn/AGND traces cross the AGND/Intan line",
-          self.b17)
-        A("B-18", "Each MUX_OUTn beside its own AGND sense trace, equal lengths",
-          self.b18, "B-18")
+        A("B-17", "Only A_PD1_NI_BUF, A_PD2_NI_BUF and their two AGND sense traces cross "
+          "the AGND/Intan line", self.b17)
+        A("B-18", "Each B-17 signal beside its own AGND sense trace, taken at U32, equal "
+          "lengths", self.b18, "B-18")
         A("N-9", "USB pair coupled, matched, over unbroken DGND; J18 pin 1 bare",
           self.n9, "N-9")
         A("K-33", "Paralleled LED-driver outputs join by short, equal traces", self.k33,
@@ -1372,7 +1448,7 @@ class Judge:
     def corridor(self):
         """The split crossings as a corridor: its span and distances from NT1 (layer 3)."""
         xs = self.split_crossings()
-        nt1 = self.fp_xy("NT1") or (170.0, 94.5)
+        nt1 = self.fp_xy("NT1") or (SPLIT_X, CORRIDOR_Y[0])
         if not xs:
             return {"crossings": 0}
         ys = sorted(y for _, _, y, _ in xs)
@@ -1386,14 +1462,15 @@ class Judge:
     def g10(self, r):
         xs = self.split_crossings()
         if not xs and self.state(G11_NETS) != "routed":
-            return r.set(NA, "no copper crosses x = 170 and no G-11 net is routed")
-        nt1 = self.fp_xy("NT1") or (170.0, 94.5)
+            return r.set(NA, f"no copper crosses x = {SPLIT_X:g} and no G-11 net is routed")
+        nt1 = self.fp_xy("NT1") or (SPLIT_X, CORRIDOR_Y[0])
         per = {}
         for net, ln, y, kind in xs:
             per.setdefault(net, []).append((ln, y, kind))
 
         def where(net, ln, y, kind):
-            return f"{net} on {ln} at (170, {y:.2f}) [{kind}], {abs(y - nt1[1]):.1f} mm from NT1"
+            return (f"{net} on {ln} at ({SPLIT_X:g}, {y:.2f}) [{kind}], "
+                    f"{abs(y - nt1[1]):.1f} mm from NT1")
         foreign = [where(n, *c) for n, lst in sorted(per.items()) for c in lst if n not in G11_NETS]
         r.clause("only G-11 nets cross", self.verdict(foreign), *(foreign or [
             f"{len(xs)} crossings by {len(per)} nets, all in G-11"]))
@@ -1407,7 +1484,7 @@ class Judge:
         # "Those cross once each": G-11 is the list of nets that must cross, so each crosses
         # at least once (fix round 1, M-3)
         absent = sorted(n for n in G11_NETS & self.present if n not in per)
-        r.clause("every G-11 net crosses x = 170", self.verdict(absent),
+        r.clause(f"every G-11 net crosses x = {SPLIT_X:g}", self.verdict(absent),
                  *([f"{len(absent)} G-11 net(s) do not cross: {short_list(absent, 12)}"] if absent
                    else [f"all {len(G11_NETS & self.present)} G-11 nets on the board cross"]))
         cor = self.corridor()
@@ -1419,7 +1496,7 @@ class Judge:
                    + ([f"span y {cor['span_y'][0]} to {cor['span_y'][1]} "
                        f"({cor['span_mm']} mm), {cor['nearest_to_NT1_mm']} to "
                        f"{cor['farthest_from_NT1_mm']} mm from NT1"] if xs else
-                      ["nothing crosses x = 170"])))
+                      [f"nothing crosses x = {SPLIT_X:g}"])))
 
     # -- K-2, K-4 ------------------------------------------------------------------------
     def outside(self, item_poly, bb, domain):
@@ -1463,7 +1540,7 @@ class Judge:
         intan = [n for n in ("BARCODE_INTAN", "BARCODE_INTAN_BNC") if n in routed]
         if intan:
             ao = {n for n in self.contract["nets"] if n.startswith("INTAN_AO")}
-            inas = {f"U{k}" for k in range(39, 54, 2)}
+            inas = set(self.inas)
             # every INA105 pad, and every INTAN_AO* pad on any part (R7 fix round 1, M-5)
             pads = [p for p in self.m.pads if p.ref in inas or p.net in ao]
             near = []
@@ -1771,33 +1848,38 @@ class Judge:
         if far or ok:
             r.clause(name, self.verdict(far), *(far or ok))
 
+    def p5_dnc_pins(self):
+        """P-5's "pin 7 (DNC) gets no copper": each LDO's pins whose function the contract
+        names DNC. U3's pin 7; rev B's U4, the ADP7182, has none (ruling 89)."""
+        return [(ref, pin) for nodes in self.contract["nets"].values()
+                for ref, pin, fn, *_ in nodes if ref in P5_LDOS and fn.startswith("DNC")]
+
     def p5(self, r):
-        if not any(u in self.m.fps for u in ("U3", "U4")) or \
-                self.state(["U3_FB", "U3_NRSS", "U4_FB", "U4_NRSS"]) == "absent":
+        if not any(u in self.m.fps for u in P5_LDOS) or \
+                self.state(list(P5_FB_NR_NETS)) == "absent":
             return r.set(NA, "U3, U4 and their FB/NR nets are not on this board")
-        pin7 = [p for p in (self.m.pad_by.get((u, "7")) for u in ("U3", "U4"))
+        pin7 = [p for p in (self.m.pad_by.get(k) for k in self.p5_dnc_pins())
                 if p is not None and self.in_region(p)]
         bad = [f"{p!r} (DNC) touched by {h}" for p in pin7 for h in self.m.touching(p)]
         r.clause("pin 7 gets no copper", self.verdict(bad), *bad)
-        self.short_clause(r, ["U3_FB", "U3_NRSS", "U4_FB", "U4_NRSS"],
-                          "FB and NR/SS on short traces (SHORT)")
-        self.at_pins(r, f"input and output capacitors within {AT_PINS_MM} mm of the pins",
-                     ["C11", "C14"], "U3")
-        self.at_pins(r, f"input and output capacitors within {AT_PINS_MM} mm of the pins",
-                     ["C17", "C20"], "U4")
-        self.at_pins(r, f"FB and NR/SS parts within {AT_PINS_MM} mm of the pins",
-                     ["R1", "R2", "C13", "C12"], "U3")
-        self.at_pins(r, f"FB and NR/SS parts within {AT_PINS_MM} mm of the pins",
-                     ["R3", "R4", "C19", "C18"], "U4")
+        self.short_clause(r, list(P5_FB_NR_NETS), "FB and NR/SS on short traces (SHORT)")
+        for ic in P5_LDOS:
+            self.at_pins(r, f"input and output capacitors within {AT_PINS_MM} mm of the pins",
+                         P5_CAPS[ic], ic)
+        for ic in P5_LDOS:
+            self.at_pins(r, f"FB and NR/SS parts within {AT_PINS_MM} mm of the pins",
+                         P5_FB_NR_PARTS[ic], ic)
         self.p5_no_via(r)
 
     # P-5's input and output capacitors and the LDO pin each joins: (capacitor, LDO, pin).
-    # Pin 8 is IN, pin 1 OUT (TPS7A49/TPS7A30 pinout: 1 OUT, 2 FB, 3 NC, 4 GND, 5 EN,
+    # On U3, pin 8 is IN, pin 1 OUT (TPS7A49 pinout: 1 OUT, 2 FB, 3 NC, 4 GND, 5 EN,
     # 6 NR/SS, 7 DNC, 8 IN).
     # C15 and C21, the 100 nF output capacitors beside C14 and C20, are C_OUT under §11.1 too
     # (R6 re-review N-2, added in R7 fix round 1).
+    # Rev B (ruling 89): U4 is the ADP7182, VIN pin 2 and VOUT pin 5 (ADI Rev. M Table 5,
+    # p.7); C17 its input capacitor, C20 and C21 its output capacitors, as in rev A.
     P5_CAP_PINS = [("C11", "U3", "8"), ("C14", "U3", "1"), ("C15", "U3", "1"),
-                   ("C17", "U4", "8"), ("C20", "U4", "1"), ("C21", "U4", "1")]
+                   ("C17", "U4", "2"), ("C20", "U4", "5"), ("C21", "U4", "5")]
 
     def no_via_path(self, net, src, dst):
         """The shortest copper path from pad `src` to pad `dst` (each (ref, num)) on `net`
@@ -1912,7 +1994,7 @@ class Judge:
     # -- K-35 ----------------------------------------------------------------------------
     def k35(self, r):
         pins = self.dom["pins"]
-        optos = self.OPTOS
+        optos = self.optos
         pairs = []
         for u in optos:
             if u not in pins:
@@ -2154,14 +2236,32 @@ class Judge:
         except Exception:
             return None
 
+    def led_resistors(self):
+        """N-10's targets, "the optocoupler LED resistor[s]", read from the contract (rev B,
+        ruling 91): each resistor's +5V pad whose other pad's net reaches an LED anode of an
+        optocoupler (a pin whose function the contract names ANODE, on the DGND side, B-10,
+        of a straddler that is an ACSL-64x0). Rev A picked them by their 249 ohm value; this
+        finds the same 24 NI ones and U65's R173, and not the pull-ups on U65's DGND-side
+        outputs (R184, R186). Whichever is farthest on the board is the one the rule bounds."""
+        nets, pin_net = self.contract["nets"], self.pin_net
+        led_pins = {(u, pin) for nodes in nets.values() for u, pin, fn, *_ in nodes
+                    if u in self.optos and fn.startswith("ANODE")
+                    and cbp.STRADDLERS[u].get(pin) == "DGND"}
+        out = []
+        for ref, pin, *_ in nets["+5V"]:
+            if not ref.startswith("R"):
+                continue
+            other = [n for (rr, pp), n in pin_net.items() if rr == ref and pp != pin]
+            if any((rr, pp) in led_pins for n in other for rr, pp, *_ in nets[n]):
+                out.append((ref, pin))
+        return out
+
     def n10(self, r):
         if self.na_if(r, ["+5V"]):
             return
         g = self.m.graph("+5V")
         start = g.pad("D3", "1")
-        cv = self.contract["component_values"]
-        res = [(ref, pin) for ref, pin, *_ in self.contract["nets"]["+5V"]
-               if ref.startswith("R") and cv.get(ref) == "249"]
+        res = self.led_resistors()
         tnodes = {g.pad(ref, pin): (ref, pin) for ref, pin in res if g.pad(ref, pin) is not None}
         if start is None or not tnodes:
             return r.set(NA, "D3 or the LED resistors are not on this board")
@@ -2352,34 +2452,45 @@ class Judge:
         return sorted(out, key=lambda c: c[0])
 
     def b17(self, r):
+        """B-17 rev B (ruling 83): only A_PD1_NI_BUF and A_PD2_NI_BUF (into U39 and U41 pin
+        3) and their two AGND sense traces (into pin 2) cross the Intan line's AGND-facing
+        stretch, x SPLIT_X to INTAN_X1 on y = INTAN_LINE_Y."""
         xs = self.intan_crossings()
-        if not xs and self.state(MUX_OUT) != "routed":
-            return r.set(NA, "nothing crosses y = 165 between x = 170 and 238, and no "
-                         "MUX_OUTn is routed")
+        if not xs and self.state(B17_NETS) != "routed":
+            return r.set(NA, f"nothing crosses y = {INTAN_LINE_Y:g} between x = {SPLIT_X:g} "
+                         f"and {INTAN_X1:g}, and no B-17 signal is routed")
         cnt = {}
         for x, net, ln, s in xs:
             cnt[net] = cnt.get(net, 0) + 1
-        foreign = [f"{net} crosses at ({x:.2f}, 165) on {ln}" for x, net, ln, s in xs
-                   if net not in MUX_OUT and net != "AGND"]
-        r.clause("only MUX_OUTn and AGND cross", self.verdict(foreign),
+        foreign = [f"{net} crosses at ({x:.2f}, {INTAN_LINE_Y:g}) on {ln}" for x, net, ln, s in xs
+                   if net not in B17_NETS and net != "AGND"]
+        r.clause("only the B-17 signals and AGND cross", self.verdict(foreign),
                  *(foreign or [f"{len(xs)} crossings: "
                                + ", ".join(f"{k} x{v}" for k, v in sorted(cnt.items()))]))
-        r.clause("AGND crosses at most eight times (the sense traces)",
-                 self.verdict(cnt.get("AGND", 0) > 8), f"AGND crosses {cnt.get('AGND', 0)} times")
+        n = len(B17_NETS)
+        r.clause(f"AGND crosses at most {n} times (the sense traces)",
+                 self.verdict(cnt.get("AGND", 0) > n), f"AGND crosses {cnt.get('AGND', 0)} times")
+
+    def b17_source(self, net):
+        """The part that drives a B-17 signal: the one with an output pin on it (U32)."""
+        return next((ref for ref, pin, _fn, typ in self.contract["nets"][net]
+                     if typ == "output"), None)
 
     def b18(self, r):
-        if self.na_if(r, MUX_OUT, "MUX_OUT1 to 8"):
+        if self.na_if(r, B17_NETS, "A_PD1_NI_BUF and A_PD2_NI_BUF"):
             return
         xs = self.intan_crossings()
         g = self.m.graph("AGND") if "AGND" in self.m.copper_nets else None
-        cl = {k: [] for k in ("once", "beside", "sense", "length", "at mux")}
+        cl = {k: [] for k in ("once", "beside", "sense", "length", "at source")}
         bad = {k: [] for k in cl}
-        unjoined = []       # the length clause on a MUX_OUTn not yet joined (fix round 2)
-        for net in [n for n in MUX_OUT if n in self.m.copper_nets]:
-            ina = next((ref for ref, pin, *_ in self.contract["nets"][net] if pin == "3"), None)
-            mux = next((ref for ref, pin, *_ in self.contract["nets"][net] if pin == "28"), None)
+        unjoined = []       # the length clause on a signal not yet joined (fix round 2)
+        for net in [n for n in B17_NETS if n in self.m.copper_nets]:
+            ina = next((ref for ref, pin, *_ in self.contract["nets"][net]
+                        if ref in self.inas and pin == "3"), None)
+            src = self.b17_source(net)
             mine = [c for c in xs if c[1] == net]
-            (bad if len(mine) != 1 else cl)["once"].append(f"{net} crosses y = 165 {len(mine)} times")
+            (bad if len(mine) != 1 else cl)["once"].append(
+                f"{net} crosses y = {INTAN_LINE_Y:g} {len(mine)} times")
             if len(mine) == 1:
                 i = xs.index(mine[0])
                 nbrs = [xs[j] for j in (i - 1, i + 1) if 0 <= j < len(xs)]
@@ -2405,16 +2516,17 @@ class Judge:
             targets = [n for n in range(len(g.xy)) if g.is_contact(n)]
             dist, _ = g.shortest([start], targets, use_zones=False)
             t = min((n for n in targets if n in dist), key=lambda n: dist[n])
-            mx = self.fp_xy(mux)
-            dm = math.hypot(g.xy[t][0] - mx[0], g.xy[t][1] - mx[1]) if mx else float("inf")
-            (bad if dm > 10.0 else cl)["at mux"].append(
+            sx = self.fp_xy(src) if src else None
+            ds = math.hypot(g.xy[t][0] - sx[0], g.xy[t][1] - sx[1]) if sx else float("inf")
+            (bad if ds > 10.0 else cl)["at source"].append(
                 f"{net}: sense meets the pour at ({g.xy[t][0]:.2f},{g.xy[t][1]:.2f}), "
-                f"{dm:.1f} mm from {mux}")
-        names = {"once": "each MUX_OUTn crosses once",
+                f"{ds:.1f} mm from {src}, its source")
+        names = {"once": "each B-17 signal crosses once",
                  "beside": "an AGND crossing beside it, within 1.5 mm",
                  "sense": "an AGND sense trace from the INA105's pin 2 to the pour",
-                 "length": "MUX_OUTn and its sense trace within 1.0 mm in length",
-                 "at mux": "the sense trace taken from the pour within 10 mm of the mux"}
+                 "length": "each B-17 signal and its sense trace within 1.0 mm in length",
+                 "at source": "the sense trace taken from the pour within 10 mm of the "
+                              "signal's source (U32)"}
         for k, name in names.items():
             if k == "length" and unjoined and not bad[k]:
                 r.clause(name, NOT_CHECKED, *unjoined)
@@ -2739,15 +2851,36 @@ class Judge:
 # ---------------------------------------------------------------------------------------
 # Layer 1
 # ---------------------------------------------------------------------------------------
+_RULES: dict = {}
+
+
+def rules_texts(contract: dict | None = None) -> tuple[str, str]:
+    """(breakout.kicad_pro, breakout.kicad_dru) as the generator writes them for the
+    contract (gen_breakout_pcb.rules_for; task 7, ruling 92). The judge never reads the
+    committed rules files, which are rev A's until rev B's task 12, nor any copy beside the
+    board it judges, which a router could have changed: the rules are today's sources'."""
+    if contract is None:
+        contract = json.loads(cbp.CONTRACT_PATH.read_text())
+    k = json.dumps(contract, sort_keys=True)
+    if k not in _RULES:
+        import gen_breakout_pcb as gen   # pure Python; imported here, not at module load
+        _RULES[k] = gen.rules_for(contract)
+    return _RULES[k]
+
+
 def stage(src: Path, root: Path) -> Path:
-    """Copy `src` into root/hardware/breakout/breakout.kicad_pcb beside breakout's project,
-    rules and library tables, with root/hardware/lib pointing at the repository's."""
+    """Copy `src` into root/hardware/breakout/breakout.kicad_pcb beside breakout's project
+    and rules as the generator writes them (rules_texts) and its library tables, with
+    root/hardware/lib pointing at the repository's."""
     b = root / "hardware" / "breakout"
     b.mkdir(parents=True, exist_ok=True)
     lib = root / "hardware" / "lib"
     if not lib.exists():
         os.symlink(REPO / "hardware" / "lib", lib)
-    for name in ("breakout.kicad_pro", "breakout.kicad_dru", "fp-lib-table", "sym-lib-table"):
+    pro, dru = rules_texts()
+    (b / "breakout.kicad_pro").write_text(pro)
+    (b / "breakout.kicad_dru").write_text(dru)
+    for name in ("fp-lib-table", "sym-lib-table"):
         shutil.copyfile(BREAKOUT / name, b / name)
     dst = b / "breakout.kicad_pcb"
     shutil.copyfile(src, dst)
@@ -2823,7 +2956,8 @@ def drc_gates(board: Path, work: Path, routed=None):
         v["description"] for v in drc["violations"] + cdrc["violations"]))))
     if proof:
         rules.set(PASS, "control: a 0.5 mm P5_RAW track gives track_width \""
-                  + proof[0]["description"] + "\"", f"custom rule names seen: {seen}")
+                  + proof[0]["description"] + "\"", f"custom rule names seen: {seen}",
+                  "rules: gen_breakout_pcb.rules_for over netlist-contract.json (task 7)")
     else:
         rules.set(FAIL, "the control track on P5_RAW was not flagged by 'N-1 INLET track "
                   "width': the rules or the net classes did not load")
@@ -2858,8 +2992,9 @@ def drc_gates(board: Path, work: Path, routed=None):
                            "listed nets is the complete one")
     if unc:
         counts["unconnected_items"] = unc
-    g = Result("DRC", "DRC classes against the accepted set (24 silk_edge_clearance, "
-               "nothing else)", 1)
+    g = Result("DRC", "DRC classes against the accepted set "
+               f"({ACCEPTED_DRC['silk_edge_clearance']} silk_edge_clearance, two per "
+               "straddler, nothing else)", 1)
     if routed is not None:
         g.data = {"unconnected_listed_by_drc": len(unc_items),
                   "unconnected_set_aside": len(aside), "unconnected_on_listed": len(counted),
@@ -2888,9 +3023,7 @@ def drc_gates(board: Path, work: Path, routed=None):
 
 def placement_gate(board: Path, contract: dict, nets_filter) -> Result:
     r = Result("PLACEMENT", "check_breakout_placement.py on the board", 1)
-    fails, report = cbp.run_checks(board.read_text(), contract,
-                                   (BREAKOUT / "breakout.kicad_pro").read_text(),
-                                   (BREAKOUT / "breakout.kicad_dru").read_text())
+    fails, report = cbp.run_checks(board.read_text(), contract, *rules_texts(contract))
     dropped = 0
     if nets_filter is not None:
         pin_net = {(ref, pin): net for net, nodes in contract["nets"].items()

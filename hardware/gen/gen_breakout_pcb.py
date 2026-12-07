@@ -207,6 +207,11 @@ for _y, _c_raw, _fb, _c_filt, _ldo in ((INTAN_LINE_Y + 18.5, "C10", "FB1", "C11"
     ANCHORS[_fb] = (_U2X + 2.8, _y, 0)
     ANCHORS[_c_filt] = (_U2X - 1.9, _y, 0)
     ANCHORS[_ldo] = (_U2X - 8.5, _y, 0)    # U4 is rev B's ADP7182, TSOT-23-5 (task 2)
+# P-5 rev B (task 7, ruling 89): the ADP7182's VIN and EN (pins 2, 3) are on one side of the
+# TSOT-23-5 and VOUT (pin 5) on the other (ADI Rev. M Table 5, p.7). Turned 180 degrees, VIN
+# faces C17 and the input filter row, as rev A's IN pin 8 did; at 0 degrees C17 was 6.79 mm
+# from VIN, over P-5's 6 mm reading.
+ANCHORS["U4"] = (ANCHORS["U4"][0], ANCHORS["U4"][1], 180)
 # G-6: NT4 at U63's secondary pins, at rev A's offset from U63
 ANCHORS["NT4"] = (ANCHORS["U63"][0] + 2.5, round(ANCHORS["U63"][1] + 17.58, 3), 0)
 # P-15: TP5, TP7, TP6 together on the island, left of U3's row, clear of U65's isolated side
@@ -1131,7 +1136,9 @@ def net_class_of(net: str) -> str | None:
         return "ISO_PWR"                                       # N-5
     if net in ("+12V", "-12V", "+5V", "+3V3"):
         return "RAIL_BRANCH"                                   # N-6
-    # rev B: no MUX_OUTn (the mux bank is removed, ruling 83)
+    # rev B: no MUX_OUTn (the mux bank is removed, ruling 83). Task 3's 13 shield legs
+    # (A_EYE_*_INN, A_*_SHLD_IN) are ANALOG by their A_ prefix, as the legs they pair with
+    # (tests/hardware/test_breakout_placement.py, test_shield_legs_are_analog).
     if (net.startswith(("A_", "INTAN_AO", "AO_L_", "AO_R_"))
             or net.endswith("_THR")) and net != "CAM_FRAME_THR":
         return "ANALOG"                                        # N-7
@@ -1311,6 +1318,27 @@ def rules_text(panel_nets: list[str], exempt_nets: list[str] = ()) -> str:
         ]
     lines.append("")
     return "\n".join(lines)
+
+
+def rules_for(contract: dict) -> tuple[str, str]:
+    """(breakout.kicad_pro, breakout.kicad_dru) for the netlist the contract holds: the net
+    classes over the committed project's other settings, and the minimum widths and
+    clearance rules. main() writes these beside the board, and the layout judge stages its
+    DRC with them (task 7), so a board is judged against the rules today's sources give,
+    never against an older or a router's copy."""
+    nets: dict[str, list[tuple[str, str]]] = {}
+    pin_nets: dict[str, dict[str, str]] = {}
+    for net, nodes in contract["nets"].items():
+        for ref, pin, *_ in nodes:
+            nets.setdefault(net, []).append((ref, pin))
+            pin_nets.setdefault(ref, {})[pin] = net
+    pro_existing = json.loads(PRO_PATH.read_text()) if PRO_PATH.exists() else {}
+    pro_text = project_json(pro_existing, list(contract["nets"]))
+    panel_nets, _direct = panel_side_nets(pin_nets, nets)
+    dru_text = rules_text(panel_nets, sorted({n for n in pin_nets[N13_EXEMPT_PART].values()
+                                             if n and not n.startswith("unconnected-")},
+                                            key=_natural_key))
+    return pro_text, dru_text
 
 
 # ===========================================================================
@@ -1503,12 +1531,8 @@ def main(argv: list[str] | None = None) -> int:
             return 1
     b, pl, comps, pin_nets, contract = build(net_path)
     text = b.render()
-    pro_existing = json.loads(PRO_PATH.read_text()) if PRO_PATH.exists() else {}
-    pro_text = project_json(pro_existing, list(contract["nets"]))
+    pro_text, dru_text = rules_for(contract)
     panel_nets, direct_nets = panel_side_nets(pin_nets, pl.nets)
-    dru_text = rules_text(panel_nets, sorted({n for n in pin_nets[N13_EXEMPT_PART].values()
-                                             if n and not n.startswith("unconnected-")},
-                                            key=_natural_key))
 
     fails, report = chk.run_checks(text, contract, pro_text, dru_text)
     if fails:

@@ -153,11 +153,14 @@ def test_mounting_holes_and_fiducials_are_rev_b():
 REV_A_GREP_FILES = [
     REPO / "hardware" / "gen" / "check_breakout_placement.py",
     REPO / "hardware" / "gen" / "gen_breakout_pcb.py",
+    REPO / "hardware" / "gen" / "judge_layout.py",          # task 7
 ]
 REV_A_LITERALS = [
     r"(?<![\d.])430\.0(?!\d)", r"(?<![\d.])240\.0(?!\d)",
     r"SPLIT_X\s*=\s*170\b", r"CORRIDOR_Y\s*=\s*\(\s*50\.0\s*,\s*165\.0\s*\)",
     r"FAN_STRIP_X\s*=\s*310\b",
+    # task 7: the judge's own rev-A copies (NT1's fallback mid-board, the eight INA105s)
+    r"\(\s*170\.0\s*,\s*94\.5\s*\)", r"range\(\s*39\s*,\s*54\b",
     # rev A's MOUNTING_HOLES (task R0, 2026-11-22)
     *[re.escape(f"({x}, {y})") for x, y in (
         (165.5, 12.0), (212.5, 16.5), (425.0, 41.5), (83.0, 125.5),
@@ -173,6 +176,19 @@ def test_no_rev_a_geometry_left():
                 if re.search(pat, line):
                     found.append(f"{path.name}:{n}: {line.strip()}")
     assert not found, "\n".join(found)
+
+
+SHIELD_LEGS = [f"A_EYE_{c}_INN" for c in ("LX", "LY", "RX", "RY", "LP", "RP")] + \
+    [f"A_{c}_SHLD_IN" for c in ("AMB", "ACC", "JOY_X", "JOY_Y", "MISC1", "MISC2", "MISC3")]
+
+
+def test_shield_legs_are_analog(contract):
+    """Task 7: task 3's 13 shield-leg nets are in the ANALOG class (N-7), for the router and
+    for DRC's 0.25 mm minimum, as the signal legs they pair with are."""
+    sys.path.insert(0, str(REPO / "hardware" / "gen"))
+    import gen_breakout_pcb as gen
+    assert set(SHIELD_LEGS) <= set(contract["nets"])
+    assert {n: gen.net_class_of(n) for n in SHIELD_LEGS} == {n: "ANALOG" for n in SHIELD_LEGS}
 
 
 def test_every_declared_exception_cites_a_constraint():
