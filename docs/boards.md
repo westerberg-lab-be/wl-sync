@@ -8,7 +8,7 @@ of the edge pins differ, and each board's names are a profile in `wl_sync/pins.p
 | Board | `--board` | What it is |
 |---|---|---|
 | Breakout | `breakout` (the default) | The rig's breakout board, `hardware/breakout/`. The deployed unit runs it with no flag. |
-| Kiosk | `kiosk` | wl-touchtrain's cage-side touchscreen kiosk: a Pi 5 on its "touchtrain carrier". Its map is wl-touchtrain's `docs/superpowers/specs/2026-12-06-wl-touchtrain-kiosk-design.md` §6.2. |
+| Kiosk | `kiosk` | wl-touchtrain's cage-side touchscreen kiosk: a CM5 on the official CM5 IO Board, under its "touchtrain carrier" (wl-touchtrain's decision of 2026-12-07; it replaced a Pi 5). Its map is wl-touchtrain's `docs/superpowers/specs/2026-12-06-wl-touchtrain-kiosk-design.md` §6.2. |
 
 ## What is fixed, and what a board names
 

@@ -19,7 +19,8 @@ an unknown board is refused at start. The boards and their maps: `docs/boards.md
 
 **The unit ships in fake mode on purpose, until bench acceptance.** `ExecStart`
 carries `--fake`. Without it `wl-sync record` runs the RP1 backend, which is wired into
-the run loop (2026-10-18) but has never run on silicon. If the backend cannot be built
+the run loop (2026-10-18) and first ran on silicon on `wl-rig-sync0` that day (below), but
+has not passed bench acceptance. If the backend cannot be built
 (no libpiolib, a missing chip, a chip too small to be RP1's bank), the unit restarts every
 second and records nothing. A failure later, while starting PIO capture, still leaves one
 empty segment per restart. Everything except the hardware capture is
