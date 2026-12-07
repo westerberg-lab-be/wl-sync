@@ -1,325 +1,104 @@
-"""Stage 5 (task R6): the Intan supply chain, routing-brief §3 step 5.
+"""Stage 5 (task R6; rev B, task 9): the Intan supply chain, routing-brief §3 step 5.
 
-U2's isolated secondary through the two pi filters to the LDOs U3 (TPS7A4901, +12 V) and U4
-(TPS7A3001, -12 V), the LDOs' PowerPADs, FB and NR/SS parts, and every ISO_PWR branch stage
-2's planes do not reach (P-4 to P-6, N-5, N-12; plan, Notes from R3). Every piece is
-hand-planned in fixed(), where a reviewer can read it: the area is small, each piece has one
-right place, and the INA105 row's supply pins repeat one pattern eight times. Board frame,
-mm, y down; every via 0.6 mm on a 0.3 mm drill (N-14); no via in, or within 0.2 mm of, an
-SMD pad (N-16), except the vias in U3 and U4 pad 9, which N-16 exempts.
+U2's isolated secondary through the two pi filters to the LDOs U3 (TPS7A4901, +12 V) and,
+rev B (ruling 89), U4 (ADP7182, -12 V, TSOT-23-5 with no PowerPAD), the LDOs' FB/ADJ and
+NR parts, and every ISO_PWR branch stage 2's planes do not reach (P-4 to P-6, N-5, N-12;
+plan, Notes from R3). Board frame, mm, y down; every via 0.6 mm on a 0.3 mm drill (N-14).
+
+Rev A laid this stage as hand-planned fixed pieces at rev A's coordinates. Rev B (task 9,
+2026-12-07) lays it on the engine from the placed pads: each connection below is one search
+with its layers, whether it may take a via, and where it may not go, in an order that keeps
+each later connection's way open. Only P-6's PowerPAD vias and U3's pin-4 tie are fixed
+pieces (the engine places no via in a pad, N-16, and the tie passes pin 3 at 0.25 mm, under
+the engine's grid margin), computed from the pads. What rev A's docstring argued is kept as
+the plan the searches carry out:
 
 THE PI FILTERS (P-4: "U2 pin 5 -> C10 -> FB1 -> C11 -> U3 ... U2 pin 4 -> C16 -> FB2 -> C17
--> U4. No branch is taken off before the LDOs"). Each capacitor sits in line: the copper
-arriving at its pad 1 and the copper leaving it touch only through the pad, entering from
-opposite sides. Both ferrites are placed with pad 1 (the raw side) to the west, so the raw
-copper (C10.1 east of FB1) and the filtered copper (C11.1 west of FB1) cross over the
-ferrite. They pass it on opposite sides, the raw arc north of the ferrite and the
-filtered arc south of it, 0.75 mm clear of its pads, so input and output never run side by
-side (P-4's [engineering judgment] "must not couple round the ferrite").
-- ISO_P15_RAW: U2.5 (a through-hole pin) on B.Cu, west round U2.6, south to a via under
-  C10.1, which enters C10.1 from the south; the arc to FB1.1 leaves C10.1 north.
-- ISO_N15_RAW: U2.4 on B.Cu east of U2.5 and U2.6 (x 162.5), south to a via under C16.1;
-  the same arcs as the +15 V side, 8.5 mm south.
-- ISO_P15_FILT / ISO_N15_FILT: the arc from FB1.2 enters C11.1 from the south. From C11.1,
-  IN (pin 8) is fed on F.Cu, 3.2 mm with no via (from its outer end, along the pin's top
-  half, 0.325 mm clear of pin 7). EN (pin 5, tied to IN; it draws microamps) is fed from
-  its free (south) end through a via pair and B.Cu (a via west of C11.1, a via south-east
-  of pad 9): an F.Cu join of pins 5 and 8 round the east end would enclose pin 6, whose
-  NR/SS capacitor C12 lies south of pin 5, and the other way round would put vias on NR/SS,
-  a capacitor the datasheets name among those that must have none.
-- N-12 (0.6 mm on the outer layers between the +15 V and -15 V nets): the two filters are
-  8.5 mm apart; the two raw B.Cu runs are 3.9 mm apart at their closest (x 158.6 and 162.5),
-  and ISO_N15_RAW passes U2.5's pad 1.2 mm clear.
+-> U4. No branch is taken off before the LDOs"). Each ferrite has its raw pad (1) west, so
+the raw copper (C10.1, east of FB1) and the filtered copper (C11.1, west of FB1) cross over
+the ferrite: the raw arc is confined north of the ferrite row and the filtered arc south of
+it (`within`), so input and output never run side by side (P-4's [engineering judgment]
+"must not couple round the ferrite"). Each filter capacitor's pad 1 is entered from the side
+opposite its leaving copper: the raw input from U2 arrives at C10.1 (C16.1) from the south,
+by B.Cu to a via under the pad; the arc leaves it north. Rev B's R258 and R259 (U2's
+secondary loads, on the raw nets at U2's pins) take their pin by F.Cu.
 
-THE LDOs (P-5, P-6; U3 and U4 are HVSSOP-8, 0.5 mm pads at 0.65 mm pitch, 0.15 mm apart).
-- S-5: no pad needs 0.15 mm, and no track is narrower than its class. Each ISO_PWR pin is
-  entered at 0.5 mm where it has no neighbour (pin 1 from the north, pin 5 from the south,
-  pin 8 along its top half), with the nearest other pad 0.275 mm (pins 1, 5) or 0.325 mm
-  (pin 8) from the track; FB (pin 2) and NR/SS (pin 6) leave along their pin's centre line
-  at 0.25 mm, 0.275 mm from the pins either side. S-5's courtyard relaxation is never
-  used.
-- P-5, with SBVS121E §9.1.3's "do not use vias between the capacitor and the pin" (P-5/no-via,
-  R6 fix round 1): each capacitor joins its IN or OUT pin on F.Cu with no via. The input
-  capacitor C11.1 (C17.1) feeds pin 8 by 3.2 mm of track. The output capacitors are north
-  of each LDO (placement.md §7, R6 fix round 1): C14 (C20) with pad 1 over pin 1 and pad 2
-  over the PowerPAD, so OUT is 1.4 mm of track from pin 1 and the ground pad drops 1.7 mm
-  straight into pad 9; C15 east of C14 (U3) and C21 above C20 (U4) on the same copper. FB
-  (U3_FB: pin 2 -> C13.1 -> R2.1 -> R1.2; U4_FB: pin 2 -> C19.1 -> R4.1 and R3.2) and NR/SS
-  (pin 6 -> C12.1, C18.1) on 0.25 mm F.Cu, no via. Pin 7 (DNC) gets no copper.
-- P-6: pad 9 is soldered to an INTAN_GND area on L1 (the pad itself, joined on F.Cu to
-  pin 4, to the output capacitors' ground pads and to the NR/SS capacitor's C12.2 (C18.2),
-  which rises into it from the south between the pin columns, so the LDO's local grounds
-  meet at its PowerPAD, SBVS121E §11.1.1, and need no via of their own) and tied to the L2
-  INTAN_GND
-  plane by four vias under the pad, 2 x 2 at 0.8 x 1.0 mm (the count and size are
-  [engineering judgment]: the sources give neither; four N-14 vias fit inside the
-  1.57 x 1.89 mm pad with 0.5 mm of laminate between drills). "No other net's copper
-  passes under either part" (all four layers, the ruling of R3 fix round 1): inside each
-  courtyard every track, via and fill is on one of the part's own nets; In1.Cu there is
-  INTAN_GND and In2.Cu the part's own output (ISO_P12 under U3, ISO_N12 under U4).
-- The outputs: from C14.1 a run along y 179.1 (0.35 mm under NT4) west to R1.1, which
-  feeds C13.2 below it and carries the output's one plane via, and east to C15.1. U4: from
-  pin 1 a branch west to C19.2 with the output's plane via. The pad-9 vias sit under the
-  footprint's paste apertures; the back side is tented (the plan's fab-look notes).
+THE LDOs (P-5, P-6). Each input and output capacitor joins its pin on F.Cu with no via
+(SBVS121E §9.1.3, P-5/no-via): C11.1 feeds U3 pin 8 (IN); C14 and C15 are pin 1's (OUT);
+C17.1 feeds U4 pin 2 (VIN); C20 and C21 are U4 pin 5's (VOUT). Each EN is tied to its IN:
+U4's pin 3 beside pin 2 on F.Cu; U3's pin 5 is boxed in by pin 6's NR/SS run to C12 and by
+pad 9, so it may take a via pair (rev A's B.Cu tie). FB and NR/SS (U3_FB, U3_NRSS; rev B's
+U4_ADJ and U4_NR) are Default-class tracks, SHORT (P-5); NR/SS to C12 has no via. P-6: U3's
+pad 9 carries four vias to the In1.Cu INTAN_GND plane (2 x 2 at 0.8 x 1.0 mm,
+[engineering judgment]) and pin 4 joins it on F.Cu; C14.2 (and C15.2 through it) drop into
+it. U4 (rev B) has no PowerPAD: its GND pin 1 takes the plane by a via of its own.
 
-THE ISO_PWR BRANCHES THE PLANES DO NOT REACH (Notes from R3).
-- ISO_5V: one plane via at (154.2, 174.0) in the ISO_5V block's south-east, feeding C158.1
-  and U75.20 on F.Cu (east along y 180, over the raw B.Cu runs) and D39.2 on B.Cu (south
-  along x 154.2, 44 mm, then a via beside D39.2). R183.1 and R185.1 (U65's LED resistors)
-  take the plane by a via each, south of the pad, leaving the resistor's LED end free for
-  R12.
-- The INA105 row (U39 to U53): pin 7 (ISO_P12) to its capacitor pad 1 and on to a plane via
-  beyond it; pin 4 (ISO_N12) to a via in the ISO_N12 strip just south-west of the pin; each
-  ISO_N12 capacitor south of the row (C93, C101, C105, C109, C113, C117) up the gap west of
-  its INA105's pin-5 column to that via, and C89 and C97 (in the strip, beside pin 4) to the
-  pin by a 1.4 mm track. Nothing is placed north of the row's top pins, where R8's MUX_OUT
-  and AGND sense traces arrive (B-17, B-18), or between the pins 5 and 6 and their
-  resistors, R9's and R10's.
-- Every other capacitor and resistor ground pad this stage routes (the filters', R2.2,
-  R4.2, C158.2, the INA105 bypasses') takes INTAN_GND by a via of its own. None of these
-  vias sits in the ISO_N12 strip or in the U4 band where it would narrow ISO_N12: C89.2's
-  and C97.2's vias are south of the strip, C11.2's and C17.2's between the capacitor and
-  its ferrite (plane necks unchanged from stage 4). The input capacitors' ground is the one
-  place a via stays between a capacitor and an LDO pin (R6 fix round 1, M-2): the only F.Cu
-  way to the LDO's ground, north of the pin-8 feed, is 10.0 to 10.3 mm, the "long trace"
-  SBVS121E §11.1 discourages; the via drops to the INTAN_GND plane directly below.
+THE PLANE VIAS. A via that joins a plane must stand in that plane's own fill on In2.Cu:
+ISO_5V in its block, ISO_N12 in its strip, spine and U4 band, ISO_P12 elsewhere in the
+island (stage 2's rectangles, read from its module); each plane via's search is barred
+from placing it anywhere else (via_avoid), 0.8 mm in from each edge. A via in passing (a
+B.Cu run's) joins no plane and may stand anywhere. INTAN_GND's In1.Cu plane is the
+island's whole: its vias keep out of the ISO_N12 strip only, where an antipad would neck a
+5 mm plane.
 
-ISO_PWR widths (N-5): every ISO_PWR track is 0.5 mm. FB and NR/SS are Default class at
-0.25 mm; the INTAN_GND ties at the LDOs are 0.3 mm (pin 4 to pad 9 passes pin 3 at
-0.25 mm), and the ground-pad stubs 0.5 mm.
+THE ISO_PWR BRANCHES THE PLANES DO NOT REACH (Notes from R3). ISO_5V: TP12 to a via in its
+block; C158.1, U75.20, D39.2 and R260.1 (rev B's ISO_5V power-good LED) joined onto that
+copper. The INA105s (rev B: U39 and U41 only): pin 7 (ISO_P12) to its capacitor and on to a
+plane via; pin 4 (ISO_N12) to its capacitor and a via in the strip. Nothing is laid north of
+the INA105 rows' top pins, where B-17/B-18's sense pairs arrive (stage 7).
 
-COMPLETE: the seven ISO_PWR nets this stage finishes (ISO_P15_RAW, ISO_N15_RAW,
-ISO_P15_FILT, ISO_N15_FILT, ISO_P12, ISO_N12, ISO_5V; ISO_5V_RTN and U63_VIN are stage 4's)
-and the four FB and NR/SS nets. INTAN_GND is touched, not complete.
+COMPLETE: the ISO_PWR nets this stage finishes and the four FB/ADJ and NR/SS nets. INTAN_GND
+is touched, not complete.
 """
 from __future__ import annotations
+
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import check_breakout_placement as chk  # noqa: E402
+import placed  # noqa: E402
 
 STAGE = 5
 NAME = "intan-supply"
 DUE = ["P-5", "P-5/no-via", "P-8"]
 COMPLETE = ["ISO_5V", "ISO_N12", "ISO_N15_FILT", "ISO_N15_RAW", "ISO_P12", "ISO_P15_FILT",
-            "ISO_P15_RAW", "U3_FB", "U3_NRSS", "U4_FB", "U4_NRSS"]
-
-VIA = {"size": 0.6, "drill": 0.3}
-W_ISO = 0.5          # ISO_PWR (N-5)
-W_SIG = 0.25         # FB and NR/SS (Default class, 0.2 minimum)
-W_TIE = 0.3          # pin 4 to pad 9 (passes pin 3 at 0.25 mm)
-W_GND = 0.5          # a ground pad's stub to its via
+            "ISO_P15_RAW", "U3_FB", "U3_NRSS", "U4_ADJ", "U4_NR"]
 GND = "INTAN_GND"
-DY = 8.5             # U4's chain is U3's, 8.5 mm south (FB2, C16, C17, C18 likewise)
+F, B = "F.Cu", "B.Cu"
+ALL = ("F.Cu", "In1.Cu", "In2.Cu", "B.Cu")
+VIA = {"size": 0.6, "drill": 0.3}
+W_TIE = 0.3          # U3 pin 4 to pad 9 (passes pin 3 at 0.25 mm)
+VIA_IN = 0.8         # a plane via stands this far inside its plane's rectangle
+INA105S = (("U39", "C88", "C89"), ("U41", "C92", "C93"))
 
 
-def _t(net, width, *pts, layer="F.Cu"):
+def _r(v):
+    return round(v, 4)
+
+
+def _t(net, width, *pts, layer=F):
     return {"track": {"net": net, "layer": layer, "width": width,
-                      "pts": [[round(p[0], 4), round(p[1], 4)] for p in pts]}}
+                      "pts": [[_r(p[0]), _r(p[1])] for p in pts]}}
 
 
 def _v(net, x, y):
-    return {"via": {"net": net, "at": [round(x, 4), round(y, 4)], **VIA}}
-
-
-def _gnd(pad, via):
-    """A ground pad's stub to its own INTAN_GND via."""
-    return [_t(GND, W_GND, pad, via), _v(GND, *via)]
-
-
-# ---- the pi filters and the LDOs' east side (U4's is U3's, DY south) ------------------------
-def _chain(dy: float, filt: str, nrss: str) -> list[dict]:
-    """FB1 (FB2) -> C11 (C17) -> U3 (U4) pins 5 and 8, the raw arc C10 (C16) -> FB1 (FB2),
-    NR/SS, the P-6 vias and pad 9's ground ties, for the LDO at y offset dy."""
-    raw = "ISO_P15_RAW" if dy == 0 else "ISO_N15_RAW"
-    y = lambda v: v + dy                                       # noqa: E731
-    out = [
-        # the raw arc, north of the ferrite: C10.1 (from its north end) -> FB1.1
-        _t(raw, W_ISO, (159.05, y(183.2)), (159.05, y(182.4)), (158.55, y(181.9)),
-           (154.65, y(181.9)), (154.15, y(182.4)), (154.15, y(183.2))),
-        # the raw input: a via south of C10.1, into the pad from its south end
-        _t(raw, W_ISO, (159.05, y(185.0)), (159.05, y(183.8))),
-        _v(raw, 159.05, y(185.0)),
-        # the filtered arc, south of the ferrite: FB1.2 -> C11.1 (from its south end)
-        _t(filt, W_ISO, (156.45, y(183.8)), (156.45, y(184.6)), (155.95, y(185.1)),
-           (150.15, y(185.1)), (149.65, y(184.6)), (149.65, y(183.8))),
-        # C11.1 -> U3.8, entering the pin's top half from its outer (east) end; pin 7 is
-        # 0.325 mm below the track
-        _t(filt, W_ISO, (149.3, y(182.9)), (148.75, y(182.35)), (146.3, y(182.35))),
-        # C11.1 -> a via west of it -> B.Cu -> a via south-west of pin 5 -> U3.5 (south end)
-        _t(filt, W_ISO, (149.4, y(183.5)), (148.35, y(183.5))),
-        _v(filt, 148.35, y(183.5)),
-        _t(filt, W_ISO, (148.35, y(183.5)), (145.35, y(185.25)), layer="B.Cu"),
-        _v(filt, 145.35, y(185.25)),
-        _t(filt, W_ISO, (145.35, y(185.25)), (145.7, y(184.65))),
-        # NR/SS: pin 6 east, round pin 5's end, into C12.1 from the north-east
-        _t(nrss, W_SIG, (146.75, y(183.825)), (147.25, y(183.825)), (147.25, y(185.6)),
-           (146.65, y(186.2))),
-        # P-6: pin 4 -> pad 9, on F.Cu
-        _t(GND, W_TIE, (142.2, y(184.475)), (142.9, y(184.475)), (143.4, y(184.2))),
-        # C12.2 (NR/SS) up into pad 9 from the south, between the pin columns: pad 9's vias
-        # are its plane contact
-        _t(GND, W_GND, (145.9, y(187.8)), (144.9, y(187.8)), (144.5, y(187.4)),
-           (144.5, y(184.3))),
-    ]
-    # P-6: four vias under pad 9 to the L2 INTAN_GND plane
-    out += [_v(GND, x, y(yy)) for x in (143.6, 144.4) for yy in (183.0, 184.0)]
-    # the input capacitor's ground, C11.2 (C17.2), by its own via east, in the gap to the
-    # ferrite (R6 fix round 1, M-2: an F.Cu route to the LDO's ground, north of the pin-8
-    # feed, is 10.0-10.3 mm, the "long trace" SBVS121E §11.1 discourages; one via to the
-    # INTAN_GND plane on the next layer is the shorter return)
-    out += _gnd((151.8, y(183.5)), (152.65, y(183.5)))
-    # C10.2 (the raw side's capacitor) by its own via, north
-    out += _gnd((160.95, y(183.2)), (160.95, y(182.1)))
-    return out
-
-
-def _u3_west() -> list[dict]:
-    """U3's output (ISO_P12) and feedback (U3_FB). The output capacitors are north of the
-    part (anchored by R6 fix round 1): C14 with pad 1 over pin 1 and pad 2 over pad 9, C15
-    east of it with its ground pad facing C14's."""
-    out = [
-        # OUT: pin 1 from its free (north) end straight into C14.1, 1.4 mm, no via
-        _t("ISO_P12", W_ISO, (142.2, 182.4), (142.2, 181.0)),
-        # C14.1 north to a run along y 179.1 (0.35 mm under NT4, 0.33 mm over the capacitors'
-        # ground pads): west to R1.1, east to C15.1 (each joint a vertex)
-        _t("ISO_P12", W_ISO, (142.2, 180.0), (142.2, 179.1)),
-        _t("ISO_P12", W_ISO, (140.3, 178.45), (140.95, 179.1), (142.2, 179.1), (147.2, 179.1),
-           (147.495, 179.395), (147.495, 180.1)),
-        # R1.1 south to the feed-forward capacitor C13.2, with the output's plane via on it
-        _t("ISO_P12", W_ISO, (140.0, 178.5), (140.0, 180.45), (140.0, 181.7)),
-        _v("ISO_P12", 140.0, 180.45),
-        # U3_FB: pin 2 -> C13.1 -> R2.1, and R2.1 north round C13's west to R1.2
-        _t("U3_FB", W_SIG, (141.6, 183.175), (140.0, 183.175)),
-        _t("U3_FB", W_SIG, (139.5, 183.3), (138.2, 183.3)),
-        _t("U3_FB", W_SIG, (138.1, 182.9), (138.1, 177.075), (138.6, 176.575),
-           (139.8, 176.575)),
-        # GND: C14.2 straight down into pad 9 between the pin columns; C15.2 to C14.2
-        _t(GND, W_GND, (144.1, 181.0), (144.1, 182.7)),
-        _t(GND, W_GND, (144.4, 180.4), (145.7, 180.4)),
-    ]
-    out += _gnd((136.2, 183.25), (135.35, 183.25))             # R2.2
-    return out
-
-
-def _u4_west() -> list[dict]:
-    """U4's output (ISO_N12) and feedback (U4_FB). The output capacitors are north of the
-    part (anchored by R6 fix round 1): C20 with pad 1 over pin 1 and pad 2 over pad 9, C21
-    above it, so OUT and GND each run as one straight column."""
-    out = [
-        # OUT: pin 1 from its free (north) end straight into C20.1, then C21.1; C19.2 off it
-        # with the output's plane via (each joint a vertex)
-        _t("ISO_N12", W_ISO, (141.85, 190.9), (141.85, 190.3), (141.85, 189.5)),
-        _t("ISO_N12", W_ISO, (141.85, 188.3), (141.85, 186.9)),
-        _t("ISO_N12", W_ISO, (141.85, 190.3), (140.75, 190.3), (140.0, 190.3)),
-        _v("ISO_N12", 140.75, 190.3),
-        # R3.1 to the plane by its own via, west
-        _t("ISO_N12", W_ISO, (137.3, 192.925), (136.4, 192.925)),
-        _v("ISO_N12", 136.4, 192.925),
-        # U4_FB: pin 2 -> C19.1 -> west and north to R4.1, and south to R3.2
-        _t("U4_FB", W_SIG, (141.6, 191.675), (140.1, 191.675)),
-        _t("U4_FB", W_SIG, (139.5, 192.1), (138.375, 192.1), (138.375, 190.65),
-           (137.3, 189.575)),
-        _t("U4_FB", W_SIG, (138.375, 192.1), (138.375, 194.05), (137.85, 194.575)),
-        # GND: C21.2 -> C20.2 -> pad 9, one column between the pin columns
-        _t(GND, W_GND, (143.6, 186.9), (143.6, 188.3)),
-        _t(GND, W_GND, (143.75, 189.5), (143.75, 191.2)),
-    ]
-    out += _gnd((135.2, 189.5), (134.35, 189.5))               # R4.2
-    return out
-
-
-# ---- ISO_5V: the branches the plane does not reach ----------------------------------------
-ISO5V_VIA = (154.2, 174.0)        # in the ISO_5V block, x <= 155, y <= 178
-
-
-def _iso5v() -> list[dict]:
-    x, y = ISO5V_VIA
-    out = [
-        _v("ISO_5V", x, y),
-        # F.Cu east along y 180 to C158.1, then U75.20
-        _t("ISO_5V", W_ISO, (x, y), (x, 179.5), (154.7, 180.0), (168.5, 180.0),
-           (169.0, 180.5), (169.0, 183.0), (169.5, 183.5), (170.75, 183.5)),
-        _t("ISO_5V", W_ISO, (170.95, 183.75), (170.95, 185.0)),
-        # B.Cu south along x 154.2 to a via west of D39.2
-        _t("ISO_5V", W_ISO, (x, y), (x, 216.15), (147.9, 222.45), layer="B.Cu"),
-        _v("ISO_5V", 147.9, 222.45),
-        _t("ISO_5V", W_ISO, (147.9, 222.45), (149.2, 222.45)),
-        # U65's LED resistors' ISO_5V pads, each to the plane by its own via
-        _t("ISO_5V", W_ISO, (133.5, 174.8), (133.5, 175.65)), _v("ISO_5V", 133.5, 175.65),
-        _t("ISO_5V", W_ISO, (136.5, 176.55), (136.5, 177.4)), _v("ISO_5V", 136.5, 177.4),
-    ]
-    out += _gnd((171.0, 181.75), (171.0, 180.9))               # C158.2
-    return out
-
-
-# ---- the raw inputs from U2 (through-hole pins, B.Cu) --------------------------------------
-def _u2() -> list[dict]:
-    # U2 straddles the Intan line (y 165): each track ends in its pin south of the pin's
-    # centre, the pin's outer half (B-13-ALL)
-    return [
-        # ISO_P15_RAW: U2.5 west round U2.6 to the via south of C10.1
-        _t("ISO_P15_RAW", W_ISO, (160.12, 174.0), (158.6, 175.52), (158.6, 184.55),
-           (159.05, 185.0), layer="B.Cu"),
-        # ISO_N15_RAW: U2.4 east of U2.5 and U2.6, then south to the via south of C16.1
-        _t("ISO_N15_RAW", W_ISO, (160.12, 169.0), (161.5, 169.0), (162.5, 170.0),
-           (162.5, 192.5), (161.5, 193.5), (159.05, 193.5), layer="B.Cu"),
-    ]
-
-
-# ---- the INA105 row -------------------------------------------------------------------------
-# (INA105, x of its pin-4/5 column, its ISO_P12 capacitor (pad 1 x, y; pad 2 y), its ISO_N12
-# capacitor south of the row (pad 1 x, y; pad 2 y) or None, its ISO_N12 capacitor in the strip
-# beside pin 4 (pad 1 x, y; pad 2 x) or None). Pad centres from the placed board.
-INA105 = [
-    ("U39", 173.095, (177.5, 175.725, 177.275), None, (171.275, 168.5, 169.725)),
-    ("U41", 181.295, (185.75, 175.725, 177.275), (180.75, 175.725, 177.275), None),
-    ("U43", 189.495, (194.0, 175.725, 177.275), None, None),
-    ("U45", 197.695, (202.0, 175.725, 177.275), (196.5, 175.975, 177.525),
-     (195.5, 168.475, 170.025)),
-    ("U47", 205.895, (210.25, 175.725, 177.275), (205.25, 176.975, 178.525), None),
-    ("U49", 214.095, (218.5, 175.725, 177.275), (213.5, 176.975, 178.525), None),
-    ("U51", 222.295, (226.75, 175.725, 177.275), (221.75, 176.975, 178.525), None),
-    ("U53", 230.495, (235.0, 175.975, 177.525), (230.5, 178.475, 180.025), None),
-]
-PIN_PITCH = 1.27
-N12_VIA_Y = 170.55                # in the ISO_N12 strip (y 166.25 to 171.3), between the rows
-SIDE = 1.1                        # a capacitor's plane and ground vias, east of its pads
-STRIP_CLEAR_Y = 172.0             # a ground via south of the strip: its 0.5 mm antipad ends
-                                  # at 171.5, clear of the strip's edge at 171.3
-
-
-def _ina105() -> list[dict]:
-    out = []
-    for ref, x4, (px, py, py2), south, beside in INA105:
-        x2 = x4 + 2 * PIN_PITCH                               # pins 2 and 7
-        # ISO_P12: pin 7 (from its south end) -> the capacitor -> a plane via east of it
-        d = py - 174.9
-        out += [_t("ISO_P12", W_ISO, (x2, 174.2), (x2, 174.9), (x2 + d, py),
-                   (px + SIDE, py)),
-                _v("ISO_P12", px + SIDE, py)]
-        out += _gnd((px, py2), (px + SIDE, py2))
-        # ISO_N12: pin 4 (from its south end) -> a via in the strip, south-west of the pin
-        xv = x4 - 1.0
-        out += [_t("ISO_N12", W_ISO, (xv, N12_VIA_Y), (x4, N12_VIA_Y - 1.0), (x4, 169.3)),
-                _v("ISO_N12", xv, N12_VIA_Y)]
-        if south is not None:                 # the capacitor south of the row, up the gap
-            cx, cy, cy2 = south
-            y0 = cy - 0.25
-            out.append(_t("ISO_N12", W_ISO, (cx, y0), (xv, y0 - abs(xv - cx)),
-                          (xv, N12_VIA_Y)))
-            out += _gnd((cx, cy2 + 0.25), (cx, cy2 + 1.075))
-        if beside is not None:                # the capacitor in the strip, beside pin 4
-            cx, cy, gx = beside
-            out.append(_t("ISO_N12", W_ISO, (cx + 0.3, cy), (x4 - 0.2, cy)))
-            # its ground pad's via goes south, out of the 5.05 mm strip: a ground via in the
-            # strip would leave a 3 mm neck of ISO_N12 beside its antipad
-            if ref == "U39":                  # C89.2, west of C89.1 on the same row
-                out += _gnd((gx, cy + 0.25), (gx, STRIP_CLEAR_Y))
-            else:                             # C97.2, south of C97.1
-                out += _gnd((cx, gx + 0.25), (cx, STRIP_CLEAR_Y))
-    return out
+    return {"via": {"net": net, "at": [_r(x), _r(y)], **VIA}}
 
 
 def fixed() -> list[dict]:
-    return (_chain(0.0, "ISO_P15_FILT", "U3_NRSS") + _chain(DY, "ISO_N15_FILT", "U4_NRSS")
-            + _u3_west() + _u4_west() + _u2() + _iso5v() + _ina105())
+    """P-6: U3's four PowerPAD vias and pin 4's F.Cu tie into pad 9, from the pads."""
+    x9, y9 = placed.at("U3.9")
+    out = [_v(GND, x9 + dx, y9 + dy) for dx in (-0.4, 0.4) for dy in (-0.5, 0.5)]
+    x4, y4 = placed.at("U3.4")
+    x0 = placed.box("U3.4")[2]                     # pin 4's inner (east) end
+    xp = placed.box("U3.9")[0]                     # pad 9's west edge
+    # out of pin 4 along its own line (0.25 mm under pin 3), then up into pad 9
+    out.append(_t(GND, W_TIE, (x0 - 0.275, y4), (x0 + 0.325, y4),
+                  (xp + 0.185, y4 - 0.275)))
+    return out
 
 
 def zones() -> list[dict]:
@@ -327,13 +106,207 @@ def zones() -> list[dict]:
 
 
 def nets(board_nets: list[str]) -> list[str]:
-    touched = {(f.get("track") or f.get("via"))["net"] for f in fixed()}
-    return [n for n in board_nets if n in touched]
+    return [n for n in board_nets if n in set(COMPLETE) | {GND}]
 
 
 def layers(net: str) -> tuple[str, ...]:
-    return ("F.Cu", "B.Cu")
+    return (F, B)
 
 
 def order(nets: list[str]) -> list[str]:
-    return []                      # everything is in fixed()
+    return []                      # route(ctx) lays them
+
+
+# ---- where a plane via may stand ------------------------------------------------------------
+def _inset(r, d=VIA_IN):
+    return (r[0] + d, r[1] + d, r[2] - d, r[3] - d)
+
+
+def plane_rects() -> dict:
+    """{net: [(x0, y0, x1, y1)]}: where each net's plane via may stand (stage 2's
+    rectangles, VIA_IN in from each edge). ISO_P12 and INTAN_GND: the island, less the
+    rectangles of the planes over ISO_P12 (ISO_P12), less the ISO_N12 strip (INTAN_GND)."""
+    import s02_planes as s02
+    isl = (chk.INTAN_X0 + 1.25, chk.INTAN_LINE_Y + 1.25, chk.INTAN_X1 - 1.25, chk.BOARD_H)
+    n12 = s02.ison12_rects()
+    return {"ISO_5V": [_inset(r) for r in s02.iso5v_rects()],
+            "ISO_N12": [_inset(r) for r in n12],
+            "ISO_P12": [_inset(isl)], "INTAN_GND": [_inset(isl)],
+            "_not": {"ISO_P12": [_inset(r, -VIA_IN) for r in s02.iso5v_rects() + n12],
+                     "INTAN_GND": [_inset(n12[0], -VIA_IN)]}}
+
+
+def via_bars(net: str) -> list:
+    """Areas where no via of `net` may stand: everything outside its rectangles (cut on the
+    grid of their edges), and for ISO_P12 and INTAN_GND the planes' rectangles they must
+    keep out of."""
+    from hardware.gen.route.search import rect_area
+    pr = plane_rects()
+    ok = pr[net]
+    bad = pr["_not"].get(net, [])
+    xs = sorted({0.0, chk.BOARD_W} | {v for r in ok + bad for v in (r[0], r[2])})
+    ys = sorted({0.0, chk.BOARD_H} | {v for r in ok + bad for v in (r[1], r[3])})
+    inside = lambda x, y, rs: any(r[0] <= x <= r[2] and r[1] <= y <= r[3] for r in rs)  # noqa
+    out = []
+    for xa, xb in zip(xs, xs[1:]):
+        for ya, yb in zip(ys, ys[1:]):
+            cx, cy = (xa + xb) / 2, (ya + yb) / 2
+            if not inside(cx, cy, ok) or inside(cx, cy, bad):
+                out.append(rect_area(xa, ya, xb, yb, ALL))
+    return out
+
+
+# ---- the searches -------------------------------------------------------------------------
+class Supply:
+    def __init__(self, ctx, log=print):
+        from s04_barrier_parts import IntanLine
+        self.line = IntanLine(ctx.grid, ctx.result, ctx.rules, log=log)
+        self.P = self.line.P
+        self.say = log
+        self.bars = {}
+        # B-17/B-18 (stage 7): nothing of this stage north of the INA105 rows' top pins
+        y_top = min(self.P[f"{u}.1"].bbox[1] for u, *_ in INA105S)
+        x0 = min(self.P[f"{u}.4"].bbox[0] for u, *_ in INA105S) - 3.0
+        x1 = max(self.P[f"{u}.1"].bbox[2] for u, *_ in INA105S) + 2.0
+        from hardware.gen.route.search import rect_area
+        self.north = rect_area(x0, chk.INTAN_LINE_Y, x1, y_top - 0.1, (F, B))
+
+    def bar(self, net):
+        if net not in self.bars:
+            self.bars[net] = via_bars(net)
+        return self.bars[net]
+
+    @property
+    def failed(self):
+        return self.line.failed
+
+    def go(self, label, net, src, dst, layers, **kw):
+        kw["avoid"] = list(kw.get("avoid", [])) + [self.north]
+        return self.line.go(label, net, src, dst, layers, **kw)
+
+    def link(self, a, b, layers=(F,), **kw):
+        """Pad a to pad b."""
+        net = self.P[a].net
+        assert net == self.P[b].net, (a, b)
+        kw.setdefault("allow_via", len(layers) > 1)
+        return self.go(f"{a}-{b}", net, [self.line.term(a, layers)],
+                       [self.line.term(b, layers)], layers, **kw)
+
+    def tree(self, key, layers=(F,), **kw):
+        """Pad `key` onto its net's copper (tracks, vias, and pads already joined)."""
+        from hardware.gen.route.search import Copper
+        net = self.P[key].net
+        kw.setdefault("allow_via", len(layers) > 1)
+        return self.go(f"tree-{key}", net, [self.line.term(key, layers)],
+                       [Copper(net, pads=False)], layers, **kw)
+
+    def plane(self, key, max_cost=8.0, **kw):
+        """Pad `key` to a via of its own in its plane's fill, by an F.Cu stub."""
+        from hardware.gen.route.search import ViaSite
+        net = self.P[key].net
+        return self.go(f"plane-{key}", net, [self.line.term(key)], [ViaSite()], (F,),
+                       allow_via=False, max_cost=max_cost, via_avoid=self.bar(net), **kw)
+
+    def box(self, key):
+        return self.P[key].bbox
+
+    # -- the parts ------------------------------------------------------------------------
+    def filters(self):
+        """Each pi filter: the raw arc north of the ferrite, the filtered arc south of it,
+        and the raw input from U2 into the capacitor's south end by a via under it."""
+        from hardware.gen.route.search import Copper, rect_area
+        for cin, fb, cout, u2, r in (("C10", "FB1", "C11", "U2.5", "R258"),
+                                     ("C16", "FB2", "C17", "U2.4", "R259")):
+            raw, filt = self.P[f"{cin}.1"].net, self.P[f"{cout}.1"].net
+            yc = self.P[f"{fb}.1"].at[1]
+            xw, xe = self.box(f"{cout}.1")[0] - 0.1, self.box(f"{cin}.1")[2] + 0.1
+            self.link(f"{cin}.1", f"{fb}.1", (F,),
+                      within=[rect_area(self.box(f"{fb}.1")[0] - 0.1, yc - 3.0, xe, yc,
+                                        (F,))])
+            self.link(f"{fb}.2", f"{cout}.1", (F,),
+                      within=[rect_area(xw, yc, self.box(f"{fb}.2")[2] + 0.1, yc + 3.0,
+                                        (F,))])
+            # the raw input: a via under the capacitor's pad 1, then U2's pin to it on B.Cu
+            x, y1 = self.P[f"{cin}.1"].at[0], self.box(f"{cin}.1")[3]
+            v = (x, y1 + 0.95)
+            self.line.res.add_track(raw, F, self.line.R.width(raw), [[x, y1 - 0.3], list(v)])
+            self.line.res.add_via(raw, list(v), VIA["size"], VIA["drill"])
+            self.line.g.add_copper(self.line.res)
+            self.go(f"{u2}-{cin}", raw, [self.line.term(u2, (B,))],
+                    [Copper(raw, layers=(B,), clip=(x - 0.5, v[1] - 0.5, x + 0.5, v[1] + 0.5))],
+                    (B,), allow_via=False)
+            self.link(u2, f"{r}.1", (F,), allow_via=False)
+
+    def u3(self):
+        # FB first (pin 2 west to C13.1, on to R2.1, and R1.2 onto them), then OUT
+        self.link("U3.2", "C13.1", allow_via=False)
+        self.link("C13.1", "R2.1", allow_via=False)
+        self.tree("R1.2", allow_via=False)
+        self.link("C14.1", "U3.1", allow_via=False)          # P-5/no-via
+        self.link("C15.1", "C14.1", allow_via=False)
+        self.link("C13.2", "C14.1", allow_via=False)
+        self.tree("R1.1", allow_via=False)
+        # NR/SS: pin 6 to C12.1, no via; IN: C11.1 to pin 8, no via; EN (pin 5) onto IN
+        self.link("U3.6", "C12.1", allow_via=False)
+        self.link("C11.1", "U3.8", allow_via=False)          # P-5/no-via
+        self.tree("U3.5", (F, B))
+        # the PowerPAD's grounds: C14.2 into pad 9, C15.2 onto C14.2, C12.2 into pad 9
+        self.link("C14.2", "U3.9", allow_via=False)
+        self.link("C15.2", "C14.2", allow_via=False)
+        if self.link("C12.2", "U3.9", allow_via=False, quiet=True) is None:
+            self.plane("C12.2")
+
+    def u4(self):
+        self.link("C20.1", "U4.5", allow_via=False)          # P-5/no-via
+        self.link("C21.1", "U4.5", allow_via=False)          # P-5/no-via
+        self.tree("R262.1", allow_via=False)
+        self.tree("R3.1", allow_via=False)
+        self.link("C17.1", "U4.2", allow_via=False)          # P-5/no-via
+        self.link("U4.3", "U4.2", allow_via=False)           # EN to VIN
+        self.link("U4.4", "C164.2", allow_via=False)
+        self.link("R4.1", "C164.2", allow_via=False)
+        self.tree("R3.2", (F, B))
+        self.link("C164.1", "R262.2", (F, B))
+
+    def ina105(self):
+        for u, cp, cn in INA105S:
+            self.link(f"{u}.7", f"{cp}.1", allow_via=False)
+            self.link(f"{u}.4", f"{cn}.1", allow_via=False)
+
+    def iso5v(self):
+        """TP12 to a via in the ISO_5V block; C158.1 onto that copper (before anything
+        else of its own, so that it joins the block's and not U75.20's); then U75.20,
+        D39.2 and R260.1 onto the net's copper, the long runs on B.Cu (F.Cu 4x the price:
+        the island's south is the RHS stimulus parts' and the Intan connectors' F.Cu)."""
+        self.plane("TP12.1", max_cost=12.0)
+        # U65's LED resistors' ISO_5V pads (R183, R185), each to the block by a via
+        self.plane("R183.1")
+        self.plane("R185.1")
+        cheap_b = {"layer_cost": {F: 4.0}}
+        self.tree("C158.1", (F, B), **cheap_b)
+        self.link("U75.20", "C158.1", allow_via=False)
+        self.tree("D39.2", (F, B), **cheap_b)
+        self.tree("R260.1", (F, B), **cheap_b)
+
+    def planes(self):
+        """Each plane net's copper to its plane by a via of its own, and each ground pad."""
+        for key in ("R1.1", "C20.1", "C88.1", "C92.1", "C89.1", "C93.1"):
+            self.plane(key)
+        for key in ("C10.2", "C11.2", "C16.2", "C17.2", "C20.2", "C21.2", "R2.2", "R4.2",
+                    "U4.1", "C158.2", "C88.2", "C89.2", "C92.2", "C93.2"):
+            self.plane(key)
+
+    def route(self):
+        for name, fn in (("filters", self.filters), ("u3", self.u3), ("u4", self.u4),
+                         ("ina105", self.ina105), ("iso5v", self.iso5v),
+                         ("planes", self.planes)):
+            t = time.time()
+            fn()
+            self.say(f"phase {name}: {time.time() - t:.1f}s, failed so far {len(self.failed)}")
+        return self.failed
+
+
+def route(ctx) -> None:
+    s = Supply(ctx)
+    for label in s.route():
+        ctx.failed[label] = [label]

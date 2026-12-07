@@ -1392,8 +1392,9 @@ STAGE_05_DUE = ["P-5", "P-5/no-via", "P-8"]
 # the nets stage 5 finishes: U2's secondary through both pi filters (P-4), the LDOs' FB and
 # NR/SS nets (P-5), and the ISO_PWR plane nets whose far branches it routes (N-5; Notes from
 # R3). INTAN_GND (P-6's vias, the ground pads) is touched, not complete.
+# Rev B (ruling 89): U4 is the ADP7182, whose ADJ divider and NR pair are U4_ADJ and U4_NR.
 STAGE_05_COMPLETE = ["ISO_5V", "ISO_N12", "ISO_N15_FILT", "ISO_N15_RAW", "ISO_P12",
-                     "ISO_P15_FILT", "ISO_P15_RAW", "U3_FB", "U3_NRSS", "U4_FB", "U4_NRSS"]
+                     "ISO_P15_FILT", "ISO_P15_RAW", "U3_FB", "U3_NRSS", "U4_ADJ", "U4_NR"]
 STAGE_05_TOUCHED = STAGE_05_COMPLETE + ["INTAN_GND"]
 ISO_PWR = ("ISO_P15_RAW", "ISO_N15_RAW", "ISO_P15_FILT", "ISO_N15_FILT", "ISO_P12",
            "ISO_N12", "ISO_5V", "ISO_5V_RTN", "U63_VIN")
@@ -1443,8 +1444,12 @@ for ref in ("U3", "U4"):
             if f.OutlineCount() and hit(f, cy):
                 items.append([lname, "fill", z.GetNetname()])
                 fills.setdefault(lname, []).append(z.GetNetname())
-    pad9 = [p for p in fp.Pads() if p.GetNumber() == "9"][0]
-    p9 = shape(pad9, b.GetLayerID("F.Cu"))
+    pad9 = [p for p in fp.Pads() if p.GetNumber() == "9"]
+    if not pad9:      # rev B's U4, the ADP7182 (ruling 89), has no PowerPAD
+        out[ref] = {"own": own, "items": sorted(items), "fills": {k: sorted(set(v)) for k, v
+                    in fills.items()}, "pad9_vias": None}
+        continue
+    p9 = shape(pad9[0], b.GetLayerID("F.Cu"))
     gnd = [z for z in b.Zones() if not z.GetIsRuleArea() and z.GetNetname() == "INTAN_GND"
            and z.IsOnLayer(b.GetLayerID("In1.Cu"))]
     vias = []
@@ -1527,10 +1532,16 @@ def p6_under(root: Path) -> dict:
 def check_p6(root: Path) -> dict:
     """P-6 on the board: four vias under each pad 9, each in the In1.Cu INTAN_GND fill, and
     under each part's courtyard no copper, on any of the four layers, of a net that is not
-    one of the part's own (ruling, R3 fix round 1). Returns the reading."""
+    one of the part's own (ruling, R3 fix round 1). Rev B (ruling 89): U4, the ADP7182, has
+    no pad 9; U3's must have its vias, and the courtyard reading holds for both. Returns the
+    reading."""
     got = p6_under(root)
+    assert got["U3"]["pad9_vias"] is not None and got["U4"]["pad9_vias"] is None, got
     for ref, r in got.items():
-        assert len(r["pad9_vias"]) >= 4, (ref, r["pad9_vias"])
+        if r["pad9_vias"] is None:
+            r = dict(r, pad9_vias=[])
+        else:
+            assert len(r["pad9_vias"]) >= 4, (ref, r["pad9_vias"])
         assert all(v[0] == "INTAN_GND" and v[3] for v in r["pad9_vias"]), (ref, r["pad9_vias"])
         foreign = [i for i in r["items"] if i[2] not in r["own"]]
         assert not foreign, (ref, foreign)
@@ -1624,8 +1635,9 @@ def test_stage_05_p6_sees_foreign_copper(full, tmp_path):
     assert p.returncode == 0, p.stdout + p.stderr
     tree = tmp_path / "wt"
     shutil.copytree(src, tree, ignore=shutil.ignore_patterns("__pycache__"))
+    x, y = pad_centre(tree, "U3", "9")       # rev B (task 9): across pad 9, from the pad
     probe = {"net": NET, "layer": "B.Cu", "width": 0.2,
-             "pts": [[141.0, 181.0], [141.0, 185.0]]}
+             "pts": [[x + 1.0, y - 2.0], [x + 1.0, y + 2.0]]}
     write_stage(tree, 99, complete=[], tracks=[probe])
     p = drive(tree, "build")
     assert p.returncode == 0, p.stdout + p.stderr
@@ -1643,8 +1655,10 @@ def test_stage_05_p6_sees_copper_with_no_net(full, tmp_path):
     assert p.returncode == 0, p.stdout + p.stderr
     tree = tmp_path / "wt"
     shutil.copytree(src, tree, ignore=shutil.ignore_patterns("__pycache__"))
+    x, y = pad_centre(tree, "U4", "2")       # rev B (task 9): between U4's pin columns
+    x0 = (x + pad_centre(tree, "U4", "5")[0]) / 2
     probe = {"net": "", "layer": "B.Cu", "width": 0.2,
-             "pts": [[141.5, 190.5], [141.5, 193.5]]}
+             "pts": [[x0, y - 1.5], [x0, y + 1.5]]}
     write_stage(tree, 99, complete=[], tracks=[probe])
     p = drive(tree, "build")
     assert p.returncode == 0, p.stdout + p.stderr
