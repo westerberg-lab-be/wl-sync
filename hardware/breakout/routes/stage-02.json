@@ -21,8 +21,8 @@
   "NI_5V",
   "NI_GND"
  ],
- "placement_sha256": "81145660a6545567f4c10408e56be6a876760ecbc8ee94b699d7e42e13ca68ae",
- "rules_sha256": "ca83a651c381426d98652d7354a6e56e16d08eab53ec3a1aa748e528ea052651",
+ "placement_sha256": "9ac5d2b342079852a46ac3bfb1b99317b0b37a489b9ad9499be32bcc9767671d",
+ "rules_sha256": "b9562da3bd108b97391aaa0e0ee5d8b65eb7a53321a043007f5a281f320004d1",
  "stage": 2,
  "tracks": [],
  "vias": [],

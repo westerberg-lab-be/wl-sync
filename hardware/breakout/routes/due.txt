@@ -1,11 +1,3 @@
 G-1/overlap
-G-10/foreign
-G-10/once
-G-10/stretch
 G-3
-G-4
-G-5
-G-6
-N-1
-N-2
 S-7
