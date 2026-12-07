@@ -568,6 +568,13 @@ upper hole; pad 3 = port B, the lower, per R11):
 
 The other bodies' ports are §4's. Two spares now: `J5B` and `J50B`, both front.
 
+**Rev B task 6b, 2026-12-07 (the user's decision; ruling R15, rulings file ruling 93): `J5B`
+is no longer spare.** It is the **reward witness input**, wl-juicer's "reward delivered"
+(`RWD_WIT_BNC`, read on GPIO18), so `J5`'s lower hole (port B, pad 3) is labelled
+**RWD WITNESS** on the front panel and on the board's silkscreen ("J5B RWD WITNESS", M-20).
+`J5`'s upper hole stays `RWD_BTN`, the reward remote; its shells stay on `DGND`. Rev B's one
+spare port is `J50B`. No hole, body or position changes.
+
 ### R.2 Positions and windows
 
 | Item | Face | x (board frame) | Height (axis above the board's top) | Opening |

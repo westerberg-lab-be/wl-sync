@@ -1524,6 +1524,36 @@ ni.com serves no text to a script, and the two cards are the same X Series 6343 
 different buses. The BAT54S leakage is the 25 C figure at 25 V reverse bias; at 5 V it is
 lower, at 55 C higher, and at 2 uA of 11 it is not the term that binds."""
 
+[reward_witness_pullup]
+role = "R265, 15k 1% from RWD_WIT_CLAMP (J5B, the reward witness, through R264 100R) to +3V3 (rev B task 6b)"
+r_ohm = 15000.0
+tolerance = "1%"
+rail = "+3V3"
+ruling = "user's decision 2026-12-07; controller ruling R15; wl-juicer R-L73; rulings file 93"
+requirement_document = "wl-juicer docs/wl-sync-interface-note.md §2, Ask 1, at 7736344 (2026-12-07)"
+requirement_r_min_kohm_3v3 = 10.0   # "10 kOhm to 18 kOhm to +3V3", the floor nominal with +/-1 % allowed (>= 9.90 kOhm)
+requirement_r_max_kohm_3v3 = 18.0   # their ceiling for +3V3: (3.135 - 2.15) V / 43 uA = 22.9 kOhm, taken down to 18k
+juicer_leak_max_ua = 43.0           # their promise when the line is released (dose in progress, fault, box off)
+juicer_rail_low_v = 3.135           # +3V3 taken 5 % low, as their note does (LD1117#33 Table 6 gives >= 3.235 V)
+v_ih_plus_guard_v = 2.15            # LVC541 V_IH 2.0 V (TI SCAS298O p.6) + their 0.15 V guard band
+# Our own leakage on the node, the same documents as [task_pc_input_pulldown]: one LVC541
+# input (SCAS298O p.7, 5 uA) and one BAT54S (onsemi BAT54SLT1/D Rev. 18 p.2, 2 uA). No AHCT541.
+own_leak_ua = 7.0
+v_high_released_worst_v = 2.38      # 3.135 - 15.15k x (43 + 7) uA = 2.378 V, over 2.15 V by 0.23 V
+v_high_unplugged_worst_v = 3.03     # 3.135 - 15.15k x 7 uA = 3.029 V: an unplugged cable reads HIGH (FAULT)
+i_sink_max_ma = 0.233               # what their coupler sinks for a LOW: 3.465 V (+3V3 5 % high) / 14.85k
+feeds = []
+note = """WHY A PULL-UP, AND WHY +3V3. wl-juicer idles this line LOW by sinking it through an
+optocoupler, and every fault, an unplugged cable included, reads HIGH. A pull-down (the other
+inbound channels' 47k) would make an unplugged cable read as a healthy, armed line. The node's
+only reader is U7 (SN74LVC541A on +3V3), so the pull-up holds its HIGH at the reader's own
+rail (ruling R15). The BAT54S's high side stays on +5V, as on every inbound channel
+(bidirectional_clamp()): with the pull-up on +3V3 it never conducts in normal use.
+
+15k sits inside wl-juicer's 10k-18k requirement for +3V3. Its LOW is better than their
+tabulated 10k floor (0.51 V aged and hot at 10k), since 15k asks their coupler for 0.233 mA
+against 0.485 mA; the two 100 ohm resistors drop 47 mV of it."""
+
 [binding_post_ground]
 part = "Cinch Connectivity Solutions (Johnson) 111-0104-001, binding post, insulated standard, green"
 role = "rev B back-panel ground terminal beside the M12 inlet, CHASSIS_GND only; ring-lug wire to J56 (design 2026-12-07 Sec.4 item 3)"

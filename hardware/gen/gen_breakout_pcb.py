@@ -278,6 +278,15 @@ for _a, _b, _y in (("U8", "U70", 109.0), ("U9", "U71", 120.0),
 ANCHORS["U13"] = (110.0, 105.5, 0)
 ANCHORS["U69"] = (120.0, 105.5, 0)
 ANCHORS["U12"] = (130.0, 105.5, 0)
+# The reward-witness input (task 6b, 2026-12-07, ruling R15): J5B -> R264 100R -> clamp
+# node (D49 BAT54S, R265 15k pull-up to +3V3) -> U7 A3. The protection at the connector,
+# between the panel and the silicon (K-28, K-36): R264 behind J5's pad 3 and D49 beside
+# it. The pull-up at its reader, U7, beside C24 (a pull-up goes with the part it serves,
+# K-34's reading). Each at the position pass 3's rules gave it, written relative to the
+# part it serves, so no other part moves and the stage 02/03 modules carry over.
+ANCHORS["R264"] = (FRONT_CENTRES["J5"] + 3.0, FRONT_Y - 19.75, 90)
+ANCHORS["D49"] = (FRONT_CENTRES["J5"] + 7.5, FRONT_Y - 22.5, 180)
+ANCHORS["R265"] = (ANCHORS["U7"][0] + 5.25, ANCHORS["U7"][1] - 0.25, 0)
 # J4's pads, the panel button's wire (ruling 79): pad centre J4_PAD_CENTRE. The footprint's
 # four pads are at (0, 0), (12.5, 0), (0, 5) and (12.5, 5), so the origin is 6.25 and 2.5 mm
 # short of the centre; build() asserts the centre.
@@ -415,13 +424,14 @@ BARRIER_TEXT = [
 ]
 
 # M-20: the board's port labels match the panel's (panel-elevations.md §4, §R.1). The ports
-# whose labels differ from their body's use: the lower holes (port B, pad 3) of J5 and J50
-# (front, "spare"; rev B has two spares, panel-elevations §R.1) and of J17 and J6 (back, the
-# frame-time inputs). Each label is behind its body. They are reserved before pass 3, so
-# no part is put on them. (text, centre, height)
+# whose labels differ from their body's use: the lower holes (port B, pad 3) of J5 (front,
+# the reward witness input since task 6b, 2026-12-07, ruling R15) and J50 (front, "spare";
+# rev B's one spare, panel-elevations §R.1) and of J17 and J6 (back, the frame-time
+# inputs). Each label is behind its body. They are reserved before pass 3, so no part is
+# put on them. (text, centre, height)
 PORT_LABELS = [
     # each right of its body's centre, beside the body's own reference text
-    ("J5B spare", (FRONT_CENTRES["J5"] + 6.5, FRONT_Y - 17.0), 0.8),
+    ("J5B RWD WITNESS", (FRONT_CENTRES["J5"] + 8.5, FRONT_Y - 17.0), 0.8),
     ("J50B spare", (FRONT_CENTRES["J50"] + 6.5, FRONT_Y - 17.0), 0.8),
     ("J17B CAM FRAME EYE", (BACK_CENTRES["J17"], 23.7), 0.8),
     ("J6B CAM FRAME BEH", (BACK_CENTRES["J6"], 27.4), 0.8),

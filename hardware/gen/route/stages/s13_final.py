@@ -4,8 +4,8 @@ lays no copper: stage 12 completed every net.
 THE SILKSCREEN is the generator's (gen_breakout_pcb.py: silk is placement, not copper, and the
 driver's copper comes only from route files):
 - PORT_LABELS, M-20: the panel's labels for the three ports whose use differs from their
-  body's, J5B "spare" (front), J17B "CAM FRAME EYE" and J6B "CAM FRAME BEH" (back), behind
-  their bodies (panel-elevations.md §4);
+  body's, J5B "RWD WITNESS" (front; "spare" until task 6b, 2026-12-07), J17B "CAM FRAME
+  EYE" and J6B "CAM FRAME BEH" (back), behind their bodies (panel-elevations.md §4);
 - LABEL_MOVED: the reference texts the routing tasks deferred to this pass, C25, J4, R101 and
   R142 out of the mounting holes' washer circles (task R0's review, M-3), and R70 and R71 each
   at its own part (Notes from R9).

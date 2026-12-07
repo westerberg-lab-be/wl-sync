@@ -33,8 +33,10 @@ CODE_STROBE_PIN = 16
 BARCODE_PIN = 17
 
 # Individually-captured input transitions: everything above the contiguous capture
-# window. GPIO18/19 are spare. The same on every board: a profile names these pins, it
-# does not choose them.
+# window. GPIO18/19 are spare here. The same on every board: a profile names these pins, it
+# does not choose them. (The rev-B breakout, 2026-12-07, wires GPIO18 to the reward
+# witness from J5B, ruling R15; capturing it is a separate change, so 18 stays spare in
+# this table until then.)
 EDGE_PINS: tuple[int, ...] = (20, 21, 22, 23, 24, 25, 26, 27)
 
 # Every pin the recorder drives or captures, on every board. rp1/backend.py sizes the

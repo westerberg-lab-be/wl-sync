@@ -101,6 +101,9 @@ ports, through a second LM339 on `comparators.kicad_sch`. The strobe cannot driv
 silent 70 mV miss), which is why it takes a comparator rather than this board's usual inbound
 buffer. See `frame-time-inputs.md`. The remaining two spares are 18/19, both PWM-capable.
 
+**Rev B, 2026-12-07:** GPIO18 is now the reward witness input (`RWD_WIT_PI`, from the front
+`J5B` through `U7`; ruling R15, rulings file ruling 93). GPIO19 is the last spare.
+
 This does not replace the logger path above; it adds a hardware timestamp alongside it.
 
 ## 4. Plan and spec changes this implies

@@ -206,7 +206,12 @@ GPIO_PIN_SPEC = tuple(
         # fanout() for the wiring and hardware/breakout/camera-sync-change.md for the
         # consequences -- including that this dissolves the constraint which forced the
         # PIO capture window to start at GPIO0.
-        (18, "spare", None, None, "spare (was ohDPI camera trigger, hardware PWM)"),
+        # Rev B task 6b (2026-12-07, the user's decision; ruling R15): GPIO18 is the reward
+        # WITNESS input -- wl-juicer's "reward delivered", J5B on the front panel, through
+        # taskpc-digital's 100R/BAT54S/15k pull-up front end and U7 (SN74LVC541A, +3V3).
+        # "direct" for the same reason RWD_CMD is: an LVC541 output on +3V3 is already a
+        # 3.3V-safe source. GPIO19 is the last spare.
+        (18, "direct", "RWD_WIT_PI", "RWD_WIT_PI", "Reward witness (wl-juicer, J5B)"),
         (19, "spare", None, None, "spare (was behaviour camera trigger, hardware PWM)"),
         (20, "direct", "PD1_COMP", "PD1_COMP", "Photodiode 1 comparator"),
         (21, "direct", "PD2_COMP", "PD2_COMP", "Photodiode 2 comparator"),
@@ -238,8 +243,10 @@ CONTRACT_NETS_CONSUMED = [
 ] + ["EVT_STROBE_PI", "RWD_CMD", "RWD_DLVR", "STIM_TRIG", "PD1_COMP", "PD2_COMP", "ACC_TRIG",
      # Frame-time inputs, 2026-08-16 -- produced on comparators.kicad_sch (U76) exactly as
      # PD1_COMP/PD2_COMP/ACC_TRIG are, and consumed here at GPIO26/27.
-     "CAM_FRAME_EYE", "CAM_FRAME_BEH"]
-assert len(CONTRACT_NETS_CONSUMED) == 25
+     "CAM_FRAME_EYE", "CAM_FRAME_BEH",
+     # Rev B task 6b (2026-12-07): the reward witness, produced on taskpc-digital (U7).
+     "RWD_WIT_PI"]
+assert len(CONTRACT_NETS_CONSUMED) == 26
 
 # ---------------------------------------------------------------------------
 # ONE OPTOCOUPLER LED PER DRIVER PIN -- barcode's own two second legs.
@@ -562,8 +569,8 @@ def _place_header(sch, refs):
         "  0-15      in    Event code data x16",
         "  16        in    Event strobe",
         "  17        out   Barcode",
-        "  18        out   ohDPI camera trigger (hardware PWM)",
-        "  19        out   Behavior camera trigger (hardware PWM)",
+        "  18        in    Reward witness, J5B (rev B 2026-12-07; was ohDPI cam trigger)",
+        "  19        --    spare (was behavior camera trigger, hardware PWM)",
         "  20, 21    in    Photodiode comparators",
         "  22        in    Reward commanded",
         "  23        in    Reward delivered",

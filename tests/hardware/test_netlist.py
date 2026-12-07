@@ -3038,12 +3038,16 @@ def test_mcp4728_ldac_tied_low_fires_on_a_gpio_net(nodes, values):
 # LVC541's 0.8 V V_IL; 47k holds it at 0.52 V. Both sides of the calculation are in
 # datasheet-params.toml [task_pc_input_pulldown].
 TASK_PC_PULLDOWN_OHMS = 47e3
+# J5B's reward-witness input (task 6b, 2026-12-07) shares U7 with RWD_CMD but is not a
+# task-PC input: it is pulled UP, and test_reward_witness_input checks it.
+REWARD_WITNESS_CLAMP = "RWD_WIT_CLAMP"
 
 
 def _check_task_pc_inputs_pulled_down(nodes, values) -> None:
     clamps = sorted(
         n for n, nl in nodes.items()
-        if n.endswith("_CLAMP") and any(r in TASK_PC_INPUT_BUFFERS for r, *_ in nl)
+        if n.endswith("_CLAMP") and n != REWARD_WITNESS_CLAMP
+        and any(r in TASK_PC_INPUT_BUFFERS for r, *_ in nl)
     )
     assert len(clamps) == 19, f"expected 19 task-PC input clamp nets, found {len(clamps)}: {clamps}"
     floating = []
@@ -3558,3 +3562,110 @@ def test_stim_trigger_failsafe_fires_without_the_pull_down(nodes, values):
     corrupted = {k: [n for n in v if n[0] != pd] for k, v in nodes.items()}
     with pytest.raises(AssertionError, match=r"no pull-down to INTAN_GND"):
         _check_stim_trigger_failsafe(corrupted, values)
+
+
+# ===========================================================================
+# Rev B Task 6b (2026-12-07): J5B IS THE REWARD-WITNESS INPUT, READ ON GPIO18.
+#
+# The user's decision of 2026-12-07 (controller ruling R15; wl-juicer's R-L73): the spare
+# second port of the front reward-remote dual BNC carries wl-juicer's "reward delivered"
+# witness to the sync box. Same input front end as the RWD_CMD inbound channel -- 100 ohm
+# series, a BAT54S on the inbound channels' own rails, one free SN74LVC541A input on +3V3
+# -- with two differences: a 15k 1% PULL-UP to +3V3 instead of the 47k pull-down
+# (wl-juicer idles LOW by sinking, so every fault, an unplugged cable included, must read
+# HIGH), and no AHCT541 leg or optocoupler copy (all 24 NI opto channels are used).
+# ===========================================================================
+
+WITNESS_BNC, WITNESS_BNC_PIN = "J5", "3"        # J5B's centre conductor (B_In)
+WITNESS_HEADER, WITNESS_HEADER_PIN = "J7", "12"  # GPIO18
+WITNESS_SERIES_OHMS = 100.0
+WITNESS_PULLUP_OHMS = 15e3
+
+
+def _check_reward_witness(nodes, values) -> None:
+    panel = _pin_net(nodes, WITNESS_BNC, WITNESS_BNC_PIN)
+    assert not panel.startswith("unconnected-"), f"J5B is unconnected ({panel}): the witness input has no front end"
+    two_pin = _two_terminal_passive_refs(nodes)
+    others = [n for n in nodes[panel] if not (n[0] == WITNESS_BNC and n[1] == WITNESS_BNC_PIN)]
+    assert len(others) == 1 and others[0][0].startswith("R"), (
+        f"{panel}: expected J5.3 and one series resistor only, found {nodes[panel]}"
+    )
+    series = others[0][0]
+    assert _parse_ohms(values[series]) == WITNESS_SERIES_OHMS, f"series {series} is {values[series]!r}, not 100"
+    (clamp,) = two_pin[series] - {panel}
+
+    # The clamp node: the series R, one BAT54S, one pull-up, one LVC541 input. Nothing else.
+    cn = nodes[clamp]
+    assert len(cn) == 4, f"{clamp}: expected series R, BAT54S, pull-up and one LVC541 input, found {cn}"
+    diodes = [r for r, p, *_ in cn if r.startswith("D") and p == "3"]
+    assert len(diodes) == 1 and values[diodes[0]] == "BAT54S", f"{clamp}: clamp diode {diodes}"
+    # the same rails as the RWD_CMD inbound channel's clamp
+    (ref_d,) = [r for r, p, *_ in nodes["RWD_CMD_CLAMP"] if r.startswith("D") and p == "3"]
+    for pin in ("1", "2"):
+        assert _net_of_pin(nodes, diodes[0], pin) == _net_of_pin(nodes, ref_d, pin), (
+            f"{diodes[0]} pin {pin} is on {_net_of_pin(nodes, diodes[0], pin)}, the inbound "
+            f"channels' clamp ({ref_d}) on {_net_of_pin(nodes, ref_d, pin)}"
+        )
+    down = _bridging_resistor_refs(nodes, clamp, "DGND")
+    assert not down, f"{clamp} has a pull-down to DGND ({sorted(down)}): an unplugged witness cable must read HIGH"
+    up = _bridging_resistor_refs(nodes, clamp, "+3V3")
+    assert len(up) == 1, f"{clamp}: expected one pull-up to +3V3, found {sorted(up)}"
+    (pu,) = up
+    assert _parse_ohms(values[pu]) == WITNESS_PULLUP_OHMS, f"pull-up {pu} is {values[pu]!r}, not 15k"
+
+    # One input of the LVC541 that already carries RWD_CMD (U7), on +3V3.
+    us = [(r, p, pf) for r, p, pf, _t in cn if r.startswith("U")]
+    assert len(us) == 1, f"{clamp}: expected one buffer input, found {us}"
+    u, a_pin, a_pf = us[0]
+    assert values[u] == "SN74LVC541APW", f"{clamp} is read by {u} ({values[u]!r}), not an SN74LVC541APW"
+    (rwd_u,) = [r for r, *_ in nodes["RWD_CMD_CLAMP"] if values.get(r) == "SN74LVC541APW"]
+    assert u == rwd_u, f"{clamp} is read by {u}, not by {rwd_u}, the LVC541 with RWD_CMD's free channels"
+    assert _pin_by_function(nodes, u, "VCC_")[0] == "+3V3", f"{u} is not on +3V3"
+    ch = a_pf.split("_")[0][1:]
+    out, y_pin = _pin_by_function(nodes, u, f"Y{ch}_")
+    assert int(a_pin) + int(y_pin) == 20, f"{u} A{ch}={a_pin}, Y{ch}={y_pin}: not one 74x541 channel"
+    assert out == "RWD_WIT_PI", f"{u} channel {ch} drives {out}, not RWD_WIT_PI"
+    assert {(r, p) for r, p, *_ in nodes[out]} == {(u, y_pin), (WITNESS_HEADER, WITNESS_HEADER_PIN)}, (
+        f"{out}: expected {u}.{y_pin} and J7.12 (GPIO18) only, found {nodes[out]}"
+    )
+
+
+def test_reward_witness_input(nodes, values):
+    _check_reward_witness(nodes, values)
+
+
+def _witness_clamp(nodes) -> str:
+    panel = _pin_net(nodes, WITNESS_BNC, WITNESS_BNC_PIN)
+    series = next(r for r, *_ in nodes[panel] if r.startswith("R"))
+    (clamp,) = _two_terminal_passive_refs(nodes)[series] - {panel}
+    return clamp
+
+
+def test_reward_witness_fires_on_a_pull_down(nodes, values):
+    """Negative control: the pull-up returned to DGND, the other inbound channels' pattern."""
+    (pu,) = _bridging_resistor_refs(nodes, _witness_clamp(nodes), "+3V3")
+    pin = next(p for r, p, *_ in nodes["+3V3"] if r == pu)
+    with pytest.raises(AssertionError, match=r"pull-down to DGND"):
+        _check_reward_witness(_move_pin(nodes, pu, pin, "DGND"), values)
+
+
+def test_reward_witness_fires_on_a_47k_pull_down_added(nodes, values):
+    clamp = _witness_clamp(nodes)
+    corrupted = dict(nodes)
+    corrupted[clamp] = list(nodes[clamp]) + [("R999", "1", "", "passive")]
+    corrupted["DGND"] = list(nodes["DGND"]) + [("R999", "2", "", "passive")]
+    with pytest.raises(AssertionError, match=r"expected series R, BAT54S"):
+        _check_reward_witness(corrupted, dict(values) | {"R999": "47k"})
+
+
+def test_reward_witness_fires_on_an_unconnected_j5b(nodes, values):
+    """Rev A's and rev B's first state: J5B a wired spare with its centre on a no-connect."""
+    corrupted = _move_pin(nodes, WITNESS_BNC, WITNESS_BNC_PIN, "unconnected-(J5B-B_In-Pad3)")
+    with pytest.raises(AssertionError, match=r"J5B is unconnected"):
+        _check_reward_witness(corrupted, values)
+
+
+def test_reward_witness_fires_on_the_wrong_pull_up(nodes, values):
+    (pu,) = _bridging_resistor_refs(nodes, _witness_clamp(nodes), "+3V3")
+    with pytest.raises(AssertionError, match=r"not 15k"):
+        _check_reward_witness(nodes, dict(values) | {pu: "47k"})

@@ -202,3 +202,23 @@ About **2–3 weeks**:
 - gates, fab outputs and the enclosure drawing: 2–3 days.
 
 The outside router may shorten the routing step, which is why it runs in parallel. Routing has been the step that overran before (three capacity walls on rev A), so a stall will be flagged as soon as it shows rather than ground through.
+
+## Addendum, 2026-12-07: `J5B` is the reward-witness input (ruling R15)
+
+The user decided on 2026-12-07 to record wl-juicer's "reward delivered" witness on the sync
+box, through `J5B`, the spare second port of the front reward-remote dual BNC (controller
+ruling R15; wl-juicer accepted it as their R-L73). It is wired like the `RWD_CMD` inbound
+channel, with two differences:
+
+- `J5` pad 3 → `RWD_WIT_BNC` → `R264` 100 Ω → `RWD_WIT_CLAMP` (`D49` BAT54S to +5V/DGND, as on
+  every inbound channel) → `U7` A3 (pin 5; `U7`'s channels 3 to 7 were spare) → Y3 (pin 15) →
+  `RWD_WIT_PI` → `J7` pin 12, GPIO18.
+- **A 15 kΩ 1 % pull-up (`R265`) to +3V3, not the 47 kΩ pull-down.** wl-juicer idles LOW by
+  sinking, and every fault, an unplugged cable included, must read HIGH. 15 kΩ is inside their
+  10–18 kΩ requirement for +3V3 (`datasheet-params.toml` `[reward_witness_pullup]`).
+- **No AHCT541 leg and no NI/Intan optocoupler copy:** all 24 NI optocoupler channels are used.
+
+GPIO18 is now the witness and GPIO19 the last spare; rev B's one spare panel port is `J50B`. The
+three parts are placed where the placement rules put them: `R264` and `D49` behind `J5`, `R265`
+beside `U7`; nothing else on the board moves. The box's software does not capture GPIO18 yet;
+that is a separate change. Rulings file, ruling 93.

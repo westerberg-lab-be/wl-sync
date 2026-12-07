@@ -349,7 +349,8 @@ horizontal, and each has its own free box.
 ### Rev B anchors (task 6, 2026-12-07)
 
 Rev B places 565 footprints: 19 panel connectors, 139 anchors, 394 by the rules above, 2 IO
-Board standoff holes, 8 mounting holes and 3 fiducials. Where a group keeps rev A's
+Board standoff holes, 8 mounting holes and 3 fiducials. (568 and 142 anchors since task 6b,
+2026-12-07: `R264`, `D49`, `R265`.) Where a group keeps rev A's
 arrangement, the generator writes it relative to the part or line it serves, so it moved
 with that part. Each group, and why it is there:
 
@@ -365,6 +366,7 @@ with that part. Each group, and why it is there:
 | `J52`, `J53` | (4, 60), (4, 66), rot 90 | P-14 rev B (ruling 84): `DGND`, by the left side wall, under the IO Board's outline. 12 mm from `FID1`. **[engineering judgment]** for y. |
 | `J7`, `J18`, `U66`, `U15`, `U74`, `U14`, `J8` to `J12`, `U5`, `U6`, `U7` | rev A's places | The `DGND` region behind the NI island is unchanged by rev B (M-17, K-6, K-8, K-30, G-23). |
 | `U8`/`U70`, `U9`/`U71`, `U11`/`U73`, `U10`/`U72` | x 89 and 98 (NI_X + 14, + 23), y 109, 120, 131, 158.75; rot 180 | K-33: each pair side by side, 14 and 23 mm from the NI line as in rev A. Rev B's tongue also holds `J4`'s pads (ruling 79), `H8` and `H10` (ruling 81), so the pairs are not each level with their optocouplers as in rev A. **[engineering judgment]** |
+| `R264`, `D49`; `R265` | `R264` (103, 160.25) rot 90 and `D49` (107.5, 157.5) rot 180, i.e. `J5` + (3, −19.75) and + (7.5, −22.5) from the front edge; `R265` `U7` + (5.25, −0.25) | Task 6b (2026-12-07, ruling R15, rulings file 93): the reward-witness input on `J5B`. The 100 Ω and the `BAT54S` at the connector, between the panel and the silicon (K-28, K-36); the 15 kΩ pull-up beside its reader `U7`. Each is the position pass 3's rules gave it (rules 3, 2 and 4), anchored so it holds: with or without the anchors no other footprint moves (568 placed, 0 moved against `f65001b`). The silk "J5B spare" becomes "J5B RWD WITNESS", 2 mm right, clear of `U72`. **[engineering judgment]** |
 | `U13`, `U69`, `U12` | y 105.5, x 110, 120, 130 | The reward logic. Rev A's place behind `J5` has no room in rev B; it moves to the `DGND` strip between `J7` (`RWD_CMD`) and the Intan line. **[engineering judgment]** |
 | `J4` | origin (85.75, 143.5); pad centre (92.0, 146.0) | Ruling 79, §R.1. The generator asserts the pad centre. |
 | `D48`, `D42`, `D43`; `D47`, `D40`, `D41` | x 71, 79, 82 and 188, 196, 199; y 177; rot 90 | Ruling 80: under the left (69 to 86) and right (180 to 202) LED windows; rot 90 so two 0603 courtyards fit 3.0 mm apart. Their resistors go with them by rule 4 (the rev-A overrides for `R192` to `R194`, `D40` to `D43` are gone). |

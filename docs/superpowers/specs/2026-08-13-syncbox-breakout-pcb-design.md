@@ -158,7 +158,8 @@ delivers.
 | 0–15 | in | Event code data ×16 |
 | 16 | in | Event strobe |
 | 17 | out | Barcode |
-| 18, 19 | — | **spare** (hardware PWM) — were the ohDPI/behavior camera triggers |
+| 18 | in | Reward witness (wl-juicer's "reward delivered", `J5B`) — rev B, 2026-12-07; was the ohDPI camera trigger |
+| 19 | — | **spare** (hardware PWM) — was the behavior camera trigger |
 | 20, 21 | in | Photodiode comparators |
 | 22 | in | Reward commanded |
 | 23 | in | Reward delivered |
@@ -187,6 +188,14 @@ were freed and two were spent:
   `hardware/breakout/frame-time-inputs.md`.
 
 **The two remaining spares are both PWM-capable**, which is the useful property to have kept.
+
+**Rev B, 2026-12-07: GPIO18 is the reward witness input, and GPIO19 is the last spare.** The
+user's decision (ruling R15; wl-juicer's R-L73): `J5B`, the second port of the front
+reward-remote BNC, carries wl-juicer's "reward delivered" witness through the same front end as
+`RWD_CMD` (100 Ω, a `BAT54S`, a free channel of `U7`, an `SN74LVC541A` on +3V3) with a 15 kΩ
+1 % pull-up to +3V3 in place of the pull-down, so an unplugged cable reads HIGH (FAULT). **27 of
+28 used.** The box's software does not capture GPIO18 yet; that is a separate change
+(`wl_sync/pins.py`). Rulings file, ruling 93.
 
 **Why GPIO0–16 for the capture range.** PIO parallel capture reads a contiguous pin range, and
 camera triggers must land on a hardware PWM pin (12, 13, 18, 19). Every 17-wide contiguous

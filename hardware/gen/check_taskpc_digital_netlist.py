@@ -123,9 +123,11 @@ CONTRACT_NETS = (
     # one opto-ni channel whose LED hung directly on an ACSL-6420 output, which was fine
     # at 430R and over that part's 13mA budget at 249R.
     + ["RHS_STIM_OUT_BUF"]
+    # Rev B task 6b (2026-12-07): the reward witness from J5B, U7's output to GPIO18.
+    + ["RWD_WIT_PI"]
     + ANALOG_CONTRACT_NETS
 )
-assert len(CONTRACT_NETS) == 75  # rev B: 78 - the 3 *_INTAN_BUF legs U64 took with it
+assert len(CONTRACT_NETS) == 76  # rev B: 78 - the 3 *_INTAN_BUF legs U64 took with it, + RWD_WIT_PI
 
 # Real physical MDR68 pin assignment -- redefined here from gen_breakout_taskpc_digital.py
 # (same discipline as CONTRACT_NETS above), sourced from NI's own "X Series User Manual:
@@ -566,6 +568,70 @@ def _check_outbound_channel(
     return frozenset(n.ref for n in out_nodes)
 
 
+# REV B TASK 6b (2026-12-07, the user's decision; controller ruling R15): J5B, the second
+# port of the front reward-remote dual BNC, is wl-juicer's reward WITNESS input, read on
+# GPIO18. Redefined here, not imported from the generator's REWARD_WITNESS: J5 pad 3 ->
+# 100R -> clamp node (BAT54S on the inbound channels' rails, 15k 1% PULL-UP to +3V3, no
+# pull-down) -> one free input of the LVC541 that carries RWD_CMD -> that channel's output
+# -> RWD_WIT_PI -> J7 pin 12 (GPIO18). wl-juicer idles LOW by sinking, so an unplugged
+# cable must read HIGH; no AHCT541 leg and no opto copy (all 24 NI opto channels are used).
+WITNESS_BNC_PAD = ("J5", "3")
+WITNESS_PI_NET = "RWD_WIT_PI"
+WITNESS_HEADER_PAD = ("J7", "12")
+WITNESS_SERIES = "100"
+WITNESS_PULLUP = "15k"
+
+
+def _check_reward_witness(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
+    bnc_ref, bnc_pad = WITNESS_BNC_PAD
+    panel = [name for name, nl in nets.items() if any(n.ref == bnc_ref and n.pin == bnc_pad for n in nl)]
+    check(len(panel) == 1, f"J5 pad 3 (J5B centre) on {panel}, expected exactly one net")
+    panel = panel[0]
+    check(not panel.startswith("unconnected-"), f"J5B is unconnected ({panel}): the reward-witness input has no front end")
+    others = [n for n in nets[panel] if (n.ref, n.pin) != WITNESS_BNC_PAD]
+    check(len(others) == 1 and others[0].ref.startswith("R"), f"{panel}: expected J5.3 and one series resistor only, found {nets[panel]}")
+    series = others[0].ref
+    check(values.get(series) == WITNESS_SERIES, f"witness series resistor {series}: expected {WITNESS_SERIES!r}, found {values.get(series)!r}")
+    clamp = [name for name, nl in nets.items() if name != panel and any(n.ref == series for n in nl)]
+    check(len(clamp) == 1, f"witness series resistor {series} reaches {clamp} besides {panel}")
+    clamp = clamp[0]
+    cn = nets[clamp]
+    check(len(cn) == 4, f"{clamp}: expected exactly 4 nodes (series R, BAT54S, 15k pull-up, one LVC541 input), found {cn}")
+
+    diodes = [n.ref for n in cn if n.ref.startswith("D") and n.pin == "3"]
+    check(len(diodes) == 1 and values.get(diodes[0]) == "BAT54S", f"{clamp}: expected one BAT54S on its COM pin, found {diodes}")
+    d = diodes[0]
+    check(any(n.ref == d and n.pin == "2" for n in nets.get("+5V", [])), f"{clamp}: clamp {d} high side is not +5V (the inbound channels' rail)")
+    check(any(n.ref == d and n.pin == "1" for n in nets.get("DGND", [])), f"{clamp}: clamp {d} low side is not DGND")
+
+    rs = [n.ref for n in cn if n.ref.startswith("R") and n.ref != series]
+    check(len(rs) == 1, f"{clamp}: expected exactly one resistor besides {series}, found {rs}")
+    pu = rs[0]
+    check(not any(n.ref == pu for n in nets.get("DGND", [])),
+          f"{clamp}: {pu} is a pull-down to DGND -- an unplugged witness cable must read HIGH, not LOW")
+    check(any(n.ref == pu for n in nets.get("+3V3", [])), f"{clamp}: {pu} is not a pull-up to +3V3")
+    check(values.get(pu) == WITNESS_PULLUP, f"witness pull-up {pu}: expected {WITNESS_PULLUP!r}, found {values.get(pu)!r}")
+
+    us = [n for n in cn if n.ref.startswith("U")]
+    check(len(us) == 1, f"{clamp}: expected one buffer input, found {us}")
+    u = us[0]
+    rwd_lvc = {n.ref for n in nets.get("RWD_CMD_CLAMP", []) if values.get(n.ref) == "SN74LVC541APW"}
+    check({u.ref} == rwd_lvc, f"{clamp} is read by {u.ref}, not by the LVC541 that carries RWD_CMD ({rwd_lvc})")
+    check(any(n.ref == u.ref and n.pin == "20" for n in nets.get("+3V3", [])), f"{u.ref} is not on +3V3")
+    y_pin = str(20 - int(u.pin))
+    out = [name for name, nl in nets.items() if any(n.ref == u.ref and n.pin == y_pin for n in nl)]
+    check(out == [WITNESS_PI_NET], f"{u.ref} A pin {u.pin} -> Y pin {y_pin} drives {out}, expected {WITNESS_PI_NET}")
+    check(
+        {(n.ref, n.pin) for n in nets[WITNESS_PI_NET]} == {(u.ref, y_pin), WITNESS_HEADER_PAD},
+        f"{WITNESS_PI_NET}: expected {u.ref}.{y_pin} and J7.12 (GPIO18) only, found {nets[WITNESS_PI_NET]}",
+    )
+    return (
+        f"Reward witness (rev B task 6b, ruling R15): J5.3 -> {panel} -> {series} 100R -> {clamp} "
+        f"({d} BAT54S to +5V/DGND, {pu} 15k pull-UP to +3V3, no pull-down) -> {u.ref} pin {u.pin} "
+        f"-> pin {y_pin} -> {WITNESS_PI_NET} -> J7.12 (GPIO18)."
+    )
+
+
 def _check_one_led_per_driver_pin(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
     """No logic output pin on this sheet drives more than one optocoupler LED.
 
@@ -784,6 +850,7 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str], footprints: dict
         f"(RHS_STIM_OUT_BUF) on {outbound_ref} itself -- none of them reaching Connector 1."
     )
     summary.append(_check_one_led_per_driver_pin(nets, values))
+    summary.append(_check_reward_witness(nets, values))
 
     # --- Reward OR: RWD_CMD (already the LVC541 bank's own output, walked above) and the
     # ONE-SHOT's own output (RWD_BTN_PULSE -- panel-instrumentation task, 2026-08-15,
@@ -1568,6 +1635,24 @@ def self_test(
     back["EVT_STROBE_INTAN_BUF"] = [Node("U72", "17", "Y1_17", "tri_state")]
     msg = _assert_fails(back, good_values, "rev A second-leg net(s)", "EVT_STROBE_INTAN_BUF put back")
     results.append(f"EVT_STROBE_INTAN_BUF put back: caught -- {msg}")
+
+    # --- Rev B task 6b: the reward witness on J5B. ---
+    # (w1) Its pull-up returned to DGND -- the other inbound channels' pattern, wrong here.
+    w_pu = next(n.ref for n in good_nets["RWD_WIT_CLAMP"] if n.ref.startswith("R")
+                and any(m.ref == n.ref for m in good_nets["+3V3"]))
+    down = copy.deepcopy(good_nets)
+    w_node = next(n for n in good_nets["+3V3"] if n.ref == w_pu)
+    down["+3V3"] = [n for n in down["+3V3"] if n != w_node]
+    down["DGND"] = down["DGND"] + [w_node]
+    msg = _assert_fails(down, good_values, "is a pull-down to DGND", f"{w_pu} returned to DGND")
+    results.append(f"Witness pull-up returned to DGND ({w_pu}): caught -- {msg}")
+    # (w2) J5B back on a no-connect, as rev A and rev B's first state had it.
+    nc = copy.deepcopy(good_nets)
+    j5 = next(n for n in good_nets["RWD_WIT_BNC"] if n.ref == "J5")
+    nc["RWD_WIT_BNC"] = [n for n in nc["RWD_WIT_BNC"] if n != j5]
+    nc["unconnected-(J5B-B_In-Pad3)"] = [j5]
+    msg = _assert_fails(nc, good_values, "J5B is unconnected", "J5B unconnected")
+    results.append(f"J5B unconnected: caught -- {msg}")
     return results
 
 

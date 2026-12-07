@@ -45,6 +45,8 @@ BNC ──[100R]──┬──────────────────�
   back face. `panel-elevations.md` counts 34 BNC holes and already instructed that every one
   be machined, including what were then three spare ports. Taking two of those three leaves
   33 used and 1 spare (front-face J5B).
+  *(Rev B, 2026-12-07: J5B is the reward witness input now, ruling R15; rev B's one spare
+  port is J50B.)*
   **No new panel holes, no new connector bodies.**
 - **GPIO:** **26** (eye/ohDPI), **27** (behaviour) — the last two non-PWM spares.
 - **Threshold:** 2.50 V, one 10k/10k divider off +5V shared by both channels.
@@ -175,7 +177,7 @@ All applied 2026-08-16 except the last row.
 
 | Document | Change | State |
 |---|---|---|
-| Spec §4 GPIO map | 26, 27 → frame-time inputs (were spare). Spares drop to 2 (18, 19, both PWM-capable) | ✅ |
+| Spec §4 GPIO map | 26, 27 → frame-time inputs (were spare). Spares drop to 2 (18, 19, both PWM-capable). *Rev B, 2026-12-07: 18 became the reward witness input (ruling R15); 19 is the last spare* | ✅ |
 | Spec **§11** item 1 | Reversal **withdrawn**: exposure-active returns are Pi inputs again, on GPIO26/27 — *and* frame times still reach analysis as data via the camera logger, barcode-aligned. The two are independent | ✅ |
 | Spec §9.1 panel inventory | New "Camera frame time in | BNC | 2" row; the camera-trigger row becomes sync/barcode out | ✅ |
 | Spec §6 + §12 open item 10 | The eye channels' 500 Hz is the **camera's** rate now. §6's ~2 kHz adequate rate was derived from it and holds only while the camera is ≤ ~500 fps — tracked as an open item needing the ohDPI rig's configured frame rate | ✅ |

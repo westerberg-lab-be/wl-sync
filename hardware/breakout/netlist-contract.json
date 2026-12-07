@@ -180,6 +180,7 @@
     "D46": "BAT54S",
     "D47": "LED",
     "D48": "LED",
+    "D49": "BAT54S",
     "F1": "1206L050/15YR",
     "F2": "1206L050/15YR",
     "F3": "1206L050/15YR",
@@ -191,7 +192,7 @@
     "J2": "Connector 0 (analog + AISENSE, task PC NI)",
     "J3": "Connector 1 (digital, task PC NI)",
     "J4": "Manual reward button (panel, recessed)",
-    "J5": "Dual panel BNC: Remote reward BNC (parallel to panel button; locking -- no TRS mating transient) | Spare panel BNC (2nd port of the reward remote's dual body, FRONT face)",
+    "J5": "Dual panel BNC: Remote reward BNC (parallel to panel button; locking -- no TRS mating transient) | Reward witness input (2nd port of the reward remote's dual body, FRONT face; GPIO18)",
     "J6": "Dual panel BNC: Reward driver out (BNC) | Behaviour camera frame time in (BNC, BACK face)",
     "J7": "Sync-module 40-pin GPIO header (Raspberry Pi 5 / CM5 IO Board -- see module docstring)",
     "J8": "Barcode -> NI optocoupler (Task 11 placeholder)",
@@ -472,6 +473,8 @@
     "R261": "680",
     "R262": "13.0k",
     "R263": "10k",
+    "R264": "100",
+    "R265": "15k",
     "TP1": "+12V",
     "TP2": "-12V",
     "TP3": "+5V",
@@ -574,6 +577,7 @@
       ["R189", "1", "", "passive"],
       ["R215", "1", "", "passive"],
       ["R220", "1", "", "passive"],
+      ["R265", "2", "", "passive"],
       ["TP4", "1", "1_1", "passive"],
       ["U1", "2", "VO_2", "power_out"],
       ["U5", "20", "VCC_20", "power_in"],
@@ -626,6 +630,7 @@
       ["D22", "2", "K_2", "passive"],
       ["D45", "2", "K_2", "passive"],
       ["D46", "2", "K_2", "passive"],
+      ["D49", "2", "K_2", "passive"],
       ["L1", "1", "1_1", "passive"],
       ["R24", "1", "", "passive"],
       ["R122", "1", "", "passive"],
@@ -1929,6 +1934,7 @@
       ["D43", "1", "K_1", "passive"],
       ["D45", "1", "A_1", "passive"],
       ["D46", "1", "A_1", "passive"],
+      ["D49", "1", "A_1", "passive"],
       ["J3", "4", "4_4", "passive"],
       ["J3", "7", "7_7", "passive"],
       ["J3", "9", "9_9", "passive"],
@@ -1999,7 +2005,6 @@
       ["U6", "10", "GND_10", "power_in"],
       ["U6", "19", "G2_19", "input"],
       ["U7", "1", "G1_1", "input"],
-      ["U7", "5", "A3_5", "input"],
       ["U7", "6", "A4_6", "input"],
       ["U7", "7", "A5_7", "input"],
       ["U7", "8", "A6_8", "input"],
@@ -3147,6 +3152,20 @@
       ["J7", "16", "GPIO23_16", "passive"],
       ["U14", "18", "Y0_18", "tri_state"]
     ],
+    "RWD_WIT_BNC": [
+      ["J5", "3", "B_In_3", "passive"],
+      ["R264", "1", "", "passive"]
+    ],
+    "RWD_WIT_CLAMP": [
+      ["D49", "3", "COM_3", "passive"],
+      ["R264", "2", "", "passive"],
+      ["R265", "1", "", "passive"],
+      ["U7", "5", "A3_5", "input"]
+    ],
+    "RWD_WIT_PI": [
+      ["J7", "12", "GPIO18_12", "passive"],
+      ["U7", "15", "Y3_15", "tri_state"]
+    ],
     "STIM_TRIG": [
       ["J7", "18", "GPIO24_18", "passive"],
       ["U7", "16", "Y2_16", "tri_state"]
@@ -3518,9 +3537,6 @@
     "unconnected-(J3-Pad68)": [
       ["J3", "68", "68_68", "passive+no_connect"]
     ],
-    "unconnected-(J5B-B_In-Pad3)": [
-      ["J5", "3", "B_In_3", "passive+no_connect"]
-    ],
     "unconnected-(J7-3V3-Pad1)": [
       ["J7", "1", "3V3_1", "passive+no_connect"]
     ],
@@ -3532,9 +3548,6 @@
     ],
     "unconnected-(J7-5V-Pad4)": [
       ["J7", "4", "5V_4", "passive+no_connect"]
-    ],
-    "unconnected-(J7-GPIO18-Pad12)": [
-      ["J7", "12", "GPIO18_12", "passive+no_connect"]
     ],
     "unconnected-(J7-GPIO19-Pad35)": [
       ["J7", "35", "GPIO19_35", "passive+no_connect"]
@@ -3835,9 +3848,6 @@
     ],
     "unconnected-(U3-NC-Pad3)": [
       ["U3", "3", "NC_3", "no_connect"]
-    ],
-    "unconnected-(U7-Y3-Pad15)": [
-      ["U7", "15", "Y3_15", "tri_state+no_connect"]
     ],
     "unconnected-(U7-Y4-Pad14)": [
       ["U7", "14", "Y4_14", "tri_state+no_connect"]

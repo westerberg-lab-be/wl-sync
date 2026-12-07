@@ -233,9 +233,12 @@ CONTRACT_NETS = (
     # Finding M3 (2026-08-16): the reward BNC moves behind a 100 ohm series resistor,
     # so the panel connector no longer sits on RWD_DLVR itself.
     + ["RWD_DLVR_BNC"]
+    # Rev B task 6b (2026-12-07): the reward witness from J5B, U7's output to GPIO18
+    # (REWARD_WITNESS). Produced here, consumed by pi-interface.kicad_sch.
+    + ["RWD_WIT_PI"]
     + ANALOG_CONTRACT_NETS
 )
-assert len(CONTRACT_NETS) == 16 + 1 + 16 + 1 + 16 + 1 + 6 + 4 + 4 + 1 + 1 + 9 == 76
+assert len(CONTRACT_NETS) == 16 + 1 + 16 + 1 + 16 + 1 + 6 + 4 + 4 + 1 + 1 + 1 + 9 == 77
 
 # ---------------------------------------------------------------------------
 # Real physical MDR68 pin assignment, SOURCED (fix round 1; task-8-report.md's own "Fix
@@ -469,7 +472,7 @@ def two_pin(sch, libname, symname, ref_prefix, value, x, y, net1, net2, footprin
     return ref
 
 
-def bidirectional_clamp(sch, x, y, net_signal, net_hi, net_lo):
+def bidirectional_clamp(sch, x, y, net_signal, net_hi, net_lo, ref=None):
     """Place a BAT54S wired as a genuine two-rail series-pair clamp -- IDENTICAL topology
     to gen_mule.py's own bidirectional_clamp(), validated on the mule board through two
     fix rounds (Task 2 fix rounds 1-2) and reused here VERBATIM per this task's own
@@ -492,8 +495,11 @@ def bidirectional_clamp(sch, x, y, net_signal, net_hi, net_lo):
     rail) the diode sees ~0V forward bias in normal operation and only genuinely
     overvoltage conditions (still safely under the LVC part's 6.5V absolute maximum) turn
     it on.
+
+    `ref`, when given, is an EXPLICIT out-of-band refdes used instead of next_ref() -- the
+    same mechanism two_pin() has, needed by the reward-witness channel (REWARD_WITNESS).
     """
-    ref = sch.next_ref("D")
+    ref = ref or sch.next_ref("D")
     pins = sch.place("Diode", "BAT54S", ref, "BAT54S", x, y, footprint=FOOTPRINT_SOT23)
     px, py = pin_pos(x, y, pins["1"])
     sch.label(net_lo, px, py)
@@ -976,6 +982,23 @@ INPUT_PULLDOWN_OHMS = "47k"
 INPUT_PULLDOWN_REF0 = 239
 X_PULLDOWN = GRID(155)  # between the series R (X_R_IN) and the clamp (X_CLAMP)
 
+# REV B TASK 6b (2026-12-07, the user's decision; controller ruling R15, wl-juicer R-L73):
+# J5B, the spare second port of the FRONT reward-remote dual BNC, is wl-juicer's "reward
+# delivered" WITNESS input, read by the sync box on GPIO18. The same front end as the
+# RWD_CMD inbound channel -- 100R series, a BAT54S on the inbound channels' own rails
+# (+5V/DGND, bidirectional_clamp()), one FREE input of the third LVC541 (U7, +3V3: channels
+# 3-7 were spare) -- with two differences:
+#   - a 15k 1% PULL-UP to +3V3 in place of the 47k pull-down. wl-juicer idles LOW (it
+#     sinks), so every fault, an unplugged cable included, must read HIGH. +3V3 and not
+#     +5V because the node's only reader, U7, is on +3V3 (datasheet-params.toml
+#     [reward_witness_pullup]).
+#   - no AHCT541 leg and no NI/Intan optocoupler copy: all 24 NI opto channels are used.
+# Its row is one below the 19 inbound rows. Refdes minted out of band, above the board's
+# maxima (R263, D48), so no next_ref() call anywhere moves.
+# (row, panel net, clamp net, U7 local channel, U7 output net, series R, clamp D, pull-up R)
+REWARD_WITNESS = (19, "RWD_WIT_BNC", "RWD_WIT_CLAMP", 3, "RWD_WIT_PI", "R264", "D49", "R265")
+REWARD_WITNESS_PULLUP_OHMS = "15k"
+
 # The two comparator outputs whose NI optocoupler LED used to hang directly off the LM339
 # -- a SECOND, independent defect on the same nets, and the one that survives even with
 # the LM339's own supply rail correct. PD1_COMP/PD2_COMP wire DIRECTLY into the sync
@@ -1250,11 +1273,23 @@ def _place_inbound(sch, refs):
                          footprint=FOOTPRINT_R, ref=f"R{INPUT_PULLDOWN_REF0 + ch_idx}")
         refs.setdefault("inbound_pulldown_r", []).append(pd_ref)
 
-    # LVC541 bank (+3V3): U1 data0-7, U2 data8-15, U3 strobe/RWD_CMD/STIM_TRIG (3 of 8).
+    # The reward-witness channel (REWARD_WITNESS): the same series R and clamp, a pull-UP.
+    w_row, w_bnc, w_clamp, w_local, w_pi, w_r, w_d, w_pu = REWARD_WITNESS
+    y = ROW0 + w_row * ROW_PITCH
+    refs["witness_r"] = two_pin(sch, "Device", "R", "R", "100", X_R_IN, y, w_bnc, w_clamp,
+                                footprint=FOOTPRINT_R, ref=w_r)
+    refs["witness_clamp_d"] = bidirectional_clamp(sch, X_CLAMP, y, w_clamp, "+5V", "DGND", ref=w_d)
+    refs["witness_pullup_r"] = two_pin(sch, "Device", "R", "R", REWARD_WITNESS_PULLUP_OHMS, X_PULLDOWN, y,
+                                       w_clamp, "+3V3", footprint=FOOTPRINT_R, ref=w_pu)
+
+    # LVC541 bank (+3V3): U1 data0-7, U2 data8-15, U3 strobe/RWD_CMD/STIM_TRIG (3 of 8),
+    # + the reward witness on channel 3 (4 of 8).
     lvc_channels = [{}, {}, {}]
     for ch_idx, _raw, clamp_net, pi_net, _buf in INBOUND_CHANNELS:
         bank, local = divmod(ch_idx, 8)
         lvc_channels[bank][local] = (clamp_net, pi_net)
+    assert w_local not in lvc_channels[2], f"witness channel {w_local} collides with an inbound channel"
+    lvc_channels[2][w_local] = (w_clamp, w_pi)
     for bank_idx, (x, y) in enumerate([(X_LVC, Y_LVC1), (X_LVC, Y_LVC2), (X_LVC, Y_LVC3)]):
         place_octal_buffer(
             sch, "74xx", "74LS541", "SN74LVC541APW", x, y, "+3V3",
@@ -1317,6 +1352,11 @@ def _place_inbound(sch, refs):
         "47k 1% to DGND (R239-R257), so an unplugged J3 reads LOW. Before, RWD_CMD and",
         "STIM_TRIG floated: one ORs into the reward driver, the other fires",
         "microstimulation on the RHS.",
+        "",
+        "REWARD WITNESS (rev B task 6b, 2026-12-07, ruling R15): J5B (front) -> R264",
+        "100R -> RWD_WIT_CLAMP (D49 BAT54S to +5V/DGND, R265 15k 1% PULL-UP to +3V3) ->",
+        "U7 A3 -> Y3 -> RWD_WIT_PI -> GPIO18. wl-juicer idles LOW by sinking, so an",
+        "unplugged cable reads HIGH. No pull-down, no AHCT541 leg, no opto copy.",
         "",
         "DRIVER PART IS SN74AHCT541PW, NOT SN74HCT541PW (Value/MPN only -- identical",
         "pinout and TSSOP-20 footprint, both symbols extend the same 74LS541 KiCad",
@@ -1635,11 +1675,15 @@ def _place_reward_or(sch, refs):
     # Close J5's body on a spare FRONT-panel port, so the driver-out BNC below starts a new
     # body rather than becoming this one's second port.
     y_spare_jack = GRID(315 + 10)
+    #
+    # Rev B task 6b (2026-12-07): that second port is no longer spare. It is the reward
+    # WITNESS input (REWARD_WITNESS), wl-juicer's "reward delivered", read on GPIO18. Still
+    # take_spare(): it consumes no refdes, so nothing on this or any sibling sheet moves.
     _r, spare_centre, spare_shell = bnc.place_port(
-        sch, "Spare panel BNC (2nd port of the reward remote's dual body, FRONT face)",
+        sch, "Reward witness input (2nd port of the reward remote's dual body, FRONT face; GPIO18)",
         X_RWD_JACK, y_spare_jack, footprint=FOOTPRINT_BNC, spare=True,
     )
-    sch.no_connect(*pin_pos(X_RWD_JACK, y_spare_jack, spare_centre))
+    sch.label(REWARD_WITNESS[1], *pin_pos(X_RWD_JACK, y_spare_jack, spare_centre))
     sch.label("DGND", *pin_pos(X_RWD_JACK, y_spare_jack, spare_shell))
 
     pullup_ref = two_pin(

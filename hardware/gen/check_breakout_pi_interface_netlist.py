@@ -124,7 +124,11 @@ GPIO_NET_AT_PIN = {
     # reason PD1_COMP/PD2_COMP/ACC_TRIG are: an open-collector output pulled to +3V3 is
     # already a 3.3V-safe source. See hardware/breakout/frame-time-inputs.md.
     26: "CAM_FRAME_EYE", 27: "CAM_FRAME_BEH",
-    # 18, 19: spare, no net -- deliberately absent from this dict; SPARE_GPIOS.
+    # REV B TASK 6b (2026-12-07, the user's decision; ruling R15): GPIO18 is the reward
+    # WITNESS input -- wl-juicer's "reward delivered", J5B on the front panel, through
+    # taskpc-digital's 100R/BAT54S/15k pull-up front end and U7 (SN74LVC541A on +3V3).
+    18: "RWD_WIT_PI",
+    # 19: spare, no net -- deliberately absent from this dict; SPARE_GPIOS.
 }
 # CAMERA SYNC, 2026-08-16: 18 and 19 WERE the ohDPI and behaviour camera triggers, and
 # were the reason the PIO capture window had to start at GPIO0 (spec Sec.4: camera
@@ -138,7 +142,9 @@ GPIO_NET_AT_PIN = {
 # windows starting at 0 or 1 leave both 18 and 19 free, and both of those contain GPIO0
 # and/or GPIO1, so moving it would have cost one of these two spares rather than freeing
 # pins. See hardware/breakout/camera-sync-change.md Sec.2.
-SPARE_GPIOS = (18, 19)
+#
+# ONE spare GPIO as of rev B task 6b (2026-12-07): 18 went to the reward witness above.
+SPARE_GPIOS = (19,)
 assert set(GPIO_NET_AT_PIN) | set(SPARE_GPIOS) == set(range(28))
 
 # This task's own net contract ("consumes ... from Task 8" / "Produces").
@@ -146,8 +152,10 @@ CONSUMED_CONTRACT_NETS = [f"EVT_D{i}_PI" for i in range(16)] + [
     "EVT_STROBE_PI", "RWD_CMD", "RWD_DLVR", "STIM_TRIG", "PD1_COMP", "PD2_COMP", "ACC_TRIG",
     # Produced on comparators.kicad_sch exactly as PD1_COMP/PD2_COMP/ACC_TRIG are.
     "CAM_FRAME_EYE", "CAM_FRAME_BEH",
+    # Rev B task 6b (2026-12-07): produced on taskpc-digital by U7, read on GPIO18.
+    "RWD_WIT_PI",
 ]
-assert len(CONSUMED_CONTRACT_NETS) == 25
+assert len(CONSUMED_CONTRACT_NETS) == 26
 PRODUCED_CONTRACT_NETS = [
     # CAM_SYNC_BEH became CAM_SYNC_BEH1..4 at finding F4 (2026-08-16): the four
     # behaviour BNCs no longer share one driver pin. They then became CAM_SYNC_* on
@@ -361,7 +369,7 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str]) -> list[str]:
         )
     summary.append(
         f"All 8 GND pins land on DGND at their real physical positions {GND_PHYSICAL_PINS}; "
-        f"all 4 power pins ({V3V3_PHYSICAL_PINS + V5_PHYSICAL_PINS}) and both spare GPIOs "
+        f"all 4 power pins ({V3V3_PHYSICAL_PINS + V5_PHYSICAL_PINS}) and the spare GPIO(s) "
         f"{SPARE_GPIOS} are genuinely no-connect."
     )
 

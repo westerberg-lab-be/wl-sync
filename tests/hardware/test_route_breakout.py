@@ -3693,7 +3693,7 @@ def test_stage_12_neck_ruling_sees_a_narrower_r10_neck():
 
 # ---- stage 13 (task R13): silkscreen and the final checks --------------------------------
 FINAL_WAIVER = "G-1,K-23,K-35,N-10"          # routing-brief §7: what the board cannot settle
-PORT_LABELS = {"J5B spare", "J17B CAM FRAME EYE", "J6B CAM FRAME BEH"}
+PORT_LABELS = {"J5B RWD WITNESS", "J17B CAM FRAME EYE", "J6B CAM FRAME BEH"}  # J5B: task 6b, ruling R15
 M3_HOLES = {"H3": (165.5, 12.0), "H4": (212.5, 16.5), "H5": (425.0, 41.5), "H6": (83.0, 125.5),
             "H7": (287.0, 120.0), "H8": (100.0, 220.5), "H9": (300.0, 223.5),
             "H10": (425.0, 225.0)}

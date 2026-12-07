@@ -792,7 +792,10 @@ def test_unrouted_placed_board(tmp_path):
         "every class: silk_edge_clearance 22, unconnected_items 499"
     assert gates["DRC"]["evidence"][1:] == \
         ["unconnected_items: 499, accepted 0 (DRC lists at most 499)"]
-    assert "= 1508 " in gates["CONNECTIVITY"]["evidence"][0]
+    # 1508 until task 6b (2026-12-07): J5B's witness adds 7 connections (RWD_WIT_BNC 1,
+    # RWD_WIT_CLAMP 3, RWD_WIT_PI 1, R265 on +3V3 1, D49 on +5V 1; DGND gains D49.1 and
+    # loses U7.5)
+    assert "= 1515 " in gates["CONNECTIVITY"]["evidence"][0]
     assert gates["PLACEMENT"]["status"] == "PASS"
     assert gates["REGION"]["status"] == "N/A"
     st = {c["id"]: c["status"] for c in out["checks"]}
@@ -808,7 +811,7 @@ def test_unrouted_placed_board(tmp_path):
         assert st[rid] == "PASS", rid
     for rid in ("G-10", "K-2", "N-4", "N-10", "B-18", "N-9", "K-33", "K-35", "N-16"):
         assert st[rid] == "N/A", rid
-    assert out["metrics"]["connections"] == 1508
+    assert out["metrics"]["connections"] == 1515   # 1508 + the witness's 7 (task 6b)
 
 
 @pytest.fixture(scope="module")
@@ -1018,14 +1021,15 @@ def test_partial_connectivity_counts_listed_nets(partial):
     assert g["status"] == "PASS", g
     assert "listed nets: 0 unconnected over 1 complete net" in ev, ev
     # the whole-board count is still printed
-    assert "GetUnconnectedCount(False) = 1507" in ev and "GetUnconnectedCount(False) = 1507" in stdout
+    # 1507 and 1508 until task 6b: + the witness's 7 connections (test_unrouted_placed_board)
+    assert "GetUnconnectedCount(False) = 1514" in ev and "GetUnconnectedCount(False) = 1514" in stdout
     # control: the same net listed on the unrouted board FAILs, and names the net
     _, out, _ = run(BOARD, "U63_VIN", extra=NO_DRC)
     g = gates_of(out)["CONNECTIVITY"]
     ev = " | ".join(g["evidence"])
     assert g["status"] == "FAIL", g
     assert "listed nets: 1 unconnected over 1 complete net" in ev and "U63_VIN 1" in ev, ev
-    assert "GetUnconnectedCount(False) = 1508" in ev
+    assert "GetUnconnectedCount(False) = 1515" in ev
 
 
 def test_partial_drc_accepts_only_unlisted_unconnected(partial):
