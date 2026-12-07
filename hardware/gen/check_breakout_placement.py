@@ -8,12 +8,13 @@ every pad out of the text, so it holds for a file pcbnew has since saved, and fo
 one):
 
 1. Every reference in hardware/breakout/netlist-contract.json is placed exactly once, and
-   nothing else is placed except the mechanical holes named in MECHANICAL: the IO Board's
-   two standoffs and the board's eight mounting holes, each of those at its MOUNTING_HOLES
-   position, one unplated 3.2 mm hole with no net (M-16).
+   nothing else is placed except what MECHANICAL names: the IO Board's two standoffs, the
+   board's eight mounting holes, each at its MOUNTING_HOLES position, one unplated 3.2 mm
+   hole with no net (M-16), and the three fiducials, each at its FIDUCIALS position with no
+   net, off the BOM (ruling 82).
 2. Every pad carries the net the contract gives its pin, and no other.
 3. Each panel connector sits at its panel position (PANEL below) within PANEL_TOL_MM, faces
-   outward, and the connectors of each face are in the floorplan's order.
+   outward, and the connectors of each face are in the floorplan's order (floorplan.md §R.1).
 4. No part is in the wrong domain region. This is the check that matters most: a part on
    the wrong side of a barrier defeats the barrier with a clean netlist and a clean DRC.
 5. No copper is in any slot or in any barrier's copper-free band, and the slots themselves
@@ -50,11 +51,17 @@ What is left over is the set of nets that cross between two domains. It is compa
 EXPECTED_CROSSINGS, which is constraints.md G-11 and B-17 written out, so a net that
 crosses a boundary without a constraint behind it fails the check.
 
-Coordinates. The board file's frame is KiCad's: x to the right, y DOWN. floorplan.md's frame
-is x to the right, Y from the front edge (0) to the back edge (240), drawn with the back at
-the top. The two agree on x, and board y = 240 - floorplan Y, so pcbnew shows the board as
-floorplan.md §7 draws it, from above, with nothing mirrored. Every number below is in the
-BOARD frame; `fy()` converts where a floorplan figure is quoted.
+Coordinates. The board file's frame is KiCad's: x to the right, y DOWN, y = 0 on the back
+edge and y = BOARD_H on the front. floorplan.md §R (rev B, 2026-12-07) writes its table in
+this frame; its "front Y" (and §1 to §7's Y, rev A's) is measured from the front edge, so
+board y = BOARD_H - front Y, and pcbnew shows the board from above with the back at the top,
+nothing mirrored. Every number below is in the BOARD frame; `fy()` converts a front-Y figure.
+
+Rev B (task 6 of docs/superpowers/plans/2026-12-07-breakout-rev-b.md). The geometry below is
+floorplan.md §R.1's table, with the rulings it cites (73 to 87 of
+docs/superpowers/plans/2026-11-22-breakout-routing-rulings.md, "Rn") and the rules
+constraints.md §12 re-derives. Rev A's handedness is kept: DGND at x = 0, AGND at the right,
+the CM5 IO Board at the back-left, so the regions keep their shape.
 """
 from __future__ import annotations
 
@@ -75,25 +82,29 @@ CONTRACT_PATH = REPO / "hardware" / "breakout" / "netlist-contract.json"
 PRO_PATH = REPO / "hardware" / "breakout" / "breakout.kicad_pro"
 DRU_PATH = REPO / "hardware" / "breakout" / "breakout.kicad_dru"
 
-BOARD_W, BOARD_H = 430.0, 240.0  # floorplan.md §1; constraints S-2 (nominal)
+BOARD_W, BOARD_H = 425.0, 180.0  # floorplan.md §R.1, §R.2, §R.3; S-2 rev B; R73
 
 
-def fy(floorplan_y: float) -> float:
-    """floorplan.md's Y (0 at the front edge) as a board-file y (0 at the back edge)."""
-    return BOARD_H - floorplan_y
+def fy(front_y: float) -> float:
+    """A front Y (0 at the front edge) as a board-file y (0 at the back edge)."""
+    return BOARD_H - front_y
 
 
-FRONT_Y, BACK_Y = fy(0.0), fy(BOARD_H)  # 240 and 0 in the board frame
+FRONT_Y, BACK_Y = fy(0.0), fy(BOARD_H)  # BOARD_H and 0 in the board frame
 
 # ---------------------------------------------------------------------------
-# The floorplan, as geometry. floorplan.md §3.1 (regions), §3.2 (barriers), §3.3 (split).
-# Rectangles are (x0, y0, x1, y1) in the board frame.
+# The floorplan, as geometry. floorplan.md §R.1 (the table) and §R.4 (barriers, islands and
+# the split). Rectangles are (x0, y0, x1, y1) in the board frame.
 # ---------------------------------------------------------------------------
-NI_X = 70.0           # the NI island's right-hand side, and its slotted line
-NI_BACK_Y = fy(140)   # 100: the NI island's back
-INTAN_X0, INTAN_X1 = 112.0, 238.0
-INTAN_LINE_Y = fy(75)  # 165: the Intan island's back, one straight line with the T on it
-SPLIT_X = 170.0       # the AGND/DGND split, from the back edge to the T
+NI_X = 75.0           # the NI island's right-hand side, and its slotted side line (R76)
+NI_BACK_Y = 94.0      # the NI island's back, front Y 86, and U62's slotted back line (R76)
+INTAN_X0, INTAN_X1 = 113.0, 192.0   # the Intan island's sides (R77)
+INTAN_LINE_Y = 120.0  # the Intan island's back, front Y 60, one straight line with the T on it
+SPLIT_X = 172.0       # the AGND/DGND split, from the back edge to the T (B-1, R74)
+# G-10's crossing corridor on the split (R75): every G-11 net crosses at y 16 to 70, beside
+# the star at the back edge. The judge holds the copper to it (task 7); here it is the one
+# definition.
+CORRIDOR_Y = (16.0, 70.0)
 
 REGIONS: dict[str, list[tuple[float, float, float, float]]] = {
     "NI": [(0.0, NI_BACK_Y, NI_X, FRONT_Y)],
@@ -155,7 +166,6 @@ def _opto(isolated: str) -> dict[str, str]:
 STRADDLERS: dict[str, dict[str, str]] = {
     **{f"U{n}": _opto("NI") for n in range(56, 62)},
     "U62": {"1": "DGND", "2": "DGND", "4": "NI", "6": "NI"},
-    "U64": _opto("INTAN"),
     "U65": _opto("INTAN"),
     "U63": {"1": "DGND", "2": "DGND", "4": "INTAN", "6": "INTAN"},
     # B-12: pins 1 and 3 primary; pin 2 is no-connect, sits at the secondary end, and is
@@ -163,22 +173,28 @@ STRADDLERS: dict[str, dict[str, str]] = {
     "U2": {"1": "DGND", "3": "DGND", "2": "INTAN", "4": "INTAN", "5": "INTAN", "6": "INTAN"},
     "C162": {"1": "DGND", "2": "INTAN"},
 }
-# The barrier line each straddler is on: ("x" or "y", coordinate).
+# The barrier line each straddler is on: ("x" or "y", coordinate). Rev B: U62 is on the NI
+# island's back line, not its side (B-2 rev B, ruling 76): the side line holds the six
+# optocouplers and has 77.5 mm for the 78.6 U62 would need there too.
 STRADDLER_LINE: dict[str, tuple[str, float]] = {
-    **{f"U{n}": ("x", NI_X) for n in range(56, 63)},
-    **{r: ("y", INTAN_LINE_Y) for r in ("U64", "U65", "U63", "U2", "C162")},
+    **{f"U{n}": ("x", NI_X) for n in range(56, 62)},
+    "U62": ("y", NI_BACK_Y),
+    **{r: ("y", INTAN_LINE_Y) for r in ("U65", "U63", "U2", "C162")},
 }
+# Each slotted line is its own cutout (B-2c, B-5: one run per line, never to an edge).
+SLOTTED_LINES = sorted(set(STRADDLER_LINE.values()))
 # The parts under which the slot has a RULED width, which the check holds it to exactly.
 RULED_SLOT_MM: dict[str, tuple[float, str]] = {
-    **{f"U{n}": (SLOT_OPTO_MM, "B-11, R6") for n in (56, 57, 58, 59, 60, 61, 64, 65)},
+    **{f"U{n}": (SLOT_OPTO_MM, "B-11, R6") for n in (56, 57, 58, 59, 60, 61, 65)},
     "C162": (SLOT_C162_MM, "B-14, R5"),
 }
 
 # Parts that sit wholly in one region while carrying a pin of another domain, or whose
 # nets alone do not decide. reference -> (region, the constraint that says so).
 DECLARED_HOME: dict[str, tuple[str, str]] = {
-    **{f"U{n}": ("INTAN", "B-17: the Intan-side INA105s are on the Intan island, with "
-                 "MUX_OUTn and AGND reaching pins 3 and 2") for n in range(39, 54, 2)},
+    **{u: ("INTAN", "B-17 rev B (ruling 83): the two Intan-side INA105s are on the Intan "
+                "island, with A_PD1_NI_BUF / A_PD2_NI_BUF and AGND reaching pins 3 and 2")
+       for u in ("U39", "U41")},
     "U55": ("AGND", "G-12: VSS is AGND although VDD is +3V3"),
     "C120": ("AGND", "G-12: directly across U55's VDD and VSS"),
     "C9": ("DGND", "P-3: at U2's primary pins, +12V to DGND"),
@@ -194,10 +210,14 @@ DECLARED_HOME: dict[str, tuple[str, str]] = {
     "F4": ("DGND", "[engineering judgment], after P-2 and G-14: the +5V chain is kept "
                    "together on the DGND side of NT1; no row says which side F4 is on"),
     "D44": ("DGND", "G-24: the fan pair stays out of the AGND region"),
+    # Ruling 86: the test points on the comparator outputs touch nets that cross the split,
+    # so the derivation gives them no home. AGND, beside the comparators, where the nets start.
+    **{tp: ("AGND", "ruling 86; K-25, G-11: on a comparator output, beside the comparator")
+       for tp in ("TP20", "TP21", "TP22", "TP23")},
 }
 # A seed-net pad that is, by a named constraint, in another domain's region.
 FOREIGN_SEED_PADS: dict[tuple[str, str], str] = {
-    **{(f"U{n}", "2"): "B-17" for n in range(39, 54, 2)},
+    **{(u, "2"): "B-17 rev B (ruling 83)" for u in ("U39", "U41")},
     ("U55", "1"): "G-12", ("C120", "1"): "G-12",
     ("U2", "3"): "P-3", ("C9", "1"): "P-3",
 }
@@ -209,15 +229,14 @@ EXPECTED_CROSSINGS: dict[str, str] = {
        for n in ("PD1_COMP", "PD2_COMP", "ACC_TRIG", "CAM_FRAME_EYE", "CAM_FRAME_BEH")},
     "A_MISC1_COMP": "G-11 as amended 2026-11-20: the DNP fourth comparator channel (D-2)",
     "I2C_SCL": "G-11: to U55", "I2C_SDA": "G-11: to U55",
-    **{f"MUX{m}_A{a}": "G-11: mux address line from U67/U68"
-       for m in range(1, 9) for a in range(4)},
     "CAM_FRAME_EYE_CLAMP": "G-11: frame-time input into U76",
     "CAM_FRAME_BEH_CLAMP": "G-11: frame-time input into U76",
     "CAM_FRAME_THR": "G-11",
     "PD1_COMP_PFI_BUF": "G-11 (PD1_COMP_PFI to J2 pin 38); the net that crosses is the "
                         "buffer's output, because R223 is beside J2 (K-21)",
-    **{f"MUX_OUT{n}": "B-17: one of the 16 traces to the Intan-side INA105s"
-       for n in range(1, 9)},
+    # B-17 rev B (ruling 83): the mux bank is gone; U39 and U41 tap the NI buffers' outputs.
+    "A_PD1_NI_BUF": "B-17 rev B (ruling 83): U32's output to U39 pin 3, across y = 120",
+    "A_PD2_NI_BUF": "B-17 rev B (ruling 83): U32's output to U41 pin 3, across y = 120",
     # G-11 as amended 2026-11-20. J1's two ground pins are both AGND (G-15), so J1 is on
     # the AGND side of the star and the digital side's supply crosses beside NT1.
     "P5_RAW": "G-11 as amended: J1 pin 3 to F4, crossing at NT1 (G-15, P-2)",
@@ -225,37 +244,51 @@ EXPECTED_CROSSINGS: dict[str, str] = {
 }
 
 # ---------------------------------------------------------------------------
-# Panel positions. floorplan.md §2 gives the ORDER on each face and each item's width, and
-# panel-elevations.md §2 the 18.0 mm BNC pitch; no source gives an X. The centres below are
-# this placement's, recorded in hardware/breakout/placement.md §2, and M-2 makes them the
-# panel's: "the panel is drawn from the placed footprints".
+# Panel positions: floorplan.md §R.1 and §R.2 (the order, x increasing in the board frame,
+# and each centre), panel-elevations.md §R.2. M-2 makes them the panel's: "the panel is
+# drawn from the placed footprints". Recorded in hardware/breakout/placement.md §2.
 # ref -> (face, centre X along the edge)
 # ---------------------------------------------------------------------------
 PANEL_TOL_MM = 0.1  # constraints M-2
 
 PANEL: dict[str, tuple[str, float]] = {
-    # front, left to right (floorplan §2.1)
-    "J45": ("front", 34.5), "J5": ("front", 81.0),
-    "J46": ("front", 121.0), "J48": ("front", 139.0), "J50": ("front", 157.0),
-    "J37": ("front", 175.0), "J39": ("front", 193.0), "J41": ("front", 211.0),
-    "J43": ("front", 229.0), "J36": ("front", 275.0),
-    # back, left to right (floorplan §2.2)
+    # front (§R.1; ruling 78, confirmed by the user 2026-12-07: "J45 first")
+    "J45": ("front", 34.5), "J5": ("front", 100.0),
+    "J46": ("front", 125.0), "J50": ("front", 143.0), "J43": ("front", 161.0),
+    "J36": ("front", 238.5),
+    # back (§R.1, §R.2; J13 to J3 are rev A's, so the IO Board keeps its place over them)
     "J13": ("back", 9.5), "J15": ("back", 27.5), "J17": ("back", 45.5), "J6": ("back", 63.5),
-    "J3": ("back", 107.0), "J57": ("back", 182.0), "J2": ("back", 226.0),
-    "J19": ("back", 298.0),
-    "J29": ("back", 346.0), "J26": ("back", 364.0), "J24": ("back", 382.0),
-    "J22": ("back", 400.0), "J20": ("back", 418.0),
+    "J3": ("back", 107.0), "J57": ("back", 185.0), "J2": ("back", 228.7),
+    "J19": ("back", 296.4),
+    "J29": ("back", 343.5), "J26": ("back", 361.5), "J24": ("back", 379.5),
+    "J22": ("back", 397.5), "J20": ("back", 415.5),
 }
-FRONT_ORDER = ["J45", "J5", "J4", "J46", "J48", "J50", "J37", "J39", "J41", "J43", "J36"]
+# J4 is not in the front's order (ruling 79): the button is on the panel above the row, and
+# J4's pads are the wire's, at J4_PAD_CENTRE in DGND, on no edge.
+FRONT_ORDER = ["J45", "J5", "J46", "J50", "J43", "J36"]
 BACK_ORDER = ["J13", "J15", "J17", "J6", "J3", "J57", "J2", "J19",
               "J29", "J26", "J24", "J22", "J20"]
-BNC_PITCH_MM = 18.0  # panel-elevations.md §2
+BNC_PITCH_MM = 18.0  # panel-elevations.md §2; M-4 rev B
 BNC_GROUPS = [
-    ["J46", "J48", "J50", "J37", "J39", "J41", "J43"],
+    ["J46", "J50", "J43"],
     ["J13", "J15", "J17", "J6"],
     ["J29", "J26", "J24", "J22", "J20"],
 ]
-FAN_STRIP_X = 310.0  # M-6 as amended; floorplan §2.1: no front connector at X >= 310
+# Rev A's FAN_STRIP_X (M-6, the front fan strip) is retired with the front fans (ruling 84).
+
+# J4's board pads, the panel button's wire (§R.1, ruling 79): the mean of its four pads.
+J4_PAD_CENTRE = (92.0, 146.0)
+# The status LEDs under the front panel's two LED windows (ruling 80, §R.1): ref -> (x, y,
+# window), and each window's x extent. Each LED in its own domain's region.
+LED_WINDOWS = {"L": (69.0, 86.0), "R": (180.0, 202.0)}
+FRONT_LEDS: dict[str, tuple[float, float, str]] = {
+    "D48": (71.0, 177.0, "L"),    # NI_5V, NI
+    "D42": (79.0, 177.0, "L"),    # +5V power good, DGND
+    "D43": (82.0, 177.0, "L"),    # heartbeat, DGND (K-10)
+    "D47": (188.0, 177.0, "R"),   # ISO_5V, INTAN
+    "D40": (196.0, 177.0, "R"),   # +12V power good, AGND
+    "D41": (199.0, 177.0, "R"),   # -12V power good, AGND
+}
 
 # How each connector family is located from its own pads, so the check does not depend on
 # where a footprint's origin happens to be.
@@ -291,13 +324,14 @@ DSUB_SHELL_TO_EDGE_MM = 11.32
 BNC_BODY_FACE_BEYOND_EDGE_MM = 0.0
 PANEL_THICKNESS_MM = 3.0   # d3-panel-thickness.md
 
-# The board's own mounting holes (M-16), task R0. The user's decision, 2026-11-22: "Use these
-# 8"; then (5, 20), which lies under the CM5 IO Board, moved to (165.5, 12) ("Move to (165.5,
-# 12)"). The positions are proposals measured on the placed board: at each, the keep-out's
-# radius clears every courtyard, and none is in the NI or Intan island. Board frame, mm.
+# The board's own mounting holes (M-16 rev B, ruling 81, floorplan.md §R.1). Rev A's eight
+# (the user's, 2026-11-22) are off rev B's board or on its connectors. At each, the keep-out's
+# radius clears every courtyard; none has its keep-out in the NI or Intan island or under
+# the IO Board; and an M3 washer's edge (3.5 mm) is 2.5 mm or more (B-7) from island copper,
+# since the screw and standoff are chassis metal. Board frame, mm.
 MOUNTING_HOLES: dict[str, tuple[float, float]] = {
-    "H3": (165.5, 12.0), "H4": (212.5, 16.5), "H5": (425.0, 41.5), "H6": (83.0, 125.5),
-    "H7": (287.0, 120.0), "H8": (100.0, 220.5), "H9": (300.0, 223.5), "H10": (425.0, 225.0),
+    "H3": (200.0, 26.0), "H4": (419.0, 26.0), "H5": (419.0, 174.0), "H6": (300.0, 92.0),
+    "H7": (285.0, 174.0), "H8": (105.5, 150.0), "H9": (215.0, 92.0), "H10": (84.0, 166.0),
 }
 MOUNTING_HOLE_DRILL_MM = 3.2   # M3 clearance, unplated and with no net (M-16)
 # [engineering judgment]: an M3 washer is 7 mm across; 3.6 mm is its radius plus margin. The
@@ -305,11 +339,21 @@ MOUNTING_HOLE_DRILL_MM = 3.2   # M3 clearance, unplated and with no net (M-16)
 # least this far from the hole's centre.
 MOUNTING_KEEPOUT_R_MM = 3.6
 KEEPOUT_R_TOL_MM = 0.05   # how far beyond the radius an edge of the polygon may lie
-IO_BOARD_OUTLINE = (0.0, 0.0, 160.0, 90.0)   # the CM5 IO Board, User.Comments (floorplan §6.3)
+IO_BOARD_OUTLINE = (0.0, 0.0, 160.0, 90.0)   # the CM5 IO Board, User.Comments (§R.1, §6.3)
+# its two inboard standoff holes (floorplan §6.6, unchanged in §R.1)
+IO_BOARD_HOLES: dict[str, tuple[float, float]] = {"H1": (27.5, 77.0), "H2": (149.0, 77.0)}
 POS_TOL_MM = 0.01
 
-# the CM5 IO Board's two inboard standoff holes (floorplan §6.6), and the eight above
-MECHANICAL = {"H1", "H2"} | set(MOUNTING_HOLES)
+# Three fiducials (ruling 82, §R.1): Fiducial_1mm_Mask3mm, no net, off the BOM, not on one
+# line. FID1 is under the IO Board's outline, where the board is bare at assembly. No
+# courtyard comes within FIDUCIAL_CLEAR_MM of a fiducial's centre (ruling 82: 3 mm).
+FIDUCIALS: dict[str, tuple[float, float]] = {
+    "FID1": (5.0, 80.0), "FID2": (420.0, 100.0), "FID3": (380.0, 176.0),
+}
+FIDUCIAL_CLEAR_MM = 3.0
+
+# the IO Board's two standoff holes, the eight mounting holes and the three fiducials
+MECHANICAL = set(IO_BOARD_HOLES) | set(MOUNTING_HOLES) | set(FIDUCIALS)
 
 # ---------------------------------------------------------------------------
 # Reading the board file.
@@ -647,6 +691,21 @@ def run_checks(pcb_text: str, contract: dict,
             fails.append(f"1: mechanical hole {ref} is missing")
         elif "board_only" not in f.attr:
             fails.append(f"1: {ref} is not marked board_only")
+    for ref, (fx_, fy_) in FIDUCIALS.items():
+        f = by_ref.get(ref)
+        if f is None:
+            continue
+        if abs(f.x - fx_) > POS_TOL_MM or abs(f.y - fy_) > POS_TOL_MM:
+            fails.append(f"1: fiducial {ref} is at ({f.x:.3f}, {f.y:.3f}), ruling 82's "
+                         f"position is ({fx_}, {fy_})")
+        if [p.net for p in f.pads] != [None] or "exclude_from_bom" not in f.attr:
+            fails.append(f"1: fiducial {ref} is not one pad with no net, off the BOM (R82)")
+        for o in fps:
+            if o.ref != ref and o.crtyd is not None:
+                d = dist_to_box(f.x, f.y, o.crtyd)
+                if d < FIDUCIAL_CLEAR_MM:
+                    fails.append(f"1: {o.ref}'s courtyard is {d:.3f} mm from fiducial {ref}, "
+                                 f"under {FIDUCIAL_CLEAR_MM} (R82)")
     for ref, (hx, hy) in MOUNTING_HOLES.items():
         f = by_ref.get(ref)
         if f is None:
@@ -731,13 +790,8 @@ def run_checks(pcb_text: str, contract: dict,
                          f"locating pads, expected {want_depth:.3f}")
         if not outward_ok:
             fails.append(f"3: {ref} faces inward: its mating face is toward the board")
-        if face == "front" and got_x >= FAN_STRIP_X:
-            fails.append(f"3: {ref} is behind the intake fan strip (X >= {FAN_STRIP_X}), M-6")
     report["panel_connectors"] = len(centres)
     report["panel_worst_error_mm"] = worst
-    j4 = by_ref.get("J4")
-    if j4 is not None:
-        centres["J4"] = sum(p.x for p in j4.pads) / len(j4.pads)
     for order, name in ((FRONT_ORDER, "front"), (BACK_ORDER, "back")):
         have = [r for r in order if r in centres]
         if sorted(have, key=lambda r: centres[r]) != have:
@@ -822,8 +876,9 @@ def run_checks(pcb_text: str, contract: dict,
         fails.append(f"5: the board outline is not {BOARD_W} x {BOARD_H} at the origin")
     slots = [e for e in edges if e not in outline]
     report["slots"] = len(slots)
-    if len(slots) != 2:
-        fails.append(f"5: {len(slots)} cutouts on Edge.Cuts, expected 2 (one per slotted line)")
+    if len(slots) != len(SLOTTED_LINES):
+        fails.append(f"5: {len(slots)} cutouts on Edge.Cuts, expected {len(SLOTTED_LINES)} "
+                     f"(one per slotted line)")
     for s in slots:
         b = bbox(s)
         if not (b[0] > EPS and b[1] > EPS and b[2] < BOARD_W - EPS and b[3] < BOARD_H - EPS):

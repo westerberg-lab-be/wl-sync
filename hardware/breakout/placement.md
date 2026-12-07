@@ -15,6 +15,14 @@ Where the sources lack a dimension the text says "not in the sources".
 board is routed.** The generator writes the file whole. It refuses to overwrite a board
 that has routed items unless it is given `--force`.
 
+> **2026-12-07: rev B (task 6).** The generator now places rev B: 425 × 180 mm, front
+> order `J45` · `J5` · Intan ×3 · `J36`, the NI island 0 to 75 × 94 to 180, the Intan
+> island 113 to 192 × 120 to 180, the split at x = 172 (`floorplan.md` §R, rulings 73 to
+> 87). Rev B's frame is board y = 180 − floorplan Y. §2 and §7 open with what rev B
+> changed; the rest of this note is rev A's record, kept for the reasoning that rev B
+> reuses, and its coordinates are rev A's. The committed board file stays rev A until the
+> plan's Task 12.
+
 ## 1. The frame
 
 The board file uses KiCad's frame: x to the right, y down. `floorplan.md` uses X to the
@@ -35,6 +43,26 @@ nothing mirrored. Every coordinate below is given as (x, y) in the board file's 
 | Board mounting holes | **eight placed**, `H3` to `H10` | Not in the sources; placed by task R0 on the user's decision of 2026-11-22: unplated 3.2 mm, no net, each in a 3.6 mm keep-out (M-16; §7, "The board's mounting holes"; constraints Open question 8). |
 
 ## 2. Panel connectors
+
+### Rev B (task 6, 2026-12-07)
+
+The centres are `floorplan.md` §R.1's table, held once in
+`check_breakout_placement.PANEL`; the generator derives its anchors from it.
+
+| Face | Ref: centre X |
+|---|---|
+| Front (board y = 180) | `J45` 34.5, `J5` 100.0, `J46` 125.0, `J50` 143.0, `J43` 161.0, `J36` 238.5 |
+| Back (board y = 0) | `J13` 9.5, `J15` 27.5, `J17` 45.5, `J6` 63.5, `J3` 107.0, `J57` 185.0, `J2` 228.7, `J19` 296.4, `J29` 343.5, `J26` 361.5, `J24` 379.5, `J22` 397.5, `J20` 415.5 |
+
+`J4` is no longer near the front row: the button is on the panel (ruling 79) and `J4`'s pads,
+for its wire, have their centre at (92.0, 146.0) in the `DGND` tongue. It is not in the
+front face-order check.
+
+Between two panel connectors the generator refuses only an overlap, not the search's
+0.25 mm courtyard gap: the panel decides their positions (M-2), and at §R.1's centres the
+courtyards of `J2` and `J19` are 0.07 mm apart (their allotments meet at x = 261.7).
+
+The tables below are rev A's.
 
 The sources give the **order** on each face (floorplan §2.1, §2.2), each item's width and
 the 18.0 mm BNC pitch (`panel-elevations.md` §2). No source gives an X. The centres below
@@ -317,6 +345,59 @@ proposals. A person who wants a part elsewhere moves it in the generator, by add
 Search parameters, none of which is a dimension of the design: 0.25 mm between courtyards,
 1.0 mm from a courtyard to a board edge, a 0.25 mm grid. Reference text is 0.8 mm high and
 horizontal, and each has its own free box.
+
+### Rev B anchors (task 6, 2026-12-07)
+
+Rev B places 565 footprints: 19 panel connectors, 139 anchors, 394 by the rules above, 2 IO
+Board standoff holes, 8 mounting holes and 3 fiducials. Where a group keeps rev A's
+arrangement, the generator writes it relative to the part or line it serves, so it moved
+with that part. Each group, and why it is there:
+
+| Anchors | Where (board frame) | Reason |
+|---|---|---|
+| `U56`, `U57`, `U58`, `U59`, `U61`, `U60` | x = 75 (the NI side line), y 103, 115, 127, 139, 151, 163; rot 180 | §R.4, ruling 76; B-10 (pins 1 to 8 on the `DGND` side, +x). Rev A's 12 mm pitch and order. `U60`, the barcode optocoupler, is the front-most, nearest `J45` (K-4). One 2.0 mm slot under all six (B-11). |
+| `U62` | (40, 88.92), rot 0 | Ruling 76: the NI back line y = 94. The slot passes between pins 2 and 4, so pin 1 is 5.08 mm on the `DGND` side. x = 40 is mid-line, away from the corner. Its `DGND` half is under the IO Board's outline (X-3: the underside is 29.25 mm up). Its slot is 2.5 mm (B-3). **[engineering judgment]** for x. |
+| `U65`, `U63`, `C162`, `U2` | x 124, 136.5, 141, 145.5 on y = 120 | Ruling 77: the Intan line's `DGND`-facing part, x 113 to 172. Rev A's order and offsets, without `U64` (removed). `U65`, the barcode optocoupler, at the left end (K-4 rev B). |
+| `U39`, `U41` | (177, 126), (185.2, 126), rot 270 | B-17 rev B (ruling 83): wholly on the island, pins 1 to 4 facing the line's `AGND`-facing part (x 172 to 192), 6 mm behind it as in rev A. |
+| `C10`, `FB1`, `C11`, `U3`; `C16`, `FB2`, `C17`, `U4` | y 138.5 and 147, x from 153 down to 137 | P-4: each pi filter in line, at rev A's offsets from `U2`; §R.3 "U3/U4 about 18 to 27 behind it as in rev A". `U4` is rev B's ADP7182 (TSOT-23-5). |
+| `NT4`, `TP5`, `TP7`, `TP6`, `U75` | `NT4` at `U63` + (2.5, 17.58); TPs at y 143; `U75` (124, 153) | G-6 (`NT4` at `U63`'s secondary pins, rev A's offset). P-15. `U75` (rev B: SN74AHCT540) between `U65` and `J46`/`J50`, whose signals it buffers. **[engineering judgment]** for `U75` and the TPs. |
+| `J1`, `NT1`, `NT2`, `NT3`, `J56`, `F1` to `F4`, `D1`, `D2`, `D3`, `D44`, `U1` | `J1` (175.5, 23); `NT1` on x = 172 at y 37.5; the rest round `J1` | Ruling 75 and §R.1: the star at the back edge on the split, beside the M12 inlet. G-1, G-2, G-5, G-15, P-1, P-2, P-13, G-14, G-24: rev A's arrangement round `J1`, relative to it. `J1` clears `J57`'s body (to y 16.0). |
+| `J52`, `J53` | (4, 60), (4, 66), rot 90 | P-14 rev B (ruling 84): `DGND`, by the left side wall, under the IO Board's outline. 12 mm from `FID1`. **[engineering judgment]** for y. |
+| `J7`, `J18`, `U66`, `U15`, `U74`, `U14`, `J8` to `J12`, `U5`, `U6`, `U7` | rev A's places | The `DGND` region behind the NI island is unchanged by rev B (M-17, K-6, K-8, K-30, G-23). |
+| `U8`/`U70`, `U9`/`U71`, `U11`/`U73`, `U10`/`U72` | x 89 and 98 (NI_X + 14, + 23), y 109, 120, 131, 158.75; rot 180 | K-33: each pair side by side, 14 and 23 mm from the NI line as in rev A. Rev B's tongue also holds `J4`'s pads (ruling 79), `H8` and `H10` (ruling 81), so the pairs are not each level with their optocouplers as in rev A. **[engineering judgment]** |
+| `U13`, `U69`, `U12` | y 105.5, x 110, 120, 130 | The reward logic. Rev A's place behind `J5` has no room in rev B; it moves to the `DGND` strip between `J7` (`RWD_CMD`) and the Intan line. **[engineering judgment]** |
+| `J4` | origin (85.75, 143.5); pad centre (92.0, 146.0) | Ruling 79, §R.1. The generator asserts the pad centre. |
+| `D48`, `D42`, `D43`; `D47`, `D40`, `D41` | x 71, 79, 82 and 188, 196, 199; y 177; rot 90 | Ruling 80: under the left (69 to 86) and right (180 to 202) LED windows; rot 90 so two 0603 courtyards fit 3.0 mm apart. Their resistors go with them by rule 4 (the rev-A overrides for `R192` to `R194`, `D40` to `D43` are gone). |
+| `U54`, `U76`, `U55` | (178, 50), (178, 62), (188, 46) | K-25, G-12, G-13: on the `AGND` side of the split, inside G-10's corridor (y 16 to 70, ruling 75), in front of the star. |
+| `U31` to `U34`; `U35` to `U37` | `J36` − 24 + 14i at y 152; `J2` − 20 + 16i at y 26 | K-18, K-19: rev A's offsets from their connectors. |
+| `U16` to `U30`, `U22`, `J28`, `J30`, `J32` | rev A's offsets from `J19` and the BNCs | K-11, K-14, K-16, K-23. |
+| NI pull-ups (`R123` to `R169`, odd) | rev A's offsets from their optocoupler | Tasks J2 and J3 (below), relative to each optocoupler. `_J2_WEST` and `_J3_SOUTH` keep their meaning. |
+| `C14`, `C15`, `R1`, `C12`, `C13` | rev A's offsets from `U3` | Task R6 (below). Rev A's matching set for `U4` (`C20`, `C21`, `R3`, `R4`) does not apply to the ADP7182; pass 3 places it. |
+| `R64`, `R70`, `R76`, `D35` to `D38`, `R71` | rev A's offsets from `J26` and `J29` | Task R9 (below). |
+| `H3` to `H10` | §R.1 | M-16 rev B, ruling 81. Each with its `mh_<ref>` keep-out. |
+| `FID1` (5, 80), `FID2` (420, 100), `FID3` (380, 176) | §R.1 | Ruling 82. `Fiducial_1mm_Mask3mm`, no net, off the BOM; no courtyard within 3.0 mm. |
+
+**Removed** (their parts are gone from the netlist contract): the mux bank and its labels,
+`U38` to `U53` except `U39` and `U41`, `U64` with `C139`, `R176`, `R178`, `U67`, `U68`,
+`J37`, `J39`, `J41`, `J48`, `J54`, `J55`. Also removed: the hold of `C75` and of `U4`'s output
+capacitors, the explicit label places of `HOLE_LABEL` and `LABEL_MOVED` (except `R70` and
+`R71`, now relative), and the fan-strip check (M-6 has no fan strip in rev B).
+
+**New overrides** (rule 1): `R225` to `R230` at `U16` to `U21` and `R231` to `R237` at
+`U24` to `U27`, `R64`, `R70`, `R76` (K-15 rev B: each shield leg's 1 k at its receiver);
+`R262`, `C164` at `U4` (its noise-reduction pair); `TP8`, `TP9` at `NT1`; `TP10`, `TP11`
+at `J45`; `TP12` at `U63`; `TP20` to `TP23` at `U54` (ruling 86).
+
+**The back lockup** moves to (412.0, 104.0), its box x 278.1 to 412.0, y 104.0 to 133.5,
+between the back analog section and the NI buffer bank, 7.6 mm from `H6`'s keep-out. Its
+clear space and caption are reserved before pass 3, so no pad lands in it.
+
+**Three slots**: the NI side line (2.0 mm, B-11), the NI back line under `U62` (2.5 mm,
+B-3), and the Intan line (rev A's sections without `U64`).
+
+What rev B costs: the pass-3 parts of `U61` (`R162`, `R164`, `R166`, `R168`, its LED series
+resistors) land 22 to 26 mm from it, because `J4`'s pads and `H10` fill the tongue beside
+it. Rev A had them within 5 mm. The router and the judge see this.
 
 ### Pull-ups anchored by task J2 (2026-11-21)
 
