@@ -3082,3 +3082,250 @@ def test_u4_is_not_tps7a3001(nodes, values):
         "TPS7A3001 has no stock at any distributor and a 26-week lead (design §4a item 3)"
     )
     assert any(r == "U4" for r, *_ in nodes["ISO_N12"]), "U4 no longer makes ISO_N12"
+
+
+# ===========================================================================
+# Rev B (2026-12-07), Task 3: the approved rev-A analog fixes, carried in. Source:
+# .superpowers/sdd/2026-11-22-breakout-routing/prefab/eco/DESIGN.md §1 rows 1-5 and 7
+# (git-ignored; main checkout), with the SPICE testbenches beside it in ../spice/eco/ and
+# the first-pass findings in ../spice/REPORT.md §2.1-2.5. Row 6 (the MUX506) does not
+# apply: Task 2 removed the whole mux bank.
+# ===========================================================================
+
+EYE_CHANNELS = ("LX", "LY", "RX", "RY", "LP", "RP")
+SHIELD_LEG_PLAIN_BNC = ("A_AMB", "A_ACC", "A_JOY_X", "A_JOY_Y")
+SHIELD_LEG_MISC = ("A_MISC1", "A_MISC2", "A_MISC3")
+SHIELD_LEG_REFS = {f"R{n}" for n in range(225, 238)}  # R225-R237, the ECO's allocation
+
+
+def _shield_leg_specs() -> list[tuple[str, str, str]]:
+    """(channel, shield net, -In net) for the 13 INA105 channels."""
+    specs = [(f"A_EYE_{c}", "ACCESIO_AGND", f"A_EYE_{c}_INN") for c in EYE_CHANNELS]
+    specs += [(ch, f"{ch}_SHLD", f"{ch}_SHLD_IN") for ch in SHIELD_LEG_PLAIN_BNC + SHIELD_LEG_MISC]
+    return specs
+
+
+def _pin_is_on(nodes, net: str, ref: str, pin: str) -> bool:
+    return any(r == ref and p == pin for r, p, _pf, _t in nodes.get(net, []))
+
+
+def _check_shield_legs(nodes, values) -> None:
+    """Each of the 13 INA105 channels reaches its -In pin through one 1k in the shield leg.
+    SPICE (REPORT.md §2.2): 1k in the signal leg only gave 34 dB CMRR; 1k in both legs
+    gives 86 dB. The MISC channels divide the shield leg too, so their -In pin sits one
+    divider further on; the new net there is the divider's input, which carries the
+    header's pin 2 and the shield-leg divider's upper resistor."""
+    legs = []
+    for ch, shield, inn in _shield_leg_specs():
+        assert inn in nodes, f"{ch}: no net {inn!r} -- the shield leg is not cut"
+        rs = _bridging_resistor_refs(nodes, shield, inn)
+        assert len(rs) == 1, f"{ch}: expected one resistor from {shield} to {inn}, found {sorted(rs)}"
+        (r,) = rs
+        assert values[r] == "1k", f"{ch}: shield-leg resistor {r} is {values[r]!r}, not 1k"
+        legs.append(r)
+        if ch in SHIELD_LEG_MISC:
+            hdr = [x for x in nodes[inn] if x[0].startswith("J") and x[1] == "2"]
+            assert hdr, f"{ch}: header pin 2 is not on {inn} -- the divider would bypass the leg"
+            hi = _bridging_resistor_refs(nodes, inn, f"{ch}_SHLD_MID")
+            assert len(hi) == 1, f"{ch}: divider's upper resistor is not on {inn}: {sorted(hi)}"
+            # The -In pin is reached through the header from SHLD_DIV, never from the raw shield.
+            assert not any(values.get(x[0]) == "INA105KU" and x[1] == "2" for x in nodes[shield]), (
+                f"{ch}: the INA105's -In pin is on the raw shield net {shield}"
+            )
+        else:
+            ina = [x for x in nodes[inn] if values.get(x[0]) == "INA105KU" and x[1] == "2"]
+            assert len(ina) == 1, f"{ch}: the INA105's -In pin (2) is not on {inn}"
+            assert not any(values.get(x[0]) == "INA105KU" and x[1] == "2" for x in nodes[shield]), (
+                f"{ch}: the INA105's -In pin is still on {shield}, bypassing the 1k"
+            )
+    assert len(set(legs)) == 13 and set(legs) == SHIELD_LEG_REFS, (
+        f"the 13 shield-leg resistors should be R225-R237, found {sorted(legs)}"
+    )
+
+
+def test_shield_legs(nodes, values):
+    _check_shield_legs(nodes, values)
+
+
+def test_shield_legs_fire_when_minus_in_returns_to_the_shield(nodes, values):
+    corrupted = dict(nodes)
+    inn = [x for x in nodes["A_AMB_SHLD_IN"] if values.get(x[0]) == "INA105KU"]
+    corrupted["A_AMB_SHLD_IN"] = [x for x in nodes["A_AMB_SHLD_IN"] if x not in inn]
+    corrupted["A_AMB_SHLD"] = list(nodes["A_AMB_SHLD"]) + inn
+    with pytest.raises(AssertionError, match=r"A_AMB: .*(-In pin|bypassing)"):
+        _check_shield_legs(corrupted, values)
+
+
+def test_shield_legs_fire_on_a_missing_leg(nodes, values):
+    corrupted = dict(values) | {"R226": "0"}
+    with pytest.raises(AssertionError, match=r"shield-leg resistor R226"):
+        _check_shield_legs(nodes, corrupted)
+
+
+def test_shield_legs_fire_when_a_misc_divider_skips_the_leg(nodes, values):
+    corrupted = dict(nodes)
+    hdr = [x for x in nodes["A_MISC2_SHLD_IN"] if x[0].startswith("J") and x[1] == "2"]
+    corrupted["A_MISC2_SHLD_IN"] = [x for x in nodes["A_MISC2_SHLD_IN"] if x not in hdr]
+    corrupted["A_MISC2_SHLD"] = list(nodes["A_MISC2_SHLD"]) + hdr
+    with pytest.raises(AssertionError, match=r"A_MISC2: header pin 2"):
+        _check_shield_legs(corrupted, values)
+
+
+MISC_DIVIDER_LOWER_LEGS = {
+    "R63": ("A_MISC1_MID", "signal"), "R65": ("A_MISC1_SHLD_MID", "shield"),
+    "R69": ("A_MISC2_MID", "signal"), "R71": ("A_MISC2_SHLD_MID", "shield"),
+    "R75": ("A_MISC3_MID", "signal"), "R77": ("A_MISC3_SHLD_MID", "shield"),
+}
+
+
+def _check_misc_dividers_19k6(nodes, values) -> None:
+    """Both legs' lower resistors are 19.6k 0.1 %: with the shield-leg 1k in, the divider
+    must come out at /2 (SPICE: 0.4997; 0.395 with the rev-A 10k, REPORT.md §2.1). The
+    ECO's own 18.7k/16.5k pair was wrong once the shield 1k is in."""
+    for r, (mid, leg) in MISC_DIVIDER_LOWER_LEGS.items():
+        assert r in _bridging_resistor_refs(nodes, mid, "AGND"), f"{r} is not the {leg} leg's {mid}->AGND resistor"
+        assert values[r] == "19.6k 0.1%", f"{r} ({leg} lower leg) is {values[r]!r}, not 19.6k 0.1%"
+
+
+def test_misc_dividers_19k6(nodes, values):
+    _check_misc_dividers_19k6(nodes, values)
+
+
+def test_misc_dividers_fire_on_the_rev_a_value(nodes, values):
+    corrupted = dict(values) | {"R65": "10.0k 0.1%"}
+    with pytest.raises(AssertionError, match=r"R65 .*19\.6k"):
+        _check_misc_dividers_19k6(nodes, corrupted)
+
+
+def _check_mic_polarity(nodes, values) -> None:
+    """A_MIC is non-inverting: the signal (clamp) side drives the + node, the shield side
+    the - node. Rev A had them swapped, giving -0.909 (REPORT.md §2.3, SPICE)."""
+    assert _net_of_pin(nodes, "R44", "1") == {"A_MIC_CLAMP"}
+    assert _net_of_pin(nodes, "R44", "2") == {"A_MIC_DAP"}, (
+        f"R44 pad 2 is on {sorted(_net_of_pin(nodes, 'R44', '2'))}, not A_MIC_DAP"
+    )
+    assert _net_of_pin(nodes, "R46", "1") == {"A_MIC_SHLD"}
+    assert _net_of_pin(nodes, "R46", "2") == {"A_MIC_DAN"}, (
+        f"R46 pad 2 is on {sorted(_net_of_pin(nodes, 'R46', '2'))}, not A_MIC_DAN"
+    )
+    assert values["R47"] == "11.0k 0.1%", f"R47 is {values['R47']!r}, not 11.0k 0.1%"
+    assert "R47" in _bridging_resistor_refs(nodes, "A_MIC_DAP", "AGND")
+
+
+def test_mic_polarity(nodes, values):
+    _check_mic_polarity(nodes, values)
+
+
+def test_mic_polarity_fires_on_the_rev_a_wiring(nodes, values):
+    """Rev A verbatim: R44 pad 2 on A_MIC_DAN."""
+    moved = [x for x in nodes["A_MIC_DAP"] if x[:2] == ("R44", "2")]
+    corrupted = dict(nodes)
+    corrupted["A_MIC_DAP"] = [x for x in nodes["A_MIC_DAP"] if x not in moved]
+    corrupted["A_MIC_DAN"] = list(nodes["A_MIC_DAN"]) + moved
+    with pytest.raises(AssertionError, match=r"R44 pad 2"):
+        _check_mic_polarity(corrupted, values)
+
+
+def test_mic_polarity_fires_on_the_rev_a_r47(nodes, values):
+    corrupted = dict(values) | {"R47": "10.0k 0.1%"}
+    with pytest.raises(AssertionError, match=r"R47 is"):
+        _check_mic_polarity(nodes, corrupted)
+
+
+def _check_mic_caps_c0g(values) -> None:
+    """The mic filter's four capacitors are C0G/NP0: X7R lost 20-30 % of its capacitance
+    over temperature and bias and moved the 15 kHz attenuation to 4.6 dB (REPORT.md §2.3)."""
+    for c in ("C54", "C55", "C56", "C57"):
+        assert re.search(r"C0G|NP0", values[c]), f"{c} is {values[c]!r}, not C0G/NP0"
+
+
+def test_mic_caps_c0g(values):
+    _check_mic_caps_c0g(values)
+
+
+def test_mic_caps_c0g_fires_on_x7r(values):
+    corrupted = dict(values) | {"C56": "1.5nF X7R"}
+    with pytest.raises(AssertionError, match=r"C56 is"):
+        _check_mic_caps_c0g(corrupted)
+
+
+def _check_u69_powerup(nodes, values) -> None:
+    """U69's nRD (pin 3) is held low through a 442k/1uF network at power-up, so the
+    one-shot cannot fire on the trigger state it powers up in (a ~199 ms reward pulse
+    1-6 ms after power-up; Nexperia 74HC123/74HCT123 §12.2). Pin 14 (1CEXT) is grounded
+    externally to pin 8, per that datasheet's Fig 13 note."""
+    assert _net_of_pin(nodes, "U69", "14") == {"DGND"}, (
+        f"U69 pin 14 is on {sorted(_net_of_pin(nodes, 'U69', '14'))}, not DGND"
+    )
+    assert "U69_CEXT" not in nodes
+    assert _net_of_pin(nodes, "U69", "3") == {"U69_RD"}, (
+        f"U69 pin 3 is on {sorted(_net_of_pin(nodes, 'U69', '3'))}, not U69_RD"
+    )
+    refs = {r for r, *_ in nodes["U69_RD"]}
+    assert refs == {"U69", "R238", "C163"}, f"U69_RD should carry U69, R238 and C163, found {sorted(refs)}"
+    assert values["R238"] == "442k" and "R238" in _bridging_resistor_refs(nodes, "U69_RD", "+5V")
+    assert values["C163"] == "1uF" and any(r == "C163" for r, *_ in nodes["DGND"])
+
+
+def test_u69_powerup(nodes, values):
+    _check_u69_powerup(nodes, values)
+
+
+def test_u69_powerup_fires_when_pin_3_returns_to_5v(nodes, values):
+    corrupted = dict(nodes)
+    p3 = [x for x in nodes["U69_RD"] if x[:2] == ("U69", "3")]
+    corrupted["U69_RD"] = [x for x in nodes["U69_RD"] if x not in p3]
+    corrupted["+5V"] = list(nodes["+5V"]) + p3
+    with pytest.raises(AssertionError, match=r"U69 pin 3"):
+        _check_u69_powerup(corrupted, values)
+
+
+def test_u69_powerup_fires_when_pin_14_leaves_ground(nodes, values):
+    corrupted = dict(nodes)
+    p14 = [x for x in nodes["DGND"] if x[:2] == ("U69", "14")]
+    corrupted["DGND"] = [x for x in nodes["DGND"] if x not in p14]
+    corrupted["U69_CEXT"] = p14
+    with pytest.raises(AssertionError, match=r"U69 pin 14"):
+        _check_u69_powerup(corrupted, values)
+
+
+def _check_d29_d30_bav199(nodes, values) -> None:
+    """The photodiode clamps are BAV199 (<= 5 nA leakage, 2 pF), not BAT54S (<= 2 uA,
+    ~10 pF), on the 180k TIA summing node (REPORT.md §2.4). Same SOT-23 pinout: pin 1 on
+    -12V, pin 2 on +12V, pin 3 the clamped node."""
+    for ref, node in (("D29", "A_PD1_CLAMP"), ("D30", "A_PD2_CLAMP")):
+        assert values[ref] == "BAV199", f"{ref} is {values[ref]!r}, not BAV199"
+        assert _net_of_pin(nodes, ref, "1") == {"-12V"}
+        assert _net_of_pin(nodes, ref, "2") == {"+12V"}
+        assert _net_of_pin(nodes, ref, "3") == {node}
+
+
+def test_d29_d30_bav199(nodes, values):
+    _check_d29_d30_bav199(nodes, values)
+
+
+def test_d29_d30_bav199_fires_on_the_bat54s(nodes, values):
+    corrupted = dict(values) | {"D30": "BAT54S"}
+    with pytest.raises(AssertionError, match=r"D30 is"):
+        _check_d29_d30_bav199(nodes, corrupted)
+
+
+def _check_chassis_single_tie(nodes, values) -> None:
+    """CHASSIS_GND meets DGND at one place, the net tie NT3, and the earth stud is on it."""
+    chassis = {r for r, *_ in nodes["CHASSIS_GND"]}
+    dgnd = {r for r, *_ in nodes["DGND"]}
+    assert chassis & dgnd == {"NT3"}, f"CHASSIS_GND and DGND share {sorted(chassis & dgnd)}, not just NT3"
+    assert _net_of_pin(nodes, "NT3", "1") == {"CHASSIS_GND"} and _net_of_pin(nodes, "NT3", "2") == {"DGND"}
+    studs = [r for r, v in values.items() if v == "Chassis earth stud"]
+    assert studs == ["J56"] and "J56" in chassis, f"the chassis earth stud {studs} is not on CHASSIS_GND"
+
+
+def test_chassis_single_tie(nodes, values):
+    _check_chassis_single_tie(nodes, values)
+
+
+def test_chassis_single_tie_fires_on_a_second_bond(nodes, values):
+    corrupted = dict(nodes)
+    corrupted["DGND"] = list(nodes["DGND"]) + [x for x in nodes["CHASSIS_GND"] if x[0] == "J56"]
+    with pytest.raises(AssertionError, match=r"share"):
+        _check_chassis_single_tie(corrupted, values)

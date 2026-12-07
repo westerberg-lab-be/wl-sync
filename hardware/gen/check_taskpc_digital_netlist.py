@@ -825,8 +825,16 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str], footprints: dict
     check(len(oneshot_b) == 1 and oneshot_b[0].pin == "2", f"RWD_BTN_DEB: expected {oneshot_ref} pin 2 (B, trigger), found {oneshot_b}")
     oneshot_a = [n for n in nets.get("DGND", []) if n.ref == oneshot_ref and n.pin == "1"]
     check(len(oneshot_a) == 1, f"{oneshot_ref} pin 1 (A) expected on DGND (tied permanently low), not found")
-    oneshot_clr = [n for n in nets.get("+5V", []) if n.ref == oneshot_ref and n.pin == "3"]
-    check(len(oneshot_clr) == 1, f"{oneshot_ref} pin 3 (RD-bar/Clr) expected on +5V (never reset), not found")
+    # REV B (Task 3, ECO row 5): RD-bar is on its own net, U69_RD, held low at power-up by
+    # R238 (442k from +5V) and C163 (1uF to DGND) -- not on +5V, where rev A had it and
+    # fired a ~199 ms reward pulse 1-6 ms after power-up.
+    rd_nets = sorted(name for name, ns in nets.items() if any(n.ref == oneshot_ref and n.pin == "3" for n in ns))
+    check(rd_nets == [f"{oneshot_ref}_RD"], f"{oneshot_ref} pin 3 (RD-bar/Clr) expected on {oneshot_ref}_RD alone, found {rd_nets}")
+    rd_refs = {n.ref for n in nets[rd_nets[0]]}
+    check(rd_refs == {oneshot_ref, "R238", "C163"}, f"{rd_nets[0]}: expected {oneshot_ref}, R238 and C163 only, found {sorted(rd_refs)}")
+    check(any(n.ref == "R238" for n in nets.get("+5V", [])), "R238 (RD-bar pull-up, 442k) expected on +5V")
+    check(any(n.ref == "C163" for n in nets.get("DGND", [])), "C163 (RD-bar hold-off, 1uF) expected on DGND")
+    check(values.get("R238") == "442k" and values.get("C163") == "1uF", f"R238/C163 expected '442k'/'1uF', found {values.get('R238')!r}/{values.get('C163')!r}")
     # Rext/Cext: pin15 (REXT/CEXT, shared node with Rext's own far end on +5V) and pin14
     # (CEXT, shared node with Cext's own far end) -- confirms the RC network is genuinely
     # present, in series (TI SLVA720A Fig.3-1's own topology), not merely that SOME net
@@ -845,6 +853,9 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str], footprints: dict
     cext_matches = [(name, n) for name, ns in nets.items() for n in ns if n.ref == oneshot_ref and n.pin == "14"]
     check(len(cext_matches) == 1, f"{oneshot_ref} pin 14 (CEXT) not found on exactly one net: {cext_matches}")
     cext_net = cext_matches[0][0]
+    # Nexperia 74HC123/74HCT123 Fig 13 note: pin 14 is connected externally to pin 8 (GND).
+    # Rev A left it on its own, ungrounded net (U69_CEXT).
+    check(cext_net == "DGND", f"{oneshot_ref} pin 14 (CEXT) is on {cext_net!r}; it must be on DGND (Nexperia Fig 13 note)")
     c149_on_rcext = any(n.ref == "C149" for n in nets.get(rcext_net, []))
     c149_on_cext = any(n.ref == "C149" for n in nets.get(cext_net, []))
     check(
@@ -856,8 +867,9 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str], footprints: dict
     summary.append(
         f"One-shot confirmed between button and OR: RWD_BTN_DEB -> {oneshot_ref} "
         f"(74HCT123D) pin 2 (B) -> pin 13 (Q) -> RWD_BTN_PULSE -> {or_ref} pin 2 (B). "
-        f"A=DGND, RD-bar=+5V (never reset). RC network confirmed: +5V -> R191(442k) -> "
-        f"pin 15 -> C149(1uF) -> pin 14, in series (tW~199ms)."
+        f"A=DGND, RD-bar on U69_RD (R238 442k from +5V, C163 1uF to DGND: the power-up "
+        f"hold-off). RC network confirmed: +5V -> R191(442k) -> pin 15 -> C149(1uF) -> "
+        f"DGND, pin 14 on DGND (tW~199ms)."
     )
 
     debounce_refs = {n.ref for n in nets.get("RWD_BTN", []) if values.get(n.ref) == "SN74HCT14D"}
@@ -1435,6 +1447,20 @@ def self_test(
         good_nets, oneshot_wrong_part, "expected exactly 1 74HCT123D driving it", "one-shot part mix-up (74HCT123D -> 74HC123)",
     )
     results.append(f"One-shot part mix-up ({oneshot_ref_for_test}: 74HCT123D -> 74HC123, the CMOS- not TTL-threshold variant): caught -- {msg}")
+
+    # Rev B power-up hold-off: pin 3 back on +5V (rev A), and pin 14 off DGND (rev A).
+    rd_back = copy.deepcopy(good_nets)
+    p3 = [n for n in rd_back["U69_RD"] if n.ref == "U69"]
+    rd_back["U69_RD"] = [n for n in rd_back["U69_RD"] if n.ref != "U69"]
+    rd_back["+5V"] = list(rd_back["+5V"]) + p3
+    msg = _assert_fails(rd_back, good_values, "expected on U69_RD alone", "U69 pin 3 back on +5V")
+    results.append(f"U69 RD-bar returned to +5V (rev A: pulse at power-up): caught -- {msg}")
+    p14_off = copy.deepcopy(good_nets)
+    p14 = [n for n in p14_off["DGND"] if n.ref == "U69" and n.pin == "14"]
+    p14_off["DGND"] = [n for n in p14_off["DGND"] if n not in p14]
+    p14_off["U69_CEXT"] = p14
+    msg = _assert_fails(p14_off, good_values, "must be on DGND", "U69 pin 14 off DGND")
+    results.append(f"U69 pin 14 off DGND (rev A: CEXT left floating-ground): caught -- {msg}")
 
     # One-shot pulse-width component drift: R191 (Rext, should be 442k) edited.
     rext_drifted = dict(good_values)

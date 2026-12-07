@@ -138,7 +138,14 @@ z_out_ohm = 0.01
 feeds = ["F5", "M2", "D2"]
 note = """Series resistance in one input leg unbalances the bridge: CMRR falls to
 1/(R_series/50k). The mux R_on of ~180 ohm gives ~49 dB; the photodiode channels' extra
-1.6k RC gives ~30 dB."""
+1.6k RC gives ~30 dB. The analog front end is the same case: rev A put 1k in the signal leg
+only (the series resistor ahead of the clamp), so the board's own CMRR was 34 dB (gain
+0.980), not the part's 72-86 dB; misc x1 was 23 dB. Rev B puts a 1k in the shield leg too
+(R225-R237): 86 dB nominal, 65.7 dB minimum over a Monte Carlo (1k +-1 %, INA105 internal
+matching +-0.0125 %, absolute +-20 %). Source: SPICE with the TI INA105 model SBOM009,
+2026-12-06/07, REPORT.md 2.2 and eco/DESIGN.md 2. The +-20 % absolute resistor tolerance
+(25k nominal) alone moves a x1 gain by about +-1 % and a /2 gain by about +-2.5 %, so each
+channel needs a one-time gain calibration at bring-up."""
 
 [opax197]
 part = "OPA2197IDR, OPA4197IDR"

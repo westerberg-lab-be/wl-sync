@@ -97,9 +97,17 @@ is not a mismatch:
 
 | | Value | Against |
 |---|---|---|
-| Low | **1.63 V** | 0.87 V strobe low vs 2.50 V threshold |
+| Low | **1.19-1.31 V** | the clamp node's low level (1.24-1.26 V) vs a 2.43-2.58 V threshold, over the four corners below |
 | High | **2.50 V** | 5.00 V strobe high vs 2.50 V threshold |
 | Hysteresis | ~33 mV | 10k series / 1M feedback against a 3.3 V swing — this sheet's own k = 0.01 recipe |
+
+> **Corrected 2026-12-07.** This table gave the low margin as 1.63 V (the 2.50 V threshold less
+> the strobe's 0.87 V). The 0.87 V is the strobe's own low, but the comparator's input is the
+> clamp node behind the 100 ohm series resistor and the 1k pull-up to +5 V, which sits at
+> 1.24-1.26 V, not 0.87 V. SPICE (TI LM2901 model; `prefab/spice/07_misc/misc.py`, git-ignored)
+> over four corners (+5 V at 4.9-5.1 V, R209/R210 and R212 at 1 %) gives a low margin of
+> **1.19-1.31 V** and a high margin of 2.42-2.52 V. The stage is unchanged and still has ample
+> margin; only the number was wrong.
 
 Compare the alternative this replaces: driving an `SN74LVC541A` input directly **misses by
 70 mV** — its V_IL max is 0.8 V and the strobe's best published low is 0.87 V. That miss is

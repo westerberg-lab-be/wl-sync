@@ -109,10 +109,9 @@ channel-to-topology mapping restated in CHANNEL_KIND below):
      misc inputs carry switchable /1//2 attenuation so they accept +-10V". Otherwise
      identical to topology 1 (INA105), with a shunt-selectable divider inserted on BOTH
      legs -- signal (between the clamp node and the amplifier's own "+" input) AND shield
-     (between the shield node and the amplifier's own "-" input): two ALWAYS-PRESENT 10.0k
-     0.1% resistors per leg form a fixed /2 tap (loading the clamp/shield node negligibly --
-     20k into a source the 1k series resistor, or the shield's own 10R AGND bond, already
-     limits); each leg's own COMMON node (the one that actually reaches the amplifier) is
+     (between the shield node and the amplifier's own "-" input): two ALWAYS-PRESENT 0.1%
+     resistors per leg (10.0k over 19.6k from rev B; see the CORRECTION below, which
+     replaces rev A's claim that this load is negligible) form a fixed /2 tap; each leg's own COMMON node (the one that actually reaches the amplifier) is
      bridged by a physical shunt to EITHER the raw node directly (/1) OR the /2 tap (/2) at
      assembly/config time -- which position is populated is not a schematic-level electrical
      fact (same "the file that places a symbol only wires ITS OWN board" discipline this
@@ -166,6 +165,18 @@ channel-to-topology mapping restated in CHANNEL_KIND below):
      component library risk here, only a different member of an already-proven family.
      Both legs' own jumper positions are now the SAME PHYSICAL PART -- disagreement is a
      structural impossibility, not an assembly-discipline hope.
+
+     CORRECTION (rev B, Task 3; SPICE report REPORT.md 2.1, 2026-12-06). The sentence above
+     as first written called the dividers' load on the clamp/shield node "negligible"
+     and the /2 tap exact. Both were wrong. The divider hangs on a source that already has
+     the 1k series resistor, and on the INA105's own input network (25k per input pin: 50k
+     on +In, 25k on -In), so the loading is a bridge, not a tap. With rev A's 10.0k lower
+     legs, /2 came out at 0.395 (x1 at 0.9345, CMRR 23-25 dB). Rev B puts a 1k in each
+     shield leg (so both legs see the same source resistance) and makes all six lower
+     resistors 19.6k 0.1 % (R63, R65, R69, R71, R75, R77): /2 = 0.4997 (0.474-0.519 over
+     tolerance), x1 = 0.931, CMRR 85-86 dB. The INA105's +-20 % absolute resistor tolerance
+     alone moves /2 by about +-2.5 %, so every channel still needs a one-time gain
+     calibration at bring-up.
 
      Placed BEFORE the amplifier (not after), on both legs, same as the original design:
      INA105's own linear common-mode range is comfortably exceeded by a raw +-10V input on
@@ -228,6 +239,12 @@ channel-to-topology mapping restated in CHANNEL_KIND below):
      for a jumper by construction). See that function's own docstring for why it is scoped
      to this one connector rather than generalized to audit every connector this project
      places.
+
+REV B, TASK 3 (2026-12-07): the approved rev-A analog fixes. See the constants block above
+SHIELD_LEG_VALUE: a 1k in every INA105 channel's shield leg (R225-R237; 13 new nets
+A_EYE_{LX,LY,RX,RY,LP,RP}_INN and A_{AMB,ACC,JOY_X,JOY_Y}_SHLD_IN, A_MISC{1,2,3}_SHLD_IN),
+MISC lower dividers 19.6k, the mic's R44/R46 swapped and R47 11.0k, C0G mic capacitors, and
+BAV199 for D29/D30.
 
 Consumes (Task 7, already committed on power.kicad_sch, same global-label names): `+12V`,
 `-12V`, `AGND`. Produces (this task's own net contract, spec Sec.3.2's "16 sources" table):
@@ -436,6 +453,44 @@ ACCESIO_SHELL_R_REF = "R224"
 ACCESIO_SHELL_R_VALUE = "0R/10R"  # the ruling's two populate options; the part is DNP
 Y_ACCESIO_SHELLR = GRID(Y_ACCESIO + 15.24)  # below the AGND-bundle bond resistor, same column
 
+# REV B, TASK 3 (2026-12-07): the approved rev-A analog fixes ("the ECO",
+# .superpowers/sdd/2026-11-22-breakout-routing/prefab/eco/DESIGN.md §1 rows 1-5 and 7,
+# SPICE in ../spice/eco/). Row 6 (MUX506) does not apply: rev B has no mux bank.
+#
+# SHIELD LEGS (row 1). Every INA105 channel had 1k in the signal leg (the series resistor
+# ahead of the clamp) and nothing in the shield leg, so the two legs of the 25k/25k bridge
+# were unbalanced: gain 0.980 and CMRR 34 dB, the part's own 72-86 dB gone (SPICE, REPORT.md
+# §2.2). One 1k in the shield leg, between the shield net and the INA105's -In pin, brings
+# it to 86 dB (min 65.7 over a Monte Carlo of 1k +-1 %, INA105 +-20 % absolute).
+# Refdes are the ECO's own allocation, minted out of band: this sheet's R counter is pinned
+# and its range spent. Rev A's 23 refs above R224 are free in rev B except R239 onward.
+SHIELD_LEG_VALUE = "1k"
+EYE_SHIELD_LEG = {  # channel -> (refdes, -In net). The shield net is ACCESIO_AGND.
+    "A_EYE_LX": ("R225", "A_EYE_LX_INN"), "A_EYE_LY": ("R226", "A_EYE_LY_INN"),
+    "A_EYE_RX": ("R227", "A_EYE_RX_INN"), "A_EYE_RY": ("R228", "A_EYE_RY_INN"),
+    "A_EYE_LP": ("R229", "A_EYE_LP_INN"), "A_EYE_RP": ("R230", "A_EYE_RP_INN"),
+}
+BNC_SHIELD_LEG = {  # channel -> refdes. Shield net {name}_SHLD, -In net {name}_SHLD_IN.
+    "A_AMB": "R231", "A_ACC": "R232", "A_JOY_X": "R233", "A_JOY_Y": "R234",
+    "A_MISC1": "R235", "A_MISC2": "R236", "A_MISC3": "R237",
+}
+X_SHIELD_LEG = GRID(55)   # beside the series 1k (X_R1K) and the shell bond (X_SHELLR)
+# MISC divider lower legs. 19.6k, not 10.0k, once the shield 1k is in: the divider then
+# comes out at /2 (SPICE 0.4997, 0.474-0.519 over tolerance), where rev A's 10.0k gave
+# 0.395 and the ECO's first-pass 18.7k/16.5k gave 0.4979 only without the shield 1k.
+# RT0603BRD0719K6L, 0.1 %. The upper legs stay 10.0k.
+DIVIDER_LOWER_VALUE = "19.6k 0.1%"
+# MIC (rows 3, 4). C0G because X7R moved the 15 kHz attenuation to 4.6 dB at the
+# temperature extreme; C0G holds f_c to 11.25-12.32 kHz and >= 7.8 dB down at 15 kHz.
+# R47 is 11.0k (RT0603BRD0711KL) because the 1k series resistor ahead of the clamp is in
+# the + leg's divider: 1k + 10.0k + 11.0k puts the + leg at exactly 1/2, matching the - leg's
+# gain of 2 for an overall 1.000.
+MIC_R47_VALUE = "11.0k 0.1%"
+MIC_CAP_SUFFIX = " C0G"
+# D29/D30 (row 7): BAV199 on the 180k TIA summing node. <= 5 nA, ~2 pF, against the
+# BAT54S's <= 2 uA and ~10 pF. Same SOT-23 pinout, so the BAT54S symbol is reused.
+TIA_CLAMP_PART = "BAV199"
+
 X_NOTE1, Y_NOTE1 = GRID(240), GRID(20)
 X_NOTE2, Y_NOTE2 = GRID(240), GRID(90)
 X_NOTE3, Y_NOTE3 = GRID(240), GRID(160)
@@ -520,7 +575,7 @@ def decouple(sch, x, y, rail):
     return two_pin(sch, "Device", "C", "C", "100nF", x, y, rail, "AGND", footprint=FOOTPRINT_C_SMALL)
 
 
-def bidirectional_clamp(sch, x, y, net_signal, net_hi, net_lo):
+def bidirectional_clamp(sch, x, y, net_signal, net_hi, net_lo, value="BAT54S"):
     """Place a BAT54S wired as a genuine two-rail series-pair clamp -- IDENTICAL topology
     to gen_breakout_taskpc_digital.py's own bidirectional_clamp() (itself reused verbatim
     from gen_mule.py, validated on the mule board), just against +-12V instead of DGND/+5V:
@@ -537,14 +592,14 @@ def bidirectional_clamp(sch, x, y, net_signal, net_hi, net_lo):
     gives, not re-guessed here.
     """
     ref = sch.next_ref("D")
-    pins = sch.place("Diode", "BAT54S", ref, "BAT54S", x, y, footprint=FOOTPRINT_SOT23)
+    pins = sch.place("Diode", "BAT54S", ref, value, x, y, footprint=FOOTPRINT_SOT23)
     lbl(sch, x, y, pins, "1", net_lo)
     lbl(sch, x, y, pins, "3", net_signal)
     lbl(sch, x, y, pins, "2", net_hi)
     return ref
 
 
-def bnc_front_end(sch, x, y, name, desc):
+def bnc_front_end(sch, x, y, name, desc, clamp_part="BAT54S"):
     """The stage common to all 10 BNC-sourced channels: isolated BNC -> 1k series -> BAT54S
     clamp to +-12V. Returns (clamp_net, shield_net) for the caller's own back-half to
     consume -- clamp_net is the post-series-resistor node (BOTH the diode clamp's COM and
@@ -576,7 +631,7 @@ def bnc_front_end(sch, x, y, name, desc):
         sch, "Device", "R", "R", "10", x + X_SHELLR, y + SHELLR_DY, shield_net, "AGND",
         footprint=FOOTPRINT_R,
     )
-    bidirectional_clamp(sch, x + X_CLAMP, y, clamp_net, "+12V", "-12V")
+    bidirectional_clamp(sch, x + X_CLAMP, y, clamp_net, "+12V", "-12V", value=clamp_part)
     return clamp_net, shield_net
 
 
@@ -609,9 +664,21 @@ def diffamp_ina105(sch, x, y, plus_net, minus_net, out_net):
 # ---------------------------------------------------------------------------
 
 
+def _shield_leg(sch, y, ref, shield_net, inn_net):
+    """The 1k in one channel's shield leg (rev B, Task 3; see SHIELD_LEG_VALUE): shield_net
+    -> R -> inn_net, which is what the INA105's -In pin (or, on MISC, the shield-leg divider
+    and the /1//2 header) now hangs off. Returns inn_net."""
+    two_pin(
+        sch, "Device", "R", "R", SHIELD_LEG_VALUE, X_SHIELD_LEG, y + SHELLR_DY,
+        shield_net, inn_net, footprint=FOOTPRINT_R, ref=ref,
+    )
+    return inn_net
+
+
 def plain_bnc_channel(sch, y, name, desc):
     clamp_net, shield_net = bnc_front_end(sch, X_SRC, y, name, desc)
-    diffamp_ina105(sch, X_DIFFAMP, y, clamp_net, shield_net, name)
+    inn_net = _shield_leg(sch, y, BNC_SHIELD_LEG[name], shield_net, f"{name}_SHLD_IN")
+    diffamp_ina105(sch, X_DIFFAMP, y, clamp_net, inn_net, name)
 
 
 def _atten_divider(sch, x_div, y, raw_net, tag):
@@ -631,7 +698,7 @@ def _atten_divider(sch, x_div, y, raw_net, tag):
         footprint=FOOTPRINT_R,
     )
     two_pin(
-        sch, "Device", "R", "R", "10.0k 0.1%", x_div, y + GRID(6.35), mid_net, "AGND",
+        sch, "Device", "R", "R", DIVIDER_LOWER_VALUE, x_div, y + GRID(6.35), mid_net, "AGND",
         footprint=FOOTPRINT_R,
     )
     return mid_net, div_net
@@ -740,8 +807,12 @@ def misc_channel(sch, y, name, desc):
     be left in disagreeing positions by an assembly or field-reconfiguration mistake.
     """
     clamp_net, shield_net = bnc_front_end(sch, X_SRC, y, name, desc)
+    # Rev B: the shield leg's 1k sits ahead of the divider, so the header's pin 2 and the
+    # shield-leg divider's upper resistor take SHLD_IN, mirroring R60/R66/R72 on the
+    # signal side. The 10R shell bond stays on the raw shield net.
+    shld_in = _shield_leg(sch, y, BNC_SHIELD_LEG[name], shield_net, f"{name}_SHLD_IN")
     sig_div, shld_div = _atten_leg_pair(
-        sch, X_DIV, X_DIV_SHLD, y, X_JUMPER, y + JUMPER_DY, clamp_net, shield_net, name, desc,
+        sch, X_DIV, X_DIV_SHLD, y, X_JUMPER, y + JUMPER_DY, clamp_net, shld_in, name, desc,
     )
     diffamp_ina105(sch, X_DIFFAMP_MISC, y, sig_div, shld_div, name)
 
@@ -809,7 +880,9 @@ def accesio_channel(sch, y, name, desc):
     clamp_net = f"{name}_CLAMP"
     two_pin(sch, "Device", "R", "R", "1k", X_R1K, y, dac_net, clamp_net, footprint=FOOTPRINT_R)
     bidirectional_clamp(sch, X_CLAMP, y, clamp_net, "+12V", "-12V")
-    diffamp_ina105(sch, X_DIFFAMP, y, clamp_net, "ACCESIO_AGND", name)
+    shield_ref, inn_net = EYE_SHIELD_LEG[name]
+    _shield_leg(sch, y, shield_ref, "ACCESIO_AGND", inn_net)
+    diffamp_ina105(sch, X_DIFFAMP, y, clamp_net, inn_net, name)
 
 
 def _tia_channel(sch, y, x_tia, unit_pins, minus_pin, plus_pin, out_pin, name, clamp_net, shield_net):
@@ -844,8 +917,8 @@ def photodiode_channels(sch, y_pd1, y_pd2):
     module docstring, topology 2, for the full TIA derivation (Rf/Cf sizing, why "+" is
     shield-referenced not AGND-referenced).
     """
-    clamp1, shield1 = bnc_front_end(sch, X_SRC, y_pd1, "A_PD1", "Photodiode 1 (passive, coax, photovoltaic mode)")
-    clamp2, shield2 = bnc_front_end(sch, X_SRC, y_pd2, "A_PD2", "Photodiode 2 (passive, coax, photovoltaic mode)")
+    clamp1, shield1 = bnc_front_end(sch, X_SRC, y_pd1, "A_PD1", "Photodiode 1 (passive, coax, photovoltaic mode)", clamp_part=TIA_CLAMP_PART)
+    clamp2, shield2 = bnc_front_end(sch, X_SRC, y_pd2, "A_PD2", "Photodiode 2 (passive, coax, photovoltaic mode)", clamp_part=TIA_CLAMP_PART)
 
     ref = sch.next_ref("U")
     y_pwr = (y_pd1 + y_pd2) / 2
@@ -924,18 +997,23 @@ def mic_channel(sch, y, name, desc):
     node_minus = f"{name}_DAN"
     node_plus = f"{name}_DAP"
     da_out = f"{name}_DA"
-    two_pin(sch, "Device", "R", "R", "10.0k 0.1%", X_MIC_DA_R, y - GRID(6.35), clamp_net, node_minus, footprint=FOOTPRINT_R)
+    # REV B (Task 3, ECO row 4): the signal (clamp) side drives the "+" node (DAP) and the
+    # shield side the "-" node (DAN). Rev A had them the other way round, which made A_MIC
+    # -0.909 x the microphone (SPICE, phase +177 deg at 200 Hz); every other channel is
+    # non-inverting. R44 and R46 keep their refs and swap only the far pad's net; R47 is
+    # 11.0k so the + leg's divider (1k + 10.0k + 11.0k) is exactly 1/2.
+    two_pin(sch, "Device", "R", "R", "10.0k 0.1%", X_MIC_DA_R, y - GRID(6.35), clamp_net, node_plus, footprint=FOOTPRINT_R)
     two_pin(sch, "Device", "R", "R", "10.0k 0.1%", X_MIC_DA_R, y - GRID(19.05), node_minus, da_out, footprint=FOOTPRINT_R)
-    two_pin(sch, "Device", "R", "R", "10.0k 0.1%", X_MIC_DA_R, y + GRID(6.35), shield_net, node_plus, footprint=FOOTPRINT_R)
-    two_pin(sch, "Device", "R", "R", "10.0k 0.1%", X_MIC_DA_R, y + GRID(19.05), node_plus, "AGND", footprint=FOOTPRINT_R)
+    two_pin(sch, "Device", "R", "R", "10.0k 0.1%", X_MIC_DA_R, y + GRID(6.35), shield_net, node_minus, footprint=FOOTPRINT_R)
+    two_pin(sch, "Device", "R", "R", MIC_R47_VALUE, X_MIC_DA_R, y + GRID(19.05), node_plus, "AGND", footprint=FOOTPRINT_R)
     lbl(sch, X_MIC_DA, y, pins1, "2", node_minus)
     lbl(sch, X_MIC_DA, y, pins1, "3", node_plus)
     lbl(sch, X_MIC_DA, y, pins1, "1", da_out)
 
     # -- Sallen-Key sections 1 and 2 --
     sk1_out = f"{name}_S1"
-    _sallen_key_unity(sch, X_MIC_SK1, y, X_MIC_SK1_R, pins2, "5", "6", "7", da_out, sk1_out, "12.1k", "12.1k", "1.2nF", "1.0nF")
-    _sallen_key_unity(sch, X_MIC_SK2, y, X_MIC_SK2_R, pins3, "10", "9", "8", sk1_out, name, "23.2k", "23.2k", "1.5nF", "220pF")
+    _sallen_key_unity(sch, X_MIC_SK1, y, X_MIC_SK1_R, pins2, "5", "6", "7", da_out, sk1_out, "12.1k", "12.1k", "1.2nF" + MIC_CAP_SUFFIX, "1.0nF" + MIC_CAP_SUFFIX)
+    _sallen_key_unity(sch, X_MIC_SK2, y, X_MIC_SK2_R, pins3, "10", "9", "8", sk1_out, name, "23.2k", "23.2k", "1.5nF" + MIC_CAP_SUFFIX, "220pF" + MIC_CAP_SUFFIX)
 
     # -- Spare 4th channel: safely tied off (unity-gain follower, "+" defined to AGND) --
     spare_fb = f"{name}_SPARE_FB"
@@ -1030,6 +1108,15 @@ def build() -> tuple[Sch, dict]:
         "the mule's SN74LVC541APW-on-74LS541-symbol precedent, hardware/README.md).",
     ]):
         sch.text(line, X_NOTE2, Y_NOTE2 + line_idx * NOTE_DY)
+
+    for line_idx, line in enumerate([
+        "REV B (Task 3): each of the 13 INA105 channels has a 1k (R225-R237) in its",
+        "SHIELD leg too, between the shield net and the -In side (A_EYE_xx_INN /",
+        "xx_SHLD_IN): CMRR 34 dB -> 86 dB. MISC lower dividers 19.6k 0.1% (/2 = 0.4997,",
+        "not 0.395). Mic: R44/R46 pad 2 swapped (non-inverting), R47 11.0k, C54-C57 C0G.",
+        "D29/D30 BAV199. Gain on every channel still wants a one-time bring-up calibration.",
+    ]):
+        sch.text(line, X_NOTE2, Y_NOTE2 + (13 + line_idx) * NOTE_DY)
 
     for line_idx, line in enumerate([
         "Photodiodes (A_PD1/A_PD2, spec Sec.6.3.1): PASSIVE, so the input stage is a",

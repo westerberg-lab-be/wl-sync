@@ -668,7 +668,8 @@ def place_debounce_inverter(sch, x, y, dy, in_net, out_net, rail, gnd, refs):
     return ref
 
 
-def place_reward_oneshot(sch, x, y, dy, in_net, out_net, rail, gnd, r_x, c_x, ic_ref, r_ref, c_ref, cdec_ref, refs):
+def place_reward_oneshot(sch, x, y, dy, in_net, out_net, rail, gnd, r_x, c_x, ic_ref, r_ref, c_ref, cdec_ref, refs,
+                         rd_r_ref="R238", rd_c_ref="C163"):
     """Panel-instrumentation task (2026-08-15), Change A: one Nexperia 74HCT123D dual
     retriggerable monostable multivibrator ("one-shot"), so every hand-delivered reward
     gets a FIXED duration regardless of how long RWD_BTN is physically held -- the spec's
@@ -678,7 +679,10 @@ def place_reward_oneshot(sch, x, y, dy, in_net, out_net, rail, gnd, r_x, c_x, ic
 
     WIRING: `in_net` (RWD_BTN_DEB, the debounce inverter's own output -- idle-LOW,
     active-HIGH, unchanged by this task) feeds the B trigger input of unit 1. A is tied
-    permanently LOW and RD-bar (reset) permanently HIGH, which the datasheet's own function
+    permanently LOW and RD-bar (reset) HIGH once power is up. REV B, Task 3 (ECO row 5):
+    RD-bar is no longer tied straight to `rail`; it sits on "{ic_ref}_RD", held low at
+    power-up by an RC (`rd_r_ref` 442k from `rail`, `rd_c_ref` 1uF to `gnd`) -- see
+    "POWER-UP" below. Once that node has risen, the datasheet's own function
     table (Table 4, row "nRD=H, nA=L, nB=up-arrow") confirms is exactly the condition that
     fires one pulse on B's own rising edge -- RWD_BTN_DEB's ONLY transition per physical
     press, so retriggering (this part IS retriggerable -- see below) never extends a single
@@ -762,9 +766,12 @@ def place_reward_oneshot(sch, x, y, dy, in_net, out_net, rail, gnd, r_x, c_x, ic
     sheet). Its own CEXT/RCEXT pins are grounded too -- for a genuinely unused section this
     mirrors the datasheet's own Fig. 12 note 1 ("for minimum noise generation it is
     recommended to ground pins 6 (2CEXT) and 14 (1CEXT)" when a section's external timing
-    network is not used) rather than contradicting it; unit 1's own pin 14 is NOT grounded
-    (it is the real Cext node -- see "RC TOPOLOGY" below), so this note only applies to the
-    section this task genuinely does not use.
+    network is not used) rather than contradicting it. (REV B CORRECTION: this paragraph used
+    to add "unit 1's own pin 14 is NOT grounded (it is the real Cext node)". That was wrong.
+    The Nexperia 74HC123/74HCT123 datasheet's Fig 13 note requires pin 14 to be connected
+    externally to pin 8 (GND) when Cext is used, so unit 1's pin 14 is on `gnd` too, and
+    Cext is the capacitor from pin 15 to ground -- see "RC TOPOLOGY" below. The SPICE
+    testbench is eco/u69_powerup.py.)
 
     RC TOPOLOGY, confirmed from a primary TI source (SLVA720A "Designing With the
     SN74LVC1G123 Monostable Multivibrator", Figure 3-1, the same 123-family internal
@@ -772,7 +779,18 @@ def place_reward_oneshot(sch, x, y, dy, in_net, out_net, rail, gnd, r_x, c_x, ic
     Cext bridges FROM THAT SAME NODE to the CEXT pin (the internal discharge-sense node) --
     R and C are in series, sharing one node, NOT each independently returned to a rail.
     Wired here exactly that way: `rail` -> R(ref `r_ref`) -> "{ic_ref}_RCEXT" (pin 15) ->
-    C(ref `c_ref`) -> "{ic_ref}_CEXT" (pin 14).
+    C(ref `c_ref`) -> `gnd`, with pin 14 on `gnd` as well (rev B; rev A put the capacitor's
+    far end on a separate "{ic_ref}_CEXT" net that was never grounded).
+
+    POWER-UP (REV B, Task 3, ECO row 5; DESIGN.md §3, SPICE eco/u69_powerup.py). At
+    power-up C29 is discharged, so RWD_BTN is low and the debounce inverter holds B high,
+    with A low and RD-bar high: the trigger state Nexperia §12.2 warns about. Rev A fired a
+    ~199 ms pulse 1-6 ms after power-up, which drives RWD_DLVR (the reward BNC, the Pi and
+    the "delivered" records) with a reward nobody gave. RD-bar now comes up through
+    `rd_r_ref` (442k) and `rd_c_ref` (1uF), per Nexperia Fig 14: it holds the one-shot in
+    reset for 71-79 ms nominal, 32.5 ms worst case (ramps 1-50 ms, VT+ 1.4-2.1 V,
+    C at 0.5-1.1x). The button is ignored for at most ~274 ms after power-up; a full power
+    cycle re-arms the hold-off, a partial brown-out does not.
 
     REFDES -- ALL FOUR new components (`ic_ref`/`r_ref`/`c_ref`/`cdec_ref`) are minted
     OUT OF BAND (explicit ref strings, never `sch.next_ref()`), for the identical reason
@@ -797,7 +815,7 @@ def place_reward_oneshot(sch, x, y, dy, in_net, out_net, rail, gnd, r_x, c_x, ic
 
     # --- Unit 1: the real, used monostable ---
     lbl1 = cpins[1]
-    for pin_num, net in (("1", gnd), ("2", in_net), ("3", rail)):
+    for pin_num, net in (("1", gnd), ("2", in_net), ("3", f"{ic_ref}_RD")):
         px, py = pin_pos(x, y, lbl1[pin_num])
         sch.label(net, px, py)
     for pin_num in ("4",):  # ~Q -- unused complementary output, genuinely no-connect
@@ -806,11 +824,11 @@ def place_reward_oneshot(sch, x, y, dy, in_net, out_net, rail, gnd, r_x, c_x, ic
     px, py = pin_pos(x, y, lbl1["13"])  # Q -- the real, used, active-HIGH pulse output
     sch.label(out_net, px, py)
     rcext_net = f"{ic_ref}_RCEXT"
-    cext_net = f"{ic_ref}_CEXT"
+    rd_net = f"{ic_ref}_RD"
     px, py = pin_pos(x, y, lbl1["15"])
     sch.label(rcext_net, px, py)
     px, py = pin_pos(x, y, lbl1["14"])
-    sch.label(cext_net, px, py)
+    sch.label(gnd, px, py)
 
     # --- Unit 2: genuinely unused -- held in permanent reset, every pin tied off ---
     y2 = y + dy
@@ -842,7 +860,19 @@ def place_reward_oneshot(sch, x, y, dy, in_net, out_net, rail, gnd, r_x, c_x, ic
     px, py = pin_pos(c_x, y, c_pins["1"])
     sch.label(rcext_net, px, py)
     px, py = pin_pos(c_x, y, c_pins["2"])
-    sch.label(cext_net, px, py)
+    sch.label(gnd, px, py)
+
+    # RD-bar's power-up hold-off (rev B): rd_r_ref from the rail, rd_c_ref to ground.
+    rdr_pins = sch.place("Device", "R", rd_r_ref, "442k", r_x, y - GRID(12.7), footprint=FOOTPRINT_R)
+    px, py = pin_pos(r_x, y - GRID(12.7), rdr_pins["1"])
+    sch.label(rail, px, py)
+    px, py = pin_pos(r_x, y - GRID(12.7), rdr_pins["2"])
+    sch.label(rd_net, px, py)
+    rdc_pins = sch.place("Device", "C", rd_c_ref, "1uF", c_x, y - GRID(12.7), footprint=FOOTPRINT_C_SMALL)
+    px, py = pin_pos(c_x, y - GRID(12.7), rdc_pins["1"])
+    sch.label(rd_net, px, py)
+    px, py = pin_pos(c_x, y - GRID(12.7), rdc_pins["2"])
+    sch.label(gnd, px, py)
 
     cdec_pins = sch.place("Device", "C", cdec_ref, "100nF", x - DECOUPLE_DX, y3, footprint=FOOTPRINT_C_SMALL)
     px, py = pin_pos(x - DECOUPLE_DX, y3, cdec_pins["1"])
@@ -854,6 +884,8 @@ def place_reward_oneshot(sch, x, y, dy, in_net, out_net, rail, gnd, r_x, c_x, ic
     refs["oneshot_rext"] = r_ref
     refs["oneshot_cext"] = c_ref
     refs["oneshot_decouple_c"] = cdec_ref
+    refs["oneshot_rd_r"] = rd_r_ref
+    refs["oneshot_rd_c"] = rd_c_ref
 
 
 # ---------------------------------------------------------------------------
@@ -1723,12 +1755,18 @@ def _place_reward_or(sch, refs):
         "Cross-checked against the SAME table's own measured example (Cext=100nF,",
         "Rext=10k -> Typ=450us; formula predicts 450us exactly).",
         "",
-        "A=DGND, B=RWD_BTN_DEB (trigger, rising edge), RD-bar=+5V (never reset) --",
+        "A=DGND, B=RWD_BTN_DEB (trigger, rising edge), RD-bar on U69_RD (rev B: held",
+        "low for ~71-79 ms at power-up by R238 442k / C163 1uF, then high) --",
         "datasheet Table 4's own function table, row 'nRD=H,nA=L,nB=up-arrow', fires",
         "one pulse on B's own rising edge. Q=RWD_BTN_PULSE (active-HIGH). RC network:",
-        "+5V -> R191(442k) -> pin15(REXT/CEXT) -> C149(1uF) -> pin14(CEXT) -- R and C",
-        "in series sharing one node, per TI SLVA720A Fig.3-1's own topology, NOT each",
-        "independently returned to a rail.",
+        "+5V -> R191(442k) -> pin15(REXT/CEXT) -> C149(1uF) -> DGND, with pin14(CEXT)",
+        "on DGND too (Nexperia Fig.13 note; rev A left it on its own net). R and C in",
+        "series sharing one node, per TI SLVA720A Fig.3-1, NOT each returned to a rail.",
+        "",
+        "POWER-UP (rev B): at power-up C29 is discharged, so B is high with A low and",
+        "RD-bar high -- the trigger state. Rev A fired a ~199 ms reward pulse 1-6 ms",
+        "after power-up (onto RWD_DLVR: the BNC, the Pi, the delivered records).",
+        "R238/C163 hold RD-bar low for >= 32.5 ms worst case (Nexperia Fig.14).",
         "",
         "Retriggerable by design (datasheet Section 1) -- deliberately not worked",
         "around: a single continuous hold produces exactly one rising edge on the",

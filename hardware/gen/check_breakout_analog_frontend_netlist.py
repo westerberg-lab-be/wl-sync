@@ -121,8 +121,43 @@ MIC_CHANNEL = "A_MIC"
 MISC_CHANNELS = ["A_MISC1", "A_MISC2", "A_MISC3"]  # the only 3 of 16 with a jumper-
 # selectable divider on EITHER leg -- see _check_misc_leg_symmetry() (fix round 1).
 assert all(n in ALL_16_NETS for n in MISC_CHANNELS)
-DIVIDER_R_VALUE = "10.0k 0.1%"  # both legs' /1//2 divider resistors (fix round 1) -- must
-# match EXACTLY between legs, or a shield disturbance leaks through in /2 mode again.
+DIVIDER_R_VALUE = "10.0k 0.1%"  # both legs' /1//2 divider UPPER resistors (fix round 1) --
+# must match EXACTLY between legs, or a shield disturbance leaks through in /2 mode again.
+DIVIDER_LOWER_R_VALUE = "19.6k 0.1%"  # both legs' LOWER resistors (R63/R65/R69/R71/R75/R77),
+# rev B Task 3 (ECO row 2): with the shield 1k in, /2 comes out at 0.4997 (rev A's 10.0k: 0.395).
+SHIELD_LEG_R_VALUE = "1k"  # rev B Task 3 (ECO row 1): one 1k in each INA105 channel's shield
+# leg, ahead of the -In pin (CMRR 34 dB -> 86 dB, SPICE REPORT.md 2.2). Restated here from the
+# ECO, not imported from the generator.
+SHIELD_LEG_REFS = {f"R{n}" for n in range(225, 238)}  # R225-R237, the ECO's allocation
+MIC_R47_VALUE = "11.0k 0.1%"
+
+
+def _inn_net(name: str) -> str:
+    """The net the INA105's -In pin (or, for MISC, the shield-leg divider) hangs off,
+    one 1k past the channel's shield net: A_EYE_xx_INN on the six eye channels (past
+    ACCESIO_AGND), {name}_SHLD_IN on the BNC channels."""
+    return f"{name}_INN" if name in ACCESIO_CHANNELS else f"{name}_SHLD_IN"
+
+
+def _check_shield_legs(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
+    """Rev B Task 3 (ECO row 1): every one of the 13 INA105 channels has exactly one 1k
+    between its shield net and the net its -In side hangs off. R225-R237, all 13 distinct."""
+    legs = []
+    for name in PLAIN_DIFFAMP_CHANNELS:
+        shield = "ACCESIO_AGND" if name in ACCESIO_CHANNELS else f"{name}_SHLD"
+        inn = _inn_net(name)
+        check(inn in nets, f"{name}: no net {inn!r} -- the shield leg is not cut")
+        r_ref = _find_bridging_resistor(nets, shield, inn)
+        check(
+            values.get(r_ref) == SHIELD_LEG_R_VALUE,
+            f"{name}: shield-leg resistor {r_ref} should be {SHIELD_LEG_R_VALUE!r}, found {values.get(r_ref)!r}",
+        )
+        legs.append(r_ref)
+    check(
+        len(set(legs)) == 13 and set(legs) == SHIELD_LEG_REFS,
+        f"expected the 13 shield-leg resistors to be R225-R237, found {sorted(legs)}",
+    )
+    return "All 13 INA105 channels have one 1k in the shield leg (R225-R237)."
 # The 13 channels whose input stage is a plain INA105 unity-gain difference receiver --
 # everything except the 2 photodiodes (transimpedance) and the mic (discrete diff-amp +
 # filter, topologically different even though also a difference receiver).
@@ -221,7 +256,9 @@ def _check_bnc_shell_bonds(nets: dict[str, list[Node]], values: dict[str, str]) 
         # _check_misc_leg_symmetry() checks that header's own full topology, including
         # that both legs' own headers are genuinely the SAME physical part; this just
         # widens the connector-count expectation for these 3 channels specifically.
-        expected_j_count = 2 if name in MISC_CHANNELS else 1
+        # REV B (Task 3): the shield-leg 1k now sits between this net and the header, so the
+        # header's pin 2 is on {name}_SHLD_IN and only the BNC remains here, on all 10.
+        expected_j_count = 1
         check(
             len(j_refs) == expected_j_count,
             f"{name}: expected exactly {expected_j_count} connector(s) (J-ref) on "
@@ -376,8 +413,10 @@ def _check_misc_leg_symmetry(nets: dict[str, list[Node]], values: dict[str, str]
     """
     for name in MISC_CHANNELS:
         clamp_net, mid_net, div_net = f"{name}_CLAMP", f"{name}_MID", f"{name}_DIV"
-        shld_net, shld_mid_net, shld_div_net = f"{name}_SHLD", f"{name}_SHLD_MID", f"{name}_SHLD_DIV"
-        for n in (clamp_net, mid_net, div_net, shld_net, shld_mid_net, shld_div_net):
+        shld_net, shld_mid_net, shld_div_net = f"{name}_SHLD_IN", f"{name}_SHLD_MID", f"{name}_SHLD_DIV"
+        # shld_net is, since rev B Task 3, the net AFTER the shield-leg 1k (the divider's
+        # input); the raw shield net {name}_SHLD is on the other side of that 1k.
+        for n in (clamp_net, mid_net, div_net, shld_net, shld_mid_net, shld_div_net, f"{name}_SHLD"):
             check(n in nets, f"{name}: missing net {n!r} (expected a leg-symmetric /1//2 divider structure, fix round 1)")
 
         ina_refs = {n.ref for n in nets[name] if values.get(n.ref) == "INA105KU"}
@@ -407,9 +446,10 @@ def _check_misc_leg_symmetry(nets: dict[str, list[Node]], values: dict[str, str]
             "shield-lo (mid->AGND)": _find_bridging_resistor(nets, shld_mid_net, "AGND"),
         }
         for leg, rref in leg_resistors.items():
+            want = DIVIDER_LOWER_R_VALUE if "-lo" in leg else DIVIDER_R_VALUE
             check(
-                values.get(rref) == DIVIDER_R_VALUE,
-                f"{name}: {leg} divider resistor {rref} should be {DIVIDER_R_VALUE!r} "
+                values.get(rref) == want,
+                f"{name}: {leg} divider resistor {rref} should be {want!r} "
                 f"(matched across both legs so a shield disturbance still cancels in /2 "
                 f"mode), found {values.get(rref)!r}",
             )
@@ -435,7 +475,7 @@ def _check_misc_leg_symmetry(nets: dict[str, list[Node]], values: dict[str, str]
     return (
         f"All {len(MISC_CHANNELS)} /1//2-switchable channels (MISC1-3) confirmed leg-"
         f"symmetric: both signal and shield legs feed the INA105 through their own "
-        f"matched ({DIVIDER_R_VALUE}) divider, selected by ONE mechanically-ganged "
+        f"matched ({DIVIDER_R_VALUE} over {DIVIDER_LOWER_R_VALUE}) divider, selected by ONE mechanically-ganged "
         f"Conn_02x03_Odd_Even jumper header per channel (signal leg on pins 1,3,5, shield "
         f"leg on pins 2,4,6, confirmed to be the SAME physical component) -- so /2 mode "
         f"divides both legs equally and a shield disturbance still cancels at the output, "
@@ -477,8 +517,9 @@ def _check_no_direct_agnd_reference(nets: dict[str, list[Node]], values: dict[st
             f"{name}: {ref}'s own REF pin (1) is not on AGND -- its output would not land "
             f"in the AGND domain",
         )
-        if name in ACCESIO_CHANNELS:
-            expected_shield = "ACCESIO_AGND"
+        if name in ACCESIO_CHANNELS or name not in MISC_CHANNELS:
+            # Rev B (Task 3): past the shield-leg 1k, on A_EYE_xx_INN / {name}_SHLD_IN.
+            expected_shield = _inn_net(name)
         elif name in MISC_CHANNELS:
             # Fix round 1: MISC's own "-" leg is ALSO divided now (matched to the signal
             # leg's own divider, see _check_misc_leg_symmetry()), so it no longer lands on
@@ -487,8 +528,6 @@ def _check_no_direct_agnd_reference(nets: dict[str, list[Node]], values: dict[st
             # bypassing its own divider while the signal leg still divides -- the original
             # defect this fix exists to close.
             expected_shield = f"{name}_SHLD_DIV"
-        else:
-            expected_shield = f"{name}_SHLD"
         minus_net_nodes = [n for n in nets.get(expected_shield, []) if n.ref == ref and n.pin == INA105["minus"]]
         check(
             len(minus_net_nodes) == 1,
@@ -526,7 +565,17 @@ def _check_no_direct_agnd_reference(nets: dict[str, list[Node]], values: dict[st
     # A resistor bridges the shield node to A_MIC_DAP (R3, spec Sec.5.6's shield-reference
     # path) -- _find_bridging_resistor() itself raises with a specific message if none
     # exists, so a bare call is the check (no separate boolean assertion needed).
-    _find_bridging_resistor(nets, "A_MIC_SHLD", "A_MIC_DAP")
+    # REV B (Task 3, ECO row 4): polarity. The signal (clamp) side reaches the + node, the
+    # shield side the - node; rev A had them swapped (A_MIC = -0.909 x the microphone).
+    # R47 (DAP -> AGND) is 11.0k.
+    check(
+        _find_bridging_resistor(nets, "A_MIC_CLAMP", "A_MIC_DAP") == "R44"
+        and _find_bridging_resistor(nets, "A_MIC_SHLD", "A_MIC_DAN") == "R46",
+        "A_MIC is not non-inverting: R44 should join A_MIC_CLAMP to A_MIC_DAP and R46 "
+        "A_MIC_SHLD to A_MIC_DAN",
+    )
+    r47 = _find_bridging_resistor(nets, "A_MIC_DAP", "AGND")
+    check(values.get(r47) == MIC_R47_VALUE, f"{r47} (mic + leg to AGND) should be {MIC_R47_VALUE!r}, found {values.get(r47)!r}")
     return (
         "No front end's own differential-reference input ('-' on the 13 INA105 channels, "
         "'+' on the 2 photodiode TIAs, the mic's own discrete non-inverting node) is wired "
@@ -666,6 +715,7 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str],
     summary = []
     summary.append(_check_16_contract_nets(nets))
     summary.append(_check_bnc_shell_bonds(nets, values))
+    summary.append(_check_shield_legs(nets, values))
     summary.append(_check_accesio_shell(nets, values, dnp_refs))
     summary.append(_check_misc_leg_symmetry(nets, values))
     summary.append(_check_no_direct_agnd_reference(nets, values))
@@ -722,10 +772,10 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str],
     # picks whichever of the two happens to sort first. Filter on the INA105 instance
     # itself (Value == "INA105KU") to target the real '-' pin unambiguously.
     idx = next(
-        i for i, n in enumerate(moved["A_AMB_SHLD"])
+        i for i, n in enumerate(moved["A_AMB_SHLD_IN"])
         if n.pin == INA105["minus"] and good_values.get(n.ref) == "INA105KU"
     )
-    victim = moved["A_AMB_SHLD"].pop(idx)
+    victim = moved["A_AMB_SHLD_IN"].pop(idx)
     moved["AGND"] = moved["AGND"] + [victim]
     msg = _assert_fails(moved, good_values, "wired directly to AGND", "A_AMB's INA105 '-' pin moved from its shield node onto bare AGND", dnp_refs=good_dnp)
     results.append(f"Plain-channel diff-amp '-' pin silently AGND-referenced instead of shield-referenced: caught -- {msg}")
@@ -747,7 +797,7 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str],
     # the same name on both ends).
     collapsed = copy.deepcopy(good_nets)
     shield_nodes = collapsed.pop("A_JOY_X_SHLD")
-    bond_ref = next(n.ref for n in shield_nodes if n.ref.startswith("R"))
+    bond_ref = next(n.ref for n in shield_nodes if n.ref.startswith("R") and good_values.get(n.ref) == "10")
     collapsed["AGND"] = [n for n in collapsed["AGND"] if not (n.ref == bond_ref)] + shield_nodes
     msg = _assert_fails(collapsed, good_values, "does not exist as its own distinct net", "A_JOY_X shield bonded directly to AGND (no resistor)", dnp_refs=good_dnp)
     results.append(f"BNC shell bonded directly to AGND, bypassing the 10R return resistor entirely: caught -- {msg}")
@@ -795,7 +845,7 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str],
     # quieter, harder-to-notice version of the original bug, not caught by the full-
     # bypass control above since the topology here is superficially fine).
     leg_drift = dict(good_values)
-    r_shld_hi = _find_bridging_resistor(good_nets, "A_MISC2_SHLD", "A_MISC2_SHLD_MID")
+    r_shld_hi = _find_bridging_resistor(good_nets, "A_MISC2_SHLD_IN", "A_MISC2_SHLD_MID")
     leg_drift[r_shld_hi] = "20.0k 0.1%"
     msg = _assert_fails(
         good_nets, leg_drift, f"should be {DIVIDER_R_VALUE!r}",
@@ -814,7 +864,7 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str],
     # the cross-leg "same ref" assertion added this round catches it.
     degang = copy.deepcopy(good_nets)
     real_jref = next(n.ref for n in good_nets["A_MISC3_SHLD_DIV"] if n.ref.startswith("J"))
-    for net in ("A_MISC3_SHLD", "A_MISC3_SHLD_DIV", "A_MISC3_SHLD_MID"):
+    for net in ("A_MISC3_SHLD_IN", "A_MISC3_SHLD_DIV", "A_MISC3_SHLD_MID"):
         degang[net] = [
             Node("J9001", n.pin, n.pinfunction, n.pintype) if (n.ref == real_jref) else n
             for n in degang[net]
@@ -825,6 +875,30 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str],
         "reverted-to-two-independent-headers defect, fix round 1's own original risk)", dnp_refs=good_dnp,
     )
     results.append(f"Shield-leg jumper header split back onto a second (fake) physical part, un-ganging the two legs: caught -- {msg}")
+
+    # (4e) REV B (Task 3), ECO row 1: one channel's shield leg cut back out -- the INA105's
+    # -In pin on the raw shield net again, the 1k bypassed (the rev-A 34 dB front end).
+    bypass = copy.deepcopy(good_nets)
+    r_leg = _find_bridging_resistor(good_nets, "A_ACC_SHLD", "A_ACC_SHLD_IN")
+    bypass["A_ACC_SHLD_IN"] = [n for n in bypass["A_ACC_SHLD_IN"] if n.ref != r_leg]
+    bypass["A_ACC_SHLD"] = [n for n in bypass["A_ACC_SHLD"] if n.ref != r_leg]
+    msg = _assert_fails(bypass, good_values, "expected exactly 1 resistor bridging", f"A_ACC shield-leg 1k ({r_leg}) removed", dnp_refs=good_dnp)
+    results.append(f"Shield-leg 1k removed from A_ACC (the rev-A 34 dB front end): caught -- {msg}")
+
+    # (4f) REV B (Task 3), ECO row 4: A_MIC's polarity back to rev A (R44 pad 2 on A_MIC_DAN).
+    inv = copy.deepcopy(good_nets)
+    p2 = [n for n in inv["A_MIC_DAP"] if n.ref == "R44"]
+    inv["A_MIC_DAP"] = [n for n in inv["A_MIC_DAP"] if n not in p2]
+    inv["A_MIC_DAN"] = inv["A_MIC_DAN"] + p2
+    msg = _assert_fails(inv, good_values, "expected exactly 1 resistor bridging", "A_MIC R44 pad 2 on A_MIC_DAN (rev A, inverting)", dnp_refs=good_dnp)
+    results.append(f"A_MIC polarity back to inverting (rev A wiring): caught -- {msg}")
+
+    # (4g) REV B (Task 3), ECO row 2: a misc lower divider resistor back at the rev-A value.
+    rev_a = dict(good_values)
+    r_lo = _find_bridging_resistor(good_nets, "A_MISC3_SHLD_MID", "AGND")
+    rev_a[r_lo] = DIVIDER_R_VALUE
+    msg = _assert_fails(good_nets, rev_a, f"should be {DIVIDER_LOWER_R_VALUE!r}", f"{r_lo} (A_MISC3 shield-leg lower resistor) back at 10.0k", dnp_refs=good_dnp)
+    results.append(f"MISC lower divider resistor at the rev-A 10.0k: caught -- {msg}")
 
     # (5) Photodiode TIA feedback resistor removed entirely (simulating an edit that
     # deletes the feedback path -- an open-loop comparator-like mess, not a TIA).
