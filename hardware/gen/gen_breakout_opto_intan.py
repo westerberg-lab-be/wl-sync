@@ -10,9 +10,37 @@ The Intan is the base RHS controller, with two digital inputs and one digital ou
 this sheet now carries 2 outbound channels (BARCODE_INTAN, STIM_TRIG_INTAN) and the 1
 inbound (RHS_STIM_OUT), all on U65, the ACSL-6420:
   ch1 (1->2) BARCODE_INTAN_BUF -> BARCODE_INTAN     LED R173, pull-up R174, series R205
-  ch2 (1->2) STIM_TRIG_INTAN_BUF -> STIM_TRIG_INTAN  LED R179, pull-up R180, series R208
+  ch2 (1->2) STIM_TRIG_INTAN_BUF -> STIM_TRIG_INTAN_N -> U75 (inverting) -> STIM_TRIG_INTAN
+                                                    LED R179, pull-up R180, series R208
   ch3 (2->1) RHS_STIM_ISO_BUF -> RHS_STIM_OUT        LED R183, pull-up R184
   ch4 (2->1) spare, OPTO_INTAN_SPARE2_*              LED R185, pull-up R186
+
+STIM TRIGGER FAILS SAFE (rev B Task 4, 2026-12-07). STIM_TRIG_INTAN fires electrical
+microstimulation in a live animal, so it must never assert on its own. Channel 2 was wired
+like every other channel on the board -- LED anode on +5V, cathode on the buffer output --
+which makes "LED OFF" mean "trigger" (ACSL-6xx0 truth table, AV02-0235EN p.4: LED OFF ->
+output H). Losing +5V while ISO_5V still held up, or ISO_5V passing through the range
+where the detector is unpowered (output off, pulled up to the rising/falling rail), both
+put a HIGH on the Intan's input. The Task 4 simulation (prefab/spice/revb_stim, 864 runs
+over datasheet corners) showed it in every power-up and power-down corner: up to 5.0 V on
+the BNC, above the Intan's 0.8 V VIL for up to 211 us on a 1 ms power-up ramp, 12 ms on a
+50 ms one, and 7.5-20 ms at power-down.
+So channel 2 alone is turned round:
+  - its LED is SOURCED: STIM_TRIG_INTAN_BUF -[R179 237R]-> ANODE2, CATHODE2 on DGND. The LED
+    is lit only while the buffer, powered from +5V, actively drives HIGH -- i.e. only
+    while the task PC asserts the trigger and +5V is up. "LED on" means "trigger".
+  - its output (now STIM_TRIG_INTAN_N, active LOW) is inverted by U75, the ISO_5V buffer,
+    which becomes an SN74AHCT540PW (the inverting twin of the '541: same TSSOP-20 pinout,
+    TI SCLS268N p.3 and p.7). With the LED dark the open collector is off, R180 holds
+    U75's input at its own supply, and an inverter whose input sits at its own VCC cannot
+    drive HIGH at any VCC -- so STIM_TRIG_INTAN is LOW whenever the LED is dark, whether
+    because the trigger is idle, J3 is unplugged, +5V is gone or ISO_5V is ramping.
+  - R263 (10k) pulls STIM_TRIG_INTAN to INTAN_GND, for the one state U75 cannot cover:
+    ISO_5V off, where the Intan's own 1 Mohm input (return unspecified) is otherwise all
+    that sets the line. See STIM_TRIG_PULLDOWN_REF.
+  - The Intan still sees an active-HIGH trigger on the same J46 port.
+The inbound RHS_STIM channel keeps its polarity through U75 by going through TWO inverting
+stages (ch0, then ch1/ch2 paralleled); its LED and resistors are unchanged.
 The 2 + 2 direction split is the part's own (Broadcom AV02-0235EN); the map is the
 builder's call within it (design §3.2). Each surviving resistor keeps the ref it had on
 its signal in rev A. Removed with U64 (the ACSL-6400 that carried EVT_STROBE, BARCODE,
@@ -54,7 +82,8 @@ TOPOLOGY -- non-inverting, same reasoning and same technique as opto-ni.kicad_sc
 ties to the LOCAL "high" rail on ITS OWN side (the DGND-side +5V for an outbound channel's
 LED, or ISO_5V for the inbound channel's own LED, which lives on the Intan side), and the
 CATHODE is driven directly from the signal net. Every one of this sheet's 6 real channels
-(plus 2 spares) uses this uniformly.
+(plus 2 spares) uses this uniformly. (Rev B: except the stim trigger, channel 2 -- see
+STIM TRIGGER FAILS SAFE above.)
 
 LED DRIVE CURRENT: TWO values as of finding F1 (2026-08-16) -- 249R (E96) on the LEDs fed
 from +5V and 301R (E96) on the two fed from ISO_5V. Was a single 430R, matching
@@ -318,6 +347,14 @@ ACSL6420_PIN_VDD2 = "12"
 # +5V channels while, at any value chosen to fix them, over-driving the ISO_5V ones.
 LED_R_OHMS_MAIN = "249"  # E96 -- LEDs fed from +5V (through F4/D3)
 LED_R_OHMS_ISO = "301"   # E96 -- LEDs fed from ISO_5V (locally regulated, no series drop)
+# Rev B Task 4: the stim LED is SOURCED by the U10/U72 pair on +5V, so its loop loses the
+# buffer's high-side drop -- VCC - VOH = 4.5 - 3.8 = 0.7 V at -8 mA over temperature (TI
+# SCLS269Q p.5) -- where a sunk LED loses VOL, 0.44 V. 249R then gives 7.8 mA worst case,
+# under the 8 mA recommended floor (test_netlist.py check 15 caught it). The window with
+# +5V at 5.0 V +-2 %, F4 + D3 at 0.37-0.44 V, VF 1.25-1.80 V and 1 % parts is 235-242R;
+# 237R (E96) gives 8.2 mA worst case and 14.8 mA best case against the 15 mA absolute
+# maximum (AV02-0235EN p.8).
+LED_R_OHMS_STIM_SOURCED = "237"
 PULLUP_OHMS = "3.9k"  # fix round 2 -- corrected from 10k, which exceeded ACSL-6400/
 # ACSL-6420's own shared datasheet RL-max (4k). See module docstring, PULL-UPS.
 
@@ -378,6 +415,26 @@ RHS_STIM_BUF_REF = "U75"
 RHS_STIM_BUF_CAP = "C158"
 RHS_STIM_BUF_NET = "RHS_STIM_ISO_BUF"   # buffer output -> LED cathode
 X_STIMBUF, Y_STIMBUF = GRID(300), GRID(120)
+
+# REV B TASK 4 (2026-12-07): U75 is the INVERTING '540, so the stim trigger can be
+# inverted on the isolated side (module docstring, STIM TRIGGER FAILS SAFE). Pinout and
+# function: TI SCLS268N, Table 3-1 p.3 (A1-A8 on pins 2-9, Y1-Y8 on pins 18-11, OE1/OE2
+# on 1/19) and the function table p.7 (OE1 = OE2 = L: Y = NOT A). The stock 74xx:74LS540
+# symbol carries the same pin numbers, names A0-A7/Y0-Y7, as the 74AHCT541 it replaces.
+U75_VALUE = "SN74AHCT540PW"
+U75_SYMBOL = ("74xx", "74LS540")
+RHS_STIM_INV_NET = "RHS_STIM_RAW_N"     # U75 ch0 output: RHS_STIM_RAW, inverted once
+STIM_TRIG_VO_NET = "STIM_TRIG_INTAN_N"  # U65 VO2: active LOW (LED on = trigger)
+STIM_TRIG_FINAL_NET = "STIM_TRIG_INTAN"  # U75 ch3 output: active HIGH, to R208, R263 and TP15
+# U75 channel index -> (input net, output net). ch0 then ch1/ch2 (inputs tied, outputs
+# paralleled for the LED's ~10.5 mA, finding F1) invert RHS_STIM twice; ch3 inverts the
+# stim trigger once. ch4-ch7 are spare: inputs on INTAN_GND, outputs no-connected.
+U75_CHANNELS = {
+    0: ("RHS_STIM_RAW", RHS_STIM_INV_NET),
+    1: (RHS_STIM_INV_NET, RHS_STIM_BUF_NET),
+    2: (RHS_STIM_INV_NET, RHS_STIM_BUF_NET),
+    3: (STIM_TRIG_VO_NET, STIM_TRIG_FINAL_NET),
+}
 
 RHS_STIM_CHANNEL = (RHS_STIM_BUF_NET, "RHS_STIM_OUT")  # inbound: source=the LOCAL BUFFER
 
@@ -501,6 +558,27 @@ def opto_channel(sch, x_pkg, y_pkg, pkg_pins, ch_pins, row_y, led_hi, led_lo_sou
     return r_led, r_pu
 
 
+def stim_trigger_channel(sch, x_pkg, y_pkg, pkg_pins, ch_pins, row_y, source_net, led_ref, pu_ref):
+    """U65 channel 2, the stim trigger -- the one channel wired so that "LED on" means
+    "trigger" (module docstring, STIM TRIGGER FAILS SAFE; rev B Task 4).
+
+    `source_net` --[R_LED]--> ANODE ; CATHODE --> DGND. The buffer pair behind
+    `source_net` (U10/U72 ch5, on +5V) SOURCES the LED current only while it drives HIGH.
+    VOx --> STIM_TRIG_INTAN_N, pulled up to ISO_5V, read by U75 (inverting, on ISO_5V).
+
+    R_LED is LED_R_OHMS_STIM_SOURCED (237R), not 249R: see that constant."""
+    anode_pin, cathode_pin, vo_pin = ch_pins
+    anode_net = f"{STIM_TRIG_FINAL_NET}_LEDA"
+    r_led = two_pin(sch, "Device", "R", "R", LED_R_OHMS_STIM_SOURCED, X_LEDR, row_y, source_net, anode_net,
+                    footprint=FOOTPRINT_R, ref=led_ref)
+    lbl(sch, x_pkg, y_pkg, pkg_pins, anode_pin, anode_net)
+    lbl(sch, x_pkg, y_pkg, pkg_pins, cathode_pin, "DGND")
+    r_pu = two_pin(sch, "Device", "R", "R", PULLUP_OHMS, X_PULLUP, row_y, "ISO_5V", STIM_TRIG_VO_NET,
+                   footprint=FOOTPRINT_R, ref=pu_ref)
+    lbl(sch, x_pkg, y_pkg, pkg_pins, vo_pin, STIM_TRIG_VO_NET)
+    return r_led, r_pu
+
+
 # FINDING M3's OWN CLASS, EXTENDED -- 2026-08-16. M3 lists six panel outputs with no
 # series resistance (the five camera triggers and the reward BNC) and states that "every
 # Intan output has a series resistor". That is true of the ANALOG Intan outputs --
@@ -531,6 +609,19 @@ RHS_STIM_CLAMP_REF = "D39"
 # bodies on their rev-A refs (J47 and J51 stay burned, as before).
 J_SEED_BEFORE = {"J46": 45, "J50": 49}
 X_BNC_SERIES = GRID(205)  # series-R column, between the pull-up column and the BNCs
+
+# REV B TASK 4 (2026-12-07): STIM_TRIG_INTAN's own pull-down to INTAN_GND. U75 holds the
+# trigger LOW only while ISO_5V is up. Below that the Intan's digital input -- 1.0 Mohm,
+# return unspecified (Intan Stim/Recording Controller user guide p.3) -- is the only
+# thing on the line, and if that 1 Mohm returns to the Intan's own 5 V the BNC floats
+# above its 0.8 V VIL whenever ISO_5V is off: the Task 4 simulation showed up to 5.0 V
+# for up to 136 ms across the power-up/power-down corners without it. 10k against 1 Mohm
+# to 5.5 V holds it at 0.054 V; U75 sources 0.5 mA into it at HIGH, against an IOH of
+# -8 mA at which VOH is still 3.8 V min (TI SCLS268N p.5). 10k is already on the board.
+# Refdes minted out of band: R262 was the board's highest.
+STIM_TRIG_PULLDOWN_REF = "R263"
+STIM_TRIG_PULLDOWN_OHMS = "10k"
+X_STIM_PULLDOWN = GRID(190)  # its own column, between the pull-ups and the series Rs
 
 
 def place_bnc(sch, y, desc, center_net, refs, series_ref=None):
@@ -566,15 +657,27 @@ def place_package_b(sch, refs):
     sch.ref_counters["J"] = J_SEED_BEFORE["J46"]
     for i, (ch, source, final, led_ref, pu_ref) in enumerate(OUTBOUND_CHANNELS):
         row_y = GRID(Y0 + (4 + i) * CH_ROW_DY)
-        r_led, r_pu = opto_channel(
-            sch, X_PKG, y_pkg, pkg_pins, ACSL6420_DIR_1TO2[ch], row_y,
-            "+5V", source, "ISO_5V", final, led_ref=led_ref, pu_ref=pu_ref,
-        )
+        if final == STIM_TRIG_FINAL_NET:
+            r_led, r_pu = stim_trigger_channel(
+                sch, X_PKG, y_pkg, pkg_pins, ACSL6420_DIR_1TO2[ch], row_y, source,
+                led_ref=led_ref, pu_ref=pu_ref,
+            )
+        else:
+            r_led, r_pu = opto_channel(
+                sch, X_PKG, y_pkg, pkg_pins, ACSL6420_DIR_1TO2[ch], row_y,
+                "+5V", source, "ISO_5V", final, led_ref=led_ref, pu_ref=pu_ref,
+            )
         refs.setdefault("led_r", []).append(r_led)
         refs.setdefault("pullup_r", []).append(r_pu)
         bnc = place_bnc(sch, GRID(Y_BNC0 + i * LOAD_DY), f"Intan opto out: {final} (BNC)",
                         final, refs, series_ref=BNC_SERIES_REFS[final])
         assert bnc == "J46", f"{final} landed on {bnc}, expected J46"
+        if final == STIM_TRIG_FINAL_NET:
+            refs["stim_pulldown_r"] = two_pin(
+                sch, "Device", "R", "R", STIM_TRIG_PULLDOWN_OHMS, X_STIM_PULLDOWN,
+                GRID(Y_BNC0 + i * LOAD_DY), STIM_TRIG_FINAL_NET, "INTAN_GND",
+                footprint=FOOTPRINT_R, ref=STIM_TRIG_PULLDOWN_REF,
+            )
 
     # Channel 3 (dir 2->1): RHS_STIM_OUT inbound. LED on the Intan side (ISO_5V, 301R),
     # cathode driven by U75's buffered copy; VO3 pulled to +5V on the DGND side.
@@ -647,22 +750,27 @@ def place_rhs_stim_input(sch, refs):
     # barrier and the one thing a copy-paste from the DGND-side buffer helpers would get
     # wrong. Unused outputs are no-connected, never left floating.
     pins = sch.place(
-        "74xx", "74AHCT541", RHS_STIM_BUF_REF, "SN74AHCT541PW", X_STIMBUF, Y_STIMBUF,
+        *U75_SYMBOL, RHS_STIM_BUF_REF, U75_VALUE, X_STIMBUF, Y_STIMBUF,
         footprint=FOOTPRINT_TSSOP20,
-        extra_props={"Description": "8-bit buffer/line driver, 3-state outputs"},
+        extra_props={"Description": "8-bit INVERTING buffer/line driver, 3-state outputs"},
     )
     # TWO channels in parallel, from tied inputs -- finding F1's rule, which applies to
     # this LED the moment F2 makes it buffer-driven for the first time. At 301R it draws
-    # ~10.5 mA, over one AHCT541 output's 7.5 mA budget, exactly as every other LED on
-    # this board does. Caught by the F1 checkers rather than reasoned about in advance:
-    # they failed the moment this buffer appeared, which is the behaviour they exist for.
+    # ~10.5 mA, over one output's 7.5 mA budget, exactly as every other LED on this board
+    # does. Caught by the F1 checkers rather than reasoned about in advance: they failed
+    # the moment this buffer appeared, which is the behaviour they exist for.
+    #
+    # Rev B Task 4: U75 inverts, so RHS_STIM goes through two stages (ch0, then the
+    # ch1/ch2 pair) and arrives at the LED with its rev-A polarity; ch3 inverts the stim
+    # trigger once. See U75_CHANNELS.
     for i in range(8):
         a_pin, y_pin = str(2 + i), str(18 - i)
         ax, ay = pin_pos(X_STIMBUF, Y_STIMBUF, pins[a_pin])
         yx, yy = pin_pos(X_STIMBUF, Y_STIMBUF, pins[y_pin])
-        if i < 2:
-            sch.label("RHS_STIM_RAW", ax, ay)
-            sch.label(RHS_STIM_BUF_NET, yx, yy)
+        if i in U75_CHANNELS:
+            in_net, out_net = U75_CHANNELS[i]
+            sch.label(in_net, ax, ay)
+            sch.label(out_net, yx, yy)
         else:
             sch.label("INTAN_GND", ax, ay)
             sch.no_connect(yx, yy)
@@ -884,6 +992,12 @@ def build() -> tuple[Sch, dict]:
         "fixed end ties to the LOCAL high rail on its OWN side (+5V for an outbound",
         "channel's LED, ISO_5V for the inbound channel's own LED, which lives on the",
         "Intan side), cathode driven directly by the signal net.",
+        "EXCEPT ch2, THE STIM TRIGGER (rev B Task 4): LED SOURCED from STIM_TRIG_INTAN_BUF",
+        "through R179 (237R), cathode on DGND, so LED ON = TRIGGER; VO2 (STIM_TRIG_INTAN_N) is",
+        "inverted by U75 (SN74AHCT540PW on ISO_5V) back to an active-HIGH STIM_TRIG_INTAN,",
+        "which R263 (10k) holds to INTAN_GND while ISO_5V is off.",
+        "Losing +5V, J3 or ISO_5V leaves the LED dark and the BNC LOW (simulated:",
+        "prefab/spice/revb_stim). RHS_STIM passes U75 twice and keeps its polarity.",
         "",
         "LED DRIVE: 249R on +5V, 301R on ISO_5V (E96, 1%) -- FINDING F1, 2026-08-16. Was a",
         "single 430R, which under-drove every LED (~5mA worst case against a 7.0mA I_FH",

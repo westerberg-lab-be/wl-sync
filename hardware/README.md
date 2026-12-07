@@ -1003,6 +1003,16 @@ documenting it:** an AHCT part's TTL thresholds (V_IH 2.0 V) are independent of 
 so the buffer accepts either output level as a valid HIGH, and its own rail-to-rail output
 gives the LED a clean 0 V off-state either way.
 
+> **Rev B (2026-12-07, Task 4): U75 is now an `SN74AHCT540PW`, and the stim trigger fails
+> safe.** Simulation showed the rev-A stim channel asserting `STIM_TRIG_INTAN` at power-up
+> and power-down: its LED was lit at idle, so "LED off" meant "trigger". Its LED is now
+> sourced from `STIM_TRIG_INTAN_BUF` through R179 (237 Ω) with the cathode on `DGND`. Its
+> output, `STIM_TRIG_INTAN_N`, is active low, and U75 inverts it back to an active-high
+> `STIM_TRIG_INTAN` on the same J46 port. R263 (10k) pulls `STIM_TRIG_INTAN` to `INTAN_GND`
+> for when `ISO_5V` is off and U75 drives nothing. `RHS_STIM` passes through two of U75's
+> inverting stages, so it keeps its polarity. See `gen_breakout_opto_intan.py` ("STIM TRIGGER FAILS
+> SAFE") and `test_stim_trigger_failsafe_topology`.
+
 > **Rig configuration, still worth setting: CONFIG4 UP.** It no longer changes whether the
 > board works, but it keeps the Intan side at the same 5 V logic level as everything else
 > and removes a variable from bring-up. Record it beside `RewardPolarity` HIGH — both are

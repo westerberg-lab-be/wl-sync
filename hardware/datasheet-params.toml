@@ -77,6 +77,16 @@ retrieved = "2026-08-15"
 url = "https://www.ti.com/lit/ds/symlink/sn74ahct541.pdf"
 
 v_ol_max_v = 0.44                # at I_OL = 8 mA, VCC = 4.5 V
+# Rev B Task 4 (2026-12-07): the stim trigger's LED is SOURCED from a '541 output, so the
+# high-side drop prices it. SCLS269Q p.5, VOH at IOH = -8 mA, VCC = 4.5 V: 3.94 V min at
+# 25 C, 3.8 V min over -40..125 C. The full-range figure is used.
+v_oh_min_v = 3.8
+v_oh_test_vcc_v = 4.5
+# Rev B Task 4: the stim LED is SOURCED from a U10/U72 pair, so its loop loses VCC - VOH =
+# 0.7 V instead of VOL 0.44 V. With +5V at 5.0 V +-2 %, F4 + D3 0.37-0.44 V, ACSL VF
+# 1.25-1.80 V and 1 % parts, 8-15 mA (AV02-0235EN p.8) holds only 235-242R: R179 is 237R,
+# 8.2 mA worst case (test_netlist.py check 15).
+stim_led_sourced_r_ohms = 237
 i_ol_recommended_ma = 8.0
 i_oh_recommended_ma = -8.0
 i_o_abs_max_ma = 25.0            # continuous output current
@@ -89,6 +99,33 @@ vcc_max_v = 5.5
 feeds = ["F1", "F4", "M5"]
 note = """The 75 mA ground-pin limit is what forces LEDs to be spread across more packages.
 Eight channels at 11 mA is 88 mA -- over. It binds before the per-output limit does."""
+
+[sn74ahct540]
+part = "SN74AHCT540PWR"
+document = "TI SCLS268N"
+revised = "2024-08"
+retrieved = "2026-12-07"
+url = "https://www.ti.com/lit/ds/symlink/sn74ahct540.pdf"
+document_sha256 = "92fc64fb9de05bc6c42c9d1de806ab19dc691573756b8f1fcb7b443ed84b4138"
+role = "U75 (rev B Task 4): ISO_5V buffer, now INVERTING -- inverts the stim trigger once and RHS_STIM twice"
+# Pinout, Table 3-1 p.3: OE1 1, A1-A8 2-9, GND 10, Y8-Y1 11-18, OE2 19, VCC 20 -- the
+# '541's pinout pin for pin, so the TSSOP-20 footprint and U75's place are unchanged.
+# Function table p.7: OE1 = OE2 = L -> Y = NOT A; either OE H -> Z.
+inverting = true
+v_ih_min_v = 2.0                 # p.4, Recommended Operating Conditions
+v_il_max_v = 0.8                 # p.4
+vcc_min_v = 4.5                  # p.4
+vcc_max_v = 5.5
+i_oh_recommended_ma = -8.0       # p.4
+i_ol_recommended_ma = 8.0        # p.4
+v_oh_min_v = 3.8                 # p.5, IOH = -8 mA, VCC = 4.5 V, -40..125 C (3.94 at 25 C)
+v_ol_max_v = 0.44                # p.5, IOL = 8 mA, VCC = 4.5 V
+i_o_abs_max_ma = 25.0            # p.4, Absolute Maximum Ratings, continuous output current
+i_gnd_abs_max_ma = 75.0          # p.4, continuous current through VCC or GND
+note = """Electrically the '541's twin (same tables, same values) with inverted outputs. Below
+VCC 4.5 V the data sheet specifies nothing; the stim-trigger fail-safe rests on the one
+property that needs no specification: an inverter whose input sits at its own VCC cannot
+drive its output HIGH (prefab/spice/revb_stim, task-4-report.md)."""
 
 [sn74ac541]
 part = "SN74AC541 (evaluated, REJECTED)"
@@ -426,6 +463,19 @@ digital_in_v_il_max_v = 0.8
 digital_in_v_ih_min_v = 2.0
 digital_in_v_abs_max_v = 5.5
 digital_in_impedance_mohm = 1.0
+# Re-read 2026-12-07 (rev B Task 4) in the guide served at the url above (PDF dated
+# 2024-12-11, sha256 b81ac4a74c1464957d078795ebc73b69efa47b32bfdb56979c2b32253ed4fad7),
+# p.3, front-panel "Digital inputs": "Any voltage between 0V and +0.8V is read as a digital
+# 'low'. Any voltage between +2.0V and +5.5V is read as a digital 'high'. ... input
+# impedance of 1.0 MOhm." The guide does not say what the 1 MOhm returns to, so the
+# stim-trigger simulation models it both to ground and to +5 V.
+digital_in_source = "Intan Stim/Recording Controller user guide, p.3"
+# Rev B Task 4: STIM_TRIG_INTAN's pull-down (R263, gen_breakout_opto_intan.py). With
+# ISO_5V off, U75 drives nothing, and if the 1 MOhm above returns to the Intan's own 5 V
+# the line would float HIGH. Any pull-down below 1 MOhm * 0.8 / (5.5 - 0.8) = 170k holds
+# it under VIL (p.3, and VIN max 5.5 V); 10k gives 0.054 V and loads U75 with 0.5 mA when
+# HIGH, against IOH -8 mA at VOH 3.8 V min (TI SCLS268N p.5, [sn74ahct540] below).
+stim_trig_pulldown_ohms = 10000
 analog_in_range_v = 10.24
 analog_in_impedance_mohm = 1.0
 analog_in_count_controller = 2

@@ -794,6 +794,7 @@ def test_gpio_nets_reach_no_unsafe_rail_does_not_fire_on_12v_comparator_supply(n
 #   a SECOND LED on the same pin (14.7mA) still fails hard either way.
 MAX_SINK_MA = {
     "SN74AHCT541PW": 7.5,
+    "SN74AHCT540PW": 7.5,  # rev B Task 4: U75, the '541's inverting twin (SCLS268N p.4)
     "SN74HCT32D": 4.0,
     "SN74HCT14D": 4.0,
     "SN74LVC541APW": 24.0,
@@ -856,6 +857,14 @@ def _net_sink_ma(name, nl, nodes, values, rails, two_pin) -> tuple[float, list[s
         ma = (RAIL_VOLTS[rail] - DRIVER_VOL_V) / ohms * 1000
         total += ma
         why.append(f"pull-up {r_ref} to {rail}: {ma:.2f}mA")
+    # A SOURCED LED (rev B Task 4, the stim trigger) loads its driver pins too, from the
+    # high side: same formula, the driver's own VCC in place of the anode rail.
+    for b in _sourced_led_branches(nodes, values, two_pin):
+        if b["drive_net"] != name:
+            continue
+        ma = (RAIL_VOLTS[b["rail"]] - DRIVER_VOL_V - LED_VF_V) / b["ohms"] * 1000
+        total += ma
+        why.append(f"sourced LED {b['opto']}.{b['pin']} via {b['r_ref']} from {b['rail']}: {ma:.2f}mA")
     return total, why
 
 
@@ -920,11 +929,13 @@ def test_driver_pin_sink_load(nodes, values):
 
 def test_driver_pin_sink_load_fires_on_doubled_led(nodes, values):
     """The defect verbatim: opto-intan's own LED put back onto the net opto-ni's LED is
-    already on, so one HCT541 pin drives both. Rev B: U64 is gone, so the stim trigger's
-    Intan LED (U65 channel 2) is moved onto STIM_TRIG_BUF, which U61's NI LED is on."""
-    led = ("U65", "8", "CATHODE2_8", "passive")
+    already on, so one HCT541 pin drives both. Rev B: U64 is gone, and since Task 4 the
+    stim trigger's Intan LED is sourced rather than sunk, so the barcode's Intan LED
+    (U65 channel 1, still sunk) is the one moved onto STIM_TRIG_BUF, which U61's NI LED
+    is on."""
+    led = ("U65", "6", "CATHODE1_6", "passive")
     corrupted = dict(nodes)
-    corrupted["STIM_TRIG_INTAN_BUF"] = [n for n in nodes["STIM_TRIG_INTAN_BUF"] if tuple(n) != led]
+    corrupted["BARCODE_INTAN_BUF"] = [n for n in nodes["BARCODE_INTAN_BUF"] if tuple(n) != led]
     corrupted["STIM_TRIG_BUF"] = list(nodes["STIM_TRIG_BUF"]) + [led]
     with pytest.raises(AssertionError, match=r"U10 pin 16"):
         _check_driver_pin_sink_load(corrupted, values)
@@ -1226,6 +1237,55 @@ def _led_branches(nodes: dict[str, list[Node]], values: dict[str, str], two_pin)
                     "cathode_net": name, "opto": ref, "pin": pin,
                     "rail": rail, "r_ref": r_ref, "ohms": ohms,
                     "cathode_ohms": cathode_r, "total_ohms": ohms + cathode_r,
+                    "mode": "sink", "drive_net": name,
+                })
+    out.extend(_sourced_led_branches(nodes, values, two_pin))
+    return out
+
+
+def _sourced_led_branches(nodes, values, two_pin) -> list[dict]:
+    """LEDs lit by a buffer driving HIGH: cathode on a ground net, anode fed through one
+    resistor from a buffer's OUTPUT net -- rev B Task 4's stim trigger, the one channel on
+    the board wired so that "LED on" means "trigger". The current comes from the buffer's
+    own VCC rail through its high side, so that rail is the branch's `rail` and the
+    buffer's output net is its `drive_net`.
+
+    Without this the stim LED simply vanished from checks 14-17 when it moved to a
+    sourced drive: its cathode is on DGND and its resistor's far end is no rail, so the
+    sink-only walk above skipped it silently."""
+    out = []
+    for name, nl in nodes.items():
+        if name not in GROUND_NETS:
+            continue
+        for ref, pin, pf, _pt in nl:
+            if not (pf or "").startswith("CATHODE"):
+                continue
+            chan = pf[len("CATHODE"):].split("_")[0]
+            anode_net = next(
+                (n2 for n2, nl2 in nodes.items() for r2, _p2, pf2, _t2 in nl2
+                 if r2 == ref and (pf2 or "").startswith(f"ANODE{chan}_")),
+                None,
+            )
+            assert anode_net, f"{name}: LED cathode {ref}.{pin} ({pf}) has no matching ANODE{chan} pin"
+            for r_ref in {r for r, _p, _pf, _t in nodes[anode_net]} & set(two_pin):
+                if not r_ref.startswith("R"):
+                    continue
+                (drive,) = two_pin[r_ref] - {anode_net} or {None}
+                drivers = [r for r, _p, pf2, pt in nodes.get(drive, [])
+                           if values.get(r) in MAX_SINK_MA and ("tri_state" in pt or "output" in pt)
+                           and "no_connect" not in pt]
+                ohms = _parse_ohms(values.get(r_ref, ""))
+                if not drivers or not ohms:
+                    continue
+                vcc = {n2 for n2, nl2 in nodes.items() for r2, _p2, pf2, _t2 in nl2
+                       if r2 == drivers[0] and (pf2 or "").startswith("VCC")}
+                rail = next(iter(vcc & {"+5V", "ISO_5V", "NI_5V"}), None)
+                assert rail, f"{drive}: sourced LED driver {drivers[0]} has no priced VCC rail ({vcc})"
+                out.append({
+                    "cathode_net": name, "opto": ref, "pin": pin,
+                    "rail": rail, "r_ref": r_ref, "ohms": ohms,
+                    "cathode_ohms": 0.0, "total_ohms": ohms,
+                    "mode": "source", "drive_net": drive,
                 })
     return out
 
@@ -1243,8 +1303,11 @@ def _led_current_bounds_ma(branch: dict, params: dict, drops: dict) -> tuple[flo
     nominal = RAIL_VOLTS[branch["rail"]]
     drop_typ, drop_max = drops[branch["rail"]]
     r_total = branch.get("total_ohms", branch["ohms"])
+    # A SOURCED LED (rev B Task 4) loses the driver's high-side drop instead of V_OL:
+    # VCC - VOH at -8 mA, 4.5 - 3.8 = 0.7 V (SCLS269Q p.5, full temperature range).
+    drv_drop = (drv["v_oh_test_vcc_v"] - drv["v_oh_min_v"]) if branch.get("mode") == "source" else drv["v_ol_max_v"]
     i_min = (
-        (nominal * (1 - SUPPLY_TOL) - drop_max - acsl["v_f_max_v"] - drv["v_ol_max_v"])
+        (nominal * (1 - SUPPLY_TOL) - drop_max - acsl["v_f_max_v"] - drv_drop)
         / (r_total * (1 + R_LED_TOL))
     ) * 1000
     # Best case: the driver is barely conducting, so V_OL falls toward zero rather than
@@ -1384,7 +1447,9 @@ _BUFFER_IN_RE = re.compile(r"^A(\d+)_")
 # ground-pin absolute maximum in mA. Restricted to the octal buffers on purpose: an
 # open-collector optocoupler output and a push-pull gate output have completely different
 # paralleling rules, and neither is paralleled anywhere on this board.
-PARALLELABLE_PARTS = {"SN74AHCT541PW", "SN74LVC541APW"}
+PARALLELABLE_PARTS = {"SN74AHCT541PW", "SN74AHCT540PW", "SN74LVC541APW"}
+# SN74AHCT540PW (rev B Task 4, U75): the '541's inverting twin -- same pinout, same output
+# ratings (TI SCLS268N p.4-5) -- so it parallels and is budgeted exactly like one.
 
 
 def _buffer_channels(nodes, values) -> dict[str, dict[int, dict[str, str]]]:
@@ -1441,7 +1506,7 @@ def _check_led_drivers_are_paralleled(nodes, values, params) -> None:
 
     single = []
     for b in branches:
-        net = b["cathode_net"]
+        net = b["drive_net"]
         n = counts.get(net, 0)
         if n == 0:
             continue  # not buffer-driven (a spare position, or an external/opto source)
@@ -1545,7 +1610,7 @@ def _check_package_ground_current(nodes, values, params) -> None:
 
     per_pkg: dict[str, list[tuple[str, float]]] = {}
     for b in _led_branches(nodes, values, two_pin):
-        net = b["cathode_net"]
+        net = b["drive_net"]
         n = counts.get(net, 0)
         if not n:
             continue
@@ -2548,7 +2613,10 @@ def _check_panel_series_resistor_values(nodes, values) -> None:
     bad = []
     for name, nl in nodes.items():
         bnc_here = {ref for ref, _p, _pf, _t in nl if ref in bncs}
-        if not bnc_here:
+        # A ground net carries the BNC SHELLS, and a resistor from it to a driven net is a
+        # pull-down, not a series resistor (rev B Task 4's R263, STIM_TRIG_INTAN to
+        # INTAN_GND, is the first such one beside a panel output).
+        if not bnc_here or name in GROUND_NETS:
             continue
         for r_ref in {r for r, _p, _pf, _t in nl} & set(two_pin):
             if not r_ref.startswith("R"):
@@ -2878,7 +2946,9 @@ def _opto_outputs_pulled_to(nodes, values, rail: str) -> set[str]:
 
 def _check_intan_digital(nodes, values) -> None:
     to_intan = _opto_outputs_pulled_to(nodes, values, "ISO_5V")
-    assert to_intan == {"BARCODE_INTAN", "STIM_TRIG_INTAN"}, (
+    # STIM_TRIG_INTAN_N: since rev B Task 4 the stim channel's VO2 is active LOW and U75
+    # inverts it onto STIM_TRIG_INTAN (test_stim_trigger_failsafe_topology).
+    assert to_intan == {"BARCODE_INTAN", "STIM_TRIG_INTAN_N"}, (
         f"Intan-side opto outputs are {sorted(to_intan)}; rev B sends the Intan exactly the "
         f"barcode and the stim trigger (design §3.1)"
     )
@@ -3329,3 +3399,162 @@ def test_chassis_single_tie_fires_on_a_second_bond(nodes, values):
     corrupted["DGND"] = list(nodes["DGND"]) + [x for x in nodes["CHASSIS_GND"] if x[0] == "J56"]
     with pytest.raises(AssertionError, match=r"share"):
         _check_chassis_single_tie(corrupted, values)
+
+
+# ===========================================================================
+# Rev B Task 4 (2026-12-07): THE STIM TRIGGER FAILS SAFE.
+#
+# STIM_TRIG_INTAN fires electrical microstimulation in a live animal through the Intan,
+# so nothing but the task PC may ever assert it: not power-up, not power-down, not an
+# unplugged J3. The ACSL-6420's output is HIGH with its LED OFF (AV02-0235EN p.4), so the
+# rev-A wiring -- LED anode on +5V, cathode on the buffer, VO2 straight to the BNC -- made
+# "LED off" mean "trigger": +5V lost while ISO_5V held up drove the BNC to 5 V for ms
+# (prefab/spice/revb_stim, task-4-report.md). Rev B lights the LED only to trigger
+# (sourced from the +5V buffer pair, cathode on DGND) and inverts VO2 on the isolated side
+# with U75, an SN74AHCT540: an inverter whose input sits at its own VCC (R180 holds it
+# there whenever the LED is dark) cannot drive HIGH at any VCC.
+# ===========================================================================
+
+STIM_OPTO, STIM_ANODE, STIM_CATHODE, STIM_VO = "U65", "7", "8", "10"
+STIM_INVERTER_VALUE = "SN74AHCT540PW"
+STIM_LED_BUFFER_VALUE = "SN74AHCT541PW"
+
+
+def _pin_net(nodes, ref: str, pin: str) -> str:
+    found = _net_of_pin(nodes, ref, pin)
+    assert len(found) == 1, f"{ref}.{pin} is on {sorted(found)}, expected exactly one net"
+    return next(iter(found))
+
+
+def _pin_by_function(nodes, ref: str, prefix: str) -> tuple[str, str] | None:
+    """(net, pin) of `ref`'s pin whose pinfunction starts with `prefix` ('VCC_', 'Y3_')."""
+    for name, nl in nodes.items():
+        for r, p, pf, _t in nl:
+            if r == ref and (pf or "").startswith(prefix):
+                return name, p
+    return None
+
+
+def _check_stim_trigger_failsafe(nodes, values) -> None:
+    assert values.get(STIM_OPTO, "").startswith("ACSL-6420"), f"{STIM_OPTO} is {values.get(STIM_OPTO)!r}"
+
+    # 1. LED ON means TRIGGER: cathode on DGND, anode fed through ONE resistor from the
+    #    trigger's own buffer pair -- never from a rail, which would light it at idle.
+    cathode = _pin_net(nodes, STIM_OPTO, STIM_CATHODE)
+    assert cathode == "DGND", (
+        f"{STIM_OPTO} CATHODE2 is on {cathode}, not DGND: the stim LED is sunk by its driver, "
+        f"so it is lit at idle and 'LED off' (no +5V, no J3) means TRIGGER"
+    )
+    anode = _pin_net(nodes, STIM_OPTO, STIM_ANODE)
+    two_pin = _two_terminal_passive_refs(nodes)
+    feeds = [r for r, *_ in nodes[anode] if r in two_pin and r.startswith("R")]
+    assert len(feeds) == 1, f"{anode}: expected one LED resistor, found {feeds}"
+    (src,) = two_pin[feeds[0]] - {anode}
+    assert src == "STIM_TRIG_INTAN_BUF", (
+        f"the stim LED is fed from {src} through {feeds[0]}, not from STIM_TRIG_INTAN_BUF -- "
+        f"from a rail it would be lit at idle"
+    )
+    drivers = [(r, pf) for r, _p, pf, pt in nodes[src] if "tri_state" in pt or "output" in pt]
+    assert len(drivers) == 2 and all(values.get(r) == STIM_LED_BUFFER_VALUE for r, _ in drivers), (
+        f"STIM_TRIG_INTAN_BUF: expected the paralleled {STIM_LED_BUFFER_VALUE} pair, found {drivers}"
+    )
+    for r, pf in drivers:
+        ch = pf.split("_")[0][1:]
+        assert _pin_by_function(nodes, r, f"A{ch}_")[0] == "STIM_TRIG_CLAMP", f"{r} ch{ch} input is not STIM_TRIG_CLAMP"
+        assert _pin_by_function(nodes, r, "VCC_")[0] == "+5V", f"{r} is not powered from +5V"
+    assert any(
+        "DGND" in two_pin.get(r, set()) for r, *_ in nodes["STIM_TRIG_CLAMP"] if r.startswith("R")
+    ), "STIM_TRIG_CLAMP has no pull-down to DGND: an unplugged J3 floats the trigger"
+
+    # 2. VO2 is ACTIVE LOW, held at ISO_5V by its pull-up, and read by exactly one input of
+    #    an INVERTING buffer on ISO_5V that is permanently enabled.
+    vo = _pin_net(nodes, STIM_OPTO, STIM_VO)
+    assert _bridging_resistor_refs(nodes, "ISO_5V", vo), f"{vo} (VO2) has no pull-up to ISO_5V"
+    assert not any(r.startswith("J") for r, *_ in nodes[vo]), f"{vo} (VO2) reaches a connector directly"
+    readers = [(r, pf) for r, _p, pf, pt in nodes[vo] if pt == "input"]
+    assert len(readers) == 1, f"{vo} (VO2): expected one buffer input reading it, found {readers}"
+    inv, in_pf = readers[0]
+    assert values.get(inv) == STIM_INVERTER_VALUE, (
+        f"{vo} is read by {inv} ({values.get(inv)!r}), not an {STIM_INVERTER_VALUE}: without the "
+        f"inversion the BNC is HIGH whenever the LED is dark"
+    )
+    assert _pin_by_function(nodes, inv, "VCC_")[0] == "ISO_5V", f"{inv} is not on ISO_5V"
+    for g in ("G1_", "G2_", "GND_"):
+        assert _pin_by_function(nodes, inv, g)[0] == "INTAN_GND", f"{inv} {g[:-1]} is not on INTAN_GND"
+
+    # 3. The inverter's output for that channel -- and nothing else -- drives the Intan's
+    #    BNC, through its 100R.
+    ch = in_pf.split("_")[0][1:]
+    out = _pin_by_function(nodes, inv, f"Y{ch}_")[0]
+    assert out == "STIM_TRIG_INTAN", f"{inv} channel {ch} drives {out}, not STIM_TRIG_INTAN"
+    other = [(r, pf) for r, _p, pf, pt in nodes[out]
+             if pt in ("output", "tri_state", "open_collector", "bidirectional") and r != inv]
+    assert not other, f"STIM_TRIG_INTAN has another driver besides {inv}: {other}"
+    # 4. ...and with ISO_5V off, U75 drives nothing: a pull-down to INTAN_GND holds the line
+    #    against the Intan's own 1 Mohm input, whose return the Intan guide (p.3) leaves
+    #    unspecified. Simulated: without it, up to 5.0 V for up to 136 ms (task-4-report).
+    pd = _bridging_resistor_refs(nodes, out, "INTAN_GND")
+    assert pd and all(_parse_ohms(values[r]) <= 47e3 for r in pd), (
+        f"STIM_TRIG_INTAN has no pull-down to INTAN_GND ({pd}): with ISO_5V off it floats, "
+        f"and an Intan input that returns to its own 5 V reads it as a TRIGGER"
+    )
+    (r_bnc,) = _bridging_resistor_refs(nodes, out, "STIM_TRIG_INTAN_BNC") or {None}
+    assert r_bnc and values.get(r_bnc) == "100", f"STIM_TRIG_INTAN -> BNC series resistor: {r_bnc}"
+    assert any(r == "J46" for r, *_ in nodes["STIM_TRIG_INTAN_BNC"]), "STIM_TRIG_INTAN_BNC is not on J46"
+
+
+def test_stim_trigger_failsafe_topology(nodes, values):
+    _check_stim_trigger_failsafe(nodes, values)
+
+
+def _move_pin(nodes, ref, pin, to_net):
+    out = {k: [n for n in v if not (n[0] == ref and n[1] == pin)] for k, v in nodes.items()}
+    moved = next(n for v in nodes.values() for n in v if n[0] == ref and n[1] == pin)
+    out.setdefault(to_net, []).append(moved)
+    return out
+
+
+def test_stim_trigger_failsafe_fires_on_the_rev_a_led(nodes, values):
+    """Negative control: rev A's LED wiring -- R179 back on +5V, cathode on the buffer pair,
+    so the LED is lit at idle and dark (TRIGGER) without +5V."""
+    corrupted = _move_pin(nodes, STIM_OPTO, STIM_CATHODE, "STIM_TRIG_INTAN_BUF")
+    r179 = next(r for r, *_ in nodes["STIM_TRIG_INTAN_BUF"] if r.startswith("R"))
+    pin = next(p for r, p, *_ in nodes["STIM_TRIG_INTAN_BUF"] if r == r179)
+    corrupted = _move_pin(corrupted, r179, pin, "+5V")
+    with pytest.raises(AssertionError, match=r"CATHODE2 is on STIM_TRIG_INTAN_BUF"):
+        _check_stim_trigger_failsafe(corrupted, values)
+
+
+def test_stim_trigger_failsafe_fires_on_the_led_fed_from_a_rail(nodes, values):
+    """Cathode left on DGND but the anode resistor tied to +5V: lit permanently."""
+    r179 = next(r for r, *_ in nodes["STIM_TRIG_INTAN_BUF"] if r.startswith("R"))
+    pin = next(p for r, p, *_ in nodes["STIM_TRIG_INTAN_BUF"] if r == r179)
+    with pytest.raises(AssertionError, match=r"fed from \+5V"):
+        _check_stim_trigger_failsafe(_move_pin(nodes, r179, pin, "+5V"), values)
+
+
+def test_stim_trigger_failsafe_fires_on_a_non_inverting_u75(nodes, values):
+    """U75 fitted as the '541 it replaced: the BNC follows VO2, HIGH whenever the LED is dark."""
+    inv = next(r for r, _p, _pf, pt in nodes["STIM_TRIG_INTAN_N"] if pt == "input")
+    with pytest.raises(AssertionError, match=r"not an SN74AHCT540PW"):
+        _check_stim_trigger_failsafe(nodes, dict(values) | {inv: "SN74AHCT541PW"})
+
+
+def test_stim_trigger_failsafe_fires_on_vo2_straight_to_the_bnc(nodes, values):
+    """Rev A's output wiring: VO2 and its pull-up on the BNC's own driver net, the inverter
+    bypassed."""
+    pu = next(r for r, *_ in nodes["STIM_TRIG_INTAN_N"] if r.startswith("R"))
+    pin = next(p for r, p, *_ in nodes["STIM_TRIG_INTAN_N"] if r == pu)
+    corrupted = _move_pin(nodes, STIM_OPTO, STIM_VO, "STIM_TRIG_INTAN")
+    corrupted = _move_pin(corrupted, pu, pin, "STIM_TRIG_INTAN")
+    with pytest.raises(AssertionError, match=r"has another driver|expected one buffer input"):
+        _check_stim_trigger_failsafe(corrupted, values)
+
+
+def test_stim_trigger_failsafe_fires_without_the_pull_down(nodes, values):
+    """R263 removed: with ISO_5V off nothing holds STIM_TRIG_INTAN low."""
+    pd = next(r for r, *_ in nodes["STIM_TRIG_INTAN"] if r.startswith("R") and r in
+              _bridging_resistor_refs(nodes, "STIM_TRIG_INTAN", "INTAN_GND"))
+    corrupted = {k: [n for n in v if n[0] != pd] for k, v in nodes.items()}
+    with pytest.raises(AssertionError, match=r"no pull-down to INTAN_GND"):
+        _check_stim_trigger_failsafe(corrupted, values)

@@ -44,6 +44,13 @@ THE CENTRAL RISKS this file exists to catch, named explicitly by this task's own
      this sheet's own mixed-direction second package, and a bidirectional part's own
      "which two channels go which way" is exactly the kind of fact a permutation could
      silently get wrong while still looking fully connected.
+  5b. THE STIM TRIGGER FAILS SAFE (rev B Task 4, 2026-12-07). Channel 2 is the one
+     channel where "LED on" means "trigger": its LED is SOURCED from STIM_TRIG_INTAN_BUF
+     through 237R with the cathode on DGND, and its VO2 (STIM_TRIG_INTAN_N, active LOW,
+     pulled to ISO_5V) is inverted by U75 -- now an SN74AHCT540PW -- onto STIM_TRIG_INTAN.
+     Losing +5V, J3 or ISO_5V then leaves the LED dark and the BNC LOW (simulated in
+     prefab/spice/revb_stim). U75 inverts RHS_STIM twice (ch0, then ch1/ch2) so that
+     channel keeps its rev-A polarity and LED wiring.
   6. No same-column real 2-pin part may have its own pin-to-pin reach overlap another's --
      the GENERAL form of opto-ni.kicad_sch's own real coordinate-collision defect
      (CH_ROW_DY's own account in gen_breakout_opto_ni.py), checked structurally (from real,
@@ -157,6 +164,10 @@ ACSL6420_PIN_VDD2 = "12"
 # LED_R_OHMS_MAIN/LED_R_OHMS_ISO comment for the derivation.
 LED_R_OHMS_MAIN = "249"  # E96 -- LEDs fed from +5V
 LED_R_OHMS_ISO = "301"   # E96 -- LEDs fed from ISO_5V
+# Rev B Task 4: the stim LED is SOURCED by a '541 pair on +5V, so its loop loses the
+# high-side drop (VCC - VOH = 4.5 - 3.8 = 0.7 V at -8 mA, TI SCLS269Q p.5) instead of VOL;
+# 249R falls to 7.8 mA worst case, and the 8-15 mA window then holds only 235-242R.
+LED_R_OHMS_STIM_SOURCED = "237"
 PULLUP_OHMS = "3.9k"  # fix round 2 -- corrected from 10k, which exceeded ACSL-6400/
 # ACSL-6420's own shared datasheet RL-max (4k). See module docstring, risk 3.
 
@@ -166,6 +177,15 @@ OUTBOUND_CHANNELS = [
     (2, "STIM_TRIG_INTAN_BUF", "STIM_TRIG_INTAN"),
 ]
 STIM_TRIG_CHANNEL = ("STIM_TRIG_INTAN_BUF", "STIM_TRIG_INTAN")
+# Rev B Task 4 (risk 5b): VO2 is active LOW on its own net; U75 inverts it onto
+# STIM_TRIG_INTAN. TI SCLS268N p.7: OE1 = OE2 = L -> Y = NOT A.
+STIM_TRIG_VO_NET = "STIM_TRIG_INTAN_N"
+STIM_INVERTER_VALUE = "SN74AHCT540PW"
+STIM_LED_DRIVER_VALUE = "SN74AHCT541PW"
+# ...and with ISO_5V off U75 drives nothing, so STIM_TRIG_INTAN needs its own pull-down
+# to INTAN_GND against the Intan's 1 Mohm input, whose return the Intan guide (p.3) leaves
+# unspecified: 10k holds it at 0.054 V against 1 Mohm to 5.5 V, under the 0.8 V VIL.
+STIM_TRIG_PULLDOWN_OHMS = "10k"
 # Rev A's U64 nets, which rev B removes (risk 1b).
 REMOVED_INTAN_NETS = [f"{base}_INTAN{sfx}" for base in ("EVT_STROBE", "RWD_CMD", "RWD_DLVR") for sfx in ("", "_BUF", "_BNC")]
 # FINDING F2, 2026-08-16 -- the inbound channel's LED is driven by a LOCAL BUFFER on
@@ -176,7 +196,8 @@ REMOVED_INTAN_NETS = [f"{base}_INTAN{sfx}" for base in ("EVT_STROBE", "RWD_CMD",
 # position, which selected 3.3 V or 5.0 V outputs and silently broke the off-state at
 # 3.3 V. See gen_breakout_opto_intan.py's own RHS_STIM_BUF_REF for the full account.
 RHS_STIM_BUF_NET = "RHS_STIM_ISO_BUF"
-RHS_STIM_BUF_VALUE = "SN74AHCT541PW"
+RHS_STIM_BUF_VALUE = STIM_INVERTER_VALUE  # U75, inverting since rev B Task 4 (risk 5b)
+RHS_STIM_INV_NET = "RHS_STIM_RAW_N"       # U75 ch0 output: RHS_STIM inverted once
 RHS_STIM_CHANNEL = (RHS_STIM_BUF_NET, "RHS_STIM_OUT")
 
 ALL_SOURCE_NETS = {c[1] for c in OUTBOUND_CHANNELS}  # DGND-side sources
@@ -190,7 +211,8 @@ ISOLATED_RAILS = {"ISO_5V", "INTAN_GND", "ISO_5V_RTN"}  # ISO_5V_RTN (the conver
 # RHS_STIM_OUT is the DGND-side (non-isolated) name for the inbound channel's own output
 # -- NOT part of the isolated net set. RHS_STIM_RAW is the Intan-side (isolated) name for
 # its own source, upstream of the LED.
-ISOLATED_NETS = ISOLATED_RAILS | ALL_OUTBOUND_FINAL | {"RHS_STIM_RAW", RHS_STIM_BUF_NET}
+ISOLATED_NETS = ISOLATED_RAILS | ALL_OUTBOUND_FINAL | {"RHS_STIM_RAW", RHS_STIM_BUF_NET,
+                                                       RHS_STIM_INV_NET, STIM_TRIG_VO_NET}
 NON_ISOLATED_NETS = NON_ISOLATED_RAILS | ALL_SOURCE_NETS | {"RHS_STIM_OUT"}
 
 
@@ -262,6 +284,69 @@ def _walk_outbound(nets, values, pkg_ref, ch_pins, led_hi, source_net, pu_hi, fi
     return r_led, r_pu
 
 
+def _walk_stim_failsafe(nets, values, pkg_ref, ch_pins, source_net, final_net) -> set[str]:
+    """Risk 5b: the stim trigger's channel, walked end to end. Returns its own refs
+    (LED resistor, pull-up, inverter)."""
+    anode_pin, cathode_pin, vo_pin = ch_pins
+    cathode_net = _node_net(nets, pkg_ref, cathode_pin)
+    check(
+        cathode_net == "DGND",
+        f"{pkg_ref} pin {cathode_pin} (CATHODE2, the stim LED) is on {cathode_net}, not DGND -- "
+        f"a SUNK stim LED is lit at idle, so losing +5V or J3 darkens it and the Intan sees "
+        f"a TRIGGER (risk 5b)",
+    )
+    anode_net = _node_net(nets, pkg_ref, anode_pin)
+    r_led = _find_bridging_resistor(nets, source_net, anode_net)
+    check(
+        values.get(r_led) == LED_R_OHMS_STIM_SOURCED,
+        f"{r_led} (the stim LED's sourced resistor): expected {LED_R_OHMS_STIM_SOURCED!r}, found {values.get(r_led)!r}",
+    )
+    on_rail = [rail for rail in NON_ISOLATED_RAILS | ISOLATED_RAILS if any(n.ref == r_led for n in nets.get(rail, []))]
+    check(not on_rail, f"{r_led} (the stim LED's resistor) has a pin on {on_rail} -- it must hang from {source_net} only")
+    drivers = [n for n in nets[source_net] if "tri_state" in n.pintype or "output" in n.pintype]
+    check(
+        len(drivers) == 2 and all(values.get(n.ref) == STIM_LED_DRIVER_VALUE for n in drivers),
+        f"{source_net}: expected 2 paralleled {STIM_LED_DRIVER_VALUE} outputs sourcing the stim LED, found {drivers}",
+    )
+
+    vo_net = _node_net(nets, pkg_ref, vo_pin)
+    check(vo_net == STIM_TRIG_VO_NET, f"{pkg_ref} pin {vo_pin} (VO2) is on {vo_net}, expected {STIM_TRIG_VO_NET}")
+    r_pu = _find_bridging_resistor(nets, "ISO_5V", vo_net)
+    check(values.get(r_pu) == PULLUP_OHMS, f"{r_pu} ({vo_net}'s own pull-up): expected {PULLUP_OHMS!r}, found {values.get(r_pu)!r}")
+    other_hi_rails = (NON_ISOLATED_RAILS | ISOLATED_RAILS) - {"ISO_5V"}
+    on_other_rail = [rail for rail in other_hi_rails if any(n.ref == r_pu for n in nets.get(rail, []))]
+    check(not on_other_rail, f"{r_pu} ({vo_net}'s own pull-up) also has a pin on {on_other_rail} -- must be ISO_5V only")
+
+    readers = [n for n in nets[vo_net] if n.pintype == "input"]
+    check(len(readers) == 1, f"{vo_net}: expected exactly 1 buffer input reading VO2, found {readers}")
+    inv = readers[0].ref
+    check(
+        values.get(inv) == STIM_INVERTER_VALUE,
+        f"{vo_net} is read by {inv} ({values.get(inv)!r}), not an {STIM_INVERTER_VALUE} -- without the "
+        f"inversion the Intan's stim input is HIGH whenever the LED is dark (risk 5b)",
+    )
+    ch = readers[0].pinfunction.split("_")[0][1:]
+    out = [k for k, nl in nets.items() if any(n.ref == inv and (n.pinfunction or "").startswith(f"Y{ch}_") for n in nl)]
+    check(out == [final_net], f"{inv} channel {ch} (input {vo_net}) drives {out}, expected [{final_net!r}]")
+    drivers_out = [n for n in nets[final_net] if n.pintype in ("output", "tri_state", "open_collector", "bidirectional")]
+    check(
+        len(drivers_out) == 1 and drivers_out[0].ref == inv,
+        f"{final_net}: expected {inv} Y{ch} as its only driver, found {drivers_out}",
+    )
+    for net, pins in (("ISO_5V", ("20",)), ("INTAN_GND", ("1", "10", "19"))):
+        for pin in pins:
+            check(any(n.ref == inv and n.pin == pin for n in nets.get(net, [])), f"{inv} pin {pin} not on {net}")
+    on_gnd = {n.ref for n in nets.get("INTAN_GND", [])}
+    pds = [n.ref for n in nets[final_net] if n.ref.startswith("R") and n.ref in on_gnd]
+    check(
+        len(pds) == 1 and values.get(pds[0]) == STIM_TRIG_PULLDOWN_OHMS,
+        f"{final_net}: expected one {STIM_TRIG_PULLDOWN_OHMS} pull-down to INTAN_GND, found "
+        f"{[(r, values.get(r)) for r in pds]} -- with ISO_5V off nothing else holds the stim "
+        f"trigger LOW (risk 5b)",
+    )
+    return {r_led, r_pu, inv, pds[0]}
+
+
 def _check_u64_removed(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
     """Rev B risk 1b: no ACSL-6400 on the Intan side, and none of U64's nets left."""
     intan_6400 = sorted({n.ref for n in nets.get("INTAN_GND", []) + nets.get("ISO_5V", [])
@@ -276,16 +361,18 @@ def _check_package_b(nets: dict[str, list[Node]], values: dict[str, str]) -> tup
     """ACSL-6420, bi-directional 2/2. Rev B: channel 1 (BARCODE_INTAN) and channel 2
     (STIM_TRIG_INTAN), direction 1->2; channel 3 (RHS_STIM_OUT), direction 2->1.
     Returns (summary, pkg_ref, own_refs)."""
-    stim_final = STIM_TRIG_CHANNEL[1]
-    check(stim_final in nets, f"missing contract net: {stim_final!r}")
-    oc_nodes = [n for n in nets[stim_final] if n.pintype == "open_collector"]
-    check(len(oc_nodes) == 1, f"{stim_final}: expected exactly 1 open_collector VOx pin, found {oc_nodes}")
+    check(STIM_TRIG_VO_NET in nets, f"missing contract net: {STIM_TRIG_VO_NET!r}")
+    oc_nodes = [n for n in nets[STIM_TRIG_VO_NET] if n.pintype == "open_collector"]
+    check(len(oc_nodes) == 1, f"{STIM_TRIG_VO_NET}: expected exactly 1 open_collector VOx pin, found {oc_nodes}")
     pkg_ref = oc_nodes[0].ref
     check(values.get(pkg_ref) == ACSL6420_VALUE, f"{pkg_ref}: expected Value {ACSL6420_VALUE!r}, found {values.get(pkg_ref)!r}")
     own_refs = {pkg_ref}
 
     # Channels 1-2: direction 1->2 -- LED on +5V/DGND, output (pull-up) on ISO_5V.
     for ch, source, final in OUTBOUND_CHANNELS:
+        if (source, final) == STIM_TRIG_CHANNEL:
+            own_refs.update(_walk_stim_failsafe(nets, values, pkg_ref, ACSL6420_DIR_1TO2[ch], source, final))
+            continue
         r_led, r_pu = _walk_outbound(nets, values, pkg_ref, ACSL6420_DIR_1TO2[ch], "+5V", source, "ISO_5V", final)
         own_refs.update((r_led, r_pu))
 
@@ -304,7 +391,8 @@ def _check_package_b(nets: dict[str, list[Node]], values: dict[str, str]) -> tup
 
     return (
         f"Package B ({pkg_ref}, {ACSL6420_VALUE!r}): channels 1-2 (BARCODE_INTAN, "
-        f"STIM_TRIG_INTAN; direction 1->2, LED on +5V/DGND) and channel 3 (RHS_STIM_OUT, direction "
+        f"STIM_TRIG_INTAN; direction 1->2, LED on +5V/DGND -- the stim LED sourced, VO2 "
+        f"inverted by {STIM_INVERTER_VALUE}, risk 5b) and channel 3 (RHS_STIM_OUT, direction "
         f"2->1, LED on ISO_5V/INTAN_GND) both walked end to end; VDD1/GND1 on +5V/DGND, "
         f"VDD2/GND2 on ISO_5V/INTAN_GND.",
         pkg_ref,
@@ -356,12 +444,22 @@ def _check_rhs_stim_input_protection(nets: dict[str, list[Node]], values: dict[s
         f"buffer, finding F2), found {buf_candidates}",
     )
     buf_ref = buf_candidates[0]
+    # Rev B Task 4: U75 inverts, so RHS_STIM passes it TWICE -- ch0 onto RHS_STIM_RAW_N,
+    # then the ch1/ch2 pair (finding F1's paralleled outputs: at 301R this LED draws ~10.5
+    # mA, over one output's 7.5 mA budget) onto the LED's cathode -- and keeps its polarity.
     buf_inputs = [n.pin for n in nets["RHS_STIM_RAW"] if n.ref == buf_ref]
+    check(len(buf_inputs) == 1, f"RHS_STIM_RAW: expected exactly 1 {buf_ref} input pin (the first inversion), found {buf_inputs}")
+    check(RHS_STIM_INV_NET in nets, f"missing net: {RHS_STIM_INV_NET!r}")
+    first = [n for n in nets[RHS_STIM_INV_NET] if n.ref == buf_ref and n.pintype == "tri_state"]
+    second_in = [n for n in nets[RHS_STIM_INV_NET] if n.ref == buf_ref and n.pintype == "input"]
+    check(len(first) == 1, f"{RHS_STIM_INV_NET}: expected 1 {buf_ref} output (the first inversion), found {first}")
+    check(len(second_in) == 2, f"{RHS_STIM_INV_NET}: expected 2 {buf_ref} inputs (the paralleled second inversion), found {second_in}")
+    led_drivers = [n for n in nets[RHS_STIM_BUF_NET] if n.ref == buf_ref and n.pintype == "tri_state"]
     check(
-        len(buf_inputs) == 2,
-        f"RHS_STIM_RAW: expected exactly 2 {buf_ref} input pins (finding F1's paralleled "
-        f"pair -- at 301R this LED draws ~10.5 mA, over one output's 7.5 mA budget), "
-        f"found {buf_inputs}",
+        sorted(n.pinfunction.split("_")[0][1:] for n in led_drivers)
+        == sorted(n.pinfunction.split("_")[0][1:] for n in second_in),
+        f"{RHS_STIM_BUF_NET}: its {buf_ref} outputs {led_drivers} are not the channels whose inputs are on "
+        f"{RHS_STIM_INV_NET} ({second_in}) -- RHS_STIM would reach the LED inverted",
     )
     check(
         not [n for n in nets["RHS_STIM_RAW"] if values.get(n.ref, "").startswith("ACSL-")],
@@ -657,9 +755,15 @@ def _check_one_led_per_source_net(nets, sheet_label: str, source_nets) -> str:
     See gen_breakout_taskpc_digital.py's own SECOND_LEG_CHANNELS for the fix and the
     per-pin numbers.
     """
+    # Rev B Task 4: an LED SOURCED from the net through one resistor (the stim trigger's,
+    # risk 5b) counts as that net's LED exactly like a cathode sitting on it.
+    def _sourced(source):
+        rs = {n.ref for n in nets[source] if n.ref.startswith("R")}
+        return [n for k, nl in nets.items() if k != source and any(m.ref in rs for m in nl)
+                for n in nl if (n.pinfunction or "").startswith("ANODE")]
     for source in sorted(source_nets):
         check(source in nets, f"{sheet_label}: missing source net {source!r}")
-        cathodes = [n for n in nets[source] if (n.pinfunction or "").startswith("CATHODE")]
+        cathodes = [n for n in nets[source] if (n.pinfunction or "").startswith("CATHODE")] + _sourced(source)
         check(
             len(cathodes) == 1,
             f"{source}: carries {len(cathodes)} optocoupler LED cathode pin(s) board-wide "
@@ -771,11 +875,11 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str]) -> 
     # +5V (shorting the isolated rail onto the non-isolated one) -- ADD a stray node,
     # don't move the real one (same reasoning as every other checker's identical control).
     also_5v = copy.deepcopy(good_nets)
-    r_pu3 = _find_bridging_resistor(good_nets, "ISO_5V", "STIM_TRIG_INTAN")
+    r_pu3 = _find_bridging_resistor(good_nets, "ISO_5V", STIM_TRIG_VO_NET)
     stray = next(n for n in good_nets["ISO_5V"] if n.ref == r_pu3)
     also_5v.setdefault("+5V", []).append(stray)
-    msg = _assert_fails(also_5v, good_values, "also has a pin on", f"{r_pu3} (STIM_TRIG_INTAN's own pull-up) also wired to +5V")
-    results.append(f"Pull-up also wired to +5V (defeats the isolation barrier, STIM_TRIG_INTAN, {r_pu3}): caught -- {msg}")
+    msg = _assert_fails(also_5v, good_values, "also has a pin on", f"{r_pu3} ({STIM_TRIG_VO_NET}'s own pull-up) also wired to +5V")
+    results.append(f"Pull-up also wired to +5V (defeats the isolation barrier, {STIM_TRIG_VO_NET}, {r_pu3}): caught -- {msg}")
 
     # (4) LED resistor value drift.
     drifted4 = dict(good_values)
@@ -804,19 +908,19 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str]) -> 
     # pins exchanged (channels 1 and 2).
     swapped12 = copy.deepcopy(good_nets)
     a_idx = next(i for i, n in enumerate(swapped12["BARCODE_INTAN"]) if n.pintype == "open_collector")
-    b_idx = next(i for i, n in enumerate(swapped12["STIM_TRIG_INTAN"]) if n.pintype == "open_collector")
-    swapped12["BARCODE_INTAN"][a_idx], swapped12["STIM_TRIG_INTAN"][b_idx] = swapped12["STIM_TRIG_INTAN"][b_idx], swapped12["BARCODE_INTAN"][a_idx]
-    msg = _assert_fails(swapped12, good_values, "expected", "BARCODE_INTAN/STIM_TRIG_INTAN VOx nodes swapped")
-    results.append(f"ACSL-6420 channel 1/2 permutation (BARCODE_INTAN <-> STIM_TRIG_INTAN VOx pins): caught -- {msg}")
+    b_idx = next(i for i, n in enumerate(swapped12[STIM_TRIG_VO_NET]) if n.pintype == "open_collector")
+    swapped12["BARCODE_INTAN"][a_idx], swapped12[STIM_TRIG_VO_NET][b_idx] = swapped12[STIM_TRIG_VO_NET][b_idx], swapped12["BARCODE_INTAN"][a_idx]
+    msg = _assert_fails(swapped12, good_values, "expected", f"BARCODE_INTAN/{STIM_TRIG_VO_NET} VOx nodes swapped")
+    results.append(f"ACSL-6420 channel 1/2 permutation (BARCODE_INTAN <-> {STIM_TRIG_VO_NET} VOx pins): caught -- {msg}")
 
     # (5) ACSL-6420 channel-direction permutation: swap STIM_TRIG_INTAN's own VOx node
     # with RHS_STIM_OUT's own VOx node (simulating a generator edit that assigns the
     # wrong physical channel/direction to a signal -- the exact "plausible but wrong"
     # class this task's own brief warns about).
     swapped = copy.deepcopy(good_nets)
-    a_idx = next(i for i, n in enumerate(swapped["STIM_TRIG_INTAN"]) if n.pintype == "open_collector")
+    a_idx = next(i for i, n in enumerate(swapped[STIM_TRIG_VO_NET]) if n.pintype == "open_collector")
     b_idx = next(i for i, n in enumerate(swapped["RHS_STIM_OUT"]) if n.pintype == "open_collector")
-    swapped["STIM_TRIG_INTAN"][a_idx], swapped["RHS_STIM_OUT"][b_idx] = swapped["RHS_STIM_OUT"][b_idx], swapped["STIM_TRIG_INTAN"][a_idx]
+    swapped[STIM_TRIG_VO_NET][a_idx], swapped["RHS_STIM_OUT"][b_idx] = swapped["RHS_STIM_OUT"][b_idx], swapped[STIM_TRIG_VO_NET][a_idx]
     msg = _assert_fails(swapped, good_values, "expected", "STIM_TRIG_INTAN/RHS_STIM_OUT own VOx nodes swapped (wrong-direction channel assignment)")
     results.append(f"ACSL-6420 channel/direction permutation (STIM_TRIG_INTAN <-> RHS_STIM_OUT own VOx pins): caught -- {msg}")
 
@@ -875,6 +979,42 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str]) -> 
     derated[c2] = "220pF"
     msg = _assert_fails(good_nets, derated, f"{ISO5V_FILTER_C2_VALUE!r}", f"{c2} value drift {ISO5V_FILTER_C2_VALUE}->220pF")
     results.append(f"Input filter C2 loses its 2 kV rating ({c2}): caught -- {msg}")
+
+    # (12) Risk 5b: the stim LED back to rev A's wiring -- sunk by its buffer pair, its
+    # resistor on +5V -- so it is lit at idle and losing +5V or J3 reads as a trigger.
+    pkg = next(n.ref for n in good_nets[STIM_TRIG_VO_NET] if n.pintype == "open_collector")
+    anode_pin, cathode_pin, _vo = ACSL6420_DIR_1TO2[2]
+    reva = copy.deepcopy(good_nets)
+    cath = next(n for n in reva["DGND"] if n.ref == pkg and n.pin == cathode_pin)
+    reva["DGND"] = [n for n in reva["DGND"] if n != cath]
+    reva[STIM_TRIG_CHANNEL[0]] = reva[STIM_TRIG_CHANNEL[0]] + [cath]
+    r_led = _find_bridging_resistor(good_nets, STIM_TRIG_CHANNEL[0], _node_net(good_nets, pkg, anode_pin))
+    r_node = next(n for n in reva[STIM_TRIG_CHANNEL[0]] if n.ref == r_led)
+    reva[STIM_TRIG_CHANNEL[0]] = [n for n in reva[STIM_TRIG_CHANNEL[0]] if n != r_node]
+    reva["+5V"] = reva["+5V"] + [r_node]
+    msg = _assert_fails(reva, good_values, "not DGND", "the stim LED sunk again (rev A wiring)")
+    results.append(f"Stim LED back to rev A's sunk wiring (LED off = trigger): caught -- {msg}")
+
+    # (13) Risk 5b: U75 fitted as the non-inverting '541 it replaced.
+    inv = next(n.ref for n in good_nets[STIM_TRIG_VO_NET] if n.pintype == "input")
+    msg = _assert_fails(good_nets, good_values | {inv: "SN74AHCT541PW"}, f"not an {STIM_INVERTER_VALUE}",
+                        f"{inv} fitted as an SN74AHCT541PW")
+    results.append(f"Stim inverter {inv} fitted as a non-inverting SN74AHCT541PW: caught -- {msg}")
+
+    # (14) Risk 5b: VO2 straight onto the BNC's driver net, the inverter bypassed.
+    bypass = copy.deepcopy(good_nets)
+    vo_node = next(n for n in bypass[STIM_TRIG_VO_NET] if n.pintype == "open_collector")
+    bypass[STIM_TRIG_VO_NET] = [n for n in bypass[STIM_TRIG_VO_NET] if n != vo_node]
+    bypass[STIM_TRIG_CHANNEL[1]] = bypass[STIM_TRIG_CHANNEL[1]] + [vo_node]
+    msg = _assert_fails(bypass, good_values, "expected", "VO2 moved onto STIM_TRIG_INTAN (inverter bypassed)")
+    results.append(f"Stim VO2 wired straight to the BNC net, inverter bypassed: caught -- {msg}")
+
+    # (15) Risk 5b: the stim trigger's pull-down removed.
+    gnd_refs = {n.ref for n in good_nets["INTAN_GND"]}
+    pd = next(n.ref for n in good_nets[STIM_TRIG_CHANNEL[1]] if n.ref.startswith("R") and n.ref in gnd_refs)
+    no_pd = {k: [n for n in v if n.ref != pd] for k, v in good_nets.items()}
+    msg = _assert_fails(no_pd, good_values, "pull-down to INTAN_GND", f"{pd} removed")
+    results.append(f"Stim trigger pull-down {pd} removed (floats with ISO_5V off): caught -- {msg}")
 
     return results
 
