@@ -963,6 +963,7 @@
       ["U39", "2", "-_2", "passive"],
       ["U41", "2", "-_2", "passive"],
       ["U54", "12", "V-_12", "power_in"],
+      ["U55", "4", "~{LDAC}_4", "input"],
       ["U55", "10", "VSS_10", "power_in"],
       ["U76", "9", "+_9", "input"],
       ["U76", "11", "+_11", "input"],
@@ -1803,10 +1804,6 @@
     "CHASSIS_GND": [
       ["J56", "1", "Pin_1_1", "passive"],
       ["NT3", "1", "1_1", "passive"]
-    ],
-    "DAC_LDAC": [
-      ["U55", "4", "~{LDAC}_4", "input"],
-      ["U66", "2", "GP0_2", "bidirectional"]
     ],
     "DGND": [
       ["C5", "2", "", "passive"],
@@ -3872,6 +3869,9 @@
     ],
     "unconnected-(U55-RDY{slash}~{BSY}-Pad5)": [
       ["U55", "5", "RDY/~{BSY}_5", "output+no_connect"]
+    ],
+    "unconnected-(U66-GP0-Pad2)": [
+      ["U66", "2", "GP0_2", "bidirectional+no_connect"]
     ],
     "unconnected-(U66-GP1-Pad3)": [
       ["U66", "3", "GP1_3", "bidirectional+no_connect"]

@@ -17,11 +17,14 @@ by this project's own recurring defect history:
 
   1. No MCP23017 remains, and no MUX{n}_A{bit} net exists anywhere on the board -- a
      leftover label would be a dangling net with nothing to drive it.
-  2. The MCP4728's ~LDAC is on DAC_LDAC, driven by the MCP2221A's GP0 (pin 2, DS20005565C
-     Table 1-1, p.3), and DAC_LDAC carries exactly those two pins. Rev A tied ~LDAC to
-     AGND, which forbids the Write Address sequence (DS22187E Section 5.4.4) and so
-     blocks a second DAC on the bus.
-  3. Nothing else on DAC_LDAC: no rail, no ground, no third driver.
+  2. The MCP4728's ~LDAC is tied to AGND, as in rev A, so a Fast Write updates the
+     outputs at once (DS22187E Table 5-1 Note 1, p.34) with no firmware step. Rev B
+     briefly moved it to the MCP2221A's GP0 to re-address the DAC; that needs ~LDAC to
+     fall during the 8th clock of an I2C byte (Section 5.4.4, p.33), which a USB-HID GPIO
+     command cannot time. A second DAC is ordered with factory-set address bits instead
+     (Section 5.3, p.30; Product Identification System, p.65).
+  3. The MCP2221A's GP0 (pin 2, DS20005565C Table 1-1, p.3) is unconnected again, and no
+     DAC_LDAC net exists: nothing can drive ~LDAC against the ground tie.
   4. Every I2C bus pull-up (2 of them: SDA, SCL) must land on +3V3 and NEVER +5V -- this
      sheet's own bus runs every device at 3.3V specifically to keep logic levels consistent
      (see gen_breakout_control_usb_i2c.py's own module docstring, MCP2221A POWER MODE); a
@@ -102,7 +105,8 @@ MCP2221A_PIN_DP = "13"
 
 MCP2221A_PIN_GP0 = "2"   # DS20005565C Table 1-1, p.3 (SOIC column)
 MCP4728_PIN_LDAC = "4"   # DS22187E p.2, "Package Type" (10-lead MSOP)
-LDAC_NET = "DAC_LDAC"
+LDAC_NET = "AGND"
+REMOVED_LDAC_NET = "DAC_LDAC"
 
 PULLUP_OHMS = "2.2k"
 
@@ -152,23 +156,18 @@ def _check_no_expanders(nets: dict[str, list[Node]], values: dict[str, str]) -> 
     return "No MCP23017 and no MUX{n}_A{bit} net anywhere on the board (rev B removed the mux bank)."
 
 
-def _check_ldac_on_gp0(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
-    """Rev B facts 2-3: ~LDAC on DAC_LDAC, driven by the bridge's GP0, and nothing else."""
+def _check_ldac_tied_low(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
+    """Rev B facts 2-3: ~LDAC on AGND and only there; GP0 on no net; no DAC_LDAC net."""
     bridge, dac = _bridge_ref(values), _mcp4728_ref(values)
-    check(LDAC_NET in nets, f"missing net: {LDAC_NET!r} -- the MCP4728's ~LDAC is not on its own GPIO-driven net")
-    on = {(n.ref, n.pin) for n in nets[LDAC_NET]}
-    check((dac, MCP4728_PIN_LDAC) in on, f"{dac} pin {MCP4728_PIN_LDAC} (~LDAC) is not on {LDAC_NET}: {sorted(on)}")
-    check((bridge, MCP2221A_PIN_GP0) in on, f"{bridge} pin {MCP2221A_PIN_GP0} (GP0) is not on {LDAC_NET}: {sorted(on)}")
-    check(
-        on == {(dac, MCP4728_PIN_LDAC), (bridge, MCP2221A_PIN_GP0)},
-        f"{LDAC_NET} carries {sorted(on)}; expected exactly {dac}.{MCP4728_PIN_LDAC} and "
-        f"{bridge}.{MCP2221A_PIN_GP0} -- anything else ties ~LDAC to a fixed level again",
-    )
-    for rail in ("AGND", "DGND", "+3V3", "+5V"):
-        stray = [n for n in nets.get(rail, []) if n.ref == dac and n.pin == MCP4728_PIN_LDAC]
-        check(not stray, f"{dac} ~LDAC (pin {MCP4728_PIN_LDAC}) is on {rail} -- rev A's tie, which blocks re-addressing")
-    return (f"{dac} ~LDAC (pin {MCP4728_PIN_LDAC}) on {LDAC_NET}, driven by {bridge} GP0 "
-            f"(pin {MCP2221A_PIN_GP0}), and nothing else on that net.")
+    on = sorted(k for k, nl in nets.items() if any(n.ref == dac and n.pin == MCP4728_PIN_LDAC for n in nl))
+    check(on == [LDAC_NET], f"{dac} pin {MCP4728_PIN_LDAC} (~LDAC) is on {on}, expected only {LDAC_NET} "
+                            f"-- off the tie, a Fast Write leaves the outputs unchanged (DS22187E Table 5-1 Note 1)")
+    check(REMOVED_LDAC_NET not in nets, f"{REMOVED_LDAC_NET} still exists: {nets.get(REMOVED_LDAC_NET)}")
+    gp0 = sorted(k for k, nl in nets.items() if any(n.ref == bridge and n.pin == MCP2221A_PIN_GP0 for n in nl)
+                 and not k.startswith("unconnected-"))
+    check(not gp0, f"{bridge} pin {MCP2221A_PIN_GP0} (GP0) is on {gp0} -- it has no job on this board")
+    return (f"{dac} ~LDAC (pin {MCP4728_PIN_LDAC}) tied to {LDAC_NET} and nothing else; {bridge} GP0 "
+            f"(pin {MCP2221A_PIN_GP0}) unconnected; no {REMOVED_LDAC_NET} net.")
 
 
 def _check_bridge_pins(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
@@ -272,7 +271,7 @@ def self_test_collision(good_sch_text: str) -> str:
 def verify(nets: dict[str, list[Node]], values: dict[str, str]) -> list[str]:
     summary = []
     summary.append(_check_no_expanders(nets, values))
-    summary.append(_check_ldac_on_gp0(nets, values))
+    summary.append(_check_ldac_tied_low(nets, values))
     summary.append(_check_bridge_pins(nets, values))
     summary.append(_check_pullups(nets, values))
 
@@ -310,20 +309,20 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str]) -> 
     msg = _assert_fails(dangling, good_values, "mux address net(s)", "a MUX1_A0 net left behind")
     results.append(f"Leftover MUX1_A0 net: caught -- {msg}")
 
-    # (3) Rev A's tie: ~LDAC moved from DAC_LDAC back onto AGND.
-    dac = _mcp4728_ref(good_values)
-    tied = copy.deepcopy(good_nets)
+    # (3) ~LDAC moved off AGND onto a GP0-driven net (the reverted rev-B draft).
+    dac, bridge = _mcp4728_ref(good_values), _bridge_ref(good_values)
+    moved = copy.deepcopy(good_nets)
     ldac = next(n for n in good_nets[LDAC_NET] if n.ref == dac and n.pin == MCP4728_PIN_LDAC)
-    tied[LDAC_NET] = [n for n in tied[LDAC_NET] if n != ldac]
-    tied.setdefault("AGND", []).append(ldac)
-    msg = _assert_fails(tied, good_values, "is not on DAC_LDAC", f"{dac} ~LDAC tied to AGND (rev A)")
-    results.append(f"~LDAC tied back to AGND (rev A): caught -- {msg}")
+    moved[LDAC_NET] = [n for n in moved[LDAC_NET] if n != ldac]
+    moved[REMOVED_LDAC_NET] = [ldac, Node(bridge, MCP2221A_PIN_GP0, "GP0", "bidirectional")]
+    msg = _assert_fails(moved, good_values, "(~LDAC) is on ['DAC_LDAC']", f"{dac} ~LDAC moved to GP0")
+    results.append(f"~LDAC on a GP0-driven DAC_LDAC net: caught -- {msg}")
 
-    # (3b) GP0 still on DAC_LDAC but ~LDAC ALSO on AGND -- a short across the GPIO.
+    # (3b) ~LDAC still on AGND, but GP0 also wired to it -- the GPIO driving the ground tie.
     shorted = copy.deepcopy(good_nets)
-    shorted.setdefault("AGND", []).append(ldac)
-    msg = _assert_fails(shorted, good_values, "is on AGND", f"{dac} ~LDAC also on AGND")
-    results.append(f"~LDAC on DAC_LDAC AND AGND: caught -- {msg}")
+    shorted[LDAC_NET] = shorted[LDAC_NET] + [Node(bridge, MCP2221A_PIN_GP0, "GP0", "bidirectional")]
+    msg = _assert_fails(shorted, good_values, "(GP0) is on ['AGND']", f"{bridge} GP0 on AGND")
+    results.append(f"GP0 wired onto the AGND tie: caught -- {msg}")
 
     # (4) I2C pull-up value drift.
     drifted = dict(good_values)

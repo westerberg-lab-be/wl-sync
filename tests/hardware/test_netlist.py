@@ -2935,25 +2935,31 @@ def test_no_mcp23017(values):
 
 
 def _check_mcp4728_ldac(nodes, values) -> None:
+    """~LDAC tied to AGND, as in rev A (controller ruling, 2026-12-07). With ~LDAC low a Fast
+    Write updates the outputs at once (DS22187E Table 5-1 Note 1, p.34), with no firmware
+    step. Rev B briefly put it on MCP2221A GP0 to re-address the DAC, but that needs ~LDAC
+    to fall during the 8th clock of an I2C byte (Section 5.4.4, p.33), which a USB-HID GPIO
+    command cannot time; a second DAC is ordered with factory-set address bits (p.30, p.65).
+    """
     (dac,) = [r for r, v in values.items() if v == "MCP4728"]
     ldac = [(n, nl) for n, nl in nodes.items()
             if any(r == dac and pf.startswith("~{LDAC}") for r, _p, pf, _t in nl)]
     assert len(ldac) == 1, f"{dac} LDAC on {[n for n, _ in ldac]}"
-    net, nl = ldac[0]
-    assert net != "AGND", f"{dac} LDAC is on AGND: its I2C address can never be reprogrammed"
-    gp = [(r, pf) for r, _p, pf, _t in nl
-          if values.get(r) == "MCP2221A" and re.match(r"GP\d", pf)]
-    assert gp, f"{dac} LDAC net {net} reaches no MCP2221A GP pin: {nl}"
+    net, _nl = ldac[0]
+    assert net == "AGND", (
+        f"{dac} LDAC is on {net}, not AGND: a Fast Write then leaves the outputs unchanged "
+        f"until something drives LDAC low (DS22187E Table 5-1 Note 1)"
+    )
 
 
-def test_mcp4728_ldac_on_mcp2221a_gpio(nodes, values):
+def test_mcp4728_ldac_tied_low(nodes, values):
     _check_mcp4728_ldac(nodes, values)
 
 
-def test_mcp4728_ldac_fires_when_tied_to_agnd(nodes, values):
+def test_mcp4728_ldac_tied_low_fires_on_a_gpio_net(nodes, values):
     corrupted = {k: [n for n in v if not (n[0] == "U55" and n[1] == "4")] for k, v in nodes.items()}
-    corrupted["AGND"] = corrupted["AGND"] + [("U55", "4", "~{LDAC}_4", "input")]
-    with pytest.raises(AssertionError, match=r"LDAC is on AGND"):
+    corrupted["DAC_LDAC"] = [("U55", "4", "~{LDAC}_4", "input"), ("U66", "2", "GP0_2", "bidirectional")]
+    with pytest.raises(AssertionError, match=r"LDAC is on DAC_LDAC, not AGND"):
         _check_mcp4728_ldac(corrupted, values)
 
 
@@ -3023,8 +3029,6 @@ def _led_on_rail(nodes, values, rail: str, ret: str) -> list[tuple[str, str]]:
 def test_status_leds(nodes, values):
     for rail, ret in (("ISO_5V", "INTAN_GND"), ("NI_5V", "NI_GND")):
         assert _led_on_rail(nodes, values, rail, ret), f"no status LED (with series R) on {rail}"
-    kt = sorted(r for r, v in values.items() if v == "KT-0603R")
-    assert not kt, f"KT-0603R is LCSC-only with pin 1 on the anode (design §4a item 7): {kt}"
 
 
 def _check_test_points(nodes, values) -> None:

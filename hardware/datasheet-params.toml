@@ -1324,6 +1324,25 @@ role = "U4: ISO_N15_FILT -> ISO_N12, adjustable, replacing the TPS7A3001 (design
 stock = "DigiKey 11,892, Active (checked 2026-12-07)"
 package = "UJ-5, 5-lead TSOT, compliant to JEDEC MO-193-AB (p.32); marking LN6 (ordering guide, p.32)"
 footprint = "Package_TO_SOT_SMD:TSOT-23-5 (KiCad descr: MO-193D variant AB)"
+# FOOTPRINT AGAINST THE MAKER'S DRAWING (fix round 1, 2026-12-07). ADI Rev. M Figure 106
+# (p.32, PKG-000882, UJ-5, "compliant to JEDEC MO-193-AB") gives the package; Figure 103
+# (p.29) is a picture of the evaluation board with no dimensions, so ADI publishes no land
+# pattern to compare pad sizes against. The KiCad stock pads (KiCad 10.0.5 library,
+# TSOT-23-5.kicad_mod) against every dimension Figure 106 gives:
+pkg_pitch_mm = 0.95                    # Fig.106 "0.95 BSC"; KiCad pads at y = -0.95/0/+0.95: equal
+pkg_lead_tip_span_mm = [2.55, 3.05]    # Fig.106 E, 2.55/2.80/3.05
+pkg_body_width_mm = [1.45, 1.75]       # Fig.106 E1, 1.45/1.60/1.75
+pkg_foot_length_mm = [0.30, 0.60]      # Fig.106 L, 0.30/0.45/0.60
+pkg_lead_width_mm = [0.30, 0.50]       # Fig.106 b, 0.30/0.50
+kicad_pad_centre_x_mm = 1.1375         # pads at x = +/-1.1375: 2.275 mm row-to-row centres
+kicad_pad_size_mm = [1.325, 0.60]      # each pad spans 0.475-1.800 mm from the package centre
+# Comparison: the foot lies 0.675-1.525 mm from centre across the full E and L tolerance
+# ((2.55/2 - 0.60) to 3.05/2), and every pad covers that whole range with 0.275 mm of toe
+# and 0.20 mm of heel beyond it. The 0.60 mm pad is 0.05 mm per side wider than the widest
+# lead (0.50). Pitch agrees exactly. No dimension ADI gives disagrees, so the stock
+# footprint stands; pad sizes are KiCad's land pattern for MO-193-AB, which ADI does not
+# give. Pad 1 is GND, pad 5 VOUT, opposite pad 1 -- Table 5 (p.7) against Fig.106's 1-2-3
+# / 5-4 numbering.
 pinout = "1 GND, 2 VIN, 3 EN, 4 ADJ, 5 VOUT (Table 5, p.7)"
 v_in_range_v = [-2.7, -28.0]          # p.4, Specifications
 v_in_abs_max_v = [0.3, -30.0]         # VIN to GND, Table 3, p.6

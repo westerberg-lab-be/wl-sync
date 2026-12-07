@@ -348,11 +348,17 @@ LM339_PIN_VNEG = "12"  # GND (Table 5-1: "Negative supply"). WIRED TO AGND, NOT 
 MCP4728_PIN_VDD = "1"
 MCP4728_PIN_SCL = "2"
 MCP4728_PIN_SDA = "3"
-MCP4728_PIN_LDAC = "4"     # active-low. Rev A tied it to AGND (permanently asserted);
-# rev B (2026-12-07, design §4a item 9) puts it on DAC_LDAC, driven by the MCP2221A's GP0
-# on control-usb-i2c.kicad_sch, because the part's I2C address can only be reprogrammed
-# with ~LDAC under host control. See that generator's docstring for the update semantics.
-LDAC_NET = "DAC_LDAC"
+MCP4728_PIN_LDAC = "4"     # active-low; tied to AGND (permanently asserted -- immediate
+# per-write update, no synchronized multi-channel update needed for a threshold that
+# changes at configuration time, not in real time). With ~LDAC low a Fast Write updates
+# the outputs at once (DS22187E Table 5-1 Note 1, p.34).
+# Rev B (2026-12-07) kept this tie after trying ~LDAC on the MCP2221A's GP0: reprogramming
+# the address needs ~LDAC to fall during the 8th clock of the command's second byte
+# (Section 5.4.4, p.33), and the MCP2221A issues GPIO and I2C as separate USB commands,
+# so it cannot time that edge. A second DAC is instead ordered with its address bits set
+# at the factory (Section 5.3, p.30; Figure 5-11 note, p.42; Product Identification
+# System, p.65, e.g. MCP4728A1-E/UN at 0x61).
+LDAC_NET = "AGND"
 MCP4728_PIN_RDYBSY = "5"   # EEPROM-write status, open-drain; genuinely unused here.
 MCP4728_PIN_VOUTA = "6"
 MCP4728_PIN_VOUTB = "7"
@@ -944,10 +950,11 @@ def build() -> tuple[Sch, dict]:
         "independent choices, and the DAC's own local return is what sets where its",
         "output voltage actually lands).",
         "",
-        "~LDAC on DAC_LDAC, driven by the MCP2221A's GP0 (control-usb-i2c.kicad_sch).",
-        "Rev A tied it to AGND, which left the I2C address unprogrammable; rev B",
-        "(design Sec.4a item 9) needs it under host control for a second DAC. RDY/BSY",
-        "(EEPROM-write status) is genuinely unused here, no_connect.",
+        "LDAC tied to AGND (permanently asserted -- a Fast Write updates the outputs",
+        "at once, DS22187E Table 5-1 Note 1). The address stays 0x60; a second DAC is",
+        "ordered with factory-set address bits (DS22187E p.30, p.42, p.65), since the",
+        "MCP2221A cannot time ~LDAC inside an I2C transfer. RDY/BSY (EEPROM-write",
+        "status) is genuinely unused here, no_connect.",
         "",
         "I2C address: 0x60, the factory default (address bits are EEPROM-programmable,",
         "not hardware-pin-set -- this part has no ADDR pins at all). Kept at default",

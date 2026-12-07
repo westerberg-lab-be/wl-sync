@@ -12,20 +12,16 @@ MUX1_A0..MUX8_A3. Rev B has no mux bank (intan-analog.kicad_sch), so both expand
 their decoupling are gone; those refs are never reused. What remains on the bus is the
 MCP4728 alone, at 0x60.
 
-THE MCP4728's ~LDAC GOES TO MCP2221A GP0 (net DAC_LDAC) instead of AGND (design §4a item
-9). The MCP4728 takes a new I2C address only through its General Call Read Address /
-Write Address sequence, which needs ~LDAC driven by the host during the transfer; tied to
-AGND, the factory address 0x60 can never be changed, which blocks SPEC §12 item 9's second
-DAC. GP0 is the choice because none of GP0-GP3 has another job on this board and GP0's
-factory designation (GPSETTING0 GPDES = 010, LED_URX -- the UART-RX activity LED output;
-DS20005565C Register 1-12, p.12) idles inactive here: the bridge's URx pin is unconnected,
-so there is never UART traffic to indicate. Software reconfigures GP0 as a GPIO output
-(GPDES = 000) to drive LDAC. Its factory GPIO default output value is '1' (Register 1-12,
-GPIOOUTVAL), so ~LDAC idles high. While ~LDAC is high, a Multi-Write or Single Write with
-UDAC = 0 still updates the output (MCP4728 DS22187E Table 5-1 note 2, p.34; Figures 5-7 to
-5-9, pp.39-41); a Fast Write does not, since it carries no UDAC bit (Section 4.8.1 "LDAC Pin and UDAC Bit",
-p.26) -- the control software drives GP0 low, or issues the General Call Software Update,
-after a Fast Write.
+THE MCP4728's ~LDAC STAYS TIED TO AGND, as in rev A (comparators.kicad_sch), and GP0 stays
+unused. Rev B's design (§4a item 9) first moved ~LDAC to GP0 so the DAC's I2C address
+could be reprogrammed for SPEC §12 item 9's second DAC. That cannot work: the General Call
+Read Address / Write Address sequence needs ~LDAC to fall during the 8th clock of the
+command's second byte (MCP4728 DS22187E Section 5.4.4, p.33), and the MCP2221A issues GPIO
+and I2C as separate USB HID commands, so no edge it makes can land inside a transfer. A
+second DAC is instead ordered with its address bits set at the factory (DS22187E Section
+5.3, p.30; the note under Figure 5-11, p.42; Product Identification System, p.65 --
+e.g. MCP4728A1-E/UN answers at 0x61). With ~LDAC low a Fast Write updates the outputs at
+once (Table 5-1 Note 1, p.34), with no firmware step.
 
 WHY THIS CHAIN HANGS OFF USB, NOT GPIO (task-12-brief.md's own framing, restated once here):
 mux selection and DAC thresholds are configuration-time state with no timing requirement --
@@ -276,14 +272,12 @@ MCP2221A_PIN_VUSB = "11"
 MCP2221A_PIN_DM = "12"  # D-
 MCP2221A_PIN_DP = "13"  # D+
 MCP2221A_PIN_VSS = "14"
-MCP2221A_PIN_LDAC = MCP2221A_PIN_GP0  # rev B: drives the MCP4728's ~LDAC (module docstring)
-LDAC_NET = "DAC_LDAC"
 MCP2221A_UNUSED_PINS = [
-    MCP2221A_PIN_GP1, MCP2221A_PIN_RESET,
+    MCP2221A_PIN_GP0, MCP2221A_PIN_GP1, MCP2221A_PIN_RESET,
     MCP2221A_PIN_URX, MCP2221A_PIN_UTX, MCP2221A_PIN_GP2, MCP2221A_PIN_GP3,
-]  # RESET has a documented internal pull-up (Table 1-1); GP1-3/URx/UTx are simply not
-# needed by this design -- same "genuinely unused, no_connect" precedent
-# comparators.kicad_sch's own MCP4728 RDY/BSY pin already established.
+]  # RESET has a documented internal pull-up (Table 1-1); GP0-3/URx/UTx are simply not
+# needed by this design (I2C bridging only) -- same "genuinely unused, no_connect"
+# precedent comparators.kicad_sch's own MCP4728 RDY/BSY pin already established.
 
 MCP4728_ADDR = 0x60  # comparators.kicad_sch's own recorded factory-default address
 
@@ -335,7 +329,6 @@ def place_bridge(sch, refs):
     lbl(sch, X_BRIDGE, Y_BRIDGE, pins, MCP2221A_PIN_SCL, "I2C_SCL")
     lbl(sch, X_BRIDGE, Y_BRIDGE, pins, MCP2221A_PIN_DM, "USB_DM_PI")
     lbl(sch, X_BRIDGE, Y_BRIDGE, pins, MCP2221A_PIN_DP, "USB_DP_PI")
-    lbl(sch, X_BRIDGE, Y_BRIDGE, pins, MCP2221A_PIN_LDAC, LDAC_NET)  # -> U55 ~LDAC
     # USB_VBUS_PI (the header's own pin 1) is deliberately NOT referenced anywhere on this
     # sheet -- see module docstring, MCP2221A POWER MODE, for the full, datasheet-sourced
     # reasoning (3.3V self-powered mode needs no VBUS connection at all).
@@ -420,10 +413,9 @@ def build() -> tuple[Sch, dict]:
         f"already placed and powered) at 0x{MCP4728_ADDR:02X}, its factory default.",
         "",
         "REV B (2026-12-07): rev A's two MCP23017s (U67, U68) and their decoupling",
-        "(C145, C146) are gone with the Intan mux bank they addressed. GP0 now drives",
-        "the MCP4728's ~LDAC (net DAC_LDAC) instead of AGND, so the DAC's I2C address",
-        "can be reprogrammed for a second DAC (design Sec.4a item 9). Software sets GP0",
-        "to GPIO output; its factory LED_URX function idles, since URx is unconnected.",
+        "(C145, C146) are gone with the Intan mux bank they addressed. The MCP4728's",
+        "~LDAC stays on AGND: the MCP2221A cannot time ~LDAC inside an I2C transfer, so",
+        "a second DAC is ordered with factory-set address bits (DS22187E p.30, p.65).",
         "",
         "This chain hangs off USB, not GPIO: DAC thresholds are configuration-time state",
         "with no timing requirement, and the sync module's 40-pin header is fully assigned.",
