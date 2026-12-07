@@ -756,7 +756,6 @@ def built_through(root: Path = REPO) -> int:
 
 
 FINAL_STAGE = 13
-PLACEMENT_REF = "96a7d50"                    # the unrouted placement (routing-brief §7)
 
 
 def stage_waiver(stage: int) -> str:
@@ -775,24 +774,16 @@ def stage_waiver(stage: int) -> str:
     raise ValueError(f"stage {stage}: no Step 1 waiver")
 
 
-_REFERENCE: list = []
-
 
 def placement_reference() -> Path:
-    """FIXED's reference, the unrouted placement (PLACEMENT_REF, routing-brief §7), from the
-    repository's history, once per session. Given to every judge run, so that FIXED does not
-    fall back on the judge's default, the board on a local `main`: a clone checked out on
-    another branch has no local `main` (FIXED is then NOT CHECKED), and after the merge
-    `main`'s board is the routed board itself."""
-    if not _REFERENCE:
-        work = Path(tempfile.mkdtemp(prefix="wl-reference-"))
-        atexit.register(shutil.rmtree, work, True)
-        ref = work / "placement.kicad_pcb"
-        ref.write_text(subprocess.run(["git", "show", f"{PLACEMENT_REF}:hardware/breakout/"
-                                       "breakout.kicad_pcb"], cwd=REPO, capture_output=True,
-                                      text=True, check=True).stdout)
-        _REFERENCE.append(ref)
-    return _REFERENCE[0]
+    """FIXED's reference, the unrouted placement (routing-brief §7). Rev B (task 9,
+    2026-12-07; ruling 92): until the branch merges there is no committed unrouted rev-B
+    board, and the judge's default (main's board) is rev A's, so FIXED is judged against the
+    generator's placed board, which the driver writes to build/route/placed on every build
+    (rev A's tests read the unrouted placement at commit 96a7d50 from git instead)."""
+    ref = REPO / PLACED_PCB
+    assert ref.exists(), f"{ref} is missing: run route_breakout.py build first"
+    return ref
 
 
 def judge_board(root: Path, out: Path, waive: str, partial: bool | None = None,

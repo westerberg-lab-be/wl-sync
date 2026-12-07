@@ -232,6 +232,10 @@
       },
       {
         "netclass": "ANALOG",
+        "pattern": "A_ACC_SHLD_IN"
+      },
+      {
+        "netclass": "ANALOG",
         "pattern": "A_AMB"
       },
       {
@@ -256,6 +260,10 @@
       },
       {
         "netclass": "ANALOG",
+        "pattern": "A_AMB_SHLD_IN"
+      },
+      {
+        "netclass": "ANALOG",
         "pattern": "A_EYE_LP"
       },
       {
@@ -265,6 +273,10 @@
       {
         "netclass": "ANALOG",
         "pattern": "A_EYE_LP_DAC"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_EYE_LP_INN"
       },
       {
         "netclass": "ANALOG",
@@ -285,6 +297,10 @@
       {
         "netclass": "ANALOG",
         "pattern": "A_EYE_LX_DAC"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_EYE_LX_INN"
       },
       {
         "netclass": "ANALOG",
@@ -316,6 +332,10 @@
       },
       {
         "netclass": "ANALOG",
+        "pattern": "A_EYE_LY_INN"
+      },
+      {
+        "netclass": "ANALOG",
         "pattern": "A_EYE_LY_NI"
       },
       {
@@ -344,6 +364,10 @@
       },
       {
         "netclass": "ANALOG",
+        "pattern": "A_EYE_RP_INN"
+      },
+      {
+        "netclass": "ANALOG",
         "pattern": "A_EYE_RP_NI"
       },
       {
@@ -361,6 +385,10 @@
       {
         "netclass": "ANALOG",
         "pattern": "A_EYE_RX_DAC"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_EYE_RX_INN"
       },
       {
         "netclass": "ANALOG",
@@ -389,6 +417,10 @@
       {
         "netclass": "ANALOG",
         "pattern": "A_EYE_RY_DAC"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_EYE_RY_INN"
       },
       {
         "netclass": "ANALOG",
@@ -432,6 +464,10 @@
       },
       {
         "netclass": "ANALOG",
+        "pattern": "A_JOY_X_SHLD_IN"
+      },
+      {
+        "netclass": "ANALOG",
         "pattern": "A_JOY_X_TPC"
       },
       {
@@ -461,6 +497,10 @@
       {
         "netclass": "ANALOG",
         "pattern": "A_JOY_Y_SHLD"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_JOY_Y_SHLD_IN"
       },
       {
         "netclass": "ANALOG",
@@ -580,6 +620,10 @@
       },
       {
         "netclass": "ANALOG",
+        "pattern": "A_MISC1_SHLD_IN"
+      },
+      {
+        "netclass": "ANALOG",
         "pattern": "A_MISC1_SHLD_MID"
       },
       {
@@ -628,6 +672,10 @@
       },
       {
         "netclass": "ANALOG",
+        "pattern": "A_MISC2_SHLD_IN"
+      },
+      {
+        "netclass": "ANALOG",
         "pattern": "A_MISC2_SHLD_MID"
       },
       {
@@ -673,6 +721,10 @@
       {
         "netclass": "ANALOG",
         "pattern": "A_MISC3_SHLD_DIV"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_MISC3_SHLD_IN"
       },
       {
         "netclass": "ANALOG",
@@ -771,54 +823,6 @@
         "pattern": "INTAN_AO2_BUF"
       },
       {
-        "netclass": "ANALOG",
-        "pattern": "INTAN_AO3"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "INTAN_AO3_BUF"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "INTAN_AO4"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "INTAN_AO4_BUF"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "INTAN_AO5"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "INTAN_AO5_BUF"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "INTAN_AO6"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "INTAN_AO6_BUF"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "INTAN_AO7"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "INTAN_AO7_BUF"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "INTAN_AO8"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "INTAN_AO8_BUF"
-      },
-      {
         "netclass": "ISO_PWR",
         "pattern": "ISO_5V"
       },
@@ -849,38 +853,6 @@
       {
         "netclass": "ISO_PWR",
         "pattern": "ISO_P15_RAW"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "MUX_OUT1"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "MUX_OUT2"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "MUX_OUT3"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "MUX_OUT4"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "MUX_OUT5"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "MUX_OUT6"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "MUX_OUT7"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "MUX_OUT8"
       },
       {
         "netclass": "INLET_N12",
