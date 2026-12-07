@@ -1540,13 +1540,24 @@ panel_thickness_max_mm = 7.15      # .281 in, "Panel Thickness: Up to .281 (7.15
 behind_panel_mm = 21.03            # .828 in, panel's inner face to the turret terminal's end
 in_front_max_mm = 29.72            # 1.170 in max, panel's outer face to the knob's top
 banana_plug_dia_mm = 4.44          # .175 in, "For Standard Banana Plug"
+body_thread = "5/16-32 UNEF-2A"    # the drawing's callout
+body_thread_behind_panel_mm = 11.91  # .469 in: an AXIAL length, from the thread's start to the panel face (side view). NOT the nut's size.
+# THE PANEL NUT (fix round 1, 2026-12-07). "Hardware: Nickel plated nut (unassembled)";
+# the hex nut is drawn behind the panel on the 5/16-32 body and in the end view, but its
+# size is NOT dimensioned. Scaled from the end view against its own .234 (5.94) callout it
+# is about 11.1 mm across the flats and 13.6 across the corners (a scaled reading, not a
+# dimension). The allotment takes 13.75 across the corners, the larger of that and the
+# reviewer's 11.91 x 1.1547.
+panel_nut_across_corners_mm = 13.75  # [scaled / conservative], see above; the drawing has no figure
 stud = "brass, silver plated; turret terminal; captive thumb nut; nickel-plated panel nut"
 insulating_material = "nylon 6/6"
 breakdown_vrms_min = 5700.0
 current_a = 15.0
-# Panel allotment, task 5 [engineering judgment]: the knob plus the 3.5 mm of clearance the
-# M12 inlet is given beyond its 16.5 mm flange (panel-elevations.md Sec.2: 20.0 - 16.5).
-panel_allotment_mm = 14.24         # 10.74 + 3.5
+# Panel allotment [engineering judgment], by the M12 inlet's convention: its largest
+# feature plus 3.5 mm (panel-elevations.md Sec.2: 20.0 = 16.5 + 3.5). The largest feature
+# is the nut behind the panel, not the 10.74 knob (task 5 used the knob, 14.24; corrected
+# in fix round 1). The allotment, kept clear behind the panel, is the nut's wrench room.
+panel_allotment_mm = 17.25         # 13.75 + 3.5
 feeds = []
 note = """Insulated body: the stud does not touch the panel. It reaches CHASSIS_GND only through
 its ring-lug wire to J56, which is what the design asks (a terminal on CHASSIS_GND only), and
@@ -1571,6 +1582,10 @@ behind_panel_mm = 14.00            # body, panel's inner face to the body's end
 to_terminals_mm = 17.0             # panel's inner face to the solder lugs' ends
 panel_thickness_mm = [1.0, 6.0]
 sealing = "IP65"
+mounting_nut_torque_nm = 0.8       # PV2 datasheet p.1, Specifications
+# The M16 x 1.0 panel nut's size is NOT in the PV2 datasheet (pages 1-3) nor the PV6's; the
+# two front buttons are therefore set 28 mm apart, not 20 (floorplan.md Sec.R.1, fix round 1).
+panel_nut = "not in the sources"
 # The same 20.0 mm as J4's reward button (panel-elevations.md Sec.2), which has the same
 # 18.00 mm bezel: E-Switch PV6 datasheet (8.28.2025) p.2, 18.00 bezel, M16 x 1.0, 16 mm
 # cutout (prefab/datasheets/E-Switch_PV6_series.pdf, sha256

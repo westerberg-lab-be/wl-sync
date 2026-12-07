@@ -770,15 +770,16 @@ constraints). "Front Y" (§1 to §7's frame) is `BOARD_H − y`.
 courtyard 15.4, 15.5 mm deep (`[bnc_dual_isolated]`, X-5, M-4); a BNC sub-plate window
 10.7 mm beyond each end body's centre (PE §6); DB37 69.4 mm (PE §2; Würth 618037231421's
 flange is 69.32, `fab/README.md` §1c); M12 inlet 20.0 mm (`[m12_inlet]` flange 16.5 +
-3.5, PE §2); the ground post 14.24 mm (`[binding_post_ground]`, knob 10.74 + 3.5); each
-button 20.0 mm (PE §2, `[pi_power_button]`). Judgment calls are rulings 73 to 86 of
+3.5, PE §2); the ground post 17.25 mm (`[binding_post_ground]`: its panel nut, 13.75 mm
+across corners, + 3.5; fix round 1); each button 20.0 mm of bezel allotment (PE §2,
+`[pi_power_button]`). Judgment calls are rulings 73 to 87 of
 `docs/superpowers/plans/2026-11-22-breakout-routing-rulings.md`, cited as "Rn".
 
 ### R.1 The table (for task 6)
 
 | Constant | Rev B value | Source / reason |
 |---|---|---|
-| `BOARD_W` | **425.0** | R.2: the back edge's panel items sum to 425.84 mm against 427.4 available (the board plus rev A's 1.2 mm window overhang at each end); + 2 × 10 mm wall (R73) = 445.0 ≤ 445 (DESIGN §3.3) |
+| `BOARD_W` | **425.0** | R.2: the back row's panel items sum to 411.60 mm in the 427.4 mm between the windows' outer edges (the board plus rev A's 1.2 mm overhang at each end), positions kept from the first cut (R73); + 2 × 8.0 mm wall (X-8 re-derived, R87) = 441.0 ≤ 445 (DESIGN §3.3) |
 | `BOARD_H` | **180.0** | R.3: the left column (IO Board 90 + the NI straddler line + the front LEDs) binds; the other domains fit at about rev A's density |
 | `SPLIT_X` | **172.0** | one straight `AGND`/`DGND` line from y = 0 to `INTAN_LINE_Y` (B-1). 12 mm right of the IO Board (X-2, R74); the M12's allotment straddles it (R75) |
 | `NI_X` | **75.0** | the NI island's right-hand side and its straddler line. `J45`'s courtyard ends at 66.93; the B-7 band starts at 73.75; `D48` fits between (R80) |
@@ -788,18 +789,19 @@ button 20.0 mm (PE §2, `[pi_power_button]`). Judgment calls are rulings 73 to 8
 | `CORRIDOR_Y` | **(16.0, 70.0)** | G-10's crossing corridor on the split, from behind `J57`'s 15.5 mm body to 70: the star is at the back edge now (R75) |
 | `IO_BOARD_OUTLINE` | **(0.0, 0.0, 160.0, 90.0)** | unchanged: `[cm5_io_board]` 160 × 90, port edge on the back edge above `J13` to `J3` (DESIGN §4 item 2; §6.5) |
 | IO Board standoffs | **`H1` (27.5, 77.0), `H2` (149.0, 77.0)** | unchanged (§6.6): `[cm5_io_board]` holes 11.00 and 132.50 mm along the port edge, 77 mm in, measured from x = 160 |
-| `FRONT_ORDER` | **`J45`, `J5`, `J46`, `J50`, `J43`, `J36`** | x increasing. Domain order `NI` · `DGND` · `INTAN` · `AGND`, as rev A (R78). `J4` and the Pi power button are panel parts above the row (R79) |
+| `FRONT_ORDER` | **`J45`, `J5`, `J46`, `J50`, `J43`, `J36`** | x increasing. Domain order `NI` · `DGND` · `INTAN` · `AGND`, as rev A (R78; **confirmed by the user, 2026-12-07: "J45 first"**). `J4` and the Pi power button are panel parts above the row (R79). **`J4` is not in the order**: rev A's check put `J4`'s pad centre in the front's order (`check_breakout_placement.py` at tag `breakout-rev-a`, lines 249 and 738–740); task 6 drops it from that check, since `J4`'s pads are no longer on an edge |
 | front centres | **`J45` 34.5, `J5` 100.0, `J46` 125.0, `J50` 143.0, `J43` 161.0, `J36` 238.5** | R.2 |
 | `BACK_ORDER` | **`J13`, `J15`, `J17`, `J6`, `J3`, `J57`, `J2`, `J19`, `J29`, `J26`, `J24`, `J22`, `J20`** | x increasing, the same as rev A (K-5, G-17, K-17). The ground post and the M12 are panel items between `J3` and `J57` |
 | back centres | **`J13` 9.5, `J15` 27.5, `J17` 45.5, `J6` 63.5, `J3` 107.0, `J57` 185.0, `J2` 228.7, `J19` 296.4, `J29` 343.5, `J26` 361.5, `J24` 379.5, `J22` 397.5, `J20` 415.5** | R.2. `J13` to `J3` are rev A's, so the IO Board keeps its place over them |
 | `BNC_GROUPS` | **[`J46`, `J50`, `J43`], [`J13`, `J15`, `J17`, `J6`], [`J29`, `J26`, `J24`, `J22`, `J20`]** | 18.0 mm within each (M-4). `J5` and `J57` are single bodies, each in a window of its own |
 | M12 inlet | **back panel, x = 164.3, its axis 15.0 mm above the board's top surface** | in the row, allotment 154.3 to 174.3, straddling `SPLIT_X` beside the star (DESIGN §3.3; G-5; R75). Panel only, no footprint (M-13) |
-| ground post | **back panel, x = 147.15, its axis 15.0 mm above the board's top surface** | in the row, allotment 140.03 to 154.27, between `J3` and the M12; ring-lug wire to `J56` (DESIGN §4 item 3; R75) |
+| ground post | **back panel, x = 170.0, its axis 45.0 mm above the board's top surface** | **above the row**, beside the M12 (fix round 1, R75): in the row its 17.25 mm allotment overran the back edge by 1.45 mm (R.2). Allotment 161.4 to 178.6 by 36.4 to 53.6 mm up, kept clear behind the panel as the nut's wrench room. Ring-lug wire to `J56` (DESIGN §4 item 3) |
 | star cluster (guidance) | **`NT1` on the split at about (172, 30); `J1` on the `AGND` side at about x 177, y 20 to 35; `NT2`, `NT3` on the `DGND` side at about (168, 32) and (168, 35); `J56` at about (166, 48)** | G-1, G-5, G-15, P-1 re-derived (R75). Task 6 places them to ±10 mm of these |
-| `MOUNTING_HOLES` | **`H3` (200.0, 26.0), `H4` (419.0, 26.0), `H5` (419.0, 174.0), `H6` (300.0, 92.0), `H7` (285.0, 174.0), `H8` (105.0, 150.0), `H9` (215.0, 92.0), `H10` (5.0, 150.0)** | M-16 re-derived (R81): unplated M3, no net, 3.6 mm keep-out. Proposals: task 6 may move any by up to 5 mm to clear a courtyard, and records it |
+| `MOUNTING_HOLES` | **`H3` (200.0, 26.0), `H4` (419.0, 26.0), `H5` (419.0, 174.0), `H6` (300.0, 92.0), `H7` (285.0, 174.0), `H8` (105.5, 150.0), `H9` (215.0, 92.0), `H10` (84.0, 166.0)** | M-16 re-derived (R81, fix round 1): unplated M3, no net, 3.6 mm keep-out; no keep-out in the NI or Intan region or under the IO Board (rev A's refusal, kept), and an M3 washer's edge (3.5 mm radius) at least 2.5 mm (B-7) from island copper. Proposals: task 6 may move any by up to 5 mm to clear a courtyard, keeping those three conditions, and records it |
 | fiducials | **`FID1` (5.0, 80.0), `FID2` (420.0, 100.0), `FID3` (380.0, 176.0)** | three, not collinear, Fiducial_1mm_Mask3mm, no net (R82). `FID1` is under the IO Board's outline, where the board is bare at assembly |
 | LED windows | **two, in the front panel, each from the board's top surface to 8 mm above it: L at x 69.0 to 86.0 (`D48` `NI`, `D42` and `D43` `DGND`), R at x 180.0 to 202.0 (`D47` `INTAN`, `D40` and `D41` `AGND`)** | R80: no single window can reach four domains on one edge. LEDs at y = 177.0 (3 mm from the front edge): `D48` x 71.0; `D42` 79.0, `D43` 82.0; `D47` 188.0; `D40` 196.0, `D41` 199.0 |
-| front buttons | **`J4` (reward, PV6F240SS) at x 84.0 and the Pi power button (PV2F240NNM01) at x 104.0, each axis 50.0 mm above the board's top surface** | above the BNC plates (their top edge 33.7 mm), over `DGND` (R79) |
+| front buttons | **`J4` (reward, PV6F240SS) at x 80.0 and the Pi power button (PV2F240NNM01) at x 108.0, each axis 50.0 mm above the board's top surface** | above the BNC plates (their top edge 33.7 mm), over `DGND` (R79). 28 mm apart, not 20: neither datasheet dimensions the M16 × 1.0 panel nut (fix round 1) |
+| `J4`'s board pads | **footprint `SW_PUSH-12mm`, pad centre at (92.0, 146.0), courtyard about 84.25 to 99.75 × 138.75 to 153.25 (rev A's 15.5 × 14.5)** | `DGND`, wired to the panel button (constraints Open question 14). Clear of the NI line's `DGND` halves (to x 78.7), `J5` (from y 164), `H8` and `H10` |
 | `FAN_STRIP_X` | **retired** | no fans on the front (DESIGN §4 item 4); M-6 retired (R84) |
 
 ### R.2 Edge lengths (step 1)
@@ -811,27 +813,60 @@ group's bodies, (N − 1) × 18.0 + 14.4.
 | Item | Allotment (mm) | x from | x to | Gap to the next |
 |---|---|---|---|---|
 | `J13`, `J15`, `J17`, `J6` window | 10.7 + 3 × 18 + 10.7 = 75.4 | −1.2 | 74.2 | −0.2 (rev A's; `J3`'s jacksocket centre is 3.8 mm in) |
-| `J3` | 66.0 | 74.0 | 140.0 | 0.03 |
-| ground post | 14.24 | 140.03 | 154.27 | 0.03 |
+| `J3` | 66.0 | 74.0 | 140.0 | 14.3 |
+| (free, under the IO Board's edge) | | 140.0 | 154.3 | |
 | M12 inlet | 20.0 | 154.3 | 174.3 | 0.0 |
 | `J57` window | 21.4 | 174.3 | 195.7 | 0.0 (`J2`'s jacksocket centre is 4.0 mm in; rev A 4.3) |
 | `J2` | 66.0 | 195.7 | 261.7 | 0.0 |
 | `J19` | 69.4 | 261.7 | 331.1 | 1.7 |
 | `J29` to `J20` window | 10.7 + 4 × 18 + 10.7 = 93.4 | 332.8 | 426.2 | |
-| **Sum of allotments** | **425.84** | | | **slack 1.76** |
+| **Sum of allotments** | **411.60** | | | **slack 15.80** |
 
 The span is −1.2 to 426.2, 427.4 mm. The windows overhang the board edge by 1.2 mm at
 each end, as rev A's back-left window did (PE §6). The bodies are on the board:
 `J13`'s courtyard starts at 1.8 and `J20`'s ends at 423.2, 1.8 mm from each edge.
 `BOARD_W` = 415.5 + 9.5 = **425.0**, the same margin at each end.
 
-**Rack fit.** Each side wall is allowed 10 mm: 3.0 mm of sheet (D3's panel thickness) and
-7.0 mm of clearance, which holds the 1.2 mm window overhang and leaves 5.8 mm for the
-plate's lip (R73). 425.0 + 2 × 10 = **445.0 mm ≤ 445**. It fits with no margin: a wall
-over 10 mm needs `BOARD_W` back, which the back edge does not have, or a narrower lip.
-Height: the tallest items are the IO Board's ports at the back, about 64 mm above the
-floor (§6.4), and the front buttons, whose bezels reach 6.6 + 50 + 9 = 65.6 mm (board top
-6.6 mm above the floor on the 5 mm standoff, PE §6). Both are under 88.9 mm.
+**Fix round 1: the ground post leaves the row.** The first cut gave the post 14.24 mm,
+its knob plus 3.5. Its panel nut, behind the panel, is the larger feature: the drawing
+does not dimension it, and scaled from the drawing's own 5.94 mm callout it is about
+11.1 mm across the flats and 13.6 across the corners; 13.75 across the corners (11.91 ×
+1.1547) is taken, the larger. The `.469 (11.91)` on the drawing is the body thread's
+length behind the panel, not the nut. By the M12's convention (largest feature + 3.5) the
+allotment is **17.25 mm**. In the row the back edge would then total 425.84 − 14.24 +
+17.25 = **428.85 mm against 427.4, 1.45 mm over** (a 426.45 mm board). DESIGN puts the
+post "beside the M12 inlet" on the back panel and fixes no row, so it moves **above the
+row** at x = 170.0, 45.0 mm up, right of the IO Board's edge (x = 160) and above `J57`'s
+plate (top edge 33.7 mm, R75). The row then totals **411.60 mm, 15.80 mm of slack**, all
+of it in the free stretch 140.0 to 154.3 under the IO Board's edge. The row's positions
+are kept as reviewed. At most 4.8 mm of that slack could come off `BOARD_W`: `J57`'s
+courtyard must stay right of the split, so `J57` cannot go below 180.2.
+
+**Rack fit (X-8 re-derived, R87).** On rev A the 20 mm between the board and each
+chassis side was the air path to the side exhaust fans (SPEC:877–881: 1,640 mm² per side,
+about 7 m/s at two 12 CFM fans, a whistle near 14 m/s). Rev B vents through the side
+walls and the lid (DESIGN §4 item 4). The vents open above the board's top surface (8.2
+mm above the floor, PE §6), into the space over the board, so the gap between the board's
+edge and the wall carries no air, and SPEC's figures now bind the vent openings: at least
+1,640 mm² open per side keeps rev A's velocity, against about 74 × 180 mm of wall above
+the board. The gap is set by the panel instead:
+
+| Side gap, board edge to the wall's inner face | mm | Source |
+|---|---|---|
+| the BNC window's overhang beyond the board edge | 1.2 | PE §6, R.2 |
+| aluminium web between the window and the wall | 3.0 | **[engineering judgment]**: no thinner than the 3.0 mm panel (D3) |
+| fit tolerance, board to box | 0.8 | **[engineering judgment]** |
+| **Side gap** | **5.0** | |
+| wall sheet | 3.0 | D3's panel thickness, taken for the walls too |
+| **Wall allowance per side** | **8.0** | |
+
+425.0 + 2 × 8.0 = **441.0 mm ≤ 445, a 4.0 mm margin.** The margin is all judgment: the
+web and the tolerance are not in any source, and a thicker wall sheet or a fold radius
+the builder needs takes it. The lip of the end plates lies on the panel's outer face,
+which spans the 8.0 mm, so it has 6.8 mm beyond the window. Height: the tallest items are
+the IO Board's ports at the back, about 64 mm above the floor (§6.4), the front buttons'
+bezels at 6.6 + 50 + 9 = 65.6 mm, and the ground post's nut at 6.6 + 45 + 6.9 = 58.5 mm
+(board top 6.6 mm above the floor on the 5 mm standoff, PE §6). All under 88.9 mm.
 
 **Not blocked.** The back edge fits with the sourced pitches unshrunk.
 
@@ -890,7 +925,9 @@ between. That 60-to-70 mm band is what rev B removes: 240 − 60 = 180.
 | the LED row and the front edge | 175.3 to 180 | `D48` at 177 (R80) |
 
 `U62` (TMA-0505S, 20 × 6.6 mm, lying across the line in rev A) does not fit on that side
-as well: the side line needs 78.6 mm and has 75. It moves to the island's back line, still
+as well: the side line needs 78.6 mm (six courtyards of 10.4 at 12.0 mm pitch, 70.4, plus
+`U62`'s 6.6 and the 1.6 mm gap before it) and has **77.5 mm available**, 97.8 to 175.3,
+from the corner's clearance to the LED row: 1.1 mm short. It moves to the island's back line, still
 across a single straight NI/`DGND` segment, away from the corner (R76). With it there,
 **`BOARD_H` = 180** holds the NI line, and 175 would not.
 
@@ -934,10 +971,10 @@ across a single straight NI/`DGND` segment, away from the corner (R76). With it 
   back rectangle (0, 0, 172, 94); 12 mm to the split and 4 mm to the NI island, 2.75 to
   its band. No `AGND` part can be under it.
 - [x] **Each edge has exactly one `AGND`→`DGND` change** (islands ignored). Front: `J5`
-  `DGND` … `J36` `AGND`. Back: `J3` `DGND` | `J57` `AGND`, with the ground post and the
-  M12 at the change, on panel metal only.
-- [x] **The back edge fits the rack** with the sourced pitches (R.2): 425.84 mm of
-  allotments in 427.4, and 445.0 mm of box.
+  `DGND` … `J36` `AGND`. Back: `J3` `DGND` | `J57` `AGND`, with the M12 (and the ground post
+  above the row) at the change, on panel metal only.
+- [x] **The back edge fits the rack** with the sourced pitches (R.2, fix round 1): 411.60
+  mm of row allotments in 427.4, the ground post above the row, and 441.0 mm of box.
 
 ### R.6 What §R settles, and what it leaves
 
@@ -945,7 +982,8 @@ across a single straight NI/`DGND` segment, away from the corner (R76). With it 
   questions 6 and 7 (fan headers, the intake jet): no front fans (ruling 84). Open
   question 4: the NI line stays on the island's side, `U62` moves to its back (ruling 76).
 - **Left open.** `J19`'s shell holes are 4.65 mm from the right-hand plate's window,
-  centre to edge (rev A 5.55), with 1.76 mm of slack on the whole back edge to widen it;
+  centre to edge (rev A 5.55). Up to 4.8 mm more is available by moving `J57`, `J2` and
+  `J19` left into the row's slack (R.2); the positions are kept as reviewed;
   how `J19` is kept off the box metal is the builder's (constraints Open question 19). The
   M12's body length behind the panel is not in the sources; nothing tall goes within it.
   The LEDs are top-emitting 0603s seen edge-on through a front window (ruling 80).
