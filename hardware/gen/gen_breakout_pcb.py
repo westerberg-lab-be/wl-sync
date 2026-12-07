@@ -1104,12 +1104,16 @@ DEFAULT_CLEARANCE_MM = 0.2    # N-11
 MIN_TRACK_GAP_MM = 0.15       # S-5
 VIA_DRILL_MM, VIA_PAD_MM = 0.3, 0.6   # N-14
 VIA_SMD_WEB_MM = 0.2          # N-16: via copper to any SMD pad
-N16_EXEMPT_PARTS, N16_EXEMPT_PAD = ("U3", "U4"), "9"   # N-16's exemption: P-6's PowerPADs
+# N-16's exemption: P-6's PowerPADs. Rev B (task 6): U3 only. Rev B's U4 is the ADP7182
+# (task 2), a TSOT-23-5 with no pad 9 and no exposed pad.
+N16_EXEMPT_PARTS, N16_EXEMPT_PAD = ("U3",), "9"
 
 
 # S-5's "where a package forces it": the parts whose stock footprints have pads 0.15 mm
-# apart. constraints.md names U55; U3 and U4 were found by DRC on this placement.
-FINE_PITCH_PARTS = ("U55", "U3", "U4")
+# apart. constraints.md names U55; U3 and rev A's U4 were found by DRC on rev A's placement.
+# Rev B's U4 (ADP7182, TSOT-23-5, task 2) has 0.6 mm pads at 0.95 mm pitch, 0.35 mm apart,
+# so S-5 does not reach it (task 6).
+FINE_PITCH_PARTS = ("U55", "U3")
 
 
 def net_class_of(net: str) -> str | None:
@@ -1127,7 +1131,8 @@ def net_class_of(net: str) -> str | None:
         return "ISO_PWR"                                       # N-5
     if net in ("+12V", "-12V", "+5V", "+3V3"):
         return "RAIL_BRANCH"                                   # N-6
-    if (net.startswith(("A_", "MUX_OUT", "INTAN_AO", "AO_L_", "AO_R_"))
+    # rev B: no MUX_OUTn (the mux bank is removed, ruling 83)
+    if (net.startswith(("A_", "INTAN_AO", "AO_L_", "AO_R_"))
             or net.endswith("_THR")) and net != "CAM_FRAME_THR":
         return "ANALOG"                                        # N-7
     if net in ("USB_DP_PI", "USB_DM_PI"):
@@ -1284,7 +1289,7 @@ def rules_text(panel_nets: list[str], exempt_nets: list[str] = ()) -> str:
         "# N-16 (task J2, 2026-11-21): no via in an SMD pad, and 0.2 mm of laminate for a",
         "# solder-mask web between a via's copper and any SMD pad, the pad's own net included.",
         "# physical_clearance is measured whatever the two items' nets are. Exempt: the",
-        "# PowerPADs that P-6 asks vias under (pad 9 of U3 and U4), and paste-only aperture",
+        "# PowerPAD that P-6 asks vias under (pad 9 of U3; rev B's U4 has none), and paste-only aperture",
         "# pads, which have no copper.",
         '(rule "N-16 via clear of SMD pads"',
         "  (condition \"A.Type == 'Via' && B.Type == 'Pad' && B.Pad_Type == 'SMD' "
@@ -1293,9 +1298,10 @@ def rules_text(panel_nets: list[str], exempt_nets: list[str] = ()) -> str:
         + " || ".join(f"B.memberOfFootprint('{u}')" for u in N16_EXEMPT_PARTS) + "))\")",
         f"  (constraint physical_clearance (min {VIA_SMD_WEB_MM}mm)))",
         "",
-        "# S-5: 0.15 mm, used only where a package forces it. Three packages do: U55's",
-        "# MSOP-10 (0.35 mm pads at 0.5 mm pitch) and the HVSSOP-8 of U3 and U4 (0.5 mm",
-        "# pads at 0.65 mm pitch). Each rule covers that part's own pads and nothing else.",
+        "# S-5: 0.15 mm, used only where a package forces it. Two packages do: U55's",
+        "# MSOP-10 (0.35 mm pads at 0.5 mm pitch) and U3's HVSSOP-8 (0.5 mm pads at 0.65 mm",
+        "# pitch); rev B's U4 is a TSOT-23-5, 0.35 mm between pads. Each rule covers that",
+        "# part's own pads and nothing else.",
     ]
     for u in FINE_PITCH_PARTS:
         lines += [

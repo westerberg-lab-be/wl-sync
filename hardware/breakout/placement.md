@@ -392,6 +392,13 @@ at `J45`; `TP12` at `U63`; `TP20` to `TP23` at `U54` (ruling 86).
 between the back analog section and the NI buffer bank, 7.6 mm from `H6`'s keep-out. Its
 clear space and caption are reserved before pass 3, so no pad lands in it.
 
+**The rules files** (`breakout.kicad_pro`, `breakout.kicad_dru`, §8) are written from rev B's
+netlist. Rev A's U4 entries are gone: rev B's `U4` is the ADP7182 in TSOT-23-5 (task 2),
+with no pad 9 for N-16's PowerPAD exemption and 0.35 mm between pads, so S-5 does not reach
+it. `U3`'s and `U55`'s entries stay. The ANALOG class no longer matches `MUX_OUT`, which
+rev B does not have. A router that reads the rules files (KiCadRoutingTools does) sees rev B's
+rules.
+
 **Three slots**: the NI side line (2.0 mm, B-11), the NI back line under `U62` (2.5 mm,
 B-3), and the Intan line (rev A's sections without `U64`).
 

@@ -260,6 +260,26 @@ def test_j4_pads(board_text):
 
 
 @needs_kicad
+def test_rules_files_name_only_rev_b_parts_and_nets(built, contract):
+    """The .kicad_pro and .kicad_dru carry rev B's rules, for any router that reads them
+    (KiCadRoutingTools does): no net class pattern, net name or footprint of rev A's that
+    rev B does not have, and no S-5 or N-16 exception for a package rev B does not use."""
+    nets = set(contract["nets"])
+    refs = {ref for pins in contract["nets"].values() for ref, *_ in pins}
+    pro = json.loads((built / "breakout.kicad_pro").read_text())["net_settings"]
+    patterns = [p["pattern"] for p in pro.get("netclass_patterns", [])]
+    assert patterns and set(patterns) <= nets, sorted(set(patterns) - nets)[:10]
+    dru = (built / "breakout.kicad_dru").read_text()
+    named = set(re.findall(r"NetName == '([^']+)'", dru))
+    assert named <= nets, sorted(named - nets)[:10]
+    parts = set(re.findall(r"(?:memberOfFootprint|intersectsCourtyard)\('([^']+)'\)", dru))
+    assert parts <= refs, sorted(parts - refs)
+    # rev B's U4 is the ADP7182 in TSOT-23-5 (task 2): no pad 9, pads 0.35 mm apart
+    assert "S-5 U4" not in dru and "memberOfFootprint('U4')" not in dru
+    assert "MUX_OUT" not in dru and "HVSSOP-8 of U3 and U4" not in dru
+
+
+@needs_kicad
 def test_a_part_moved_across_a_barrier_fails(board_text, contract):
     # R123 is an NI-side pull-up (NI_5V). Put it in the DGND region.
     fails, _ = chk.run_checks(_move(board_text, "R123", 140.0, 60.0), contract)
