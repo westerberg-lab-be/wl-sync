@@ -509,7 +509,7 @@ board's intended decade of service.
 
 ## 8. Power
 
-> **Rev B (2026-12-07).** Rev B's loads differ from the numbers in this section: 26 lit optocoupler LEDs instead of 29 on +5 V, and 2 INA105s instead of 8 on the isolated Intan domain, so F4, the +5 V supply requirement and the isolated-rail loading are recomputed (§3.2 and §4a items 4 and 11 of the design). The single isolated switcher is unchanged. See the [rev-B design](2026-12-07-breakout-rev-b-design.md).
+> **Rev B (2026-12-07).** Rev B's loads differ from the numbers in this section: 26 lit optocoupler LEDs instead of 29 on +5 V, and 2 INA105s instead of 8 on the isolated Intan domain, so F4, the +5 V supply requirement and the isolated-rail loading are recomputed (§3.2 and §4a items 4 and 11 of the design). Both isolated converters, the ±12 V module and the TMR 1-0511 that makes ISO_5V, are unchanged. See the [rev-B design](2026-12-07-breakout-rev-b-design.md).
 
 **No on-board switching regulators**, with ~~one unavoidable exception~~ **two, as of
 2026-08-16**. Rejecting digital isolators for their RF carrier and then adding a switcher to
