@@ -1523,3 +1523,61 @@ so it is conservative. The document is the PXIe-6343 specification: the PCIe-634
 ni.com serves no text to a script, and the two cards are the same X Series 6343 device on
 different buses. The BAT54S leakage is the 25 C figure at 25 V reverse bias; at 5 V it is
 lower, at 55 C higher, and at 2 uA of 11 it is not the term that binds."""
+
+[binding_post_ground]
+part = "Cinch Connectivity Solutions (Johnson) 111-0104-001, binding post, insulated standard, green"
+role = "rev B back-panel ground terminal beside the M12 inlet, CHASSIS_GND only; ring-lug wire to J56 (design 2026-12-07 Sec.4 item 3)"
+document = "Cinch drawing pi-111-0104-001 (1 page, 'Binding Post - Insulated Standard', INCHES (MILLIMETERS))"
+document_sha256 = "268f5214eecf6504dacfc6b55528cb8e3f6dea9ccf2e7907458e90a51cad8a96"
+document_file = "Johnson_111-0104-001_binding_post.pdf, in prefab/datasheets; not in this repository"
+retrieved = "2026-12-07"
+distributor = "DigiKey J371-ND, 1151 in stock on 2026-12-07"
+# All from the one page of the drawing, read for task 5 on 2026-12-07.
+knob_dia_mm = 10.74                # .423 in, the thumb nut, on the panel's outer face
+panel_hole_dia_mm = 8.33           # .328 in
+panel_hole_flats_mm = 6.35         # .250 in across the flats: "insulated body is flatted to prevent turning"
+panel_thickness_max_mm = 7.15      # .281 in, "Panel Thickness: Up to .281 (7.15)"
+behind_panel_mm = 21.03            # .828 in, panel's inner face to the turret terminal's end
+in_front_max_mm = 29.72            # 1.170 in max, panel's outer face to the knob's top
+banana_plug_dia_mm = 4.44          # .175 in, "For Standard Banana Plug"
+stud = "brass, silver plated; turret terminal; captive thumb nut; nickel-plated panel nut"
+insulating_material = "nylon 6/6"
+breakdown_vrms_min = 5700.0
+current_a = 15.0
+# Panel allotment, task 5 [engineering judgment]: the knob plus the 3.5 mm of clearance the
+# M12 inlet is given beyond its 16.5 mm flange (panel-elevations.md Sec.2: 20.0 - 16.5).
+panel_allotment_mm = 14.24         # 10.74 + 3.5
+feeds = []
+note = """Insulated body: the stud does not touch the panel. It reaches CHASSIS_GND only through
+its ring-lug wire to J56, which is what the design asks (a terminal on CHASSIS_GND only), and
+it adds no second path from circuit ground to the box (G-3). A 3.0 mm panel is inside its
+7.15 mm maximum."""
+
+[pi_power_button]
+part = "E-Switch PV2F240NNM01, PV2 series anti-vandal pushbutton, flat actuator, SPST momentary Off-(On), solder lugs, power-symbol marking (M01)"
+role = "rev B front-panel power button for the CM5 IO Board; panel only, wired to the IO Board, no breakout copper (design 2026-12-07 Sec.4 item 2)"
+document = "E-Switch PV2 Series datasheet, 'Specifications subject to change without notice 3.18.2026', 3 pages"
+document_sha256 = "ce0f7d99adee70e230af79aeeca04e3741a9c2b4e6fba8adfff494f71acbdd50"
+document_file = "E-Switch_PV2_series.pdf, in prefab/datasheets; not in this repository"
+retrieved = "2026-12-07"
+distributor = "DigiKey, 277 in stock at USD 8.20 on 2026-12-07 (keyword search 'PV2F240')"
+rating = "2 A, 48 VDC"
+# PV2 datasheet p.2, body dimensions and recommended panel cutout.
+bezel_dia_mm = 18.00
+actuator_dia_mm = 12.00
+panel_cutout_dia_mm = 16.00        # +0.20 / -0
+panel_thread = "M16 x 1.0"
+behind_panel_mm = 14.00            # body, panel's inner face to the body's end
+to_terminals_mm = 17.0             # panel's inner face to the solder lugs' ends
+panel_thickness_mm = [1.0, 6.0]
+sealing = "IP65"
+# The same 20.0 mm as J4's reward button (panel-elevations.md Sec.2), which has the same
+# 18.00 mm bezel: E-Switch PV6 datasheet (8.28.2025) p.2, 18.00 bezel, M16 x 1.0, 16 mm
+# cutout (prefab/datasheets/E-Switch_PV6_series.pdf, sha256
+# 523066d5b329bd64b8ddc37ab928a524b75a0fa97e68fb71ee61057c6f7190a5).
+panel_allotment_mm = 20.0
+feeds = []
+note = """Chosen 2026-12-07 for task 5 (ruling 85): the same 18 mm bezel, 16 mm cutout and M16 x 1.0
+thread as J4's PV6F240SS, so the two front buttons share one panel cutout and one nut, in a
+smaller, unlit body that needs no LED supply. PV2F240SS-M01 and the other guessed spellings
+are not DigiKey part numbers; PV2F240NNM01 is the listed one."""

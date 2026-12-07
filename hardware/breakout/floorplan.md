@@ -20,6 +20,9 @@ Board fits. It is a document, not a board file. Nothing here was measured on har
 >   `AGND`/`DGND` boundary" judgment, §3.3's 90 mm of lead and §7's drawing show it between
 >   `J3` and `J57`, where `J57`'s insulating sub-plate now is (`panel-elevations.md` §6).
 >
+> **2026-12-07: rev B.** The rev-B geometry is §R at the end of this document, and it
+> supersedes §1 to §7 for rev B wherever they differ.
+>
 > The text below is left as written. Where it reserves 51.32 mm or 36.2 mm of depth (§1,
 > §3.1, §5.3, §6.4 and §6.5's comparison table) the regions are deeper than the connectors
 > need, which costs nothing and has not been re-drawn. §6.4's finding that nothing reaches
@@ -747,3 +750,202 @@ Still open from `constraints.md` and unchanged by this document: Open questions 
 (the barcode readings), 4 to 7 (slots and barriers), 8 (stack-up and mounting),
 11 to 13 (BNC terminals, pads, nut and protrusion), 15, 18 to 22. Its Open question 17
 (the standoff) is answered as far as §6.5 says.
+
+---
+
+## R. Rev B geometry (task 5, 2026-12-07)
+
+**This section supersedes §1 to §7 for rev B wherever they differ.** Rev B is the smaller,
+two-edge board of `docs/superpowers/specs/2026-12-07-breakout-rev-b-design.md` ("DESIGN"):
+base Intan only, the mux bank and the MCP23017s removed, an off-rack box that still fits a
+rack (≤ 445 mm wide, ≤ 88.9 mm tall). §1 to §7 are rev A's and are left as written.
+
+**Frame.** The board frame, as `check_breakout_placement.py` uses it: x to the right, y
+down, y = 0 on the back edge, y = `BOARD_H` on the front edge. Rev A's handedness is kept:
+`DGND` at x = 0, `AGND` at the right, the CM5 IO Board at the back-left (global
+constraints). "Front Y" (§1 to §7's frame) is `BOARD_H − y`.
+
+**Sources.** Every width is TOML or PE: MDR68 66.0 mm per connector (63.86 + 2.1,
+`[mdr68]`, PE §2), 12.0 mm deep (X-4); dual BNC 18.0 mm column pitch, body 14.4 wide,
+courtyard 15.4, 15.5 mm deep (`[bnc_dual_isolated]`, X-5, M-4); a BNC sub-plate window
+10.7 mm beyond each end body's centre (PE §6); DB37 69.4 mm (PE §2; Würth 618037231421's
+flange is 69.32, `fab/README.md` §1c); M12 inlet 20.0 mm (`[m12_inlet]` flange 16.5 +
+3.5, PE §2); the ground post 14.24 mm (`[binding_post_ground]`, knob 10.74 + 3.5); each
+button 20.0 mm (PE §2, `[pi_power_button]`). Judgment calls are rulings 73 to 86 of
+`docs/superpowers/plans/2026-11-22-breakout-routing-rulings.md`, cited as "Rn".
+
+### R.1 The table (for task 6)
+
+| Constant | Rev B value | Source / reason |
+|---|---|---|
+| `BOARD_W` | **425.0** | R.2: the back edge's panel items sum to 425.84 mm against 427.4 available (the board plus rev A's 1.2 mm window overhang at each end); + 2 × 10 mm wall (R73) = 445.0 ≤ 445 (DESIGN §3.3) |
+| `BOARD_H` | **180.0** | R.3: the left column (IO Board 90 + the NI straddler line + the front LEDs) binds; the other domains fit at about rev A's density |
+| `SPLIT_X` | **172.0** | one straight `AGND`/`DGND` line from y = 0 to `INTAN_LINE_Y` (B-1). 12 mm right of the IO Board (X-2, R74); the M12's allotment straddles it (R75) |
+| `NI_X` | **75.0** | the NI island's right-hand side and its straddler line. `J45`'s courtyard ends at 66.93; the B-7 band starts at 73.75; `D48` fits between (R80) |
+| `NI_BACK_Y` | **94.0** | front Y 86. 4 mm in front of the IO Board's inboard edge (X-2); the band starts at 92.75 (R76) |
+| `INTAN_X0`, `INTAN_X1` | **113.0, 192.0** | left side between `J5`'s courtyard (107.7) and `J46`'s (117.3), bands included; right side leaves the two INA105s 20 mm of `AGND`-facing line and `D47` its place (R77) |
+| `INTAN_LINE_Y` | **120.0** | front Y 60. The island is 79 × 60 mm = 4,740 mm² for 1,205 mm² of parts, 25.4 % against rev A's 26.2 % (R.3) |
+| `CORRIDOR_Y` | **(16.0, 70.0)** | G-10's crossing corridor on the split, from behind `J57`'s 15.5 mm body to 70: the star is at the back edge now (R75) |
+| `IO_BOARD_OUTLINE` | **(0.0, 0.0, 160.0, 90.0)** | unchanged: `[cm5_io_board]` 160 × 90, port edge on the back edge above `J13` to `J3` (DESIGN §4 item 2; §6.5) |
+| IO Board standoffs | **`H1` (27.5, 77.0), `H2` (149.0, 77.0)** | unchanged (§6.6): `[cm5_io_board]` holes 11.00 and 132.50 mm along the port edge, 77 mm in, measured from x = 160 |
+| `FRONT_ORDER` | **`J45`, `J5`, `J46`, `J50`, `J43`, `J36`** | x increasing. Domain order `NI` · `DGND` · `INTAN` · `AGND`, as rev A (R78). `J4` and the Pi power button are panel parts above the row (R79) |
+| front centres | **`J45` 34.5, `J5` 100.0, `J46` 125.0, `J50` 143.0, `J43` 161.0, `J36` 238.5** | R.2 |
+| `BACK_ORDER` | **`J13`, `J15`, `J17`, `J6`, `J3`, `J57`, `J2`, `J19`, `J29`, `J26`, `J24`, `J22`, `J20`** | x increasing, the same as rev A (K-5, G-17, K-17). The ground post and the M12 are panel items between `J3` and `J57` |
+| back centres | **`J13` 9.5, `J15` 27.5, `J17` 45.5, `J6` 63.5, `J3` 107.0, `J57` 185.0, `J2` 228.7, `J19` 296.4, `J29` 343.5, `J26` 361.5, `J24` 379.5, `J22` 397.5, `J20` 415.5** | R.2. `J13` to `J3` are rev A's, so the IO Board keeps its place over them |
+| `BNC_GROUPS` | **[`J46`, `J50`, `J43`], [`J13`, `J15`, `J17`, `J6`], [`J29`, `J26`, `J24`, `J22`, `J20`]** | 18.0 mm within each (M-4). `J5` and `J57` are single bodies, each in a window of its own |
+| M12 inlet | **back panel, x = 164.3, its axis 15.0 mm above the board's top surface** | in the row, allotment 154.3 to 174.3, straddling `SPLIT_X` beside the star (DESIGN §3.3; G-5; R75). Panel only, no footprint (M-13) |
+| ground post | **back panel, x = 147.15, its axis 15.0 mm above the board's top surface** | in the row, allotment 140.03 to 154.27, between `J3` and the M12; ring-lug wire to `J56` (DESIGN §4 item 3; R75) |
+| star cluster (guidance) | **`NT1` on the split at about (172, 30); `J1` on the `AGND` side at about x 177, y 20 to 35; `NT2`, `NT3` on the `DGND` side at about (168, 32) and (168, 35); `J56` at about (166, 48)** | G-1, G-5, G-15, P-1 re-derived (R75). Task 6 places them to ±10 mm of these |
+| `MOUNTING_HOLES` | **`H3` (200.0, 26.0), `H4` (419.0, 26.0), `H5` (419.0, 174.0), `H6` (300.0, 92.0), `H7` (285.0, 174.0), `H8` (105.0, 150.0), `H9` (215.0, 92.0), `H10` (5.0, 150.0)** | M-16 re-derived (R81): unplated M3, no net, 3.6 mm keep-out. Proposals: task 6 may move any by up to 5 mm to clear a courtyard, and records it |
+| fiducials | **`FID1` (5.0, 80.0), `FID2` (420.0, 100.0), `FID3` (380.0, 176.0)** | three, not collinear, Fiducial_1mm_Mask3mm, no net (R82). `FID1` is under the IO Board's outline, where the board is bare at assembly |
+| LED windows | **two, in the front panel, each from the board's top surface to 8 mm above it: L at x 69.0 to 86.0 (`D48` `NI`, `D42` and `D43` `DGND`), R at x 180.0 to 202.0 (`D47` `INTAN`, `D40` and `D41` `AGND`)** | R80: no single window can reach four domains on one edge. LEDs at y = 177.0 (3 mm from the front edge): `D48` x 71.0; `D42` 79.0, `D43` 82.0; `D47` 188.0; `D40` 196.0, `D41` 199.0 |
+| front buttons | **`J4` (reward, PV6F240SS) at x 84.0 and the Pi power button (PV2F240NNM01) at x 104.0, each axis 50.0 mm above the board's top surface** | above the BNC plates (their top edge 33.7 mm), over `DGND` (R79) |
+| `FAN_STRIP_X` | **retired** | no fans on the front (DESIGN §4 item 4); M-6 retired (R84) |
+
+### R.2 Edge lengths (step 1)
+
+**Back edge**, x increasing. A BNC group is costed by its sub-plate window, 10.7 + (N − 1)
+× 18.0 + 10.7 mm (PE §6). The window is what the panel gives up, and it is wider than the
+group's bodies, (N − 1) × 18.0 + 14.4.
+
+| Item | Allotment (mm) | x from | x to | Gap to the next |
+|---|---|---|---|---|
+| `J13`, `J15`, `J17`, `J6` window | 10.7 + 3 × 18 + 10.7 = 75.4 | −1.2 | 74.2 | −0.2 (rev A's; `J3`'s jacksocket centre is 3.8 mm in) |
+| `J3` | 66.0 | 74.0 | 140.0 | 0.03 |
+| ground post | 14.24 | 140.03 | 154.27 | 0.03 |
+| M12 inlet | 20.0 | 154.3 | 174.3 | 0.0 |
+| `J57` window | 21.4 | 174.3 | 195.7 | 0.0 (`J2`'s jacksocket centre is 4.0 mm in; rev A 4.3) |
+| `J2` | 66.0 | 195.7 | 261.7 | 0.0 |
+| `J19` | 69.4 | 261.7 | 331.1 | 1.7 |
+| `J29` to `J20` window | 10.7 + 4 × 18 + 10.7 = 93.4 | 332.8 | 426.2 | |
+| **Sum of allotments** | **425.84** | | | **slack 1.76** |
+
+The span is −1.2 to 426.2, 427.4 mm. The windows overhang the board edge by 1.2 mm at
+each end, as rev A's back-left window did (PE §6). The bodies are on the board:
+`J13`'s courtyard starts at 1.8 and `J20`'s ends at 423.2, 1.8 mm from each edge.
+`BOARD_W` = 415.5 + 9.5 = **425.0**, the same margin at each end.
+
+**Rack fit.** Each side wall is allowed 10 mm: 3.0 mm of sheet (D3's panel thickness) and
+7.0 mm of clearance, which holds the 1.2 mm window overhang and leaves 5.8 mm for the
+plate's lip (R73). 425.0 + 2 × 10 = **445.0 mm ≤ 445**. It fits with no margin: a wall
+over 10 mm needs `BOARD_W` back, which the back edge does not have, or a narrower lip.
+Height: the tallest items are the IO Board's ports at the back, about 64 mm above the
+floor (§6.4), and the front buttons, whose bezels reach 6.6 + 50 + 9 = 65.6 mm (board top
+6.6 mm above the floor on the 5 mm standoff, PE §6). Both are under 88.9 mm.
+
+**Not blocked.** The back edge fits with the sourced pitches unshrunk.
+
+**Front edge**, x increasing.
+
+| Item | Allotment (mm) | x from | x to |
+|---|---|---|---|
+| `J45` | 66.0 | 1.5 | 67.5 |
+| LED window L | 17.0 | 69.0 | 86.0 |
+| `J5` window | 21.4 | 89.3 | 110.7 |
+| `J46`, `J50`, `J43` window | 10.7 + 2 × 18 + 10.7 = 57.4 | 114.3 | 171.7 |
+| LED window R | 22.0 | 180.0 | 202.0 |
+| `J36` | 66.0 | 205.5 | 271.5 |
+| **Sum** | **249.8**, ending at 271.5 | | |
+
+153.5 mm of the front edge is free, all of it `AGND`. The buttons are not in the row
+(R79): there they would push the Intan bodies 40 mm right, and the Intan island's
+`DGND`-facing line, which must hold `U65`, `U63`, `C162` and `U2` (rev A's offsets:
+36.3 mm from `U65`'s courtyard to `U2`'s), would no longer fit left of `SPLIT_X`.
+
+**Corner keep-outs (X-4, X-5).** Back-left: `J13`'s body, x 1.8 to 17.2, 15.5 mm deep,
+under the IO Board. Back-right: `J20`'s, x 407.8 to 423.2, 15.5 mm deep. Front-left:
+`J45`, 63.86 mm wide at x 2.57 to 66.43, 12.0 mm deep (y 168 to 180), in the NI island.
+Front-right: no connector; `H5` and `FID3`.
+
+### R.3 The board's depth (step 2)
+
+**Rev A's part area by domain** (courtyards clipped to the board, from tag
+`breakout-rev-a`, by the region of each part's centre; the panel bodies included):
+
+| Domain | Rev A region (mm²) | Kept parts | Removed parts | Rev A fill | Added in rev B | Rev B parts |
+|---|---|---|---|---|---|---|
+| `AGND` | 57,300 | 6,637 | 936 | 13.2 % | 137 (the `AGND` share of R225–R263, C163, C164 and TP8–TP23) | 6,775 |
+| `DGND` | 26,650 | 4,820 | 736 | 20.8 % | 118 | 4,938 |
+| `INTAN` | 9,450 | 1,125 | 1,351 | 26.2 % | 80 | 1,205 |
+| `NI` | 9,800 | 1,013 | 0 | 10.3 % | 27 | 1,040 |
+| straddlers | (on the lines) | 1,085 | 77 | | | 1,085 |
+| **Board** | **103,200** | **14,680** | **3,099** | **17.2 %** | **362** | **15,043** |
+
+The fill counts the removed parts too (rev A as routed). Added parts: the 0603 resistors
+and capacitors at 4.32 mm² of courtyard, the 0603 LEDs at 4.82, the 2010 resistors at
+20.1, the 2 mm test pads at 9 (r = 1.5 circle, taken as its box).
+
+**Where rev A's space was.** By 10 mm depth band, rev A's `AGND` side (x ≥ 170) held
+0 to 4 % from y = 90 to 160: the mux bank's approach, and nothing else. Its kept parts sit
+in two bands, y < 90 (2,103 mm² plus 3,349 of bodies) and y ≥ 160 (375 plus 811), and none
+between. That 60-to-70 mm band is what rev B removes: 240 − 60 = 180.
+
+**What binds is the left column**, not the area:
+
+| Left column, y from the back | mm | Source |
+|---|---|---|
+| IO Board outline | 0 to 90 | `[cm5_io_board]`; X-2 keeps the NI island out from under it |
+| to the NI island's back | 90 to 94 | the band starts at 92.75 |
+| corner clear, then six ACSL-6400 at rev A's 12.0 mm pitch | 97.8 to 168.2 | rev A `U56` to `U61`, courtyards 10.4 tall; `U56` at 103, `U61` at 163 |
+| the LED row and the front edge | 175.3 to 180 | `D48` at 177 (R80) |
+
+`U62` (TMA-0505S, 20 × 6.6 mm, lying across the line in rev A) does not fit on that side
+as well: the side line needs 78.6 mm and has 75. It moves to the island's back line, still
+across a single straight NI/`DGND` segment, away from the corner (R76). With it there,
+**`BOARD_H` = 180** holds the NI line, and 175 would not.
+
+**The other domains at 180** (R.1's geometry):
+
+| Domain | Region (mm²) | Parts (mm²) | Rev B fill | Rev A fill | Check |
+|---|---|---|---|---|---|
+| `AGND` | 44,340 | 6,775 | 15.3 % | 13.2 % | depth used: back band about 75 (bodies, front ends, comparators), front band about 45 (NI buffers and `J36`); 60 spare |
+| `DGND` | 20,970 | 4,938 | 23.5 % | 20.8 % | the IO Board's underside is at least 29.25 mm up (§6.6), so its 14,400 mm² takes SMD parts, as rev A's did (1,005 + 1,796 of bodies) |
+| `INTAN` | 4,740 | 1,205 | 25.4 % | 26.2 % | line parts at 120, `U3`/`U4` about 18 to 27 behind it as in rev A, bodies 164 to 180 |
+| `NI` | 6,450 | 1,040 | 16.1 % | 10.3 % | set by its straddler line, not its area |
+| **Board** | **76,500** | **15,043** | **19.7 %** | **17.2 %** | 74 % of rev A's area |
+
+### R.4 Barriers, islands and the split
+
+- **The split (B-1):** x = 172, from the back edge (y = 0) to the Intan island's back
+  (y = 120). One straight line. `NT1` on it near the back edge.
+- **NI island:** x 0 to 75, y 94 to 180. Barrier: the side x = 75 (y 94 to 180), with
+  `U56` to `U61` at y 103, 115, 127, 139, 151, 163 (`U60`, the barcode opto, the
+  front-most, nearest `J45` pin 3: K-4); and the back y = 94 (x 0 to 75), with `U62`
+  across it about x = 40. Both face `DGND` only.
+- **Intan island:** x 113 to 192, y 120 to 180. Its back line faces `DGND` from x 113 to
+  172 (`U65` about x 124, `U63` 136.5, `C162` 141, `U2` 145.5: rev A's offsets less
+  `U64`) and `AGND` from 172 to 192 (`U39` about x 177, `U41` about 185.2). Its sides face
+  `DGND` (x = 113) and `AGND` (x = 192).
+- **Bands and slots** as rev A: B-7's 2.5 mm, slots 2.0 mm under the SOIC-16s (B-11),
+  1.5 mm under `C162` (B-14), 2.5 mm elsewhere; G-9's 1.0 mm split gap.
+
+### R.5 Self-check (step 4)
+
+- [x] **Every BNC and MDR68 keeps its rev-A ground** (G-16, G-18, G-22, G-23), read from
+  R.1's x and regions: `J45` 34.5 in NI (x < 75); `J5` 100.0 in `DGND` (75 to 113);
+  `J46`, `J50`, `J43` at 125 to 161 in `INTAN` (113 to 192); `J36` 238.5 in `AGND`
+  (> 192); `J13`, `J15`, `J17`, `J6`, `J3` at 9.5 to 107 in `DGND` (< 172); `J57` 185.0
+  (`AO_GND_TPC`, G-17), `J2` 228.7, `J19` 296.4 (`ACCESIO_AGND`) and `J29` to `J20` at 343.5
+  to 415.5 (each shield to `AGND` through 10 Ω, G-18) in `AGND` (> 172). Every courtyard
+  clears its region's band: `J45` ends 66.93 < 73.75; `J5` 92.3 to 107.7 inside 76.25 to
+  111.75; `J46` to `J43` 117.3 to 168.7 inside 114.25 to 190.75; `J36` from 206.07 > 193.25;
+  `J57` from 177.3 > 172.5; `J3` ends 139.43 < 171.5.
+- [x] **The CM5 outline lies wholly in `DGND`:** (0, 0, 160, 90) is inside `DGND`'s
+  back rectangle (0, 0, 172, 94); 12 mm to the split and 4 mm to the NI island, 2.75 to
+  its band. No `AGND` part can be under it.
+- [x] **Each edge has exactly one `AGND`→`DGND` change** (islands ignored). Front: `J5`
+  `DGND` … `J36` `AGND`. Back: `J3` `DGND` | `J57` `AGND`, with the ground post and the
+  M12 at the change, on panel metal only.
+- [x] **The back edge fits the rack** with the sourced pitches (R.2): 425.84 mm of
+  allotments in 427.4, and 445.0 mm of box.
+
+### R.6 What §R settles, and what it leaves
+
+- Open question 5 (`J1` mid-board): **the star is at the back edge** (ruling 75). Open
+  questions 6 and 7 (fan headers, the intake jet): no front fans (ruling 84). Open
+  question 4: the NI line stays on the island's side, `U62` moves to its back (ruling 76).
+- **Left open.** `J19`'s shell holes are 4.65 mm from the right-hand plate's window,
+  centre to edge (rev A 5.55), with 1.76 mm of slack on the whole back edge to widen it;
+  how `J19` is kept off the box metal is the builder's (constraints Open question 19). The
+  M12's body length behind the panel is not in the sources; nothing tall goes within it.
+  The LEDs are top-emitting 0603s seen edge-on through a front window (ruling 80).

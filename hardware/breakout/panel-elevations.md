@@ -536,3 +536,90 @@ counterbores (`../assembly-checklist.md`). It decides which case is real, the se
 opening and the hole, and it adds (R13): where MH's 2-56 thread starts, how deep it runs and
 whether it is blind or through; and a fit of TE 786585-2 and of RAF 4500A-256-SS-20, keeping
 the one that seats and engages. `constraints.md` Open question 23 has what is left.
+
+---
+
+## R. Rev B panels (task 5, 2026-12-07)
+
+**This section supersedes §1, §2, §6's window table and §7 for rev B.** The board is
+425 × 180 mm (`floorplan.md` §R, which has the arithmetic); the box is off-rack but fits a
+rack: at most 445 mm wide and 88.9 mm tall, no connector on a side wall (DESIGN §3.3).
+X is the board frame's (x = 0 at the `DGND` end). Everything else in §3 to §8 (port
+heights, the sub-plates' build, the D-holes, the nuts, the MDR68 openings) is unchanged.
+
+### R.1 Faces
+
+| Face | Board-mounted, x increasing | Panel only |
+|---|---|---|
+| **Front** | `J45` (NI) · `J5` (`DGND`) · `J46`, `J50`, `J43` (`INTAN`) · `J36` (`AGND`) | LED windows L and R in the row; `J4` (reward, PV6F240SS) and the Pi power button (PV2F240NNM01) above the row |
+| **Back** | `J13`, `J15`, `J17`, `J6`, `J3` (`DGND`) · `J57`, `J2`, `J19`, `J29`, `J26`, `J24`, `J22`, `J20` (`AGND`) | the ground post and the M12 inlet in the row between `J3` and `J57`; the IO Board's port cutouts above `J13` to `J3` |
+
+The four Intan analog bodies `J37`, `J39`, `J41` and `J48` (the Intan reward copies) are gone
+(base Intan only). Rev B's Intan ports, from `netlist-contract.json` (pad 1 = port A, the
+upper hole; pad 3 = port B, the lower, per R11):
+
+| Body | Upper hole (port A, pad 1) | Lower hole (port B, pad 3) | Shells |
+|---|---|---|---|
+| `J46` | `BARCODE_INTAN_BNC` | `STIM_TRIG_INTAN_BNC` | `INTAN_GND` |
+| `J50` | `RHS_STIM_BNC` | spare (no net) | `INTAN_GND` |
+| `J43` | `INTAN_AO1` | `INTAN_AO2` | `INTAN_GND` |
+
+The other bodies' ports are §4's. Two spares now: `J5B` and `J50B`, both front.
+
+### R.2 Positions and windows
+
+| Item | Face | x (board frame) | Height (axis above the board's top) | Opening |
+|---|---|---|---|---|
+| `J13`, `J15`, `J17`, `J6` window | back | −1.2 to 74.2 | −3.7 to 33.7 (§6) | sub-plate |
+| `J3` | back | 107.0 | MDR68 (§8) | 53.3 × 14.0 + jacksockets (§8) |
+| ground post | back | **147.15** | **15.0** | Ø8.33 double-D, 6.35 across the flats (`[binding_post_ground]`) |
+| M12 inlet | back | **164.3** | **15.0** | Ø13.5 + Ø1.2 anti-rotation pin at 45° (`[m12_inlet]`) |
+| `J57` window | back | 174.3 to 195.7 | −3.7 to 33.7 | sub-plate |
+| `J2` | back | 228.7 | MDR68 | as `J3` |
+| `J19` | back | 296.4 | DB37 | flange 69.32 (Würth 618037231421) |
+| `J29` to `J20` window | back | 332.8 to 426.2 | −3.7 to 33.7 | sub-plate |
+| `J45` | front | 34.5 | MDR68 | as `J3` |
+| LED window L | front | **69.0 to 86.0** | **0 to 8.0** | clear insert |
+| `J5` window | front | 89.3 to 110.7 | −3.7 to 33.7 | sub-plate |
+| `J4` | front | **84.0** | **50.0** | Ø16 (`fab/README.md` §1d; the PV6 datasheet, cited in `[pi_power_button]`) |
+| Pi power button | front | **104.0** | **50.0** | Ø16.0 +0.2/−0 (`[pi_power_button]`, PV2 p.2) |
+| `J46`, `J50`, `J43` window | front | 114.3 to 171.7 | −3.7 to 33.7 | sub-plate |
+| LED window R | front | **180.0 to 202.0** | **0 to 8.0** | clear insert |
+| `J36` | front | 238.5 | MDR68 | as `J3` |
+
+**Why the M12 and the post are in the row again.** §7 moved the inlet up because `J57`'s
+plate and the IO Board left no 20 mm there. Rev B's split is at 172 and `J57` at 185.0, so
+140.0 to 174.3 is free at row height: the post (14.24) and the inlet (20.0) fill it, and
+the inlet straddles the split beside the star (DESIGN §3.3; `constraints.md` G-5, M-13).
+At 15.0 mm up the inlet's flange spans 6.75 to 23.25 mm above the board, under the IO
+Board's underside (at least 29.25 mm, `floorplan.md` §6.6) where the two overlap in x
+(156.05 to 160). The post's knob (10.74) clears `J3`'s plug backshell (sides at 74.55 and
+139.45, §7's figures moved to 107.0) by 2.4 mm. The inlet's flange edge is 1.75 mm from
+`J57`'s window, so `J57`'s plate has no lip or screw on that end, as at the three ends §6
+names. Clearances that are not sourced: the inlet's body length behind the panel (its
+leads run to `J1` at about x 177, `floorplan.md` §R.1).
+
+**Why the buttons are above the row.** In the row they push the Intan bodies 40 mm right
+and the Intan island's `DGND`-facing line no longer fits left of the split
+(`floorplan.md` §R.2). At 50.0 mm up their 18.00 mm bezels span 41 to 59 mm above the
+board, clear of the plates' 33.7 mm top edge and its lip, and 65.6 mm above the floor.
+Both are over `DGND` (x 75 to 113), so their wires reach `J4`'s pads and the IO Board
+without passing over `AGND` or an island. `J4` stays out of the sub-plate (§6 put it there
+only for want of room).
+
+**The LED windows** are at board level because the LEDs are on the board's top surface at
+its front edge (y = 177). Two, because a window must lie over its LEDs' own domains and no
+stretch of the front edge reaches four domains (`floorplan.md` §R.1; ruling 80).
+
+### R.3 Rack fit
+
+Width: board 425.0 + 2 × 10 mm (3.0 mm sheet, 7.0 mm clearance for the 1.2 mm window
+overhang and the plates' lip) = **445.0 mm**, at the limit. The back face's allotments
+total 425.84 mm in the 427.4 mm between the windows' outer edges (`floorplan.md` §R.2):
+**it takes no further connector**, as rev A's did not. Height: the tallest items are the
+IO Board's ports (about 64 mm above the floor, `floorplan.md` §6.4) and the front buttons
+(65.6 mm); **under 88.9 mm**. Nothing but vents on the side walls (DESIGN §4 item 4).
+
+**`J19` and the right-hand plate.** `J19`'s shell holes (63.5 mm apart) are 4.65 mm from the
+window, centre to edge; rev A had 5.55. Whether `J19`'s jackposts and flange may touch the
+box at all is the builder's (DESIGN §4 item 3, `constraints.md` Open question 19).
