@@ -38,6 +38,7 @@ signal nobody recorded a decision about.
 | 5 | NI analog driven **NRSE**, not per-channel differential | All sources share one reference by construction, so AISENSE tied to AGND gives the same rejection while keeping 32 channels instead of 16 |
 | 6 | Two buffer families, one per direction | A single part cannot safely do both 5 V→3.3 V and 3.3 V→5 V. See §7 |
 | 7 | Intan's 8 analog channels selected by **Pi-controlled mux**, not jumpers | Routing becomes software state the Pi records, rather than a physical fact somebody must document correctly for a decade |
+| 7a | **Rev B (2026-12-07):** the Intan has no mux. Rev B feeds the base RHS controller only its two analog inputs (the two photodiodes), fixed in hardware, so decision 7's routing-as-software-state no longer applies to the Intan | See the [rev-B design](2026-12-07-breakout-rev-b-design.md) §3.1 and §3.2 |
 | 8 | Comparator thresholds set by **I²C DAC**, not trimpots | Same argument, and it matters more: the accelerometer threshold is a behavioural parameter that gates task progression |
 | 9 | Mux and DAC control over **internal USB**, not GPIO | Preserves two spare GPIO on a header that is otherwise full |
 | 10 | ~~Comparator threshold range capped at ~4.1 V~~ ~~**Resolved 2026-08-15.** ... a threshold at the DAC's 4.096 V ceiling sits at **81 % of full-scale motion**~~ **Re-resolved 2026-08-16, finding D1: the 4.096 V ceiling never existed.** The `MCP4728` runs on **+3V3** and its outputs are rail-to-rail buffered, so they cannot exceed VDD — configured for internal reference × gain 2 (which is what produces 4.096 V nominal), **the top fifth of the code range is simply dead**, a silent nonlinearity rather than a range. The real ceiling is ~3.29 V. Raising the DAC to +5 V does not work either: its I²C inputs would need 0.7 × VDD = 3.5 V against a 3.3 V bus. **Configure internal reference at gain 1** — a clean, linear 0–2.048 V across all 4096 codes at 0.5 mV steps, absolute rather than ratiometric. The accelerometer's 5–30 % gate band sits at 0.49–1.68 V, comfortably inside, and finding F3 puts the photodiode's peak white near 2.0 V so the DAC spans that channel entirely. **Strike the 81 % figure.** This is an I²C configuration, not a schematic change — no hardware pin selects it | ~~Before fab~~ **Before first use** |
@@ -54,6 +55,8 @@ signal nobody recorded a decision about.
 ## 3. Signal contract
 
 ### 3.1 Digital
+
+> **Rev B (2026-12-07).** The Intan gets three digital lines: barcode and stim trigger in, stim status out. Strobe, reward commanded and reward delivered no longer reach it, and stay on the recording NI (§3.1 of the design). See the [rev-B design](2026-12-07-breakout-rev-b-design.md).
 
 | Signal | Source | Task PC | Pi | NI (rec) | Intan | Other |
 |---|---|---|---|---|---|---|
@@ -97,6 +100,8 @@ extra logic — and it is recorded on training days, which is exactly when an un
 delivered reward would otherwise become a silent confound.
 
 ### 3.2 Analog — 16 sources
+
+> **Rev B (2026-12-07).** The Intan receives only two analog sources, the task-patch and flip-patch photodiodes, wired directly; the "mux" column above no longer applies. All 16 sources still reach the recording NI (§3.1 and §3.2 of the design). See the [rev-B design](2026-12-07-breakout-rev-b-design.md).
 
 | Signal | Ch | Source | Task PC | NI (rec) | Intan |
 |---|---|---|---|---|---|
@@ -372,6 +377,8 @@ three misc inputs carry switchable ÷1/÷2 attenuation so they accept ±10 V.
 
 ### 6.2 Per-source chain
 
+> **Rev B (2026-12-07).** The mux branch of the chain below is gone: only the two photodiode channels continue to an INA105 and a BNC for the Intan, tapped from the NI buffer outputs (§3.2 and §4a item 10 of the design). The rev-A ECO changes to the front ends carry in (§5). See the [rev-B design](2026-12-07-breakout-rev-b-design.md).
+
 ```
 panel connector
   → series resistance + clamp diodes to rails
@@ -383,6 +390,8 @@ panel connector
 ```
 
 ### 6.3 The Intan mux bank
+
+> **Rev B (2026-12-07).** There is no mux bank in rev B. The eight ADG1206 muxes, their I²C expanders and six of the eight difference amplifiers are removed from the board (§3.2 of the design). See the [rev-B design](2026-12-07-breakout-rev-b-design.md).
 
 Eight 16:1 analog multiplexers (ADG1206-class), each selecting one of the 16 sources onto one
 Intan output. Address lines driven by two I²C expanders behind the USB-I²C bridge.
@@ -499,6 +508,8 @@ board's intended decade of service.
 ---
 
 ## 8. Power
+
+> **Rev B (2026-12-07).** Rev B's loads differ from the numbers in this section: 26 lit optocoupler LEDs instead of 29 on +5 V, and 2 INA105s instead of 8 on the isolated Intan domain, so F4, the +5 V supply requirement and the isolated-rail loading are recomputed (§3.2 and §4a items 4 and 11 of the design). The single isolated switcher is unchanged. See the [rev-B design](2026-12-07-breakout-rev-b-design.md).
 
 **No on-board switching regulators**, with ~~one unavoidable exception~~ **two, as of
 2026-08-16**. Rejecting digital isolators for their RF carrier and then adding a switcher to
@@ -653,6 +664,8 @@ Every panel input carries series resistance and clamp diodes.
 
 ### 9.1 Panel inventory
 
+> **Rev B (2026-12-07).** The Intan BNC count falls from 14 to 5 ports in 3 dual bodies, and the box gains a Pi power button on the front and a ground post beside the M12 inlet (§3.2, §3.3 and §4 of the design). See the [rev-B design](2026-12-07-breakout-rev-b-design.md).
+
 | Interface | Connector | Qty |
 |---|---|---|
 | Intan RHS | BNC | 14 (8 analog out, 5 digital out, 1 digital in) |
@@ -764,6 +777,8 @@ but that is where the evidence stops.
 
 ### 9.4 Enclosure
 
+> **Rev B (2026-12-07).** The box is no longer a 2U rack chassis. It is a flat folded-aluminium box, mounted on the booth exterior or the rack side, about 425 × 180 mm with connectors on the front and back edges only (§3.3 and §4 of the design). See the [rev-B design](2026-12-07-breakout-rev-b-design.md).
+
 **2U 19" rack chassis.** Rig-facing connectors front, equipment-facing rear, so the board spans
 the chassis depth: approximately **430 × 240 mm, 4 layers.** Panels are machined to match the
 layout; the enclosure is designed alongside the board rather than bought after it.
@@ -787,6 +802,8 @@ floorplan, all of which must be settled **before panels are machined**:
   the microphone preamp or the photodiode front ends.
 
 ### 9.6 Panel arrangement — corrected 2026-08-15
+
+> **Rev B (2026-12-07).** The front/back assignment below is replaced: the front carries the recording NI, Intan, reward jack and button and the Pi power button, and the back carries sensors, task PC, cameras, reward driver and the M12 inlet (§3.3 of the design). See the [rev-B design](2026-12-07-breakout-rev-b-design.md).
 
 **The front/rear assignment was backwards.** This spec assumed equipment-facing meant rear.
 **The Intan controller and the recording NI live on the front of the rack**, so the sync box's
