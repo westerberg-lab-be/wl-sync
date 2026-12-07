@@ -768,6 +768,17 @@ def built_through(root: Path = REPO) -> int:
 FINAL_STAGE = 13
 
 
+def plan_through(root: Path = REPO) -> int:
+    """The highest plan stage with a route file: built_through less a probe stage (99) on
+    top. Rev B (task 9): the probes' boards are judged, and their stage-dependent checks
+    read, as the plan stages beneath the probe (rev A's probes sat on stage 13, where the
+    two agree)."""
+    plan = [int(f.stem.split("-")[1])
+            for f in (root / "hardware" / "breakout" / "routes").glob("stage-*.json")]
+    plan = [n for n in plan if n < 99]
+    return max(plan) if plan else built_through(root)
+
+
 def stage_waiver(stage: int) -> str:
     """The plan's Step 1 waiver W for the board built through `stage` (stage N is
     routing-brief §3 step N: R3 is stage 2, R4 stage 3, ..., R12 stage 11): G-1 for R3 to
@@ -805,7 +816,10 @@ def judge_board(root: Path, out: Path, waive: str, partial: bool | None = None,
     judged against the unrouted placement (placement_reference())."""
     routes = root / "hardware" / "breakout" / "routes"
     if partial is None:
-        partial = built_through(root) < FINAL_STAGE
+        # a probe stage (99) is not a plan stage: the board under it is judged as the plan
+        # stages beneath it are (rev B, task 9: on a board routed through stage N < 13, the
+        # probes' boards are partial, as rev A's, built through stage 13, were not)
+        partial = plan_through(root) < FINAL_STAGE
     partial = (["--complete-nets", str(routes / "complete.nets")]
                + (["--due", str(due)] if due is not None else []) if partial else [])
     p = subprocess.run([str(KICAD_PY), str(JUDGE), str(root / BOARD_PCB), *partial,
@@ -875,13 +889,13 @@ def check_stage_02(root: Path, tmp: Path, waive: str) -> None:
         layer = "In1.Cu" if net in GROUNDS else "In2.Cu"
         assert [(p["zone"], p["layer"]) for p in ps] == [(mine[net], layer)], ps
         assert ps[0]["islands"] == 1, ps[0]
-        if built_through(root) < 12:
+        if plan_through(root) < 12:
             assert ps[0]["neck_mm"] == ">12" or ps[0]["neck_mm"] >= 2.0, ps[0]
         else:
             # from stage 12, the controller's neck ruling (task R13): forced necks down to
             # 1.4 mm, each allowed by stage 12's neck_faults (checked once, below)
             assert ps[0]["neck_mm"] == ">12" or ps[0]["neck_mm"] > 1.4, ps[0]
-    if built_through(root) >= 12:
+    if plan_through(root) >= 12:
         assert plane_faults(root) == []
     # and no piece of plane deleted unseen: with island removal off, still one piece of
     # 5 mm2 or more (the NECK reading's piece) per plane
@@ -916,13 +930,20 @@ def test_stage_02_planes(tmp_path):
 # with nothing (the net stays incomplete), it must land in touched.nets and not in
 # complete.nets. (Until R12, TRACK on BARCODE_HB_LED, along y 88.5; stage 11 crosses that.)
 PROBE_99_NET = "FAN_RTN"
-PROBE_99_TRACK = {"net": PROBE_99_NET, "layer": "F.Cu", "width": 0.8,
-                  "pts": [[157.0, 65.0], [163.0, 65.0]]}
+
+
+def probe_99_track(tree: Path) -> dict:
+    """A FAN_RTN track from C148.2 north, then east to C147.2, both ends in a pad, so it dangles nowhere (rev
+    B, task 9: rev A's probe at y 65 was in free board; on rev B's partial board a free end
+    is a track_dangling the partial judge counts). The pads are read from the placed board."""
+    (ax, ay), (bx, by) = pad_centre(tree, "C148", "2"), pad_centre(tree, "C147", "2")
+    return {"net": PROBE_99_NET, "layer": "F.Cu", "width": 0.8,
+            "pts": [[ax, ay], [ax, by], [bx, by]]}
 
 
 def test_stage_02_survives_a_later_stage(full, tmp_path):
     """Stage 2's test holds on a board with a later stage's copper on top: a probe stage 99
-    that lays new copper of a net no stage has touched (PROBE_99_TRACK), declared complete
+    that lays new copper of a net no stage has touched (probe_99_track), declared complete
     with nothing, so it is touched and not complete. Stage 99 is a probe, not a plan stage,
     so it is judged with the waiver of the committed stages beneath it."""
     src, p = full
@@ -933,7 +954,7 @@ def test_stage_02_survives_a_later_stage(full, tmp_path):
     before = set((routes / "complete.nets").read_text().split())   # the committed stages'
     touched = set((routes / "touched.nets").read_text().split())
     # (until R13 lays FAN_RTN, the probe is its only copper: touched.nets gains it here)
-    write_stage(tree, 99, complete=[], tracks=[PROBE_99_TRACK])
+    write_stage(tree, 99, complete=[], tracks=[probe_99_track(tree)])
     p = drive(tree, "build")
     assert p.returncode == 0, p.stdout + p.stderr
     assert (routes / "complete.nets").read_text().split() == sorted(before)
@@ -946,8 +967,9 @@ def test_stage_02_survives_a_later_stage(full, tmp_path):
 
 def test_stage_02_sees_a_severed_plane(full, tmp_path):
     """The negative control for the raw-island check: a probe stage 99 lays a closed ring of
-    In2.Cu track (on a non-plane net, complete declared empty) inside ISO_N12's U4 band, round
-    x 129-133, y 191-196, where the plane has no pad or via of its own. The board's own island
+    In2.Cu track (on a non-plane net, complete declared empty) inside ISO_N12's U4 band (rev
+    A's at x 129-133, y 191-196; rev B's read from stage 2's band), where the plane has no
+    pad or via of its own. The board's own island
     removal deletes the piece inside the ring and the plane still fills as one island; with
     removal off it is two pieces, which check_stage_02 refuses. (Until task R6 one In2.Cu cut
     across the INA105 strip at x = 200 did this, because the strip's east half had no
@@ -957,9 +979,13 @@ def test_stage_02_sees_a_severed_plane(full, tmp_path):
     assert p.returncode == 0, p.stdout + p.stderr
     tree = tmp_path / "wt"
     shutil.copytree(src, tree, ignore=shutil.ignore_patterns("__pycache__"))
+    # rev B (task 9): the ring in the U4 band's east part, 8 to 13 mm in from the band's
+    # east end and 0.8 to 3.8 mm in from its south edge (a piece over 5 mm2 inside), read
+    # from stage 2's module
+    *_, (bx0, by0, bx1, by1) = stage_module(2, tree).ison12_rects()
+    x0, x1, y0, y1 = bx1 - 13.0, bx1 - 8.0, by1 - 3.8, by1 - 0.8
     ring = {"net": NET, "layer": "In2.Cu", "width": 0.25,
-            "pts": [[129.0, 191.0], [133.0, 191.0], [133.0, 196.0], [129.0, 196.0],
-                    [129.0, 191.0]]}
+            "pts": [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]}
     write_stage(tree, 99, complete=[], tracks=[ring])
     p = drive(tree, "build")
     assert p.returncode == 0, p.stdout + p.stderr
@@ -1122,14 +1148,17 @@ def test_stage_03_g8_walk_sees_a_clipping_track(tree):
 # ---- stage 4 (task R5): the parts on the barriers ------------------------------------------
 STAGE_04_DUE = ["B-13", "B-13-ALL", "K-35/joined", "P-8"]
 # the nets stage 4 finishes: the NI island's (laid whole by NiIsland, its two planes stage
-# 2's), U63's input node and its secondary return (P-8, G-6, B-13), and the two U65
-# channels whose pull-up is the net's only other pin.
+# 2's), U63's input node and its secondary return (P-8, G-6, B-13), and U65's spare channel,
+# whose pull-up is the net's only other pin. Rev B (task 9): U64 is gone, and with it
+# OPTO_INTAN_SPARE1_ISO; PGOOD_D48 (the NI_5V power-good LED's node, R261 to D48) is new.
 NI_ISLAND_NETS = (["BARCODE_NI", "EVT_STROBE_NI", "NI_5V", "NI_5V_FB_FILT", "NI_5V_FB_RAW",
-                   "NI_GND", "PD1_COMP_NI", "PD2_COMP_NI", "RHS_STIM_OUT_NI", "RWD_CMD_NI",
-                   "RWD_DLVR_NI", "STIM_TRIG_NI"] + [f"EVT_D{k}_NI" for k in range(16)])
-STAGE_04_COMPLETE = NI_ISLAND_NETS + ["ISO_5V_RTN", "OPTO_INTAN_SPARE1_ISO",
-                                      "OPTO_INTAN_SPARE2_OUT", "U63_VIN"]
-J2_WINDOW = (65.80, 66.05)          # routing-brief §6: each output's via on its own line
+                   "NI_GND", "PD1_COMP_NI", "PD2_COMP_NI", "PGOOD_D48", "RHS_STIM_OUT_NI",
+                   "RWD_CMD_NI", "RWD_DLVR_NI", "STIM_TRIG_NI"]
+                  + [f"EVT_D{k}_NI" for k in range(16)])
+STAGE_04_COMPLETE = NI_ISLAND_NETS + ["ISO_5V_RTN", "OPTO_INTAN_SPARE2_OUT", "U63_VIN"]
+# routing-brief §6: each output's via on its own line, in a window 1.475 to 1.725 mm west of
+# the pin's centre (rev A's 65.80 to 66.05 for pins at x 67.525; rev B, task 9, reads the pin)
+J2_WINDOW = (1.725, 1.475)
 LINE_TOL = 0.1                      # two grid cells, inside the pin's 0.6 mm pad
 
 # The NI optocouplers' output pins (11-14 of U56-U61): {"U56.11": [net, x, y], ...}.
@@ -1161,21 +1190,23 @@ def j2_escapes(root: Path, route: dict) -> dict:
         segs = [(a, b) for t in route["tracks"] if t["net"] == net and t["layer"] == "F.Cu"
                 for a, b in zip(t["pts"], t["pts"][1:])]
         faults = []
-        # the track that starts in the pad (x 66.55 to 67.525, the pad's west half: B-13)
+        win = (px - J2_WINDOW[0], px - J2_WINDOW[1])
+        # the track that starts in the pad (its west half, 0.975 mm west of the centre to
+        # the centre: B-13)
         on_line = [(a, b) for a, b in segs if abs(a[1] - py) <= LINE_TOL
                    and abs(b[1] - py) <= LINE_TOL
-                   and max(a[0], b[0]) >= 66.55 and max(a[0], b[0]) <= px + 1e-3]
+                   and max(a[0], b[0]) >= px - 0.975 and max(a[0], b[0]) <= px + 1e-3]
         if not on_line:
             out[key] = (None, None, ["no F.Cu track leaves the pin on its own line"])
             continue
         west = min(min(a[0], b[0]) for a, b in on_line)
-        vias = [v for v in route["vias"] if v["net"] == net and 64.5 <= v["at"][0] <= 68.75
-                and abs(v["at"][1] - py) < 1.0]
+        vias = [v for v in route["vias"] if v["net"] == net
+                and px - 3.025 <= v["at"][0] <= px + 1.225 and abs(v["at"][1] - py) < 1.0]
         for v in vias:
             x, y = v["at"]
-            if not (J2_WINDOW[0] - 1e-3 <= x <= J2_WINDOW[1] + 1e-3 and abs(y - py) <= LINE_TOL):
+            if not (win[0] - 1e-3 <= x <= win[1] + 1e-3 and abs(y - py) <= LINE_TOL):
                 faults.append(f"via at {v['at']} off the window")
-        if west > J2_WINDOW[1] + 1e-3:
+        if west > win[1] + 1e-3:
             faults.append(f"the on-line track stops at x {west}, east of the window")
         out[key] = (west, vias[0]["at"][0] if vias else None, faults)
     return out
@@ -1245,7 +1276,14 @@ out["pads"].sort(); out["vias"].sort()
 print(json.dumps(out))
 """
 P10_PADS = ["C155.1", "C156.1", "C161.1", "L1.1"]
-P10_VIAS = [[147.6, 153.225], [147.6, 154.4]]
+
+
+def p10_vias(root: Path) -> list:
+    """The converter's two plane vias: stage 4's fixed +5V vias (rev B, task 9: read from
+    the route file rather than carried as rev A's coordinates)."""
+    r = json.loads((root / "hardware" / "breakout" / "routes" / "stage-04.json").read_text())
+    return sorted([round(f["via"]["at"][0], 3), round(f["via"]["at"][1], 3)]
+                  for f in r["fixed"] if "via" in f and f["via"]["net"] == "+5V")
 
 
 def p10_branch(root: Path) -> dict:
@@ -1257,11 +1295,11 @@ def check_p10(root: Path) -> None:
     branch, separate from the branch that feeds the optocoupler LED resistors." Reading
     (controller, R5 fix round 1): on a plane design, the converter's branch from the plane
     entry is its own plane vias. Its outer-layer copper reaches the +5V plane only through
-    its own two vias at x 147.6 and joins no pad but its own four, so no LED resistor (nor
+    its own two vias (stage 4's fixed +5V vias) and joins no pad but its own four, so no LED resistor (nor
     anything else on +5V) shares it. Later copper elsewhere on +5V leaves this true."""
     got = p10_branch(root)
     assert got["pads"] == P10_PADS, got
-    assert got["vias"] == P10_VIAS, got
+    assert got["vias"] == p10_vias(root), got
     assert got["zones"] == 0, got
 
 
@@ -1277,9 +1315,11 @@ def check_stage_04(root: Path, tmp: Path, waive: str) -> None:
     cu = route["tracks"] + [f["track"] for f in route["fixed"] if "track" in f]
     vias = route["vias"] + [f["via"] for f in route["fixed"] if "via" in f]
     nets = {c["net"] for c in cu + vias}
-    # signal on In2.Cu only under J45 (y >= 226, where N-13 leaves no outer-layer way out)
+    # signal on In2.Cu only under J45 (from 3 mm north of its first row, where N-13 leaves
+    # no outer-layer way out; rev A's y >= 226, rev B's row read from the placed board)
+    j45_y = pad_centre(root, "J45", "1")[1]
     inner = [t for t in cu if t["layer"] not in ("F.Cu", "B.Cu")]
-    assert all(t["layer"] == "In2.Cu" and min(q[1] for q in t["pts"]) >= 226.0
+    assert all(t["layer"] == "In2.Cu" and min(q[1] for q in t["pts"]) >= j45_y - 3.0
                for t in inner), inner
     # P-8: U63_VIN is F.Cu track only, no via
     assert {t["layer"] for t in cu if t["net"] == "U63_VIN"} == {"F.Cu"}
@@ -1330,18 +1370,19 @@ def test_stage_04_barrier_parts(tmp_path):
 
 def test_stage_04_p10_sees_a_shared_branch(full, tmp_path):
     """The negative control for P-10's walk: a probe stage 99 lays one +5V F.Cu track from
-    R181's +5V pad (U65.7's LED resistor, at (137.075, 160.25)) to the converter's upper
-    plane via at (147.6, 154.4). The walk must reach R181.1, and check_p10 refuse it."""
+    an LED resistor's +5V pad (rev A's R181.1, U65.7's; rev B's R173.1, U65.5's, task 9) to
+    the converter's lower plane via. The walk must reach the resistor's pad, and check_p10
+    refuse it."""
     src, p = full
     assert p.returncode == 0, p.stdout + p.stderr
     tree = tmp_path / "wt"
     shutil.copytree(src, tree, ignore=shutil.ignore_patterns("__pycache__"))
     led = {"net": "+5V", "layer": "F.Cu", "width": 0.4,
-           "pts": [[137.075, 160.25], [147.6, 154.4]]}
+           "pts": [list(pad_centre(tree, "R173", "1")), p10_vias(tree)[-1]]}
     write_stage(tree, 99, complete=[], tracks=[led])
     p = drive(tree, "build")
     assert p.returncode == 0, p.stdout + p.stderr
-    assert "R181.1" in p10_branch(tree)["pads"]
+    assert "R173.1" in p10_branch(tree)["pads"]
     with pytest.raises(AssertionError):
         check_p10(tree)
 

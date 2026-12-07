@@ -326,6 +326,17 @@ def prune_dangling(result: "RouteResult", pads: list,
                   [(t, True) for t in old_tracks]):
         for a, b in zip(t["pts"], t["pts"][1:]):
             segs.append([t["net"], t["layer"], t["width"] / 2, list(a), list(b), fx])
+    # a segment drawn twice, either way round (a join that retraced its own escape), is one
+    # segment: each copy's ends would otherwise touch the other's, and a spur so drawn
+    # would never read as dangling (rev B task 9, a track_dangling on EVT_D3_NI)
+    seen, kept = {}, []
+    for s in sorted(segs, key=lambda s: (not s[5], -s[2])):     # anchors, then widest
+        key = (s[0], s[1], frozenset((tuple(s[3]), tuple(s[4]))))
+        if key in seen and not s[5]:
+            continue
+        seen[key] = True
+        kept.append(s)
+    segs = kept
     vias = ([dict(v, fixed=False) for v in result.vias] +
             [dict(f["via"], fixed=True) for f in result.fixed if "via" in f] +
             [dict(v, fixed=True) for v in old_vias])

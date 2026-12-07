@@ -333,6 +333,18 @@ class NiIsland:
         self.to_plane("C135.2")
         self.to_plane("C136.2")
 
+    def phase_extras(self):
+        """Rev B (task 9): the island's new parts, NI_5V's power-good LED (R261, D48) and the
+        two test points TP10 (NI_GND) and TP11 (NI_5V), all SMD: the LED's own net on F.Cu,
+        and each supply pad to its plane. Last, so that their vias, beside J45's first row,
+        never stand where the escapes change layer."""
+        P = self.P
+        if "R261.2" in P:
+            self.connect("R261.2", "D48.2", (F,), allow_via=False)
+        for key in ("TP10.1", "TP11.1", "R261.1", "D48.1"):
+            if key in P:
+                self.to_plane(key, allow_tree=True)
+
     def j45_keys(self):
         """J45's panel signal pins: the inner rows first, then by pin number."""
         keys = []
@@ -343,7 +355,11 @@ class NiIsland:
         return [k for _, _, k in keys]
 
     def phase_exits(self):
-        """Each output's copper out of its cluster to F.Cu west of hv_x (stage_ni.py's)."""
+        """Each output's copper out of its cluster to F.Cu west of hv_x (stage_ni.py's),
+        ending 2 mm north of the escapes' ends, where every join's goal is. Rev B (task 9):
+        rev A's exits might end 1 mm south of them, which never mattered while every opto
+        was 60 mm north of J45; rev B's U60 and U61 sit beside J45's first row, and an exit
+        ending south of its escape's end left that join no goal."""
         for ref, _, _, _ in OPTOS:
             for pin in (11, 12, 13, 14):
                 net = self.P[f"{ref}.{pin}"].net
@@ -351,7 +367,7 @@ class NiIsland:
                     continue
                 p = self.go(f"exit-{ref}.{pin}", net, [Copper(net)],
                             [rect_area(0.5, WIN[1] + 0.25, self.k["hv_x"],
-                                       self.k["escape_ymax"] + 1.0, [F])], (F, B),
+                                       self.k["escape_ymax"] - 2.0, [F])], (F, B),
                             via_cost=self.k["exit_via_cost"])
                 if p is not None:
                     self.exit_of[net] = p
@@ -363,16 +379,45 @@ class NiIsland:
         return [rect_area(x - h, y - ln, x + h, y + 0.05, [F, B])
                 for k, (x, y) in self.escape_end.items() if k != but and k not in self.joined]
 
+    def in2_lanes(self):
+        """Rev B (task 9): a lane on In2.Cu from each of J45's NI_5V pins (8 and 14, on its
+        second row) south to the plane beyond J45, kept free of escapes, so that the pin's
+        thermal on the NI_5V plane is never on an island the escapes cut round it (KiCad's
+        starved_thermal: rev B's first search left J45.14's In2.Cu relief on one). The lane
+        goes south, between the third row's pins either side of the pin, then half a pitch
+        east, between the fourth row's: the north way out (between the first row's pins) is
+        the channel the inner rows' escapes need, and taking it walls one of them off."""
+        rows = sorted({round(p.at[1], 3) for p in self.g.pads if p.ref == "J45"})
+        pitch = 2.54
+        out = []
+        for k, p in self.P.items():
+            if p.ref == "J45" and p.net == "NI_5V":
+                x, y = p.at
+                xs = x + pitch / 2
+                for a, b in (((x, y), (x, rows[2] + 0.6)), ((x, rows[2] + 0.6), (xs, rows[3])),
+                             ((xs, rows[3]), (xs, rows[3] + 2.5))):
+                    out.append(self._band(a, b, 0.45, (I2,)))
+        return out
+
+    @staticmethod
+    def _band(a, b, half, layers):
+        (ax, ay), (bx, by) = a, b
+        L = ((bx - ax) ** 2 + (by - ay) ** 2) ** 0.5 or 1.0
+        ux, uy = (bx - ax) / L * half, (by - ay) / L * half
+        nx, ny = -uy, ux
+        return Area(((ax - ux + nx, ay - uy + ny), (bx + ux + nx, by + uy + ny),
+                     (bx + ux - nx, by + uy - ny), (ax - ux - nx, ay - uy - ny)), layers)
+
     def phase_escapes(self):
         """Each J45 signal pin out of the connector to B.Cu at y <= escape_ymax (stage_ni.py's
         escapes): the inner rows first, In2.Cu only under J45."""
         for k in self.j45_keys():
             net = self.P[k].net
-            p = self.go(f"escape-{k}", net, [self.P[k]],
-                        [rect_area(0.5, WIN[1] + 0.25, NI_X - 2.0, self.k["escape_ymax"], [B])],
-                        (F, B, I2),
-                        avoid=self.runways(k), layer_cost={I2: self.k["escape_in2_cost"]},
-                        via_cost=self.k["escape_via_cost"])
+            goal = [rect_area(0.5, WIN[1] + 0.25, NI_X - 2.0, self.k["escape_ymax"], [B])]
+            kw = dict(layer_cost={I2: self.k["escape_in2_cost"]},
+                      via_cost=self.k["escape_via_cost"])
+            p = self.go(f"escape-{k}", net, [self.P[k]], goal, (F, B, I2),
+                        avoid=self.runways(k) + self.in2_lanes(), **kw)
             if p is not None:
                 _, x, y = p.cells[-1]
                 self.escape_end[k] = (x, y)
@@ -413,10 +458,14 @@ class NiIsland:
             if self.k["join_prefer"]:
                 prefer = {F: "h", B: "v"} if shape == "L" else {F: "ne", B: "v"}
             corridor = self.l_corridor if shape == "L" else self.vd_corridor
-            for half in tuple(self.k["join_halves"]) + (None,):
-                within = None if half is None else corridor(x, y, ex, ey, half)
-                p = self.go(f"join-{k}", net, [src], goal, (F, B), avoid=self.runways(k),
-                            prefer=prefer, within=within, quiet=half is not None,
+            for half in tuple(self.k["join_halves"]) + (None, "free"):
+                within = None if half in (None, "free") else corridor(x, y, ex, ey, half)
+                # rev B (task 9): a last try with no runways. Rev B's escapes all end within
+                # a few mm of one row (J45 is 5 mm south of the optos' last pins), where
+                # another escape's runway can cover this one's own start
+                avoid = [] if half == "free" else self.runways(k)
+                p = self.go(f"join-{k}", net, [src], goal, (F, B), avoid=avoid,
+                            prefer=prefer, within=within, quiet=half != "free",
                             via_avoid=[rect_area(*r, [F, B]) for r in self.k["via_free"]],
                             via_cost=self.k["join_via_cost"],
                             bend_cost=self.k["join_bend_cost"])
@@ -443,7 +492,7 @@ class NiIsland:
         self.add_fences()
         for name, fn in (("local", self.phase_local), ("exits", self.phase_exits),
                          ("escapes", self.phase_escapes),
-                         ("joins", self.phase_joins)):
+                         ("joins", self.phase_joins), ("extras", self.phase_extras)):
             t = time.time()
             fn()
             self.say(f"phase {name}: {time.time() - t:.1f}s, failed so far {len(self.failed)}")
