@@ -1,11 +1,31 @@
 """Generator for hardware/breakout/sheets/control-usb-i2c.kicad_sch -- Task 12 (Part A) of
 docs/superpowers/plans/2026-08-13-breakout-pcb.md (.superpowers/sdd/2026-08-13-breakout-pcb/
-task-12-brief.md). This is the LAST schematic-capture sheet on this board: an on-board
-MCP2221A USB-I2C bridge, on the internal 4-pin USB header pi-interface.kicad_sch (Task 9)
-already placed, driving an I2C bus that carries two MCP23017 16-bit GPIO expanders (32
-outputs -> the 32 mux address lines mux-intan.kicad_sch (Task 10c) exposed but left
-undriven) and the MCP4728 quad DAC comparators.kicad_sch (Task 10d) already placed and
-powered (this sheet only CONNECTS to it -- does not duplicate it).
+task-12-brief.md). An on-board MCP2221A USB-I2C bridge, on the internal 4-pin USB header
+pi-interface.kicad_sch (Task 9) already placed, driving an I2C bus that carries the MCP4728
+quad DAC comparators.kicad_sch (Task 10d) already placed and powered (this sheet only
+CONNECTS to it -- does not duplicate it).
+
+REV B (2026-12-07, docs/superpowers/specs/2026-12-07-breakout-rev-b-design.md §3.2 and §4a
+item 9). Rev A also carried two MCP23017 16-bit GPIO expanders (U67 at 0x20, U68 at 0x21,
+decoupled by C145/C146) whose 32 outputs drove the Intan mux bank's address lines
+MUX1_A0..MUX8_A3. Rev B has no mux bank (intan-analog.kicad_sch), so both expanders and
+their decoupling are gone; those refs are never reused. What remains on the bus is the
+MCP4728 alone, at 0x60.
+
+THE MCP4728's ~LDAC GOES TO MCP2221A GP0 (net DAC_LDAC) instead of AGND (design §4a item
+9). The MCP4728 takes a new I2C address only through its General Call Read Address /
+Write Address sequence, which needs ~LDAC driven by the host during the transfer; tied to
+AGND, the factory address 0x60 can never be changed, which blocks SPEC §12 item 9's second
+DAC. GP0 is the choice because none of GP0-GP3 has another job on this board and GP0's
+factory designation (GPSETTING0 GPDES = 010, LED_URX -- the UART-RX activity LED output;
+DS20005565C Register 1-12, p.12) idles inactive here: the bridge's URx pin is unconnected,
+so there is never UART traffic to indicate. Software reconfigures GP0 as a GPIO output
+(GPDES = 000) to drive LDAC. Its factory GPIO default output value is '1' (Register 1-12,
+GPIOOUTVAL), so ~LDAC idles high. While ~LDAC is high, a Multi-Write or Single Write with
+UDAC = 0 still updates the output (MCP4728 DS22187E Table 5-1 note 2, p.34; Figures 5-7 to
+5-9, pp.39-41); a Fast Write does not, since it carries no UDAC bit (Section 4.8.1 "LDAC Pin and UDAC Bit",
+p.26) -- the control software drives GP0 low, or issues the General Call Software Update,
+after a Fast Write.
 
 WHY THIS CHAIN HANGS OFF USB, NOT GPIO (task-12-brief.md's own framing, restated once here):
 mux selection and DAC thresholds are configuration-time state with no timing requirement --
@@ -15,7 +35,8 @@ own GPIO_PIN_SPEC, all 28 GPIO-named pins accounted for), so putting this bus on
 of GPIO is not a workaround for a full header -- it is the correct call on its own electrical
 merits, and incidentally also the only option left.
 
-THREE I2C DEVICES, THREE DISTINCT ADDRESSES -- no collision:
+REV A ONLY (kept for the record; rev B has only the MCP4728 at 0x60) -- THREE I2C DEVICES,
+THREE DISTINCT ADDRESSES -- no collision:
   - MCP23017 #1: 0x20 (A2=A1=A0=0, all tied DGND) -- drives MUX1-4's own A0-A3 (16 lines).
   - MCP23017 #2: 0x21 (A2=A1=0/DGND, A0=1/+3V3) -- drives MUX5-8's own A0-A3 (16 lines).
   - MCP4728 (comparators.kicad_sch, Task 10d): 0x60, the part's own EEPROM factory default
@@ -24,7 +45,7 @@ Checked directly here, not assumed: {0x20, 0x21, 0x60} has three distinct elemen
 in hardware/README.md (this task) for whoever writes the control software, alongside the
 already-recorded MCP23017 GPIO-to-MUX{n}_A{m} channel map below.
 
-32 OUTPUTS, 32 LINES -- EXACT FIT, NO SPARES: two MCP23017 GPB0-7/GPA0-7 banks (16 pins each)
+REV A ONLY -- 32 OUTPUTS, 32 LINES -- EXACT FIT, NO SPARES: two MCP23017 GPB0-7/GPA0-7 banks (16 pins each)
 against MUX1_A0..MUX8_A3 (8 muxes x 4 address bits = 32 nets, mux-intan.kicad_sch's own
 contract). Every one of an MCP23017's 16 I/O pins is genuinely usable as an OUTPUT here
 (this board's use is address-line drive, output-only by construction) even though the part's
@@ -112,7 +133,7 @@ PIN MAP VERIFICATION, both parts, pin-by-pin against the real, current Microchip
   output, VUSB passive, RESET input) relevant to how this sheet leaves several pins
   unconnected below.
 
-  MCP23017 -- Microchip DS20001952D ("MCP23017/MCP23S17 16-Bit I/O Expander with Serial
+  MCP23017 (rev A only) -- Microchip DS20001952D ("MCP23017/MCP23S17 16-Bit I/O Expander with Serial
   Interface"), page 1's own "Package Types" pin diagram (28-pin SOIC/SPDIP/SSOP column,
   the MCP23017 side specifically -- MCP23S17, drawn alongside it, is the SPI variant and
   is NOT what this sheet places), fetched directly and read page-image: 1-8=GPB0-7, 9=VDD,
@@ -193,7 +214,6 @@ CONTROL_USB_I2C_SHEETFILE = "sheets/control-usb-i2c.kicad_sch"  # exactly as
 FOOTPRINT_R = "Resistor_SMD:R_0603_1608Metric"
 FOOTPRINT_C_SMALL = "Capacitor_SMD:C_0603_1608Metric"
 FOOTPRINT_SOIC14 = "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm"    # MCP2221AxSL
-FOOTPRINT_SOIC28W = "Package_SO:SOIC-28W_7.5x17.9mm_P1.27mm"  # MCP23017x-x-SO
 
 # ---------------------------------------------------------------------------
 # Layout grid -- 1.27mm (KiCad's schematic connection grid), same GRID() helper every
@@ -226,8 +246,6 @@ DECOUPLE_DY = GRID(5.08)   # reused verbatim -- Device:C's own pins reach +-3.81
 # per-package bypass-cap pair or gen_breakout_comparators.py's own LM339 power decouplers).
 
 Y_BRIDGE = Y0
-Y_EXP1 = GRID(Y0 + ROW_DY)
-Y_EXP2 = GRID(Y0 + 2 * ROW_DY)
 
 Y_PULLUP_SCL = Y0
 Y_PULLUP_SDA = GRID(Y0 + 15.24)  # > Device:R's own 7.62mm pin-to-pin span, clears the
@@ -258,59 +276,16 @@ MCP2221A_PIN_VUSB = "11"
 MCP2221A_PIN_DM = "12"  # D-
 MCP2221A_PIN_DP = "13"  # D+
 MCP2221A_PIN_VSS = "14"
+MCP2221A_PIN_LDAC = MCP2221A_PIN_GP0  # rev B: drives the MCP4728's ~LDAC (module docstring)
+LDAC_NET = "DAC_LDAC"
 MCP2221A_UNUSED_PINS = [
-    MCP2221A_PIN_GP0, MCP2221A_PIN_GP1, MCP2221A_PIN_RESET,
+    MCP2221A_PIN_GP1, MCP2221A_PIN_RESET,
     MCP2221A_PIN_URX, MCP2221A_PIN_UTX, MCP2221A_PIN_GP2, MCP2221A_PIN_GP3,
-]  # RESET has a documented internal pull-up (Table 1-1); GP0-3/URx/UTx are simply not
-# needed by this design (I2C bridging only) -- same "genuinely unused, no_connect"
-# precedent comparators.kicad_sch's own MCP4728 RDY/BSY pin already established.
+]  # RESET has a documented internal pull-up (Table 1-1); GP1-3/URx/UTx are simply not
+# needed by this design -- same "genuinely unused, no_connect" precedent
+# comparators.kicad_sch's own MCP4728 RDY/BSY pin already established.
 
-# ---------------------------------------------------------------------------
-# MCP23017 pin map -- see module docstring, "PIN MAP VERIFICATION".
-# ---------------------------------------------------------------------------
-MCP23017_PIN_VDD = "9"
-MCP23017_PIN_VSS = "10"
-MCP23017_PIN_SCL = "12"  # package-diagram label "SCK" -- see module docstring for why
-# that is this part's own real pin-12 label, not a mislabeling.
-MCP23017_PIN_SDA = "13"
-MCP23017_PIN_A0 = "15"
-MCP23017_PIN_A1 = "16"
-MCP23017_PIN_A2 = "17"
-MCP23017_PIN_RESET = "18"
-MCP23017_PIN_INTB = "19"
-MCP23017_PIN_INTA = "20"
-MCP23017_UNUSED_PINS = [MCP23017_PIN_INTB, MCP23017_PIN_INTA]  # genuinely unused --
-# nothing on this board consumes an interrupt from this bus (config-time/polling only,
-# and no spare sync-module GPIO exists to route one to regardless).
-
-GPA_PIN_NUMS = ["21", "22", "23", "24", "25", "26", "27", "28"]  # GPA0..GPA7
-GPB_PIN_NUMS = ["1", "2", "3", "4", "5", "6", "7", "8"]          # GPB0..GPB7
-
-# ---------------------------------------------------------------------------
-# Two MCP23017 instances -- (I2C address, its own A2/A1/A0 tie net, the 4 mux numbers its
-# own 16 GPIO pins drive). Address = 0x20 + (A2<<2 | A1<<1 | A0) -- this part's own
-# EEPROM-free, hardware-pin address scheme (DS20001952D Table 1-1's own "Three Hardware
-# Address Pins" feature). Checked distinct from each other AND from the MCP4728's own 0x60
-# (comparators.kicad_sch) below the class definitions.
-# ---------------------------------------------------------------------------
-EXPANDERS = [
-    {"addr": 0x20, "a2": "DGND", "a1": "DGND", "a0": "DGND", "mux_base": 1},
-    {"addr": 0x21, "a2": "DGND", "a1": "DGND", "a0": "+3V3", "mux_base": 5},
-]
-assert len({e["addr"] for e in EXPANDERS}) == len(EXPANDERS)  # distinct amongst themselves
 MCP4728_ADDR = 0x60  # comparators.kicad_sch's own recorded factory-default address
-assert MCP4728_ADDR not in {e["addr"] for e in EXPANDERS}  # and distinct from the DAC
-
-
-def expander_channel_map(mux_base: int) -> list[tuple[str, str]]:
-    """16 (pin_number, MUX{n}_A{bit} net) pairs for one MCP23017, this sheet's own
-    declared, arbitrary-but-fixed GPIO-to-address-line convention (see module docstring):
-    GPA0-3 drive mux `mux_base`'s own A0-A3, GPA4-7 drive mux `mux_base+1`'s, GPB0-3 drive
-    mux `mux_base+2`'s, GPB4-7 drive mux `mux_base+3`'s."""
-    pins = GPA_PIN_NUMS + GPB_PIN_NUMS
-    nets = [f"MUX{mux_base + local_mux}_A{bit}" for local_mux in range(4) for bit in range(4)]
-    assert len(pins) == len(nets) == 16
-    return list(zip(pins, nets))
 
 
 PULLUP_OHMS = "2.2k"  # see module docstring, I2C BUS PULL-UPS, for the full two-sided
@@ -360,6 +335,7 @@ def place_bridge(sch, refs):
     lbl(sch, X_BRIDGE, Y_BRIDGE, pins, MCP2221A_PIN_SCL, "I2C_SCL")
     lbl(sch, X_BRIDGE, Y_BRIDGE, pins, MCP2221A_PIN_DM, "USB_DM_PI")
     lbl(sch, X_BRIDGE, Y_BRIDGE, pins, MCP2221A_PIN_DP, "USB_DP_PI")
+    lbl(sch, X_BRIDGE, Y_BRIDGE, pins, MCP2221A_PIN_LDAC, LDAC_NET)  # -> U55 ~LDAC
     # USB_VBUS_PI (the header's own pin 1) is deliberately NOT referenced anywhere on this
     # sheet -- see module docstring, MCP2221A POWER MODE, for the full, datasheet-sourced
     # reasoning (3.3V self-powered mode needs no VBUS connection at all).
@@ -377,45 +353,6 @@ def place_bridge(sch, refs):
     # decouplers are topologically VDD<->DGND caps even though one is sized for VUSB's
     # own documented requirement specifically.
     refs["bridge_decouple_c"] = [c_vdd, c_vusb]
-    return ref
-
-
-# ---------------------------------------------------------------------------
-# One MCP23017 GPIO expander
-# ---------------------------------------------------------------------------
-
-
-def place_expander(sch, y, spec, refs):
-    ref = sch.next_ref("U")
-    pins = sch.place(
-        "Interface_Expansion", "MCP23017x-x-SO", ref, f"MCP23017 (I2C 0x{spec['addr']:02X})",
-        X_EXP, y, footprint=FOOTPRINT_SOIC28W,
-    )
-    refs.setdefault("expanders", []).append(ref)
-
-    lbl(sch, X_EXP, y, pins, MCP23017_PIN_VDD, "+3V3")
-    lbl(sch, X_EXP, y, pins, MCP23017_PIN_VSS, "DGND")
-    lbl(sch, X_EXP, y, pins, MCP23017_PIN_SCL, "I2C_SCL")
-    lbl(sch, X_EXP, y, pins, MCP23017_PIN_SDA, "I2C_SDA")
-    lbl(sch, X_EXP, y, pins, MCP23017_PIN_A2, spec["a2"])
-    lbl(sch, X_EXP, y, pins, MCP23017_PIN_A1, spec["a1"])
-    lbl(sch, X_EXP, y, pins, MCP23017_PIN_A0, spec["a0"])
-    lbl(sch, X_EXP, y, pins, MCP23017_PIN_RESET, "+3V3")  # tied high, permanently
-    # deasserted -- no internal pull-up documented for this pin (unlike the MCP2221A's own
-    # RST), so it must be tied externally rather than left floating.
-
-    for pin_num in MCP23017_UNUSED_PINS:
-        px, py = pin_pos(X_EXP, y, pins[pin_num])
-        sch.no_connect(px, py)
-    # NC pins (11, 14) carry no label at all -- typed no_connect in the symbol itself, same
-    # precedent as every other NC pin in this project (e.g. mux-intan.kicad_sch's own
-    # ADG1206YRUZ pins 2/3/13).
-
-    for pin_num, net in expander_channel_map(spec["mux_base"]):
-        lbl(sch, X_EXP, y, pins, pin_num, net)
-
-    c = decouple(sch, X_EXP - DECOUPLE_DX, y, "+3V3", "DGND")
-    refs.setdefault("expander_decouple_c", []).append(c)
     return ref
 
 
@@ -454,7 +391,8 @@ def build() -> tuple[Sch, dict]:
     # (finding F7's fan-branch diode). Running this generator UNMODIFIED against the
     # current siblings was confirmed to rewrite this sheet's whole refdes space.
     #
-    # The values below are this sheet's own committed minima minus one (U66-U68, C143-C146, R188-R189).
+    # The values below are this sheet's own committed minima minus one (U66, C143-C144,
+    # R188-R189; rev A's U67-U68 and C145-C146 were removed in rev B and are not reused).
     # Verified the way the whole family was: pin, regenerate, re-export the netlist and
     # confirm netlist-contract.json is byte-identical. Do NOT verify by diffing the
     # .kicad_sch -- several sheets were last written by KiCad rather than by their
@@ -473,49 +411,31 @@ def build() -> tuple[Sch, dict]:
     refs: dict = {}
 
     place_bridge(sch, refs)
-    for spec, y in zip(EXPANDERS, (Y_EXP1, Y_EXP2)):
-        place_expander(sch, y, spec, refs)
     place_pullups(sch, refs)
 
     for line_idx, line in enumerate([
         "Control / USB-I2C (Task 12) -- an on-board MCP2221A USB-I2C bridge, on the",
         "internal 4-pin USB header pi-interface.kicad_sch (Task 9) already placed, driving",
-        "an I2C bus that carries two MCP23017 16-bit GPIO expanders (32 outputs -> the 32",
-        "mux address lines MUX1_A0..MUX8_A3, mux-intan.kicad_sch/Task 10c -- exact fit, no",
-        "spares) and the MCP4728 quad DAC (comparators.kicad_sch/Task 10d, already placed",
-        "and powered -- this sheet only connects to it, does not duplicate it).",
+        "an I2C bus that carries the MCP4728 quad DAC (comparators.kicad_sch/Task 10d,",
+        f"already placed and powered) at 0x{MCP4728_ADDR:02X}, its factory default.",
         "",
-        "This chain hangs off USB, not GPIO: mux selection and DAC thresholds are",
-        "configuration-time state with no timing requirement, and the sync module's own",
-        "40-pin header is already fully assigned regardless.",
+        "REV B (2026-12-07): rev A's two MCP23017s (U67, U68) and their decoupling",
+        "(C145, C146) are gone with the Intan mux bank they addressed. GP0 now drives",
+        "the MCP4728's ~LDAC (net DAC_LDAC) instead of AGND, so the DAC's I2C address",
+        "can be reprogrammed for a second DAC (design Sec.4a item 9). Software sets GP0",
+        "to GPIO output; its factory LED_URX function idles, since URx is unconnected.",
         "",
-        "I2C ADDRESSES -- three devices, three distinct addresses, no collision:",
-        f"  MCP23017 #1: 0x{EXPANDERS[0]['addr']:02X}  (A2=A1=A0=0, all DGND) -> MUX1-4's A0-A3",
-        f"  MCP23017 #2: 0x{EXPANDERS[1]['addr']:02X}  (A2=A1=0/DGND, A0=1/+3V3) -> MUX5-8's A0-A3",
-        f"  MCP4728:     0x{MCP4728_ADDR:02X}  (comparators.kicad_sch, Task 10d's own factory",
-        "               default -- checked here, not re-derived, and confirmed distinct)",
-        "Also recorded in hardware/README.md for whoever writes the control software.",
+        "This chain hangs off USB, not GPIO: DAC thresholds are configuration-time state",
+        "with no timing requirement, and the sync module's 40-pin header is fully assigned.",
     ]):
         sch.text(line, X_NOTE1, Y_NOTE1 + line_idx * NOTE_DY)
-
-    for line_idx, line in enumerate([
-        "GPIO-TO-MUX-ADDRESS-LINE MAP (this sheet's own declared, arbitrary-but-fixed",
-        "convention -- no datasheet fixes this): each expander's own GPA0-3 drives its",
-        "first mux's A0-A3, GPA4-7 the next mux's, GPB0-3 the next, GPB4-7 the last --",
-        "16 pins, 4 muxes, exactly. Expander 1 (0x20): GPA0-3->MUX1_A0-3,",
-        "GPA4-7->MUX2_A0-3, GPB0-3->MUX3_A0-3, GPB4-7->MUX4_A0-3. Expander 2 (0x21): the",
-        "same pattern shifted to MUX5-8. See mux-intan.kicad_sch / hardware/README.md's",
-        "own 'ADG1206 mux address truth table' for A3-A2-A1-A0=0000->S1 .. 1111->S16,",
-        "EN active-high (unchanged by this sheet -- still hardwired to +12V there).",
-    ]):
-        sch.text(line, X_NOTE2, Y_NOTE2 + line_idx * NOTE_DY)
 
     for line_idx, line in enumerate([
         "MCP2221A POWER MODE: 3.3V SELF-POWERED (Microchip DS20005565B Sec.1.6.2.3), NOT",
         "USB bus-powered. VDD and VUSB both tie to +3V3 (this board's own existing rail,",
         "Task 7) -- the datasheet is explicit that VDD sets the GPIO/SDA/SCL logic-'1'",
-        "level (Sec.1.6.2.1), and this bus's other two device classes (both MCP23017s",
-        "here, and comparators.kicad_sch's own MCP4728) already run at +3V3; powering the",
+        "level (Sec.1.6.2.1), and the bus's other device (comparators.kicad_sch's",
+        "MCP4728) already runs at +3V3; powering the",
         "bridge from 5V USB_VBUS_PI would put a 5V-referenced driver on a 3.3V-expecting",
         "bus -- the same class of hazard this project's own destroy-hardware discipline",
         "(comparators.kicad_sch's +3V3-not-+5V pull-ups; pi-interface.kicad_sch's",
@@ -549,10 +469,8 @@ def build() -> tuple[Sch, dict]:
         "PIN MAP VERIFICATION, both parts, pin-by-pin against the real, current",
         "Microchip datasheet, not assumed from the stock KiCad symbol alone:",
         "MCP2221A -- DS20005565B, page 3 Table 1-1 + page 2 pin diagram (14-pin",
-        "PDIP/SOIC/SSOP column). MCP23017 -- DS20001952D, page 1 pin diagram (28-pin",
-        "SOIC/SPDIP/SSOP, the MCP23017 side, not its MCP23S17 SPI sibling drawn",
-        "alongside it). See this generator's own module docstring for the full",
-        "transcription and the pin-12 'SCK'-label sourcing account.",
+        "PDIP/SOIC/SSOP column). See this generator's own module docstring for the",
+        "full transcription.",
     ]):
         sch.text(line, X_NOTE5, Y_NOTE5 + line_idx * NOTE_DY)
 

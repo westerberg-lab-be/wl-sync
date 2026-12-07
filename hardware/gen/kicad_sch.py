@@ -683,6 +683,15 @@ class Sch:
 
 
 def write_project_stub(path: Path) -> None:
+    """Write a minimal .kicad_pro only if none exists.
+
+    Every child-sheet generator calls this with the comment "no-op if already written",
+    but until 2026-12-07 it overwrote unconditionally -- regenerating any sheet replaced
+    breakout.kicad_pro (net classes, DRC severities, ~940 lines KiCad wrote) with this
+    one-line stub. Found while regenerating the sheets for rev B.
+    """
+    if path.exists():
+        return
     path.write_text('{"board":{},"schematic":{}}\n')
 
 

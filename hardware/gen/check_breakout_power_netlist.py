@@ -48,7 +48,7 @@ the original nine, one per finding:
 
 FAN HEADERS (spec Sec.9.5, added after Task 7's original commit) added a third check
 family, same "topology, not just ERC" motivation as the first two: verify() now also
-asserts the four Conn_01x03 fan headers exist with the right pin map, that no fan pin
+asserts the Conn_01x03 fan headers (four in rev A, two since rev B, 2026-12-07) exist with the right pin map, that no fan pin
 touches AGND/DGND directly, that FAN_RTN reaches the rest of the ground system ONLY
 through its own net tie (NT2 -- mirroring the AGND/DGND star-point check, not a copy of
 it: FAN_RTN is checked disjoint from BOTH AGND and DGND, since it must never gain a
@@ -131,7 +131,10 @@ CONTRACT_NETS = [
 ISO_NETS = [
     "ISO_P12", "ISO_N12", "INTAN_GND",
     "ISO_P15_RAW", "ISO_P15_FILT", "ISO_N15_RAW", "ISO_N15_FILT",
-    "U3_FB", "U3_NRSS", "U4_FB", "U4_NRSS",
+    "U3_FB", "U3_NRSS",
+    # Rev B (2026-12-07): U4 is an ADP7182 -- its divider node is U4_ADJ and its
+    # noise-reduction network's midpoint U4_NR (rev A: TPS7A3001's U4_FB/U4_NRSS).
+    "U4_ADJ", "U4_NR",
 ]
 NON_ISO_NETS = [
     "+12V", "-12V", "+5V", "+3V3", "AGND", "DGND",
@@ -238,7 +241,9 @@ NON_ISO_NETS = [
 # the same reason U54 does, so -12V/AGND is unchanged at 32. Confirmed directly against the
 # regenerated whole-project netlist via this same `_rail_bypass_cap_count()`, not guessed.
 RAIL_BYPASS_EXPECTED = {
-    ("+12V", "AGND"): 35,          # C1 (10uF), C2 (100nF) -- entry bulk+small, brief Step
+    # Rev B (2026-12-07): -8 on each of +12V/AGND and -12V/AGND -- the 8 ADG1206 muxes
+    # (mux-intan, Task 10c) and their decouplers left with the mux bank (design §3.2).
+    ("+12V", "AGND"): 27,          # C1 (10uF), C2 (100nF) -- entry bulk+small, brief Step
                                    # 1; +15 from analog-frontend.kicad_sch's own 15 op-amp
                                    # packages (Task 10a); +7 from analog-ni.kicad_sch's own
                                    # 7 quad-buffer packages (Task 10b); +8 from
@@ -248,7 +253,7 @@ RAIL_BYPASS_EXPECTED = {
                                    # decouplers now sit here -- see the -12V/AGND entry);
                                    # +1 (C159) from that same sheet's SECOND LM339, U76,
                                    # the frame-time input pair (2026-08-16)
-    ("-12V", "AGND"): 32,          # C3, C4 -- ditto, -12V rail; +15 (Task 10a) +7 (Task
+    ("-12V", "AGND"): 24,  # rev B: 32 -> 24, see +12V/AGND          # C3, C4 -- ditto, -12V rail; +15 (Task 10a) +7 (Task
                                    # 10b) +8 (Task 10c), same reasoning as +12V/AGND above.
                                    # NOTHING from comparators.kicad_sch (Task 10d): that
                                    # sheet's own LM339 originally ran on +-12V, which was a
@@ -297,16 +302,19 @@ RAIL_BYPASS_EXPECTED = {
                                    # pair, and is correctly not counted here.
     ("+12V", "DGND"): 1,          # C9 -- U2/IH1215D primary-side bypass (was 2 before fix
                                    # round 1: U1's own CIN, now gone with U1, was the other)
-    ("+3V3", "DGND"): 10,         # C7, C8 -- U1/LD1117S33TR output decouple+bulk
+    # Rev B (2026-12-07): 10 -> 8, the 2 MCP23017 decouplers left with the expanders.
+    ("+3V3", "DGND"): 8,         # C7, C8 -- U1/LD1117S33TR output decouple+bulk
                                    # (power.kicad_sch); + 3 from taskpc-digital.kicad_sch's
                                    # own 3 LVC541 packages (Task 8); + 1 from
                                    # pi-interface.kicad_sch's own RWD_DLVR level-shift
                                    # (Task 9); + 4 from control-usb-i2c.kicad_sch's own
                                    # MCP2221A (VDD+VUSB) and 2x MCP23017 decouplers (Task 12)
-    ("ISO_P12", "INTAN_GND"): 10,  # C14, C15 -- U3 COUT + extra HF bypass; +8 from
+    # Rev B (2026-12-07): 10 -> 4 on each isolated rail -- 2 INA105KU (intan-analog) in
+    # place of 8, so +2 rather than +8 beyond U3/U4's own pair.
+    ("ISO_P12", "INTAN_GND"): 4,  # C14, C15 -- U3 COUT + extra HF bypass; +8 from
                                    # mux-intan.kicad_sch's own 8 INA105KU difference
                                    # amplifiers (Task 10c)
-    ("ISO_N12", "INTAN_GND"): 10,  # C20, C21 -- U4 COUT + extra HF bypass; +8 from
+    ("ISO_N12", "INTAN_GND"): 4,  # rev B: see ISO_P12/INTAN_GND  # C20, C21 -- U4 COUT + extra HF bypass; +8 from
                                    # mux-intan.kicad_sch's own 8 INA105KU (Task 10c), same
                                    # reasoning as ISO_P12/INTAN_GND above
     ("ISO_P15_RAW", "INTAN_GND"): 1,   # C10 -- positive pi filter's first 10uF
@@ -318,6 +326,16 @@ RAIL_BYPASS_EXPECTED = {
     # referenced to FAN_RTN (this rail's own dedicated return) rather than AGND/DGND --
     # see gen_breakout_power.py's own _place_fan_headers() docstring.
 }
+
+
+# Rev B (2026-12-07): design §4a items 4 and 6.
+REVB_TEST_POINTS = {
+    "TP8": "AGND", "TP9": "DGND", "TP10": "NI_GND", "TP11": "NI_5V", "TP12": "ISO_5V",
+    "TP13": "BARCODE_RAW", "TP14": "RWD_DLVR", "TP15": "STIM_TRIG_INTAN",
+}
+PRELOAD_PADS = {"R258": "ISO_P15_RAW", "R259": "ISO_N15_RAW"}
+
+N_FAN_HEADERS = 2  # rev B (2026-12-07, design §4a item 8); rev A had 4 (J52-J55)
 
 
 def _rail_bypass_cap_count(nets: dict[str, list[Node]], rail_net: str, gnd_net: str) -> int:
@@ -340,7 +358,12 @@ def _pins_on(nets: dict[str, list[Node]], net: str) -> set[tuple[str, str]]:
 # PowerPAD exactly two states, "left open or tied to ground". The ruling picks the second.
 LDO_POWERPAD_PIN = "9"   # the exposed pad of Package_SO:HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm
 LDO_GND_PIN = "4"
-LDO_POWERPAD_PARTS = {"U3": "TPS7A4901", "U4": "TPS7A3001"}
+# Rev B (2026-12-07): U3 only. U4 is now an ADP7182 in TSOT-23-5, which has no exposed
+# pad (ADP7182 Rev. M, p.32); its own ground, GND pin 1, is held to INTAN_GND below.
+LDO_POWERPAD_PARTS = {"U3": "TPS7A4901"}
+ADP7182_REF, ADP7182_VALUE = "U4", "ADP7182AUJZ-R7"
+# ADP7182 Rev. M Table 5, p.7 (TSOT): 1 GND, 2 VIN, 3 EN, 4 ADJ, 5 VOUT.
+ADP7182_PINS = {"1": "INTAN_GND", "2": "ISO_N15_FILT", "3": "ISO_N15_FILT", "4": "U4_ADJ", "5": "ISO_N12"}
 
 
 def _check_ldo_powerpads(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
@@ -371,9 +394,15 @@ def _check_ldo_powerpads(nets: dict[str, list[Node]], values: dict[str, str]) ->
             f"(pin {LDO_GND_PIN}) is on {gnd_nets} -- the pad must share the regulator's "
             f"own ground, or the package itself bridges two grounds",
         )
+    check(values.get(ADP7182_REF) == ADP7182_VALUE,
+          f"{ADP7182_REF}: expected Value {ADP7182_VALUE!r}, found {values.get(ADP7182_REF)!r}")
+    for pin, want in ADP7182_PINS.items():
+        got = sorted(name for name, nl in nets.items() if any(n.ref == ADP7182_REF and n.pin == pin for n in nl))
+        check(got == [want], f"{ADP7182_REF} ({ADP7182_VALUE}) pin {pin} expected on {want} and nothing else, found {got or 'no net at all'}")
     return (
         f"LDO PowerPADs (ruling R3): {', '.join(LDO_POWERPAD_PARTS)} pin "
-        f"{LDO_POWERPAD_PIN} each on INTAN_GND, the same net as its own GND pin."
+        f"{LDO_POWERPAD_PIN} on INTAN_GND, the same net as its own GND pin; "
+        f"{ADP7182_REF} ({ADP7182_VALUE}, no exposed pad) pins {ADP7182_PINS}."
     )
 
 
@@ -599,9 +628,10 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str]) -> list[str]:
         {r for r in (fan12v_refs & fanrtn_refs) if r.startswith("J")},
         key=lambda r: int(r[1:]),
     )
+    # Rev B (2026-12-07, design §4a item 8): two headers, J52/J53; J54/J55 retired.
     check(
-        len(fan_header_refs) == 4,
-        f"expected exactly 4 fan headers (a J-prefixed reference present on BOTH "
+        len(fan_header_refs) == N_FAN_HEADERS,
+        f"expected exactly {N_FAN_HEADERS} fan headers (a J-prefixed reference present on BOTH "
         f"FAN_12V and FAN_RTN), found {len(fan_header_refs)}: {fan_header_refs}",
     )
     for ref in fan_header_refs:
@@ -618,7 +648,7 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str]) -> list[str]:
             f"GPIO is full at 26 of 28, so power-only was chosen deliberately)",
         )
     summary.append(
-        f"4 fan headers confirmed ({fan_header_refs}), each pin 2->FAN_12V / pin "
+        f"{N_FAN_HEADERS} fan headers confirmed ({fan_header_refs}), each pin 2->FAN_12V / pin "
         f"1->FAN_RTN, pin 3 (tach) genuinely unwired to either."
     )
 
@@ -759,6 +789,10 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str]) -> list[str]:
         ("D40", "R192", "+12V", "AGND", False),
         ("D41", "R193", "AGND", "-12V", True),   # mirrored -- see docstring above
         ("D42", "R194", "+5V", "DGND", False),
+        # Rev B (2026-12-07, design §4a item 7): each isolated 5 V rail gets one, returned
+        # to its own island ground.
+        ("D47", "R260", "ISO_5V", "INTAN_GND", False),
+        ("D48", "R261", "NI_5V", "NI_GND", False),
     ]
     for led_ref, r_ref, plus_net, minus_net, _mirrored in pgood_specs:
         check(led_ref in values, f"{led_ref} (power-good LED) not found in the netlist at all")
@@ -785,7 +819,8 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str]) -> list[str]:
         )
     summary.append(
         "Power-good LEDs confirmed: D40/R192 (+12V->AGND), D41/R193 (AGND->-12V, "
-        "mirrored), D42/R194 (+5V->DGND) -- each a genuine series resistor+LED pair."
+        "mirrored), D42/R194 (+5V->DGND), D47/R260 (ISO_5V->INTAN_GND), D48/R261 "
+        "(NI_5V->NI_GND) -- each a genuine series resistor+LED pair."
     )
 
     # --- RAIL TEST POINTS (panel-instrumentation task, 2026-08-15, spec Sec.9.8 item 4):
@@ -804,6 +839,35 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str]) -> list[str]:
         f"the same test point reference is shared across more than one rail: {tp_refs_found}",
     )
     summary.append(f"Rail test points confirmed, one per rail (including INTAN_GND, the isolated reference): {tp_refs_found}.")
+
+    # --- REV B (2026-12-07, design §4a item 6): test points TP8-TP15 on the grounds,
+    # the two isolated 5 V rails and three signals a bring-up scopes. Each by ref, so a
+    # point moved to another net fails here and not only in the board-wide test.
+    for tp, net in REVB_TEST_POINTS.items():
+        check(
+            any(n.ref == tp for n in nets.get(net, [])),
+            f"{tp}: expected on {net!r} (rev B test point), not found there",
+        )
+        elsewhere = sorted(k for k, nl in nets.items() if k != net and any(n.ref == tp for n in nl))
+        check(not elsewhere, f"{tp}: also on {elsewhere} -- a test point has one pin")
+    summary.append(f"Rev B test points confirmed: {REVB_TEST_POINTS}.")
+
+    # --- REV B (design §4a item 4): DNP preload pads from each IH1215D raw output to its
+    # 0V. Fitted at the bench to bring the lighter rail into the 25-100% band the
+    # cross-regulation figure is specified over (datasheet-params.toml [ih_series]).
+    for r_ref, raw_net in PRELOAD_PADS.items():
+        on = sorted(k for k, nl in nets.items() if any(n.ref == r_ref for n in nl))
+        check(on == sorted([raw_net, "INTAN_GND"]),
+              f"{r_ref}: preload pad expected across {raw_net}<->INTAN_GND, found on {on}")
+    summary.append(f"IH1215D preload pads confirmed (DNP): {PRELOAD_PADS} -> INTAN_GND.")
+
+    # --- REV B (design §4a item 3): U4's noise-reduction network, ADP7182 Rev. M p.25
+    # Figure 87 -- RNR + CNR in series, the pair across RFB1 (ISO_N12 <-> U4_ADJ).
+    for ref, want, val in (("R262", ["ISO_N12", "U4_NR"], "13.0k"), ("C164", ["U4_ADJ", "U4_NR"], "100nF")):
+        on = sorted(k for k, nl in nets.items() if any(n.ref == ref for n in nl))
+        check(on == want, f"{ref}: U4 noise-reduction network part expected across {want}, found on {on}")
+        check(values.get(ref) == val, f"{ref}: expected Value {val!r}, found {values.get(ref)!r}")
+    summary.append("U4 noise-reduction network confirmed: R262 13.0k (ISO_N12-U4_NR) + C164 100nF (U4_NR-U4_ADJ).")
 
     # --- FAN_12V reaches +12V ONLY through F1 (the polyfuse) -- same construction again,
     # applied to the fan supply side. A silently-omitted or silently-bridged fuse would
@@ -895,12 +959,14 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str]) -> list[str]:
     # regulator's own GND net, with the specific 1%-standard values task-7-report.md
     # derives/cites. Catches a swapped R1/R2 (which would still "look like" a divider
     # topologically but set the wrong ratio) as well as a wrong or drifted value. ---
+    # Rev B (2026-12-07): U4 is an ADP7182; its feedback node is ADJ, and the pair is
+    # 115k/13.0k: -VOUT = -1.22 V x (1 + 115/13) = -12.01 V (ADP7182 Rev. M p.22; RFB2 as
+    # the datasheet's own Figure 87, p.25). Rev A: TPS7A3001 with TI's 93.1k/10.0k.
     divider_specs = [
-        ("U3", "ISO_P12", "INTAN_GND", "R1", "90.9k", "R2", "10.0k"),
-        ("U4", "ISO_N12", "INTAN_GND", "R3", "93.1k", "R4", "10.0k"),
+        ("U3", "ISO_P12", "INTAN_GND", "R1", "90.9k", "R2", "10.0k", "U3_FB"),
+        ("U4", "ISO_N12", "INTAN_GND", "R3", "115k", "R4", "13.0k", "U4_ADJ"),
     ]
-    for u_ref, out_net, gnd_net, r_top, r_top_val, r_bot, r_bot_val in divider_specs:
-        fb_net = f"{u_ref}_FB"
+    for u_ref, out_net, gnd_net, r_top, r_top_val, r_bot, r_bot_val, fb_net in divider_specs:
         check(fb_net in nets, f"missing net: {fb_net!r}")
         top_on_out = [n for n in nets[out_net] if n.ref == r_top]
         top_on_fb = [n for n in nets[fb_net] if n.ref == r_top]
@@ -930,8 +996,8 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str]) -> list[str]:
         )
     summary.append(
         "FB-divider topology AND values confirmed: U3 R1=90.9k/R2=10.0k (Vout~11.96V), "
-        "U4 R3=93.1k/R4=10.0k (TI's own published -12V pair) -- each R_top bridges "
-        "OUT<->FB, each R_bottom bridges FB<->GND. (U1/LD1117S33 is a FIXED regulator, "
+        "U4 R3=115k/R4=13.0k (ADP7182, -12.01V) -- each R_top bridges "
+        "OUT<->FB/ADJ, each R_bottom bridges FB/ADJ<->GND. (U1/LD1117S33 is a FIXED regulator, "
         "no divider to check; the old TPS7A4901-for-+5V divider this used to also check "
         "no longer exists at all -- fix round 1.)"
     )
@@ -948,7 +1014,7 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str]) -> list[str]:
     # comment above; D3 (the new +5V protection diode) added. ---
     expected_values = {
         "U1": "LD1117S33TR_SOT223", "U2": "IH1215D",
-        "U3": "TPS7A4901", "U4": "TPS7A3001",
+        "U3": "TPS7A4901", "U4": "ADP7182AUJZ-R7",  # rev B: U4 was TPS7A3001
         "D1": "SS14", "D2": "SS14", "D3": "SS14",
         "F1": "1206L050/15YR",  # the fan-feed polyfuse (spec Sec.9.5) -- Littelfuse
         # 1206L050/15YR, 500mA hold / 1A trip / 15V max; see gen_breakout_power.py's
@@ -963,6 +1029,8 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str]) -> list[str]:
         # 12 V rails; see hardware/datasheet-params.toml. The values are listed per-fuse
         # rather than shared so a future "tidy-up" back to one part fails this check.
         "D40": "LED", "D41": "LED", "D42": "LED",  # power-good LEDs (spec Sec.9.8 item 2)
+        "D47": "LED", "D48": "LED",  # rev B: ISO_5V and NI_5V status LEDs (design §4a item 7)
+        "R258": "DNP", "R259": "DNP",  # rev B: IH1215D preload pads (design §4a item 4)
     }
     for ref, expected in expected_values.items():
         check(
@@ -1124,30 +1192,55 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str]) -> 
     msg = _assert_fails(good_nets, drifted_values, "should be '90.9k'", "R1 value drift")
     results.append(f"R1 value drift (90.9k -> 10k, topology unchanged): caught -- {msg}")
 
-    # Copy-paste part mix-up: U4 (should be TPS7A3001, the negative regulator -- fix
-    # round 1 renumbered this from U5) left as TPS7A4901 -- exactly the failure class
-    # the "right part in the right role" check exists for, since the two parts' pin
-    # numbers/names are identical.
+    # Copy-paste part mix-up: U4 (rev B: ADP7182AUJZ-R7, the negative regulator) given
+    # back rev A's TPS7A3001 value -- exactly the failure class the "right part in the
+    # right role" check exists for.
     swapped_part = dict(good_values)
-    swapped_part["U4"] = "TPS7A4901"
+    swapped_part["U4"] = "TPS7A3001"
     msg = _assert_fails(good_nets, swapped_part, "U4: expected Value", "U4 part mix-up")
-    results.append(f"U4 part mix-up (TPS7A3001 -> TPS7A4901, a copy-paste-shaped bug): caught -- {msg}")
+    results.append(f"U4 part mix-up (ADP7182AUJZ-R7 -> TPS7A3001, rev A's out-of-stock part): caught -- {msg}")
 
-    # Ruling R3, control 1: the as-built defect verbatim -- U4's PowerPAD carries no net.
+    # Rev B: U4's GND pin moved off INTAN_GND onto AGND (the non-isolated ground).
+    u4_gnd = copy.deepcopy(good_nets)
+    g_node = next(n for n in good_nets["INTAN_GND"] if n.ref == "U4" and n.pin == "1")
+    u4_gnd["INTAN_GND"] = [n for n in u4_gnd["INTAN_GND"] if n != g_node]
+    u4_gnd["AGND"] = u4_gnd["AGND"] + [g_node]
+    msg = _assert_fails(u4_gnd, good_values, "pin 1 expected on INTAN_GND", "U4 GND pin moved onto AGND")
+    results.append(f"U4 (ADP7182) GND on AGND instead of INTAN_GND: caught -- {msg}")
+
+    # Rev B: a test point moved to the wrong net (TP13 off BARCODE_RAW).
+    tp_moved = copy.deepcopy(good_nets)
+    tp_node = next(n for n in good_nets["BARCODE_RAW"] if n.ref == "TP13")
+    tp_moved["BARCODE_RAW"] = [n for n in tp_moved["BARCODE_RAW"] if n != tp_node]
+    tp_moved["DGND"] = tp_moved["DGND"] + [tp_node]
+    msg = _assert_fails(tp_moved, good_values, "TP13: expected on 'BARCODE_RAW'", "TP13 moved to DGND")
+    results.append(f"Rev B test point TP13 moved off BARCODE_RAW: caught -- {msg}")
+
+    # Rev B: a preload pad returned to AGND instead of INTAN_GND -- a resistor across the
+    # isolation barrier.
+    pre_moved = copy.deepcopy(good_nets)
+    p_node = next(n for n in good_nets["INTAN_GND"] if n.ref == "R258")
+    pre_moved["INTAN_GND"] = [n for n in pre_moved["INTAN_GND"] if n != p_node]
+    pre_moved["AGND"] = pre_moved["AGND"] + [p_node]
+    msg = _assert_fails(pre_moved, good_values, "R258", "R258 returned to AGND")
+    results.append(f"Preload pad R258 returned to AGND (across the barrier): caught -- {msg}")
+
+    # Ruling R3, control 1: the as-built defect verbatim -- the PowerPAD carries no net.
+    # Rev B: on U3, the one PowerPAD part left.
     no_pad = copy.deepcopy(good_nets)
-    no_pad["INTAN_GND"] = [n for n in no_pad["INTAN_GND"] if not (n.ref == "U4" and n.pin == LDO_POWERPAD_PIN)]
-    msg = _assert_fails(no_pad, good_values, "no net at all", "U4 PowerPAD left without a net")
-    results.append(f"U4 PowerPAD unnetted (ruling R3's original defect): caught -- {msg}")
+    no_pad["INTAN_GND"] = [n for n in no_pad["INTAN_GND"] if not (n.ref == "U3" and n.pin == LDO_POWERPAD_PIN)]
+    msg = _assert_fails(no_pad, good_values, "no net at all", "U3 PowerPAD left without a net")
+    results.append(f"U3 PowerPAD unnetted (ruling R3's original defect): caught -- {msg}")
 
     # Ruling R3, control 2: the pad landed on the regulator's INPUT rail instead of its
-    # ground -- on the negative regulator that is -15 V on a pad the datasheet allows only
-    # open or grounded.
+    # ground. Rev B: U3 (the positive regulator) -- +15 V on a pad the datasheet allows
+    # only open or grounded.
     wrong_pad = copy.deepcopy(good_nets)
-    pad_node = next(n for n in good_nets["INTAN_GND"] if n.ref == "U4" and n.pin == LDO_POWERPAD_PIN)
+    pad_node = next(n for n in good_nets["INTAN_GND"] if n.ref == "U3" and n.pin == LDO_POWERPAD_PIN)
     wrong_pad["INTAN_GND"] = [n for n in wrong_pad["INTAN_GND"] if n != pad_node]
-    wrong_pad["ISO_N15_FILT"] = wrong_pad["ISO_N15_FILT"] + [pad_node]
-    msg = _assert_fails(wrong_pad, good_values, "expected on INTAN_GND and nothing else", "U4 PowerPAD moved onto ISO_N15_FILT")
-    results.append(f"U4 PowerPAD on the wrong net (ISO_N15_FILT): caught -- {msg}")
+    wrong_pad["ISO_P15_FILT"] = wrong_pad["ISO_P15_FILT"] + [pad_node]
+    msg = _assert_fails(wrong_pad, good_values, "expected on INTAN_GND and nothing else", "U3 PowerPAD moved onto ISO_P15_FILT")
+    results.append(f"U3 PowerPAD on the wrong net (ISO_P15_FILT): caught -- {msg}")
 
     # Bypass-cap negative control: drop one capacitor's two nodes from a rail pair
     # (simulating an accidental deletion in a future edit).
@@ -1166,7 +1259,7 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str]) -> 
         {r for r in ({n.ref for n in good_nets["FAN_12V"]} & {n.ref for n in good_nets["FAN_RTN"]}) if r.startswith("J")},
         key=lambda r: int(r[1:]),
     )
-    check(len(fan_header_refs_good) == 4, "self-test setup failed: expected 4 real fan headers in good_nets")
+    check(len(fan_header_refs_good) == N_FAN_HEADERS, f"self-test setup failed: expected {N_FAN_HEADERS} real fan headers in good_nets")
     victim_hdr = fan_header_refs_good[0]
 
     # Fan pin wired directly to AGND -- the literal "someone relabels a stray pin"
@@ -1241,7 +1334,7 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str]) -> 
     missing_hdr = copy.deepcopy(good_nets)
     missing_hdr["FAN_12V"] = [n for n in missing_hdr["FAN_12V"] if n.ref != victim_hdr]
     missing_hdr["FAN_RTN"] = [n for n in missing_hdr["FAN_RTN"] if n.ref != victim_hdr]
-    msg = _assert_fails(missing_hdr, good_values, "expected exactly 4 fan headers", f"{victim_hdr} dropped entirely")
+    msg = _assert_fails(missing_hdr, good_values, f"expected exactly {N_FAN_HEADERS} fan headers", f"{victim_hdr} dropped entirely")
     results.append(f"Fan header count regression ({victim_hdr} dropped from both FAN_12V/FAN_RTN): caught -- {msg}")
 
     # Stray FOURTH net tie (panel-instrumentation task added a third, real one -- NT3,

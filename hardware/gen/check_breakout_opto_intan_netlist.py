@@ -4,15 +4,24 @@ raw .kicad_sch sources) and verify opto-intan.kicad_sch's contract nets and topo
 electrically correct -- not just that ERC was silent. Same reasoning every prior checker in
 this project gives, restated because it is why THIS file exists too.
 
+REV B (2026-12-07, docs/superpowers/specs/2026-12-07-breakout-rev-b-design.md §3.2): the
+Intan no longer receives the strobe, reward-commanded or reward-delivered, so U64 (the
+ACSL-6400 that carried them and the barcode) is gone. U65, the ACSL-6420, carries all
+three remaining crossings: channel 1 the barcode out, channel 2 the stim trigger out,
+channel 3 RHS_STIM_OUT in; channel 4 is spare. Risk 1 below states the rev-B channel
+set, and risk 1b holds the removals.
+
 THE CENTRAL RISKS this file exists to catch, named explicitly by this task's own brief:
 
-  1. All 6 channels must exist and cross the barrier they should -- 5 outbound
-     (DGND -> INTAN_GND) and 1 inbound (INTAN_GND -> DGND, RHS_STIM_OUT). Walked end to
-     end per channel, not assumed from net names alone.
+  1. All 3 channels must exist and cross the barrier they should -- 2 outbound
+     (DGND -> INTAN_GND: barcode, stim trigger) and 1 inbound (INTAN_GND -> DGND,
+     RHS_STIM_OUT), all on the one ACSL-6420. Walked end to end per channel, not assumed
+     from net names alone.
+  1b. Nothing of rev A's U64 remains: no ACSL-6400 on the Intan side, and no
+     EVT_STROBE_INTAN / RWD_CMD_INTAN / RWD_DLVR_INTAN net (or their _BUF legs) anywhere.
   2. The Intan-isolated domain (INTAN_GND, ISO_5V, every *_INTAN net, RHS_STIM_RAW) must
      be PIN-DISJOINT from every non-isolated rail and from every *_BUF/source net, except
-     the ACSL-6400/ACSL-6420 packages themselves (the barrier components, straddling by
-     design). RHS_STIM_OUT itself is the DGND-side name for the inbound channel's own
+     the ACSL-6420 package itself (the barrier component, straddling by design). RHS_STIM_OUT itself is the DGND-side name for the inbound channel's own
      output -- it is NOT part of the isolated set (it lives on the non-isolated side, by
      definition, once past the barrier).
   3. Every pull-up on this sheet is 3.9k -- FIX ROUND 2 (see .superpowers/sdd/
@@ -151,13 +160,14 @@ LED_R_OHMS_ISO = "301"   # E96 -- LEDs fed from ISO_5V
 PULLUP_OHMS = "3.9k"  # fix round 2 -- corrected from 10k, which exceeded ACSL-6400/
 # ACSL-6420's own shared datasheet RL-max (4k). See module docstring, risk 3.
 
+# Rev B: (ACSL-6420 channel, source net, Intan-side final net), direction 1->2.
 OUTBOUND_CHANNELS = [
-    ("EVT_STROBE_INTAN_BUF", "EVT_STROBE_INTAN"),
-    ("BARCODE_INTAN_BUF", "BARCODE_INTAN"),
-    ("RWD_CMD_INTAN_BUF", "RWD_CMD_INTAN"),
-    ("RWD_DLVR_INTAN_BUF", "RWD_DLVR_INTAN"),
+    (1, "BARCODE_INTAN_BUF", "BARCODE_INTAN"),
+    (2, "STIM_TRIG_INTAN_BUF", "STIM_TRIG_INTAN"),
 ]
 STIM_TRIG_CHANNEL = ("STIM_TRIG_INTAN_BUF", "STIM_TRIG_INTAN")
+# Rev A's U64 nets, which rev B removes (risk 1b).
+REMOVED_INTAN_NETS = [f"{base}_INTAN{sfx}" for base in ("EVT_STROBE", "RWD_CMD", "RWD_DLVR") for sfx in ("", "_BUF", "_BNC")]
 # FINDING F2, 2026-08-16 -- the inbound channel's LED is driven by a LOCAL BUFFER on
 # ISO_5V (U75), not by Intan's own output pin through the 100R panel resistor. That
 # resistor used to sit INSIDE the LED loop, making it 401R and the current 6.57 mA
@@ -169,8 +179,8 @@ RHS_STIM_BUF_NET = "RHS_STIM_ISO_BUF"
 RHS_STIM_BUF_VALUE = "SN74AHCT541PW"
 RHS_STIM_CHANNEL = (RHS_STIM_BUF_NET, "RHS_STIM_OUT")
 
-ALL_SOURCE_NETS = {c[0] for c in OUTBOUND_CHANNELS} | {STIM_TRIG_CHANNEL[0]}  # DGND-side sources
-ALL_OUTBOUND_FINAL = {c[1] for c in OUTBOUND_CHANNELS} | {STIM_TRIG_CHANNEL[1]}  # INTAN-side finals
+ALL_SOURCE_NETS = {c[1] for c in OUTBOUND_CHANNELS}  # DGND-side sources
+ALL_OUTBOUND_FINAL = {c[2] for c in OUTBOUND_CHANNELS}  # INTAN-side finals
 
 NON_ISOLATED_RAILS = {"+5V", "+3V3", "+12V", "-12V", "AGND", "DGND"}
 ISOLATED_RAILS = {"ISO_5V", "INTAN_GND", "ISO_5V_RTN"}  # ISO_5V_RTN (the converter's own
@@ -252,40 +262,20 @@ def _walk_outbound(nets, values, pkg_ref, ch_pins, led_hi, source_net, pu_hi, fi
     return r_led, r_pu
 
 
-def _check_package_a(nets: dict[str, list[Node]], values: dict[str, str]) -> tuple[str, set[str]]:
-    """ACSL-6400, 4 outbound channels: EVT_STROBE_BUF/BARCODE_PI/RWD_CMD_BUF/RWD_DLVR ->
-    their own *_INTAN net, package power on ISO_5V/INTAN_GND. Returns (summary,
-    own_refs) -- own_refs is every reference THIS FUNCTION discovered as belonging to
-    opto-intan.kicad_sch (the package plus its own 4 channels' LED/pull-up resistors),
-    for the domain-disjointness check to scope itself against (see that check's own
-    docstring for why a project-wide rail scan cannot be used instead)."""
-    # Discover package A from ANY one of the 4 outbound channels' own driver (module
-    # docstring: ACSL-6400 is shared with opto-ni.kicad_sch, so a project-wide Value
-    # scan cannot be used to identify "this sheet's own package" -- same reasoning
-    # check_breakout_opto_ni_netlist.py's own fix already established).
-    first_final = OUTBOUND_CHANNELS[0][1]
-    check(first_final in nets, f"missing contract net: {first_final!r}")
-    oc_nodes = [n for n in nets[first_final] if n.pintype == "open_collector"]
-    check(len(oc_nodes) == 1, f"{first_final}: expected exactly 1 open_collector VOx pin, found {oc_nodes}")
-    pkg_ref = oc_nodes[0].ref
-    check(values.get(pkg_ref) == ACSL6400_VALUE, f"{pkg_ref}: expected Value {ACSL6400_VALUE!r}, found {values.get(pkg_ref)!r}")
-
-    own_refs = {pkg_ref}
-    for local_idx, (source_net, final_net) in enumerate(OUTBOUND_CHANNELS):
-        r_led, r_pu = _walk_outbound(nets, values, pkg_ref, ACSL6400_CH_PINS[local_idx], "+5V", source_net, "ISO_5V", final_net)
-        own_refs.update((r_led, r_pu))
-
-    for gpin in ACSL6400_PIN_GND:
-        check(any(n.ref == pkg_ref and n.pin == gpin for n in nets.get("INTAN_GND", [])), f"{pkg_ref} pin {gpin} (GND) not found on INTAN_GND")
-    for vpin in ACSL6400_PIN_VDD:
-        check(any(n.ref == pkg_ref and n.pin == vpin for n in nets.get("ISO_5V", [])), f"{pkg_ref} pin {vpin} (VDD) not found on ISO_5V")
-
-    return f"Package A ({pkg_ref}, {ACSL6400_VALUE!r}): all 4 outbound channels walked end to end, GND/VDD on INTAN_GND/ISO_5V.", own_refs
+def _check_u64_removed(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
+    """Rev B risk 1b: no ACSL-6400 on the Intan side, and none of U64's nets left."""
+    intan_6400 = sorted({n.ref for n in nets.get("INTAN_GND", []) + nets.get("ISO_5V", [])
+                         if values.get(n.ref) == ACSL6400_VALUE})
+    check(not intan_6400, f"ACSL-6400 package(s) {intan_6400} on INTAN_GND/ISO_5V -- rev B removed U64")
+    left = sorted(n for n in REMOVED_INTAN_NETS if n in nets)
+    check(not left, f"rev A Intan net(s) {left} remain -- rev B removed the strobe and reward legs to the Intan")
+    return "No ACSL-6400 on the Intan side and none of U64's strobe/reward nets remain (rev B)."
 
 
 def _check_package_b(nets: dict[str, list[Node]], values: dict[str, str]) -> tuple[str, str, set[str]]:
-    """ACSL-6420, bi-directional 2/2: channel 1 (STIM_TRIG_BUF, direction 1->2) and
-    channel 3 (RHS_STIM_OUT, direction 2->1). Returns (summary, pkg_ref, own_refs)."""
+    """ACSL-6420, bi-directional 2/2. Rev B: channel 1 (BARCODE_INTAN) and channel 2
+    (STIM_TRIG_INTAN), direction 1->2; channel 3 (RHS_STIM_OUT), direction 2->1.
+    Returns (summary, pkg_ref, own_refs)."""
     stim_final = STIM_TRIG_CHANNEL[1]
     check(stim_final in nets, f"missing contract net: {stim_final!r}")
     oc_nodes = [n for n in nets[stim_final] if n.pintype == "open_collector"]
@@ -294,10 +284,10 @@ def _check_package_b(nets: dict[str, list[Node]], values: dict[str, str]) -> tup
     check(values.get(pkg_ref) == ACSL6420_VALUE, f"{pkg_ref}: expected Value {ACSL6420_VALUE!r}, found {values.get(pkg_ref)!r}")
     own_refs = {pkg_ref}
 
-    # Channel 1: direction 1->2 -- LED on +5V/DGND, output (pull-up) on ISO_5V.
-    source1, final1 = STIM_TRIG_CHANNEL
-    r_led1, r_pu1 = _walk_outbound(nets, values, pkg_ref, ACSL6420_DIR_1TO2[1], "+5V", source1, "ISO_5V", final1)
-    own_refs.update((r_led1, r_pu1))
+    # Channels 1-2: direction 1->2 -- LED on +5V/DGND, output (pull-up) on ISO_5V.
+    for ch, source, final in OUTBOUND_CHANNELS:
+        r_led, r_pu = _walk_outbound(nets, values, pkg_ref, ACSL6420_DIR_1TO2[ch], "+5V", source, "ISO_5V", final)
+        own_refs.update((r_led, r_pu))
 
     # Channel 3: direction 2->1 -- LED on ISO_5V/INTAN_GND, output (pull-up) on +5V.
     # RHS_STIM_RAW is the ISO-side protected signal (upstream of this channel's own
@@ -313,8 +303,8 @@ def _check_package_b(nets: dict[str, list[Node]], values: dict[str, str]) -> tup
     check(any(n.ref == pkg_ref and n.pin == ACSL6420_PIN_VDD2 for n in nets.get("ISO_5V", [])), f"{pkg_ref} pin {ACSL6420_PIN_VDD2} (VDD2) not found on ISO_5V")
 
     return (
-        f"Package B ({pkg_ref}, {ACSL6420_VALUE!r}): channel 1 (STIM_TRIG_BUF, "
-        f"direction 1->2, LED on +5V/DGND) and channel 3 (RHS_STIM_OUT, direction "
+        f"Package B ({pkg_ref}, {ACSL6420_VALUE!r}): channels 1-2 (BARCODE_INTAN, "
+        f"STIM_TRIG_INTAN; direction 1->2, LED on +5V/DGND) and channel 3 (RHS_STIM_OUT, direction "
         f"2->1, LED on ISO_5V/INTAN_GND) both walked end to end; VDD1/GND1 on +5V/DGND, "
         f"VDD2/GND2 on ISO_5V/INTAN_GND.",
         pkg_ref,
@@ -483,16 +473,17 @@ def _check_iso5v_supply(nets: dict[str, list[Node]], values: dict[str, str]) -> 
 
 
 def _check_all_bncs(nets: dict[str, list[Node]], values: dict[str, str]) -> tuple[str, set[str]]:
-    """6 BNCs total (5 outbound + 1 inbound), each shell on INTAN_GND, no two channels
-    sharing one connector. Returns (summary, own_refs)."""
+    """Rev B: 3 BNC ports (2 outbound + 1 inbound) on 2 dual bodies, the fourth port a
+    spare with its centre unconnected; every shell on INTAN_GND, no two channels sharing
+    one port. Returns (summary, own_refs)."""
     # Each of the 5 OUTBOUND connectors now sits on `<channel>_BNC`, one 100R series
     # resistor away from the channel's own output net (finding M3's class, extended
     # 2026-08-16 -- see gen_breakout_opto_intan.py's own place_bnc()). The inbound channel
     # keeps RHS_STIM_BNC, which was already behind its own 100R. So the connector is never
     # on the driver's net, which is the property that changed.
-    driven_nets = {c[1] for c in OUTBOUND_CHANNELS} | {STIM_TRIG_CHANNEL[1]}
+    driven_nets = set(ALL_OUTBOUND_FINAL)
     expected_center_nets = {f"{n}_BNC" for n in driven_nets} | {"RHS_STIM_BNC"}
-    check(len(expected_center_nets) == 6, f"internal inconsistency: expected 6 BNC center nets, computed {len(expected_center_nets)}")
+    check(len(expected_center_nets) == 3, f"internal inconsistency: expected 3 BNC center nets, computed {len(expected_center_nets)}")
     all_bnc_refs = set()
     for net in sorted(driven_nets):
         r_ref = _find_bridging_resistor(nets, net, f"{net}_BNC")
@@ -526,19 +517,32 @@ def _check_all_bncs(nets: dict[str, list[Node]], values: dict[str, str]) -> tupl
         )
         all_bnc_refs.add(ref)
         all_bnc_ports.add((ref, centre_pin))
-    # FINDING F6: 6 ports on 3 dual bodies. Counted as PORTS, because a dual body legitimately
-    # appears twice -- the pre-F6 version of this check counted distinct references and would
-    # now read 3 where the contract wants 6.
+    # FINDING F6: ports, not references, because a dual body legitimately appears twice.
+    # Rev B: 3 signal ports on 2 dual bodies (rev A: 6 on 3).
     check(
-        len(all_bnc_ports) == 6,
-        f"expected 6 DISTINCT BNC ports, found {len(all_bnc_ports)}: {sorted(all_bnc_ports)}",
+        len(all_bnc_ports) == 3,
+        f"expected 3 DISTINCT BNC ports, found {len(all_bnc_ports)}: {sorted(all_bnc_ports)}",
     )
     check(
-        len(all_bnc_refs) == 3,
-        f"expected 6 ports on 3 dual bodies (finding F6), found {len(all_bnc_refs)}: {sorted(all_bnc_refs)}",
+        len(all_bnc_refs) == 2,
+        f"expected 3 ports on 2 dual bodies (finding F6, rev B), found {len(all_bnc_refs)}: {sorted(all_bnc_refs)}",
     )
+    # The fourth port is a spare: centre unconnected, shell still on INTAN_GND.
+    for ref in sorted(all_bnc_refs):
+        for centre, shell in BNC_PORT_SHELL.items():
+            if (ref, centre) in all_bnc_ports:
+                continue
+            centre_nets = [k for k, nl in nets.items() if any(n.ref == ref and n.pin == centre for n in nl)]
+            check(
+                all(k.startswith("unconnected-") for k in centre_nets),
+                f"{ref} spare port {centre}/{shell}: centre is on {centre_nets}, expected unconnected",
+            )
+            check(
+                any(n.ref == ref and n.pin == shell for n in nets.get("INTAN_GND", [])),
+                f"{ref} spare port {centre}/{shell}: this port's own shell is not on INTAN_GND",
+            )
     return (
-        f"All 6 BNC PORTS on {len(all_bnc_refs)} dual bodies ({sorted(all_bnc_refs)}) "
+        f"All 3 BNC PORTS on {len(all_bnc_refs)} dual bodies ({sorted(all_bnc_refs)}) "
         f"confirmed: each port distinct, each port's own shell on INTAN_GND, centre on "
         f"the right channel net."
     ), all_bnc_refs
@@ -674,8 +678,7 @@ def _check_one_led_per_source_net(nets, sheet_label: str, source_nets) -> str:
 def verify(nets: dict[str, list[Node]], values: dict[str, str]) -> list[str]:
     summary = []
     summary.append(_check_one_led_per_source_net(nets, "opto-intan", ALL_SOURCE_NETS))
-    a_summary, a_refs = _check_package_a(nets, values)
-    summary.append(a_summary)
+    summary.append(_check_u64_removed(nets, values))
     b_summary, pkg_b_ref, b_refs = _check_package_b(nets, values)
     summary.append(b_summary)
     supply_summary, supply_refs = _check_iso5v_supply(nets, values)
@@ -685,8 +688,10 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str]) -> list[str]:
     bnc_summary, bnc_refs = _check_all_bncs(nets, values)
     summary.append(bnc_summary)
 
-    pkg_a_ref = next(r for r in a_refs if values.get(r) == ACSL6400_VALUE)
-    own_refs = a_refs | b_refs | supply_refs | rhs_refs | bnc_refs
+    own_refs = b_refs | supply_refs | rhs_refs | bnc_refs
+    # Rev B (2026-12-07): ONE package now -- U64 (package A) is gone -- so the barrier set
+    # below is the ACSL-6420, the TMR 1-0511 and the filter's C2.
+    #
     # THREE straddling references now, not two -- finding F5. The ISO_5V supply used
     # to be an LDO living wholly inside the Intan domain (ISO_P12 in, ISO_5V out, all
     # INTAN_GND-referenced); the TMR 1-0511 that replaced it is an isolated DC/DC whose
@@ -704,7 +709,7 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str]) -> list[str]:
     filter_c2_ref = _single_ref(values, ISO5V_FILTER_C2_VALUE)
     vin_net = _node_net(nets, iso5v_supply_ref, "2")
     summary.append(_check_domain_pin_disjoint(
-        nets, values, own_refs, {pkg_a_ref, pkg_b_ref, iso5v_supply_ref, filter_c2_ref},
+        nets, values, own_refs, {pkg_b_ref, iso5v_supply_ref, filter_c2_ref},
         extra_non_isolated_nets=frozenset({vin_net})))
 
     # ISO_P12 deliberately NOT listed any more (finding F5): this sheet no longer
@@ -766,22 +771,43 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str]) -> 
     # +5V (shorting the isolated rail onto the non-isolated one) -- ADD a stray node,
     # don't move the real one (same reasoning as every other checker's identical control).
     also_5v = copy.deepcopy(good_nets)
-    r_pu3 = _find_bridging_resistor(good_nets, "ISO_5V", "RWD_CMD_INTAN")
+    r_pu3 = _find_bridging_resistor(good_nets, "ISO_5V", "STIM_TRIG_INTAN")
     stray = next(n for n in good_nets["ISO_5V"] if n.ref == r_pu3)
     also_5v.setdefault("+5V", []).append(stray)
-    msg = _assert_fails(also_5v, good_values, "also has a pin on", f"{r_pu3} (RWD_CMD_INTAN's own pull-up) also wired to +5V")
-    results.append(f"Pull-up also wired to +5V (defeats the isolation barrier, RWD_CMD_INTAN, {r_pu3}): caught -- {msg}")
+    msg = _assert_fails(also_5v, good_values, "also has a pin on", f"{r_pu3} (STIM_TRIG_INTAN's own pull-up) also wired to +5V")
+    results.append(f"Pull-up also wired to +5V (defeats the isolation barrier, STIM_TRIG_INTAN, {r_pu3}): caught -- {msg}")
 
     # (4) LED resistor value drift.
     drifted4 = dict(good_values)
-    pkg_a_ref = next(n.ref for n in good_nets["EVT_STROBE_INTAN"] if n.pintype == "open_collector")
-    anode_net = _node_net(good_nets, pkg_a_ref, "1")
+    pkg_ref = next(n.ref for n in good_nets["BARCODE_INTAN"] if n.pintype == "open_collector")
+    anode_net = _node_net(good_nets, pkg_ref, ACSL6420_DIR_1TO2[1][0])
     r_led = _find_bridging_resistor(good_nets, "+5V", anode_net)
     drifted4[r_led] = "330"
     # Asserts on the complaint text built from LED_R_OHMS_MAIN, which changed at F1 -- a
     # control still asserting on "expected '430'" would fail as "wrong complaint".
-    msg = _assert_fails(good_nets, drifted4, f"expected {LED_R_OHMS_MAIN!r}", f"{r_led} (EVT_STROBE_INTAN's own LED resistor) drifted {LED_R_OHMS_MAIN}->330")
-    results.append(f"LED resistor value drift ({LED_R_OHMS_MAIN} -> 330, EVT_STROBE_INTAN, {r_led}): caught -- {msg}")
+    msg = _assert_fails(good_nets, drifted4, f"expected {LED_R_OHMS_MAIN!r}", f"{r_led} (BARCODE_INTAN's own LED resistor) drifted {LED_R_OHMS_MAIN}->330")
+    results.append(f"LED resistor value drift ({LED_R_OHMS_MAIN} -> 330, BARCODE_INTAN, {r_led}): caught -- {msg}")
+
+    # (4b) Rev B risk 1b: U64 put back (an ACSL-6400 with a pin on INTAN_GND).
+    readded = copy.deepcopy(good_nets)
+    readded["INTAN_GND"] = readded["INTAN_GND"] + [Node("UX64", "9", "GND", "power_in")]
+    msg = _assert_fails(readded, good_values | {"UX64": ACSL6400_VALUE}, "rev B removed U64", "an ACSL-6400 put back on INTAN_GND")
+    results.append(f"ACSL-6400 put back on the Intan side: caught -- {msg}")
+
+    # (4c) Rev B risk 1b: a strobe leg to the Intan put back.
+    strobe = copy.deepcopy(good_nets)
+    strobe["EVT_STROBE_INTAN"] = [Node("UX64", "14", "VO1", "open_collector")]
+    msg = _assert_fails(strobe, good_values, "rev A Intan net(s)", "EVT_STROBE_INTAN put back")
+    results.append(f"EVT_STROBE_INTAN put back: caught -- {msg}")
+
+    # (4d) ACSL-6420 channel swap within one direction: barcode and stim trigger VOx
+    # pins exchanged (channels 1 and 2).
+    swapped12 = copy.deepcopy(good_nets)
+    a_idx = next(i for i, n in enumerate(swapped12["BARCODE_INTAN"]) if n.pintype == "open_collector")
+    b_idx = next(i for i, n in enumerate(swapped12["STIM_TRIG_INTAN"]) if n.pintype == "open_collector")
+    swapped12["BARCODE_INTAN"][a_idx], swapped12["STIM_TRIG_INTAN"][b_idx] = swapped12["STIM_TRIG_INTAN"][b_idx], swapped12["BARCODE_INTAN"][a_idx]
+    msg = _assert_fails(swapped12, good_values, "expected", "BARCODE_INTAN/STIM_TRIG_INTAN VOx nodes swapped")
+    results.append(f"ACSL-6420 channel 1/2 permutation (BARCODE_INTAN <-> STIM_TRIG_INTAN VOx pins): caught -- {msg}")
 
     # (5) ACSL-6420 channel-direction permutation: swap STIM_TRIG_INTAN's own VOx node
     # with RHS_STIM_OUT's own VOx node (simulating a generator edit that assigns the
@@ -889,13 +915,12 @@ def verify_instance_paths(opto_sch_text: str, breakout_sch_text: str) -> str:
 
     paths = find_all_instance_paths(opto_sch_text)
     check(
-        len(paths) >= 28,
+        len(paths) >= 24,
         f"only found {len(paths)} (instances (path ...)) entries in opto-intan.kicad_sch -- "
-        f"expected >=28 (recomputed directly against this task's own real output: 33 "
-        f"placed instances -- 2 ACSL packages + 6 BNCs + 16 channel resistors (6 real + "
-        f"2 spare channels, LED+pullup each) + 4 bypass caps + 1 series R + 1 BAT54S + 1 "
-        f"LDO + 2 LDO caps -- the >=28 floor is intentionally left below that real count "
-        f"so a future small edit doesn't need this floor bumped in lockstep)",
+        f"expected >=24 (rev B, 2026-12-07: 31 instance paths -- U64, its 8 channel "
+        f"resistors, 2 bypass caps and a BNC body left with rev A, while the TMR input "
+        f"filter, U75 and the series resistors arrived after the original count. The floor "
+        f"sits below the real count so a small edit needs no lockstep bump)",
     )
     bad = [p for p in paths if p != expected_prefix]
     check(not bad, f"{len(bad)}/{len(paths)} component instance paths in opto-intan.kicad_sch do not resolve to the real ancestor chain ({expected_prefix!r}) -- e.g. found {bad[:3]!r}")

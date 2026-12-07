@@ -348,9 +348,11 @@ LM339_PIN_VNEG = "12"  # GND (Table 5-1: "Negative supply"). WIRED TO AGND, NOT 
 MCP4728_PIN_VDD = "1"
 MCP4728_PIN_SCL = "2"
 MCP4728_PIN_SDA = "3"
-MCP4728_PIN_LDAC = "4"     # active-low; tied to AGND (permanently asserted -- immediate
-# per-write update, no synchronized multi-channel update needed for a threshold that
-# changes at configuration time, not in real time).
+MCP4728_PIN_LDAC = "4"     # active-low. Rev A tied it to AGND (permanently asserted);
+# rev B (2026-12-07, design §4a item 9) puts it on DAC_LDAC, driven by the MCP2221A's GP0
+# on control-usb-i2c.kicad_sch, because the part's I2C address can only be reprogrammed
+# with ~LDAC under host control. See that generator's docstring for the update semantics.
+LDAC_NET = "DAC_LDAC"
 MCP4728_PIN_RDYBSY = "5"   # EEPROM-write status, open-drain; genuinely unused here.
 MCP4728_PIN_VOUTA = "6"
 MCP4728_PIN_VOUTB = "7"
@@ -516,6 +518,32 @@ def two_pin(sch, libname, symname, ref_prefix, value, x, y, net1, net2, footprin
     lbl(sch, x, y, pins, "1", net1)
     lbl(sch, x, y, pins, "2", net2)
     return ref
+
+
+# Rev B test points (design §4a item 6). One SMD pad footprint for every test point rev B
+# adds, so a probe tip or a hook clip lands the same way on each: a 2.0 mm round pad, no
+# drill (power.kicad_sch's FOOTPRINT_TESTPOINT_SMD is the same string). Refs are pinned:
+# TP8-TP15 are power.kicad_sch's, TP16-TP23 these, in CHANNELS order, thresholds first.
+FOOTPRINT_TESTPOINT_SMD = "TestPoint:TestPoint_Pad_D2.0mm"
+TP_THR_REFS = {1: "TP16", 2: "TP17", 3: "TP18", 4: "TP19"}
+TP_OUT_REFS = {1: "TP20", 2: "TP21", 3: "TP22", 4: "TP23"}
+X_TP_OUT = GRID(150)  # own columns, right of X_PULLUP's resistors and left of the notes
+X_TP_THR = GRID(165)
+
+
+def place_test_points(sch, thr_nets) -> list[str]:
+    """A test point on each comparator's threshold (the MCP4728 output it compares
+    against) and on each comparator's output, at that channel's own row. The DNP fourth
+    channel gets both too: its threshold is a live DAC output, and its output pad is where
+    a bring-up probe confirms the pull-up is really absent."""
+    placed = []
+    for unit, _src, out_net, _dac_pin, _pop in CHANNELS:
+        y = COMP_ROW_Y[unit]
+        for ref, net, x in ((TP_OUT_REFS[unit], out_net, X_TP_OUT), (TP_THR_REFS[unit], thr_nets[unit], X_TP_THR)):
+            pins = sch.place("Connector", "TestPoint", ref, net, x, y, footprint=FOOTPRINT_TESTPOINT_SMD)
+            sch.label(net, *pin_pos(x, y, pins["1"]))
+            placed.append(ref)
+    return placed
 
 
 def decouple(sch, x, y, rail, gnd):
@@ -804,7 +832,7 @@ def build() -> tuple[Sch, dict]:
     # needs a flag to explain -- confirmed empirically (0 ERC errors after deletion, same
     # as before).
     lbl(sch, X_COMP, Y_DAC, dpins, MCP4728_PIN_SDA, "I2C_SDA")
-    lbl(sch, X_COMP, Y_DAC, dpins, MCP4728_PIN_LDAC, "AGND")
+    lbl(sch, X_COMP, Y_DAC, dpins, MCP4728_PIN_LDAC, LDAC_NET)
     px, py = pin_pos(X_COMP, Y_DAC, dpins[MCP4728_PIN_RDYBSY])
     sch.no_connect(px, py)
     thr_nets = {unit: f"{out_net}_THR" for unit, _src, out_net, _dac_pin, _pop in CHANNELS}
@@ -825,6 +853,9 @@ def build() -> tuple[Sch, dict]:
         refs["feedbacks"].append(r_fb)
         if r_ser:
             refs["series"].append(r_ser)
+
+    # --- Test points (rev B, design §4a item 6): every DAC threshold, every output ---
+    refs["test_points"] = place_test_points(sch, thr_nets)
 
     # --- Frame-time inputs: a second LM339, two camera strobes (2026-08-16) ---
     place_frame_time_inputs(sch, refs)
@@ -913,10 +944,10 @@ def build() -> tuple[Sch, dict]:
         "independent choices, and the DAC's own local return is what sets where its",
         "output voltage actually lands).",
         "",
-        "LDAC tied to AGND (permanently asserted -- immediate per-write update; no",
-        "synchronized multi-channel update is needed for a threshold that changes at",
-        "configuration time, not in real time). RDY/BSY (EEPROM-write status) is",
-        "genuinely unused here, no_connect.",
+        "~LDAC on DAC_LDAC, driven by the MCP2221A's GP0 (control-usb-i2c.kicad_sch).",
+        "Rev A tied it to AGND, which left the I2C address unprogrammable; rev B",
+        "(design Sec.4a item 9) needs it under host control for a second DAC. RDY/BSY",
+        "(EEPROM-write status) is genuinely unused here, no_connect.",
         "",
         "I2C address: 0x60, the factory default (address bits are EEPROM-programmable,",
         "not hardware-pin-set -- this part has no ADDR pins at all). Kept at default",

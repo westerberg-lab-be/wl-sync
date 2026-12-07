@@ -221,8 +221,10 @@ CONTRACT_NETS = (
     # 5 second legs off U10's own spare channels + 2 comparator legs off the outbound
     # HCT541's own spares. Every one of these is a net this sheet PRODUCES and the opto
     # sheets consume, exactly like the *_BUF nets above.
-    + ["EVT_STROBE_INTAN_BUF", "RWD_CMD_INTAN_BUF", "STIM_TRIG_INTAN_BUF"]
-    + ["RWD_DLVR_BUF", "RWD_DLVR_INTAN_BUF", "PD1_COMP_BUF", "PD2_COMP_BUF"]
+    # Rev B (2026-12-07): EVT_STROBE_INTAN_BUF, RWD_CMD_INTAN_BUF and RWD_DLVR_INTAN_BUF
+    # left with the Intan LEDs they drove (opto-intan U64); see SECOND_LEG_CHANNELS.
+    + ["STIM_TRIG_INTAN_BUF"]
+    + ["RWD_DLVR_BUF", "PD1_COMP_BUF", "PD2_COMP_BUF"]
     # Finding F1 (2026-08-16): RHS_STIM_OUT's own optocoupler LED moves onto a buffered
     # leg, like every other opto-ni channel -- see RHS_STIM_OUT_BUF_LEGS. This is a net
     # this sheet PRODUCES and opto-ni.kicad_sch consumes, exactly like the *_BUF nets
@@ -233,7 +235,7 @@ CONTRACT_NETS = (
     + ["RWD_DLVR_BNC"]
     + ANALOG_CONTRACT_NETS
 )
-assert len(CONTRACT_NETS) == 16 + 1 + 16 + 1 + 16 + 1 + 6 + 4 + 7 + 1 + 1 + 9 == 79
+assert len(CONTRACT_NETS) == 16 + 1 + 16 + 1 + 16 + 1 + 6 + 4 + 4 + 1 + 1 + 9 == 76
 
 # ---------------------------------------------------------------------------
 # Real physical MDR68 pin assignment, SOURCED (fix round 1; task-8-report.md's own "Fix
@@ -912,16 +914,33 @@ OUTBOUND_CHANNELS = [
 # two RWD_DLVR legs tap RWD_DLVR itself, which afterwards drives only CMOS inputs and a
 # panel header -- ~0mA DC out of the 74HCT32.
 #
+# REV B (2026-12-07, design §3.1/§3.2): the Intan no longer receives EVT_STROBE, RWD_CMD
+# or RWD_DLVR, so opto-intan's U64 and its three LEDs are gone, and with them the legs on
+# U10 channels 3, 4 and 7 (EVT_STROBE_INTAN_BUF, RWD_CMD_INTAN_BUF, RWD_DLVR_INTAN_BUF).
+# Those three channels are spares again, tied off by place_octal_buffer() (input -> DGND,
+# output -> no-connect), and mirrored as spares on U72. The barcode's Intan LED moved
+# from U64 to U65 channel 1, but its leg was never on this sheet (pi-interface's
+# BARCODE_OPTO_LEGS); the stim trigger's moved from U65 channel 1 to channel 2.
+#
 # (channel index on U10, input net, output net, which optocoupler it drives)
 SECOND_LEG_CHANNELS = [
-    (3, "EVT_STROBE_CLAMP", "EVT_STROBE_INTAN_BUF", "opto-intan U64 channel 1"),
-    (4, "RWD_CMD_CLAMP", "RWD_CMD_INTAN_BUF", "opto-intan U64 channel 3"),
-    (5, "STIM_TRIG_CLAMP", "STIM_TRIG_INTAN_BUF", "opto-intan U65 channel 1"),
+    (5, "STIM_TRIG_CLAMP", "STIM_TRIG_INTAN_BUF", "opto-intan U65 channel 2"),
     (6, "RWD_DLVR", "RWD_DLVR_BUF", "opto-ni U60 channel 4"),
-    (7, "RWD_DLVR", "RWD_DLVR_INTAN_BUF", "opto-intan U64 channel 4"),
 ]
-assert len(SECOND_LEG_CHANNELS) == 5
-assert {c[0] for c in SECOND_LEG_CHANNELS} == {3, 4, 5, 6, 7}, "must use exactly U10's 5 spare channels"
+assert len(SECOND_LEG_CHANNELS) == 2
+assert {c[0] for c in SECOND_LEG_CHANNELS} == {5, 6}, "U10 channels 5 and 6; 3, 4 and 7 are spare"
+
+# REV B (2026-12-07, design §4a item 1): A 100k PULL-DOWN TO DGND ON EVERY TASK-PC INPUT,
+# at the clamp node. With J3 unplugged (or the task PC's DIO lines tri-stated at its own
+# boot), a clamp node carried only the 100R series resistor, the BAT54S and CMOS inputs,
+# so it floated: RWD_CMD ORs into the reward driver, and STIM_TRIG fires microstimulation
+# on the RHS. 100k holds each node within the LVC541/AHCT541 input-leakage error of DGND
+# and costs the task PC's driver 50 uA at 5 V -- see datasheet-params.toml
+# [task_pc_input_pulldown]. Refs R239-R257, one per INBOUND_CHANNELS entry in order,
+# minted out of band (Task 3's ECO holds R225-R238).
+INPUT_PULLDOWN_OHMS = "100k"
+INPUT_PULLDOWN_REF0 = 239
+X_PULLDOWN = GRID(155)  # between the series R (X_R_IN) and the clamp (X_CLAMP)
 
 # The two comparator outputs whose NI optocoupler LED used to hang directly off the LM339
 # -- a SECOND, independent defect on the same nets, and the one that survives even with
@@ -1193,6 +1212,9 @@ def _place_inbound(sch, refs):
         refs["inbound_r"].append(r_ref)
         d_ref = bidirectional_clamp(sch, X_CLAMP, y, clamp_net, "+5V", "DGND")
         refs["inbound_clamp_d"].append(d_ref)
+        pd_ref = two_pin(sch, "Device", "R", "R", INPUT_PULLDOWN_OHMS, X_PULLDOWN, y, clamp_net, "DGND",
+                         footprint=FOOTPRINT_R, ref=f"R{INPUT_PULLDOWN_REF0 + ch_idx}")
+        refs.setdefault("inbound_pulldown_r", []).append(pd_ref)
 
     # LVC541 bank (+3V3): U1 data0-7, U2 data8-15, U3 strobe/RWD_CMD/STIM_TRIG (3 of 8).
     lvc_channels = [{}, {}, {}]
@@ -1213,11 +1235,11 @@ def _place_inbound(sch, refs):
         bank, local = divmod(ch_idx, 8)
         buf_channels[bank][local] = (clamp_net, buf_net)
     # One LED per driver pin -- see SECOND_LEG_CHANNELS' own comment for the defect these
-    # five channels fix. They all land on the third package, which this fills to 8 of 8.
+    # channels fix. Rev B: two of them, so the third package uses 5 of 8.
     for local, in_net, out_net, _dest in SECOND_LEG_CHANNELS:
         assert local not in buf_channels[2], f"second-leg channel {local} collides with an inbound channel"
         buf_channels[2][local] = (in_net, out_net)
-    assert len(buf_channels[2]) == 8, f"expected the third _BUF package fully used, got {sorted(buf_channels[2])}"
+    assert sorted(buf_channels[2]) == [0, 1, 2, 5, 6], f"third _BUF package channels: {sorted(buf_channels[2])}"
     for bank_idx, (x, y) in enumerate([(X_HCTBUF, Y_HCTBUF1), (X_HCTBUF, Y_HCTBUF2), (X_HCTBUF, Y_HCTBUF3)]):
         place_octal_buffer(
             sch, "74xx", "74AHCT541", "SN74AHCT541PW", x, y, "+5V",
@@ -1245,18 +1267,22 @@ def _place_inbound(sch, refs):
         "the sync module recording reward-delivered continuously. Same failure",
         "signature as the reward-OR polarity defect caught here at fix round 1.",
         "",
-        "The third _BUF package's 5 spare channels are now spent, one LED per pin:",
-        "  ch3 EVT_STROBE_CLAMP -> EVT_STROBE_INTAN_BUF   (opto-intan U64 ch1)",
-        "  ch4 RWD_CMD_CLAMP    -> RWD_CMD_INTAN_BUF      (opto-intan U64 ch3)",
-        "  ch5 STIM_TRIG_CLAMP  -> STIM_TRIG_INTAN_BUF    (opto-intan U65 ch1)",
+        "Second legs on the third _BUF package, one LED per pin (rev B, 2026-12-07):",
+        "  ch5 STIM_TRIG_CLAMP  -> STIM_TRIG_INTAN_BUF    (opto-intan U65 ch2)",
         "  ch6 RWD_DLVR         -> RWD_DLVR_BUF           (opto-ni    U60 ch4)",
-        "  ch7 RWD_DLVR         -> RWD_DLVR_INTAN_BUF     (opto-intan U64 ch4)",
+        "Rev A also drove EVT_STROBE_INTAN_BUF (ch3), RWD_CMD_INTAN_BUF (ch4) and",
+        "RWD_DLVR_INTAN_BUF (ch7) for opto-intan's U64, which rev B removes; those",
+        "channels are spare again, input tied to DGND.",
         "",
-        "The three *_INTAN_BUF legs tap the SAME *_CLAMP node their NI twin already",
-        "taps -- the established fan-out point, one protection network with N buffered",
-        "copies hanging off it, exactly as the LVC541 and HCT541 banks already share",
-        "it. The two RWD_DLVR legs tap RWD_DLVR itself, which afterwards drives only",
-        "CMOS inputs and a panel header: ~0mA DC out of the 74HCT32.",
+        "STIM_TRIG_INTAN_BUF taps the SAME *_CLAMP node its NI twin already taps --",
+        "the established fan-out point, one protection network with N buffered copies",
+        "hanging off it. RWD_DLVR_BUF taps RWD_DLVR itself, which afterwards drives",
+        "only CMOS inputs and a panel header: ~0mA DC out of the 74HCT32.",
+        "",
+        "100k PULL-DOWNS (rev B, design Sec.4a item 1): every inbound clamp node has",
+        "100k to DGND (R239-R257), so an unplugged J3 reads LOW. Before, RWD_CMD and",
+        "STIM_TRIG floated: one ORs into the reward driver, the other fires",
+        "microstimulation on the RHS.",
         "",
         "DRIVER PART IS SN74AHCT541PW, NOT SN74HCT541PW (Value/MPN only -- identical",
         "pinout and TSSOP-20 footprint, both symbols extend the same 74LS541 KiCad",
@@ -1438,7 +1464,7 @@ def _place_parallel_legs(sch, refs):
         "",
         "  U70  doubles U8   -- EVT_D0_BUF .. EVT_D7_BUF",
         "  U71  doubles U9   -- EVT_D8_BUF .. EVT_D15_BUF",
-        "  U72  doubles U10  -- strobe/RWD_CMD/STIM_TRIG _BUF + the 5 second legs",
+        "  U72  doubles U10  -- strobe/RWD_CMD/STIM_TRIG _BUF + the 2 second legs",
         "  U73  doubles U11's two LED channels -- PD1_COMP_BUF, PD2_COMP_BUF",
         "       (6 spare channels, the headroom finding F4's camera triggers need)",
         "",

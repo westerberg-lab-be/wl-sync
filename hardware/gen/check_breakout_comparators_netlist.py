@@ -418,14 +418,23 @@ def _check_dac_drives_inverting_inputs(nets: dict[str, list[Node]], values: dict
             f"{unit}'s own VOUT), found {dac_nodes} -- a permuted DAC-channel-to-"
             f"comparator assignment",
         )
+        # Rev B (2026-12-07, design §4a item 6): each threshold also carries one test
+        # point. Rev A asserted exactly 2 nodes; the third is that TP and nothing else.
+        tp_nodes = [n for n in nets[thr_net] if n.ref.startswith("TP")]
         check(
-            len(nets[thr_net]) == 2,
-            f"{thr_net}: expected exactly 2 nodes (the DAC's own VOUT pin, the "
-            f"comparator's own '-' pin), found {len(nets[thr_net])}: {nets[thr_net]}",
+            len(tp_nodes) == 1,
+            f"{thr_net}: expected exactly 1 test point (rev B), found {tp_nodes}",
+        )
+        check(
+            len(nets[thr_net]) == 3,
+            f"{thr_net}: expected exactly 3 nodes (the DAC's own VOUT pin, the "
+            f"comparator's own '-' pin, its test point), found {len(nets[thr_net])}: "
+            f"{nets[thr_net]}",
         )
     return (
         f"All 4 channels' own '-' inputs are driven by {dac_ref}'s own expected VOUT pin "
-        f"(no permutation), each thr_net carrying exactly the 2 expected nodes."
+        f"(no permutation), each thr_net carrying exactly the 3 expected nodes (rev B "
+        f"adds one test point)."
     )
 
 

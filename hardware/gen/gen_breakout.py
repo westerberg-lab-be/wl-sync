@@ -21,7 +21,7 @@ OUT = Path(__file__).resolve().parent.parent / "breakout"
 
 SHEET_NAMES = [
     "power", "taskpc-digital", "pi-interface", "analog-frontend", "analog-ni",
-    "mux-intan", "comparators", "opto-ni", "opto-intan", "control-usb-i2c",
+    "intan-analog", "comparators", "opto-ni", "opto-intan", "control-usb-i2c",
 ]
 assert len(SHEET_NAMES) == 10
 

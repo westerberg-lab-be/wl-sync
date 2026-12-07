@@ -10,19 +10,18 @@ before it.
 THE CENTRAL RISKS this file exists to catch, named explicitly by this task's own brief and
 by this project's own recurring defect history:
 
-  1. All 32 MUX{n}_A{bit} lines must be driven by the RIGHT MCP23017 GPIO pin -- a silently
-     permuted GPIO-to-address-line assignment would still produce a fully-connected,
-     ERC-clean netlist while scrambling which physical mux input a given address value
-     actually reaches (the exact "plausible but wrong" class task-10c-report.md's own
-     reversed-S9-S16 near-miss already demonstrated on a sibling sheet). Walked end to end
-     per line, not assumed from net names alone.
-  2. The two MCP23017 instances must carry DISTINCT I2C addresses, independently DECODED
-     from their own real A2/A1/A0 pin-to-rail wiring (not merely read off a Value-string
-     claim) -- and neither may collide with the MCP4728's own already-recorded 0x60.
-  3. Neither MCP23017's own address pins may be ambiguous (a pin on both +3V3 and DGND at
-     once, or on neither) -- the same "two candidates wired to one net is a short, not a
-     redundancy" principle this project's own ADG1206 A3 near-miss (task-10c-report.md)
-     already established, applied here to a 1-bit address field instead of a pin identity.
+  REV B (2026-12-07, docs/superpowers/specs/2026-12-07-breakout-rev-b-design.md §3.2 and
+  §4a item 9) removed the mux bank and with it both MCP23017 expanders. Rev A's risks 1-3
+  (the 32 MUX{n}_A{bit} lines walked to the right GPIO, two distinct decoded expander
+  addresses, no ambiguous address bit) are replaced by the rev-B facts:
+
+  1. No MCP23017 remains, and no MUX{n}_A{bit} net exists anywhere on the board -- a
+     leftover label would be a dangling net with nothing to drive it.
+  2. The MCP4728's ~LDAC is on DAC_LDAC, driven by the MCP2221A's GP0 (pin 2, DS20005565C
+     Table 1-1, p.3), and DAC_LDAC carries exactly those two pins. Rev A tied ~LDAC to
+     AGND, which forbids the Write Address sequence (DS22187E Section 5.4.4) and so
+     blocks a second DAC on the bus.
+  3. Nothing else on DAC_LDAC: no rail, no ground, no third driver.
   4. Every I2C bus pull-up (2 of them: SDA, SCL) must land on +3V3 and NEVER +5V -- this
      sheet's own bus runs every device at 3.3V specifically to keep logic levels consistent
      (see gen_breakout_control_usb_i2c.py's own module docstring, MCP2221A POWER MODE); a
@@ -101,32 +100,11 @@ MCP2221A_PIN_VUSB = "11"
 MCP2221A_PIN_DM = "12"
 MCP2221A_PIN_DP = "13"
 
-MCP23017_PIN_A0 = "15"
-MCP23017_PIN_A1 = "16"
-MCP23017_PIN_A2 = "17"
-MCP23017_PIN_SCL = "12"
-MCP23017_PIN_SDA = "13"
-MCP23017_PIN_VDD = "9"
-MCP23017_PIN_VSS = "10"
-
-GPA_PIN_NUMS = ["21", "22", "23", "24", "25", "26", "27", "28"]  # GPA0..GPA7
-GPB_PIN_NUMS = ["1", "2", "3", "4", "5", "6", "7", "8"]          # GPB0..GPB7
-
-EXPECTED_ADDRS = {0x20, 0x21}
-MCP4728_ADDR = 0x60  # comparators.kicad_sch's own already-recorded factory default
-MUX_BASE_BY_ADDR = {0x20: 1, 0x21: 5}  # this sheet's own declared GPIO-to-mux convention
+MCP2221A_PIN_GP0 = "2"   # DS20005565C Table 1-1, p.3 (SOIC column)
+MCP4728_PIN_LDAC = "4"   # DS22187E p.2, "Package Type" (10-lead MSOP)
+LDAC_NET = "DAC_LDAC"
 
 PULLUP_OHMS = "2.2k"
-
-
-def expander_channel_map(mux_base: int) -> list[tuple[str, str]]:
-    """Independently re-derives the same 16 (pin_number, MUX{n}_A{bit} net) pairs
-    gen_breakout_control_usb_i2c.py's own expander_channel_map() computes -- redefined
-    here, not imported, so a change to the generator's own convention cannot silently
-    escape this checker's notice."""
-    pins = GPA_PIN_NUMS + GPB_PIN_NUMS
-    nets = [f"MUX{mux_base + local_mux}_A{bit}" for local_mux in range(4) for bit in range(4)]
-    return list(zip(pins, nets))
 
 
 # ---------------------------------------------------------------------------
@@ -154,10 +132,10 @@ def _bridge_ref(values: dict[str, str]) -> str:
     return refs[0]
 
 
-def _expander_refs(values: dict[str, str]) -> list[str]:
-    refs = [r for r, v in values.items() if v.startswith("MCP23017")]
-    check(len(refs) == 2, f"expected exactly 2 MCP23017 instances, found {len(refs)}: {refs}")
-    return refs
+def _mcp4728_ref(values: dict[str, str]) -> str:
+    refs = [r for r, v in values.items() if v.startswith("MCP4728")]
+    check(len(refs) == 1, f"expected exactly 1 MCP4728 instance, found {len(refs)}: {refs}")
+    return refs[0]
 
 
 # ---------------------------------------------------------------------------
@@ -165,81 +143,32 @@ def _expander_refs(values: dict[str, str]) -> list[str]:
 # ---------------------------------------------------------------------------
 
 
-def _decode_expander_addr(nets: dict[str, list[Node]], ref: str) -> int:
-    """Independently DECODE a MCP23017 instance's own real I2C address from which rail
-    (+3V3=1, DGND=0) each of its own A2/A1/A0 physical pins is actually tied to -- not
-    from any Value-string claim (module docstring, risk 2/3)."""
-    bits: dict[str, int] = {}
-    for name, pin in (("a2", MCP23017_PIN_A2), ("a1", MCP23017_PIN_A1), ("a0", MCP23017_PIN_A0)):
-        on_3v3 = any(n.ref == ref and n.pin == pin for n in nets.get("+3V3", []))
-        on_dgnd = any(n.ref == ref and n.pin == pin for n in nets.get("DGND", []))
-        check(on_3v3 or on_dgnd, f"{ref} pin {pin} ({name}) is on neither +3V3 nor DGND -- an ambiguous/floating address bit")
-        check(not (on_3v3 and on_dgnd), f"{ref} pin {pin} ({name}) is on BOTH +3V3 and DGND -- shorted address bit, not a valid tie")
-        bits[name] = 1 if on_3v3 else 0
-    return 0x20 | (bits["a2"] << 2) | (bits["a1"] << 1) | bits["a0"]
+def _check_no_expanders(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
+    """Rev B fact 1: the mux bank and its two expanders are gone, and so are their nets."""
+    expanders = sorted(r for r, v in values.items() if v.startswith("MCP23017"))
+    check(not expanders, f"MCP23017 instance(s) {expanders} remain -- rev B removed the mux bank they addressed")
+    mux_nets = sorted(n for n in nets if re.fullmatch(r"MUX\d+_A\d", n))
+    check(not mux_nets, f"mux address net(s) {mux_nets[:6]} remain with no mux to address")
+    return "No MCP23017 and no MUX{n}_A{bit} net anywhere on the board (rev B removed the mux bank)."
 
 
-def _check_addresses_distinct_and_expected(nets: dict[str, list[Node]], exp_refs: list[str]) -> tuple[str, dict[str, int]]:
-    addr_by_ref = {ref: _decode_expander_addr(nets, ref) for ref in exp_refs}
-    addrs = list(addr_by_ref.values())
-    check(len(set(addrs)) == len(addrs), f"MCP23017 instances do not carry distinct I2C addresses: {addr_by_ref}")
+def _check_ldac_on_gp0(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
+    """Rev B facts 2-3: ~LDAC on DAC_LDAC, driven by the bridge's GP0, and nothing else."""
+    bridge, dac = _bridge_ref(values), _mcp4728_ref(values)
+    check(LDAC_NET in nets, f"missing net: {LDAC_NET!r} -- the MCP4728's ~LDAC is not on its own GPIO-driven net")
+    on = {(n.ref, n.pin) for n in nets[LDAC_NET]}
+    check((dac, MCP4728_PIN_LDAC) in on, f"{dac} pin {MCP4728_PIN_LDAC} (~LDAC) is not on {LDAC_NET}: {sorted(on)}")
+    check((bridge, MCP2221A_PIN_GP0) in on, f"{bridge} pin {MCP2221A_PIN_GP0} (GP0) is not on {LDAC_NET}: {sorted(on)}")
     check(
-        set(addrs) == EXPECTED_ADDRS,
-        f"MCP23017 addresses {sorted(hex(a) for a in addrs)} do not match the expected set "
-        f"{sorted(hex(a) for a in EXPECTED_ADDRS)}",
+        on == {(dac, MCP4728_PIN_LDAC), (bridge, MCP2221A_PIN_GP0)},
+        f"{LDAC_NET} carries {sorted(on)}; expected exactly {dac}.{MCP4728_PIN_LDAC} and "
+        f"{bridge}.{MCP2221A_PIN_GP0} -- anything else ties ~LDAC to a fixed level again",
     )
-    check(
-        MCP4728_ADDR not in addrs,
-        f"a MCP23017 instance decodes to 0x{MCP4728_ADDR:02X}, the same address "
-        f"comparators.kicad_sch's own MCP4728 already uses at its factory default -- a "
-        f"real I2C bus collision",
-    )
-    return (
-        f"Both MCP23017 addresses independently decoded from real A2/A1/A0 pin wiring: "
-        f"{ {r: hex(a) for r, a in addr_by_ref.items()} }, distinct from each other and "
-        f"from the MCP4728's own 0x{MCP4728_ADDR:02X}.",
-        addr_by_ref,
-    )
-
-
-def _check_mux_channels_end_to_end(nets: dict[str, list[Node]], addr_by_ref: dict[str, int]) -> str:
-    """Walk all 32 MUX{n}_A{bit} lines: each must be driven by the exact GPIO pin this
-    sheet's own declared convention assigns it, on the SAME reference whose own address was
-    independently decoded above -- not merely present as a label (module docstring, risk 1).
-
-    Each net also carries the RECEIVING ADG1206 mux's own address pin (mux-intan.kicad_sch,
-    Task 10c -- that IS the point of the wire), so "no other driver" is checked against the
-    other EXPANDER references specifically (a real cross-expander collision), not against
-    every other IC on the net -- the mux itself is an expected, passive-typed receiver here.
-    """
-    seen_nets: set[str] = set()
-    all_exp_refs = set(addr_by_ref)
-    for ref, addr in addr_by_ref.items():
-        mux_base = MUX_BASE_BY_ADDR[addr]
-        for pin_num, net in expander_channel_map(mux_base):
-            check(net in nets, f"missing contract net: {net!r}")
-            hits = [n for n in nets[net] if n.ref == ref and n.pin == pin_num]
-            check(
-                len(hits) == 1,
-                f"{net}: expected {ref} pin {pin_num} on this net (expander at 0x{addr:02X}, "
-                f"this sheet's own GPIO-to-mux convention), found {[n for n in nets[net] if n.ref == ref]} "
-                f"-- a permuted GPIO-to-address-line assignment",
-            )
-            other_expander_nodes = [n for n in nets[net] if n.ref in all_exp_refs and n.ref != ref]
-            check(
-                not other_expander_nodes,
-                f"{net}: also carries a node from a DIFFERENT expander ({other_expander_nodes}) "
-                f"-- two expanders driving the same address line",
-            )
-            seen_nets.add(net)
-    all_expected = {f"MUX{n}_A{b}" for n in range(1, 9) for b in range(4)}
-    check(len(all_expected) == 32, "internal inconsistency: expected 32 distinct MUX{n}_A{b} nets")
-    check(
-        seen_nets == all_expected,
-        f"expected exactly the 32 contract nets {sorted(all_expected)} to be walked, got "
-        f"{len(seen_nets)}: missing {sorted(all_expected - seen_nets)}, extra {sorted(seen_nets - all_expected)}",
-    )
-    return f"All 32 MUX{{n}}_A{{bit}} lines walked end to end onto their own expander's real, address-consistent GPIO pin -- no permutation, no cross-expander collision."
+    for rail in ("AGND", "DGND", "+3V3", "+5V"):
+        stray = [n for n in nets.get(rail, []) if n.ref == dac and n.pin == MCP4728_PIN_LDAC]
+        check(not stray, f"{dac} ~LDAC (pin {MCP4728_PIN_LDAC}) is on {rail} -- rev A's tie, which blocks re-addressing")
+    return (f"{dac} ~LDAC (pin {MCP4728_PIN_LDAC}) on {LDAC_NET}, driven by {bridge} GP0 "
+            f"(pin {MCP2221A_PIN_GP0}), and nothing else on that net.")
 
 
 def _check_bridge_pins(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
@@ -292,20 +221,6 @@ def _check_pullups(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
     return f"Both I2C bus pull-ups (I2C_SDA, I2C_SCL) confirmed at {PULLUP_OHMS!r}, bridging +3V3, neither on +5V."
 
 
-def _check_expander_bus_and_power(nets: dict[str, list[Node]], exp_refs: list[str]) -> str:
-    """Every MCP23017's own SDA/SCL/VDD/VSS lands correctly, and none has a pin on +5V."""
-    for ref in exp_refs:
-        for net, pin in (
-            ("I2C_SDA", MCP23017_PIN_SDA), ("I2C_SCL", MCP23017_PIN_SCL),
-            ("+3V3", MCP23017_PIN_VDD), ("DGND", MCP23017_PIN_VSS),
-        ):
-            check(net in nets, f"missing net: {net!r}")
-            check(any(n.ref == ref and n.pin == pin for n in nets[net]), f"{ref} pin {pin} not found on {net!r}")
-        on_5v = [n for n in nets.get("+5V", []) if n.ref == ref]
-        check(not on_5v, f"{ref} (MCP23017) has a pin on +5V ({on_5v}) -- this bus runs at +3V3 only")
-    return f"Both MCP23017 instances ({exp_refs}) confirmed on I2C_SDA/I2C_SCL/+3V3/DGND, neither on +5V."
-
-
 _GLOBAL_LABEL_RE = re.compile(r'\(global_label "([^"]+)"\s*\(shape \w+\)\s*\(at ([\-0-9.]+) ([\-0-9.]+)')
 
 
@@ -318,7 +233,9 @@ def _check_no_coordinate_collisions(sch_text: str) -> str:
     for m in _GLOBAL_LABEL_RE.finditer(sch_text):
         name, x, y = m.group(1), round(float(m.group(2)), 3), round(float(m.group(3)), 3)
         coords.setdefault((x, y), set()).add(name)
-    check(len(coords) > 30, f"suspiciously few distinct label coordinates found ({len(coords)}) -- is this really control-usb-i2c.kicad_sch's own rendered text?")
+    # Rev B (2026-12-07): 16 distinct label positions once the two MCP23017s left (rev A
+    # had well over 30). Floor kept below the real count.
+    check(len(coords) > 12, f"suspiciously few distinct label coordinates found ({len(coords)}) -- is this really control-usb-i2c.kicad_sch's own rendered text?")
     collisions = {k: v for k, v in coords.items() if len(v) > 1}
     check(
         not collisions,
@@ -330,7 +247,7 @@ def _check_no_coordinate_collisions(sch_text: str) -> str:
 
 def self_test_collision(good_sch_text: str) -> str:
     matches = list(_GLOBAL_LABEL_RE.finditer(good_sch_text))
-    check(len(matches) > 30, "self-test setup failed: too few global labels found to corrupt")
+    check(len(matches) > 12, "self-test setup failed: too few global labels found to corrupt")
     first = matches[0]
     victim = next(m for m in matches if m.group(1) != first.group(1))
     corrupted = (
@@ -354,17 +271,14 @@ def self_test_collision(good_sch_text: str) -> str:
 
 def verify(nets: dict[str, list[Node]], values: dict[str, str]) -> list[str]:
     summary = []
-    exp_refs = _expander_refs(values)
-    addr_summary, addr_by_ref = _check_addresses_distinct_and_expected(nets, exp_refs)
-    summary.append(addr_summary)
-    summary.append(_check_mux_channels_end_to_end(nets, addr_by_ref))
+    summary.append(_check_no_expanders(nets, values))
+    summary.append(_check_ldac_on_gp0(nets, values))
     summary.append(_check_bridge_pins(nets, values))
     summary.append(_check_pullups(nets, values))
-    summary.append(_check_expander_bus_and_power(nets, exp_refs))
 
     for rail in ("+3V3", "DGND", "I2C_SDA", "I2C_SCL"):
         check(rail in nets, f"missing rail/bus net: {rail!r}")
-        check(len(nets[rail]) >= 4, f"{rail}: suspiciously small population ({len(nets[rail])} nodes)")
+        check(len(nets[rail]) >= 3, f"{rail}: suspiciously small population ({len(nets[rail])} nodes)")
     summary.append("Rails/bus nets (+3V3/DGND/I2C_SDA/I2C_SCL) present with substantial populations.")
     return summary
 
@@ -385,39 +299,31 @@ def _assert_fails(nets, values, expect_substring: str, label: str) -> str:
 
 def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str]) -> list[str]:
     results = []
-    exp_refs = _expander_refs(good_values)
-    _addr_summary, addr_by_ref = _check_addresses_distinct_and_expected(good_nets, exp_refs)
-    ref_20 = next(r for r, a in addr_by_ref.items() if a == 0x20)
-    ref_21 = next(r for r, a in addr_by_ref.items() if a == 0x21)
+    # (1) Rev A's expander put back (one MCP23017 on the bus).
+    readded = dict(good_values) | {"UX99": "MCP23017-E/SO"}
+    msg = _assert_fails(good_nets, readded, "MCP23017 instance(s)", "an MCP23017 put back")
+    results.append(f"MCP23017 put back: caught -- {msg}")
 
-    # (1) GPIO-to-mux permutation: MUX1_A0 and MUX1_A1's own driver nodes swapped
-    # (simulating a generator edit that scrambles the address-bit-to-GPIO-pin order).
-    swapped = copy.deepcopy(good_nets)
-    a0_idx = next(i for i, n in enumerate(swapped["MUX1_A0"]) if n.ref == ref_20)
-    a1_idx = next(i for i, n in enumerate(swapped["MUX1_A1"]) if n.ref == ref_20)
-    swapped["MUX1_A0"][a0_idx], swapped["MUX1_A1"][a1_idx] = (
-        swapped["MUX1_A1"][a1_idx], swapped["MUX1_A0"][a0_idx],
-    )
-    msg = _assert_fails(swapped, good_values, "a permuted GPIO-to-address-line assignment", "MUX1_A0/MUX1_A1 GPIO pins swapped")
-    results.append(f"GPIO-to-mux-address-line permutation (MUX1_A0 <-> MUX1_A1 on {ref_20}): caught -- {msg}")
+    # (2) A leftover mux address label with nothing on it but the old expander pin.
+    dangling = copy.deepcopy(good_nets)
+    dangling["MUX1_A0"] = [Node("UX99", "21", "GPA0", "bidirectional")]
+    msg = _assert_fails(dangling, good_values, "mux address net(s)", "a MUX1_A0 net left behind")
+    results.append(f"Leftover MUX1_A0 net: caught -- {msg}")
 
-    # (2) Address collision: the expander at 0x21 has its own A0 pin moved from +3V3 to
-    # DGND, so it now decodes to 0x20 too -- a real I2C bus address collision.
-    collided = copy.deepcopy(good_nets)
-    a0_node = next(n for n in good_nets["+3V3"] if n.ref == ref_21 and n.pin == MCP23017_PIN_A0)
-    collided["+3V3"] = [n for n in collided["+3V3"] if n != a0_node]
-    collided.setdefault("DGND", []).append(a0_node)
-    msg = _assert_fails(collided, good_values, "do not carry distinct I2C addresses", f"{ref_21}'s own A0 moved DGND-ward, colliding with {ref_20}'s own 0x20")
-    results.append(f"I2C address collision (both expanders decode to 0x20, {ref_21}'s own A0 forced low): caught -- {msg}")
+    # (3) Rev A's tie: ~LDAC moved from DAC_LDAC back onto AGND.
+    dac = _mcp4728_ref(good_values)
+    tied = copy.deepcopy(good_nets)
+    ldac = next(n for n in good_nets[LDAC_NET] if n.ref == dac and n.pin == MCP4728_PIN_LDAC)
+    tied[LDAC_NET] = [n for n in tied[LDAC_NET] if n != ldac]
+    tied.setdefault("AGND", []).append(ldac)
+    msg = _assert_fails(tied, good_values, "is not on DAC_LDAC", f"{dac} ~LDAC tied to AGND (rev A)")
+    results.append(f"~LDAC tied back to AGND (rev A): caught -- {msg}")
 
-    # (3) Ambiguous address bit: a THIRD, stray node added to an address pin's net on the
-    # OTHER rail too, so that bit reads on both +3V3 and DGND simultaneously (a short, not
-    # a valid tie -- module docstring, risk 3, the ADG1206-A3-hedge class of defect).
-    ambiguous = copy.deepcopy(good_nets)
-    a2_node = next(n for n in good_nets["DGND"] if n.ref == ref_20 and n.pin == MCP23017_PIN_A2)
-    ambiguous.setdefault("+3V3", []).append(a2_node)
-    msg = _assert_fails(ambiguous, good_values, "is on BOTH +3V3 and DGND", f"{ref_20}'s own A2 shorted onto both +3V3 and DGND")
-    results.append(f"Ambiguous/shorted address bit ({ref_20}'s own A2 on both rails): caught -- {msg}")
+    # (3b) GP0 still on DAC_LDAC but ~LDAC ALSO on AGND -- a short across the GPIO.
+    shorted = copy.deepcopy(good_nets)
+    shorted.setdefault("AGND", []).append(ldac)
+    msg = _assert_fails(shorted, good_values, "is on AGND", f"{dac} ~LDAC also on AGND")
+    results.append(f"~LDAC on DAC_LDAC AND AGND: caught -- {msg}")
 
     # (4) I2C pull-up value drift.
     drifted = dict(good_values)
@@ -460,12 +366,11 @@ def verify_instance_paths(control_sch_text: str, breakout_sch_text: str) -> str:
 
     paths = find_all_instance_paths(control_sch_text)
     check(
-        len(paths) >= 7,
+        len(paths) >= 4,
         f"only found {len(paths)} (instances (path ...)) entries in control-usb-i2c.kicad_sch "
-        f"-- expected >=7 (recomputed directly against this task's own real output: 9 placed "
-        f"instances -- 1 MCP2221A + 2 MCP23017 + 2 I2C pull-up resistors + 4 decoupling caps "
-        f"-- the >=7 floor is intentionally left below that real count so a future small "
-        f"edit doesn't need this floor bumped in lockstep)",
+        f"-- expected >=4 (rev B, 2026-12-07: 5 placed instances -- 1 MCP2221A + 2 I2C "
+        f"pull-up resistors + 2 decoupling caps; rev A also had 2 MCP23017s and their 2 "
+        f"caps. The floor sits below the real count so a small edit needs no lockstep bump)",
     )
     bad = [p for p in paths if p != expected_prefix]
     check(not bad, f"{len(bad)}/{len(paths)} component instance paths in control-usb-i2c.kicad_sch do not resolve to the real ancestor chain ({expected_prefix!r}) -- e.g. found {bad[:3]!r}")
@@ -547,7 +452,7 @@ def main() -> int:
     print(f"PASS: {row_pitch_summary}")
 
     try:
-        row_pitch_self_test_msg = self_test_row_pitch(control_sch_text, "control-usb-i2c.kicad_sch", min_instances=5)
+        row_pitch_self_test_msg = self_test_row_pitch(control_sch_text, "control-usb-i2c.kicad_sch", min_instances=3)  # rev B: 5 instances
     except CheckFailure as e:
         print(f"SELF-TEST FAIL: {e}")
         return 1

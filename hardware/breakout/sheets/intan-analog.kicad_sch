@@ -1,0 +1,1469 @@
+(kicad_sch
+	(version 20231120)
+	(generator "wl-sync-gen")
+	(generator_version "8.0")
+	(uuid "4a2b4da0-6a45-48d2-9315-f211ea0a46ce")
+	(paper "A2")
+	(lib_symbols
+(symbol "Amplifier_Difference:INA105KU"
+		(pin_names
+			(offset 0.127)
+		)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(duplicate_pin_numbers_are_jumpers no)
+		(property "Reference" "U"
+			(at 7.62 5.08 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "INA105KU"
+			(at 7.62 2.54 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" "https://www.ti.com/lit/ds/symlink/ina105.pdf"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Low Power, Wide Supply Range, Low Cost Unity-Gain Difference Amplifier, SOIC-8"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_keywords" "difference amplifier"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_fp_filters" "SOIC*3.9x4.9mm*P1.27mm*"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(symbol "INA105KU_0_1"
+			(polyline
+				(pts
+					(xy -5.08 5.08) (xy 5.08 0) (xy -5.08 -5.08) (xy -5.08 5.08)
+				)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type background)
+				)
+			)
+		)
+		(symbol "INA105KU_1_1"
+			(pin passive line
+				(at 0 -7.62 90)
+				(length 5.08)
+				(name "REF"
+					(effects
+						(font
+							(size 0.508 0.508)
+						)
+					)
+				)
+				(number "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at -7.62 -2.54 0)
+				(length 2.54)
+				(name "-"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at -7.62 2.54 0)
+				(length 2.54)
+				(name "+"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "3"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin power_in line
+				(at -2.54 -7.62 90)
+				(length 3.81)
+				(name "V-"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "4"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 0 7.62 270)
+				(length 5.08)
+				(name "SENSE"
+					(effects
+						(font
+							(size 0.508 0.508)
+						)
+					)
+				)
+				(number "5"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin output line
+				(at 7.62 0 180)
+				(length 2.54)
+				(name ""
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "6"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin power_in line
+				(at -2.54 7.62 270)
+				(length 3.81)
+				(name "V+"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "7"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin no_connect line
+				(at -5.08 0 0)
+				(length 2.54)
+				(hide yes)
+				(name ""
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "8"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(embedded_fonts no)
+	)
+(symbol "Device:C"
+		(pin_numbers
+			(hide yes)
+		)
+		(pin_names
+			(offset 0.254)
+		)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(duplicate_pin_numbers_are_jumpers no)
+		(property "Reference" "C"
+			(at 0.635 2.54 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "C"
+			(at 0.635 -2.54 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" ""
+			(at 0.9652 -3.81 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Unpolarized capacitor"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_keywords" "cap capacitor"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_fp_filters" "C_*"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(symbol "C_0_1"
+			(polyline
+				(pts
+					(xy -2.032 0.762) (xy 2.032 0.762)
+				)
+				(stroke
+					(width 0.508)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy -2.032 -0.762) (xy 2.032 -0.762)
+				)
+				(stroke
+					(width 0.508)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+		)
+		(symbol "C_1_1"
+			(pin passive line
+				(at 0 3.81 270)
+				(length 2.794)
+				(name ""
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 0 -3.81 90)
+				(length 2.794)
+				(name ""
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(embedded_fonts no)
+	)
+(symbol "Device:R"
+		(pin_numbers
+			(hide yes)
+		)
+		(pin_names
+			(offset 0)
+		)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(duplicate_pin_numbers_are_jumpers no)
+		(property "Reference" "R"
+			(at 2.032 0 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "R"
+			(at 0 0 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at -1.778 0 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Resistor"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_keywords" "R res resistor"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_fp_filters" "R_*"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(symbol "R_0_1"
+			(rectangle
+				(start -1.016 -2.54)
+				(end 1.016 2.54)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+		)
+		(symbol "R_1_1"
+			(pin passive line
+				(at 0 3.81 270)
+				(length 1.27)
+				(name ""
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 0 -3.81 90)
+				(length 1.27)
+				(name ""
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(embedded_fonts no)
+	)
+(symbol "wl-sync:BNC_Dual_RA_Isolated"
+		(pin_names
+			(offset 1.016)
+			(hide yes)
+		)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(duplicate_pin_numbers_are_jumpers no)
+		(property "Reference" "J"
+			(at -2.54 5.08 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "BNC_Dual_RA_Isolated"
+			(at -2.54 -7.62 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" "https://www.amphenolrf.com/en-us/part/031-6575/2397/"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Dual-port right-angle BNC jack, each shell independently isolated from the panel and from its neighbour (Amphenol RF 031-6575). Two units, one body: unit 1 = port A (pin 1 centre, pin 2 shell), unit 2 = port B (pin 3 centre, pin 4 shell). Signal-to-net assignment is made where this is placed, the same convention every other connector in this library uses. Replaces the panel-mount vertical BNC whose axis pointed at the chassis lid -- see parametric-audit.md finding F6."
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_keywords" "BNC coaxial dual right-angle isolated panel connector"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_fp_filters" "BNC_Dual_RA_Isolated"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(symbol "BNC_Dual_RA_Isolated_1_1"
+			(circle
+				(center 0 0)
+				(radius 2.54)
+				(stroke (width 0.254) (type default))
+				(fill (type none))
+			)
+			(circle
+				(center 0 0)
+				(radius 0.508)
+				(stroke (width 0.254) (type default))
+				(fill (type outline))
+			)
+			(polyline
+				(pts (xy -2.54 0) (xy -0.508 0))
+				(stroke (width 0.254) (type default))
+				(fill (type none))
+			)
+			(polyline
+				(pts (xy 0 -2.54) (xy 0 -1.27))
+				(stroke (width 0.254) (type default))
+				(fill (type none))
+			)
+			(pin passive line
+				(at -5.08 0 0)
+				(length 3.81)
+				(name "A_In"
+					(effects (font (size 1.27 1.27)))
+				)
+				(number "1"
+					(effects (font (size 1.27 1.27)))
+				)
+			)
+			(pin passive line
+				(at 0 -5.08 90)
+				(length 3.81)
+				(name "A_Ext"
+					(effects (font (size 1.27 1.27)))
+				)
+				(number "2"
+					(effects (font (size 1.27 1.27)))
+				)
+			)
+		)
+		(symbol "BNC_Dual_RA_Isolated_2_1"
+			(circle
+				(center 0 0)
+				(radius 2.54)
+				(stroke (width 0.254) (type default))
+				(fill (type none))
+			)
+			(circle
+				(center 0 0)
+				(radius 0.508)
+				(stroke (width 0.254) (type default))
+				(fill (type outline))
+			)
+			(polyline
+				(pts (xy -2.54 0) (xy -0.508 0))
+				(stroke (width 0.254) (type default))
+				(fill (type none))
+			)
+			(polyline
+				(pts (xy 0 -2.54) (xy 0 -1.27))
+				(stroke (width 0.254) (type default))
+				(fill (type none))
+			)
+			(pin passive line
+				(at -5.08 0 0)
+				(length 3.81)
+				(name "B_In"
+					(effects (font (size 1.27 1.27)))
+				)
+				(number "3"
+					(effects (font (size 1.27 1.27)))
+				)
+			)
+			(pin passive line
+				(at 0 -5.08 90)
+				(length 3.81)
+				(name "B_Ext"
+					(effects (font (size 1.27 1.27)))
+				)
+				(number "4"
+					(effects (font (size 1.27 1.27)))
+				)
+			)
+		)
+		(embedded_fonts no)
+	)
+	)
+	(symbol
+		(lib_id "Amplifier_Difference:INA105KU")
+		(at 119.38 39.37 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "0212f402-d748-4711-a780-22e57a5f9fc9")
+		(property "Reference" "U39"
+			(at 121.41199999999999 39.37 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "INA105KU"
+			(at 121.41199999999999 41.91 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"
+			(at 119.38 39.37 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 119.38 39.37 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "3dd55195-1c67-41f7-937c-9170b6b5b32c"))
+		(pin "2" (uuid "6edd534a-f6a3-492b-b984-444b9fa12a26"))
+		(pin "3" (uuid "f9198f5b-2cea-4e55-82b9-902390e43d5d"))
+		(pin "4" (uuid "3581883a-16e0-4b85-9750-d70c22aaf633"))
+		(pin "5" (uuid "9a74a629-5df6-405a-819c-a28357916e50"))
+		(pin "6" (uuid "105697e4-45f7-4c5a-b8b4-0f52e854ade6"))
+		(pin "7" (uuid "9ce97fd8-7d6c-4aa0-89c0-396bbf7b0d88"))
+		(pin "8" (uuid "0ec87129-ca96-4a70-a65d-a9dde93b8fd6"))
+		(instances
+			(project "breakout"
+				(path "/d2c4d978-5db4-46d9-a1cd-a7af0aeb1700/9642e779-bb28-44cd-b82a-6706defd6bbc"
+					(reference "U39") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "INTAN_GND"
+		(shape bidirectional)
+		(at 119.38 46.989999999999995 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "f651e2c5-7ddb-44c5-b1f2-bd5337311ed1")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 119.38 46.989999999999995 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "AGND"
+		(shape bidirectional)
+		(at 111.75999999999999 41.91 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "7fba53bd-b89a-410d-abb0-5def696b5d70")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 111.75999999999999 41.91 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "A_PD1_NI_BUF"
+		(shape bidirectional)
+		(at 111.75999999999999 36.83 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "a4d5f8bb-7834-44e5-a970-e80e96a61a59")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 111.75999999999999 36.83 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "ISO_N12"
+		(shape bidirectional)
+		(at 116.83999999999999 46.989999999999995 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "0197a01d-24a2-4388-a25d-a938bc23cc4e")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 116.83999999999999 46.989999999999995 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "INTAN_AO1_BUF"
+		(shape bidirectional)
+		(at 119.38 31.749999999999996 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "33b7fb86-f19b-4845-aa63-69197b26393e")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 119.38 31.749999999999996 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "INTAN_AO1_BUF"
+		(shape bidirectional)
+		(at 127.0 39.37 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "bc432312-f47f-42ef-ae96-8d958098611f")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 127.0 39.37 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "ISO_P12"
+		(shape bidirectional)
+		(at 116.83999999999999 31.749999999999996 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "90684e70-6ba9-4f29-93d8-24deb0d80f0b")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 116.83999999999999 31.749999999999996 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Device:C")
+		(at 104.14 34.29 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "3a6b2459-916f-4596-b263-d153e73f5275")
+		(property "Reference" "C88"
+			(at 106.172 34.29 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "100nF"
+			(at 106.172 36.83 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
+			(at 104.14 34.29 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 104.14 34.29 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "e7aa0182-74e8-4765-85b6-08091ece0ae0"))
+		(pin "2" (uuid "febebb0c-0da5-42fe-b708-3760db6970cf"))
+		(instances
+			(project "breakout"
+				(path "/d2c4d978-5db4-46d9-a1cd-a7af0aeb1700/9642e779-bb28-44cd-b82a-6706defd6bbc"
+					(reference "C88") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "ISO_P12"
+		(shape bidirectional)
+		(at 104.14 30.48 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "4d62baba-873f-4fce-8c05-340bc19297c6")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 104.14 30.48 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "INTAN_GND"
+		(shape bidirectional)
+		(at 104.14 38.1 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "50192e87-b340-49f0-89b3-3b97addeab68")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 104.14 38.1 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Device:C")
+		(at 104.14 44.449999999999996 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "faa57d41-441f-466c-902d-ccd1be178659")
+		(property "Reference" "C89"
+			(at 106.172 44.449999999999996 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "100nF"
+			(at 106.172 46.989999999999995 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
+			(at 104.14 44.449999999999996 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 104.14 44.449999999999996 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "6a826505-e36c-4747-8978-a8e5d69560f0"))
+		(pin "2" (uuid "a2545651-d03f-4dee-8cf9-e8fb6be1aae5"))
+		(instances
+			(project "breakout"
+				(path "/d2c4d978-5db4-46d9-a1cd-a7af0aeb1700/9642e779-bb28-44cd-b82a-6706defd6bbc"
+					(reference "C89") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "ISO_N12"
+		(shape bidirectional)
+		(at 104.14 40.63999999999999 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "98cfbe7a-b559-4faa-95a0-936d95198bf3")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 104.14 40.63999999999999 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "INTAN_GND"
+		(shape bidirectional)
+		(at 104.14 48.26 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "6569e190-4356-4a14-bf96-dd593efaaeb4")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 104.14 48.26 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 149.86 39.37 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "28536b13-1535-4136-b0b9-3e075c0bb4d7")
+		(property "Reference" "R103"
+			(at 151.89200000000002 39.37 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "100"
+			(at 151.89200000000002 41.91 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
+			(at 149.86 39.37 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 149.86 39.37 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "b82f5fb8-268b-47f8-9411-6cb07420a14a"))
+		(pin "2" (uuid "ed575bea-8eb9-461c-81a9-3d85d40c594d"))
+		(instances
+			(project "breakout"
+				(path "/d2c4d978-5db4-46d9-a1cd-a7af0aeb1700/9642e779-bb28-44cd-b82a-6706defd6bbc"
+					(reference "R103") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "INTAN_AO1_BUF"
+		(shape bidirectional)
+		(at 149.86 35.559999999999995 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "d66d793c-1012-4c3d-ba9d-1460a82a8f77")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 149.86 35.559999999999995 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "INTAN_AO1"
+		(shape bidirectional)
+		(at 149.86 43.18 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "9c169df4-84fc-4010-9cbf-b42e9743ab27")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 149.86 43.18 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "wl-sync:BNC_Dual_RA_Isolated")
+		(at 175.26 39.37 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "c6f48b72-147b-48d0-867a-0f74f0386c9b")
+		(property "Reference" "J43"
+			(at 177.292 39.37 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "Dual panel BNC: Intan analog output 1 (BNC) | Intan analog output 2 (BNC)"
+			(at 177.292 41.91 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "wl-sync:BNC_Dual_RA_Isolated"
+			(at 175.26 39.37 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 175.26 39.37 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "86185471-19be-464a-a3d2-8262a4dd9bd5"))
+		(pin "2" (uuid "23f443bb-e1e3-4b6f-8a92-13431c9d3540"))
+		(instances
+			(project "breakout"
+				(path "/d2c4d978-5db4-46d9-a1cd-a7af0aeb1700/9642e779-bb28-44cd-b82a-6706defd6bbc"
+					(reference "J43") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "INTAN_AO1"
+		(shape bidirectional)
+		(at 170.17999999999998 39.37 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "aaec10ed-31de-4edb-b540-1d50a7fe8966")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 170.17999999999998 39.37 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "INTAN_GND"
+		(shape bidirectional)
+		(at 175.26 44.449999999999996 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "ae488f7e-a863-47e0-ba22-43b8307d32de")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 175.26 44.449999999999996 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Amplifier_Difference:INA105KU")
+		(at 119.38 102.87 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "a73e3659-051c-49af-9f89-3e77243d59ef")
+		(property "Reference" "U41"
+			(at 121.41199999999999 102.87 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "INA105KU"
+			(at 121.41199999999999 105.41000000000001 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"
+			(at 119.38 102.87 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 119.38 102.87 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "d2339e10-954f-4221-9a01-f829d6826c89"))
+		(pin "2" (uuid "04b55f40-b18e-4582-95d0-20344ed38ea3"))
+		(pin "3" (uuid "5c7fb400-1268-49e9-8073-4789a4c75c4e"))
+		(pin "4" (uuid "44a18dc2-700f-416f-a083-307f13bdc59b"))
+		(pin "5" (uuid "1b15ed22-7109-49e3-99cc-cb8f52841fdf"))
+		(pin "6" (uuid "ffa49e6f-a08e-4806-9f05-aebf6e64a822"))
+		(pin "7" (uuid "941ad37b-9493-429f-b7e2-83ae0203eaf6"))
+		(pin "8" (uuid "e9b9117c-66cc-4587-9ef1-0b63e2aefa56"))
+		(instances
+			(project "breakout"
+				(path "/d2c4d978-5db4-46d9-a1cd-a7af0aeb1700/9642e779-bb28-44cd-b82a-6706defd6bbc"
+					(reference "U41") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "INTAN_GND"
+		(shape bidirectional)
+		(at 119.38 110.49000000000001 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "65e11032-da6c-45d0-ae32-3cda4ef54689")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 119.38 110.49000000000001 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "AGND"
+		(shape bidirectional)
+		(at 111.75999999999999 105.41000000000001 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "5cabb08f-3994-43eb-b932-1849e2606da4")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 111.75999999999999 105.41000000000001 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "A_PD2_NI_BUF"
+		(shape bidirectional)
+		(at 111.75999999999999 100.33 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "2cf9453d-48aa-4700-98f7-f4faaffd939d")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 111.75999999999999 100.33 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "ISO_N12"
+		(shape bidirectional)
+		(at 116.83999999999999 110.49000000000001 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "38d579e8-b25c-41cd-95ec-f2f1446cce47")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 116.83999999999999 110.49000000000001 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "INTAN_AO2_BUF"
+		(shape bidirectional)
+		(at 119.38 95.25 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "3c39679b-e41a-4051-a5e5-882ff1137e35")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 119.38 95.25 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "INTAN_AO2_BUF"
+		(shape bidirectional)
+		(at 127.0 102.87 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "e50cc670-4e4f-489f-912e-c525345fa925")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 127.0 102.87 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "ISO_P12"
+		(shape bidirectional)
+		(at 116.83999999999999 95.25 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "437095d6-a2eb-4745-8e6b-50ff134264cd")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 116.83999999999999 95.25 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Device:C")
+		(at 104.14 97.79 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "65b46788-a247-4502-8ffd-0ea52bb19be5")
+		(property "Reference" "C92"
+			(at 106.172 97.79 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "100nF"
+			(at 106.172 100.33000000000001 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
+			(at 104.14 97.79 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 104.14 97.79 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "59aa953e-002f-4abe-ad85-a2069a4292ec"))
+		(pin "2" (uuid "37dc0929-76c1-4362-a428-9b87e42a49bc"))
+		(instances
+			(project "breakout"
+				(path "/d2c4d978-5db4-46d9-a1cd-a7af0aeb1700/9642e779-bb28-44cd-b82a-6706defd6bbc"
+					(reference "C92") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "ISO_P12"
+		(shape bidirectional)
+		(at 104.14 93.98 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "7c45899a-61d2-416d-9655-939a09259c3b")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 104.14 93.98 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "INTAN_GND"
+		(shape bidirectional)
+		(at 104.14 101.60000000000001 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "05cd45f8-0e6d-4bcb-98e5-c0e2e0997e79")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 104.14 101.60000000000001 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Device:C")
+		(at 104.14 107.95 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "b2f3534d-e75a-4ac3-8f11-d7585d6913aa")
+		(property "Reference" "C93"
+			(at 106.172 107.95 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "100nF"
+			(at 106.172 110.49000000000001 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
+			(at 104.14 107.95 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 104.14 107.95 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "29378561-8fb2-4c50-8a00-ea26715b0fbf"))
+		(pin "2" (uuid "5217c988-8d2e-4e41-9003-0652733a907a"))
+		(instances
+			(project "breakout"
+				(path "/d2c4d978-5db4-46d9-a1cd-a7af0aeb1700/9642e779-bb28-44cd-b82a-6706defd6bbc"
+					(reference "C93") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "ISO_N12"
+		(shape bidirectional)
+		(at 104.14 104.14 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "027df8ed-1b71-47f0-8c34-22316512d044")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 104.14 104.14 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "INTAN_GND"
+		(shape bidirectional)
+		(at 104.14 111.76 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "44dc5464-0858-47b2-825a-88d3734f3c88")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 104.14 111.76 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 149.86 102.87 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "1def00eb-6e0d-43e1-9b8e-0e2dd51c8cc5")
+		(property "Reference" "R104"
+			(at 151.89200000000002 102.87 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "100"
+			(at 151.89200000000002 105.41000000000001 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
+			(at 149.86 102.87 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 149.86 102.87 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "031a2bbf-2792-4d92-94ca-7f9dfa25fec0"))
+		(pin "2" (uuid "534b3317-a755-4a54-8982-4b2dfc7d5853"))
+		(instances
+			(project "breakout"
+				(path "/d2c4d978-5db4-46d9-a1cd-a7af0aeb1700/9642e779-bb28-44cd-b82a-6706defd6bbc"
+					(reference "R104") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "INTAN_AO2_BUF"
+		(shape bidirectional)
+		(at 149.86 99.06 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "bdfb20c9-b53c-4d05-8413-6d422e09fce4")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 149.86 99.06 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "INTAN_AO2"
+		(shape bidirectional)
+		(at 149.86 106.68 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "f25f1145-9f9b-4fa0-ab14-30e1eb0a84cd")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 149.86 106.68 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "wl-sync:BNC_Dual_RA_Isolated")
+		(at 175.26 102.87 0)
+		(unit 2)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "739dc247-5d41-45fd-9bb7-b5f09d7d935b")
+		(property "Reference" "J43"
+			(at 177.292 102.87 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "Dual panel BNC: Intan analog output 1 (BNC) | Intan analog output 2 (BNC)"
+			(at 177.292 105.41000000000001 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "wl-sync:BNC_Dual_RA_Isolated"
+			(at 175.26 102.87 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 175.26 102.87 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "3" (uuid "7c7c49c7-10df-4358-8264-e4e2272a1fc7"))
+		(pin "4" (uuid "3f940109-e8a3-4f4d-a884-e0b9e0a157df"))
+		(instances
+			(project "breakout"
+				(path "/d2c4d978-5db4-46d9-a1cd-a7af0aeb1700/9642e779-bb28-44cd-b82a-6706defd6bbc"
+					(reference "J43") (unit 2)
+				)
+			)
+		)
+	)
+	(global_label "INTAN_AO2"
+		(shape bidirectional)
+		(at 170.17999999999998 102.87 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "e05c1da2-af6f-4f2e-beb6-61627ad85786")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 170.17999999999998 102.87 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "INTAN_GND"
+		(shape bidirectional)
+		(at 175.26 107.95 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "415ee931-e48b-4449-acca-da7d7191c932")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 175.26 107.95 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(text "Intan analog inputs (rev B, 2026-12-07) -- the base RHS controller's two analog"
+		(at 209.55 20.32 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "62b68706-1852-4082-8acb-f3f4fb916c1b")
+	)
+	(text "inputs, fixed: INTAN_AO1 = A_PD1 (task patch, stimulus onset), INTAN_AO2 = A_PD2"
+		(at 209.55 25.4 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "121ae784-d432-463a-bbd4-3aabc2043dc5")
+	)
+	(text "(flip patch, frame clock). No mux; no software state chooses the routing (design"
+		(at 209.55 30.48 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "faf6db73-403c-47a8-a1fe-c4264e026ab1")
+	)
+	(text "Sec.3.1). Every other A_* source reaches the recording NI only."
+		(at 209.55 35.56 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "5afd193f-93f8-4dd6-bbc4-04767663dc1b")
+	)
+	(text ""
+		(at 209.55 40.64 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "2996e408-6bc4-4b09-9a0f-328c7e645807")
+	)
+	(text "Each channel taps A_PDn_NI_BUF, the U32 follower the NI fan-out already uses, not"
+		(at 209.55 45.72 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "cf2eec48-2821-4d78-b777-6e5cc69c7883")
+	)
+	(text "A_PDn: the INA105's 25k/25k bridge loses CMRR to any series R in its + leg, and"
+		(at 209.55 50.8 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "88707bfe-0ea7-4783-9578-e8de129854f4")
+	)
+	(text "tapping behind the 1.6k anti-alias resistor would also load that filter with 50k"
+		(at 209.55 55.88 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "f524d8ea-aca2-402a-a3f8-62e46780fc2d")
+	)
+	(text "(design Sec.4a item 10). INA105KU -> 100R -> INTAN_AOn -> one port of J43."
+		(at 209.55 60.96 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "79be2b9a-1379-43bb-827e-da6e59985343")
+	)
+	(text "EACH INA105KU STRADDLES THE ISOLATION BARRIER BY DESIGN -- its '-' pin reads AGND"
+		(at 209.55 110.49 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "001bd7b3-3ca8-4944-8032-1040d54575e0")
+	)
+	(text "(the offset it rejects) while its power (ISO_P12/ISO_N12), REF and SENSE/OUT sit"
+		(at 209.55 115.57 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "8fc33b57-d79b-4af6-8239-000dec23f69c")
+	)
+	(text "in INTAN_GND. Checked PIN-level: no single pin is on both sides. REF is never on"
+		(at 209.55 120.64999999999999 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "48d95508-4623-4ea1-9102-e9b002d75126")
+	)
+	(text "AGND. Output = A_PDn_NI_BUF - AGND + INTAN_GND: TI's ground-loop-breaker circuit."
+		(at 209.55 125.72999999999999 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "24c05441-3b0c-4ee5-89e6-9ab8db12bcb3")
+	)
+	(text ""
+		(at 209.55 130.81 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "f5034027-fdb8-4a80-bd37-c6882fde882d")
+	)
+	(text "J43's shells go DIRECTLY to INTAN_GND, never AGND and never through a bond"
+		(at 209.55 135.89 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "513c1b2c-10e2-40ba-800d-5756b68bd12b")
+	)
+	(text "resistor: the Intan's single-ended BNC input uses its shield as its return."
+		(at 209.55 140.97 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "6ee82e5d-f1e7-4eec-a6d4-a0f7fc54f6ec")
+	)
+	(embedded_fonts no)
+)

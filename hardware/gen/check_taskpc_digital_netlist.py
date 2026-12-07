@@ -112,10 +112,12 @@ CONTRACT_NETS = (
     + [f"EVT_D{i}_BUF" for i in range(16)] + ["EVT_STROBE_BUF"]
     + ["RWD_CMD", "RWD_CMD_BUF", "RWD_BTN", "RWD_DLVR", "STIM_TRIG", "STIM_TRIG_BUF"]
     + ["PD1_COMP", "PD2_COMP", "ACC_TRIG", "RHS_STIM_OUT"]
-    # One optocoupler LED per driver pin -- the 7 dedicated legs (see
-    # SECOND_LEG_CHANNELS/COMPARATOR_OPTO_LEGS below).
-    + ["EVT_STROBE_INTAN_BUF", "RWD_CMD_INTAN_BUF", "STIM_TRIG_INTAN_BUF"]
-    + ["RWD_DLVR_BUF", "RWD_DLVR_INTAN_BUF", "PD1_COMP_BUF", "PD2_COMP_BUF"]
+    # One optocoupler LED per driver pin -- the dedicated legs (see
+    # SECOND_LEG_CHANNELS/COMPARATOR_OPTO_LEGS below). Rev B (2026-12-07): 4, not 7 --
+    # EVT_STROBE_INTAN_BUF, RWD_CMD_INTAN_BUF and RWD_DLVR_INTAN_BUF left with
+    # opto-intan's U64 (design §3.1/§3.2).
+    + ["STIM_TRIG_INTAN_BUF"]
+    + ["RWD_DLVR_BUF", "PD1_COMP_BUF", "PD2_COMP_BUF"]
     # Finding F1 (2026-08-16): RHS_STIM_OUT's own optocoupler LED moves onto a buffered
     # leg -- see gen_breakout_taskpc_digital.py's own RHS_STIM_OUT_BUF_LEGS. It was the
     # one opto-ni channel whose LED hung directly on an ACSL-6420 output, which was fine
@@ -123,7 +125,7 @@ CONTRACT_NETS = (
     + ["RHS_STIM_OUT_BUF"]
     + ANALOG_CONTRACT_NETS
 )
-assert len(CONTRACT_NETS) == 78
+assert len(CONTRACT_NETS) == 75  # rev B: 78 - the 3 *_INTAN_BUF legs U64 took with it
 
 # Real physical MDR68 pin assignment -- redefined here from gen_breakout_taskpc_digital.py
 # (same discipline as CONTRACT_NETS above), sourced from NI's own "X Series User Manual:
@@ -199,18 +201,23 @@ OUTBOUND_CHANNELS = [
 # (input net, output net) for each dedicated leg. The three *_INTAN_BUF entries take the
 # same *_CLAMP node their NI twin takes -- a parallel buffered copy off the established
 # fan-out point, exactly as the LVC541 and HCT541 banks have shared it since Task 8.
+# Rev B (2026-12-07): the strobe, reward-commanded and reward-delivered legs to the
+# Intan are gone with opto-intan's U64; two legs remain.
 SECOND_LEG_CHANNELS = [
-    ("EVT_STROBE_CLAMP", "EVT_STROBE_INTAN_BUF"),
-    ("RWD_CMD_CLAMP", "RWD_CMD_INTAN_BUF"),
     ("STIM_TRIG_CLAMP", "STIM_TRIG_INTAN_BUF"),
     ("RWD_DLVR", "RWD_DLVR_BUF"),
-    ("RWD_DLVR", "RWD_DLVR_INTAN_BUF"),
 ]
+REMOVED_SECOND_LEG_NETS = ["EVT_STROBE_INTAN_BUF", "RWD_CMD_INTAN_BUF", "RWD_DLVR_INTAN_BUF"]
+
+# REV B (2026-12-07, design §4a item 1): every inbound clamp node carries a 100k
+# pull-down to DGND, so an unplugged J3 reads LOW instead of floating (RWD_CMD ORs into
+# the reward driver; STIM_TRIG fires stimulation on the RHS).
+INPUT_PULLDOWN_OHMS = "100k"
 # Clamp nodes that legitimately carry a THIRD buffer input (the LVC541, the HCT541 _BUF
 # leg, and one *_INTAN_BUF leg) rather than the usual two -- derived from the table above
 # so the two cannot drift apart.
 CLAMP_NETS_WITH_SECOND_LEG = {src for src, _out in SECOND_LEG_CHANNELS if src.endswith("_CLAMP")}
-assert len(CLAMP_NETS_WITH_SECOND_LEG) == 3
+assert CLAMP_NETS_WITH_SECOND_LEG == {"STIM_TRIG_CLAMP"}  # rev B: 1 (rev A: 3)
 
 # The two comparator outputs whose NI optocoupler LED used to hang directly off the LM339
 # -- and, through that LED's own 430R to +5V, put ~3.6-3.8V (LED off) onto GPIO20/GPIO21,
@@ -318,13 +325,28 @@ def _walk_inbound_channel(
     # Still an EXACT count, not a floor: a stray extra load on a protected node is
     # precisely the class of thing this hop exists to catch, and F1 doubling the legs is
     # a reason to re-derive the number, never to relax it into ">=".
-    expected_nodes = 7 if clamp_net in CLAMP_NETS_WITH_SECOND_LEG else 5
-    extra = " + one *_INTAN_BUF second leg + its own parallel leg" if expected_nodes == 7 else ""
+    #
+    # Rev B (2026-12-07): + 1 everywhere for the 100k pull-down to DGND (design §4a item
+    # 1), so 6 normally and 8 on STIM_TRIG_CLAMP, the one clamp node still feeding an
+    # *_INTAN_BUF leg.
+    expected_nodes = 8 if clamp_net in CLAMP_NETS_WITH_SECOND_LEG else 6
+    extra = " + one *_INTAN_BUF second leg + its own parallel leg" if expected_nodes == 8 else ""
     check(
         len(clamp_nodes) == expected_nodes,
-        f"{clamp_net}: expected exactly {expected_nodes} nodes (series R, clamp diode, "
-        f"LVC541 input, HCT541_BUF input, F1 parallel-leg input{extra}), found "
+        f"{clamp_net}: expected exactly {expected_nodes} nodes (series R, 100k pull-down, "
+        f"clamp diode, LVC541 input, HCT541_BUF input, F1 parallel-leg input{extra}), found "
         f"{len(clamp_nodes)}: {clamp_nodes}",
+    )
+    pulldowns = [n.ref for n in clamp_nodes if n.ref.startswith("R") and n.ref != r_ref
+                 and any(m.ref == n.ref for m in nets.get("DGND", []))]
+    check(
+        len(pulldowns) == 1,
+        f"{clamp_net}: expected exactly 1 pull-down resistor to DGND (rev B, design §4a item "
+        f"1), found {pulldowns} -- with J3 unplugged this input floats",
+    )
+    check(
+        values.get(pulldowns[0]) == INPUT_PULLDOWN_OHMS,
+        f"{clamp_net}: pull-down {pulldowns[0]} expected {INPUT_PULLDOWN_OHMS!r}, found {values.get(pulldowns[0])!r}",
     )
     r_here = [n for n in clamp_nodes if n.ref == r_ref]
     check(
@@ -591,7 +613,7 @@ def _check_one_led_per_driver_pin(nets: dict[str, list[Node]], values: dict[str,
         f"It is rated IOL=4mA, and its LOW level is read by the +3V3 LVC541 level-shifter "
         f"(V_IL,max 0.8V) on the way to the sync module -- an out-of-spec VOL here means "
         f"RWD_DLVR_PI stuck HIGH, i.e. reward-delivered recorded continuously. Drive LEDs "
-        f"from RWD_DLVR_BUF/RWD_DLVR_INTAN_BUF instead.",
+        f"from RWD_DLVR_BUF instead.",
     )
     return (
         "One optocoupler LED per driver pin: no logic output belonging to this sheet "
@@ -612,6 +634,11 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str], footprints: dict
     """
     footprints = footprints or {}
     summary = []
+
+    # --- Rev B (2026-12-07): the three Intan legs U64 drove are gone, nets and all. ---
+    left = sorted(n for n in REMOVED_SECOND_LEG_NETS if n in nets)
+    check(not left, f"rev A second-leg net(s) {left} remain -- opto-intan's U64 is gone, nothing should drive them")
+    summary.append(f"Rev B: none of {REMOVED_SECOND_LEG_NETS} remains (U64 removed).")
 
     # --- Every contract net exists. Populated (>=2 nodes) everywhere EXCEPT the 41 nets
     # this project's OTHER not-yet-built sheets (Tasks 9/10/11) haven't been built to
@@ -1184,8 +1211,9 @@ def self_test(
     # had on five nets at once. Uses EVT_STROBE_BUF (an HCT541 leg) so it exercises the
     # generic "any driver pin of any of this sheet's packages" scan, not a hard-coded list.
     doubled = copy.deepcopy(good_nets)
+    # Rev B: U64 is gone, so the stray cathode is U65's (opto-intan's ACSL-6420).
     doubled["EVT_STROBE_BUF"] = list(doubled["EVT_STROBE_BUF"]) + [
-        Node("U64", "2", "CATHODE1_2", "passive")
+        Node("U65", "8", "CATHODE2_8", "passive")
     ]
     msg = _assert_fails(doubled, good_values, "more than one optocoupler LED", "a second LED cathode added to EVT_STROBE_BUF")
     results.append(f"Two optocoupler LEDs on one driver pin (EVT_STROBE_BUF gains a second cathode): caught -- {msg}")
@@ -1273,7 +1301,7 @@ def self_test(
     # again if another buffered copy were ever added, and a control pinned to the number
     # fails as "wrong complaint" every time -- which is how this one behaved when F1 first
     # changed it. The property under test is that the node-count check fires at all.
-    msg = _assert_fails(dropped_fork, good_values, "nodes (series R, clamp diode", "EVT_D0_CLAMP loses its _BUF fork")
+    msg = _assert_fails(dropped_fork, good_values, "nodes (series R, 100k pull-down, clamp diode", "EVT_D0_CLAMP loses its _BUF fork")
     results.append(f"Missing _BUF-bank fan-out (EVT_D0_CLAMP's HCT541 input dropped): caught -- {msg}")
 
     # Outbound-channel permutation: swap PD1_COMP_TPC's and PD2_COMP_TPC's own outbound
@@ -1481,6 +1509,36 @@ def self_test(
     msg = _assert_fails(moved, good_values, "PD1_COMP_PFI", "PFI copy on PFI 8", good_footprints)
     results.append(f"PD1_COMP's PFI copy moved to pin 37 (PFI 8): caught -- {msg}")
 
+
+    # --- Rev B (design §4a item 1): the 100k pull-downs. ---
+    # (pd1) STIM_TRIG_CLAMP's pull-down removed -- the input that fires stimulation floats.
+    no_pd = copy.deepcopy(good_nets)
+    pd = next(n.ref for n in good_nets["STIM_TRIG_CLAMP"] if n.ref.startswith("R")
+              and any(m.ref == n.ref for m in good_nets["DGND"]))
+    no_pd["STIM_TRIG_CLAMP"] = [n for n in no_pd["STIM_TRIG_CLAMP"] if n.ref != pd]
+    no_pd["DGND"] = [n for n in no_pd["DGND"] if n.ref != pd]
+    msg = _assert_fails(no_pd, good_values, "STIM_TRIG_CLAMP: expected exactly 8 nodes", f"{pd} (STIM_TRIG_CLAMP pull-down) removed")
+    results.append(f"STIM_TRIG_CLAMP pull-down removed ({pd}): caught -- {msg}")
+
+    # (pd1b) The same resistor returned to +3V3 instead of DGND -- the node count is
+    # unchanged, so only the pull-down assertion itself can catch it.
+    pu = copy.deepcopy(good_nets)
+    pd_gnd = next(n for n in good_nets["DGND"] if n.ref == pd)
+    pu["DGND"] = [n for n in pu["DGND"] if n != pd_gnd]
+    pu["+3V3"] = pu["+3V3"] + [pd_gnd]
+    msg = _assert_fails(pu, good_values, "expected exactly 1 pull-down resistor to DGND", f"{pd} returned to +3V3")
+    results.append(f"STIM_TRIG_CLAMP 'pull-down' returned to +3V3 ({pd}): caught -- {msg}")
+
+    # (pd2) A pull-down's value drifted to 1M -- too weak against the LVC/AHCT input leakage.
+    weak = dict(good_values) | {pd: "1M"}
+    msg = _assert_fails(good_nets, weak, f"pull-down {pd} expected '100k'", f"{pd} drifted 100k->1M")
+    results.append(f"Pull-down value drift ({pd} 100k -> 1M): caught -- {msg}")
+
+    # (pd3) An Intan leg put back on the strobe.
+    back = copy.deepcopy(good_nets)
+    back["EVT_STROBE_INTAN_BUF"] = [Node("U72", "17", "Y1_17", "tri_state")]
+    msg = _assert_fails(back, good_values, "rev A second-leg net(s)", "EVT_STROBE_INTAN_BUF put back")
+    results.append(f"EVT_STROBE_INTAN_BUF put back: caught -- {msg}")
     return results
 
 

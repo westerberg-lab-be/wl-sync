@@ -61,6 +61,16 @@ collided with an already-committed sibling sheet). CONTRACT_NETS is UNCHANGED (s
 -- FAN_12V/FAN_RTN never leave this sheet, so they are not part of the cross-sheet
 contract.
 
+REV B (2026-12-07, docs/superpowers/specs/2026-12-07-breakout-rev-b-design.md Sec.4a):
+  - U4 is now an ADP7182AUJZ-R7 (ADI, adjustable negative LDO, TSOT-23-5) in place of
+    the TPS7A3001, which had zero stock at all three distributors and a 26-week lead
+    time (item 3). See place_adp7182() and datasheet-params.toml [adp7182].
+  - DNP preload pads (R258, R259) from each IH1215D output to its 0V (item 4).
+  - Status LEDs on ISO_5V (D47) and NI_5V (D48) beside D40-D42 (item 7).
+  - Test points TP8-TP15, SMD pads, on AGND/DGND/NI_GND, NI_5V/ISO_5V, BARCODE_RAW,
+    RWD_DLVR and STIM_TRIG_INTAN (item 6). The comparator sheet carries TP16-TP23.
+  - Two fan headers instead of four (item 8): J54 and J55 are retired.
+
 Run directly: `python3 hardware/gen/gen_breakout_power.py` (writes
 hardware/breakout/sheets/power.kicad_sch). hardware/breakout/sym-lib-table and
 fp-lib-table both needed new entries for this task -- see task-7-report.md for exactly
@@ -149,6 +159,12 @@ FOOTPRINT_SOT223 = "Package_TO_SOT_SMD:SOT-223-3_TabPin2"  # LD1117S33TR -- iden
 # -- see gen_wl_sync_lib.py's TPS7A49_FOOTPRINT comment for why the generic one is used
 # without asserting false certainty about which exact TI suffix applies).
 FOOTPRINT_TPS7A49 = "Package_SO:HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm"
+# Rev B: U4's replacement. ADI's UJ-5 package is "COMPLIANT TO JEDEC STANDARDS MO-193-AB"
+# (ADP7182 Rev. M, p.32); KiCad's stock TSOT-23-5 is "MO-193D ... variant AB" (its descr).
+FOOTPRINT_ADP7182 = "Package_TO_SOT_SMD:TSOT-23-5"
+# Rev B preload pads (design Sec.4a item 4): 2010 so a 0.25 W bench value fits -- see
+# _place_preload_pads().
+FOOTPRINT_R_PRELOAD = "Resistor_SMD:R_2010_5025Metric"
 # Fan headers -- added after this file's original commit (spec Sec.9.5, "Fan headers --
 # added 2026-08-15, and they were missing"). Both the symbol and footprint LIBRARIES
 # below were already registered project-wide before this addition (Device and
@@ -169,6 +185,10 @@ FOOTPRINT_HDR1X03 = "Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical"
 # LEDs, rail test points, and a chassis earth stud. Every footprint below is a real stock
 # KiCad entry; see each placement function's own docstring for the sourcing/sizing
 # rationale behind the VALUE chosen with each one.
+# Rev B (design Sec.4a item 7): the LED fitted to every status-LED position is the
+# Kingbright APT1608EC (DigiKey-stocked), not KT-0603R. Its pin 1 is the CATHODE (its
+# own datasheet p.1 symbol and polarity mark), matching this footprint's pad 1 = K.
+# Value stays "LED"; the MPN lives in datasheet-params.toml [apt1608ec] and the fab BOM.
 FOOTPRINT_LED = "LED_SMD:LED_0603_1608Metric_Pad1.05x0.95mm_HandSolder"  # same 0603
 # HandSolder-pad discipline as every other small SMD part on this board (FOOTPRINT_DIODE/
 # FOOTPRINT_FERRITE's own comments) -- a generic indicator LED, real stock footprint.
@@ -176,6 +196,9 @@ FOOTPRINT_MOUNTINGHOLE_EARTH = "MountingHole:MountingHole_3.2mm_M3_Pad"  # an M3
 # mounting hole WITH a connected copper pad -- a real stock KiCad footprint modelling
 # exactly what a chassis earth stud needs to be: simultaneously a mechanical mounting
 # point and a genuine electrical land, not two separate parts.
+# Rev B test points (TP8-TP23): one SMD pad footprint everywhere, a 2.0 mm round pad
+# (controller ruling, 2026-12-07). Same constant as gen_breakout_comparators.py's own.
+FOOTPRINT_TESTPOINT_SMD = "TestPoint:TestPoint_Pad_D2.0mm"
 FOOTPRINT_TESTPOINT = "TestPoint:TestPoint_THTPad_2.0x2.0mm_Drill1.0mm"  # a real THT pad
 # with a drill -- easy to hook a scope/DMM probe or loop a wire onto during bring-up,
 # same "comfortable hand-assembly margin" discipline as every other footprint choice in
@@ -267,6 +290,8 @@ X_PGOOD, Y_PGOOD0 = GRID(100), GRID(450)        # power-good LEDs, one row per r
 PGOOD_DY = GRID(25.4)
 X_TP, Y_TP0 = GRID(250), GRID(450)              # rail test points, one row per rail
 TP_DY = GRID(15.24)
+X_TP_REVB = GRID(300)                            # rev B test points TP8-TP15, own column
+X_PRELOAD = GRID(230)                            # rev B preload pads, beside the pi filters
 X_NOTE7, Y_NOTE7 = GRID(400), GRID(450)
 NOTE7_DY = GRID(5.08)
 
@@ -658,6 +683,53 @@ def _place_logic_rails(sch, refs):
     refs["u1"] = u1_ref
 
 
+# Rev B (2026-12-07): U4's divider and noise-reduction network, ADP7182 Rev. M.
+#   -VOUT = -1.22 V x (1 + RFB1/RFB2), RFB2 < 120k (p.22). RFB1 = 115k, RFB2 = 13.0k:
+#   1.22 x (1 + 115/13) = 12.01 V. RFB2 is the datasheet's own Figure 87 value (p.25).
+#   NR network (p.25, Figure 87): RNR + CNR in series, across RFB1. "RNR is chosen to be
+#   nearly equal to RFB2" -> 13.0k. "CNR is chosen by setting the reactance of CNR equal
+#   to RFB1 - RNR at a frequency between 10 Hz and 100 Hz" -> 100nF against 102k is
+#   15.6 Hz. Noise = 18 uV x (RPAR + RFB2) / RFB2, RPAR = RFB1 || RNR = 11.7k -> 34 uV rms
+#   (177 uV rms without the network).
+ADP7182_RFB1, ADP7182_RFB2 = "115k", "13.0k"
+ADP7182_RNR, ADP7182_CNR = "13.0k", "100nF"
+ADP7182_RNR_REF, ADP7182_CNR_REF = "R262", "C164"  # minted out of band (R239+, C164+)
+
+
+def place_adp7182(sch, x, y, in_net, gnd_net, out_net, refs):
+    """U4, rev B: ADP7182AUJZ-R7 (stock symbol Regulator_Linear:ADP7182AUJZ; pins 1 GND,
+    2 VIN, 3 EN, 4 ADJ, 5 VOUT -- ADP7182 Rev. M Table 5, p.7). EN is tied to VIN ("To
+    automatically enable the LDO, connect EN to VIN", p.7). It has no NR/SS pin and no
+    exposed pad, so rev A's NR/SS cap (C18) and feed-forward cap (C19) are retired; the
+    datasheet's own noise-reduction network replaces the feed-forward cap.
+
+    Ref discipline: U4, R3 (RFB1) and R4 (RFB2) keep their refs and roles. C18/C19 are
+    retired, so the C counter is stepped past them and the output caps stay C20/C21.
+    """
+    ref = sch.next_ref("U")
+    pins = sch.place("Regulator_Linear", "ADP7182AUJZ", ref, "ADP7182AUJZ-R7", x, y, footprint=FOOTPRINT_ADP7182)
+    adj_net = f"{ref}_ADJ"
+    nr_net = f"{ref}_NR"
+    for num, net in (("1", gnd_net), ("2", in_net), ("3", in_net), ("4", adj_net), ("5", out_net)):
+        px, py = pin_pos(x, y, pins[num])
+        sch.label(net, px, py)
+    refs["regulator_adp7182"] = ref
+    xd = x - 2 * SAT_DX
+    r1 = two_pin(sch, "Device", "R", "R", ADP7182_RFB1, xd, y - SAT_DY, out_net, adj_net, footprint=FOOTPRINT_R)
+    r2 = two_pin(sch, "Device", "R", "R", ADP7182_RFB2, xd, y, adj_net, gnd_net, footprint=FOOTPRINT_R)
+    refs.setdefault("divider_r", []).extend([r1, r2])
+    assert sch.ref_counters.get("C", 0) == 17, sch.ref_counters.get("C")
+    sch.ref_counters["C"] = 19  # C18 (NR/SS) and C19 (feed-forward) retired with the TPS7A3001
+    rnr = sch.place("Device", "R", ADP7182_RNR_REF, ADP7182_RNR, xd + SAT_DX, y - 2 * SAT_DY, footprint=FOOTPRINT_R)
+    px, py = pin_pos(xd + SAT_DX, y - 2 * SAT_DY, rnr["1"]); sch.label(out_net, px, py)
+    px, py = pin_pos(xd + SAT_DX, y - 2 * SAT_DY, rnr["2"]); sch.label(nr_net, px, py)
+    cnr = sch.place("Device", "C", ADP7182_CNR_REF, ADP7182_CNR, xd + 2 * SAT_DX, y - 2 * SAT_DY, footprint=FOOTPRINT_C_SMALL)
+    px, py = pin_pos(xd + 2 * SAT_DX, y - 2 * SAT_DY, cnr["1"]); sch.label(nr_net, px, py)
+    px, py = pin_pos(xd + 2 * SAT_DX, y - 2 * SAT_DY, cnr["2"]); sch.label(adj_net, px, py)
+    refs["nr_network"] = [ADP7182_RNR_REF, ADP7182_CNR_REF]
+    return ref
+
+
 def _place_isolated_supply(sch, refs):
     """Step 3: the single isolated supply. IH1215D (XP Power, Converter_DCDC_Isolated
     stock library) is a real, stock, 2W part -- "XP Power 2W, 1000 VDC Isolated DC/DC
@@ -715,20 +787,33 @@ def _place_isolated_supply(sch, refs):
     u3_cout2 = two_pin(sch, "Device", "C", "C", "100nF", X_U3 + SAT_DX, Y_U3 + 2 * SAT_DY, "ISO_P12", "INTAN_GND", footprint=FOOTPRINT_C_SMALL)
     refs["iso_out_cap"] = [u3_cout, u3_cout2]
 
-    # Negative rail: pi filter then TPS7A3001 post-regulation to ISO_N12.
+    # Negative rail: pi filter then ADP7182 post-regulation to ISO_N12 (rev B; rev A used
+    # a TPS7A3001 with TI's Table 2 pair R3=93.1k/R4=10.0k). See place_adp7182().
     pi_filter(sch, X_PIFILT_N, Y_PIFILT_N, "ISO_N15_RAW", "ISO_N15_FILT", "INTAN_GND", refs)
-    u4_ref, u4_fb, u4_nrss = place_tps7a49_family(
-        sch, "TPS7A3001", FOOTPRINT_TPS7A49, X_U4, Y_U4, "ISO_N15_FILT", "INTAN_GND", "ISO_N12", refs
-    )
-    # R3=93.1k, R4=10.0k (not the original report's R5/R6 -- fix round 1 renumbering)
-    # -- TPS7A30's OWN Table 2 standard-1%-resistor pair for Vout=-12V, used as
-    # published rather than re-derived (TI SBVS125D Table 2).
-    fb_divider(sch, X_U4 - 2 * SAT_DX, Y_U4, "ISO_N12", u4_fb, "INTAN_GND", "93.1k", "10.0k", refs)
+    u4_ref = place_adp7182(sch, X_U4, Y_U4, "ISO_N15_FILT", "INTAN_GND", "ISO_N12", refs)
     u4_cout = two_pin(sch, "Device", "C", "C", "10uF", X_U4, Y_U4 + 2 * SAT_DY, "ISO_N12", "INTAN_GND", footprint=FOOTPRINT_C_BULK)
     u4_cout2 = two_pin(sch, "Device", "C", "C", "100nF", X_U4 + SAT_DX, Y_U4 + 2 * SAT_DY, "ISO_N12", "INTAN_GND", footprint=FOOTPRINT_C_SMALL)
     refs["iso_out_cap"] += [u4_cout, u4_cout2]
     refs["u3"], refs["u4"] = u3_ref, u4_ref
+    _place_preload_pads(sch, refs)
 
+
+# Rev B (design Sec.4a item 4): DNP preload pads on the IH1215D's raw outputs, ahead of
+# the pi filters. With two INA105s the isolated load is a few mA, ~5-6% of the 66 mA
+# rating, and cross-regulation is characterised only from 25% (datasheet-params.toml
+# [ih_series]). 25% of 66 mA is 16.5 mA; at 15 V that is <= 909 ohm and 0.25 W, so the
+# pad is a 2010. The value is chosen at the bench, against the measured rails.
+PRELOAD_REFS = {"ISO_P15_RAW": "R258", "ISO_N15_RAW": "R259"}
+
+
+def _place_preload_pads(sch, refs):
+    refs["preload_r"] = []
+    for i, (net, ref) in enumerate(PRELOAD_REFS.items()):
+        y = (Y_PIFILT_P if net == "ISO_P15_RAW" else Y_PIFILT_N) - 2 * SAT_DY
+        pins = sch.place("Device", "R", ref, "DNP", X_PRELOAD, y, footprint=FOOTPRINT_R_PRELOAD, dnp=True)
+        px, py = pin_pos(X_PRELOAD, y, pins["1"]); sch.label(net, px, py)
+        px, py = pin_pos(X_PRELOAD, y, pins["2"]); sch.label("INTAN_GND", px, py)
+        refs["preload_r"].append(ref)
 
 def _place_fan_headers(sch, refs):
     """Added after this file's original commit -- spec Sec.9.5, "Fan headers -- added
@@ -911,7 +996,8 @@ def _place_fan_headers(sch, refs):
     # confirms the footprint's real pads are a single straight column in strict numeric
     # order, so "pin 3" unambiguously means the third, physically isolated pad).
     refs["fan_headers"] = []
-    for i in range(4):
+    # Rev B (design Sec.4a item 8): two headers, J52/J53. J54/J55 are retired.
+    for i in range(2):
         jref = sch.next_ref("J")
         y = Y_FAN_HDR0 + i * FAN_HDR_DY
         pins = sch.place(
@@ -927,14 +1013,14 @@ def _place_fan_headers(sch, refs):
         refs["fan_headers"].append(jref)
 
     for line_idx, line in enumerate([
-        "Four chassis fan headers (spec Sec.9.5, added 2026-08-15): standard PC 3-pin",
+        "Two chassis fan headers (rev B, 2026-12-07; four in rev A): standard PC 3-pin",
         "fan pinout, 2.54mm -- pin 1 GND, pin 2 +12V, pin 3 tach.",
         "PIN 3 (TACH) IS A DELIBERATE NO-CONNECT -- DO NOT DELETE THE PIN. Power-only",
         "was chosen because the sync module's GPIO is full at 26 of 28; keeping the",
         "third pin lets a 3- or 4-pin Noctua-class plug seat with no adapter, and makes",
         "adding tach later a wire change, not a connector change.",
         "FAN_12V/FAN_RTN are dedicated nets, never AGND/DGND directly: a fan is a",
-        "commutating switching load, and its ~240mA through the analog ground would",
+        "commutating switching load, and its ~120mA through the analog ground would",
         "contradict rejecting digital isolators for an RF carrier (spec Sec.2 decision",
         "3) and on-board switchers for consistency (spec Sec.8). FAN_12V derives from",
         "+12V through F1 (polyfuse, 1206L050/15YR: 500mA hold / 1A trip) so a stalled",
@@ -1053,8 +1139,25 @@ def _place_power_good_leds(sch, refs):
     x, yy = pin_pos(X_PGOOD + GRID(15.24), y, d_pins["1"])  # K (cathode, on -12V)
     sch.label("-12V", x, yy)
 
-    refs["pgood_led"] = ["D40", "D41", "D42"]
-    refs["pgood_r"] = ["R192", "R193", "R194"]
+    # Rev B (design Sec.4a item 7): ISO_5V and NI_5V each get one, returned to their own
+    # island ground. 680 ohm as D42: (5.0 - 2.0 V typ Vf) / 680 = 4.4 mA against the
+    # APT1608EC's 30 mA DC maximum (datasheet-params.toml [apt1608ec]).
+    for rail, gnd, d_ref, r_ref, row in (("ISO_5V", "INTAN_GND", "D47", "R260", 3),
+                                         ("NI_5V", "NI_GND", "D48", "R261", 4)):
+        y = Y_PGOOD0 + row * PGOOD_DY
+        node = f"PGOOD_{d_ref}"
+        r_pins = sch.place("Device", "R", r_ref, "680", X_PGOOD, y, footprint=FOOTPRINT_R)
+        x, yy = pin_pos(X_PGOOD, y, r_pins["1"]); sch.label(rail, x, yy)
+        x, yy = pin_pos(X_PGOOD, y, r_pins["2"]); sch.label(node, x, yy)
+        d_pins = sch.place("Device", "LED", d_ref, "LED", X_PGOOD + GRID(15.24), y, footprint=FOOTPRINT_LED)
+        x, yy = pin_pos(X_PGOOD + GRID(15.24), y, d_pins["2"]); sch.label(node, x, yy)  # A
+        x, yy = pin_pos(X_PGOOD + GRID(15.24), y, d_pins["1"]); sch.label(gnd, x, yy)   # K
+
+    refs["pgood_led"] = ["D40", "D41", "D42", "D47", "D48"]
+    refs["pgood_r"] = ["R192", "R193", "R194", "R260", "R261"]
+
+
+REVB_TP_NETS = ["AGND", "DGND", "NI_GND", "NI_5V", "ISO_5V", "BARCODE_RAW", "RWD_DLVR", "STIM_TRIG_INTAN"]
 
 
 def _place_rail_test_points(sch, refs):
@@ -1090,6 +1193,17 @@ def _place_rail_test_points(sch, refs):
         sch.label(net, x, yy)
         refs["rail_tp"].append(ref)
 
+    # Rev B (design Sec.4a item 6): ground posts and the signals a bring-up needs to scope.
+    # SMD pads; TP1-TP7 keep their THT pads. TP16-TP23 are on comparators.kicad_sch.
+    refs["revb_tp"] = []
+    for i, net in enumerate(REVB_TP_NETS):
+        ref = f"TP{8 + i}"
+        y = Y_TP0 + i * TP_DY
+        pins = sch.place("Connector", "TestPoint", ref, net, X_TP_REVB, y, footprint=FOOTPRINT_TESTPOINT_SMD)
+        x, yy = pin_pos(X_TP_REVB, y, pins["1"])
+        sch.label(net, x, yy)
+        refs["revb_tp"].append(ref)
+
     for line_idx, line in enumerate([
         "PANEL-INSTRUMENTATION ADDITIONS (2026-08-15, spec Sec.9.8) -- five things a",
         "rack instrument needs that this board lacked; all landing on this sheet:",
@@ -1098,16 +1212,16 @@ def _place_rail_test_points(sch, refs):
         "   can land on. CHASSIS_GND joins DGND at exactly one point (NT3), mirroring",
         "   FAN_RTN's own NT2 -- reaches the board's single star point transitively.",
         "",
-        "2. Power-good LED per rail (D40/D41/D42, +12V/-12V/+5V): a failed rail is",
-        "   otherwise invisible until the data is wrong. ~4.5mA each, negligible",
-        "   against any rail's own real budget.",
+        "2. Power-good LED per rail (D40/D41/D42, +12V/-12V/+5V; rev B adds D47",
+        "   ISO_5V and D48 NI_5V): a failed rail is otherwise invisible until the data",
+        "   is wrong. ~4.5mA each, negligible against any rail's own real budget.",
         "",
         "3. Rail test points (TP1-7): one per voltage rail (+12V/-12V/+5V/+3V3/",
         "   ISO_P12/ISO_N12) PLUS one on INTAN_GND -- the isolated rails' own",
         "   reference, without which ISO_P12/ISO_N12 cannot be measured at all",
         "   (INTAN_GND is galvanically separate from AGND/DGND, Sec.5.3/5.5).",
-        "   AGND/DGND themselves are not dedicated here -- already trivially",
-        "   probable at any of this sheet's own many ground pads.",
+        "   Rev B adds SMD pads TP8-TP15: AGND, DGND, NI_GND, NI_5V, ISO_5V,",
+        "   BARCODE_RAW, RWD_DLVR, STIM_TRIG_INTAN (design Sec.4a item 6).",
         "",
         "4. Main input fusing (F2/F3/F4, +12V/-12V/+5V): the fans already had a",
         "   polyfuse (F1); the main rails did not. Same real part (Littelfuse",

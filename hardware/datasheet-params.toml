@@ -282,7 +282,10 @@ package_suffix = "D = DIP14, S = SIP7 (package only, not output count)"
 feeds = ["F5"]
 note = """Cross regulation is only characterised when the lighter rail carries 25-100%.
 Below that the +/-5% figure does not apply -- which is the condition the as-built design
-sits in, with ISO_N12 at ~20%."""
+sits in, with ISO_N12 at ~20%.
+
+Rev B (2026-12-07): with two INA105s instead of eight the isolated load falls to a few
+mA per rail, ~5-6% of rating, further below the 25% floor. See [ih1215d_preload]."""
 
 [ss14]
 part = "SS14"
@@ -898,6 +901,9 @@ dnc_handling = "do not route to any electrical net, not even GND or IN"
 nc_handling = "leave open or tie to GND"
 powerpad_handling = "leave open or tie to GND; solder to plane to enhance thermal performance"
 feeds = ["R3"]
+# Rev B (2026-12-07): only the TPS7A4901 (U3) remains. The TPS7A3001 (rev A's U4) had zero
+# stock at all three distributors and a 26-week lead time; U4 is now an ADP7182, see
+# [adp7182]. The TPS7A3001 values above are kept as the record of what rev A used.
 note = """TI designs these as a complementary pair with an IDENTICAL DGN pinout -- an
 audit suspicion that they had been copy-pasted in error was WRONG. Both verified against
 their own datasheets. The PowerPAD is pad 9 in the KiCad footprint and carried no net in
@@ -1301,3 +1307,114 @@ highs made with no read between the two stores, so the posted stores reached RP1
 together. It issues no barrier, so that a read returns only after the writes ahead of it
 have landed is an engineering judgment from PCIe's ordering rules and Arm's for Device
 memory, not this document's claim."""
+
+# ---------------------------------------------------------------------------
+# Breakout rev B (2026-12-07) -- docs/superpowers/specs/2026-12-07-breakout-rev-b-design.md
+# Section 4a. PDFs are in the main checkout's git-ignored
+# .superpowers/sdd/2026-11-22-breakout-routing/prefab/datasheets/.
+# ---------------------------------------------------------------------------
+
+[adp7182]
+part = "ADP7182AUJZ-R7"
+document = "Analog Devices ADP7182 data sheet, Rev. M"
+retrieved = "2026-12-07"
+url = "https://www.analog.com/media/en/technical-documentation/data-sheets/adp7182.pdf"
+document_sha256 = "bc0d37d916a8b0a5ea0c3bc9927ed4983c561203fe18f0aa6158aae9a3cfd2ff"
+role = "U4: ISO_N15_FILT -> ISO_N12, adjustable, replacing the TPS7A3001 (design Sec.4a item 3)"
+stock = "DigiKey 11,892, Active (checked 2026-12-07)"
+package = "UJ-5, 5-lead TSOT, compliant to JEDEC MO-193-AB (p.32); marking LN6 (ordering guide, p.32)"
+footprint = "Package_TO_SOT_SMD:TSOT-23-5 (KiCad descr: MO-193D variant AB)"
+pinout = "1 GND, 2 VIN, 3 EN, 4 ADJ, 5 VOUT (Table 5, p.7)"
+v_in_range_v = [-2.7, -28.0]          # p.4, Specifications
+v_in_abs_max_v = [0.3, -30.0]         # VIN to GND, Table 3, p.6
+v_adj_typ_v = -1.22                   # p.4, IOUT = -10 mA
+v_adj_range_25c_v = [-1.208, -1.232]  # p.4, IOUT = -10 mA
+v_adj_range_v = [-1.184, -1.244]      # p.4, -1 mA < IOUT < -200 mA, VIN (VOUT-0.5 V) to -28 V
+r_fb2_max_kohm = 120.0                # p.22, "RFB2 must be less than 120 kOhm"
+i_out_max_ma = -200.0                 # p.1
+i_limit_min_ma = -230.0               # p.4, current-limit threshold min (typ -350)
+v_dropout_200ma_mv = [-185.0, -360.0] # p.4, typ / max at IOUT = -200 mA
+i_gnd_200ma_ua = [-650.0, -850.0]     # p.4, typ / max at IOUT = -200 mA
+noise_fixed_uv_rms = 18.0             # p.4, 10 Hz to 100 kHz
+c_in_min_uf = 2.2                     # p.7 / p.23
+c_out_min_uf = 2.2                    # p.23
+c_esr_max_ohm = 0.2                   # p.5
+en_handling = "tie EN to VIN to enable automatically (p.7)"
+# The divider and noise-reduction network on the board (gen_breakout_power.py's
+# place_adp7182()). -VOUT = -1.22 V x (1 + RFB1/RFB2) (p.22).
+r_fb1_kohm = 115.0                    # R3, ISO_N12 -> U4_ADJ
+r_fb2_kohm = 13.0                     # R4, U4_ADJ -> INTAN_GND; Figure 87's own RFB2 (p.25)
+v_out_nominal_v = -12.01              # 1.22 x (1 + 115/13)
+r_nr_kohm = 13.0                      # R262, "nearly equal to RFB2" (p.25)
+c_nr_nf = 100.0                       # C164, reactance = RFB1 - RNR = 102k at 15.6 Hz (10-100 Hz band, p.25)
+noise_with_nr_uv_rms = 34.2           # 18 x (RPAR + RFB2) / RFB2, RPAR = 115k || 13k = 11.68k (p.25 formula)
+noise_without_nr_uv_rms = 177.0       # 18 x (1 + 115/13)
+feeds = []
+note = """Chosen because it is stocked, is a negative LDO, takes ISO_N15_FILT (about -15 V) with
+margin to its -28 V input limit and -30 V absolute maximum, and has the datasheet's own
+noise-reduction network for adjustable outputs. Its load here is a few mA (two INA105s), far
+below the -230 mA minimum current limit.
+
+It has no NR/SS pin and no exposed pad, so rev A's NR/SS capacitor (C18) and feed-forward
+capacitor (C19) are retired. A capacitor straight across RFB1 would take the error amplifier
+to unity gain at high frequency; RNR in series with CNR is the datasheet's way of keeping
+it above unity (p.25), so RNR is not optional.
+
+The noise figures are the datasheet's formula, not a measurement. Rev A's TPS7A3001 was not
+compared on the same basis; Task 14's bench should measure ISO_N12 noise on the built board."""
+
+[apt1608ec]
+part = "APT1608EC"
+document = "Kingbright APT1608EC, Spec No DSAD0924 / 1203001652, Rev V.18A, 2022-02-19"
+retrieved = "2026-12-07"
+url = "https://www.KingbrightUSA.com/images/catalog/SPEC/APT1608EC.pdf"
+document_sha256 = "bbc8a9fcec828508b6b823a278cbaab1014a453e19c30db74aeac0aea6311a1a"
+role = "every status LED (D40-D43, D47, D48): replaces KT-0603R (design Sec.4a item 7)"
+stock = "DigiKey 144,536, Active (checked 2026-12-07)"
+package = "1.6 x 0.8 mm (0603), 0.75 mm thick (p.1)"
+polarity = "pin 1 = cathode: p.1 symbol '1 -|<- 2' and the polarity mark at the pin-1 end"
+footprint = "LED_SMD:LED_0603_1608Metric_Pad1.05x0.95mm_HandSolder (pad 1 = K)"
+v_f_typ_v = 2.0                       # p.2, IF = 20 mA
+v_f_max_v = 2.5                       # p.2, IF = 20 mA
+i_f_dc_max_ma = 30.0                  # p.2, absolute maximum
+v_r_max_v = 5.0                       # p.2
+p_d_max_mw = 75.0                     # p.2
+# D47/D48 (ISO_5V, NI_5V) through 680 ohm: (5.0 - 2.0) / 680 = 4.4 mA, the same as D42.
+feeds = []
+note = """KT-0603R is LCSC-only and its pin 1 is the anode, the opposite of the KiCad LED
+footprint's pad 1. The APT1608EC is distributor-stocked and its pin 1 is the cathode, so it
+needs no orientation exception. The schematic Value stays "LED"; Task 13 carries this MPN
+into the fab BOM and CPL."""
+
+[testpoint_pad_d2]
+footprint = "TestPoint:TestPoint_Pad_D2.0mm"
+role = "TP8-TP23, the rev B test points (design Sec.4a item 6); TP1-TP7 keep their THT pads"
+note = """One SMD pad footprint everywhere, a 2.0 mm round pad on F.Cu (KiCad stock). No part
+is fitted, so there is no maker's document to cite; the choice is the controller's ruling
+of 2026-12-07."""
+
+[ih1215d_preload]
+role = "R258 (ISO_P15_RAW) and R259 (ISO_N15_RAW) to INTAN_GND, DNP (design Sec.4a item 4)"
+footprint = "Resistor_SMD:R_2010_5025Metric"
+min_load_for_cross_regulation_ma = 16.5   # 25% of [ih_series].i_out_per_rail_ma (66 mA)
+r_max_at_15v_ohm = 909.0                  # 15 V / 16.5 mA
+p_at_909_ohm_w = 0.25                     # 15^2 / 909
+note = """Pads only. The fitted value is chosen at the bench against the measured rails, net of
+the load the board already draws; 909 ohm is the largest value that alone brings a rail to
+25% of rating. A 2010 holds a 0.25 W part with margin."""
+
+[task_pc_input_pulldown]
+role = "R239-R257, 100k from every inbound *_CLAMP node to DGND (design Sec.4a item 1)"
+r_ohm = 100000.0
+lvc541_i_i_max_ua = 5.0       # SN74LVC541A, TI SCAS298O p.7, II at VI = 0 to 5.5 V, VCC 3.6 V
+ahct541_i_i_max_ua = 1.0      # SN74AHCT541, TI SCLS269Q p.5, II at VI = 5.5 V or GND
+bat54s_i_r_max_ua = 2.0       # BAT54S (onsemi BAT54SLT1/D Rev. 18, p.2), IR at VR = 25 V, 25 C
+lvc541_v_il_max_v = 0.8       # [sn74lvc541a]
+driver_load_at_5v_ua = 50.0   # 5 V / 100k, drawn from the task PC's output when it drives high
+feeds = []
+note = """Each clamp node carries one LVC541 input and two AHCT541 inputs (four on
+STIM_TRIG_CLAMP), plus the BAT54S. At the datasheets' worst-case leakage the sum is 9-11 uA,
+which across 100k is 0.9-1.1 V -- above the LVC541's 0.8 V V_IL maximum. So 100k holds an
+unplugged input LOW at typical leakage, not at the datasheet's worst case; a value of 68k or
+less would cover the worst case (11 uA x 68k = 0.75 V). 100k is the value the rev B design
+and its test specify; this note records the margin, and the choice is reported for review."""

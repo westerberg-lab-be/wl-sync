@@ -234,8 +234,10 @@ def _check_event_code_lines_reach_pi_and_ni(present: set[str]) -> None:
     for i in range(16):
         assert f"EVT_D{i}_PI" in present, f"EVT_D{i}_PI missing -- event code bit {i} does not reach the sync module"
         assert f"EVT_D{i}_NI" in present, f"EVT_D{i}_NI missing -- event code bit {i} does not reach the recording NI"
-    assert {"EVT_STROBE_PI", "EVT_STROBE_NI", "EVT_STROBE_INTAN"} <= present, (
-        "the strobe does not reach all three of module/NI/Intan"
+    # Rev B (2026-12-07, design §3.1): the strobe reaches the module and the NI. Rev A also
+    # sent it to the Intan; that leg left with opto-intan's U64.
+    assert {"EVT_STROBE_PI", "EVT_STROBE_NI"} <= present, (
+        "the strobe does not reach both the module and the NI"
     )
 
 
@@ -250,30 +252,33 @@ def test_event_code_lines_reach_pi_and_ni_fires_on_missing_line(all_nets):
 
 
 def test_event_code_lines_reach_pi_and_ni_fires_on_missing_strobe_leg(all_nets):
-    corrupted = set(all_nets) - {"EVT_STROBE_INTAN"}
+    corrupted = set(all_nets) - {"EVT_STROBE_NI"}
     with pytest.raises(AssertionError, match="strobe"):
         _check_event_code_lines_reach_pi_and_ni(corrupted)
 
 
-def _check_intan_gets_exactly_eight_analog_outputs(present: set[str]) -> None:
-    assert {f"INTAN_AO{i}" for i in range(1, 9)} <= present, "not all 8 INTAN_AO1..8 are present"
-    assert "INTAN_AO9" not in present, "INTAN_AO9 exists -- Intan's own 8-input ceiling has been exceeded"
+# Rev B (2026-12-07, design §3.2): two Intan analog outputs (PD1, PD2), not eight. The
+# Intan base controller's own 8-input ceiling still bounds it; rev B uses 2 of 8.
+def _check_intan_gets_exactly_two_analog_outputs(present: set[str]) -> None:
+    assert {"INTAN_AO1", "INTAN_AO2"} <= present, "INTAN_AO1 and INTAN_AO2 are not both present"
+    extra = sorted(n for n in present if re.fullmatch(r"INTAN_AO([3-9]|\d\d+)", n))
+    assert not extra, f"{extra} exist -- rev B sends the Intan PD1 and PD2 only"
 
 
-def test_intan_gets_exactly_eight_analog_outputs(all_nets):
-    _check_intan_gets_exactly_eight_analog_outputs(all_nets)
+def test_intan_gets_exactly_two_analog_outputs(all_nets):
+    _check_intan_gets_exactly_two_analog_outputs(all_nets)
 
 
-def test_intan_gets_exactly_eight_analog_outputs_fires_on_ninth_output(all_nets):
-    corrupted = set(all_nets) | {"INTAN_AO9"}
-    with pytest.raises(AssertionError, match="INTAN_AO9"):
-        _check_intan_gets_exactly_eight_analog_outputs(corrupted)
+def test_intan_gets_exactly_two_analog_outputs_fires_on_third_output(all_nets):
+    corrupted = set(all_nets) | {"INTAN_AO3"}
+    with pytest.raises(AssertionError, match="INTAN_AO3"):
+        _check_intan_gets_exactly_two_analog_outputs(corrupted)
 
 
-def test_intan_gets_exactly_eight_analog_outputs_fires_on_missing_output(all_nets):
-    corrupted = set(all_nets) - {"INTAN_AO4"}
+def test_intan_gets_exactly_two_analog_outputs_fires_on_missing_output(all_nets):
+    corrupted = set(all_nets) - {"INTAN_AO2"}
     with pytest.raises(AssertionError):
-        _check_intan_gets_exactly_eight_analog_outputs(corrupted)
+        _check_intan_gets_exactly_two_analog_outputs(corrupted)
 
 
 ALL_16_SOURCES = [
@@ -915,10 +920,13 @@ def test_driver_pin_sink_load(nodes, values):
 
 def test_driver_pin_sink_load_fires_on_doubled_led(nodes, values):
     """The defect verbatim: opto-intan's own LED put back onto the net opto-ni's LED is
-    already on, so one HCT541 pin drives both."""
+    already on, so one HCT541 pin drives both. Rev B: U64 is gone, so the stim trigger's
+    Intan LED (U65 channel 2) is moved onto STIM_TRIG_BUF, which U61's NI LED is on."""
+    led = ("U65", "8", "CATHODE2_8", "passive")
     corrupted = dict(nodes)
-    corrupted["EVT_STROBE_BUF"] = list(nodes["EVT_STROBE_BUF"]) + [("U64", "2", "CATHODE1_2", "passive")]
-    with pytest.raises(AssertionError, match=r"U10 pin 18"):
+    corrupted["STIM_TRIG_INTAN_BUF"] = [n for n in nodes["STIM_TRIG_INTAN_BUF"] if tuple(n) != led]
+    corrupted["STIM_TRIG_BUF"] = list(nodes["STIM_TRIG_BUF"]) + [led]
+    with pytest.raises(AssertionError, match=r"U10 pin 16"):
         _check_driver_pin_sink_load(corrupted, values)
 
 
@@ -2064,7 +2072,12 @@ def test_isolated_supply_loading(nodes, values, params):
 
 def test_isolated_supply_loading_fires_when_iso_5v_is_drawn_through_the_module(nodes, values, params):
     """The defect verbatim: ISO_5V supplied by a linear regulator off ISO_P12, so the
-    whole digital branch is drawn through the isolated module's positive rail."""
+    whole digital branch is drawn through the isolated module's positive rail.
+
+    Rev B (2026-12-07): with two INA105s instead of eight, that branch no longer takes
+    ISO_P12 over the module's 66 mA rating (about 53 mA), so the rating assertion no longer
+    fires. The same defect is caught by the balance assertion instead: ISO_P12 at ~53 mA
+    against ISO_N12 at ~4 mA is far outside the range cross-regulation is specified for."""
     ldo = "UDBG96"
     corrupted_values = dict(values) | {ldo: "LD1117S50TR_SOT223"}
     corrupted = dict(nodes)
@@ -2075,7 +2088,7 @@ def test_isolated_supply_loading_fires_when_iso_5v_is_drawn_through_the_module(n
         n for n in nodes["ISO_5V"] if not (n[0].startswith("U") and "power_out" in n[3])
     ] + [(ldo, "2", "VO_2", "power_out")]
     corrupted["ISO_P12"] = list(nodes.get("ISO_P12", [])) + [(ldo, "3", "VI_3", "power_in")]
-    with pytest.raises(AssertionError, match=r"LINEAR regulator"):
+    with pytest.raises(AssertionError, match=r"unbalanced"):
         _check_isolated_supply_loading(corrupted, corrupted_values, params)
 
 
@@ -2254,64 +2267,70 @@ def test_tia_compensation_fires_on_over_compensation(nodes, values, params):
         _check_tia_compensation(nodes, corrupted, params)
 
 
-# --- 24: the mux must tap a BUFFERED node (M2). ----------------------------------------
+# --- 24: the Intan amplifiers must tap a BUFFERED node (M2). --------------------------
 
 
-def _check_mux_taps_are_buffered(nodes, values) -> None:
-    """Finding M2. Every analog mux input must sit on a node driven by an amplifier
-    output, never on a passive node behind a series resistor.
+def _check_intan_taps_are_buffered(nodes, values) -> None:
+    """Finding M2, restated for rev B (2026-12-07). Rev A asked it of every ADG1206 mux
+    input; rev B has no muxes, and the INA105s tap their sources directly, so it is asked
+    of every INA105's non-inverting input (pin 3) instead. That input must sit on a node
+    driven by an amplifier output, never on a passive node behind a series resistor.
 
-    Why it matters is one hop further on than the mux. The Intan-side `INA105` receives
-    the mux output on IN+ with AGND on IN-, so ANY series resistance in the mux leg
-    unbalances that bridge and drops its CMRR by 1/(R_series/50k). The mux's own ~180 ohm
-    R_on is unavoidable and costs ~49 dB, which is adequate. Tapping BEHIND a 1.6k
-    anti-alias resistor adds that to the leg as well and takes it to ~30 dB -- so the two
-    photodiode channels alone were an order of magnitude worse at rejecting the
-    inter-rack ground offset every other channel handles fine.
-
-    Stated over every mux input, not over the two channels known to be wrong: the defect
-    is a tap point, and a future channel added the same way would be equally wrong.
+    The INA105 receives the source on IN+ with AGND on IN-, so ANY series resistance in
+    that leg unbalances its 25k/25k bridge and drops its CMRR by 1/(R_series/50k). Tapping
+    BEHIND the photodiodes' 1.6k anti-alias resistor would take it to ~30 dB, and would
+    load the 1.6k / 6.8nF filter with 50k (design §4a item 10).
     """
-    part_nets = _part_nets(nodes)
     two_pin = _two_terminal_passive_refs(nodes)
-    mux_refs = {r for r, v in values.items() if v.startswith("ADG1206")}
-    assert mux_refs, "no ADG1206 mux found at all -- this check would pass vacuously"
+    # The Intan-side INA105s: the ones referenced to the isolated INTAN_GND. The front
+    # end's own INA105s receive the panel inputs behind their clamps, by design.
+    amps = {r for r, v in values.items() if v.startswith("INA105")
+            and any(r == rr for rr, *_ in nodes.get("INTAN_GND", []))}
+    assert amps, "no INTAN_GND-referenced INA105 found -- this check would pass vacuously"
 
     unbuffered = []
     for name, nl in nodes.items():
-        muxes_here = {ref for ref, _p, _pf, _t in nl if ref in mux_refs}
-        if not muxes_here:
+        here = {ref for ref, p, _pf, _t in nl if ref in amps and p == "3"}
+        if not here:
             continue
-        if name in RAIL_VOLTS or name.startswith("MUX_"):
-            continue  # supply and address lines, not signal inputs
         driven = any(
             "output" in pt for ref, _p, _pf, pt in nl
-            if ref.startswith("U") and ref not in mux_refs
+            if ref.startswith("U") and ref not in amps
         )
         if driven:
             continue
-        # Not amplifier-driven: is it passive behind a series resistor?
         series = sorted(
             r for r in {rr for rr, _p, _pf, _t in nl} & set(two_pin)
             if r.startswith("R") and not ({n for n in two_pin[r]} & set(RAIL_VOLTS))
         )
-        if series:
-            unbuffered.append((name, sorted(muxes_here), series))
+        unbuffered.append((name, sorted(here), series))
     assert not unbuffered, (
-        f"{len(unbuffered)} mux input net(s) tap a passive node behind series resistance "
-        f"rather than an amplifier output:\n  "
+        f"{len(unbuffered)} INA105 input net(s) are not driven by an amplifier output:\n  "
         + "\n  ".join(
-            f"{net}: {len(m)} mux input(s) behind series resistor(s) {s}"
+            f"{net}: INA105 {m} behind series resistor(s) {s or 'none'}"
             for net, m, s in unbuffered
         )
-        + "\nFinding M2. Series resistance in the mux leg unbalances the INA105 that "
-        "receives it -- CMRR falls to 1/(R_series/50k). Retap to the unity-gain buffer "
-        "that already exists on these nodes; it is a net reassignment, not a new part."
+        + "\nFinding M2. Series resistance in the INA105's IN+ leg unbalances its bridge "
+        "-- CMRR falls to 1/(R_series/50k). Tap the unity-gain buffer output instead."
     )
 
 
-def test_mux_taps_are_buffered(nodes, values):
-    _check_mux_taps_are_buffered(nodes, values)
+def test_intan_taps_are_buffered(nodes, values):
+    _check_intan_taps_are_buffered(nodes, values)
+
+
+def test_intan_taps_are_buffered_fires_on_the_filter_node(nodes, values):
+    """Design §4a item 10's rejected option: PD1's INA105 retapped to A_PD1, the node
+    between the 1.6k anti-alias resistor and its 6.8nF capacitor."""
+    amp = next(r for r, v in sorted(values.items()) if v.startswith("INA105")
+               and any(r == rr for rr, *_ in nodes["INTAN_GND"]))
+    src = next(n for n, nl in nodes.items() if any(r == amp and p == "3" for r, p, *_ in nl))
+    pin = next(tuple(x) for x in nodes[src] if x[0] == amp and x[1] == "3")
+    corrupted = dict(nodes)
+    corrupted[src] = [x for x in nodes[src] if tuple(x) != pin]
+    corrupted["A_PD1"] = list(nodes["A_PD1"]) + [pin]
+    with pytest.raises(AssertionError, match=r"A_PD1: INA105"):
+        _check_intan_taps_are_buffered(corrupted, values)
 
 
 # --- 25: pull-up RC against the timing the signal actually needs (M4). -----------------
@@ -2759,8 +2778,14 @@ def test_db37_shell_fires_when_the_shell_floats(nodes, values):
 
 
 def _check_ldo_powerpads_on_their_own_ground(nodes, values) -> None:
-    ldos = sorted(r for r, v in values.items() if v in ("TPS7A4901", "TPS7A3001"))
-    assert len(ldos) == 2, f"expected the TPS7A4901/TPS7A3001 pair, found {ldos}"
+    # Rev B (2026-12-07): U4 is an ADP7182 (TSOT-23-5, no exposed pad), so U3 is the only
+    # PowerPAD part left. U4's own ground, its GND pin 1, must still be on INTAN_GND.
+    ldos = sorted(r for r, v in values.items() if v == "TPS7A4901")
+    assert ldos == ["U3"], f"expected the TPS7A4901 at U3, found {ldos}"
+    assert values.get("U4", "").startswith("ADP7182"), f"U4 is {values.get('U4')!r}"
+    assert _net_of_pin(nodes, "U4", "1") == {"INTAN_GND"}, (
+        f"U4 ({values['U4']}) GND pin 1 is on {sorted(_net_of_pin(nodes, 'U4', '1'))}"
+    )
     for u in ldos:
         pad, gnd = _net_of_pin(nodes, u, "9"), _net_of_pin(nodes, u, "4")
         assert pad == {"INTAN_GND"}, (
@@ -2777,6 +2802,264 @@ def test_ldo_powerpads_on_their_own_ground(nodes, values):
 def test_ldo_powerpads_fires_when_a_pad_has_no_net(nodes, values):
     """The as-built board verbatim: pad 9 with no net."""
     corrupted = dict(nodes)
-    corrupted["INTAN_GND"] = [n for n in nodes["INTAN_GND"] if not (n[0] == "U4" and n[1] == "9")]
-    with pytest.raises(AssertionError, match=r"U4 .*no net at all"):
+    corrupted["INTAN_GND"] = [n for n in nodes["INTAN_GND"] if not (n[0] == "U3" and n[1] == "9")]
+    with pytest.raises(AssertionError, match=r"U3 .*no net at all"):
         _check_ldo_powerpads_on_their_own_ground(corrupted, values)
+
+
+# ===========================================================================
+# Rev B (2026-12-07): docs/superpowers/specs/2026-12-07-breakout-rev-b-design.md §3.1,
+# §3.2 and §4a. The Intan is the base RHS controller (two analog inputs, two digital
+# inputs, one digital output), so the mux bank and the MCP23017s that addressed it leave
+# the board. The design review's digital and power fixes land in the same change.
+# ===========================================================================
+
+# Every task-PC inbound buffer: U5-U7 (LVC541, the module/NI legs), U8-U10 (AHCT541, the
+# LED-driving legs) and U70-U72 (their parallel halves). A clamp net that reaches any of
+# them is a task-PC input that floats when J3 is unplugged.
+TASK_PC_INPUT_BUFFERS = {"U5", "U6", "U7", "U8", "U9", "U10", "U70", "U71", "U72"}
+REV_B_INTAN_ANALOG_SOURCES = {"A_PD1_NI_BUF", "A_PD2_NI_BUF"}
+REV_B_DROPPED_INTAN_NET = re.compile(r"(EVT_STROBE|RWD_CMD|RWD_DLVR)_INTAN")
+REV_B_TEST_POINT_NETS = {
+    "AGND", "DGND", "NI_GND", "NI_5V", "ISO_5V", "BARCODE_RAW", "RWD_DLVR", "STIM_TRIG_INTAN",
+}
+
+
+def test_no_mux_bank(nodes, values):
+    muxes = sorted(r for r, v in values.items() if re.search(r"ADG1206|MUX506", v))
+    assert not muxes, f"rev B has no Intan mux bank, found {muxes}"
+    addr = sorted(n for n in nodes if re.fullmatch(r"MUX\d+_A[0-3]", n))
+    assert not addr, f"mux address nets left behind: {addr}"
+
+
+def _check_intan_has_two_analog_outputs(nodes, values) -> None:
+    inas = sorted(r for r, v in values.items() if v.startswith("INA105"))
+    driving = [
+        u for u in inas
+        if any(re.fullmatch(r"INTAN_AO\d+(_BUF)?", n) for n in _net_of_pin(nodes, u, "6"))
+    ]
+    assert len(driving) == 2, f"expected 2 INA105s driving INTAN_AO*, found {driving}"
+    plus = set().union(*(_net_of_pin(nodes, u, "3") for u in driving))
+    assert plus == REV_B_INTAN_ANALOG_SOURCES, (
+        f"the Intan amplifiers' +In nets are {sorted(plus)}; design §4a item 10 taps "
+        f"{sorted(REV_B_INTAN_ANALOG_SOURCES)} (the U32 outputs), not the filtered A_PD nodes"
+    )
+    outs = sorted(n for n in nodes if re.fullmatch(r"INTAN_AO\d+", n))
+    assert outs == ["INTAN_AO1", "INTAN_AO2"], f"Intan analog output nets: {outs}"
+
+
+def test_intan_has_two_analog_outputs(nodes, values):
+    _check_intan_has_two_analog_outputs(nodes, values)
+
+
+def test_intan_has_two_analog_outputs_fires_on_the_filtered_tap(nodes, values):
+    """Design §4a item 10: tapping A_PD1 would load the 1.6k / 6.8nF filter with 50k."""
+    corrupted = {k: list(v) for k, v in nodes.items()}
+    for net in REV_B_INTAN_ANALOG_SOURCES:
+        moved = [n for n in corrupted[net] if values.get(n[0], "").startswith("INA105")]
+        corrupted[net] = [n for n in corrupted[net] if n not in moved]
+        corrupted.setdefault("A_PD1", []).extend(moved)
+    with pytest.raises(AssertionError, match=r"\+In nets"):
+        _check_intan_has_two_analog_outputs(corrupted, values)
+
+
+def _opto_outputs_pulled_to(nodes, values, rail: str) -> set[str]:
+    """Open-collector optocoupler outputs whose net is pulled up to `rail`, spares excluded."""
+    optos = {r for r, v in values.items() if v.startswith("ACSL-")}
+    out = set()
+    for net, nl in nodes.items():
+        if net.startswith("OPTO_INTAN_SPARE") or net.startswith("unconnected-"):
+            continue
+        if any(r in optos and pt == "open_collector" for r, _p, _pf, pt in nl):
+            if _bridging_resistor_refs(nodes, net, rail):
+                out.add(net)
+    return out
+
+
+def _check_intan_digital(nodes, values) -> None:
+    to_intan = _opto_outputs_pulled_to(nodes, values, "ISO_5V")
+    assert to_intan == {"BARCODE_INTAN", "STIM_TRIG_INTAN"}, (
+        f"Intan-side opto outputs are {sorted(to_intan)}; rev B sends the Intan exactly the "
+        f"barcode and the stim trigger (design §3.1)"
+    )
+    # The inbound channel's output is on the main side; the NI optos' outputs are on NI_5V.
+    acsl6420 = sorted(r for r, v in values.items() if v.startswith("ACSL-6420"))
+    from_intan = {
+        n for n in _opto_outputs_pulled_to(nodes, values, "+5V")
+        if any(r in acsl6420 for r, *_ in nodes[n])
+    }
+    assert from_intan == {"RHS_STIM_OUT"}, f"Intan inbound opto channels: {sorted(from_intan)}"
+    dropped = sorted(n for n in nodes if REV_B_DROPPED_INTAN_NET.match(n))
+    assert not dropped, f"nets rev B drops from the Intan still exist: {dropped}"
+
+
+def test_intan_digital_is_barcode_stim_in_stim_out(nodes, values):
+    _check_intan_digital(nodes, values)
+
+
+def test_intan_digital_fires_on_a_third_output(nodes, values):
+    corrupted = dict(nodes)
+    corrupted["EVT_STROBE_INTAN"] = [("U65", "10", "VO2_10", "open_collector"), ("R999", "2", "", "passive")]
+    corrupted["ISO_5V"] = list(nodes["ISO_5V"]) + [("R999", "1", "", "passive")]
+    with pytest.raises(AssertionError, match=r"Intan-side opto outputs"):
+        _check_intan_digital(corrupted, values)
+
+
+def _intan_bnc_bodies(nodes, values) -> list[str]:
+    bodies = _panel_bnc_refs(values)
+    return sorted(r for r in bodies if any(ref == r for ref, *_ in nodes.get("INTAN_GND", [])))
+
+
+def test_intan_bnc_bodies(nodes, values):
+    bodies = _intan_bnc_bodies(nodes, values)
+    assert len(bodies) == 3, f"rev B has 3 Intan BNC bodies (design §3.2), found {bodies}"
+    centre = {}
+    for body in bodies:
+        for pad in BNC_CENTRE_PADS:
+            (net,) = _net_of_pin(nodes, body, pad) or {"<no net>"}
+            centre[(body, pad)] = net
+    named = {"BARCODE_INTAN_BNC", "STIM_TRIG_INTAN_BNC", "RHS_STIM_BNC", "INTAN_AO1", "INTAN_AO2"}
+    assert named <= set(centre.values()), f"Intan BNC ports carry {sorted(centre.values())}"
+    pairs = {frozenset(centre[(b, p)] for p in BNC_CENTRE_PADS) for b in bodies}
+    assert frozenset({"BARCODE_INTAN_BNC", "STIM_TRIG_INTAN_BNC"}) in pairs
+    assert frozenset({"INTAN_AO1", "INTAN_AO2"}) in pairs
+    spare = [k for k, n in centre.items() if n not in named]
+    assert len(spare) == 1 and centre[spare[0]].startswith("unconnected-"), (
+        f"the sixth port is the one spare, with no net: {spare}"
+    )
+
+
+def test_no_mcp23017(values):
+    expanders = sorted(r for r, v in values.items() if "MCP23017" in v)
+    assert not expanders, f"rev B has no MCP23017 (they only drove mux addresses): {expanders}"
+
+
+def _check_mcp4728_ldac(nodes, values) -> None:
+    (dac,) = [r for r, v in values.items() if v == "MCP4728"]
+    ldac = [(n, nl) for n, nl in nodes.items()
+            if any(r == dac and pf.startswith("~{LDAC}") for r, _p, pf, _t in nl)]
+    assert len(ldac) == 1, f"{dac} LDAC on {[n for n, _ in ldac]}"
+    net, nl = ldac[0]
+    assert net != "AGND", f"{dac} LDAC is on AGND: its I2C address can never be reprogrammed"
+    gp = [(r, pf) for r, _p, pf, _t in nl
+          if values.get(r) == "MCP2221A" and re.match(r"GP\d", pf)]
+    assert gp, f"{dac} LDAC net {net} reaches no MCP2221A GP pin: {nl}"
+
+
+def test_mcp4728_ldac_on_mcp2221a_gpio(nodes, values):
+    _check_mcp4728_ldac(nodes, values)
+
+
+def test_mcp4728_ldac_fires_when_tied_to_agnd(nodes, values):
+    corrupted = {k: [n for n in v if not (n[0] == "U55" and n[1] == "4")] for k, v in nodes.items()}
+    corrupted["AGND"] = corrupted["AGND"] + [("U55", "4", "~{LDAC}_4", "input")]
+    with pytest.raises(AssertionError, match=r"LDAC is on AGND"):
+        _check_mcp4728_ldac(corrupted, values)
+
+
+def _check_task_pc_inputs_pulled_down(nodes, values) -> None:
+    clamps = sorted(
+        n for n, nl in nodes.items()
+        if n.endswith("_CLAMP") and any(r in TASK_PC_INPUT_BUFFERS for r, *_ in nl)
+    )
+    assert len(clamps) == 19, f"expected 19 task-PC input clamp nets, found {len(clamps)}: {clamps}"
+    floating = []
+    for net in clamps:
+        pd = [r for r in _bridging_resistor_refs(nodes, net, "DGND")
+              if (ohms := _parse_ohms(values.get(r, ""))) and abs(ohms - 100e3) <= 1e3]
+        if not pd:
+            floating.append(net)
+    assert not floating, (
+        f"task-PC inputs with no 100k pull-down to DGND: {floating} -- with J3 unplugged they "
+        f"float, and STIM_TRIG fires stimulation on the RHS (design §4a item 1)"
+    )
+
+
+def test_task_pc_inputs_pulled_down(nodes, values):
+    _check_task_pc_inputs_pulled_down(nodes, values)
+
+
+def test_task_pc_inputs_pulled_down_fires_on_a_missing_pulldown(nodes, values):
+    victims = _bridging_resistor_refs(nodes, "STIM_TRIG_CLAMP", "DGND")
+    corrupted = {k: [n for n in v if n[0] not in victims] for k, v in nodes.items()}
+    with pytest.raises(AssertionError, match=r"STIM_TRIG_CLAMP"):
+        _check_task_pc_inputs_pulled_down(corrupted, values)
+
+
+def test_fan_headers_two(nodes, values):
+    fans = sorted({r for r, *_ in nodes.get("FAN_RTN", []) if values.get(r, "").startswith("Chassis fan")})
+    assert len(fans) == 2, f"rev B has two fan headers (design §4a item 8), found {fans}"
+
+
+def _led_on_rail(nodes, values, rail: str, ret: str) -> list[tuple[str, str]]:
+    """(resistor, LED) pairs forming rail -> R -> LED -> ret."""
+    part_nets = _part_nets(nodes)
+    found = []
+    for r in _two_terminal_passive_refs(nodes):
+        if not r.startswith("R") or rail not in part_nets[r]:
+            continue
+        (mid,) = part_nets[r] - {rail} or {None}
+        for d, dn in part_nets.items():
+            if values.get(d) == "LED" and dn == {mid, ret}:
+                found.append((r, d))
+    return found
+
+
+def test_status_leds(nodes, values):
+    for rail, ret in (("ISO_5V", "INTAN_GND"), ("NI_5V", "NI_GND")):
+        assert _led_on_rail(nodes, values, rail, ret), f"no status LED (with series R) on {rail}"
+    kt = sorted(r for r, v in values.items() if v == "KT-0603R")
+    assert not kt, f"KT-0603R is LCSC-only with pin 1 on the anode (design §4a item 7): {kt}"
+
+
+def _check_test_points(nodes, values) -> None:
+    tp_nets = {n for n, nl in nodes.items() if any(r.startswith("TP") for r, *_ in nl)}
+    dac_outs = {n for n, nl in nodes.items()
+                if any(values.get(r) == "MCP4728" and pf.startswith("VOUT") for r, _p, pf, _t in nl)}
+    # The threshold comparators are the LM339 the DAC feeds; the frame-time LM339 has none.
+    comparators = {r for n in dac_outs for r, *_ in nodes[n] if values.get(r) == "LM339"}
+    comp_outs = {n for n, nl in nodes.items()
+                 if any(r in comparators and t == "open_collector" for r, _p, _pf, t in nl)}
+    assert len(dac_outs) == 4 and len(comp_outs) == 4, (dac_outs, comp_outs)
+    missing = sorted((REV_B_TEST_POINT_NETS | dac_outs | comp_outs) - tp_nets)
+    assert not missing, f"no test point on {missing} (design §4a item 6)"
+
+
+def test_test_points(nodes, values):
+    _check_test_points(nodes, values)
+
+
+def test_test_points_fire_on_a_missing_point(nodes, values):
+    corrupted = {k: [n for n in v if not (n[0].startswith("TP") and k == "PD1_COMP_THR")]
+                 for k, v in nodes.items()}
+    with pytest.raises(AssertionError, match=r"PD1_COMP_THR"):
+        _check_test_points(corrupted, values)
+
+
+def _check_ih1215d_preload_pads(nodes, values) -> None:
+    (dcdc,) = [r for r, v in values.items() if v == "IH1215D"]
+    pins = {pf: n for n, nl in nodes.items() for r, _p, pf, _t in nl if r == dcdc}
+    ret = pins["0V_6"]
+    for out in ("+Vout_5", "-Vout_4"):
+        assert _bridging_resistor_refs(nodes, pins[out], ret), (
+            f"no preload pad from {dcdc} {out} ({pins[out]}) to {ret}: cross regulation is "
+            f"specified only from 25% load (design §4a item 4)"
+        )
+
+
+def test_ih1215d_preload_pads(nodes, values):
+    _check_ih1215d_preload_pads(nodes, values)
+
+
+def test_ih1215d_preload_pads_fire_on_a_missing_pad(nodes, values):
+    victims = _bridging_resistor_refs(nodes, "ISO_N15_RAW", "INTAN_GND")
+    corrupted = {k: [n for n in v if n[0] not in victims] for k, v in nodes.items()}
+    with pytest.raises(AssertionError, match=r"-Vout_4"):
+        _check_ih1215d_preload_pads(corrupted, values)
+
+
+def test_u4_is_not_tps7a3001(nodes, values):
+    assert "TPS7A3001" not in values.values(), (
+        "TPS7A3001 has no stock at any distributor and a 26-week lead (design §4a item 3)"
+    )
+    assert any(r == "U4" for r, *_ in nodes["ISO_N12"]), "U4 no longer makes ISO_N12"

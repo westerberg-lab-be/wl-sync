@@ -5,6 +5,29 @@ Intan domain's own isolated ground (INTAN_GND): 5 outbound channels (DGND -> INT
 1 inbound channel (INTAN_GND -> DGND, RHS_STIM_OUT, the one signal originating inside the
 Intan domain), all six terminating on their own panel BNC.
 
+REV B (2026-12-07, docs/superpowers/specs/2026-12-07-breakout-rev-b-design.md §3.1, §3.2).
+The Intan is the base RHS controller, with two digital inputs and one digital output, so
+this sheet now carries 2 outbound channels (BARCODE_INTAN, STIM_TRIG_INTAN) and the 1
+inbound (RHS_STIM_OUT), all on U65, the ACSL-6420:
+  ch1 (1->2) BARCODE_INTAN_BUF -> BARCODE_INTAN     LED R173, pull-up R174, series R205
+  ch2 (1->2) STIM_TRIG_INTAN_BUF -> STIM_TRIG_INTAN  LED R179, pull-up R180, series R208
+  ch3 (2->1) RHS_STIM_ISO_BUF -> RHS_STIM_OUT        LED R183, pull-up R184
+  ch4 (2->1) spare, OPTO_INTAN_SPARE2_*              LED R185, pull-up R186
+The 2 + 2 direction split is the part's own (Broadcom AV02-0235EN); the map is the
+builder's call within it (design §3.2). Each surviving resistor keeps the ref it had on
+its signal in rev A. Removed with U64 (the ACSL-6400 that carried EVT_STROBE, BARCODE,
+RWD_CMD and RWD_DLVR): R171-R172, R175-R178 (its other LED and pull-up resistors), C139-C140
+(its bypass), R181-R182 (rev A's ch2 spare, which ch2 now uses), R204, R206 and R207 (the
+dropped channels' BNC series resistors) and J48 (J49 burned). The Intan BNC set is two
+bodies on this sheet: J46 = (BARCODE_INTAN, STIM_TRIG_INTAN) and J50 = (RHS stim status in,
+spare). Design §3.2 lists J46 among the removed bodies, but it also requires three Intan
+bodies in all, and with intan-analog's J43 these two are the only way to get there.
+EVT_STROBE, RWD_CMD and RWD_DLVR still reach the recording NI (opto-ni.kicad_sch).
+
+The paragraphs below are rev A's account (Task 11), kept for its derivations; where they
+count channels, packages or ISO_5V loads, the rev-B numbers above and in
+hardware/datasheet-params.toml supersede them.
+
 PART MIX -- A CORRECTION FOUND BY THIS TASK'S OWN PIN-LEVEL VERIFICATION, not assumed going
 in: one Broadcom ACSL-6400 (quad, all-in-one -- same part opto-ni.kicad_sch uses, 4
 channels, all outbound: EVT_STROBE_BUF/BARCODE_PI/RWD_CMD_BUF/RWD_DLVR) PLUS one ACSL-6420
@@ -259,24 +282,14 @@ X_NOTE3, Y_NOTE3 = GRID(370), GRID(200)
 X_NOTE4, Y_NOTE4 = GRID(370), GRID(290)
 NOTE_DY = GRID(5.08)
 
-# ---------------------------------------------------------------------------
-# ACSL-6400 (package A, all 4 channels outbound -- same pin map opto-ni.kicad_sch uses).
-# ---------------------------------------------------------------------------
-ACSL6400_CH_PINS = {
-    0: ("1", "2", "14"),
-    1: ("3", "4", "13"),
-    2: ("5", "6", "12"),
-    3: ("7", "8", "11"),
-}
-ACSL6400_PIN_GND = ["9", "16"]
-ACSL6400_PIN_VDD = ["10", "15"]
+# Rev A's package A (an ACSL-6400) left in rev B; see the module docstring, REV B.
 
 # ACSL-6420 (package B, bi-directional 2/2) -- Broadcom AV02-0235EN Figure 6/12, both
 # agree exactly (see gen_wl_sync_lib.py's own "ACSL-6420" comment for the full account).
 # Direction "1->2": LED on VDD1/GND1, output (VOx) on VDD2/GND2.
 ACSL6420_DIR_1TO2 = {
     1: ("5", "6", "11"),  # ch1: ANODE1, CATHODE1, VO1
-    2: ("7", "8", "10"),  # ch2 (spare): ANODE2, CATHODE2, VO2
+    2: ("7", "8", "10"),  # ch2 (rev B: stim trigger): ANODE2, CATHODE2, VO2
 }
 # Direction "2->1": LED on VDD2/GND2, output (VOx) on VDD1/GND1.
 ACSL6420_DIR_2TO1 = {
@@ -323,15 +336,13 @@ PULLUP_OHMS = "3.9k"  # fix round 2 -- corrected from 10k, which exceeded ACSL-6
 # spends that package's last 5 spare channels producing exactly the three *_INTAN_BUF
 # nets below plus both RWD_DLVR legs) and gen_breakout_pi_interface.py's own
 # BARCODE_OPTO_LEGS. Nothing on this sheet may share a source net with opto-ni again.
+# Rev B: two outbound channels, both on U65's 1->2 half (module docstring, REV B).
+# (ACSL-6420 channel, source_net, final_net, LED R, pull-up R)
 OUTBOUND_CHANNELS = [
-    ("EVT_STROBE_INTAN_BUF", "EVT_STROBE_INTAN"),
-    ("BARCODE_INTAN_BUF", "BARCODE_INTAN"),
-    ("RWD_CMD_INTAN_BUF", "RWD_CMD_INTAN"),
-    ("RWD_DLVR_INTAN_BUF", "RWD_DLVR_INTAN"),
+    (1, "BARCODE_INTAN_BUF", "BARCODE_INTAN", "R173", "R174"),
+    (2, "STIM_TRIG_INTAN_BUF", "STIM_TRIG_INTAN", "R179", "R180"),
 ]
-assert len(OUTBOUND_CHANNELS) == 4
-STIM_TRIG_CHANNEL = ("STIM_TRIG_INTAN_BUF", "STIM_TRIG_INTAN")
-assert all(src.endswith("_INTAN_BUF") for src, _final in OUTBOUND_CHANNELS + [STIM_TRIG_CHANNEL]), (
+assert all(src.endswith("_INTAN_BUF") for _ch, src, _final, _rl, _rp in OUTBOUND_CHANNELS), (
     "every outbound LED on this sheet must be driven by its OWN _INTAN_BUF leg, never by "
     "a net shared with opto-ni.kicad_sch's own LED for the same signal"
 )
@@ -467,7 +478,8 @@ def bidirectional_clamp(sch, x, y, net_signal, net_hi, net_lo):
     return ref
 
 
-def opto_channel(sch, x_pkg, y_pkg, pkg_pins, ch_pins, row_y, led_hi, led_lo_source, pu_hi, final_net):
+def opto_channel(sch, x_pkg, y_pkg, pkg_pins, ch_pins, row_y, led_hi, led_lo_source, pu_hi, final_net,
+                 led_ref=None, pu_ref=None):
     """One optocoupler channel, non-inverting (see module docstring, TOPOLOGY):
     `led_hi` --[R_LED]--> ANODE ; CATHODE --> `led_lo_source` (the driving signal).
     `pu_hi` --[R_PU]--> VOx/`final_net`. `led_hi`/`pu_hi` are the LOCAL "high" rail on
@@ -480,11 +492,11 @@ def opto_channel(sch, x_pkg, y_pkg, pkg_pins, ch_pins, row_y, led_hi, led_lo_sou
     # already the rail this LED's anode hangs from, so the selection needs no new
     # parameter and cannot disagree with the wiring it is chosen for.
     r_ohms = LED_R_OHMS_ISO if led_hi == "ISO_5V" else LED_R_OHMS_MAIN
-    r_led = two_pin(sch, "Device", "R", "R", r_ohms, X_LEDR, row_y, led_hi, anode_net, footprint=FOOTPRINT_R)
+    r_led = two_pin(sch, "Device", "R", "R", r_ohms, X_LEDR, row_y, led_hi, anode_net, footprint=FOOTPRINT_R, ref=led_ref)
     lbl(sch, x_pkg, y_pkg, pkg_pins, anode_pin, anode_net)
     lbl(sch, x_pkg, y_pkg, pkg_pins, cathode_pin, led_lo_source)
 
-    r_pu = two_pin(sch, "Device", "R", "R", PULLUP_OHMS, X_PULLUP, row_y, pu_hi, final_net, footprint=FOOTPRINT_R)
+    r_pu = two_pin(sch, "Device", "R", "R", PULLUP_OHMS, X_PULLUP, row_y, pu_hi, final_net, footprint=FOOTPRINT_R, ref=pu_ref)
     lbl(sch, x_pkg, y_pkg, pkg_pins, vo_pin, final_net)
     return r_led, r_pu
 
@@ -507,10 +519,17 @@ def opto_channel(sch, x_pkg, y_pkg, pkg_pins, ch_pins, row_y, led_hi, led_lo_sou
 # straight into the output transistor. Refdes minted out of band -- this sheet's counters
 # are pinned and its range fully spent.
 BNC_SERIES_OHMS = "100"
-BNC_SERIES_REFS = {
-    "EVT_STROBE_INTAN": "R204", "BARCODE_INTAN": "R205", "RWD_CMD_INTAN": "R206",
-    "RWD_DLVR_INTAN": "R207", "STIM_TRIG_INTAN": "R208",
-}
+BNC_SERIES_REFS = {"BARCODE_INTAN": "R205", "STIM_TRIG_INTAN": "R208"}  # rev B; R204,
+# R206 and R207 left with the channels they served
+ACSL6420_REF = "U65"
+ACSL6420_BYPASS_REFS = ("C141", "C142")  # (+5V/DGND at GND1, ISO_5V/INTAN_GND at GND2)
+RHS_CHANNEL_REFS = ("R183", "R184")      # ch3 LED (ISO_5V), pull-up (+5V)
+SPARE_CHANNEL_REFS = ("R185", "R186")    # ch4 LED (ISO_5V), pull-up (+5V)
+RHS_STIM_SERIES_REF = "R187"
+RHS_STIM_CLAMP_REF = "D39"
+# bnc_dual.py's allocator takes body refs from next_ref("J"); these seeds land the two
+# bodies on their rev-A refs (J47 and J51 stay burned, as before).
+J_SEED_BEFORE = {"J46": 45, "J50": 49}
 X_BNC_SERIES = GRID(205)  # series-R column, between the pull-up column and the BNCs
 
 
@@ -533,76 +552,47 @@ def place_bnc(sch, y, desc, center_net, refs, series_ref=None):
     return ref
 
 
-def place_package_a(sch, refs):
-    """ACSL-6400, 4 outbound channels: EVT_STROBE_BUF/BARCODE_PI/RWD_CMD_BUF/RWD_DLVR."""
-    y_pkg = Y0
-    ref = sch.next_ref("U")
-    pkg_pins = sch.place("wl-sync", "ACSL6400", ref, "ACSL-6400-00TE", X_PKG, y_pkg, footprint=FOOTPRINT_ACSL)
-    refs["acsl6400"] = ref
-
-    for local_idx, (source_net, final_net) in enumerate(OUTBOUND_CHANNELS):
-        row_y = GRID(Y0 + local_idx * CH_ROW_DY)
-        r_led, r_pu = opto_channel(
-            sch, X_PKG, y_pkg, pkg_pins, ACSL6400_CH_PINS[local_idx], row_y,
-            "+5V", source_net, "ISO_5V", final_net,
-        )
-        refs.setdefault("led_r", []).append(r_led)
-        refs.setdefault("pullup_r", []).append(r_pu)
-        place_bnc(sch, GRID(Y_BNC0 + local_idx * LOAD_DY), f"Intan opto out: {final_net} (BNC)",
-                  final_net, refs, series_ref=BNC_SERIES_REFS[final_net])
-
-    for gpin in ACSL6400_PIN_GND:
-        lbl(sch, X_PKG, y_pkg, pkg_pins, gpin, "INTAN_GND")
-    for vpin in ACSL6400_PIN_VDD:
-        lbl(sch, X_PKG, y_pkg, pkg_pins, vpin, "ISO_5V")
-
-    gnd9_x, gnd9_y = pin_pos(X_PKG, y_pkg, pkg_pins["9"])
-    c1 = decouple(sch, X_PKG - DECOUPLE_DX, gnd9_y, "ISO_5V", "INTAN_GND")
-    gnd16_x, gnd16_y = pin_pos(X_PKG, y_pkg, pkg_pins["16"])
-    c2 = decouple(sch, X_PKG + DECOUPLE_DX, gnd16_y, "ISO_5V", "INTAN_GND")
-    refs.setdefault("bypass_c", []).extend([c1, c2])
-
-
 def place_package_b(sch, refs):
-    """ACSL-6420, bi-directional 2/2. Channel 1 (dir 1->2): STIM_TRIG_BUF outbound.
-    Channel 3 (dir 2->1): RHS_STIM_OUT inbound. Channels 2/4: genuine spares, one per
-    direction -- see module docstring, PART MIX."""
+    """U65, the ACSL-6420, bi-directional 2/2. Rev B: ch1 and ch2 (1->2) carry the barcode
+    and the stim trigger to the Intan; ch3 (2->1) carries RHS_STIM_OUT back; ch4 (2->1) is
+    the one spare. See the module docstring, REV B."""
     y_pkg = GRID(Y0 + PKG_DY)
-    ref = sch.next_ref("U")
+    ref = ACSL6420_REF
     pkg_pins = sch.place("wl-sync", "ACSL6420", ref, "ACSL-6420-00TE", X_PKG, y_pkg, footprint=FOOTPRINT_ACSL)
     refs["acsl6420"] = ref
 
-    # --- Channel 1: STIM_TRIG_BUF outbound (direction 1->2: LED on VDD1/GND1=+5V/DGND,
-    # output on VDD2/GND2=ISO_5V/INTAN_GND) ---
-    row_y1 = GRID(Y0 + 4 * CH_ROW_DY)
-    source1, final1 = STIM_TRIG_CHANNEL
-    r_led1, r_pu1 = opto_channel(sch, X_PKG, y_pkg, pkg_pins, ACSL6420_DIR_1TO2[1], row_y1, "+5V", source1, "ISO_5V", final1)
-    refs.setdefault("led_r", []).append(r_led1)
-    refs.setdefault("pullup_r", []).append(r_pu1)
-    place_bnc(sch, GRID(Y_BNC0 + 4 * LOAD_DY), f"Intan opto out: {final1} (BNC)",
-              final1, refs, series_ref=BNC_SERIES_REFS[final1])
+    # Outbound: LED on +5V (249R), cathode driven by the channel's own _INTAN_BUF leg;
+    # VO pulled to ISO_5V. Both ports land on one body, J46.
+    sch.ref_counters["J"] = J_SEED_BEFORE["J46"]
+    for i, (ch, source, final, led_ref, pu_ref) in enumerate(OUTBOUND_CHANNELS):
+        row_y = GRID(Y0 + (4 + i) * CH_ROW_DY)
+        r_led, r_pu = opto_channel(
+            sch, X_PKG, y_pkg, pkg_pins, ACSL6420_DIR_1TO2[ch], row_y,
+            "+5V", source, "ISO_5V", final, led_ref=led_ref, pu_ref=pu_ref,
+        )
+        refs.setdefault("led_r", []).append(r_led)
+        refs.setdefault("pullup_r", []).append(r_pu)
+        bnc = place_bnc(sch, GRID(Y_BNC0 + i * LOAD_DY), f"Intan opto out: {final} (BNC)",
+                        final, refs, series_ref=BNC_SERIES_REFS[final])
+        assert bnc == "J46", f"{final} landed on {bnc}, expected J46"
 
-    # --- Channel 2: spare, direction 1->2 ---
-    row_y2 = GRID(Y0 + 5 * CH_ROW_DY)
-    r_led2, r_pu2 = opto_channel(
-        sch, X_PKG, y_pkg, pkg_pins, ACSL6420_DIR_1TO2[2], row_y2,
-        "+5V", "OPTO_INTAN_SPARE1_IN", "ISO_5V", "OPTO_INTAN_SPARE1_ISO",
-    )
-    refs.setdefault("spare_r", []).extend([r_led2, r_pu2])
-
-    # --- Channel 3: RHS_STIM_OUT inbound (direction 2->1: LED on VDD2/GND2=ISO_5V/
-    # INTAN_GND, output on VDD1/GND1=+5V/DGND) ---
+    # Channel 3 (dir 2->1): RHS_STIM_OUT inbound. LED on the Intan side (ISO_5V, 301R),
+    # cathode driven by U75's buffered copy; VO3 pulled to +5V on the DGND side.
     row_y3 = GRID(Y0 + 6 * CH_ROW_DY)
     source3, final3 = RHS_STIM_CHANNEL
-    r_led3, r_pu3 = opto_channel(sch, X_PKG, y_pkg, pkg_pins, ACSL6420_DIR_2TO1[3], row_y3, "ISO_5V", source3, "+5V", final3)
+    r_led3, r_pu3 = opto_channel(
+        sch, X_PKG, y_pkg, pkg_pins, ACSL6420_DIR_2TO1[3], row_y3, "ISO_5V", source3, "+5V", final3,
+        led_ref=RHS_CHANNEL_REFS[0], pu_ref=RHS_CHANNEL_REFS[1],
+    )
     refs.setdefault("led_r", []).append(r_led3)
     refs.setdefault("pullup_r", []).append(r_pu3)
 
-    # --- Channel 4: spare, direction 2->1 ---
+    # Channel 4 (dir 2->1): the one spare, populated, on its own uniquely-named nets.
     row_y4 = GRID(Y0 + 7 * CH_ROW_DY)
     r_led4, r_pu4 = opto_channel(
         sch, X_PKG, y_pkg, pkg_pins, ACSL6420_DIR_2TO1[4], row_y4,
         "ISO_5V", "OPTO_INTAN_SPARE2_ISO", "+5V", "OPTO_INTAN_SPARE2_OUT",
+        led_ref=SPARE_CHANNEL_REFS[0], pu_ref=SPARE_CHANNEL_REFS[1],
     )
     refs.setdefault("spare_r", []).extend([r_led4, r_pu4])
 
@@ -610,11 +600,13 @@ def place_package_b(sch, refs):
     lbl(sch, X_PKG, y_pkg, pkg_pins, ACSL6420_PIN_VDD1, "+5V")
     lbl(sch, X_PKG, y_pkg, pkg_pins, ACSL6420_PIN_GND2, "INTAN_GND")
     lbl(sch, X_PKG, y_pkg, pkg_pins, ACSL6420_PIN_VDD2, "ISO_5V")
-
+    # One bypass per side, each at its own side's GND pin.
     g1x, g1y = pin_pos(X_PKG, y_pkg, pkg_pins[ACSL6420_PIN_GND1])
-    c1 = decouple(sch, X_PKG - DECOUPLE_DX, g1y, "+5V", "DGND")
+    c1 = two_pin(sch, "Device", "C", "C", "100nF", X_PKG - DECOUPLE_DX, g1y, "+5V", "DGND",
+                 footprint=FOOTPRINT_C_SMALL, ref=ACSL6420_BYPASS_REFS[0])
     g2x, g2y = pin_pos(X_PKG, y_pkg, pkg_pins[ACSL6420_PIN_GND2])
-    c2 = decouple(sch, X_PKG + DECOUPLE_DX, g2y, "ISO_5V", "INTAN_GND")
+    c2 = two_pin(sch, "Device", "C", "C", "100nF", X_PKG + DECOUPLE_DX, g2y, "ISO_5V", "INTAN_GND",
+                 footprint=FOOTPRINT_C_SMALL, ref=ACSL6420_BYPASS_REFS[1])
     refs.setdefault("bypass_c", []).extend([c1, c2])
 
 
@@ -627,9 +619,25 @@ def place_rhs_stim_input(sch, refs):
     LED's own current loop, which is what took the branch to 401R and 6.57 mA -- below the
     ACSL-6xx0's 7.0 mA switching minimum.
     """
-    bnc_ref = place_bnc(sch, GRID(Y_BNC0 + 5 * LOAD_DY), "Intan RHS stim status in (BNC)", "RHS_STIM_BNC", refs)
-    r_ref = two_pin(sch, "Device", "R", "R", "100", X_CLAMP, Y_CLAMP, "RHS_STIM_BNC", "RHS_STIM_RAW", footprint=FOOTPRINT_R)
+    sch.ref_counters["J"] = J_SEED_BEFORE["J50"]
+    y_rhs = GRID(Y_BNC0 + 2 * LOAD_DY)
+    bnc_ref = place_bnc(sch, y_rhs, "Intan RHS stim status in (BNC)", "RHS_STIM_BNC", refs)
+    assert bnc_ref == "J50", f"RHS stim status landed on {bnc_ref}, expected J50"
+    # J50's second port: the Intan set's one spare (design §3.2), no-connected, shell on
+    # INTAN_GND like every Intan port.
+    y_spare = GRID(Y_BNC0 + 3 * LOAD_DY)
+    spare_ref, spare_centre, spare_shell = DualBncAllocator.for_sheet(sch).place_port(
+        sch, "Spare Intan panel BNC (2nd port of the stim-status body)", X_BNC, y_spare,
+        footprint=FOOTPRINT_BNC, spare=True,
+    )
+    assert spare_ref == "J50", f"spare port landed on {spare_ref}, expected J50"
+    sch.no_connect(*pin_pos(X_BNC, y_spare, spare_centre))
+    sch.label("INTAN_GND", *pin_pos(X_BNC, y_spare, spare_shell))
+    r_ref = two_pin(sch, "Device", "R", "R", "100", X_CLAMP, Y_CLAMP, "RHS_STIM_BNC", "RHS_STIM_RAW",
+                    footprint=FOOTPRINT_R, ref=RHS_STIM_SERIES_REF)
+    sch.ref_counters["D"] = int(RHS_STIM_CLAMP_REF[1:]) - 1
     d_ref = bidirectional_clamp(sch, X_CLAMP + GRID(20.32), Y_CLAMP, "RHS_STIM_RAW", "ISO_5V", "INTAN_GND")
+    assert d_ref == RHS_STIM_CLAMP_REF, d_ref
     refs["rhs_stim_series_r"] = r_ref
     refs["rhs_stim_clamp_d"] = d_ref
 
@@ -855,24 +863,19 @@ def build() -> tuple[Sch, dict]:
     refs: dict = {}
 
     place_iso_5v_supply(sch, refs)
-    place_package_a(sch, refs)
     place_package_b(sch, refs)
     place_rhs_stim_input(sch, refs)
 
     for line_idx, line in enumerate([
-        "Opto-Intan (Task 11) -- 6 digital channels: 5 outbound (DGND -> INTAN_GND --",
-        "EVT_STROBE_BUF, BARCODE_PI, RWD_CMD_BUF, RWD_DLVR, STIM_TRIG_BUF) and 1 inbound",
-        "(INTAN_GND -> DGND -- RHS_STIM_OUT, the one signal originating inside the Intan",
-        "domain). All six out to their own panel BNC (isolated shells, this board's own",
-        "established convention).",
+        "Opto-Intan (rev B, 2026-12-07) -- the base RHS controller's digital I/O: 2",
+        "outbound (DGND -> INTAN_GND: BARCODE_INTAN, STIM_TRIG_INTAN) and 1 inbound",
+        "(INTAN_GND -> DGND: RHS_STIM_OUT), all on U65, one ACSL-6420 (bi-directional",
+        "2/2): ch1 barcode, ch2 stim trigger, ch3 stim status in, ch4 spare. Panel BNCs:",
+        "J46 = barcode | stim trigger; J50 = stim status in | spare (isolated shells).",
         "",
-        "PART MIX, a correction found by this task's own pin-level verification: ONE",
-        "ACSL-6400 (all-in-one, all 4 channels outbound) PLUS ONE ACSL-6420",
-        "(bi-directional 2/2) -- NOT two ACSL-6400. An all-in-one part's 4 channels share",
-        "ONE VDD/GND on the output side; this sheet's own mixed-direction second package",
-        "(1 outbound + 1 inbound channel needed simultaneously) cannot fit an all-in-one",
-        "part without putting a channel's output on the wrong side of the barrier",
-        "entirely -- see this generator's own module docstring for the full account.",
+        "Rev A's U64 (ACSL-6400: EVT_STROBE, BARCODE, RWD_CMD, RWD_DLVR to the Intan),",
+        "its resistors and bypass, and J48 are gone; EVT_STROBE, RWD_CMD and RWD_DLVR",
+        "still reach the recording NI (design Sec.3.1).",
     ]):
         sch.text(line, X_NOTE1, Y_NOTE1 + line_idx * NOTE_DY)
 
@@ -896,10 +899,11 @@ def build() -> tuple[Sch, dict]:
         "isolated ISO_5V rail); ISO_5V/ISO_P12's own budget was checked from scratch --",
         "~34-49mA of headroom against the shared TPS7A4901's 150mA cap either way.",
         "",
-        "Channels 2 and 4 of the ACSL-6420 (one per direction) are genuine spares -- real",
-        "LED+pull-up resistors populated, wired to their own uniquely-named, currently-",
-        "unused nets (OPTO_INTAN_SPARE1/2_*), same 'populate option, ready if needed'",
-        "convention the mule's own OPTO_SPARE1/2 channels already established.",
+        "Channel 4 of the ACSL-6420 (2->1) is the genuine spare -- real LED+pull-up",
+        "resistors populated, wired to its own uniquely-named, currently-unused nets",
+        "(OPTO_INTAN_SPARE2_*), same 'populate option, ready if needed' convention the",
+        "mule's own OPTO_SPARE1/2 channels already established. (Rev A's ch2 spare now",
+        "carries the stim trigger.)",
     ]):
         sch.text(line, X_NOTE2, Y_NOTE2 + line_idx * NOTE_DY)
 

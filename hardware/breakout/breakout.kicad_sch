@@ -335,7 +335,7 @@
 			(color 0 0 0 0)
 		)
 		(uuid "9642e779-bb28-44cd-b82a-6706defd6bbc")
-		(property "Sheetname" "mux-intan"
+		(property "Sheetname" "intan-analog"
 			(at 20.32 80.01 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -346,7 +346,7 @@
 				(justify left bottom)
 			)
 		)
-		(property "Sheetfile" "sheets/mux-intan.kicad_sch"
+		(property "Sheetfile" "sheets/intan-analog.kicad_sch"
 			(at 20.32 120.65 0)
 			(show_name no)
 			(do_not_autoplace no)
