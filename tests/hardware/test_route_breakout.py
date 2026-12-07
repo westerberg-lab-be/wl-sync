@@ -207,6 +207,16 @@ def hashes(tree: Path) -> tuple[str, str]:
             Rules.load(placed.parent).sha256)
 
 
+def pad_centre(tree: Path, ref: str, num: str) -> tuple[float, float]:
+    """Pad `ref`.`num`'s centre on the tree's placed board (rev B, task 9: the probes read
+    the pads they aim at rather than carry rev A's coordinates)."""
+    sys.path.insert(0, str(REPO / "hardware" / "gen"))
+    import check_breakout_placement as chk
+    b = chk.read_board((tree / PLACED_PCB).read_text())
+    p = [p for fp in b["footprints"] for p in fp.pads if p.ref == ref and p.num == num][0]
+    return (round(p.x, 4), round(p.y, 4))
+
+
 def write_stage(tree: Path, n: int, complete=None, due=(), **copper) -> Path:
     place, rules = hashes(tree)
     d = {"stage": n, "name": "test", "placement_sha256": place, "rules_sha256": rules,
@@ -1093,11 +1103,13 @@ def test_stage_03_star_inlet(tmp_path):
 
 def test_stage_03_g8_walk_sees_a_clipping_track(tree):
     """The negative control for G-8's walk (fix round 1, M-6): a probe stage on the bare
-    placement lays one 0.2 mm DGND track that only clips NT1 pad 2's west edge (x = 167.1,
-    0.9 mm from the round pad's centre; neither end inside the pad, the centre not on it).
-    The walk must find it, and the width check refuse it."""
+    placement lays one 0.2 mm DGND track that only clips NT1 pad 2's west edge (0.9 mm west
+    of the round pad's centre; neither end inside the pad, the centre not on it). The walk
+    must find it, and the width check refuse it. Rev B (task 9): NT1 pad 2 is read from the
+    placed board."""
+    x, y = pad_centre(tree, "NT1", "2")
     probe = {"net": "DGND", "layer": "F.Cu", "width": 0.2,
-             "pts": [[167.1, 92.5], [167.1, 96.5]]}
+             "pts": [[round(x - 0.9, 4), y - 2.0], [round(x - 0.9, 4), y + 2.0]]}
     write_stage(tree, 99, complete=[], tracks=[probe])
     p = drive(tree, "build")
     assert p.returncode == 0, p.stdout + p.stderr
