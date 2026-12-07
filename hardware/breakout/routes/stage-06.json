@@ -1,0 +1,2117 @@
+{
+ "complete": [
+  "BARCODE_BUF",
+  "BARCODE_HB",
+  "BARCODE_HB_LED",
+  "BARCODE_INTAN",
+  "BARCODE_INTAN_BNC",
+  "BARCODE_INTAN_BUF",
+  "BARCODE_INTAN_LEDA",
+  "BARCODE_NI_LEDA",
+  "BARCODE_PI",
+  "BARCODE_RAW",
+  "CAM_SYNC_BEH1",
+  "CAM_SYNC_BEH1_BUF",
+  "CAM_SYNC_BEH2",
+  "CAM_SYNC_BEH2_BUF",
+  "CAM_SYNC_BEH3",
+  "CAM_SYNC_BEH3_BUF",
+  "CAM_SYNC_BEH4",
+  "CAM_SYNC_BEH4_BUF",
+  "CAM_SYNC_EYE",
+  "CAM_SYNC_EYE_BUF"
+ ],
+ "due": [
+  "K-2",
+  "K-4"
+ ],
+ "fixed": [
+  {
+   "track": {
+    "layer": "B.Cu",
+    "net": "BARCODE_PI",
+    "pts": [
+     [
+      112.8,
+      79.9
+     ],
+     [
+      104.6,
+      79.9
+     ],
+     [
+      102.0,
+      82.5
+     ],
+     [
+      82.0,
+      82.5
+     ]
+    ],
+    "width": 0.2
+   }
+  },
+  {
+   "track": {
+    "layer": "B.Cu",
+    "net": "BARCODE_RAW",
+    "pts": [
+     [
+      108.8,
+      82.375
+     ],
+     [
+      122.35,
+      82.375
+     ],
+     [
+      123.0,
+      83.025
+     ]
+    ],
+    "width": 0.2
+   }
+  },
+  {
+   "track": {
+    "layer": "F.Cu",
+    "net": "BARCODE_BUF",
+    "pts": [
+     [
+      115.6,
+      84.325
+     ],
+     [
+      114.4,
+      84.325
+     ],
+     [
+      114.4,
+      86.275
+     ],
+     [
+      115.6,
+      86.275
+     ]
+    ],
+    "width": 0.2
+   }
+  },
+  {
+   "track": {
+    "layer": "F.Cu",
+    "net": "BARCODE_HB",
+    "pts": [
+     [
+      116.3,
+      85.65
+     ],
+     [
+      117.8,
+      85.65
+     ]
+    ],
+    "width": 0.2
+   }
+  },
+  {
+   "track": {
+    "layer": "F.Cu",
+    "net": "BARCODE_INTAN_BUF",
+    "pts": [
+     [
+      116.3,
+      84.975
+     ],
+     [
+      117.0,
+      84.975
+     ],
+     [
+      117.15,
+      84.825
+     ],
+     [
+      118.7,
+      84.825
+     ],
+     [
+      119.2,
+      85.325
+     ],
+     [
+      119.2,
+      86.05
+     ],
+     [
+      118.75,
+      86.5
+     ],
+     [
+      117.35,
+      86.5
+     ],
+     [
+      116.975,
+      86.925
+     ],
+     [
+      116.3,
+      86.925
+     ]
+    ],
+    "width": 0.2
+   }
+  },
+  {
+   "track": {
+    "layer": "F.Cu",
+    "net": "BARCODE_INTAN_BUF",
+    "pts": [
+     [
+      116.975,
+      86.925
+     ],
+     [
+      116.975,
+      99.0
+     ]
+    ],
+    "width": 0.2
+   }
+  },
+  {
+   "track": {
+    "layer": "F.Cu",
+    "net": "BARCODE_PI",
+    "pts": [
+     [
+      115.6,
+      82.375
+     ],
+     [
+      112.8,
+      82.375
+     ],
+     [
+      112.8,
+      79.9
+     ]
+    ],
+    "width": 0.2
+   }
+  },
+  {
+   "track": {
+    "layer": "F.Cu",
+    "net": "BARCODE_RAW",
+    "pts": [
+     [
+      110.1,
+      81.725
+     ],
+     [
+      110.1,
+      86.275
+     ]
+    ],
+    "width": 0.2
+   }
+  },
+  {
+   "track": {
+    "layer": "F.Cu",
+    "net": "BARCODE_RAW",
+    "pts": [
+     [
+      110.1,
+      82.375
+     ],
+     [
+      107.25,
+      82.375
+     ]
+    ],
+    "width": 0.2
+   }
+  },
+  {
+   "track": {
+    "layer": "F.Cu",
+    "net": "BARCODE_RAW",
+    "pts": [
+     [
+      121.1,
+      81.725
+     ],
+     [
+      121.1,
+      83.025
+     ],
+     [
+      123.0,
+      83.025
+     ]
+    ],
+    "width": 0.2
+   }
+  },
+  {
+   "track": {
+    "layer": "F.Cu",
+    "net": "CAM_SYNC_BEH1_BUF",
+    "pts": [
+     [
+      115.25,
+      83.675
+     ],
+     [
+      113.5,
+      83.675
+     ],
+     [
+      113.5,
+      87.3
+     ],
+     [
+      114.5,
+      87.3
+     ],
+     [
+      115.075,
+      87.875
+     ],
+     [
+      115.075,
+      88.3
+     ]
+    ],
+    "width": 0.2
+   }
+  },
+  {
+   "track": {
+    "layer": "F.Cu",
+    "net": "CAM_SYNC_EYE_BUF",
+    "pts": [
+     [
+      116.3,
+      83.025
+     ],
+     [
+      118.6,
+      83.025
+     ]
+    ],
+    "width": 0.2
+   }
+  },
+  {
+   "via": {
+    "at": [
+     108.8,
+     82.375
+    ],
+    "drill": 0.3,
+    "net": "BARCODE_RAW",
+    "size": 0.6
+   }
+  },
+  {
+   "via": {
+    "at": [
+     112.8,
+     79.9
+    ],
+    "drill": 0.3,
+    "net": "BARCODE_PI",
+    "size": 0.6
+   }
+  },
+  {
+   "via": {
+    "at": [
+     114.4,
+     85.3
+    ],
+    "drill": 0.3,
+    "net": "BARCODE_BUF",
+    "size": 0.6
+   }
+  },
+  {
+   "via": {
+    "at": [
+     123.0,
+     83.025
+    ],
+    "drill": 0.3,
+    "net": "BARCODE_RAW",
+    "size": 0.6
+   }
+  }
+ ],
+ "name": "barcode",
+ "nets": [
+  "BARCODE_BUF",
+  "BARCODE_HB",
+  "BARCODE_HB_LED",
+  "BARCODE_INTAN",
+  "BARCODE_INTAN_BNC",
+  "BARCODE_INTAN_BUF",
+  "BARCODE_INTAN_LEDA",
+  "BARCODE_NI",
+  "BARCODE_NI_LEDA",
+  "BARCODE_PI",
+  "BARCODE_RAW",
+  "CAM_SYNC_BEH1",
+  "CAM_SYNC_BEH1_BUF",
+  "CAM_SYNC_BEH2",
+  "CAM_SYNC_BEH2_BUF",
+  "CAM_SYNC_BEH3",
+  "CAM_SYNC_BEH3_BUF",
+  "CAM_SYNC_BEH4",
+  "CAM_SYNC_BEH4_BUF",
+  "CAM_SYNC_EYE",
+  "CAM_SYNC_EYE_BUF"
+ ],
+ "placement_sha256": "9ac5d2b342079852a46ac3bfb1b99317b0b37a489b9ad9499be32bcc9767671d",
+ "rules_sha256": "b9562da3bd108b97391aaa0e0ee5d8b65eb7a53321a043007f5a281f320004d1",
+ "stage": 6,
+ "tracks": [
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_BUF",
+   "pts": [
+    [
+     81.6,
+     163.0
+    ],
+    [
+     78.75,
+     163.0
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_BUF",
+   "pts": [
+    [
+     82.35,
+     162.25
+    ],
+    [
+     81.6,
+     163.0
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_BUF",
+   "pts": [
+    [
+     85.45,
+     162.25
+    ],
+    [
+     82.35,
+     162.25
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_BUF",
+   "pts": [
+    [
+     86.2,
+     163.0
+    ],
+    [
+     85.45,
+     162.25
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_BUF",
+   "pts": [
+    [
+     101.6,
+     163.0
+    ],
+    [
+     86.2,
+     163.0
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_BUF",
+   "pts": [
+    [
+     102.5,
+     158.3
+    ],
+    [
+     102.5,
+     162.1
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_BUF",
+   "pts": [
+    [
+     102.5,
+     162.1
+    ],
+    [
+     101.6,
+     163.0
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_BUF",
+   "pts": [
+    [
+     103.0,
+     99.4
+    ],
+    [
+     103.0,
+     142.2
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_BUF",
+   "pts": [
+    [
+     103.0,
+     142.2
+    ],
+    [
+     109.25,
+     148.45
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_BUF",
+   "pts": [
+    [
+     104.2,
+     96.65
+    ],
+    [
+     104.2,
+     98.2
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_BUF",
+   "pts": [
+    [
+     104.2,
+     98.2
+    ],
+    [
+     103.0,
+     99.4
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_BUF",
+   "pts": [
+    [
+     105.05,
+     95.8
+    ],
+    [
+     104.2,
+     96.65
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_BUF",
+   "pts": [
+    [
+     105.85,
+     95.8
+    ],
+    [
+     105.05,
+     95.8
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_BUF",
+   "pts": [
+    [
+     106.7,
+     93.05
+    ],
+    [
+     106.7,
+     94.95
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_BUF",
+   "pts": [
+    [
+     106.7,
+     94.95
+    ],
+    [
+     105.85,
+     95.8
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_BUF",
+   "pts": [
+    [
+     109.25,
+     148.45
+    ],
+    [
+     109.25,
+     151.55
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_BUF",
+   "pts": [
+    [
+     109.25,
+     151.55
+    ],
+    [
+     102.5,
+     158.3
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_BUF",
+   "pts": [
+    [
+     114.25,
+     85.5
+    ],
+    [
+     106.7,
+     93.05
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "F.Cu",
+   "net": "BARCODE_BUF",
+   "pts": [
+    [
+     78.75,
+     163.0
+    ],
+    [
+     78.3,
+     163.45
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_HB_LED",
+   "pts": [
+    [
+     89.05,
+     175.3
+    ],
+    [
+     82.85,
+     175.3
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_HB_LED",
+   "pts": [
+    [
+     93.75,
+     170.6
+    ],
+    [
+     89.05,
+     175.3
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_HB_LED",
+   "pts": [
+    [
+     95.75,
+     170.6
+    ],
+    [
+     93.75,
+     170.6
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_HB_LED",
+   "pts": [
+    [
+     96.65,
+     171.5
+    ],
+    [
+     95.75,
+     170.6
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_HB_LED",
+   "pts": [
+    [
+     99.05,
+     171.5
+    ],
+    [
+     96.65,
+     171.5
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_HB_LED",
+   "pts": [
+    [
+     102.5,
+     167.45
+    ],
+    [
+     102.5,
+     168.05
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_HB_LED",
+   "pts": [
+    [
+     102.5,
+     168.05
+    ],
+    [
+     99.05,
+     171.5
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_HB_LED",
+   "pts": [
+    [
+     103.65,
+     158.1
+    ],
+    [
+     103.65,
+     166.3
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_HB_LED",
+   "pts": [
+    [
+     103.65,
+     166.3
+    ],
+    [
+     102.5,
+     167.45
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_HB_LED",
+   "pts": [
+    [
+     103.85,
+     105.45
+    ],
+    [
+     103.85,
+     142.45
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_HB_LED",
+   "pts": [
+    [
+     103.85,
+     142.45
+    ],
+    [
+     109.7,
+     148.3
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_HB_LED",
+   "pts": [
+    [
+     109.7,
+     148.3
+    ],
+    [
+     109.7,
+     152.05
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_HB_LED",
+   "pts": [
+    [
+     109.7,
+     152.05
+    ],
+    [
+     103.65,
+     158.1
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_HB_LED",
+   "pts": [
+    [
+     111.8,
+     93.55
+    ],
+    [
+     111.8,
+     97.5
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_HB_LED",
+   "pts": [
+    [
+     111.8,
+     97.5
+    ],
+    [
+     103.85,
+     105.45
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_HB_LED",
+   "pts": [
+    [
+     112.25,
+     93.1
+    ],
+    [
+     111.8,
+     93.55
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_HB_LED",
+   "pts": [
+    [
+     113.25,
+     93.1
+    ],
+    [
+     112.25,
+     93.1
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_HB_LED",
+   "pts": [
+    [
+     114.4,
+     91.95
+    ],
+    [
+     113.25,
+     93.1
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_HB_LED",
+   "pts": [
+    [
+     115.7,
+     90.2
+    ],
+    [
+     115.7,
+     91.95
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_HB_LED",
+   "pts": [
+    [
+     117.65,
+     88.25
+    ],
+    [
+     115.7,
+     90.2
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "F.Cu",
+   "net": "BARCODE_HB_LED",
+   "pts": [
+    [
+     82.85,
+     175.3
+    ],
+    [
+     82.4,
+     175.75
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "F.Cu",
+   "net": "BARCODE_HB_LED",
+   "pts": [
+    [
+     115.7,
+     91.95
+    ],
+    [
+     114.4,
+     91.95
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "F.Cu",
+   "net": "BARCODE_HB_LED",
+   "pts": [
+    [
+     117.65,
+     87.65
+    ],
+    [
+     117.65,
+     88.25
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "F.Cu",
+   "net": "BARCODE_INTAN",
+   "pts": [
+    [
+     119.6,
+     125.5
+    ],
+    [
+     119.6,
+     127.0
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "F.Cu",
+   "net": "BARCODE_INTAN",
+   "pts": [
+    [
+     119.6,
+     127.0
+    ],
+    [
+     121.55,
+     128.95
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "F.Cu",
+   "net": "BARCODE_INTAN",
+   "pts": [
+    [
+     120.25,
+     124.85
+    ],
+    [
+     119.6,
+     125.5
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "F.Cu",
+   "net": "BARCODE_INTAN",
+   "pts": [
+    [
+     121.55,
+     128.95
+    ],
+    [
+     122.1,
+     128.95
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "F.Cu",
+   "net": "BARCODE_INTAN",
+   "pts": [
+    [
+     122.1,
+     128.95
+    ],
+    [
+     122.4,
+     129.25
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "F.Cu",
+   "net": "BARCODE_INTAN",
+   "pts": [
+    [
+     122.4,
+     129.25
+    ],
+    [
+     122.4,
+     161.1
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "F.Cu",
+   "net": "BARCODE_INTAN_BNC",
+   "pts": [
+    [
+     122.85,
+     163.4
+    ],
+    [
+     124.25,
+     164.8
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_INTAN_BUF",
+   "pts": [
+    [
+     117.0,
+     99.0
+    ],
+    [
+     120.8,
+     102.8
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_INTAN_BUF",
+   "pts": [
+    [
+     120.8,
+     102.8
+    ],
+    [
+     120.8,
+     115.85
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_INTAN_BUF",
+   "pts": [
+    [
+     120.8,
+     115.85
+    ],
+    [
+     120.65,
+     116.0
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "F.Cu",
+   "net": "BARCODE_INTAN_BUF",
+   "pts": [
+    [
+     120.65,
+     116.0
+    ],
+    [
+     121.0,
+     116.0
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "F.Cu",
+   "net": "BARCODE_INTAN_BUF",
+   "pts": [
+    [
+     121.0,
+     116.0
+    ],
+    [
+     121.85,
+     116.85
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "F.Cu",
+   "net": "BARCODE_INTAN_LEDA",
+   "pts": [
+    [
+     123.1,
+     116.75
+    ],
+    [
+     121.9,
+     115.55
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "F.Cu",
+   "net": "BARCODE_NI_LEDA",
+   "pts": [
+    [
+     78.25,
+     164.65
+    ],
+    [
+     79.4,
+     163.5
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "F.Cu",
+   "net": "BARCODE_NI_LEDA",
+   "pts": [
+    [
+     79.4,
+     163.5
+    ],
+    [
+     79.4,
+     161.65
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_RAW",
+   "pts": [
+    [
+     114.5,
+     94.0
+    ],
+    [
+     114.5,
+     95.3
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_RAW",
+   "pts": [
+    [
+     114.5,
+     95.3
+    ],
+    [
+     115.45,
+     96.25
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_RAW",
+   "pts": [
+    [
+     115.05,
+     82.4
+    ],
+    [
+     115.05,
+     93.45
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "BARCODE_RAW",
+   "pts": [
+    [
+     115.05,
+     93.45
+    ],
+    [
+     114.5,
+     94.0
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "CAM_SYNC_BEH1",
+   "pts": [
+    [
+     5.45,
+     13.15
+    ],
+    [
+     6.45,
+     12.15
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "CAM_SYNC_BEH1",
+   "pts": [
+    [
+     5.45,
+     19.65
+    ],
+    [
+     5.45,
+     13.15
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "CAM_SYNC_BEH1",
+   "pts": [
+    [
+     6.45,
+     12.15
+    ],
+    [
+     8.8,
+     12.15
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "CAM_SYNC_BEH1",
+   "pts": [
+    [
+     51.1,
+     65.3
+    ],
+    [
+     5.45,
+     19.65
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "CAM_SYNC_BEH1",
+   "pts": [
+    [
+     102.0,
+     65.3
+    ],
+    [
+     51.1,
+     65.3
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "CAM_SYNC_BEH1",
+   "pts": [
+    [
+     103.4,
+     66.7
+    ],
+    [
+     102.0,
+     65.3
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "CAM_SYNC_BEH1",
+   "pts": [
+    [
+     103.4,
+     79.65
+    ],
+    [
+     103.4,
+     66.7
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "CAM_SYNC_BEH1",
+   "pts": [
+    [
+     104.85,
+     87.35
+    ],
+    [
+     104.85,
+     81.1
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "CAM_SYNC_BEH1",
+   "pts": [
+    [
+     105.65,
+     88.15
+    ],
+    [
+     104.85,
+     87.35
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "CAM_SYNC_BEH1",
+   "pts": [
+    [
+     110.15,
+     88.15
+    ],
+    [
+     105.65,
+     88.15
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "F.Cu",
+   "net": "CAM_SYNC_BEH1",
+   "pts": [
+    [
+     104.85,
+     81.1
+    ],
+    [
+     103.4,
+     79.65
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "F.Cu",
+   "net": "CAM_SYNC_BEH1",
+   "pts": [
+    [
+     113.1,
+     88.15
+    ],
+    [
+     110.15,
+     88.15
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "CAM_SYNC_BEH2",
+   "pts": [
+    [
+     28.25,
+     19.9
+    ],
+    [
+     28.25,
+     15.2
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "CAM_SYNC_BEH2",
+   "pts": [
+    [
+     70.65,
+     62.3
+    ],
+    [
+     28.25,
+     19.9
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "CAM_SYNC_BEH2",
+   "pts": [
+    [
+     128.75,
+     62.3
+    ],
+    [
+     70.65,
+     62.3
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "CAM_SYNC_BEH2",
+   "pts": [
+    [
+     130.3,
+     63.85
+    ],
+    [
+     128.75,
+     62.3
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "CAM_SYNC_BEH2",
+   "pts": [
+    [
+     130.3,
+     81.25
+    ],
+    [
+     130.3,
+     63.85
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "F.Cu",
+   "net": "CAM_SYNC_BEH2",
+   "pts": [
+    [
+     130.3,
+     81.85
+    ],
+    [
+     130.3,
+     81.25
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "F.Cu",
+   "net": "CAM_SYNC_BEH2_BUF",
+   "pts": [
+    [
+     127.55,
+     82.3
+    ],
+    [
+     128.6,
+     82.3
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "CAM_SYNC_BEH3",
+   "pts": [
+    [
+     30.9,
+     12.15
+    ],
+    [
+     28.2,
+     12.15
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "CAM_SYNC_BEH3",
+   "pts": [
+    [
+     31.55,
+     12.8
+    ],
+    [
+     30.9,
+     12.15
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "CAM_SYNC_BEH3",
+   "pts": [
+    [
+     31.55,
+     18.6
+    ],
+    [
+     31.55,
+     12.8
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "CAM_SYNC_BEH3",
+   "pts": [
+    [
+     73.75,
+     60.8
+    ],
+    [
+     31.55,
+     18.6
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "CAM_SYNC_BEH3",
+   "pts": [
+    [
+     130.05,
+     60.8
+    ],
+    [
+     73.75,
+     60.8
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "CAM_SYNC_BEH3",
+   "pts": [
+    [
+     131.5,
+     62.25
+    ],
+    [
+     130.05,
+     60.8
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "CAM_SYNC_BEH3",
+   "pts": [
+    [
+     131.5,
+     83.65
+    ],
+    [
+     131.5,
+     62.25
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "F.Cu",
+   "net": "CAM_SYNC_BEH3",
+   "pts": [
+    [
+     130.9,
+     83.65
+    ],
+    [
+     131.5,
+     83.65
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "F.Cu",
+   "net": "CAM_SYNC_BEH3_BUF",
+   "pts": [
+    [
+     127.55,
+     83.1
+    ],
+    [
+     128.05,
+     83.1
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "F.Cu",
+   "net": "CAM_SYNC_BEH3_BUF",
+   "pts": [
+    [
+     128.05,
+     83.1
+    ],
+    [
+     128.6,
+     83.65
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "CAM_SYNC_BEH4",
+   "pts": [
+    [
+     45.05,
+     21.9
+    ],
+    [
+     45.05,
+     15.2
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "CAM_SYNC_BEH4",
+   "pts": [
+    [
+     82.45,
+     59.3
+    ],
+    [
+     45.05,
+     21.9
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "CAM_SYNC_BEH4",
+   "pts": [
+    [
+     131.45,
+     59.3
+    ],
+    [
+     82.45,
+     59.3
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "CAM_SYNC_BEH4",
+   "pts": [
+    [
+     131.5,
+     86.9
+    ],
+    [
+     132.5,
+     86.9
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "CAM_SYNC_BEH4",
+   "pts": [
+    [
+     132.5,
+     86.9
+    ],
+    [
+     132.9,
+     86.5
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "CAM_SYNC_BEH4",
+   "pts": [
+    [
+     132.9,
+     60.75
+    ],
+    [
+     131.45,
+     59.3
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "CAM_SYNC_BEH4",
+   "pts": [
+    [
+     132.9,
+     86.5
+    ],
+    [
+     132.9,
+     60.75
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "F.Cu",
+   "net": "CAM_SYNC_BEH4",
+   "pts": [
+    [
+     130.9,
+     86.9
+    ],
+    [
+     131.5,
+     86.9
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "F.Cu",
+   "net": "CAM_SYNC_BEH4_BUF",
+   "pts": [
+    [
+     127.55,
+     83.6
+    ],
+    [
+     128.2,
+     84.25
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "F.Cu",
+   "net": "CAM_SYNC_BEH4_BUF",
+   "pts": [
+    [
+     128.2,
+     84.25
+    ],
+    [
+     128.2,
+     86.4
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "F.Cu",
+   "net": "CAM_SYNC_BEH4_BUF",
+   "pts": [
+    [
+     128.2,
+     86.4
+    ],
+    [
+     128.65,
+     86.85
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "CAM_SYNC_EYE",
+   "pts": [
+    [
+     10.25,
+     19.9
+    ],
+    [
+     10.25,
+     15.2
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "CAM_SYNC_EYE",
+   "pts": [
+    [
+     54.15,
+     63.8
+    ],
+    [
+     10.25,
+     19.9
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "CAM_SYNC_EYE",
+   "pts": [
+    [
+     116.45,
+     63.8
+    ],
+    [
+     54.15,
+     63.8
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "CAM_SYNC_EYE",
+   "pts": [
+    [
+     118.4,
+     65.75
+    ],
+    [
+     116.45,
+     63.8
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "B.Cu",
+   "net": "CAM_SYNC_EYE",
+   "pts": [
+    [
+     118.4,
+     80.25
+    ],
+    [
+     118.4,
+     65.75
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "F.Cu",
+   "net": "CAM_SYNC_EYE",
+   "pts": [
+    [
+     118.4,
+     80.85
+    ],
+    [
+     118.4,
+     80.25
+    ]
+   ],
+   "width": 0.2
+  }
+ ],
+ "vias": [
+  {
+   "at": [
+    78.75,
+    163.0
+   ],
+   "drill": 0.3,
+   "net": "BARCODE_BUF",
+   "size": 0.6
+  },
+  {
+   "at": [
+    82.85,
+    175.3
+   ],
+   "drill": 0.3,
+   "net": "BARCODE_HB_LED",
+   "size": 0.6
+  },
+  {
+   "at": [
+    114.4,
+    91.95
+   ],
+   "drill": 0.3,
+   "net": "BARCODE_HB_LED",
+   "size": 0.6
+  },
+  {
+   "at": [
+    115.7,
+    91.95
+   ],
+   "drill": 0.3,
+   "net": "BARCODE_HB_LED",
+   "size": 0.6
+  },
+  {
+   "at": [
+    117.65,
+    88.25
+   ],
+   "drill": 0.3,
+   "net": "BARCODE_HB_LED",
+   "size": 0.6
+  },
+  {
+   "at": [
+    117.0,
+    99.0
+   ],
+   "drill": 0.3,
+   "net": "BARCODE_INTAN_BUF",
+   "size": 0.6
+  },
+  {
+   "at": [
+    120.65,
+    116.0
+   ],
+   "drill": 0.3,
+   "net": "BARCODE_INTAN_BUF",
+   "size": 0.6
+  },
+  {
+   "at": [
+    103.4,
+    79.65
+   ],
+   "drill": 0.3,
+   "net": "CAM_SYNC_BEH1",
+   "size": 0.6
+  },
+  {
+   "at": [
+    104.85,
+    81.1
+   ],
+   "drill": 0.3,
+   "net": "CAM_SYNC_BEH1",
+   "size": 0.6
+  },
+  {
+   "at": [
+    110.15,
+    88.15
+   ],
+   "drill": 0.3,
+   "net": "CAM_SYNC_BEH1",
+   "size": 0.6
+  },
+  {
+   "at": [
+    130.3,
+    81.25
+   ],
+   "drill": 0.3,
+   "net": "CAM_SYNC_BEH2",
+   "size": 0.6
+  },
+  {
+   "at": [
+    131.5,
+    83.65
+   ],
+   "drill": 0.3,
+   "net": "CAM_SYNC_BEH3",
+   "size": 0.6
+  },
+  {
+   "at": [
+    131.5,
+    86.9
+   ],
+   "drill": 0.3,
+   "net": "CAM_SYNC_BEH4",
+   "size": 0.6
+  },
+  {
+   "at": [
+    118.4,
+    80.25
+   ],
+   "drill": 0.3,
+   "net": "CAM_SYNC_EYE",
+   "size": 0.6
+  }
+ ],
+ "zones": []
+}
