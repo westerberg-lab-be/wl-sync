@@ -334,3 +334,13 @@ tools:
       through kicad-cli: Gerbers, drill files and position file, JLCPCB's BOM
       and CPL by LCSC number, and PCBWay's turnkey BOM by MPN with a
       Substitutes column it refuses to leave blank. Ported into wl-shook.
+
+  - name: piosim
+    at: tests/piosim.py
+    topics: [pio, testing]
+    what: >-
+      A cycle-accurate interpreter for PIO instruction words, for tests: it runs
+      a program's real assembled words, so a test proves something about the
+      program the box loads rather than a hand-written table. Models only what
+      it names and raises Unmodelled for the rest; whether silicon agrees is the
+      bench's job. Copied, not imported, into wl-touchtrain.
