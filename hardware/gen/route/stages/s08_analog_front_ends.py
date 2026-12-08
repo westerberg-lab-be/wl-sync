@@ -1,7 +1,9 @@
-"""Stage 8 (task R9): the analog front ends, routing-brief §3 step 8 (K-11 to K-23).
+"""Stage 8 (task R9; re-planned for rev B by task 10): the analog front ends, routing-brief
+§3 step 8 (K-11 to K-23).
 
 Every net whose pads are all front-end parts (U16-U30, their series resistors, clamp
-diodes, feedback and divider parts, and J19-J32), 67 nets, completed here; the A_* outputs
+diodes, feedback and divider parts, and J19-J32), 80 nets, completed here (rev A's 67 and
+rev B's 13 shield legs, ruling 86: the six A_EYE_*_INN and the seven A_*_SHLD_IN, R225-R237); the A_* outputs
 of the amplifiers are R10's (the distribution, routing-brief §3 step 9). With them the
 -12V branches to the clamp diodes D23-D38 (Notes from R3, ruling M-2), as partial -12V.
 Board frame, mm, y down; every via 0.6 mm on a 0.3 mm drill (N-14), none in or within
@@ -26,23 +28,33 @@ engine's, from the rules. In the order routed:
    U22.3 sits 0.67 mm from pins 2 and 4 and 0.825 mm from R38.2, so it can be left only from
    its inner end, and every junction part (R34, D29, R196, C48, R38) has its other pad
    within 0.85 mm of the junction's. The guards (guards(), fixed) are what fits:
-   - PD1: from U22.3's inner end north through U22's body to a via (PD1_BODY_VIA), between
-     pin 2 and the +12V pin 8 across the body; and a loop between R38.2 and the -12V C47.1
-     (two vias, PD1_SOUTH_VIAS), the junction's nearest rail pad;
+   - PD1: from U22.3's inner end north through U22's body to a via (guard_points()'s
+     pd1_via), between pin 2 and the +12V pin 8 across the body;
    - PD2: from U22.5's inner end north through the body beside pin 6 (between it and the
-     -12V pin 4 across the body), ending on its via (PD2_GUARD_VIA), and south to the via
-     its B.Cu shield arrives at (PD2_BODY_VIA).
-   Every guard ends on a pad or a via the B.Cu shield joins, so none dangles (DRC).
+     -12V pin 4 across the body), ending on its via (pd2_guard_via), and south to the via
+     its B.Cu shield arrives at (pd2_body_via).
+   Every guard ends on a pad or a via the B.Cu shield joins, so none dangles (DRC). Rev A's
+   third guard, a loop between R38.2 and the -12V C47.1, is gone (ruling 99): rev B moved
+   R38 6.5 mm north, away from C47, and moved the clamp D29 beside the junction, whose
+   nearest rail pad is now D29's own pad 2 (+12V, 0.53 mm from D29.3 and 1.03 mm from
+   C48.2), where a guard track would need 1.45 mm (N-13's 0.6 each side of 0.25).
 2. THE DIVIDERS' LEGS (K-23): each divider's four nets, A_MISCn_DIV, _SHLD_DIV, _MID and
    _SHLD_MID, on F.Cu with no via, so every leg has 0 vias (K-23/vias). Each shield leg's
    top resistor (R64, R70, R76) mirrors its signal leg's (R62, R68, R74) across the header
    (placement.md §7, moved by task R9 on the user's decision of 2026-11-28; R70 3.4 mm south
    of its mirror place, which is R74's), so the twins are routed alike.
-3. EACH BNC'S CENTRE, CLAMP NODE AND SHIELD (K-14, K-15): the centre (J pin 1 or 3 to its
-   series resistor), the clamp node (resistor, clamp diode pad 3, the amplifier's pin 3,
-   which it enters from the outer end: the amplifier's body is kept out of its search, so
-   the shield's pin 2 keeps its inner end), then the shield (J shell, 10 Ohm, pin 2) inside
-   a 1.6 mm corridor round the centre and clamp copper, so the pair runs adjacent.
+3. EACH BNC'S CENTRE, CLAMP NODE AND SHIELD (K-14, K-15; rev B ruling 99): first each
+   BNC clamp diode's -12V pad (D31-D38 pad 1) has its way out reserved (escape.ways: an
+   F.Cu stub to a via site), and no signal via comes within 1.5 mm of any clamp diode's
+   pad 1; then the short shield legs into a receiver's pin 2 (A_AMB/ACC/JOY_X/JOY_Y_SHLD_IN,
+   R231-R234), F.Cu with no via, kept off the west column's outer side so they take pin 2's
+   inner end; then for every channel the centre (J pin 1 or 3 to its series resistor) and
+   the clamp node (resistor, clamp diode pad 3, the amplifier's pin 3, which it enters from
+   the outer end: the amplifier's body is kept out of its search); then the shield (J
+   shell, 10 Ohm, its leg resistor's pad 1) inside a 1.6 mm corridor round the centre and
+   clamp copper, so the pair runs adjacent, and for MISC1-3 the shield leg on to the
+   divider's shield side (A_MISCn_SHLD_IN, R235-R237) in the same corridor. Rev A's order
+   (centre, clamp, shield per channel) walled D37.1 and U27.2 in rev B's tighter rows.
 4. THE TWINS MATCHED (K-23): in each pair the shorter leg gets a serpentine of square
    bumps on one of its straight runs, the smallest amplitude that fits (match), so that
    the two are within 0.3 mm.
@@ -50,13 +62,15 @@ engine's, from the rules. In the order routed:
 6. THE EYE INPUTS FROM J19: the six A_EYE_*_DAC leave J19's second row on In2.Cu between
    the first row's ground pins (1.17 mm apart, against the 1.45 mm N-13 asks of an outer
    track), to a via above their resistors (INNER_NETS, y <= INNER_MAX_Y); the one at the
-   row's east end (A_EYE_LX_DAC) goes round on F.Cu. Then the eye clamps' -12V branches
+   row's east end (A_EYE_LX_DAC) goes round on F.Cu. Then the eye legs A_EYE_*_INN (rev B,
+   R225-R230 to the receiver's -In), then the eye clamps' -12V branches
    (kept off the amplifiers' input pins and east columns), J19's ground ACCESIO_AGND (its
    19 pins along the row on F.Cu, a B.Cu run under U16-U21's pin 2), and the eye clamp
    nodes (kept out of every eye amplifier's body and the other five's pin fields).
 7. THE OTHER -12V BRANCHES (Notes from R3; Notes from R8: the plane's north part, not the
    strip under the mux caps), each from the diode's pad 1 to its own via in the -12V
-   plane's front-end finger (x 256-418.3, y 31.7/34.7-44), 1 mm in (neg12_via_avoid); on
+   plane's front-end fingers (neg12_fingers(), from stage 2's neg12_rects()), 1 mm in
+   (neg12_via_avoid); on
    F.Cu where it can, else a via beside the pad and B.Cu to a second via in the finger. And
    ACCESIO_SHELL: J19's two shells (both numbered SH) and R224.1, one straight run along the
    board edge north of J19's second row (checked free for N-13 before it is laid).
@@ -66,12 +80,19 @@ on a net it does not complete (the amplifiers' AGND, +12V and -12V pins and bypa
 capacitors, the 10 Ohm resistors' AGND ends, the clamps' +12V ends, the A_* outputs) must
 still reach a via site by an F.Cu stub of at most 5 mm.
 
-COMPLETE: the 67 nets. Partial: -12V. DUE: K-23/length, K-23/vias (the R9 row).
+COMPLETE: the 80 nets. Partial: -12V. DUE: K-23/length, K-23/vias (the R9 row).
 """
 from __future__ import annotations
 
 import math
+import sys
 import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import check_breakout_placement as chk  # noqa: E402
+import placed  # noqa: E402
 
 STAGE = 8
 NAME = "analog-front-ends"
@@ -85,6 +106,8 @@ BNC_CH = ["PD1", "PD2", "AMB", "MIC", "ACC", "JOY_X", "JOY_Y", "MISC1", "MISC2",
 EYE = ["LX", "LY", "RX", "RY", "LP", "RP"]
 MISC = ["MISC1", "MISC2", "MISC3"]
 MIC_INT = ["DA", "DAN", "DAP", "S1", "S1_SKN", "S1_SKP", "SKN", "SKP", "SPARE_FB"]
+# rev B (task 3, ruling 86): the channels with a 1k shield leg into the receiver's -In
+LEG_CH = ["AMB", "ACC", "JOY_X", "JOY_Y", "MISC1", "MISC2", "MISC3"]
 
 PD_CLAMPS = ["A_PD1_CLAMP", "A_PD2_CLAMP"]
 RAW = [f"A_{c}_RAW" for c in BNC_CH]
@@ -95,15 +118,18 @@ RAWOUT = ["A_PD1_RAWOUT", "A_PD2_RAWOUT"]
 MIC = [f"A_MIC_{s}" for s in MIC_INT]
 DAC = [f"A_EYE_{e}_DAC" for e in EYE]
 EYE_CLAMP = [f"A_EYE_{e}_CLAMP" for e in EYE]
+EYE_INN = [f"A_EYE_{e}_INN" for e in EYE]
+SHLD_IN = [f"A_{c}_SHLD_IN" for c in LEG_CH]
 ACCES = ["ACCESIO_AGND", "ACCESIO_SHELL"]
 COMPLETE = sorted(set(PD_CLAMPS + RAW + SHLD + CLAMP + DIVIDER + RAWOUT + MIC + DAC
-                      + EYE_CLAMP + ACCES))
+                      + EYE_CLAMP + EYE_INN + SHLD_IN + ACCES))
 NETS = COMPLETE + ["-12V"]
 CLAMP_DIODES = [f"D{k}" for k in range(23, 39)]
 # J19's second row: the six eye inputs leave between the first row's ground pins on
-# In2.Cu (N-13 leaves no outer-layer way between them), to a via above their resistors
+# In2.Cu (N-13 leaves no outer-layer way between them), to a via above their resistors,
+# at most 3.26 mm south of the first row's centres (rev A's 16.0 on its 12.74 row)
 INNER_NETS = frozenset(DAC)
-INNER_MAX_Y = 16.0
+INNER_MAX_Y = round(placed.at("J19.1")[1] + 3.26, 4)
 
 
 def _r(v):
@@ -120,33 +146,50 @@ def _v(net, x, y):
 
 
 # ---- the photodiode stages' guards (K-12) -------------------------------------------------
-PD1_BODY_VIA = (417.3, 30.9)
-PD2_BODY_VIA = (417.9, 37.3)
-PD2_GUARD_VIA = (418.4, 34.3)
-PD1_SOUTH_VIAS = ((410.6, 36.9), (413.8, 36.9))
+# U22's SOIC-8: the west column's inner ends (pins 1-4) and the east column's (pins 5-8), and
+# each pin's y. Every guard point is one of these plus an offset; the offsets are rev A's
+# (whose U22 rev B moved as a body, 2.5 mm left), except PD2's south via, which rev B's D30
+# (now beside U22's south end) moves 0.2 mm west and 0.1 mm south, so it keeps N-13's 0.6 mm
+# from D30.3, and the 45-degree run into it, which starts at the pin-5 row.
+def _u22():
+    w = placed.box("U22.3")[2]                     # the west column's inner end
+    e = placed.box("U22.5")[0]                     # the east column's inner end
+    y = {k: placed.at(f"U22.{k}")[1] for k in range(1, 9)}
+    return w, e, y
+
+
+def guard_points():
+    """The guards' vias and corners (module docstring), from U22's pads."""
+    w, e, y = _u22()
+    x1 = w + 0.8                                   # PD1's run north through the body
+    x2 = e - 0.8                                   # PD2's, beside it
+    return dict(
+        pd1_start=(w - 0.3, y[3]), pd1_x=x1, pd1_via=(x1, y[1] - 1.195),
+        pd2_start=(e + 0.3, y[5]), pd2_x=x2, pd2_up=(x2, y[6] - 0.035),
+        pd2_guard_via=(x2 - 0.3, y[6] - 0.335),
+        pd2_body_via=(x2 - 1.0, y[5] + 1.5))
 
 
 def guards() -> list[dict]:
     """K-12's guard traces, on each shield net, where N-13's 0.6 mm leaves room. Every
     guard ends on its shield's pad or on a via that the shield's B.Cu run joins, so none
     dangles."""
-    (sx0, sy0), (sx1, sy1) = PD1_SOUTH_VIAS
+    g = guard_points()
+    x2 = g["pd2_x"]
+    bx, by = g["pd2_body_via"]
     return [
         # PD1: from U22.3's inner end into the body, north between the two columns (the
         # summing junction's pin 2 shielded from the +12V pin 8 across the body)
-        _t("A_PD1_SHLD", (416.2, 34.635), (417.3, 34.635), PD1_BODY_VIA),
-        _v("A_PD1_SHLD", *PD1_BODY_VIA),
+        _t("A_PD1_SHLD", g["pd1_start"], (g["pd1_x"], g["pd1_start"][1]), g["pd1_via"]),
+        _v("A_PD1_SHLD", *g["pd1_via"]),
         # PD2: from U22.5's inner end into the body, north beside PD1's (pin 6 shielded from
-        # the -12V pin 4), and south to the shield's own via
-        _t("A_PD2_SHLD", (419.8, 35.905), (418.7, 35.905), (418.7, 34.6), PD2_GUARD_VIA),
-        _v("A_PD2_SHLD", *PD2_GUARD_VIA),
-        _t("A_PD2_SHLD", (418.7, 35.905), (418.7, 36.5), PD2_BODY_VIA),
-        _v("A_PD2_SHLD", *PD2_BODY_VIA),
-        # PD1: between R38.2 (the junction) and C47.1 (-12V), a loop through two vias
-        _t("A_PD1_SHLD", (sx0, sy0), (411.0, 36.5), (413.4, 36.5), (sx1, sy1)),
-        _t("A_PD1_SHLD", (sx0, sy0), (sx1, sy1), layer=B),
-        _v("A_PD1_SHLD", sx0, sy0),
-        _v("A_PD1_SHLD", sx1, sy1),
+        # the -12V pin 4), and south-west to the shield's own via
+        _t("A_PD2_SHLD", g["pd2_start"], (x2, g["pd2_start"][1]), g["pd2_up"],
+           g["pd2_guard_via"]),
+        _v("A_PD2_SHLD", *g["pd2_guard_via"]),
+        _t("A_PD2_SHLD", (x2, g["pd2_start"][1]), (bx, g["pd2_start"][1] + (x2 - bx)),
+           (bx, by)),
+        _v("A_PD2_SHLD", bx, by),
     ]
 
 
@@ -172,7 +215,16 @@ def order(nets):
 
 # ---- K-12: the junctions kept off the rails (R9 fix round 1, I-1) -------------------------
 RAIL_GAP = 1.0          # copper gap between a junction track and a +-12V item it can avoid
-PD_WINDOW = (404.0, 10.0, 430.0, 45.0)
+# the photodiode stage's parts: U22, J20 and every part on a PD net
+PD_REFS = ("U22", "J20", "R34", "R35", "R36", "R37", "R38", "R39", "R40", "R41", "C46",
+           "C47", "C48", "C49", "C50", "C51", "D29", "D30", "R196", "R197")
+
+
+def pd_window():
+    """The photodiode stage's window: its parts' pads, 1.5 mm round."""
+    ps = [p for r in PD_REFS for p in placed.pads_of(r)]
+    return (min(p.box[0] for p in ps) - 1.5, min(p.box[1] for p in ps) - 1.5,
+            max(p.box[2] for p in ps) + 1.5, max(p.box[3] for p in ps) + 1.5)
 
 
 def rail_keepouts(grid):
@@ -180,7 +232,7 @@ def rail_keepouts(grid):
     width of every +-12V pad in the photodiode stage's window."""
     from hardware.gen.route.search import rect_area
     m = RAIL_GAP + W_AN / 2
-    x0, y0, x1, y1 = PD_WINDOW
+    x0, y0, x1, y1 = pd_window()
     out = []
     for p in grid.pads:
         if p.net in ("+12V", "-12V") and x0 <= p.at[0] <= x1 and y0 <= p.at[1] <= y1:
@@ -368,14 +420,48 @@ def match(ctx, a, b, say):
 
 
 # ---- the engine ----------------------------------------------------------------------------
+def neg12_fingers():
+    """The -12V plane's front-end fingers (stage 2's neg12_rects(): the U16-U21 finger and the
+    U22-U30 finger east of it), as (x0, y0, x1, y1)."""
+    from hardware.gen.route.stages.s02_planes import neg12_rects
+    u16 = placed.at("U16.4")
+    u22 = placed.at("U22.4")
+    rects = neg12_rects()
+    a, b = ([r for r in rects if r[0] <= x <= r[2] and r[1] <= y <= r[3]][0]
+            for x, y in (u16, u22))
+    return a, b
+
+
 def neg12_via_avoid():
-    """Everywhere but the -12V plane's front-end finger (stage 2's NEG12_OUTLINE: x 256 to
-    418.3, from y 31.7 west of x 331.5 and from y 34.7 east of it, to y 44), 1 mm in."""
+    """Everywhere but the -12V plane's front-end fingers, 1 mm in: a branch's via there is
+    on its plane. The east finger's top (by0) is south of the west one's (ay0), so north of
+    by0 the west finger's east edge is a real edge and the second rect starts 1 mm inside
+    it (a -12V via at (329.9, 32.75), in the step's corner, dangled in the first rev-B run)."""
     from hardware.gen.route.search import rect_area
     lay = (F, B)
-    return [rect_area(250.0, -1.0, 330.5, 32.7, lay), rect_area(330.5, -1.0, 431.0, 35.7, lay),
-            rect_area(250.0, 43.0, 431.0, 241.0, lay), rect_area(417.3, -1.0, 431.0, 241.0, lay),
-            rect_area(-1.0, -1.0, 257.0, 241.0, lay)]
+    (ax0, ay0, ax1, ay1), (bx0, by0, bx1, by1) = neg12_fingers()
+    W, H = chk.BOARD_W, chk.BOARD_H
+    return [rect_area(-1.0, -1.0, ax1 + 1.0, ay0 + 1.0, lay),
+            rect_area(min(ax1, bx0) - 1.0, -1.0, W + 1.0, by0 + 1.0, lay),
+            rect_area(-1.0, min(ay1, by1) - 1.0, W + 1.0, H + 1.0, lay),
+            rect_area(bx1 - 1.0, -1.0, W + 1.0, H + 1.0, lay),
+            rect_area(-1.0, -1.0, ax0 + 1.0, H + 1.0, lay)]
+
+
+def shell_run():
+    """ACCESIO_SHELL's one run (R9 fix round 1), from J19's pads and R224.1: from inside
+    the west shell, 45 degrees up to 0.75 mm north of the second row's pads (N-13's 0.6 mm
+    plus the half width and a margin) beside pin 37, east past pin 20, 45 degrees down into
+    the east shell's row and on into R224.1's west end."""
+    # both shell pads are numbered SH, so read them from the footprint, not by key
+    sh = sorted((p for p in placed.footprint("J19").pads if p.num == "SH"), key=lambda p: p.x)
+    row2 = [p for p in placed.pads_of("J19") if p.num in [str(k) for k in range(20, 38)]]
+    y_top = min(p.box[1] for p in row2) - 0.75
+    x37, x20 = placed.at("J19.37")[0], placed.at("J19.20")[0]
+    rx, _ = placed.at("R224.1")
+    d1, d2 = 2.05, 2.55
+    return [(sh[0].x + 1.2, y_top + d1), (x37 - 0.605 - d1, y_top + d1), (x37 - 0.605, y_top),
+            (x20 + 0.955, y_top), (x20 + 0.955 + d2, y_top + d2), (rx - 0.325, y_top + d2)]
 
 
 def route(ctx):
@@ -414,15 +500,15 @@ def route(ctx):
         grid.add_copper(ctx.result)
         return True
 
-    def paired(shld, centre_nets, r=1.6):
+    def paired(shld, centre_nets, r=1.6, **kw):
         """The shield routed inside a corridor round its centre conductor (K-15); a pad the
         corridor cannot reach is then joined freely."""
         pads = [p for p in grid.pads if p.net == shld]
         cor = corridor(ctx, centre_nets, r, pads)
-        bad = ctx.route_net(grid, ctx.result, shld, (F, B), ctx.earlier_nets, within=cor)
+        bad = ctx.route_net(grid, ctx.result, shld, (F, B), ctx.earlier_nets, within=cor, **kw)
         for key in bad:
             if not leg(shld, [Copper(shld, layers=(F, B))] + [p for p in pads if p.key not in bad],
-                       [P[key]]):
+                       [P[key]], **kw):
                 ctx.failed.setdefault(shld, []).append(key)
         say(f"  {shld}: {'paired' if not bad else 'paired but ' + str(bad)}, "
             f"{net_len(ctx.result, shld):.1f} mm")
@@ -469,9 +555,10 @@ def route(ctx):
     for c in ("PD1", "PD2"):
         tree(f"A_{c}_RAW")
     # the shields (K-12, K-15): J20.2/J20.4 to the 10 Ohm on F.Cu, and on B.Cu, under the
-    #    centre conductor, to the guards' vias in U22's body; PD1's second guard joined too
-    for c, j, r_, v in (("PD1", "J20.2", "R35.1", PD1_BODY_VIA), ("PD2", "J20.4", "R37.1",
-                                                                  PD2_BODY_VIA)):
+    #    centre conductor, to the guards' vias in U22's body; PD2's guard via joined too
+    g = guard_points()
+    for c, j, r_, v in (("PD1", "J20.2", "R35.1", g["pd1_via"]),
+                        ("PD2", "J20.4", "R37.1", g["pd2_body_via"])):
         net = f"A_{c}_SHLD"
         leg(net, [P[j]], [P[r_]])
         src = [Copper(net, layers=(B,), clip=(v[0] - 0.35, v[1] - 0.35, v[0] + 0.35,
@@ -486,22 +573,57 @@ def route(ctx):
             say(f"  {net}: B.Cu under its centre conductor")
         else:
             leg(net, src, [P[j]], (B,), allow_via=False)
-    for net, v, clip in (("A_PD1_SHLD", PD1_SOUTH_VIAS[1], (414.5, 10.0, 425.0, 35.0)),
-                         ("A_PD2_SHLD", PD2_GUARD_VIA, (418.9, 10.0, 425.0, 36.5))):
-        leg(net, [Copper(net, layers=(B,), clip=(v[0] - 0.35, v[1] - 0.35, v[0] + 0.35,
-                                                 v[1] + 0.35))],
-            [Copper(net, layers=(B,), clip=clip)], (B,), allow_via=False)
+    # PD2's guard via, on F.Cu only so far, to its shield's B.Cu run north of it (a via
+    #    joined on one layer is KiCad's via_dangling)
+    v = g["pd2_guard_via"]
+    wx0, _, wx1, _ = pd_window()
+    leg("A_PD2_SHLD", [Copper("A_PD2_SHLD", layers=(B,), clip=(v[0] - 0.35, v[1] - 0.35,
+                                                               v[0] + 0.35, v[1] + 0.35))],
+        [Copper("A_PD2_SHLD", layers=(B,), clip=(wx0, 0.0, wx1, v[1] - 0.8))], (B,),
+        allow_via=False)
     # 2. the dividers' four nets each, on F.Cu with no via (K-23/vias: equal counts), the
     #    header's own legs first
     for m_ in MISC:
         for s in ("DIV", "SHLD_DIV", "MID", "SHLD_MID"):
             tree(f"A_{m_}_{s}", (F,), allow_via=False)
     # 3. each BNC's centre, clamp node and shield (K-14, K-15)
-    for c in ["MISC1", "MISC2", "MISC3", "AMB", "MIC", "ACC", "JOY_X", "JOY_Y"]:
-        tree(f"A_{c}_RAW")
+    #    Rev B: every centre and clamp node first, then the shields: rev B's MISC shield
+    #    legs (R235-R237) sit beside the next channel's receiver, so a MISC shield laid before that channel's clamp node walls the receiver's pin 3
+    #    off (U27.3 by A_MISC3_SHLD to R237); and no shield via stands beside a clamp
+    #    diode's -12V pad, whose branch comes last (D37.1 was walled)
+    BNC8 = ["MISC1", "MISC2", "MISC3", "AMB", "MIC", "ACC", "JOY_X", "JOY_Y"]
+    # no signal via within 1.5 mm of a clamp diode's -12V pad, whose branch comes last
+    d_keep = [seg_area(P[f"{d}.1"].at, P[f"{d}.1"].at, 1.5) for d in CLAMP_DIODES]
+    # and each BNC clamp diode's -12V pad keeps its way out (an F.Cu stub to a via site,
+    # the shared escape.ways), reserved from the centres, clamp nodes and shields: rev B's
+    # A_MISC2_SHLD round D37's west side and A_MISC2_CLAMP's drop to its via south of it
+    # walled D37.1 in
+    from hardware.gen.route.stages.escape import ways
+    d_ways = ways(ctx, {f"{d}.1" for d in CLAMP_DIODES[8:]}, 3.0)
+
+    def outer(r_):
+        """The west column's outer side, pins 1 to 4 (0.6 mm round): the clamp node enters
+        pin 3 there, so a shield leg into pin 2 takes the inner end, through the body."""
+        ps = [q for q in pads_of(grid, r_) if q.num in ("1", "2", "3", "4")]
+        return rect_area(min(q.bbox[0] for q in ps) - 1.5, min(q.bbox[1] for q in ps) - 0.6,
+                         max(q.bbox[2] for q in ps) - 0.4, max(q.bbox[3] for q in ps) + 0.6,
+                         (F,))
+    # rev B (ruling 86): the shield legs into a receiver's pin 2 (R231-R234, 4 mm each)
+    # first, F.Cu with no via, into pin 2's inner end
+    for c in LEG_CH:
+        u = [q.ref for q in grid.pads if q.net == f"A_{c}_SHLD_IN" and q.ref.startswith("U")]
+        if u:
+            tree(f"A_{c}_SHLD_IN", (F,), allow_via=False, avoid=[outer(u[0])])
+    for c in BNC8:
+        tree(f"A_{c}_RAW", avoid=d_ways, via_avoid=d_keep)
         u = [p.ref for p in grid.pads if p.net == f"A_{c}_CLAMP" and p.ref.startswith("U")]
-        tree(f"A_{c}_CLAMP", avoid=[body(r_) for r_ in u])
-        paired(f"A_{c}_SHLD", [f"A_{c}_RAW", f"A_{c}_CLAMP"])
+        tree(f"A_{c}_CLAMP", avoid=[body(r_) for r_ in u] + d_ways, via_avoid=d_keep)
+    for c in BNC8:
+        paired(f"A_{c}_SHLD", [f"A_{c}_RAW", f"A_{c}_CLAMP"], avoid=d_ways, via_avoid=d_keep)
+        if c in LEG_CH and c.startswith("MISC"):
+            # rev B (ruling 86): the shield's 1k leg, the pair's shield half on to the -In
+            paired(f"A_{c}_SHLD_IN", [f"A_{c}_RAW", f"A_{c}_CLAMP"], avoid=d_ways,
+                   via_avoid=d_keep)
     # 4. each leg the same length as its twin: the shorter lengthened by a serpentine
     for m_ in MISC:
         match(ctx, f"A_{m_}_MID", f"A_{m_}_SHLD_MID", say)
@@ -512,6 +634,10 @@ def route(ctx):
     # 6. the eye inputs: J19's second row, then the clamps and J19's grounds
     for n in DAC:
         tree(n, (F, B, I2), layer_cost={I2: 3.0})
+    # rev B (ruling 86): each eye amplifier's shield leg, its 1k (R225-R230) to pin 2, first,
+    # while pin 2's outer end is free
+    for e in EYE:
+        tree(f"A_EYE_{e}_INN")
     # the eye clamps' -12V branches before the clamp nets, kept off the amplifiers' input
     # pins (pins 2 and 3 and the body), which the clamps and J19's ground still need
     keep = []
@@ -552,8 +678,7 @@ def route(ctx):
     # one straight run along the board edge north of J19's second row, 0.6 mm or more from
     # its pins (N-13), from the west shell through the east shell into R224.1 (R9 fix round
     # 1: the engine's path stepped between y 8.35 and 8.5 at every pin, 74 segments)
-    shell = [(267.45, 10.4), (271.8, 10.4), (273.85, 8.35), (322.5, 8.35), (325.05, 10.9),
-             (334.1, 10.9)]
+    shell = shell_run()
     w_sh = ctx.rules.width("ACCESIO_SHELL")
     if len(sh) == 2 and polyline_free(grid, "ACCESIO_SHELL", w_sh, F, shell):
         ctx.result.add_track("ACCESIO_SHELL", F, w_sh, shell)

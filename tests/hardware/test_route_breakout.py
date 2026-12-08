@@ -1905,12 +1905,16 @@ K23_NETS = [f"A_{m}_{s}" for m in _MISC for s in ("MID", "SHLD_MID", "DIV", "SHL
 # feedback and divider parts, J19-J32): the BNC centres, shields and clamp nodes, the two
 # transimpedance stages, the three dividers, the microphone chain's inner nets, the six eye
 # inputs from J19 and J19's own grounds. The A_* outputs are R10's (the distribution).
+# Rev B (task 3, ruling 86; task 10): the 13 shield legs too, R225-R237, whose pads are all
+# front-end parts (a 1k from each pair's shield half to the receiver's -In): the six
+# A_EYE_*_INN and A_{AMB,ACC,JOY_X,JOY_Y,MISC1,MISC2,MISC3}_SHLD_IN.
 STAGE_08_COMPLETE = sorted(
     [f"A_{c}_{s}" for c in _BNC_CH for s in ("RAW", "SHLD", "CLAMP")]
     + K23_NETS + ["A_PD1_RAWOUT", "A_PD2_RAWOUT"]
     + [f"A_MIC_{s}" for s in ("DA", "DAN", "DAP", "S1", "S1_SKN", "S1_SKP", "SKN", "SKP",
                               "SPARE_FB")]
-    + [f"A_EYE_{e}_{s}" for e in _EYE for s in ("DAC", "CLAMP")]
+    + [f"A_EYE_{e}_{s}" for e in _EYE for s in ("DAC", "CLAMP", "INN")]
+    + [f"A_{c}_SHLD_IN" for c in ("AMB", "ACC", "JOY_X", "JOY_Y", "MISC1", "MISC2", "MISC3")]
     + ["ACCESIO_AGND", "ACCESIO_SHELL"])
 # touched, not complete: -12V, to the clamp diodes D23-D38 (Notes from R3, ruling M-2)
 STAGE_08_PARTIAL = ["-12V"]
@@ -1942,10 +1946,13 @@ def _on_seg(p, a, b, tol):
 def neg12_branches(route: dict, pads: dict) -> dict:
     """Each clamp diode's pad 1 (-12V) followed along this stage's -12V copper (tracks
     joined end to end, end to segment, or through a via) to a via inside the -12V plane's
-    outline (stage 2's NEG12_OUTLINE, at least 0.5 mm in): {diode: that via, or None}."""
+    outline (stage 2's, the union of its neg12_rects(); rev A's NEG12_OUTLINE literal is
+    gone, task 9), at least 0.5 mm in: {diode: that via, or None}."""
     sys.path.insert(0, str(REPO))
     from hardware.gen.route.stage import _in_poly, _poly_dist
-    from hardware.gen.route.stages.s02_planes import NEG12_OUTLINE
+    from hardware.gen.route.stages.placed import rect_union
+    from hardware.gen.route.stages.s02_planes import neg12_rects
+    NEG12_OUTLINE = rect_union(neg12_rects())
     segs = []
     for t in route["tracks"] + [f["track"] for f in route["fixed"] if "track" in f]:
         if t["net"] == "-12V":
