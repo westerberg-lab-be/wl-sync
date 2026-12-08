@@ -2706,13 +2706,14 @@ def _u11_fanout_through(through: int, extra=()):
 
 def test_stage_10_u11_fanout():
     """Ruling 104 (task 10 fix round 1): U11's west column, probed by stage 11's fan-out under
-    N-13's U11 exemption. On the bare placed board only PRE_STUCK (U11.17, walled by R116.2)
-    has no way, and stage 9's and stage 10's copper leave every other pin its way. The
-    negative control: another net's via at U11.16's way's via site walls U11.16."""
+    N-13's U11 exemption. On the bare placed board only PRE_STUCK has no way, and stage 9's
+    and stage 10's copper leave every other pin its way. PRE_STUCK held U11.17, walled by
+    R116.2, until ruling 109 (task 11b, 2026-12-08) anchored R116 east of U73: it is empty.
+    The negative control: another net's via at U11.16's way's via site walls U11.16."""
     if built_through() < 10:
         pytest.skip("stage 10 is not built")
     mod = stage_module(10, REPO)
-    assert mod.PRE_STUCK == {"U11.17"}
+    assert mod.PRE_STUCK == frozenset()
     for through in (0, 9, 10):
         got = _u11_fanout_through(through)
         assert sorted(got) == sorted(mod.U11_PINS)

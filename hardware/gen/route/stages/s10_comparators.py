@@ -283,9 +283,19 @@ def site_keep():
 # again by the probe.
 # Rev B's (task 10): U54.12 (AGND, between the hysteresis legs east of U54), with the one way
 # out the probe finds on the stage-9 board, reserved before anything is laid.
-PROTECT: list = ["U54.12"]
+# Task 11b (ruling 108's re-spaced pairs, ruling 109's pull-ups east of U73's main copper):
+# PD2_COMP's at:U73-to-at:U11 leg, now 2.5 mm further south, passes under U73.20 (+5V) on
+# F.Cu; and the ACC_TRIG and PD2_COMP legs toward the main copper pass U65.7 and R179.2
+# (STIM_TRIG_INTAN_LEDA, stage 11's). Each one's way, as the probe finds it on the stage-9
+# board, is reserved likewise.
+PROTECT: list = ["U54.12", "U65.7", "R179.2", "U73.20"]
 PROTECT_WAYS: dict = {
     "U54.12": ("AGND", 0.2, [[181.35, 48.55], [183.25, 48.55], [183.85, 47.95]], (183.85, 47.95)),
+    "U65.7": ("STIM_TRIG_INTAN_LEDA", 0.2, [[120.6, 116.85], [120.0, 116.25], [120.0, 114.25]],
+              (120.0, 114.25)),
+    "R179.2": ("STIM_TRIG_INTAN_LEDA", 0.2, [[119.55, 114.85], [119.55, 114.25]],
+               (119.55, 114.25)),
+    "U73.20": ("+5V", 0.4, [[94.45, 136.55], [94.0, 137.0]], (94.0, 137.0)),
 }
 
 
@@ -410,11 +420,12 @@ WAY_MAX = 5.0
 MAIN_DX = 3.0     # "main" copper: east of U73's pads by this much
 PROBE_NEAR = 3.0
 PROBE_TRACK = 5.0
-# U11's west-column pins with no fan-out way (u11_fanout) before any copper of this stage:
-# U11.17 (PD2_COMP_TPC), whose west stub meets R116.2 (PD2_COMP, placed by task 3 1.6 mm west
-# of the pad) inside N-13's 0.6 mm on the bare placed board, and every stage's board through
-# 9 alike (measured, fix round 1). Stage 11 re-plans its side.
-PRE_STUCK = frozenset({"U11.17"})
+# U11's west-column pins with no fan-out way (u11_fanout) before any copper of this stage.
+# Until ruling 108, U11.17 (PD2_COMP_TPC), whose west stub met R116.2 (PD2_COMP, placed by
+# task 3 1.6 mm west of the pad) inside N-13's 0.6 mm on the bare placed board and every
+# stage's board through 9 (measured, fix round 1). Ruling 108 anchors R116 east of U73, and
+# U11.17 has a way at (84.55, 134.475) as this stage starts (task 11b): none now.
+PRE_STUCK: frozenset = frozenset()
 
 
 # Stage 11's U11 fan-out (rev A's plan, s11 U11_Y and TPC_PLAN): each west-column pin leaves
