@@ -294,7 +294,11 @@ def misc_pads(c):
     "ctap": the centre's divider pad (R62/R68/R74 pad 1), "ltap": the leg's (R64/R70/R76
     pad 1)}, each a placed pad."""
     def other(p):
-        return [q.net for q in placed.pads_of(p.ref) if q.num != p.num][0]
+        nets = [q.net for q in placed.pads_of(p.ref) if q.num != p.num]
+        if not nets:
+            raise ValueError(f"misc_pads({c!r}): {p.ref}.{p.num} has no other pad on the placed "
+                             f"board, so the part on the other side of it cannot be told")
+        return nets[0]
     leg = placed.net_pads(f"A_{c}_SHLD_IN")
     cen = placed.net_pads(f"A_{c}_CLAMP")
     return {"k": [p for p in leg if other(p) == f"A_{c}_SHLD"][0],

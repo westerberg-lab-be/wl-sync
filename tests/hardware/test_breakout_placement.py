@@ -154,6 +154,8 @@ REV_A_GREP_FILES = [
     REPO / "hardware" / "gen" / "check_breakout_placement.py",
     REPO / "hardware" / "gen" / "gen_breakout_pcb.py",
     REPO / "hardware" / "gen" / "judge_layout.py",          # task 7
+    # task 11 (controller ruling R2): the route stage modules too
+    *sorted((REPO / "hardware" / "gen" / "route" / "stages").glob("*.py")),
 ]
 REV_A_LITERALS = [
     r"(?<![\d.])430\.0(?!\d)", r"(?<![\d.])240\.0(?!\d)",

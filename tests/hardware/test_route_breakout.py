@@ -2093,7 +2093,9 @@ def test_stage_08_k15_legs():
     """K-15 (rulings 103 and 107): every shield leg beside its centre conductor (a MISC leg's
     divider tap in its box), and each MISC shield in its corridor, on the committed stage-8
     route file; and the negative controls: one front-end leg, one eye leg and one MISC leg
-    each moved 3 mm away fail it."""
+    each moved 3 mm away fail it; and the MISC leg's two parts each alone, its run (from its
+    1k's pad 2 into the header's pin 2) and its divider tap (pin 2 on to R76), moved 3 mm,
+    fail it too (task 10b's review: neither part is excused by the other's allowance)."""
     mod = stage_module(8)
     route = json.loads((REPO / "hardware/breakout/routes/stage-08.json").read_text())
     assert k15_faults(route, mod) == []
@@ -2103,6 +2105,21 @@ def test_stage_08_k15_legs():
             if t["net"] == leg:
                 t["pts"] = [[x + 3.0, y] for x, y in t["pts"]]
         assert [f[0] for f in k15_faults(moved, mod)] == [leg], leg
+    leg = "A_MISC3_SHLD_IN"
+    k = mod.misc_pads("MISC3")["k"]
+    kb = mod.placed.box(f"{k.ref}.{k.num}")
+
+    def on_k(t):
+        return any(kb[0] <= x <= kb[2] and kb[1] <= y <= kb[3] for x, y in t["pts"])
+    for part, pick in (("run", on_k), ("tap", lambda t: not on_k(t))):
+        moved = copy.deepcopy(route)
+        n = 0
+        for t in moved["tracks"] + [f["track"] for f in moved["fixed"] if "track" in f]:
+            if t["net"] == leg and pick(t):
+                t["pts"] = [[x + 3.0, y] for x, y in t["pts"]]
+                n += 1
+        assert n, part                                 # the control moved something
+        assert [f[0] for f in k15_faults(moved, mod)] == [leg], part
 
 
 def check_stage_08(root: Path, tmp: Path, waive: str) -> dict:
