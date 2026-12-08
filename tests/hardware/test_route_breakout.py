@@ -2661,6 +2661,49 @@ def test_stage_10_neck_check_sees_an_end_outside():
         assert neck_faults([t], poly), change
 
 
+def _u11_fanout_through(through: int, extra=()):
+    """s10 u11_fanout on the committed board through stage `through`, with `extra` vias
+    ((net, (x, y))) added: {pin: way or None}."""
+    sys.path.insert(0, str(REPO))
+    from hardware.gen.route.grid import Grid
+    from hardware.gen.route.rules import Rules
+    from hardware.gen.route.stage import RouteResult
+    mod = stage_module(10, REPO)
+    pl = placement(REPO)
+    obs = pl.obstacles
+    outer = obs["outline"]["outer"]
+    rules = Rules.load(pl.dir)
+    g = Grid((min(q[0] for q in outer), min(q[1] for q in outer),
+              max(q[0] for q in outer), max(q[1] for q in outer)), rules=rules)
+    g.add_obstacles(obs)
+    for f in sorted((REPO / "hardware" / "breakout" / "routes").glob("stage-*.json")):
+        if int(f.stem.split("-")[1]) <= through:
+            g.add_copper(RouteResult.from_json(f.read_text()))
+    if extra:
+        r = RouteResult()
+        for net, at in extra:
+            r.add_via(net, at, *rules.via)
+        g.add_copper(r)
+    return mod.u11_fanout(g, rules)
+
+
+def test_stage_10_u11_fanout():
+    """Ruling 104 (task 10 fix round 1): U11's west column, probed by stage 11's fan-out under
+    N-13's U11 exemption. On the bare placed board only PRE_STUCK (U11.17, walled by R116.2)
+    has no way, and stage 9's and stage 10's copper leave every other pin its way. The
+    negative control: another net's via at U11.16's way's via site walls U11.16."""
+    if built_through() < 10:
+        pytest.skip("stage 10 is not built")
+    mod = stage_module(10, REPO)
+    assert mod.PRE_STUCK == {"U11.17"}
+    for through in (0, 9, 10):
+        got = _u11_fanout_through(through)
+        assert sorted(got) == sorted(mod.U11_PINS)
+        assert {k for k, w in got.items() if w is None} == mod.PRE_STUCK, (through, got)
+    via = got["U11.16"]
+    assert _u11_fanout_through(10, [("PD2_COMP", via)])["U11.16"] is None
+
+
 def test_stage_10_protect_ways_stay_free():
     """R11 fix round 1; rev B (task 10, ruling 102): stage 10's PROTECT_WAYS (U54.12, AGND,
     between the hysteresis legs east of U54, which stage 10's legs walled in development, with

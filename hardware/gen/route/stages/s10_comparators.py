@@ -43,12 +43,16 @@ outputs from their stage-7 copper, the frame inputs and I2C. The split is walled
 walls()); no via goes in stage 9's NO_VIA areas; r12_sites() are kept clear; PROTECT's pad
 (U54.12) keeps its way out. Then a via the engine put in a plated pad's ring is taken out
 (pad_vias.py, fab fix round 1, 2026-12-05; none on rev B), and the escape probe of stages 4
-to 9 runs, U11's west column excused (PRE_STUCK: walled before this stage, stage 11's).
+to 9 runs. U11's west column (pins 11 to 19) is probed instead by the way stage 11 fans it
+out, under N-13's U11 exemption (u11_fanout, ruling 104): each pin's way, found as the stage
+starts, is reserved from every leg (u11_keep) and must still be there at the end; PRE_STUCK
+names the one pin placement walled (U11.17).
 
 COMPLETE: the 19 nets above. Partial: AGND (U55's two pins). DUE: N-9 (the R11 row).
 """
 from __future__ import annotations
 
+import dataclasses
 import math
 import sys
 import time
@@ -277,10 +281,8 @@ def site_keep():
 # ways out are found on the board before the legs and reserved (stage 9's protect_ways), and
 # must be PROTECT_WAYS's. Rev A's were round its U11, U68, U73 and U76; rev B's are found
 # again by the probe.
-# Pads of later stages that this stage's legs walled in development (rev B, task 10): C143.1
-# (+3V3, U76's bypass, beside the comparator outputs' run west) and U54.12 (AGND, between the
-# hysteresis legs east of U54); each with the one way out the probe finds on the stage-9
-# board, reserved before anything is laid.
+# Rev B's (task 10): U54.12 (AGND, between the hysteresis legs east of U54), with the one way
+# out the probe finds on the stage-9 board, reserved before anything is laid.
 PROTECT: list = ["U54.12"]
 PROTECT_WAYS: dict = {
     "U54.12": ("AGND", 0.2, [[181.35, 48.55], [183.25, 48.55], [183.85, 47.95]], (183.85, 47.95)),
@@ -323,6 +325,7 @@ def route(ctx) -> None:
     t0 = time.time()
     avoid = s7.walls() + site_keep() + protect_ways(ctx)
     via_avoid = s9.no_via()
+    fan, fan_keep = u11_keep(ctx)
 
     def lay(path):
         ctx.result.add_path(path)
@@ -356,8 +359,9 @@ def route(ctx) -> None:
             say(f"  {net} {a}-{b}: already joined", flush=True)
             continue
         t = time.time()
+        keep, vkeep = fan_keep(net)
         path = route_connection(ctx.grid, net, [term(a, net)], [term(b, net)], (F, B),
-                                avoid=avoid, via_avoid=via_avoid)
+                                avoid=avoid + keep, via_avoid=via_avoid + vkeep)
         say(f"  {net} {a}-{b}: {'ok' if path else 'FAILED'} {time.time() - t:.1f}s", flush=True)
         if path is None:
             ctx.failed.setdefault(net, []).append(f"{a}-{b}")
@@ -371,10 +375,17 @@ def route(ctx) -> None:
     # the escape probe (stages 4 to 9's): no later stage's pad walled off
     from hardware.gen.route.stages.s04_barrier_parts import IntanLine
     line = IntanLine(ctx.grid, ctx.result, ctx.rules, log=say)
-    stuck = line.probe() + [k for k in probe_near(ctx, line) if k not in PRE_STUCK]
+    stuck = line.probe() + probe_near(ctx, line)
     say(f"escape probe: {len(stuck)} pads walled off {stuck}", flush=True)
     for key in stuck:
         ctx.failed[f"probe-{key}"] = [key]
+    # U11's fan-out probe (fix round 1): every pin that had a way as this stage started
+    # still has one
+    end = u11_fanout(ctx.grid, ctx.rules)
+    lost = sorted(k for k in fan if fan[k] and not end[k])
+    say(f"U11 fan-out: {len(lost)} pins walled off {lost}", flush=True)
+    for key in lost:
+        ctx.failed[f"u11-fan-{key}"] = [key]
 
 
 def protect_ways(ctx):
@@ -399,15 +410,124 @@ WAY_MAX = 5.0
 MAIN_DX = 3.0     # "main" copper: east of U73's pads by this much
 PROBE_NEAR = 3.0
 PROBE_TRACK = 5.0
-# Pads walled before this stage's copper, excused from its probe: U11's west column, pins 14
-# to 19 (the J2 outputs and their buffers' nets, panel nets at 0.65 mm pitch): no F.Cu way
-# to a via site on the stage-9 board (measured, task 10). They leave under N-13's U11
-# fan-out exemption, which the probe's way does not model, by stage 11's planned fan-out.
-PRE_STUCK = frozenset(f"U11.{k}" for k in range(14, 20))
+# U11's west-column pins with no fan-out way (u11_fanout) before any copper of this stage:
+# U11.17 (PD2_COMP_TPC), whose west stub meets R116.2 (PD2_COMP, placed by task 3 1.6 mm west
+# of the pad) inside N-13's 0.6 mm on the bare placed board, and every stage's board through
+# 9 alike (measured, fix round 1). Stage 11 re-plans its side.
+PRE_STUCK = frozenset({"U11.17"})
+
+
+# Stage 11's U11 fan-out (rev A's plan, s11 U11_Y and TPC_PLAN): each west-column pin leaves
+# on an F.Cu stub straight out of its pad to a via, the panel nets' neighbours on opposite
+# sides (N-13's 0.6 mm holds between two U11 nets' tracks): 13, 14, 16 and 18 east into the
+# body, 15, 17 and 19 west; RHS_STIM_OUT_BUF's 11 and 12 either side. {pin: sides}
+U11_FAN = {11: "we", 12: "we", 13: "e", 14: "e", 15: "w", 16: "e", 17: "w", 18: "e", 19: "w"}
+U11_FAN_MIN, U11_FAN_MAX, U11_FAN_STEP = 0.9, 4.0, 0.05     # the via's offset from the pad
+U11_PINS = frozenset(f"U11.{k}" for k in U11_FAN)
+
+
+def u11_fanout(grid, rules) -> dict:
+    """The U11 fan-out probe (fix round 1): for each U11_FAN pin, the first via, nearest the
+    pad, that a stub of its net reaches on F.Cu on a side U11_FAN allows: {"U11.k": (stub
+    end x, y) or None}. The stub is held to N-13's U11 fan-out exemption (.kicad_dru: a U11
+    pad against a track of a U11 pad net that enters U11's courtyard, 0.2 mm), so the
+    probe's track item is one that intersects U11's courtyard; the via, and every other
+    clearance, are the board's own. The via must also leave a B.Cu track centre free at its
+    own centre, the way stage 11's run starts."""
+    import numpy as np
+
+    from hardware.gen.route.grid import LI
+    P = {p.key: p for p in grid.pads}
+    vd = rules.via
+    out = {}
+    for pin, sides in U11_FAN.items():
+        p = P[f"U11.{pin}"]
+        net, w = p.net, rules.width(p.net)
+        x0, y0 = p.at
+        box = (max(0, grid.ix(x0 - U11_FAN_MAX - 1)), max(0, grid.iy(y0 - 1.5)),
+               min(grid.nx - 1, grid.ix(x0 + U11_FAN_MAX + 1)),
+               min(grid.ny - 1, grid.iy(y0 + 1.5)))
+        q = grid._query(net, w, ["F.Cu", "B.Cu"], vd)
+        qf = dataclasses.replace(q, a_track=dataclasses.replace(
+            q.a_track, courtyards=frozenset({"U11"})))
+        shape = (box[3] - box[1] + 1, box[2] - box[0] + 1)
+        trk_f = np.zeros(shape, dtype=bool)
+        trk_b = np.zeros(shape, dtype=bool)
+        vblk = np.zeros(shape, dtype=bool)
+        for i in grid.objs_in(box):
+            o = grid.objs[i]
+            f = grid.field_of(i)
+            wsl, fsl = grid._slices(o, box)
+            sub = f[fsl]
+            for L, t in grid._limits(qf, o)[0]:
+                if L == LI["F.Cu"]:
+                    trk_f[wsl] |= sub < t
+            trk, vt = grid._limits(q, o)
+            for L, t in trk:
+                if L == LI["B.Cu"]:
+                    trk_b[wsl] |= sub < t
+            if vt is not None:
+                vblk[wsl] |= sub < vt
+        on = grid.board_mask(box)
+        trk_f |= ~on
+        vblk |= ~on
+
+        def at(m, x):
+            return bool(m[grid.iy(y0) - box[1], grid.ix(x) - box[0]])
+        best = None
+        for side in sides:
+            sgn = 1 if side == "e" else -1
+            n = int(round((U11_FAN_MAX - U11_FAN_MIN) / U11_FAN_STEP))
+            for k in range(n + 1):
+                xv = x0 + sgn * (U11_FAN_MIN + k * U11_FAN_STEP)
+                cells = range(grid.ix(min(x0, xv)), grid.ix(max(x0, xv)) + 1)
+                if any(trk_f[grid.iy(y0) - box[1], c - box[0]] for c in cells):
+                    break                       # the stub is walled: farther is too
+                if not at(vblk, xv) and not at(trk_b, xv):
+                    if best is None or abs(xv - x0) < abs(best[0] - x0):
+                        best = (_r(xv), _r(y0))
+                    break
+        out[p.key] = best
+    return out
+
+
+def u11_keep(ctx):
+    """U11_FAN's pins' ways (u11_fanout) on the board as this stage starts, reserved for the
+    whole stage: ({pin: way or None}, keep), where keep(net) is ([Area] no track of `net`
+    enters, [Area] no via of `net` goes in), each stub and via grown by its clearance to
+    `net`. A pin with no way at the start fails the stage (u11-fan-*) unless PRE_STUCK
+    names it."""
+    from hardware.gen.route.stages.s08_analog_front_ends import seg_area
+    r = ctx.rules
+    P = {p.key: p for p in ctx.grid.pads}
+    fan = u11_fanout(ctx.grid, r)
+    for key, w in fan.items():
+        if w is None and key not in PRE_STUCK:
+            ctx.failed[f"u11-fan-{key}"] = [f"{key} has no way as stage 10 starts"]
+        if w is not None and key in PRE_STUCK:
+            ctx.failed[f"u11-fan-{key}"] = [f"{key} has a way ({w}): PRE_STUCK is stale"]
+    rv = r.via[0] / 2
+
+    def keep(net):
+        a, v = [], []
+        w_net = r.width(net)
+        for key, end in fan.items():
+            if end is None:
+                continue
+            p = P[key]
+            c = r.clearance(net, p.net, "F.Cu")
+            hw = r.width(p.net) / 2
+            a.append(seg_area(p.at, end, c + hw + w_net / 2 + 0.05, (F,)))
+            a.append(seg_area(end, end, c + rv + w_net / 2 + 0.05, (F, B)))
+            v.append(seg_area(p.at, end, c + hw + rv + 0.05, (F,)))
+            v.append(seg_area(end, end, max(c, r.hole_to_hole) + 2 * rv + 0.05, (F, B)))
+        return a, v
+    return fan, keep
 
 
 def probe_near(ctx, line) -> list[str]:
     """Stage 9's probe_near (the shared escape.probe_near), for this stage: every later-stage
-    SMD pad round this stage's copper still reaches a via site."""
+    SMD pad round this stage's copper still reaches a via site. U11_FAN's pins are
+    u11_fanout's, which models their N-13 exemption."""
     from hardware.gen.route.stages.escape import probe_near as shared
-    return shared(ctx, line, COMPLETE, skip_keys=PRE_STUCK, near=PROBE_NEAR, track=PROBE_TRACK)
+    return shared(ctx, line, COMPLETE, skip_keys=U11_PINS, near=PROBE_NEAR, track=PROBE_TRACK)
