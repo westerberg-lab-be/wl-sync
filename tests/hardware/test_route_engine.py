@@ -93,7 +93,13 @@ def test_rules_match_dru(rules):
     block = re.search(r'\(rule "N-13 panel-side nets, outer layers"(.*?)\(constraint',
                       text, re.S).group(1)
     in_file = re.findall(r"A\.NetName == '([^']+)'", block)
-    assert len(set(in_file)) == 129
+    # the list is the generator's for today's contract (rev B: 121 nets; rev A's was 129),
+    # so the committed rule file is the one the sources give
+    import json
+    from hardware.gen import gen_breakout_pcb as gen
+    want = gen.rules_for(json.loads(gen.CONTRACT_PATH.read_text()))[1]
+    assert text == want
+    assert len(set(in_file)) == 121
     assert rules.panel_nets == frozenset(in_file)
     first = in_file[0]
     assert rules.clearance(first, "DGND", "F.Cu") == 0.6
@@ -542,3 +548,51 @@ def test_hold_removed_puts_earlier_stages_pieces_in_the_grid_only():
         list(at) for items in REMOVED.values() for _, at, _ in items)
     ctx = SimpleNamespace(grid=grid, result=RouteResult(stage=10))
     assert hold_removed(ctx, say=lambda *a, **k: None) == 0
+
+
+def test_prune_dedup_retraced_spur(rules):
+    """Rev B task 9 (fix round 1, I2): a join that retraced its own escape draws a segment
+    twice; the copy is one segment, so the spur it leaves past the join reads as dangling
+    and goes. The kept copper keeps the result's order."""
+    a = Pad.from_dict(pad("R1", "1", "SIG_A", 10.0, 10.0))
+    b = Pad.from_dict(pad("R2", "1", "SIG_A", 10.0, 14.0))
+    res = RouteResult(stage=0, name="dedup", rules_sha256=rules.sha256)
+    res.add_track("SIG_A", "F.Cu", 0.2, [[10.0, 10.0], [10.0, 14.0]])      # the join
+    res.add_track("SIG_A", "F.Cu", 0.2, [[10.0, 14.0], [13.0, 14.0]])      # an escape, out
+    res.add_track("SIG_A", "F.Cu", 0.2, [[13.0, 14.0], [10.0, 14.0]])      # retraced, back
+    out, gone = prune_dangling(res, [a, b])
+    assert gone["tracks"] == 1
+    assert out.tracks == [{"net": "SIG_A", "layer": "F.Cu", "width": 0.2,
+                           "pts": [[10.0, 10.0], [10.0, 14.0]]}]
+
+
+def test_prune_dedup_keeps_the_widest_copy(rules):
+    """Two copies of one segment of different widths, both this result's: the widest stays,
+    in the place of the first copy's order among the tracks (filtered in place)."""
+    a = Pad.from_dict(pad("R1", "1", "SIG_A", 10.0, 10.0))
+    b = Pad.from_dict(pad("R2", "1", "SIG_A", 20.0, 10.0))
+    c = Pad.from_dict(pad("R3", "1", "SIG_B", 10.0, 20.0))
+    d = Pad.from_dict(pad("R4", "1", "SIG_B", 20.0, 20.0))
+    res = RouteResult(stage=0, name="dedup", rules_sha256=rules.sha256)
+    res.add_track("SIG_B", "F.Cu", 0.2, [[10.0, 20.0], [20.0, 20.0]])
+    res.add_track("SIG_A", "F.Cu", 0.2, [[10.0, 10.0], [20.0, 10.0]])
+    res.add_track("SIG_A", "F.Cu", 0.4, [[20.0, 10.0], [10.0, 10.0]])
+    out, gone = prune_dangling(res, [a, b, c, d])
+    assert gone == {"vias": 0, "tracks": 0, "trimmed": 0, "bridged": 0}
+    assert [(t["net"], t["width"]) for t in out.tracks] == [("SIG_B", 0.2), ("SIG_A", 0.4)]
+
+
+def test_prune_dedup_against_an_anchor(rules):
+    """A copy of an anchor's segment (an earlier stage's copper, or this result's fixed
+    piece), decided on purpose: no wider than the anchor, it adds nothing and goes; wider,
+    it stays at its own width, so the dedup never narrows copper."""
+    a = Pad.from_dict(pad("R1", "1", "SIG_A", 10.0, 10.0))
+    b = Pad.from_dict(pad("R2", "1", "SIG_A", 20.0, 10.0))
+    earlier = RouteResult(stage=1)
+    earlier.add_track("SIG_A", "F.Cu", 0.3, [[10.0, 10.0], [20.0, 10.0]])
+    for w, want in ((0.2, []), (0.3, []), (0.5, [0.5])):
+        res = RouteResult(stage=2, name="dedup", rules_sha256=rules.sha256)
+        res.add_track("SIG_A", "F.Cu", w, [[20.0, 10.0], [10.0, 10.0]])
+        out, gone = prune_dangling(res, [a, b], existing=[earlier])
+        assert [t["width"] for t in out.tracks] == want, w
+        assert gone["tracks"] == 0

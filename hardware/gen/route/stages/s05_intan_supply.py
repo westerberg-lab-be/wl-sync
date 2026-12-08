@@ -8,9 +8,10 @@ plan, Notes from R3). Board frame, mm, y down; every via 0.6 mm on a 0.3 mm dril
 Rev A laid this stage as hand-planned fixed pieces at rev A's coordinates. Rev B (task 9,
 2026-12-07) lays it on the engine from the placed pads: each connection below is one search
 with its layers, whether it may take a via, and where it may not go, in an order that keeps
-each later connection's way open. Only P-6's PowerPAD vias and U3's pin-4 tie are fixed
-pieces (the engine places no via in a pad, N-16, and the tie passes pin 3 at 0.25 mm, under
-the engine's grid margin), computed from the pads. What rev A's docstring argued is kept as
+each later connection's way open. Only P-6's PowerPAD vias, U3's pin-4 tie and each pi
+filter's raw drop (a stub from C10.1 and C16.1 to a via under it) are fixed pieces (the
+engine places no via in a pad, N-16, the tie passes pin 3 at 0.25 mm, under the engine's
+grid margin, and the drop's via is placed, not searched for), computed from the pads. What rev A's docstring argued is kept as
 the plan the searches carry out:
 
 THE PI FILTERS (P-4: "U2 pin 5 -> C10 -> FB1 -> C11 -> U3 ... U2 pin 4 -> C16 -> FB2 -> C17
@@ -71,6 +72,10 @@ F, B = "F.Cu", "B.Cu"
 ALL = ("F.Cu", "In1.Cu", "In2.Cu", "B.Cu")
 VIA = {"size": 0.6, "drill": 0.3}
 W_TIE = 0.3          # U3 pin 4 to pad 9 (passes pin 3 at 0.25 mm)
+W_RAW = 0.5          # the raw 15 V nets' width (their net class, read from the rules)
+# each pi filter's input capacitor and its raw net: the raw input arrives by a via under
+# the capacitor's pad 1
+RAW_DROPS = (("C10", "ISO_P15_RAW"), ("C16", "ISO_N15_RAW"))
 VIA_IN = 0.8         # a plane via stands this far inside its plane's rectangle
 INA105S = (("U39", "C88", "C89"), ("U41", "C92", "C93"))
 
@@ -98,6 +103,21 @@ def fixed() -> list[dict]:
     # out of pin 4 along its own line (0.25 mm under pin 3), then up into pad 9
     out.append(_t(GND, W_TIE, (x0 - 0.275, y4), (x0 + 0.325, y4),
                   (xp + 0.185, y4 - 0.275)))
+    return out + raw_drops()
+
+
+def raw_via(cin: str) -> tuple[float, float]:
+    """The raw input's via under the filter capacitor's pad 1, 0.95 mm south of its edge."""
+    return (placed.at(f"{cin}.1")[0], placed.box(f"{cin}.1")[3] + 0.95)
+
+
+def raw_drops() -> list[dict]:
+    """Each pi filter's raw input: from inside the capacitor's pad 1 south to its via."""
+    out = []
+    for cin, net in RAW_DROPS:
+        x, y1 = placed.at(f"{cin}.1")[0], placed.box(f"{cin}.1")[3]
+        v = raw_via(cin)
+        out += [_t(net, W_RAW, (x, y1 - 0.3), v), _v(net, *v)]
     return out
 
 
@@ -226,12 +246,10 @@ class Supply:
             self.link(f"{fb}.2", f"{cout}.1", (F,),
                       within=[rect_area(xw, yc, self.box(f"{fb}.2")[2] + 0.1, yc + 3.0,
                                         (F,))])
-            # the raw input: a via under the capacitor's pad 1, then U2's pin to it on B.Cu
-            x, y1 = self.P[f"{cin}.1"].at[0], self.box(f"{cin}.1")[3]
-            v = (x, y1 + 0.95)
-            self.line.res.add_track(raw, F, self.line.R.width(raw), [[x, y1 - 0.3], list(v)])
-            self.line.res.add_via(raw, list(v), VIA["size"], VIA["drill"])
-            self.line.g.add_copper(self.line.res)
+            # the raw input: fixed()'s via under the capacitor's pad 1, then U2's pin to it
+            # on B.Cu
+            assert dict(RAW_DROPS)[cin] == raw and self.line.R.width(raw) == W_RAW
+            x, _ = v = raw_via(cin)
             self.go(f"{u2}-{cin}", raw, [self.line.term(u2, (B,))],
                     [Copper(raw, layers=(B,), clip=(x - 0.5, v[1] - 0.5, x + 0.5, v[1] + 0.5))],
                     (B,), allow_via=False)

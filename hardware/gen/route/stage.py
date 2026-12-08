@@ -328,15 +328,22 @@ def prune_dangling(result: "RouteResult", pads: list,
             segs.append([t["net"], t["layer"], t["width"] / 2, list(a), list(b), fx])
     # a segment drawn twice, either way round (a join that retraced its own escape), is one
     # segment: each copy's ends would otherwise touch the other's, and a spur so drawn
-    # would never read as dangling (rev B task 9, a track_dangling on EVT_D3_NI)
-    seen, kept = {}, []
-    for s in sorted(segs, key=lambda s: (not s[5], -s[2])):     # anchors, then widest
-        key = (s[0], s[1], frozenset((tuple(s[3]), tuple(s[4]))))
-        if key in seen and not s[5]:
-            continue
-        seen[key] = True
-        kept.append(s)
-    segs = kept
+    # would never read as dangling (rev B task 9, a track_dangling on EVT_D3_NI). Filtered
+    # in place, so the order is the result's: every anchor stays (it is never emitted); of
+    # the copies this result drew, the widest stays (the first of equals), and only if it
+    # is wider than every anchor copy, so a copy over existing copper adds nothing and a
+    # wider one is not narrowed to the anchor's width.
+    def _key(s):
+        return (s[0], s[1], frozenset((tuple(s[3]), tuple(s[4]))))
+    anchor_hw, best = {}, {}
+    for i, s in enumerate(segs):
+        k = _key(s)
+        if s[5]:
+            anchor_hw[k] = max(anchor_hw.get(k, 0.0), s[2])
+        elif k not in best or s[2] > segs[best[k]][2]:
+            best[k] = i
+    segs = [s for i, s in enumerate(segs)
+            if s[5] or (best[_key(s)] == i and s[2] > anchor_hw.get(_key(s), -1.0))]
     vias = ([dict(v, fixed=False) for v in result.vias] +
             [dict(f["via"], fixed=True) for f in result.fixed if "via" in f] +
             [dict(v, fixed=True) for v in old_vias])
