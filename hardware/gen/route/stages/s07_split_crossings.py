@@ -45,8 +45,9 @@ field and on from the gate to its DGND loads, in two searches. No via stands wit
 west of the split along the gates (the apron), and each net keeps the other gates' lanes
 (2.6 mm west to 1 mm east, 0.45 mm either side) free, so each leaves its gate square before
 it turns. The DGND side is planar by the gates' order and the layers: I2C_SCL and I2C_SDA
-cross just south of NT3 on F.Cu and run south on F.Cu between J56 and the split to U66;
-every net south of them crosses on B.Cu, under them; the frame clamps, whose resistors are
+cross just south of NT3 on F.Cu and run south on F.Cu between J56 and the split to U66,
+entering pins 10 and 9 south of the 1.3 mm east of U66's east column that stage 10's USB
+pair takes (usb_keep(), task 10, ruling 101); every net south of them crosses on B.Cu, under them; the frame clamps, whose resistors are
 at the field's south end but whose loads are at the board's north-west, cross south of the
 J7 nets and run north-west on F.Cu (clamp_field(), kept from the other nets) over the nets
 north of them, which leave south-west on B.Cu, into the band north of PD1_COMP and
@@ -399,6 +400,17 @@ def i2c_strip():
             rect_area(u66[0] + 2.0, u66[1] - 0.6, SPLIT_X - 0.12, u66[3] + 0.6, FB)]
 
 
+def usb_keep():
+    """F.Cu kept east of U66's east column for stage 10's USB pair (N-9), which reaches U66.13
+    and U66.12 from the east: from the pads' outer ends 1.3 mm east (the pair's two tracks,
+    0.2 mm, and I2C's half width), from the strip's north edge to 0.2 mm below U66.12. I2C
+    enters pins 10 and 9 south of it (rev B, task 10, ruling 101)."""
+    from hardware.gen.route.search import rect_area
+    u66 = _parts_box(("U66",), 0.0)
+    x0 = placed.box("U66.13")[2]
+    return [rect_area(x0, u66[1] - 0.6, x0 + 1.3, placed.box("U66.12")[3] + 0.2, (F,))]
+
+
 def clamp_field():
     """F.Cu kept for the frame clamps between the band's east end and the split, from the
     band's north edge to y 72: they cross there, NW from their gates at the south, over the
@@ -547,6 +559,7 @@ def route(ctx) -> None:
                 kw["avoid"] = walls() + kw["avoid"][len(walls(net)):]
                 if "i2c" in opt:
                     kw["within"] = i2c_strip()
+                    kw["avoid"] = kw["avoid"] + usb_keep()
                     lay = (F,)
                     dst = [term(b, net, lay)]
                 p = line.go(f"{net}:gate-{b}", net, src, dst, lay, **kw)
