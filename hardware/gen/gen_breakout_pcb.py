@@ -413,6 +413,14 @@ for _ref, (_j, _dx, _y, _rot, _ldx, _ly) in {
     "D37": ("J29", -3.5, 23.0, 90, -3.5, 25.73),
     "D38": ("J29", 3.5, 23.0, 90, 3.5, 25.73),
     "R71": ("J29", -3.25, 55.75, 270, -2.9, 58.1),
+    # K-15 (ruling 106, 2026-12-08, the user's decision "Move them now"): each MISC shield's
+    # 1k (A_MISCn_SHLD to A_MISCn_SHLD_IN) on its header's pin-2 column, just north of the
+    # header, pad 1 (the shield) north, so its leg runs straight south into pin 2 and the
+    # centre, coming down to pin 1, runs beside it. Pin 2 is J28/J32's 4.5 + 1.27 east of
+    # its BNC body's centre and J30's 4.5 - 1.27 west.
+    "R235": ("J26", 5.77, 42.25, 270, 8.6, 42.25),
+    "R236": ("J29", -3.23, 42.25, 270, -0.4, 42.25),
+    "R237": ("J29", 5.77, 42.25, 270, 8.6, 42.25),
 }.items():
     ANCHORS[_ref] = (round(BACK_CENTRES[_j] + _dx, 3), _y, _rot)
     ANCHOR_LABEL[_ref] = (round(BACK_CENTRES[_j] + _ldx, 3), _ly)
@@ -553,7 +561,7 @@ OWNER_OVERRIDE: dict[str, list[str]] = {
     # leg's; rule 3 would put it at the connector, its other net's end.
     **{f"R{225 + i}": [f"U{16 + i}"] for i in range(6)},          # the eye channels
     "R231": ["U24"], "R232": ["U25"], "R233": ["U26"], "R234": ["U27"],
-    "R235": ["R64"], "R236": ["R70"], "R237": ["R76"],            # the misc dividers
+    # (R235 to R237, the MISC channels', are anchored at their headers: ruling 106)
     # The new test points (task 2). A ground-only part has no rule; each is placed at the
     # part its net meets the board at. TP8, TP9 at the star; TP10, TP11 at J45, where NI's
     # ground and supply enter; TP12 at U63's ISO_5V; TP20 to TP23 at U54 (ruling 86).

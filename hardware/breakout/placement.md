@@ -376,6 +376,7 @@ with that part. Each group, and why it is there:
 | NI pull-ups (`R123` to `R169`, odd) | rev A's offsets from their optocoupler | Tasks J2 and J3 (below), relative to each optocoupler. `_J2_WEST` and `_J3_SOUTH` keep their meaning. |
 | `C14`, `C15`, `R1`, `C12`, `C13` | rev A's offsets from `U3` | Task R6 (below). Rev A's matching set for `U4` (`C20`, `C21`, `R3`, `R4`) does not apply to the ADP7182; pass 3 places it. |
 | `R64`, `R70`, `R76`, `D35` to `D38`, `R71` | rev A's offsets from `J26` and `J29` | Task R9 (below). |
+| `R235`, `R236`, `R237` | on the pin-2 column of `J28`, `J30`, `J32` (x 367.27, 340.27, 349.27), y 42.25, rot 270 | K-15, ruling 106: task 10b (below). |
 | `H3` to `H10` | §R.1 | M-16 rev B, ruling 81. Each with its `mh_<ref>` keep-out. |
 | `FID1` (5, 80), `FID2` (420, 100), `FID3` (380, 176) | §R.1 | Ruling 82. `Fiducial_1mm_Mask3mm`, no net, off the BOM; no courtyard within 3.0 mm. |
 
@@ -385,8 +386,9 @@ with that part. Each group, and why it is there:
 capacitors, the explicit label places of `HOLE_LABEL` and `LABEL_MOVED` (except `R70` and
 `R71`, now relative), and the fan-strip check (M-6 has no fan strip in rev B).
 
-**New overrides** (rule 1): `R225` to `R230` at `U16` to `U21` and `R231` to `R237` at
-`U24` to `U27`, `R64`, `R70`, `R76` (K-15 rev B: each shield leg's 1 k at its receiver);
+**New overrides** (rule 1): `R225` to `R230` at `U16` to `U21` and `R231` to `R234` at
+`U24` to `U27` (K-15 rev B: each shield leg's 1 k at its receiver; `R235` to `R237`, at
+`R64`, `R70`, `R76` until task 10b, are anchors now, ruling 106);
 `R262`, `C164` at `U4` (its noise-reduction pair); `TP8`, `TP9` at `NT1`; `TP10`, `TP11`
 at `J45`; `TP12` at `U63`; `TP20` to `TP23` at `U54` (ruling 86).
 
@@ -656,6 +658,46 @@ line, with the same turn: pad 1 (the shield) north, pad 2 (the mid net) south.
   rule fall from 377 to 369, and the anchors rise from 167 to 175. The placed board differs
   from task R9's first routing (0cde0ce) in these three parts and their texts only.
 - **Routing.** Stages 2 to 8 were routed again on the new placement (task R9 continuation).
+
+### Shield 1k resistors moved by task 10b (2026-12-08)
+
+The user's decision (2026-12-08): "Move them now", fixing the MISC channels' K-15 loops by
+placement rather than keeping ruling 103's exception (ruling 106).
+
+**Before.** Rule 1 put each MISC shield's 1k (`R235` to `R237`: `A_MISCn_SHLD` to
+`A_MISCn_SHLD_IN`) at its divider's shield-side top resistor (`R64`, `R70`, `R76`), 3 to
+10 mm east or south-east of its header's pin 2. The shield had to leave its pair to reach
+it, and the leg came back to pin 2 away from the centre, which ends at pin 1.
+
+**Now.** Each 1k stands on its header's pin-2 column, just north of the header, pad 1 (the
+shield) north and pad 2 (the leg) south, so the leg runs straight south into pin 2 and the
+centre, which comes down to pin 1, can run beside it in the 0.84 mm gap between the columns.
+
+| Ref | Was | Now |
+|---|---|---|
+| `R235` | (370.25, 46.25, 270), at `R64` | (367.27, 42.25, 270): `J28`.2's column (`J26` + 5.77) |
+| `R236` | (343.25, 57.75, 90), at `R70` | (340.27, 42.25, 270): `J30`.2's column (`J29` - 3.23) |
+| `R237` | (354.25, 49.75, 90), at `R76` | (349.27, 42.25, 270): `J32`.2's column (`J29` + 5.77) |
+
+- **Reference text.** East of each part, at (370.1, 42.25), (343.1, 42.25) and
+  (352.1, 42.25).
+- **Why y 42.25.** Each header's reference text sits above it, at y 44.43; at y 43.5 the
+  1k's courtyard met it, and the generator moved two header texts and found no place for
+  `J30`'s. At 42.25 the courtyard ends 0.1 mm short of the text, and pad 2 is 3.9 mm from
+  pin 2.
+- **The divider resistors stay.** `R64`, `R70` and `R76` keep their mirror places (task
+  R9, K-23). The leg's run on from pin 2 to its divider resistor mirrors the centre's run
+  from pin 1 to `R62`, `R68` or `R74`, so it cannot lie beside the centre (ruling 106).
+- **`R116` stays.** Controller ruling R17 allowed a nudge of `R116` to give `U11`.17 its
+  west fan-out way, if it fitted cleanly. It does not fit: the via needs `R116`.2 0.83 mm
+  or more further west, where `R116`'s courtyard meets `R138`'s text, and pass 3 then moves
+  `R138` and `R144`. Turned vertical (83.0, 131.5), `R116` has no free place for its own
+  text, and pass 3 moves nine more parts. So `R116` is where pass 3 puts it, and
+  `U11`.17 stays stage 10's PRE_STUCK (ruling 104).
+- **Checks.** Placement PASS. The parts placed by rule fall by three and the anchors rise
+  by three. The placed board differs from 008c707's only in these three parts and their
+  texts; no other part or text moves.
+- **Routing.** Stages 2 to 10 are routed again on the new placement (task 10b).
 
 ### The board's mounting holes (task R0, 2026-11-22)
 
