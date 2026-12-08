@@ -4,30 +4,30 @@
   "copper drawings": 0,
   "footprints": 568,
   "other": 45,
-  "tracks": 3135,
-  "vias": 646,
+  "tracks": 0,
+  "vias": 0,
   "zones": 30
  },
  "digests": {
   "copper drawings": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-  "footprints": "0741d58d5094fdccb15c11d0732a80295bc95d1b30a67bf496dda9d07f26f065",
+  "footprints": "39a11ed98431015175a619f03cd4722330f0cc32f703296e2a4d944392eda7b3",
   "other": "c7a592eea2949c040bdff6f679dec88e0afae8390035f3f8b7735e048e0f0916",
-  "tracks": "58f22c278515b6f2fa0fd18fd58d49b46b905db6e7507b257e6cbacf44163d8c",
-  "vias": "f4f2dfcced88cca4463840e7afa56ba7b938b77dd664f2760f5909e984f32e70",
+  "tracks": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "vias": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
   "zones": "53403694e742be2c2d88230ab31ae3377a6e7dd8413581013dd5735e24d92a9a"
  },
  "route_files": {
-  "stage-02.json": "7ba6a9017f546f69e29f6d7ec96bfb8681ab7d7cadd7b6b3dec279b41a0af783",
-  "stage-03.json": "8c4de35a9ff2d72a6a09700b4f2a6811726ab5bf822f74d9e15005809b4cc4a5",
-  "stage-04.json": "251ecf1126451c3934af02d97c9c631e519a08b81e7d3a629aa7e08e1bb8f476",
-  "stage-05.json": "ad4274630b0d3564098a04b32160042b0d0d5c4f23e7a90670a684cea866e318",
-  "stage-06.json": "d2f87ff8bda47ea8fe4c4946941c193397b071ac9ea886de1a502e54be1023fe",
-  "stage-07.json": "ca8ce38c125231665b14dbe6fda390f2b31c4399cc1e1083a4eb23e5a5575099",
-  "stage-08.json": "1edc1259e072a50f1743f0a19a0da7882539949c429d65eb78a1a233f6b1018a",
-  "stage-09.json": "60cd36a5bf350b07c285634f369901fcad35e8093bc713481842fc837ea8bc30",
-  "stage-10.json": "40f733fdcffca70d7167749e50d524c752d5eb8cbf6af17245578a905bf1a852"
+  "stage-02.json": "712735497c3ea603f8c7fce74ab1c7874d814ee8f6201aa83cc93b5763755c1d",
+  "stage-03.json": "8d3b275c94c5de76e56b1e3d519a94a68ccec0e7ac05f7d176498b19042b72da",
+  "stage-04.json": "1bfa7ef4348ebe2232155b53d7bdd6c339bcf3fd72577537b68d0389d2db562a",
+  "stage-05.json": "0b43f2632f258e91099fcc575196b4635b26ccba4f8a5b61776bc9f1abef376b",
+  "stage-06.json": "1563e36e4ec0e0f7d937004abc393d6bb2b7564dae5343d99622e4dec459b5dd",
+  "stage-07.json": "4216a205105c3fcbda9e597c4a55c5aea5f49fefd3c1c83a7345d87711b8cbfd",
+  "stage-08.json": "0b7f65330c83860f2f1c1f4ca5737d6599606f87fd7cca2dd17b78a5509dab11",
+  "stage-09.json": "4c5dad42fb7ccc6350d06c1fe14dc39cd33b2e7a532b04ecd29d8054e153c645",
+  "stage-10.json": "85424b3965464a32618e4b1a583ae36894c4e18ab528a6c23b347a2295a10f3a"
  },
  "schema": "wl-sync-route-built",
- "through": 10,
+ "through": 2,
  "version": 1
 }
