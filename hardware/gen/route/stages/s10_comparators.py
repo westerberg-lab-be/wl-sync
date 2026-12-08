@@ -1,74 +1,61 @@
-"""Stage 10 (task R11): comparators, thresholds, I2C and USB, routing-brief §3 step 10
-(K-24 to K-31, N-9).
+"""Stage 10 (task R11; re-planned for rev B by task 10): comparators, thresholds, I2C and USB,
+routing-brief §3 step 10 (K-24 to K-31, N-9).
 
 Board frame, mm, y down. Every via 0.6 mm on a 0.3 mm drill (N-14), none in or within 0.2 mm
-of an SMD pad (N-16); every track 0.2 mm (Default), 0.25 mm on the ANALOG *_THR nets (N-7)
-except S-5's neck-downs inside U55's courtyard; nothing crosses x = 170 (G-10: the G-11 nets
-crossed at stage 7). The nets:
-- the comparator outputs (K-24), from their stage-7 copper on: PD1_COMP to J7.38, U73.2,
-  U11.2/U11.6 and R113; PD2_COMP to U73.3, U11.3/U11.7 and R116; ACC_TRIG to U11.4 and R119;
-- the four threshold nets from U55 (MCP4728, MSOP-10) to U54 (K-25), and the six hysteresis
-  nodes of U54 and U76 (K-26: PD1/PD2/ACC_TRIG/A_MISC1_COMP_FB, CAM_FRAME_EYE/BEH_FB);
+of an SMD pad (N-16); every track 0.2 mm (Default), 0.25 mm on the ANALOG *_THR nets (N-7);
+nothing crosses the split (G-10: the G-11 nets crossed at stage 7). The nets:
+- the comparator outputs (K-24), from their stage-7 copper on: PD1_COMP to J7.38, U14.3,
+  TP20, U73.2, U11.2/U11.6 and R113; PD2_COMP to J7.40, TP21, U54.1, U73.3, U11.3/U11.7 and
+  R116; ACC_TRIG to J7.22, TP22, U54.13, U11.4 and R119;
+- the four threshold nets from U55 (MCP4728, MSOP-10) to U54 (K-25) and their test points
+  (TP16 to TP19, rev B), and the six hysteresis nodes of U54 and U76 (K-26:
+  PD1/PD2/ACC_TRIG/A_MISC1_COMP_FB, CAM_FRAME_EYE/BEH_FB);
 - the frame-time inputs' connector legs, J17.3 to R211 and J6.3 to R216 (K-28);
-- I2C_SCL and I2C_SDA from U66 on to R188/R189, U67 and U68 (K-29);
+- I2C_SCL and I2C_SDA from their stage-7 copper on to U55, R188/R189 and U66 (K-29; rev B
+  has no U67/U68);
 - the USB pair from J18 to U66 (N-9, K-30);
-- U55's two AGND pins (4 and 10), which only its body can reach, to their own via.
+- U55's two AGND pins (4 and 10), each to its own via.
 
-THE COMPARATOR FIELD (field(), hand-planned: the engine walls the middle threshold pins and
-takes 18 vias). Stage 7's +3V3 feed closes U55's east column (x 191.05) and top (y 46.4), so
-U55's threshold outputs (pins 6 to 9, east column) leave only through its body's south face.
-Below it, stage 9's A_MISC1 diagonal (R190.1 to its via at (188.8, 53.0)) and stage 7's
-ACC_TRIG L (to R118.1) leave one F.Cu corridor south-west to U54, three 0.25 mm tracks wide
-at 0.2005 mm least gap (the two threshold diagonals lean 0.01 to 0.08 mm), one of them
-A_MISC1_COMP_FB, which must reach R120.2 at the corridor's mouth. And B.Cu
-is walled across the field by the I2C lanes (x 183.2, 184.0, y 47.5 to 107) and stage 7's
-two rows under U54 (y 48.8, 49.46): north of y 47.2 is the only way over the lanes, and one
-0.25 mm channel (x 182.45 to 182.75, between A_MISC1_COMP's and ACC_TRIG's vias and the SCL
-lane) the only way down into the B.Cu under U54. So:
-- U55 (S-5, fanout()): pins 9 (A_MISC1_COMP_THR) and 6 (PD1_COMP_THR) leave through the
-  body's south face on 0.2 mm necks; pins 8 (ACC_TRIG_THR) and 7 (PD2_COMP_THR) go on
-  0.15 mm necks to vias in the body. Every neck ends inside U55's courtyard; the 0.25 mm
-  track begins there. Pins 4 and 10 (AGND) join across the body's west and north edges to an
-  AGND via in it.
-- A_MISC1_COMP_THR: the corridor, then the strip under R117/R118, to U54.8. 0 vias.
-- PD1_COMP_THR: the corridor and the strip (the southmost), then a via near R190.2, B.Cu
-  west under R111/R114, a via at the slot west of U54's west column, and up that slot to
-  U54.4. 2 vias.
-- ACC_TRIG_THR: from its body via on B.Cu north, west over the SCL via, to a via north-east
-  of R112, then F.Cu under R112.2 and down the east lane of U54's body to U54.10. 2 vias.
-- PD2_COMP_THR: from its body via on B.Cu north, west, down the channel and south-west under
-  U54 to a via in U54's body, beside U54.6. 2 vias.
-- ACC_TRIG_FB: U54.11 to R117.2 to R118.2. A_MISC1_COMP_FB: U54.9 out of its outer end along
-  the corridor's north-west side to R120.2, and out of its inner end down U54's body and east
-  along the passage under U54.8 to R190.2. PD1_COMP_FB: R112.2 down the west lane of U54's
-  body to U54.5; R111.2 by a via pair (B.Cu, 2 vias). PD2_COMP_FB: R115.2 round the north of
-  R112, under R112.2 and down the middle lane to U54.7 and on to R114.2 (0 vias, 25 mm).
-Nine vias in the field: six on the threshold nets (their floor once A_MISC1_COMP_FB's two
-branches are laid: task R11's report), two on PD1_COMP_FB, and U55's AGND via. The hysteresis
-nodes are short but PD2_COMP_FB (25 mm, its R115 lies north of the comparator).
+Rev B (ruling 102): rev A's hand-planned comparator field is gone with rev A's places (U54,
+U55 and their resistors moved, test points were added and stage 7's copper round them is new),
+and the engine routes the field from U55's fan-out (fanout()) on. Fixed copper:
+- U55 (fanout(), from its pads): stage 7's I2C_SDA via in U55's body and its ACC_TRIG run
+  round the east column leave two ways out. Pins 9 (A_MISC1_COMP_THR) and 8 (ACC_TRIG_THR),
+  on S-5 neck-downs that end inside the courtyard, and the AGND pin 10 go east to a column
+  of vias in the pocket between the pads' ends and ACC_TRIG, 0.8 mm apart; pins 7
+  (PD2_COMP_THR) and 6 (PD1_COMP_THR) go west on necks to vias in the body, 0.8 mm apart.
+- U11 (u11(), from its pads): its inputs interleave (2 PD1, 3 PD2, 4 ACC, 5 RHS, 6 PD1, 7 PD2,
+  8 and 9 RHS), so both pairs join on the inner side: PD1_COMP by two vias in the body and
+  B.Cu between, PD2_COMP by F.Cu through the body west of them. U11.4 to U11.9 keep their
+  outer ends, and R12's RHS_STIM_OUT keeps two via sites east of pin 5 and of pins 8/9
+  (r12_sites(), held clear). Rev B moved U11 as a body (5 mm east, 26 mm north): the offsets
+  are rev A's.
+- THE USB PAIR (usb(), from the pads): round U66's north end on F.Cu, 0.2 mm tracks 0.4 mm
+  apart, so that the pins' order flips (DM north at J18, south at U66) without a crossing;
+  the pair reaches pins 13 and 12 from the east, which is why stage 7's I2C keeps out of
+  the 1.3 mm east of U66's east column down to pin 12 (s07 usb_keep(), ruling 101). J18 and
+  U66 did not move in rev B, but C143 did, onto rev A's north run: the north run now lies in
+  the gap between C143.1 and U66's first pins.
 
-U11 (u11()): its inputs interleave (2 PD1, 3 PD2, 4 ACC, 5 RHS, 6 PD1, 7 PD2, 8 and 9 RHS), so
-both pairs join on the inner side: PD1_COMP by two vias in the body and B.Cu between, PD2_COMP
-by F.Cu through the body west of them. U11.4 to U11.9 keep their outer ends, and R12's
-RHS_STIM_OUT keeps two via sites east of pin 5 and of pins 8/9 (R12_SITES, held clear).
-
-THE USB PAIR (usb(), hand-drawn): round U66's north end on F.Cu, 0.2 mm tracks 0.4 mm apart,
-so that the pins' order flips (DM north at J18, south at U66) without a crossing.
-
-THE ENGINE (route(ctx), LEGS) finishes the comparator outputs from their stage-7 copper, the
-frame hysteresis nodes, the frame connector legs and I2C. x = 170 is walled (stage 7's
-walls()); no via goes in stage 9's NO_VIA areas; R13's rail and bypass sites at the mux bank
-(stage 9's rail_sites(), cap_sites(), each mux's pin-27 stub) and R12_SITES are kept clear.
-Then ACC_TRIG's via in J7.22's ring (the engine's, 0.27 mm from the pad's hole, under
-JLCPCB's pad hole-to-hole 0.45 mm) is taken out (pad_vias.py, fab fix round 1, 2026-12-05),
-and the escape probe of stages 4 to 9 runs.
+THE ENGINE (route(ctx), LEGS) lays U55.4's own AGND via, then two hysteresis legs
+(ACC_TRIG_FB, PD1_COMP_FB), the thresholds, the other hysteresis nodes, the comparator
+outputs from their stage-7 copper, the frame inputs and I2C. The split is walled (stage 7's
+walls()); no via goes in stage 9's NO_VIA areas; r12_sites() are kept clear; PROTECT's pad
+(U54.12) keeps its way out. Then a via the engine put in a plated pad's ring is taken out
+(pad_vias.py, fab fix round 1, 2026-12-05; none on rev B), and the escape probe of stages 4
+to 9 runs, U11's west column excused (PRE_STUCK: walled before this stage, stage 11's).
 
 COMPLETE: the 19 nets above. Partial: AGND (U55's two pins). DUE: N-9 (the R11 row).
 """
 from __future__ import annotations
 
 import math
+import sys
 import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import placed  # noqa: E402
 
 STAGE = 10
 NAME = "comparators"
@@ -93,137 +80,102 @@ def _v(net, x, y):
 
 
 # ---- U55's fan-out (S-5) ---------------------------------------------------------------------
-# MSOP-10: east column pads (centre x 189.6, x 188.85 to 190.35, 0.35 mm tall, 0.5 mm pitch),
-# pin 10 at y 47.0 to pin 6 at 49.0. The courtyard is the body (x 185.755 to 189.245, y 46.255
-# to 49.745) and the pad rows (x 184.405 to 190.595, y 46.575 to 49.425).
-U55_X = 189.6
-NECK_W = {"A_MISC1_COMP_THR": 0.2, "PD1_COMP_THR": 0.2, "ACC_TRIG_THR": 0.15,
-          "PD2_COMP_THR": 0.15}
-NECK_Y, STUB_Y = 49.6, 49.7       # a south-face neck ends at NECK_Y; its 0.25 mm stub at STUB_Y
-VA, VB = (188.2, 48.13), (188.2, 49.0)      # pins 8 and 7's vias in the body
-U55_AGND_VIA = (186.75, 47.75)
-U55_COURTYARD = [(189.245, 46.255), (189.245, 46.575), (190.595, 46.575), (190.595, 49.425),
-                 (189.245, 49.425), (189.245, 49.745), (185.755, 49.745), (185.755, 49.425),
-                 (184.405, 49.425), (184.405, 46.575), (185.755, 46.575), (185.755, 46.255)]
+# MSOP-10, pins 1-5 west, 6-10 east (pin 10 north), 0.5 mm pitch, pads 1.5 x 0.35 mm; the
+# courtyard reaches 0.245 mm past the pads' outer ends. A 0.25 mm ANALOG track cannot leave
+# a pad between its neighbours (0.2 mm edge to edge, no margin), so each threshold output
+# starts as an S-5 neck-down (NECK_W) that ends inside the courtyard:
+# - pins 9 and 8 east, the neck ending NECK_OUT past the pads' outer end (its copper 0.145 mm
+#   inside the courtyard), then 0.25 mm to a column of vias in the pocket between the pads'
+#   ends and stage 7's ACC_TRIG (POCKET_DX past the pads' ends: 0.3 for the via, 0.2 for
+#   N-16, 0.025 over); pin 10 (AGND, 0.2 mm) to its own via at the column's north end;
+#   the vias 0.8 mm apart (0.6 + 0.2), from pin 10's y (POCKET_DY);
+# - pins 7 and 6 west, the neck running on to a via in U55's body (BODY_DX west of the pads'
+#   inner end: 0.3 for the via, 0.6 clear of the pads), pin 6's 0.3 mm south of its own y so
+#   that the two vias are 0.8 mm apart; both inside the courtyard.
+NECK_W = 0.2
+NECK_OUT = 0.1
+POCKET_DX = 0.525
+POCKET_DY = {"AGND": -0.4, "A_MISC1_COMP_THR": 0.4, "ACC_TRIG_THR": 1.2}
+BODY_DX = 0.9
+BODY_DY = {"PD2_COMP_THR": 0.0, "PD1_COMP_THR": 0.3}
 
 
 def fanout() -> list[dict]:
-    """U55's threshold outputs and AGND pins, inside its courtyard. The verticals of pins 9 and
-    6 are at x 187.5 and 189.0; the column of vias for pins 8 and 7 lies between (x 188.2),
-    0.2 mm or more from both and from the pads (N-16). Pin 7's neck threads between pin 8's via
-    and pin 6's pad (0.2 mm each side at 0.15 mm wide)."""
-    n = NECK_W
-    return [
-        _t("A_MISC1_COMP_THR", (U55_X, 47.5), (187.5, 47.5), (187.5, NECK_Y),
-           width=n["A_MISC1_COMP_THR"]),
-        _t("A_MISC1_COMP_THR", (187.5, NECK_Y), (187.5, STUB_Y), width=W_AN),
-        _t("PD1_COMP_THR", (U55_X, 49.0), (189.0, 49.0), (189.0, NECK_Y),
-           width=n["PD1_COMP_THR"]),
-        _t("PD1_COMP_THR", (189.0, NECK_Y), (189.0, STUB_Y), width=W_AN),
-        _t("ACC_TRIG_THR", (U55_X, 48.0), (188.85, 48.0), VA, width=n["ACC_TRIG_THR"]),
-        _v("ACC_TRIG_THR", *VA),
-        _t("PD2_COMP_THR", (U55_X, 48.5), (188.85, 48.5), (188.6, 48.546), VB,
-           width=n["PD2_COMP_THR"]),
-        _v("PD2_COMP_THR", *VB),
-        _t("AGND", (U55_X, 47.0), (186.75, 47.0), U55_AGND_VIA, (186.75, 48.5), (185.4, 48.5)),
-        _v("AGND", *U55_AGND_VIA),
-    ]
-
-
-# ---- the comparator field --------------------------------------------------------------------
-U54_E, U54_W = 180.475, 175.525                       # U54's pad columns (SOIC-14)
-PIN = {k: _r(48.19 + 1.27 * (k - 1)) for k in range(1, 8)}
-PIN.update({15 - k: PIN[k] for k in range(1, 8)})     # 14..8 opposite 1..7
-# The corridor's three ANALOG tracks (0.25 mm), on diagonals x + y = c: A_MISC1_COMP_FB at
-# C_FB, 0.2 mm off ACC_TRIG's corner (185.3, 53.75); A_MISC1_COMP_THR and PD1_COMP_THR each
-# from (c0) to (c1), 0.2 mm off the one before and PD1_COMP_THR 0.2 mm off A_MISC1's via (188.8,
-# 53.0) and diagonal (x + y = 241.8). Three 0.25 mm tracks need 1.95 mm there and have
-# 1.9445 mm on one straight line, so the two threshold diagonals lean 0.01 to 0.08 mm across
-# the corridor: least gap 0.2005 mm (task R11's report, fab look).
-C_FB = 239.652
-C_M = (240.287, 240.296)
-C_P = (240.9, 240.98)
-Y_FB, Y_M, Y_P = 54.565, 55.21, 55.9      # their runs west along the strip under R117/R118
-SV, LV = (182.4, 56.0), (174.15, 57.4)      # PD1_COMP_THR's vias: by R190.2, at the slot
-PV = (177.2, PIN[6])                        # PD2_COMP_THR's via, beside U54.6
-AV = (182.0, 46.0)                          # ACC_TRIG_THR's via, north-east of R112
-FV, RV = (177.3, PIN[5]), (176.175, 56.65)  # PD1_COMP_FB's vias: beside U54.5, above R111.2
-
-
-def field() -> list[dict]:
-    out = fanout()
-    # ACC_TRIG_FB (K-26): U54.11 -> R117.2 -> R118.2
-    out.append(_t("ACC_TRIG_FB", (U54_E, PIN[11]), (182.675, 52.0), (182.675, 53.75)))
-    # A_MISC1_COMP_FB (K-26): U54.9 along the corridor's north-west side to R120.2; and from
-    # its inner end down U54's body and east along the passage under U54.8 to R190.2
-    y9 = PIN[9]
-    out.append(_t("A_MISC1_COMP_FB", (U54_E, Y_FB), (C_FB - Y_FB, Y_FB), (186.5, C_FB - 186.5),
-                  (186.5, 52.325), width=W_AN))
-    out.append(_t("A_MISC1_COMP_FB", (U54_E, y9), (179.15, y9), (179.15, 56.75), (182.6, 56.75),
-                  (183.175, 57.0), width=W_AN))
-    # A_MISC1_COMP_THR: the corridor, the strip, U54.8
-    out.append(_t("A_MISC1_COMP_THR", (187.5, STUB_Y), (187.5, C_M[0] - 187.5),
-                  (C_M[1] - Y_M, Y_M), (182.0, Y_M), (181.4, 55.81), (U54_E, PIN[8]), width=W_AN))
-    # PD1_COMP_THR: the corridor, the strip (the southmost), a via, B.Cu west, a via, the slot
-    out.append(_t("PD1_COMP_THR", (189.0, STUB_Y), (189.0, C_P[0] - 189.0), (C_P[1] - Y_P, Y_P),
-                  (182.55, Y_P), SV, width=W_AN))
-    out.append(_v("PD1_COMP_THR", *SV))
-    out.append(_t("PD1_COMP_THR", SV, (181.0, 57.4), LV, layer=B, width=W_AN))
-    out.append(_v("PD1_COMP_THR", *LV))
-    out.append(_t("PD1_COMP_THR", LV, (174.15, PIN[4]), (U54_W, PIN[4]), width=W_AN))
-    # PD2_COMP_THR: B.Cu from its body via west, north, west over the SCL via (183.2, 47.5),
-    # down the channel and south-west under U54, to its via beside U54.6
-    out.append(_t("PD2_COMP_THR", VB, (185.7, VB[1]), (185.7, 46.85), (182.45, 46.85),
-                  (182.75, 48.9), (182.75, 51.5), (179.5, PIN[6]), PV, layer=B, width=W_AN))
-    out.append(_v("PD2_COMP_THR", *PV))
-    out.append(_t("PD2_COMP_THR", PV, (U54_W, PIN[6]), width=W_AN))
-    # ACC_TRIG_THR: B.Cu from its body via north and west, to its via; F.Cu under R112.2 and
-    # down the east lane of U54's body
-    out.append(_t("ACC_TRIG_THR", VA, (188.2, 46.25), (182.25, 46.25), AV, layer=B, width=W_AN))
-    out.append(_v("ACC_TRIG_THR", *AV))
-    out.append(_t("ACC_TRIG_THR", AV, (182.0, 47.0), (181.5, 47.5), (179.0, 47.5),
-                  (179.0, PIN[10]), (U54_E, PIN[10]), width=W_AN))
-    # PD1_COMP_FB (K-26): R112.2 down the west lane to U54.5; R111.2 by a via pair
-    out.append(_t("PD1_COMP_FB", (180.5, 46.325), (178.05, 46.325), (178.05, PIN[5]),
-                  (U54_W, PIN[5])))
-    out.append(_v("PD1_COMP_FB", *FV))
-    out.append(_t("PD1_COMP_FB", FV, (176.3, 54.27), (176.3, 56.3), RV, layer=B))
-    out.append(_v("PD1_COMP_FB", *RV))
-    out.append(_t("PD1_COMP_FB", RV, (176.175, 57.75)))
-    # PD2_COMP_FB (K-26): R115.2 round the north of R112, under R112.2, down the middle lane
-    # to U54.7 and on to R114.2
-    out.append(_t("PD2_COMP_FB", (176.825, 45.0), (176.825, 43.7), (181.3, 43.7), (181.3, 47.05),
-                  (178.5, 47.05), (178.5, 56.5), (178.9, 57.3), (179.925, 57.75)))
-    out.append(_t("PD2_COMP_FB", (178.5, PIN[7]), (U54_W, PIN[7])))
+    """U55's threshold outputs and pin-10 AGND (above), from its pads."""
+    pad = {q.num: q for q in placed.footprint("U55").pads}
+    x0, _, x1, _ = placed.box("U55.10")
+    y10 = pad["10"].y
+    px = x1 + POCKET_DX
+    out = []
+    q = pad["10"]
+    at = (px, y10 + POCKET_DY["AGND"])
+    out += [_t("AGND", (q.x, q.y), (x1, q.y), at), _v("AGND", *at)]
+    for net, num in (("A_MISC1_COMP_THR", "9"), ("ACC_TRIG_THR", "8")):
+        q = pad[num]
+        at = (px, y10 + POCKET_DY[net])
+        neck = (x1 + NECK_OUT, q.y)
+        out += [_t(net, (q.x, q.y), neck, width=NECK_W), _t(net, neck, at, width=W_AN),
+                _v(net, *at)]
+    bx = x0 - BODY_DX
+    for net, num in (("PD2_COMP_THR", "7"), ("PD1_COMP_THR", "6")):
+        q = pad[num]
+        at = (bx, q.y + BODY_DY[net])
+        pts = [(q.x, q.y), (x0, q.y)]
+        if BODY_DY[net]:
+            pts.append((x0 - 0.6, at[1]))
+        out += [_t(net, *pts, at, width=NECK_W), _v(net, *at)]
     return out
 
 
 # ---- U11's inputs ----------------------------------------------------------------------------
-P1A, P1B = (85.6, 159.275), (85.6, 156.675)       # PD1_COMP's vias in U11's body
-R12_SITES = [(88.3, 157.325), (88.25, 154.9)]     # RHS_STIM_OUT's via sites (R12), kept clear
+# rev A's offsets from U11's pads (U11 moved as a body in rev B)
+P_DX = -1.3                # PD1_COMP's vias in U11's body, west of pins 2 and 6
+LANE_DX = -2.0             # PD2_COMP's lane through the body, west of the pin column
+R12_AT = [("5", 1.4, 0.0), ("9", 1.35, 0.175)]    # RHS_STIM_OUT's via sites (R12), kept clear
+
+
+def _u11(num):
+    return placed.at(f"U11.{num}")
+
+
+def r12_sites():
+    return [(_r(_u11(n)[0] + dx), _r(_u11(n)[1] + dy)) for n, dx, dy in R12_AT]
 
 
 def u11() -> list[dict]:
-    return [_t("PD1_COMP", (86.9, 159.275), P1A), _v("PD1_COMP", *P1A),
-            _t("PD1_COMP", P1A, P1B, layer=B), _v("PD1_COMP", *P1B),
-            _t("PD1_COMP", P1B, (86.9, 156.675)),
-            _t("PD2_COMP", (86.9, 158.625), (84.9, 158.625), (84.9, 156.025), (86.9, 156.025))]
+    p2, p3, p6, p7 = _u11("2"), _u11("3"), _u11("6"), _u11("7")
+    a, b = (p2[0] + P_DX, p2[1]), (p6[0] + P_DX, p6[1])
+    xl = p3[0] + LANE_DX
+    return [_t("PD1_COMP", p2, a), _v("PD1_COMP", *a),
+            _t("PD1_COMP", a, b, layer=B), _v("PD1_COMP", *b),
+            _t("PD1_COMP", b, p6),
+            _t("PD2_COMP", p3, (xl, p3[1]), (xl, p7[1]), p7)]
 
 
 # ---- the USB pair (N-9) ----------------------------------------------------------------------
-# J18 (DM pin 2 at y 106.04, DP pin 3 at 108.58, x 158) to U66 (DP pin 13 at 106.46, DM pin 12
-# at 107.73, east column x 166.975). The corners are chamfered, DM's end runs beside DP's to
-# pin 13's level, and DP's approach from J18 is an L sized so the two lengths are within
-# 0.41 mm (N-9 reading: 1.0), with DP 85.5 % and DM 92 % coupled (reading: 80 %). The east
-# run (USB_XE) keeps DM's copper 0.59 mm inside the In1.Cu DGND fill, which ends at x 169.49
-# where the AGND/DGND gap begins (R11 fix round 1).
-USB_G = 0.4                                   # centre to centre: a 0.2 mm edge gap
-USB_XW, USB_YN, USB_XE = 159.6, 102.85, 168.8  # DM's west run (x), north run (y), east run (x)
-USB_YJ, USB_XA, USB_C = 106.5, 159.5, 0.4      # DM's turn north, DP's run east, the chamfer
+# J18 (DM pin 2, DP pin 3) to U66's east column (DP pin 13, DM pin 12), read from the placed
+# pads. The pair runs east from J18, north on DM's west run, east along the north run, and
+# south on DM's east run to pin 13's level, DM outside, DP inside, USB_G apart. The corners
+# are chamfered, DM's end runs beside DP's to pin 13's level, and DP's approach from J18 is
+# an L, so the two lengths match. The east run keeps DM's copper inside the In1.Cu DGND fill
+# (R11 fix round 1), which on rev B ends at x 171.5 (s02_planes.XW). Rev B (ruling 102): the
+# north run lies in the gap between C143.1 (moved there by rev B) and U66's first pins,
+# centred in it; rev A's ran 1.25 mm further north, across C143.1.
+USB_G = 0.4                   # centre to centre: a 0.2 mm edge gap
+USB_C = 0.4                   # the chamfer
+USB_XW_DX = 1.6               # DM's west run, east of J18's pads' centres
+USB_XA_DX = 1.5               # DP's run east from J18, to its turn north
+USB_YJ_DY = 0.46              # DM's turn north, below its J18 pad's centre
+USB_XE_DX = 0.85              # DM's east run, east of U66's east pads' outer ends
+USB_IN_J18 = 0.55             # each track starts this far from its J18 pad's centre, inside it
+USB_IN_U66 = 0.25             # and ends this far inside its U66 pad's outer end
 
 
-USB_IN_J18 = 0.55     # each track starts this far from its J18 pad's centre, inside it (r 0.85)
-USB_END_X = 167.7     # and ends inside its U66 pad (x 166.0 to 167.95), 0.25 mm from the outer end
+def _usb_yn():
+    """DM's north run: the pair centred in the gap between C143.1 and U66.1/U66.14, on the
+    0.05 mm grid."""
+    gap = (placed.box("C143.1")[3], min(placed.box("U66.1")[1], placed.box("U66.14")[1]))
+    return round(((gap[0] + gap[1]) / 2 - USB_G / 2) * 20) / 20
 
 
 def _from_pad(pts, r):
@@ -235,21 +187,28 @@ def _from_pad(pts, r):
 
 
 def usb() -> list[dict]:
-    G, XW, YN, XE, C = USB_G, USB_XW, USB_YN, USB_XE, USB_C
+    G, C = USB_G, USB_C
+    jx, dm_y = placed.at("J18.2")
+    dp_y = placed.at("J18.3")[1]
+    dp_end = placed.at("U66.13")[1]
+    x_out = placed.box("U66.13")[2]
+    end_x = _r(x_out - USB_IN_U66)
+    XW, XA, YJ = _r(jx + USB_XW_DX), _r(jx + USB_XA_DX), _r(dm_y + USB_YJ_DY)
+    XE, YN = _r(x_out + USB_XE_DX), _usb_yn()
+    dm_turn = _r(dp_end + G)                  # DM's end, beside DP's, then into pin 12
     c2 = C - G * (2 - math.sqrt(2))           # DP's chamfers keep the diagonals G apart
     xv = XW + G
-    dm = [(158.0, 106.04), (158.0 + (USB_YJ - 106.04), USB_YJ), (XW, USB_YJ), (XW, YN + C),
-          (XW + C, YN), (XE - C, YN), (XE, YN + C), (XE, 106.86), (168.25, 106.86),
-          (167.75, 107.46), (USB_END_X, 107.46)]
-    dp = [(158.0, 108.58), (USB_XA, 108.58), (xv, 108.58 - (xv - USB_XA)), (xv, YN + G + c2),
-          (xv + c2, YN + G), (XE - G - c2, YN + G), (XE - G, YN + G + c2), (XE - G, 106.46),
-          (USB_END_X, 106.46)]
+    dm = [(jx, dm_y), (jx + (YJ - dm_y), YJ), (XW, YJ), (XW, YN + C), (XW + C, YN), (XE - C, YN),
+          (XE, YN + C), (XE, dm_turn), (_r(XE - 0.55), dm_turn), (_r(XE - 1.05), _r(dm_turn + 0.6)),
+          (end_x, _r(dm_turn + 0.6))]
+    dp = [(jx, dp_y), (XA, dp_y), (xv, dp_y - (xv - XA)), (xv, YN + G + c2), (xv + c2, YN + G),
+          (XE - G - c2, YN + G), (XE - G, YN + G + c2), (XE - G, dp_end), (end_x, dp_end)]
     return [_t("USB_DM_PI", *_from_pad(dm, USB_IN_J18)),
             _t("USB_DP_PI", *_from_pad(dp, USB_IN_J18))]
 
 
 def fixed() -> list[dict]:
-    return field() + u11() + usb()
+    return fanout() + u11() + usb()
 
 
 def zones() -> list[dict]:
@@ -257,21 +216,35 @@ def zones() -> list[dict]:
 
 
 # ---- the engine ------------------------------------------------------------------------------
-# (net, from, to): "cu" is the net's copper so far; "box:x0,y0,x1,y1" its copper inside that
-# rectangle; otherwise a pad. The comparator outputs start from their stage-7 copper north-east
-# of the strip (TRUNK), so that each joins U73 first and U11's inner-side joins after.
-TRUNK = "box:100,40,200,110"
-U73_SIDE, U11_SIDE = "box:89,150,100,162", "box:84,154,88,160"
+# (net, from, to): "cu" is the net's copper so far; "main" its copper east of U73 (the tree
+# from stage 7 on, not U11's fixed copper, which is an island until joined); "at:REF" its
+# copper within 1.5 mm of REF's pads; otherwise a pad. A leg to a pad that already has the
+# net's copper is skipped. The comparator outputs reach U73 from the tree first, then U73's
+# copper joins U11's. Rev B (ruling 102): the two hysteresis legs that cross U54's body or
+# pass between its threshold pins go first, ACC_TRIG_FB (pin 11) and PD1_COMP_FB (pin 5, to
+# R111 and R112 east of U54), then the threshold legs, then the other two (the one order of
+# five tried that routes them all; each other walled pin 5's leg, pin 11's or pin 4's).
 LEGS = [
+    ("ACC_TRIG_FB", "U54.11", "R117.2"), ("ACC_TRIG_FB", "cu", "R118.2"),
+    ("PD1_COMP_FB", "U54.5", "R112.2"), ("PD1_COMP_FB", "cu", "R111.2"),
+    ("A_MISC1_COMP_THR", "cu", "U54.8"), ("A_MISC1_COMP_THR", "cu", "TP19.1"),
+    ("ACC_TRIG_THR", "cu", "U54.10"), ("ACC_TRIG_THR", "cu", "TP18.1"),
+    ("PD2_COMP_THR", "cu", "U54.6"), ("PD2_COMP_THR", "cu", "TP17.1"),
+    ("PD1_COMP_THR", "cu", "U54.4"), ("PD1_COMP_THR", "cu", "TP16.1"),
+    ("A_MISC1_COMP_FB", "U54.9", "R190.2"), ("A_MISC1_COMP_FB", "cu", "R120.2"),
+    ("PD2_COMP_FB", "U54.7", "R114.2"), ("PD2_COMP_FB", "cu", "R115.2"),
+    ("ACC_TRIG", "cu", "U54.13"), ("ACC_TRIG", "cu", "TP22.1"), ("ACC_TRIG", "cu", "J7.22"),
+    ("ACC_TRIG", "main", "U11.4"), ("ACC_TRIG", "cu", "R119.2"),
+    ("PD2_COMP", "cu", "U54.1"), ("PD2_COMP", "cu", "TP21.1"), ("PD2_COMP", "cu", "J7.40"),
+    ("PD2_COMP", "main", "U73.3"), ("PD2_COMP", "at:U73", "at:U11"), ("PD2_COMP", "cu", "R116.2"),
+    ("PD1_COMP", "cu", "U54.2"), ("PD1_COMP", "cu", "TP20.1"), ("PD1_COMP", "cu", "U14.3"),
     ("PD1_COMP", "cu", "J7.38"),
-    ("ACC_TRIG", TRUNK, "U11.4"), ("ACC_TRIG", "cu", "R119.2"),
-    ("PD2_COMP", TRUNK, "U73.3"), ("PD2_COMP", U73_SIDE, U11_SIDE), ("PD2_COMP", "cu", "R116.2"),
-    ("PD1_COMP", TRUNK, "U73.2"), ("PD1_COMP", U73_SIDE, U11_SIDE), ("PD1_COMP", "cu", "R113.2"),
+    ("PD1_COMP", "main", "U73.2"), ("PD1_COMP", "at:U73", "at:U11"), ("PD1_COMP", "cu", "R113.2"),
     ("CAM_FRAME_EYE_FB", "U76.5", "R213.2"), ("CAM_FRAME_EYE_FB", "cu", "R214.2"),
     ("CAM_FRAME_BEH_FB", "U76.7", "R219.2"), ("CAM_FRAME_BEH_FB", "cu", "R218.2"),
     ("CAM_FRAME_EYE_BNC", "J17.3", "R211.1"), ("CAM_FRAME_BEH_BNC", "J6.3", "R216.1"),
-    ("I2C_SCL", "cu", "R188.2"), ("I2C_SCL", "cu", "U67.12"), ("I2C_SCL", "cu", "U68.12"),
-    ("I2C_SDA", "cu", "R189.2"), ("I2C_SDA", "cu", "U67.13"), ("I2C_SDA", "cu", "U68.13"),
+    ("I2C_SCL", "cu", "U55.2"), ("I2C_SCL", "cu", "R188.2"), ("I2C_SCL", "cu", "U66.10"),
+    ("I2C_SDA", "cu", "U55.3"), ("I2C_SDA", "cu", "R189.2"), ("I2C_SDA", "cu", "U66.9"),
 ]
 COMPLETE = sorted(["PD1_COMP", "PD2_COMP", "ACC_TRIG", "PD1_COMP_THR", "PD2_COMP_THR",
                    "ACC_TRIG_THR", "A_MISC1_COMP_THR", "PD1_COMP_FB", "PD2_COMP_FB",
@@ -294,57 +267,55 @@ def order(nets):
 
 
 def site_keep():
-    """R13's reserved sites at the mux bank (stage 9) and R12's at U11, as areas no copper of
-    this stage enters: each site's tracks and via grown by 0.2 mm plus a margin."""
+    """R12's sites at U11, as areas no copper of this stage enters: each via grown by 0.2 mm
+    plus half a 0.2 mm track and a margin."""
     from hardware.gen.route.search import rect_area
-    from hardware.gen.route.stages import s09_analog_distribution as s9
-    out = []
-
-    def seg(a, b, h, lays):
-        out.append(rect_area(min(a[0], b[0]) - h, min(a[1], b[1]) - h,
-                             max(a[0], b[0]) + h, max(a[1], b[1]) + h, lays))
-    for net, w, pts, via in s9.rail_sites().values():
-        for a, b in zip(pts, pts[1:]):
-            seg(a, b, w / 2 + 0.25, (F,))
-        seg(via, via, 0.55, (F, B))
-    for parts in s9.cap_sites().values():
-        for f in parts:
-            if "track" in f:
-                t = f["track"]
-                for a, b in zip(t["pts"], t["pts"][1:]):
-                    seg(a, b, t["width"] / 2 + 0.25, (t["layer"],))
-            else:
-                seg(f["via"]["at"], f["via"]["at"], 0.55, (F, B))
-    for x, y in R12_SITES:              # a via's radius, 0.2 mm, half a 0.2 mm track, margin
-        seg((x, y), (x, y), 0.62, (F, B))
-    return out
+    return [rect_area(x - 0.62, y - 0.62, x + 0.62, y + 0.62, (F, B)) for x, y in r12_sites()]
 
 
 # Later stages' pads that this stage's legs walled in development (the escape probe): their
-# ways out are found on the board before the legs and reserved (stage 9's protect_ways): the
-# rail pins of U68 (+3V3 pin 9, DGND pin 10) beside I2C's drops, U11.1 (DGND) and U73.20
-# (+5V) beside the comparator outputs under U11 and U73, and U76.3 (+12V), U76.9 and U76.12
-# (AGND) beside the frame inputs' hysteresis nodes (all R13's).
-PROTECT = ["U11.1", "U68.9", "U68.10", "U73.20", "U76.3", "U76.9", "U76.12"]
-# Those ways as the search finds them when this stage routes (R11 fix round 1), {pad: (net,
-# width, F.Cu stub from the pad, via site)}: held free of every other net's copper by
-# test_stage_10_protect_ways_stay_free at every later stage, and route() refuses a board on
-# which the search finds another. U76.9 (AGND, an unused comparator input) has no other way
-# out: U76.8 and U76.10 carry stage 7's CAM_FRAME_THR inward, R219 and CAM_FRAME_BEH close the
-# east, so its slot to (182.0, 68.45) is the one.
-PROTECT_WAYS = {
-    "U11.1": ("DGND", 0.2, [(86.25, 160.05), (85.8, 160.5)], (85.8, 160.5)),
-    "U68.9": ("+3V3", 0.4, [(158.3, 148.0), (158.9, 148.0)], (158.9, 148.0)),
-    "U68.10": ("DGND", 0.2, [(158.3, 149.0), (158.9, 149.0)], (158.9, 149.0)),
-    "U73.20": ("+5V", 0.4, [(89.45, 160.05), (89.0, 160.5)], (89.0, 160.5)),
-    "U76.3": ("+12V", 0.4, [(174.65, 64.9), (174.2, 65.35)], (174.2, 65.35)),
-    "U76.9": ("AGND", 0.2, [(181.35, 68.45), (182.0, 68.45)], (182.0, 68.45)),
-    "U76.12": ("AGND", 0.2, [(179.85, 64.5), (179.05, 63.7), (179.05, 63.0)], (179.05, 63.0)),
+# ways out are found on the board before the legs and reserved (stage 9's protect_ways), and
+# must be PROTECT_WAYS's. Rev A's were round its U11, U68, U73 and U76; rev B's are found
+# again by the probe.
+# Pads of later stages that this stage's legs walled in development (rev B, task 10): C143.1
+# (+3V3, U76's bypass, beside the comparator outputs' run west) and U54.12 (AGND, between the
+# hysteresis legs east of U54); each with the one way out the probe finds on the stage-9
+# board, reserved before anything is laid.
+PROTECT: list = ["U54.12"]
+PROTECT_WAYS: dict = {
+    "U54.12": ("AGND", 0.2, [[181.35, 48.55], [183.25, 48.55], [183.85, 47.95]], (183.85, 47.95)),
 }
 
 
+def _pad_has_cu(ctx, p) -> bool:
+    """Does any copper of p's net, this stage's or an earlier one's, end in pad p or run
+    through its centre?"""
+    from hardware.gen.route.stage import _in_poly
+    poly = list(p.polygon)
+    for r in list(ctx.earlier) + [ctx.result]:
+        d = r.as_dict()
+        for t in d["tracks"] + [f["track"] for f in d["fixed"] if "track" in f]:
+            if t["net"] != p.net:
+                continue
+            if any(_in_poly(q[0], q[1], poly) for q in (t["pts"][0], t["pts"][-1])):
+                return True
+            if any(_seg_d(p.at, a, b) < 0.05 for a, b in zip(t["pts"], t["pts"][1:])):
+                return True
+        for v in d["vias"] + [f["via"] for f in d["fixed"] if "via" in f]:
+            if v["net"] == p.net and _in_poly(v["at"][0], v["at"][1], poly):
+                return True
+    return False
+
+
+def _seg_d(p, a, b):
+    vx, vy = b[0] - a[0], b[1] - a[1]
+    ll = vx * vx + vy * vy
+    t = 0.0 if ll == 0 else max(0.0, min(1.0, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vy) / ll))
+    return math.hypot(p[0] - a[0] - t * vx, p[1] - a[1] - t * vy)
+
+
 def route(ctx) -> None:
-    from hardware.gen.route.search import Copper, route_connection
+    from hardware.gen.route.search import Copper, ViaSite, route_connection
     from hardware.gen.route.stages import s07_split_crossings as s7
     from hardware.gen.route.stages import s09_analog_distribution as s9
     say = print
@@ -353,14 +324,37 @@ def route(ctx) -> None:
     avoid = s7.walls() + site_keep() + protect_ways(ctx)
     via_avoid = s9.no_via()
 
+    def lay(path):
+        ctx.result.add_path(path)
+        ctx.grid.add_copper(ctx.result)
+
+    # U55.4 (AGND), its own via, by the shortest F.Cu stub the engine finds
+    path = route_connection(ctx.grid, "AGND", [P["U55.4"]], [ViaSite()], (F,), allow_via=False,
+                            max_cost=WAY_MAX, avoid=avoid, via_avoid=via_avoid)
+    say(f"  AGND U55.4: {'ok' if path else 'FAILED'}", flush=True)
+    if path is None:
+        ctx.failed.setdefault("AGND", []).append("U55.4")
+    else:
+        lay(path)
+
     def term(key, net):
         if key == "cu":
             return Copper(net, layers=(F, B))
-        if key.startswith("box:"):
-            return Copper(net, layers=(F, B), clip=tuple(float(v) for v in key[4:].split(",")))
+        if key == "main":
+            x0 = max(q.bbox[2] for q in ctx.grid.pads if q.ref == "U73") + MAIN_DX
+            return Copper(net, layers=(F, B), clip=(x0, -1.0, 1e4, 1e4))
+        if key.startswith("at:"):
+            ps = [q for q in ctx.grid.pads if q.ref == key[3:]]
+            return Copper(net, layers=(F, B), clip=(min(q.bbox[0] for q in ps) - 1.5,
+                                                    min(q.bbox[1] for q in ps) - 1.5,
+                                                    max(q.bbox[2] for q in ps) + 1.5,
+                                                    max(q.bbox[3] for q in ps) + 1.5))
         return P[key]
 
     for net, a, b in LEGS:
+        if not a.startswith("at:") and b in P and _pad_has_cu(ctx, P[b]):
+            say(f"  {net} {a}-{b}: already joined", flush=True)
+            continue
         t = time.time()
         path = route_connection(ctx.grid, net, [term(a, net)], [term(b, net)], (F, B),
                                 avoid=avoid, via_avoid=via_avoid)
@@ -368,11 +362,10 @@ def route(ctx) -> None:
         if path is None:
             ctx.failed.setdefault(net, []).append(f"{a}-{b}")
             continue
-        ctx.result.add_path(path)
-        ctx.grid.add_copper(ctx.result)
+        lay(path)
     say(f"stage 10: {time.time() - t0:.0f} s, {len(ctx.failed)} nets failed", flush=True)
-    # a via the engine put in its own plated pad's ring (ACC_TRIG's at J7.22) goes: JLCPCB's
-    # pad hole-to-hole 0.45 mm (pad_vias.py, fab fix round 1)
+    # a via the engine put in its own plated pad's ring goes: JLCPCB's pad hole-to-hole
+    # 0.45 mm (pad_vias.py, fab fix round 1)
     from hardware.gen.route.stages.pad_vias import drop_pad_vias
     drop_pad_vias(ctx, say)
     # the escape probe (stages 4 to 9's): no later stage's pad walled off
@@ -403,18 +396,18 @@ def protect_ways(ctx):
 
 
 WAY_MAX = 5.0
+MAIN_DX = 3.0     # "main" copper: east of U73's pads by this much
 PROBE_NEAR = 3.0
 PROBE_TRACK = 5.0
-# Pads walled before this stage's copper, excused from its probe: none (the stage-9 board's
-# pads round this stage all reach a via site; task R11's report).
-PRE_STUCK = frozenset()
+# Pads walled before this stage's copper, excused from its probe: U11's west column, pins 14
+# to 19 (the J2 outputs and their buffers' nets, panel nets at 0.65 mm pitch): no F.Cu way
+# to a via site on the stage-9 board (measured, task 10). They leave under N-13's U11
+# fan-out exemption, which the probe's way does not model, by stage 11's planned fan-out.
+PRE_STUCK = frozenset(f"U11.{k}" for k in range(14, 20))
 
 
 def probe_near(ctx, line) -> list[str]:
     """Stage 9's probe_near (the shared escape.probe_near), for this stage: every later-stage
-    SMD pad round this stage's copper still reaches a via site; the mux bank's rail pins and
-    caps are stage 9's sites."""
+    SMD pad round this stage's copper still reaches a via site."""
     from hardware.gen.route.stages.escape import probe_near as shared
-    from hardware.gen.route.stages.s09_analog_distribution import BANK_CAPS, MUX
-    return shared(ctx, line, COMPLETE, skip_refs=frozenset(MUX + BANK_CAPS),
-                  skip_keys=PRE_STUCK, near=PROBE_NEAR, track=PROBE_TRACK)
+    return shared(ctx, line, COMPLETE, skip_keys=PRE_STUCK, near=PROBE_NEAR, track=PROBE_TRACK)

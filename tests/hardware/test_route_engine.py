@@ -542,7 +542,10 @@ def test_hold_removed_puts_earlier_stages_pieces_in_the_grid_only():
     grid = SimpleNamespace(add_copper=lambda r, origin="": added.append((origin, r)))
     ctx = SimpleNamespace(grid=grid, result=RouteResult(stage=12))
     n = hold_removed(ctx, say=lambda *a, **k: None)
-    assert n == 5 and [o for o, _ in added] == ["stage-10-removed", "stage-11-removed"]
+    # rev B (task 10, ruling 102): stage 10's pass removes nothing (REMOVED[10] is empty, its
+    # route logs "pad vias: 0 removed"), so the pieces held are stage 11's two vias and stubs
+    assert REMOVED[10] == []
+    assert n == 4 and [o for o, _ in added] == ["stage-10-removed", "stage-11-removed"]
     assert ctx.result.vias == [] and ctx.result.tracks == []
     assert sorted(v["at"] for _, r in added for v in r.vias) == sorted(
         list(at) for items in REMOVED.values() for _, at, _ in items)

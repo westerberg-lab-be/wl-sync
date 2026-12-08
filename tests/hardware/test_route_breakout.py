@@ -2355,7 +2355,7 @@ def test_stage_09_in1_check_refuses_in1_copper(full, tmp_path):
         in1_check(in1_copper(tree))
 
 
-# ---- stage 10 (task R11): comparators, thresholds, I2C and USB ----------------------------
+# ---- stage 10 (task R11; rev B, task 10): comparators, thresholds, I2C and USB -----------
 STAGE_10_DUE = ["N-9"]
 THR_NETS = ["PD1_COMP_THR", "PD2_COMP_THR", "ACC_TRIG_THR", "A_MISC1_COMP_THR"]
 FB_NETS = ["PD1_COMP_FB", "PD2_COMP_FB", "ACC_TRIG_FB", "A_MISC1_COMP_FB", "CAM_FRAME_EYE_FB",
@@ -2366,7 +2366,7 @@ USB_NETS = ["USB_DP_PI", "USB_DM_PI"]
 STAGE_10_COMPLETE = sorted(["PD1_COMP", "PD2_COMP", "ACC_TRIG"] + THR_NETS + FB_NETS
                            + ["CAM_FRAME_EYE_BNC", "CAM_FRAME_BEH_BNC", "I2C_SCL", "I2C_SDA"]
                            + USB_NETS)
-STAGE_10_PARTIAL = ["AGND"]          # U55's two AGND pins, which only its body reaches
+STAGE_10_PARTIAL = ["AGND"]          # U55's two AGND pins, each to its own via
 
 COURTYARD = r"""
 import json, sys, pcbnew
@@ -2414,8 +2414,8 @@ def neck_faults(tracks: list, poly: list) -> list:
 
 
 def protect_conflicts(root: Path, extra=()) -> list:
-    """Stage 10's PROTECT_WAYS (R13's rail and ground pads that stage 10's legs walled in
-    development, and U76.9's one way out): every piece of other-net copper in any route file
+    """Stage 10's PROTECT_WAYS (the later stages' pads that stage 10's legs walled in
+    development, each with its one way out): every piece of other-net copper in any route file
     of `root`, and in `extra` [(net, layer or None for a via, a, b, half width)], that comes
     within 0.2 mm (edge to edge, on a shared layer; a via is on every layer) of a way's F.Cu
     stub or its via site. []: they are all still free."""
@@ -2464,10 +2464,15 @@ def check_stage_10(root: Path, tmp: Path, waive: str) -> dict:
     necks = [t for t in cu if t["net"] in THR_NETS and t["width"] < 0.25 - 1e-9]
     assert sorted({t["net"] for t in necks}) == sorted(THR_NETS)      # each pin has its neck
     assert neck_faults(cu, poly) == []
-    # AGND: U55's pins 4 and 10 and their via, all inside U55's courtyard
-    agnd = [t for t in cu if t["net"] == "AGND"]
-    assert agnd and all(_inside(q[0], q[1], poly) for t in agnd for q in t["pts"])
-    assert all(_inside(*v["at"], poly) for v in vias if v["net"] == "AGND")
+    # AGND: U55's pins 4 and 10, each by its own short F.Cu stub to its own via (rev B,
+    # ruling 102: rev A joined both inside the courtyard to one via; rev B's pin 10 leaves
+    # east, to the pocket beside stage 7's ACC_TRIG)
+    obs = json.loads(kicad(PAD_AT, str(root / BOARD_PCB), "U55").strip().splitlines()[-1])
+    agnd_v = [v["at"] for v in vias if v["net"] == "AGND"]
+    assert len(agnd_v) == 2, agnd_v
+    for pin in ("U55.4", "U55.10"):
+        assert [v for v in agnd_v if math.dist(v, obs[pin]) <= U55_AGND_REACH], (pin, agnd_v)
+    assert all(t["layer"] == "F.Cu" for t in cu if t["net"] == "AGND")
     # N-9: the pair on F.Cu, no via (B.Cu's neighbour is In2.Cu, a rail, not DGND)
     assert {t["layer"] for t in cu if t["net"] in USB_NETS} == {"F.Cu"}
     assert not [v for v in vias if v["net"] in USB_NETS]
@@ -2484,7 +2489,7 @@ def check_stage_10(root: Path, tmp: Path, waive: str) -> dict:
                    for c, d in zip(t["pts"], t["pts"][1:])]
         others += [(v["at"], v["at"], 0.3) for v in r["vias"] + [x["via"] for x in r["fixed"]
                    if "via" in x] if v["net"] != "RHS_STIM_OUT"]
-    for site in mod.R12_SITES:
+    for site in mod.r12_sites():
         assert min(_seg_seg(site, site, c, d) - h for c, d, h in others) - 0.3 >= 0.2 - 1e-6, site
     # the contract: nothing of stage 10's lost from the union over the stages built
     assert set(STAGE_10_DUE) <= set((routes / "due.txt").read_text().split())
@@ -2503,12 +2508,15 @@ def check_stage_10(root: Path, tmp: Path, waive: str) -> dict:
     return {"checks": checks, "n9": checks["N-9"], "necks": necks}
 
 
+U55_AGND_REACH = 1.5      # an AGND pin's own via, from the pin's centre (mm)
+
+
 def test_stage_10_comparators(tmp_path):
     """Task R11, routing-brief §3 step 10: comparators, thresholds, I2C and USB (K-24 to
     K-31, N-9). The comparator outputs on to U11, U73, J7 and their pull-ups (K-24); U55's
     four threshold outputs to U54, through U55's body on S-5 neck-downs that end inside its
     courtyard (K-25, S-5); the hysteresis nodes (K-26); the frame inputs' connector legs
-    (K-28); I2C on to its pull-ups and the mux expanders (K-29); the USB pair from J18 to U66
+    (K-28); I2C on to U55, its pull-ups and U66 (K-29; rev B has no mux expanders); the USB pair from J18 to U66
     (N-9, K-30). The judge must PASS the R11 row's column (N-9: the pair within 1.0 mm and 80 %
     coupled, over DGND, J18 pin 1 bare). Judged on the committed board as built through its
     latest stage, with that stage's waiver."""
@@ -2537,21 +2545,24 @@ def test_stage_10_neck_check_sees_an_end_outside():
 
 
 def test_stage_10_protect_ways_stay_free():
-    """R11 fix round 1: stage 10's PROTECT_WAYS (U11.1, U68.9, U68.10, U73.20, U76.3, U76.9,
-    U76.12: R13's pads that stage 10's legs walled in development, each with the one way out
-    the search finds) stay free of every other net's copper in every route file, as each later
-    stage is built (copper is never ripped up). U76.9's is its only way out. The negative
-    controls: a 0.2 mm track of another net across U76.9's stub, and a via 0.5 mm from U73.20's
-    via site, are each seen."""
+    """R11 fix round 1; rev B (task 10, ruling 102): stage 10's PROTECT_WAYS (U54.12, AGND,
+    between the hysteresis legs east of U54, which stage 10's legs walled in development, with
+    the one way out the probe finds) stay free of every other net's copper in every route
+    file, as each later stage is built (copper is never ripped up). The negative controls,
+    placed from the way itself: a 0.2 mm track of another net ending on its stub's first
+    segment (protect_conflicts measures from segment ends), and a via 0.5 mm from its via
+    site, are each seen."""
     if built_through() < 10:
         pytest.skip("stage 10 is not built")
     mod = stage_module(10, REPO)
     assert sorted(mod.PROTECT_WAYS) == sorted(mod.PROTECT)
     assert protect_conflicts(REPO) == []
-    across = ("CAM_FRAME_BEH_FB", "F.Cu", (181.7, 68.0), (181.7, 69.0), 0.1)
-    assert [c for c in protect_conflicts(REPO, [across]) if c[0] == "U76.9"]
-    near = ("PD2_COMP", None, (89.0, 161.0), (89.0, 161.0), 0.3)
-    assert [c for c in protect_conflicts(REPO, [near]) if c[0] == "U73.20"]
+    for pad, (net, w, pts, via) in mod.PROTECT_WAYS.items():
+        mx, my = (pts[0][0] + pts[1][0]) / 2, (pts[0][1] + pts[1][1]) / 2
+        across = ("PD1_COMP_FB", "F.Cu", (mx, my), (mx, my + 1.0), 0.1)
+        assert [c for c in protect_conflicts(REPO, [across]) if c[0] == pad], pad
+        near = ("PD1_COMP_FB", None, (via[0] + 0.5, via[1]), (via[0] + 0.5, via[1]), 0.3)
+        assert [c for c in protect_conflicts(REPO, [near]) if c[0] == pad], pad
 
 
 # ---- zone fills (task R4, fix round 1): one at a time, highest priority first -------------
