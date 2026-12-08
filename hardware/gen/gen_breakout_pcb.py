@@ -268,10 +268,79 @@ ANCHORS["U7"] = (126.0, 34.0, 270)
 # pairs are not each level with their optocouplers as in rev A: U8/U70 (U56, U57), U9/U71
 # (U58, U59) and U11/U73 (U61, and J3) are behind J4, and U10/U72 (U60, U61) in front of it.
 # [engineering judgment]
-for _a, _b, _y in (("U8", "U70", 109.0), ("U9", "U71", 120.0),
-                   ("U11", "U73", 131.0), ("U10", "U72", 158.75)):
-    ANCHORS[_a] = (NI_X + 14.0, _y, 180)
-    ANCHORS[_b] = (NI_X + 23.0, _y, 180)
+# Task 11b, ruling 108 (the user's decision of 2026-12-08, "re-space the pair stacks"): the
+# three pairs behind J4 were 11 mm apart, their pads 4.7 mm apart, too close for each pair's
+# own copper (K-33's in-body construction, its input joins and its LED branches). In rev A
+# that copper reached 5.45 mm south of a pair's pads and up to 7.15 mm north of the next
+# pair's, in gaps of 17.7, 11.7 and 8.2 mm (rev A's routed board, b6fbd70). Now they are
+# PAIR_PITCH apart, pads 11.7 mm apart (rev A's U9-to-U11 gap; a TSSOP-20's pads span
+# 6.3 mm), and U11/U73's pads end PAIR_SOUTH north of J4's north pads (y 142.55), room for
+# the 5.45 mm join arcs and their 0.2 mm clearance. U8/U70, 18 mm further north, would meet
+# J7's courtyard (from x 101.17, to y 98.81) at U70's east end, so that pair alone stands
+# PAIR_WEST further west. U10/U72 stay in front of J4. placement.md §7, "Buffer pairs
+# re-spaced by task 11b".
+PAIR_PITCH = 18.0
+PAIR_SOUTH = 5.9
+PAIR_WEST = 1.0
+# K-33's in-body construction (rev A's, task 11) puts each output's first via 1.75 to 3.25 mm
+# west of U_a's output pin, on the pin's row; that column is reserved (via_columns()).
+VIA_COLUMN = (3.25 + 0.3 + 0.2, 0.65)   # west of the pin centre: the far via's edge + N-16's
+VIA_COLUMN_ROWS = 0.5                   # web; to the pad's own end. And past the end rows.
+VIA_COLUMN_PAIRS = ("U8", "U9", "U10", "U11")  # U11: its K-33 pins and its panel pins'
+#                                               fan-out (ruling 104), pins 11 to 19
+_Y11 = chk.J4_PAD_CENTRE[1] - 2.5 - 0.95 - PAIR_SOUTH - 3.15   # J4 pad 1.9 high; pads 6.3
+for _k, (_a, _b) in enumerate((("U11", "U73"), ("U9", "U71"), ("U8", "U70"))):
+    _dx = -PAIR_WEST if _a == "U8" else 0.0
+    _y = round(_Y11 - PAIR_PITCH * _k, 3)
+    ANCHORS[_a] = (NI_X + 14.0 + _dx, _y, 180)
+    ANCHORS[_b] = (NI_X + 23.0 + _dx, _y, 180)
+ANCHORS["U10"] = (NI_X + 14.0, 158.75, 180)
+ANCHORS["U72"] = (NI_X + 23.0, 158.75, 180)
+PAIR_NORTH = 6.0     # rev A: a pair's own copper reached 7.15 mm north of its pads at most
+# U10's bypass goes after the other capacitors (ruling 108): placed among them, with U10's
+# via column reserved, it took the strip under U10's south pins (where its in-body
+# construction's exits leave) and pushed C153 off it. K-35's deal, which picks its IC, is
+# unchanged, so no capacitor is renamed.
+PAIR_LATE_CAPS = ("C27",)
+# Ruling 108 (controller ruling R20): the LED resistors of U56-U59 (+5V to each LED's anode,
+# pins 1, 3, 5, 7), which pass 3 had spread round the pairs, stand in one column by the NI
+# line beside their optocoupler, as the pull-ups stand on the NI side: in the satellite
+# column the re-spaced pairs leave open, west of the pairs' via columns. Each is level, in
+# order, with the anode it feeds (pin 7, the northmost, first), pad 2 (the anode) west
+# toward it, its reference text just above it. LED_PITCH holds a courtyard, the text and
+# the gap between them; four to an optocoupler fill its 12 mm. The column starts below U8's
+# via column (LED_TOP), and U56-U59's own texts move to the east of it. ref -> (opto, pin).
+LED_RESISTORS: dict[str, tuple[str, int]] = {
+    f"R{122 + 2 * (4 * i + k)}": (u, 1 + 2 * k)
+    for i, u in enumerate(("U56", "U57", "U58", "U59")) for k in range(4)}
+# Ruling 109: and U61's four, south of them in the same column (their references do not
+# follow the optocouplers' order, so they are listed), and of U60's, R156 (U60.3), next in
+# the column, where it stood before ruling 108 (80.5, 161.25), north-east of U60: H10's
+# keep-out (3.6 mm round (84, 166)) leaves less than a courtyard's width east of U60.1 to
+# U60.4. Pass 3 had put U60's beside U61 and U61's round U10, then C27 (placed late, ruling
+# 108) in R156's place, which walled U60.4 from stage 6's BARCODE_BUF; and R156, put south
+# of U60, walled U60.2 with BARCODE_NI_LEDA's run.
+LED_RESISTORS.update({"R162": ("U61", 1), "R164": ("U61", 3), "R166": ("U61", 5),
+                      "R168": ("U61", 7), "R156": ("U60", 3)})
+LED_SLOT = {"R156": 20}    # the slot after U61's four, not U60.3's own (H10)
+LED_OPTOS = ("U56", "U57", "U58", "U59", "U61", "U60")    # north to south
+LED_COL_X = NI_X + 5.6     # courtyard 79.07-82.13: 0.32 east of the optocouplers' (78.75)
+LED_PITCH = 2.96           # text 1.2 + 0.2 to the courtyard + courtyard 1.56
+LED_TOP = 99.65            # U8's via column ends at 99.625
+for _ref, (_u, _pin) in LED_RESISTORS.items():
+    _slot = LED_SLOT.get(_ref, 4 * LED_OPTOS.index(_u) + (7 - _pin) // 2)
+    _cy = round(LED_TOP + LED_PITCH * _slot + 1.4 + 0.78, 3)
+    ANCHORS[_ref] = (LED_COL_X, _cy, 180)
+# U11's four input pull-ups (ruling 108): east of U73, on the side its inputs arrive from
+# (stage 7's comparator outputs), out of the U9-U11 band. Ruling 109: east of
+# stage 10's "main" copper (from 3 mm east of U73's pads, x 104.6), which each input leaves
+# west for U11, with the rail pad (1) east, away from those legs, and the input pad (2) west:
+# at x 103.75, rail pads west, the legs walled R116.1 and R184.1. LED_PITCH apart, each
+# reference text just above it, as in the LED resistors' column.
+U11_PULLUPS = ("R119", "R113", "R116", "R184")
+for _k, _ref in enumerate(U11_PULLUPS):
+    ANCHORS[_ref] = (NI_X + 32.0, round(_Y11 - 4.5 + LED_PITCH * _k, 3), 180)
+
 # The reward logic (U13 debounce, U69 one-shot, U12 OR with RWD_CMD): rev A's tongue behind
 # J5 has no room left in rev B, so it goes in the DGND strip between J7 and the Intan line,
 # between J7 (RWD_CMD) and the tongue (J4, U10/U72). [engineering judgment]
@@ -394,6 +463,15 @@ for _ref, (_dx, _dy, _rot, _ldx, _ldy) in {
     ANCHORS[_ref] = (round(_U3[0] + _dx, 3), round(_U3[1] + _dy, 3), _rot)
     ANCHOR_LABEL[_ref] = (round(_U3[0] + _ldx, 3), round(_U3[1] + _ldy, 3))
 ANCHOR_LABEL["U3"] = (round(_U3[0] - 4.2, 3), round(_U3[1] + 1.4, 3))
+# Ruling 108: U56-U59's reference texts stood in the column the LED resistors now fill; each
+# stands east of it, level with its body's middle, except U57's, which goes to the body's
+# south end, clear of U9's via column, and U59's, 1 mm north, clear of J4; and each LED
+# resistor's text is just above it.
+for _u, _dx, _dy in (("U56", 9.0, 0.0), ("U57", 9.0, 4.7), ("U58", 9.0, 0.0),
+                    ("U59", 9.0, -1.0), ("U61", 9.3, 3.0)):
+    ANCHOR_LABEL[_u] = (NI_X + _dx, round(NI_OPTO_Y[_u] + _dy, 3))
+for _ref in [*LED_RESISTORS, *U11_PULLUPS]:
+    ANCHOR_LABEL[_ref] = (ANCHORS[_ref][0], round(ANCHORS[_ref][1] - 0.78 - 0.8, 3))
 ANCHOR_LABEL["NT4"] = (ANCHORS["NT4"][0], round(ANCHORS["NT4"][1] - 1.85, 3))
 
 # -- the dividers' shield-leg top resistors (placement.md §7, "Divider resistors moved by task
@@ -1362,6 +1440,53 @@ def rules_for(contract: dict) -> tuple[str, str]:
 # ===========================================================================
 # Build.
 # ===========================================================================
+def pair_band(pl) -> tuple[float, float, float, float]:
+    """The pairs behind J4 and the bands between them (ruling 108): from U8's output pads
+    (the east edge of its via column) to the centres of U70's, U71's and U73's east pins
+    (their courtyards keep parts out beyond that; a text may still stand there, as R24's),
+    from PAIR_NORTH above U8's pads to PAIR_SOUTH below U11's, J4's north pads. Pass 3
+    places only capacitors in it (the bypass capacitors beside their pairs, as in rev A)."""
+    x0 = via_columns(pl)[0][2]
+    x1 = max(pl.pads[r]["1"][0][0] for r in ("U70", "U71", "U73"))
+    top = min(p[1] - p[3] for ps in pl.pads["U8"].values() for p in ps)
+    bot = max(p[1] + p[3] for ps in pl.pads["U11"].values() for p in ps)
+    return (round(x0, 3), round(top - PAIR_NORTH, 3), round(x1, 3),
+            round(bot + PAIR_SOUTH - COURTYARD_GAP_MM, 3))
+
+
+def via_columns(pl) -> list[tuple[float, float, float, float]]:
+    """K-33's via column beside each pair's U_a (ruling 108): VIA_COLUMN west of the output
+    pins 11 to 18 (the west column, rot 180; U11's to 19), VIA_COLUMN_ROWS beyond the end
+    rows."""
+    out = []
+    for ref in VIA_COLUMN_PAIRS:
+        pins = [pl.pads[ref][str(n)][0] for n in range(11, 20 if ref == "U11" else 19)]
+        x = pins[0][0]
+        assert all(abs(p[0] - x) < 1e-6 for p in pins), (ref, pins)
+        ys = [p[1] for p in pins]
+        out.append((round(x - VIA_COLUMN[0], 3), round(min(ys) - VIA_COLUMN_ROWS, 3),
+                    round(x - VIA_COLUMN[1], 3), round(max(ys) + VIA_COLUMN_ROWS, 3)))
+    return out
+
+
+def _pass3(pl, todo: list[str], partial: bool = False) -> list[str]:
+    """Pass 3 over `todo` in reference order, each part once its owners are placed. With
+    `partial`, returns the parts still waiting for an owner instead of failing."""
+    todo = sorted(todo, key=_natural_key)
+    while todo:
+        later = []
+        for ref in todo:
+            if all(o in pl.at for o in pl.owner_of(ref)):
+                pl.auto(ref)
+            else:
+                later.append(ref)
+        if partial and len(later) == len(todo):
+            return later
+        assert len(later) < len(todo), f"owner cycle among {later}"
+        todo = later
+    return []
+
+
 def build(net_path: Path = NET_PATH, contract_path: Path = CONTRACT_PATH):
     seed_uuids("breakout")      # the same sources give the same uuids (task R1b)
     contract = json.loads(contract_path.read_text())
@@ -1418,17 +1543,27 @@ def build(net_path: Path = NET_PATH, contract_path: Path = CONTRACT_PATH):
     assert hit is None, f"the lockup's clear space lands on {hit}"
     pl._reserve(lockup_reserve(), "lockup")
 
+    # ruling 108: the LED resistors of U56-U59 each on its anode's pin
+    for ref, (opto, pin) in LED_RESISTORS.items():
+        assert pin_nets[ref]["2"] == pin_nets[opto][str(pin)], (ref, opto, pin)
     # --- pass 3: everything else, beside what it serves ---------------------
+    # In the order of their references, as before, with the pairs' via columns reserved
+    # first, and the capacitors placed before the pair band is reserved (ruling 108): each
+    # pair keeps its bypass capacitors beside it, and no other part lands on the copper its
+    # K-33 construction, joins and LED branches need.
+    for ref, box in zip(VIA_COLUMN_PAIRS, via_columns(pl)):
+        hit = [r for r, b in pl.boxes.items() if r != ref and chk.boxes_overlap(b, box)]
+        assert not hit, f"{ref}'s via column {box} lands on {hit}"
+        pl._reserve(box, f"{ref}'s via column")
     todo = sorted((r for r in comps if r not in pl.at), key=_natural_key)
-    while todo:
-        later = []
-        for ref in todo:
-            if all(o in pl.at for o in pl.owner_of(ref)):
-                pl.auto(ref)
-            else:
-                later.append(ref)
-        assert len(later) < len(todo), f"owner cycle among {later}"
-        todo = later
+    left = _pass3(pl, [r for r in todo if r.startswith("C") and r not in PAIR_LATE_CAPS],
+                  partial=True)
+    band = pair_band(pl)
+    hit = [r for r, b in pl.boxes.items() if chk.boxes_overlap(b, band)
+           and r not in ANCHORS and not r.startswith("C")]
+    assert not hit, f"the pair band {band} lands on {hit}"
+    pl._reserve(band, "the pair band")
+    _pass3(pl, left + [r for r in todo if not r.startswith("C") or r in PAIR_LATE_CAPS])
 
     # --- the board ----------------------------------------------------------
     b = Board(project="breakout", width=BOARD_W, height=BOARD_H,

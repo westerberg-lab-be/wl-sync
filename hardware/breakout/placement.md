@@ -365,7 +365,7 @@ with that part. Each group, and why it is there:
 | `J1`, `NT1`, `NT2`, `NT3`, `J56`, `F1` to `F4`, `D1`, `D2`, `D3`, `D44`, `U1` | `J1` (175.5, 23); `NT1` on x = 172 at y 37.5; the rest round `J1` | Ruling 75 and §R.1: the star at the back edge on the split, beside the M12 inlet. G-1, G-2, G-5, G-15, P-1, P-2, P-13, G-14, G-24: rev A's arrangement round `J1`, relative to it. `J1` clears `J57`'s body (to y 16.0). |
 | `J52`, `J53` | (4, 60), (4, 66), rot 90 | P-14 rev B (ruling 84): `DGND`, by the left side wall, under the IO Board's outline. 12 mm from `FID1`. **[engineering judgment]** for y. |
 | `J7`, `J18`, `U66`, `U15`, `U74`, `U14`, `J8` to `J12`, `U5`, `U6`, `U7` | rev A's places | The `DGND` region behind the NI island is unchanged by rev B (M-17, K-6, K-8, K-30, G-23). |
-| `U8`/`U70`, `U9`/`U71`, `U11`/`U73`, `U10`/`U72` | x 89 and 98 (NI_X + 14, + 23), y 109, 120, 131, 158.75; rot 180 | K-33: each pair side by side, 14 and 23 mm from the NI line as in rev A. Rev B's tongue also holds `J4`'s pads (ruling 79), `H8` and `H10` (ruling 81), so the pairs are not each level with their optocouplers as in rev A. **[engineering judgment]** |
+| `U8`/`U70`, `U9`/`U71`, `U11`/`U73`, `U10`/`U72` | U9/U71 and U11/U73 at x 89 and 98 (NI_X + 14, + 23), y 115.5 and 133.5; U8/U70 at x 88 and 97, y 97.5; U10/U72 at x 89 and 98, y 158.75; rot 180 | K-33: each pair side by side, 14 and 23 mm from the NI line as in rev A. Rev B's tongue also holds `J4`'s pads (ruling 79), `H8` and `H10` (ruling 81), so the pairs are not each level with their optocouplers as in rev A. The three behind `J4` are 18 mm apart (task 11b, ruling 108, below), and U8/U70 1 mm west, clear of `J7`. **[engineering judgment]** |
 | `R264`, `D49`; `R265` | `R264` (103, 160.25) rot 90 and `D49` (107.5, 157.5) rot 180, i.e. `J5` + (3, −19.75) and + (7.5, −22.5) from the front edge; `R265` `U7` + (5.25, −0.25) | Task 6b (2026-12-07, ruling R15, rulings file 93): the reward-witness input on `J5B`. The 100 Ω and the `BAT54S` at the connector, between the panel and the silicon (K-28, K-36); the 15 kΩ pull-up beside its reader `U7`. Each is the position pass 3's rules gave it (rules 3, 2 and 4), anchored so it holds: with or without the anchors no other footprint moves (568 placed, 0 moved against `f65001b`). The silk "J5B spare" becomes "J5B RWD WITNESS", 2 mm right, clear of `U72`. **[engineering judgment]** |
 | `U13`, `U69`, `U12` | y 105.5, x 110, 120, 130 | The reward logic. Rev A's place behind `J5` has no room in rev B; it moves to the `DGND` strip between `J7` (`RWD_CMD`) and the Intan line. **[engineering judgment]** |
 | `J4` | origin (85.75, 143.5); pad centre (92.0, 146.0) | Ruling 79, §R.1. The generator asserts the pad centre. |
@@ -377,6 +377,9 @@ with that part. Each group, and why it is there:
 | `C14`, `C15`, `R1`, `C12`, `C13` | rev A's offsets from `U3` | Task R6 (below). Rev A's matching set for `U4` (`C20`, `C21`, `R3`, `R4`) does not apply to the ADP7182; pass 3 places it. |
 | `R64`, `R70`, `R76`, `D35` to `D38`, `R71` | rev A's offsets from `J26` and `J29` | Task R9 (below). |
 | `R235`, `R236`, `R237` | on the pin-2 column of `J28`, `J30`, `J32` (x 367.27, 340.27, 349.27), y 42.25, rot 270 | K-15, ruling 106: task 10b (below). |
+| LED resistors of `U56` to `U59` (`R122` to `R152`, even) | one column at x 80.6 (NI_X + 5.6), from y 101.83 at 2.96 mm, rot 180 | Task 11b, ruling 108 (below). |
+| LED resistors of `U61` (`R168`, `R166`, `R164`, `R162`) and `R156` (`U60`.3) | the same column, y 149.19 to 161.03 | Task 11b, ruling 109 (below). |
+| `R119`, `R113`, `R116`, `R184` (`U11`'s input pull-ups) | x 107.0, y 129 to 137.88 at 2.96 mm, rot 180 | Task 11b, rulings 108 and 109 (below): east of `U73`. |
 | `H3` to `H10` | §R.1 | M-16 rev B, ruling 81. Each with its `mh_<ref>` keep-out. |
 | `FID1` (5, 80), `FID2` (420, 100), `FID3` (380, 176) | §R.1 | Ruling 82. `Fiducial_1mm_Mask3mm`, no net, off the BOM; no courtyard within 3.0 mm. |
 
@@ -698,6 +701,77 @@ centre, which comes down to pin 1, can run beside it in the 0.84 mm gap between 
   by three. The placed board differs from 008c707's only in these three parts and their
   texts; no other part or text moves.
 - **Routing.** Stages 2 to 10 are routed again on the new placement (task 10b).
+
+### Buffer pairs re-spaced by task 11b (2026-12-08)
+
+The user's decision (2026-12-08): re-space the four buffer-pair stacks; and controller ruling
+R20 (2026-12-08): anchor the pairs' satellites by design, inside the tongue (ruling 108).
+
+**Why.** The three pairs behind `J4` stood 11 mm apart, their pads 4.7 mm apart. Each pair's
+own copper (K-33's in-body construction, the input joins and the LED branches) reached, on
+rev A's routed board (b6fbd70), 5.45 mm south of a pair's pads and up to 7.15 mm north of
+the next pair's, in gaps of 17.7, 11.7 and 8.2 mm. In rev B the bands between the pairs held
+that copper and the parts pass 3 had put there, and neither the engine nor KiCadRoutingTools
+completed them (task 11).
+
+**The pairs.** 18 mm apart (`PAIR_PITCH`), pads 11.7 mm apart, rev A's `U9`-to-`U11` gap.
+`U11`/`U73` at y 133.5: its pads end 5.9 mm (`PAIR_SOUTH`) north of `J4`'s north pads
+(y 142.55), room for the 5.45 mm join arcs and their clearance. `U9`/`U71` at y 115.5;
+`U8`/`U70` at y 97.5, 1 mm west (`PAIR_WEST`), since at x 98 `U70`'s courtyard meets `J7`'s
+(x ≥ 101.17, y ≤ 98.81). `U10`/`U72` stay in front of `J4`.
+
+**Reserved before pass 3.** Each pair's via column (`via_columns()`): 0.65 to 3.75 mm west of
+`U8`'s, `U9`'s, `U10`'s and `U11`'s output pins, along the output rows (to pin 19 on `U11`,
+for its panel pins' fan-out, ruling 104), 0.5 mm past the end rows; and, once the bypass
+capacitors are placed, the pair band (`pair_band()`): from `U8`'s output pads to the
+`U_b` east pins, from 6 mm above `U8`'s pads to `U11`'s `PAIR_SOUTH`. Pass 3 places only
+capacitors in the band, as rev A had them; `C27` (`U10`'s bypass) goes after the other
+capacitors, so it does not take the strip under `U10`'s south pins. K-35's deal is unchanged:
+no capacitor is renamed.
+
+**The satellites, by design.**
+
+- **The 16 LED resistors of `U56` to `U59`** (`R122` to `R152`, even; +5V to each LED anode,
+  pins 1, 3, 5, 7) stand in one column by the NI line, x 80.6 (courtyard 79.07 to 82.13,
+  0.32 mm east of the optocouplers'), four beside each optocoupler, in the order of the anodes
+  they feed (pin 7 first), pad 2 west toward the anode, each text just above it; 2.96 mm
+  apart (a 1.56 mm courtyard, its 1.2 mm text and 0.2 mm between), from y 101.83, below
+  `U8`'s via column. Pass 3 had spread them round the pairs, three of them in the bands.
+  `build()` asserts each one's pad 2 is on its anode's net.
+- **`U56` to `U59`'s texts** stood in that column; each is now east of it at x 84, level with
+  its body's middle (`U57`'s 4.7 mm south, clear of `U9`'s via column; `U59`'s 1 mm north,
+  clear of `J4`).
+- **`U11`'s four input pull-ups** (`R119`, `R113`, `R116`, `R184`) stand east of `U73`: on
+  the side the comparator outputs arrive from, out of the `U9`-`U11` band where pass 3 had
+  put three of them. `R116` was the part that walled `U11`.17's west fan-out way (ruling
+  104); with it gone, `U11`.17 has a way and stage 10's `PRE_STUCK` is empty. Ruling 108
+  stood them at x 103.75, rail pads west; there stage 10's legs from its "main" copper (3 mm
+  east of `U73`'s pads, x 104.6) walled `R116`.1 and `R184`.1. Ruling 109 stands them at
+  x 107.0, east of that copper, rot 180 (rail pad 1 east, input pad 2 west toward the legs),
+  y 129 to 137.88, 2.96 mm apart with each text above, as in the LED column.
+
+- **`U61`'s four LED resistors and `R156`** (ruling 109) continue the column, slots 16 to 20
+  (y 149.19 to 161.03): `R156`, for `U60`.3, back where it stood before ruling 108, north-east
+  of `U60`. `H10`'s keep-out (3.6 mm round (84, 166)) leaves 1.4 mm east of `U60`.1 to `U60`.4,
+  less than a courtyard, so `U60`'s other three stay with pass 3. `U61`'s text stands at
+  (84.3, 154.0), south of `J4`'s courtyard.
+
+**What moved**, against 9904921's placed board, ruling 108's placement: the six pair ICs; the 16 LED resistors and
+`U11`'s four pull-ups (anchored); the bypass capacitors `C25`, `C26`, `C28`, `C151`, `C152`,
+`C154` (beside their moved pairs) and `C27` (out of `U10`'s via column, to (80.5, 161.25));
+and, as pass 3's consequence of `C27`'s move, the LED resistors of `U60` and `U61` that stood
+there: `R156` (80.5, 158.0), `R158` (79.75, 154.0), `R160` (80.5, 149.25), `R162`
+(88.5, 167.25), `R164` (78.75, 172.5) and `R166` (86.5, 172.0). The texts of `U56` to `U59`
+moved. Ruling 109 then moved, against that: `R156`, `R162`, `R164`, `R166`, `R168`
+and the four pull-ups (anchored), and pass 3's `C27` (88.5, 167.25), `R158` (78.75, 172.5) and `R160`
+(87.25, 171.25); and `U61`'s text. No part outside the tongue moves; `J4`, the outline and every other part are where
+they were.
+
+- **Checks.** Placement PASS; `test_breakout_placement.py` 27 passed; the judge in partial
+  mode on the placed board, `--reference` 9904921's placed board, G-1 waived as before,
+  exits 0 (`FIXED` PASS); KiCad DRC of rev A's in-body construction for `U8`, `U9` and `U10`
+  on the placed board is clean (before: `R136`, `R128` and `C27` in the via columns).
+- **Routing.** Stages 2 to 10 are routed again on the new placement (task 11b).
 
 ### The board's mounting holes (task R0, 2026-11-22)
 
