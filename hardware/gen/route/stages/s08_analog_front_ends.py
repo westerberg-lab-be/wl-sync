@@ -54,12 +54,14 @@ engine's, from the rules. In the order routed:
    receiver leg the clamp node runs beside that leg (beside(): K-15, ruling 103), within
    BESIDE_R of it once inside BESIDE_M of its copper, coming in at the leg's 1k. Then the
    shield (J shell, 10 Ohm, its leg resistor's pad 1) inside a 1.6 mm corridor round the
-   centre and clamp copper, so the pair runs adjacent. For MISC1-3, whose header parts the
-   pair (ruling 103), the shield may also use the bridge round the header's pins 1 and 2,
-   the shield's 1k and its leg's pads (misc_bridge()), and the shield leg on to the
-   divider's shield side (A_MISCn_SHLD_IN, R235-R237) stays in that bridge. A shield that
-   cannot keep to its corridor fails the stage (paired()). Rev A's order (centre, clamp,
-   shield per channel) walled D37.1 and U27.2 in rev B's tighter rows.
+   centre and clamp copper, so the pair runs adjacent. MISC1-3 (rulings 106, 107): each
+   shield's 1k stands on its header's pin-2 column; the leg's run (1k to pin 2, F.Cu, no
+   via) is laid with the four receiver legs, the clamp node comes down beside it into pin 1
+   from pin 2's side (misc_beside()), and the leg's divider tap (pin 2 on to R64/R70/R76,
+   the mirror twin of the centre's pin 1 on to R62/R68/R74, K-23) follows inside the box
+   round its two pads (misc_tap()). A shield that cannot keep to its corridor fails the
+   stage (paired()). Rev A's order (centre, clamp, shield per channel) walled D37.1 and
+   U27.2 in rev B's tighter rows.
 4. THE TWINS MATCHED (K-23): in each pair the shorter leg gets a serpentine of square
    bumps on one of its straight runs, the smallest amplitude that fits (match), so that
    the two are within 0.3 mm.
@@ -286,18 +288,62 @@ BESIDE_R = 1.4   # K-15 at the receiver: a centre conductor within this of its s
 BESIDE_M = 2.5   # and free only this far from the leg's copper and pads
 
 
-def misc_bridge(c):
-    """K-15 for MISC1-3 (ruling 103): the area where task 3's placement parts each pair. The
-    centre ends at its header's pin 1; the shield's 1k (R235-R237) and its divider resistor
-    (R64, R70, R76) stand on the far side of pin 2. The box round the centre's header pin,
-    every pad of the shield leg and the shield's 1k, 0.8 mm out, both outer layers."""
-    keys = [f"{p.ref}.{p.num}" for p in placed.net_pads(f"A_{c}_CLAMP") if p.ref.startswith("J")]
-    keys += [f"{p.ref}.{p.num}" for p in placed.net_pads(f"A_{c}_SHLD_IN")]
-    keys += [f"{p.ref}.{p.num}" for p in placed.net_pads(f"A_{c}_SHLD") if p.ref in
-             {q.ref for q in placed.net_pads(f"A_{c}_SHLD_IN")}]
-    bs = [placed.box(k) for k in keys]
-    return [rect_area_fb(min(b[0] for b in bs) - 0.8, min(b[1] for b in bs) - 0.8,
-                         max(b[2] for b in bs) + 0.8, max(b[3] for b in bs) + 0.8)]
+def misc_pads(c):
+    """MISC channel c's header-end parts (ruling 106), from placed pads: {"k": the shield's
+    1k's leg pad (R235-R237 pad 2), "pin1"/"pin2": the header's centre and leg pins,
+    "ctap": the centre's divider pad (R62/R68/R74 pad 1), "ltap": the leg's (R64/R70/R76
+    pad 1)}, each a placed pad."""
+    def other(p):
+        return [q.net for q in placed.pads_of(p.ref) if q.num != p.num][0]
+    leg = placed.net_pads(f"A_{c}_SHLD_IN")
+    cen = placed.net_pads(f"A_{c}_CLAMP")
+    return {"k": [p for p in leg if other(p) == f"A_{c}_SHLD"][0],
+            "pin1": [p for p in cen if p.ref.startswith("J")][0],
+            "pin2": [p for p in leg if p.ref.startswith("J")][0],
+            "ctap": [p for p in cen if other(p) == f"A_{c}_MID"][0],
+            "ltap": [p for p in leg if other(p) == f"A_{c}_SHLD_MID"][0]}
+
+
+def _key(p):
+    return f"{p.ref}.{p.num}"
+
+
+def misc_tap(c):
+    """K-15 for MISC1-3 (ruling 107): the leg's divider tap, from the header's pin 2 on to
+    the leg's divider resistor, is the mirror twin of the centre's tap from pin 1 (K-23,
+    task R9), not a part of the pair, and lies inside the box round those two pads."""
+    m = misc_pads(c)
+    bs = [placed.box(_key(m["pin2"])), placed.box(_key(m["ltap"]))]
+    return [rect_area_fb(min(b[0] for b in bs), min(b[1] for b in bs),
+                         max(b[2] for b in bs), max(b[3] for b in bs))]
+
+
+def misc_beside(c, r=BESIDE_R, m=BESIDE_M):
+    """K-15 for MISC1-3 (ruling 107): where the centre's clamp node may run once the leg's
+    run (its 1k's pad 2 to the header's pin 2) is laid. Outside the zone m round the run,
+    pin 1 and the centre's divider pad it is free; inside, only within r of the run, in an
+    entry from the 1k straight away from the header, in the gap between the header's pins 1
+    and 2 (so it enters pin 1 from pin 2's side), and on the straight from pin 1 to the
+    centre's divider pad, which it can reach only from pin 1. So it comes down beside the
+    leg into pin 1, as on the other ten channels."""
+    from hardware.gen.route.search import rect_area
+    q = misc_pads(c)
+    k, p1, p2, ct = (placed.at(_key(q[n])) for n in ("k", "pin1", "pin2", "ctap"))
+    bs = [placed.box(_key(q[n])) for n in ("k", "pin1", "pin2", "ctap")]
+    x0, y0 = min(b[0] for b in bs) - m, min(b[1] for b in bs) - m
+    x1, y1 = max(b[2] for b in bs) + m, max(b[3] for b in bs) + m
+    out = [rect_area(-1.0, -1.0, 1e3, y0, (F, B)), rect_area(-1.0, y1, 1e3, 1e3, (F, B)),
+           rect_area(-1.0, y0, x0, y1, (F, B)), rect_area(x1, y0, 1e3, y1, (F, B))]
+    out.append(seg_area(k, p2, r))
+    dx, dy = k[0] - p2[0], k[1] - p2[1]
+    d = math.hypot(dx, dy)
+    reach = 2 * m + max(x1 - x0, y1 - y0)
+    out.append(seg_area(k, (k[0] + dx / d * reach, k[1] + dy / d * reach), r))
+    b1, b2 = placed.box(_key(q["pin1"])), placed.box(_key(q["pin2"]))
+    gx0, gx1 = (p1[0], b2[0]) if p1[0] < p2[0] else (b2[2], p1[0])
+    out.append(rect_area(gx0, b1[1], gx1, b1[3], (F, B)))
+    out.append(seg_area(p1, ct, 1.2))
+    return out
 
 
 def rect_area_fb(x0, y0, x1, y1):
@@ -529,13 +575,13 @@ def route(ctx):
         grid.add_copper(ctx.result)
         return True
 
-    def paired(shld, centre_nets, r=1.6, bridge=(), own=True, **kw):
-        """The shield routed inside a corridor round its centre conductor (K-15), and in
-        `bridge` (the ruled area where placement parts the pair, ruling 103); with `own`, round
-        its own pads too, so that it can leave them. A pad the corridor cannot reach fails the
-        stage (fix round 1: rev B's first version joined it freely, and logged only)."""
-        pads = [p for p in grid.pads if p.net == shld] if own else []
-        cor = corridor(ctx, centre_nets, r, pads) + list(bridge)
+    def paired(shld, centre_nets, r=1.6, **kw):
+        """The shield routed inside a corridor round its centre conductor (K-15), and round
+        its own pads, so that it can leave them. A pad the corridor cannot reach fails the
+        stage (fix round 1: rev B's first version joined it freely, and logged only; ruling
+        103's bridge for MISC1-3 is gone since ruling 107)."""
+        pads = [p for p in grid.pads if p.net == shld]
+        cor = corridor(ctx, centre_nets, r, pads)
         bad = ctx.route_net(grid, ctx.result, shld, (F, B), ctx.earlier_nets, within=cor, **kw)
         if bad:
             ctx.failed.setdefault(shld, []).extend(bad)
@@ -661,11 +707,17 @@ def route(ctx):
                          max(q.bbox[2] for q in ps) - 0.4, max(q.bbox[3] for q in ps) + 0.6,
                          (F,))
     # rev B (ruling 86): the shield legs into a receiver's pin 2 (R231-R234, 4 mm each)
-    # first, F.Cu with no via, into pin 2's inner end
+    # first, F.Cu with no via, into pin 2's inner end; and (ruling 107) each MISC leg's run,
+    # its 1k (R235-R237, on the header's pin-2 column since ruling 106) straight into the
+    # header's pin 2
     for c in LEG_CH:
         u = [q.ref for q in grid.pads if q.net == f"A_{c}_SHLD_IN" and q.ref.startswith("U")]
         if u:
             tree(f"A_{c}_SHLD_IN", (F,), allow_via=False, avoid=[outer(u[0])])
+        elif c in MISC:
+            q = misc_pads(c)
+            leg(f"A_{c}_SHLD_IN", [P[_key(q["k"])]], [P[_key(q["pin2"])]], (F,),
+                allow_via=False)
     for c in BNC8:
         tree(f"A_{c}_RAW", avoid=d_ways, via_avoid=d_keep)
         u = [p.ref for p in grid.pads if p.net == f"A_{c}_CLAMP" and p.ref.startswith("U")]
@@ -674,18 +726,19 @@ def route(ctx):
             # above, from the leg's 1k to the receiver; the leg holds pin 2's inner end
             tree(f"A_{c}_CLAMP", avoid=d_ways, via_avoid=d_keep,
                  within=beside(f"A_{c}_SHLD_IN"))
+        elif c in MISC:
+            # K-15 (ruling 107): the centre comes down beside the leg's run into the
+            # header's pin 1 from pin 2's side, then on to its divider pad (misc_beside);
+            # then the leg's divider tap, pin 2 on to R64/R70/R76, F.Cu with no via, inside
+            # the box round those two pads (misc_tap), the mirror twin of the centre's
+            q = misc_pads(c)
+            tree(f"A_{c}_CLAMP", avoid=d_ways, via_avoid=d_keep, within=misc_beside(c))
+            leg(f"A_{c}_SHLD_IN", [P[_key(q["pin2"])]], [P[_key(q["ltap"])]], (F,),
+                allow_via=False, within=misc_tap(c))
         else:
             tree(f"A_{c}_CLAMP", avoid=[body(r_) for r_ in u] + d_ways, via_avoid=d_keep)
     for c in BNC8:
-        br = misc_bridge(c) if c in MISC else []
-        paired(f"A_{c}_SHLD", [f"A_{c}_RAW", f"A_{c}_CLAMP"], bridge=br, avoid=d_ways,
-               via_avoid=d_keep)
-        if c in LEG_CH and c.startswith("MISC"):
-            # rev B (ruling 86): the shield's 1k leg, the pair's shield half on to the
-            # header, inside the bridge where placement parts the pair (ruling 103), beside
-            # the shield it continues
-            paired(f"A_{c}_SHLD_IN", [f"A_{c}_RAW", f"A_{c}_CLAMP", f"A_{c}_SHLD"], bridge=br,
-                   own=False, avoid=d_ways, via_avoid=d_keep)
+        paired(f"A_{c}_SHLD", [f"A_{c}_RAW", f"A_{c}_CLAMP"], avoid=d_ways, via_avoid=d_keep)
     # 4. each leg the same length as its twin: the shorter lengthened by a serpentine
     for m_ in MISC:
         match(ctx, f"A_{m_}_MID", f"A_{m_}_SHLD_MID", say)

@@ -1990,12 +1990,13 @@ def neg12_branches(route: dict, pads: dict) -> dict:
     return out
 
 
-# K-15 (ruling 103, fix round 1): each receiver's shield leg runs beside its centre
-# conductor. Ten legs (A_{AMB,ACC,JOY_X,JOY_Y}_SHLD_IN and the six A_EYE_*_INN): every point
-# of the leg within K15_R of the centre's copper (track centre lines, vias) or pads, so the
-# share within is K15_SHARE. The three MISC legs, which task 3's placement parts from their
-# centre across the header (J28, J30, J32): every point inside the ruled bridge
-# (s08 misc_bridge), and the shield before its 1k inside its corridor or that bridge.
+# K-15 (rulings 103 and 107): each receiver's shield leg runs beside its centre conductor.
+# All 13 legs (A_{AMB,ACC,JOY_X,JOY_Y,MISC1,MISC2,MISC3}_SHLD_IN and the six A_EYE_*_INN):
+# every point of the leg within K15_R of the centre's copper (track centre lines, vias) or
+# pads, so the share within is K15_SHARE; a MISC leg's divider tap, its header's pin 2 on to
+# R64/R70/R76 (the mirror twin of the centre's tap, K-23), inside the box round those two
+# pads (s08 misc_tap). And each MISC shield inside its corridor, with no bridge (ruling 107
+# retires ruling 103's).
 K15_R = 1.6
 K15_SHARE = 1.0
 K15_STEP = 0.02
@@ -2071,29 +2072,28 @@ def k15_faults(route: dict, mod) -> list:
         bs = [(min(x for x, _ in a.polygon), min(y for _, y in a.polygon),
                max(x for x, _ in a.polygon), max(y for _, y in a.polygon)) for a in areas]
         return lambda q: any(_box_d(q, b) <= K15_TOL for b in bs)
-    legs = {f"A_{c}_SHLD_IN": [f"A_{c}_RAW", f"A_{c}_CLAMP"]
-            for c in mod.LEG_CH if c not in mod.MISC}
+    legs = {f"A_{c}_SHLD_IN": [f"A_{c}_RAW", f"A_{c}_CLAMP"] for c in mod.LEG_CH}
     legs.update({f"A_EYE_{e}_INN": [f"A_EYE_{e}_DAC", f"A_EYE_{e}_CLAMP"] for e in mod.EYE})
+    taps = {f"A_{c}_SHLD_IN": inside(mod.misc_tap(c)) for c in mod.MISC}
     for leg, centre in legs.items():
-        got = share(leg, near(centre, K15_R + K15_TOL))
+        nr = near(centre, K15_R + K15_TOL)
+        tap = taps.get(leg, lambda q: False)
+        got = share(leg, lambda q: nr(q) or tap(q))
         if got < K15_SHARE - 1e-9:
             bad.append((leg, round(got, 3), K15_SHARE))
     for c in mod.MISC:
-        br = inside(mod.misc_bridge(c))
-        got = share(f"A_{c}_SHLD_IN", br)
-        if got < 1.0 - 1e-9:
-            bad.append((f"A_{c}_SHLD_IN", round(got, 3), 1.0))
         cor = corridor([f"A_{c}_RAW", f"A_{c}_CLAMP"], f"A_{c}_SHLD")
-        got = share(f"A_{c}_SHLD", lambda q: cor(q) or br(q))
+        got = share(f"A_{c}_SHLD", cor)
         if got < 1.0 - 1e-9:
             bad.append((f"A_{c}_SHLD", round(got, 3), 1.0))
     return bad
 
 
 def test_stage_08_k15_legs():
-    """K-15 (ruling 103): every shield leg beside its centre conductor, or for MISC1-3 in its
-    bridge, on the committed stage-8 route file; and the negative controls: one front-end
-    leg, one eye leg and one MISC leg each moved 3 mm away fail it."""
+    """K-15 (rulings 103 and 107): every shield leg beside its centre conductor (a MISC leg's
+    divider tap in its box), and each MISC shield in its corridor, on the committed stage-8
+    route file; and the negative controls: one front-end leg, one eye leg and one MISC leg
+    each moved 3 mm away fail it."""
     mod = stage_module(8)
     route = json.loads((REPO / "hardware/breakout/routes/stage-08.json").read_text())
     assert k15_faults(route, mod) == []
