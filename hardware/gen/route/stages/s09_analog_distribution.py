@@ -75,9 +75,9 @@ THE ENGINE, in the order routed (route(); each step says why it comes where it d
 
 Then the escape probe of stages 4 to 8: no later stage's pad walled off, but PRE_STUCK (U55's
 pins 7 to 9, walled since stage 7). PROTECT's pads (the NI buffers' bypass capacitors C73,
-C76, C77 and C79, U33's -12V pin 4, and C68.1 at the front ends), which this stage's copper
-walled in development, have their ways out reserved before anything is laid, each via site
-held PANEL_KEEP (a panel net's N-13 room) round.
+C76, C77 and C79, U33's -12V pin 4, C68.1 at the front ends, C82.2 and D38.2), which this
+stage's copper walled in development, have their ways out reserved before anything is laid,
+each via site held PANEL_KEEP (a panel net's N-13 room) round.
 
 A panel net held 0.6 mm from every other pin can leave neither connector's inner rows on an
 outer layer: the pins are 2.54 mm apart with 1.4 mm pads, so 1.14 mm between pins, against
@@ -588,7 +588,7 @@ def route(ctx):
     # 1. J2's AISENSE (K-20); then every buffer input's way out, reserved (input_ways)
     to_plane("AGND", P["J2.62"], AISENSE_VIA_BOX["J2"])
     keeps = input_ways(ctx)               # {input net: its pin's way out, reserved}
-    rkeeps = {}                           # {NI net: its 100 Ohm's way out}, from step 8
+    rkeeps = {}                           # {output net: its 100 Ohm's way out}
     bf = buffer_fields(g)
     ikeep = [a for d in (keeps, rkeeps) for v in d.values() for a in v] + bf
 
@@ -598,6 +598,10 @@ def route(ctx):
     #    feedback pin and the resistor, all within 4 mm, clear of the inputs' ways
     for n in sorted(NI_BUF + TPC_BUF, key=lambda n: (_span(g, n), n)):
         tree(n, avoid=[a for d in (keeps, rkeeps) for v in d.values() for a in v])
+    # the task-PC outputs' 100 Ohm pads keep their ways out through the branches, until
+    # their nets are routed in step 4 (task 10 fix round 1: with K-15's front ends, A_JOY_X's
+    # branch walled R99.2 in between C82 and A_MISC1's)
+    rkeeps.update(resistor_ways(ctx, TPC))
     # 3. the north branches, with the layers' directions (HV: F.Cu north-south, B.Cu
     #    east-west), so that crossings are vias, never walls of both layers, while the
     #    task-PC bank is still open: each task-PC buffer input and comparator input to its
@@ -626,6 +630,7 @@ def route(ctx):
     #    held K21_KEEP from the AI and AO copper (K-21)
     for n in sorted(TPC, key=lambda n: (_span(g, n), n)):
         tree(n, inner=True, avoid=ikeep)
+        rkeeps.pop(n, None)
     ao = [t for t in list(res.tracks) + [f["track"] for f in res.fixed if "track" in f]
           if t["net"] in AO + ["AO_GND_TPC"] + TPC]
     keep = [seg_area(a, b, K21_KEEP, (F, B, I2)) for t in ao for a, b in zip(t["pts"], t["pts"][1:])]
@@ -735,9 +740,11 @@ HV = {"F.Cu": "v", "B.Cu": "h"}
 
 # Later stages' pads that this stage's copper walled off in development (the escape probe):
 # their ways out are reserved before anything is laid. Rev A's six were round the mux bank
-# and its buffers' old places; rev B's are found again by the probe.
+# and its buffers' old places; rev B's are found again by the probe. C82.2 (AGND, the eye
+# buffers' bypass) and D38.2 (+12V, MISC3's clamp diode, with the MISC3 shield beside it on
+# B.Cu since K-15's ruling 103) joined in fix round 1 of task 10.
 PROTECT: list = ["C68.1", "C73.1", "C73.2", "C76.1", "C76.2", "C77.1", "C77.2", "C79.1", "C79.2",
-                 "U33.4"]
+                 "U33.4", "C82.2", "D38.2"]
 
 
 def protect_ways(ctx):
@@ -828,9 +835,10 @@ J36_WAY_MAX = 12.0
 IN2_STUB = 0.5            # round a reserved In2.Cu run: a 0.25 mm track, 0.2 mm, a margin
 
 
-def resistor_ways(ctx):
-    """Each NI output's 100 Ohm pad (R78-R93 pin 2, the A_*_NI end) way out, found and
-    reserved as input_ways() does, for that net until it is routed (rev B, task 10: the NI
+def resistor_ways(ctx, nets=None):
+    """Each NI output's (or each of `nets`') 100 Ohm pad (R78-R93 pin 2, the A_*_NI end)
+    way out, found and reserved as input_ways() does, for that net until it is routed (rev
+    B, task 10: the NI
     resistors sit in the bank's gaps and rows, and the trunks and the earlier outputs fenced
     R79.2, R84.2, R86.2, R90.2 and R92.2 in, one or another in every order tried). Held as
     a panel net's (N-13): PANEL_STUB round the stub, PANEL_KEEP round the via site.
@@ -840,7 +848,7 @@ def resistor_ways(ctx):
     g = ctx.grid
     out = {}
     for p in sorted(g.pads, key=lambda p: p.key):
-        if p.net not in NI or not p.ref.startswith("R"):
+        if p.net not in (NI if nets is None else nets) or not p.ref.startswith("R"):
             continue
         path = route_connection(g, p.net, [p], [ViaSite()], (F,), allow_via=False,
                                 max_cost=WAY_MAX, via_avoid=no_via())
