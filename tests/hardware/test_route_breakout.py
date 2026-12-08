@@ -1990,6 +1990,121 @@ def neg12_branches(route: dict, pads: dict) -> dict:
     return out
 
 
+# K-15 (ruling 103, fix round 1): each receiver's shield leg runs beside its centre
+# conductor. Ten legs (A_{AMB,ACC,JOY_X,JOY_Y}_SHLD_IN and the six A_EYE_*_INN): every point
+# of the leg within K15_R of the centre's copper (track centre lines, vias) or pads, so the
+# share within is K15_SHARE. The three MISC legs, which task 3's placement parts from their
+# centre across the header (J28, J30, J32): every point inside the ruled bridge
+# (s08 misc_bridge), and the shield before its 1k inside its corridor or that bridge.
+K15_R = 1.6
+K15_SHARE = 1.0
+K15_STEP = 0.02
+K15_TOL = 0.05     # the engine's grid pitch: it holds a path's cells, not the lines between, to
+#                    a corridor or bridge, so a diagonal or a corner can pass it by under a pitch
+
+
+def _seg_d(p, a, b):
+    vx, vy = b[0] - a[0], b[1] - a[1]
+    ll = vx * vx + vy * vy
+    t = 0.0 if ll == 0 else max(0.0, min(1.0, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vy) / ll))
+    return math.hypot(p[0] - a[0] - t * vx, p[1] - a[1] - t * vy)
+
+
+def _box_d(p, b):
+    return math.hypot(max(b[0] - p[0], 0.0, p[0] - b[2]), max(b[1] - p[1], 0.0, p[1] - b[3]))
+
+
+def _samples(cu, net):
+    """(point, length) samples along net's tracks, K15_STEP apart."""
+    out = []
+    for t in cu:
+        if t["net"] != net:
+            continue
+        for a, b in zip(t["pts"], t["pts"][1:]):
+            n = max(1, int(math.dist(a, b) / K15_STEP))
+            for i in range(n):
+                f = (i + 0.5) / n
+                out.append(((a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f),
+                             math.dist(a, b) / n))
+    return out
+
+
+def k15_faults(route: dict, mod) -> list:
+    """K-15's faults on stage 8's route file: [(net, share, bound)] for each leg (or MISC
+    shield) under its bound."""
+    pl = mod.placed
+    cu = route["tracks"] + [f["track"] for f in route["fixed"] if "track" in f]
+    vias = route["vias"] + [f["via"] for f in route["fixed"] if "via" in f]
+    bad = []
+
+    def share(net, ok):
+        sm = _samples(cu, net)
+        tot = sum(L for _, L in sm)
+        return 0.0 if not tot else sum(L for q, L in sm if ok(q)) / tot
+
+    def near(nets, r):
+        segs = [(a, b) for t in cu if t["net"] in nets for a, b in zip(t["pts"], t["pts"][1:])]
+        segs += [(v["at"], v["at"]) for v in vias if v["net"] in nets]
+        boxes = [pl.box(f"{q.ref}.{q.num}") for n in nets for q in pl.net_pads(n)]
+        return lambda q: (any(_seg_d(q, a, b) <= r for a, b in segs)
+                          or any(_box_d(q, b) <= r for b in boxes))
+
+    def corridor(nets, own):
+        """s08 corridor(): a rectangle K15_R round each centre segment (ends included) and
+        a square K15_R + 1 round each of the shield's own pads."""
+        segs = [(a, b) for t in cu if t["net"] in nets for a, b in zip(t["pts"], t["pts"][1:])]
+        pads = [pl.at(f"{q.ref}.{q.num}") for q in pl.net_pads(own)]
+
+        def rect(q, a, b, r):
+            L = math.dist(a, b)
+            if L < 1e-9:
+                return abs(q[0] - a[0]) <= r and abs(q[1] - a[1]) <= r
+            ux, uy = (b[0] - a[0]) / L, (b[1] - a[1]) / L
+            t = (q[0] - a[0]) * ux + (q[1] - a[1]) * uy
+            n = -(q[0] - a[0]) * uy + (q[1] - a[1]) * ux
+            return -r <= t <= L + r and abs(n) <= r
+        r = K15_R + K15_TOL
+        return lambda q: (any(rect(q, a, b, r) for a, b in segs)
+                          or any(rect(q, c, c, r + 1.0) for c in pads))
+
+    def inside(areas):
+        bs = [(min(x for x, _ in a.polygon), min(y for _, y in a.polygon),
+               max(x for x, _ in a.polygon), max(y for _, y in a.polygon)) for a in areas]
+        return lambda q: any(_box_d(q, b) <= K15_TOL for b in bs)
+    legs = {f"A_{c}_SHLD_IN": [f"A_{c}_RAW", f"A_{c}_CLAMP"]
+            for c in mod.LEG_CH if c not in mod.MISC}
+    legs.update({f"A_EYE_{e}_INN": [f"A_EYE_{e}_DAC", f"A_EYE_{e}_CLAMP"] for e in mod.EYE})
+    for leg, centre in legs.items():
+        got = share(leg, near(centre, K15_R + K15_TOL))
+        if got < K15_SHARE - 1e-9:
+            bad.append((leg, round(got, 3), K15_SHARE))
+    for c in mod.MISC:
+        br = inside(mod.misc_bridge(c))
+        got = share(f"A_{c}_SHLD_IN", br)
+        if got < 1.0 - 1e-9:
+            bad.append((f"A_{c}_SHLD_IN", round(got, 3), 1.0))
+        cor = corridor([f"A_{c}_RAW", f"A_{c}_CLAMP"], f"A_{c}_SHLD")
+        got = share(f"A_{c}_SHLD", lambda q: cor(q) or br(q))
+        if got < 1.0 - 1e-9:
+            bad.append((f"A_{c}_SHLD", round(got, 3), 1.0))
+    return bad
+
+
+def test_stage_08_k15_legs():
+    """K-15 (ruling 103): every shield leg beside its centre conductor, or for MISC1-3 in its
+    bridge, on the committed stage-8 route file; and the negative controls: one front-end
+    leg, one eye leg and one MISC leg each moved 3 mm away fail it."""
+    mod = stage_module(8)
+    route = json.loads((REPO / "hardware/breakout/routes/stage-08.json").read_text())
+    assert k15_faults(route, mod) == []
+    for leg in ("A_AMB_SHLD_IN", "A_EYE_LY_INN", "A_MISC3_SHLD_IN"):
+        moved = copy.deepcopy(route)
+        for t in moved["tracks"]:
+            if t["net"] == leg:
+                t["pts"] = [[x + 3.0, y] for x, y in t["pts"]]
+        assert [f[0] for f in k15_faults(moved, mod)] == [leg], leg
+
+
 def check_stage_08(root: Path, tmp: Path, waive: str) -> dict:
     """Stage 8's acceptance (task R9), on `root`'s board as built through any later stage.
     Returns the judge's checks."""
@@ -2023,6 +2138,8 @@ def check_stage_08(root: Path, tmp: Path, waive: str) -> dict:
                      .strip().splitlines()[-1])
     branches = neg12_branches(route, obs)
     assert all(branches.values()), branches
+    # K-15 (ruling 103): the shield legs beside their centre conductors
+    assert k15_faults(route, mod) == [], k15_faults(route, mod)
     # the contract: nothing of stage 8's lost from the union over the stages built
     assert set(STAGE_08_DUE) <= set((routes / "due.txt").read_text().split())
     assert set(STAGE_08_COMPLETE) <= set((routes / "complete.nets").read_text().split())

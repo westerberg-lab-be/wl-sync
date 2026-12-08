@@ -50,11 +50,16 @@ engine's, from the rules. In the order routed:
    R231-R234), F.Cu with no via, kept off the west column's outer side so they take pin 2's
    inner end; then for every channel the centre (J pin 1 or 3 to its series resistor) and
    the clamp node (resistor, clamp diode pad 3, the amplifier's pin 3, which it enters from
-   the outer end: the amplifier's body is kept out of its search); then the shield (J
-   shell, 10 Ohm, its leg resistor's pad 1) inside a 1.6 mm corridor round the centre and
-   clamp copper, so the pair runs adjacent, and for MISC1-3 the shield leg on to the
-   divider's shield side (A_MISCn_SHLD_IN, R235-R237) in the same corridor. Rev A's order
-   (centre, clamp, shield per channel) walled D37.1 and U27.2 in rev B's tighter rows.
+   the outer end: the amplifier's body is kept out of its search). For the four with a
+   receiver leg the clamp node runs beside that leg (beside(): K-15, ruling 103), within
+   BESIDE_R of it once inside BESIDE_M of its copper, coming in at the leg's 1k. Then the
+   shield (J shell, 10 Ohm, its leg resistor's pad 1) inside a 1.6 mm corridor round the
+   centre and clamp copper, so the pair runs adjacent. For MISC1-3, whose header parts the
+   pair (ruling 103), the shield may also use the bridge round the header's pins 1 and 2,
+   the shield's 1k and its leg's pads (misc_bridge()), and the shield leg on to the
+   divider's shield side (A_MISCn_SHLD_IN, R235-R237) stays in that bridge. A shield that
+   cannot keep to its corridor fails the stage (paired()). Rev A's order (centre, clamp,
+   shield per channel) walled D37.1 and U27.2 in rev B's tighter rows.
 4. THE TWINS MATCHED (K-23): in each pair the shorter leg gets a serpentine of square
    bumps on one of its straight runs, the smallest amplitude that fits (match), so that
    the two are within 0.3 mm.
@@ -66,7 +71,8 @@ engine's, from the rules. In the order routed:
    R225-R230 to the receiver's -In), then the eye clamps' -12V branches
    (kept off the amplifiers' input pins and east columns), J19's ground ACCESIO_AGND (its
    19 pins along the row on F.Cu, a B.Cu run under U16-U21's pin 2), and the eye clamp
-   nodes (kept out of every eye amplifier's body and the other five's pin fields).
+   nodes (kept out of every eye amplifier's body and the other five's pin fields), each
+   beside its eye leg from the leg's 1k on (K-15, ruling 103).
 7. THE OTHER -12V BRANCHES (Notes from R3; Notes from R8: the plane's north part, not the
    strip under the mux caps), each from the diode's pad 1 to its own via in the -12V
    plane's front-end fingers (neg12_fingers(), from stage 2's neg12_rects()), 1 mm in
@@ -276,6 +282,29 @@ def seg_area(a, b, r, lays=(F, B)):
     return Area(tuple(p), tuple(lays))
 
 
+BESIDE_R = 1.4   # K-15 at the receiver: a centre conductor within this of its shield leg (mm)
+BESIDE_M = 2.5   # and free only this far from the leg's copper and pads
+
+
+def misc_bridge(c):
+    """K-15 for MISC1-3 (ruling 103): the area where task 3's placement parts each pair. The
+    centre ends at its header's pin 1; the shield's 1k (R235-R237) and its divider resistor
+    (R64, R70, R76) stand on the far side of pin 2. The box round the centre's header pin,
+    every pad of the shield leg and the shield's 1k, 0.8 mm out, both outer layers."""
+    keys = [f"{p.ref}.{p.num}" for p in placed.net_pads(f"A_{c}_CLAMP") if p.ref.startswith("J")]
+    keys += [f"{p.ref}.{p.num}" for p in placed.net_pads(f"A_{c}_SHLD_IN")]
+    keys += [f"{p.ref}.{p.num}" for p in placed.net_pads(f"A_{c}_SHLD") if p.ref in
+             {q.ref for q in placed.net_pads(f"A_{c}_SHLD_IN")}]
+    bs = [placed.box(k) for k in keys]
+    return [rect_area_fb(min(b[0] for b in bs) - 0.8, min(b[1] for b in bs) - 0.8,
+                         max(b[2] for b in bs) + 0.8, max(b[3] for b in bs) + 0.8)]
+
+
+def rect_area_fb(x0, y0, x1, y1):
+    from hardware.gen.route.search import rect_area
+    return rect_area(x0, y0, x1, y1, (F, B))
+
+
 def corridor(ctx, nets_, r, pads=()):
     """Areas within r of every track segment and via of `nets_` laid by this stage, and
     round each pad in `pads`: where a pair's second conductor may run."""
@@ -465,7 +494,7 @@ def shell_run():
 
 
 def route(ctx):
-    from hardware.gen.route.search import Area, Copper, ViaSite, rect_area, route_connection
+    from hardware.gen.route.search import Copper, ViaSite, rect_area, route_connection
     from hardware.gen.route.stage import pads_of
     say = print
     t0 = time.time()
@@ -500,18 +529,41 @@ def route(ctx):
         grid.add_copper(ctx.result)
         return True
 
-    def paired(shld, centre_nets, r=1.6, **kw):
-        """The shield routed inside a corridor round its centre conductor (K-15); a pad the
-        corridor cannot reach is then joined freely."""
-        pads = [p for p in grid.pads if p.net == shld]
-        cor = corridor(ctx, centre_nets, r, pads)
+    def paired(shld, centre_nets, r=1.6, bridge=(), own=True, **kw):
+        """The shield routed inside a corridor round its centre conductor (K-15), and in
+        `bridge` (the ruled area where placement parts the pair, ruling 103); with `own`, round
+        its own pads too, so that it can leave them. A pad the corridor cannot reach fails the
+        stage (fix round 1: rev B's first version joined it freely, and logged only)."""
+        pads = [p for p in grid.pads if p.net == shld] if own else []
+        cor = corridor(ctx, centre_nets, r, pads) + list(bridge)
         bad = ctx.route_net(grid, ctx.result, shld, (F, B), ctx.earlier_nets, within=cor, **kw)
-        for key in bad:
-            if not leg(shld, [Copper(shld, layers=(F, B))] + [p for p in pads if p.key not in bad],
-                       [P[key]], **kw):
-                ctx.failed.setdefault(shld, []).append(key)
-        say(f"  {shld}: {'paired' if not bad else 'paired but ' + str(bad)}, "
-            f"{net_len(ctx.result, shld):.1f} mm")
+        if bad:
+            ctx.failed.setdefault(shld, []).extend(bad)
+        say(f"  {shld}: {'paired' if not bad else 'FAILED, outside its corridor: ' + str(bad)}"
+            f", {net_len(ctx.result, shld):.1f} mm")
+
+    def beside(leg_net, r=BESIDE_R, m=BESIDE_M):
+        """K-15 at the receiver (fix round 1, ruling 103): where a centre conductor may run
+        once its shield leg is laid. Outside the box m round the leg's copper and pads it is
+        free; inside, only within r of the leg (on either outer layer, so under it too), and
+        in an entry from the leg's 1k pad straight away from the receiver to the box's edge.
+        So it comes in at the 1k and runs beside the leg to the receiver."""
+        segs = [(a, b) for t in ctx.result.tracks if t["net"] == leg_net
+                for a, b in zip(t["pts"], t["pts"][1:])]
+        pads = [p for p in grid.pads if p.net == leg_net]
+        xs = [q[0] for s_ in segs for q in s_] + [p.at[0] for p in pads]
+        ys = [q[1] for s_ in segs for q in s_] + [p.at[1] for p in pads]
+        x0, y0, x1, y1 = min(xs) - m, min(ys) - m, max(xs) + m, max(ys) + m
+        out = [rect_area(-1.0, -1.0, 1e3, y0, (F, B)), rect_area(-1.0, y1, 1e3, 1e3, (F, B)),
+               rect_area(-1.0, y0, x0, y1, (F, B)), rect_area(x1, y0, 1e3, y1, (F, B))]
+        out += [seg_area(a, b, r) for a, b in segs] + [seg_area(p.at, p.at, r) for p in pads]
+        rcv = [p for p in pads if p.ref.startswith("U")][0]
+        k = [p for p in pads if not p.ref.startswith("U")][0]
+        dx, dy = k.at[0] - rcv.at[0], k.at[1] - rcv.at[1]
+        d = math.hypot(dx, dy)
+        reach = 2 * m + max(x1 - x0, y1 - y0)
+        out.append(seg_area(k.at, (k.at[0] + dx / d * reach, k.at[1] + dy / d * reach), r))
+        return out
 
     def neg12(d, avoid=None):
         """The -12V branch to clamp diode d's pad 1 (Notes from R3): on F.Cu to its own via
@@ -617,13 +669,23 @@ def route(ctx):
     for c in BNC8:
         tree(f"A_{c}_RAW", avoid=d_ways, via_avoid=d_keep)
         u = [p.ref for p in grid.pads if p.net == f"A_{c}_CLAMP" and p.ref.startswith("U")]
-        tree(f"A_{c}_CLAMP", avoid=[body(r_) for r_ in u] + d_ways, via_avoid=d_keep)
+        if c in LEG_CH and not c.startswith("MISC"):
+            # K-15 (fix round 1, ruling 103): the centre runs beside its shield leg, laid
+            # above, from the leg's 1k to the receiver; the leg holds pin 2's inner end
+            tree(f"A_{c}_CLAMP", avoid=d_ways, via_avoid=d_keep,
+                 within=beside(f"A_{c}_SHLD_IN"))
+        else:
+            tree(f"A_{c}_CLAMP", avoid=[body(r_) for r_ in u] + d_ways, via_avoid=d_keep)
     for c in BNC8:
-        paired(f"A_{c}_SHLD", [f"A_{c}_RAW", f"A_{c}_CLAMP"], avoid=d_ways, via_avoid=d_keep)
+        br = misc_bridge(c) if c in MISC else []
+        paired(f"A_{c}_SHLD", [f"A_{c}_RAW", f"A_{c}_CLAMP"], bridge=br, avoid=d_ways,
+               via_avoid=d_keep)
         if c in LEG_CH and c.startswith("MISC"):
-            # rev B (ruling 86): the shield's 1k leg, the pair's shield half on to the -In
-            paired(f"A_{c}_SHLD_IN", [f"A_{c}_RAW", f"A_{c}_CLAMP"], avoid=d_ways,
-                   via_avoid=d_keep)
+            # rev B (ruling 86): the shield's 1k leg, the pair's shield half on to the
+            # header, inside the bridge where placement parts the pair (ruling 103), beside
+            # the shield it continues
+            paired(f"A_{c}_SHLD_IN", [f"A_{c}_RAW", f"A_{c}_CLAMP", f"A_{c}_SHLD"], bridge=br,
+                   own=False, avoid=d_ways, via_avoid=d_keep)
     # 4. each leg the same length as its twin: the shorter lengthened by a serpentine
     for m_ in MISC:
         match(ctx, f"A_{m_}_MID", f"A_{m_}_SHLD_MID", say)
@@ -664,7 +726,9 @@ def route(ctx):
                          max(p.bbox[2] for p in ps) + m, max(p.bbox[3] for p in ps) + m, (F,))
     for n in EYE_CLAMP:
         u = [p.ref for p in grid.pads if p.net == n and p.ref.startswith("U")]
-        tree(n, avoid=[body(r_) for r_ in eye_u] + [field(r_) for r_ in eye_u if r_ not in u])
+        # K-15 (fix round 1, ruling 103): beside its eye leg from the leg's 1k on
+        tree(n, avoid=[body(r_) for r_ in eye_u] + [field(r_) for r_ in eye_u if r_ not in u],
+             within=beside(n.replace("_CLAMP", "_INN")))
     # 7. the other -12V branches, after every signal net
     for d in CLAMP_DIODES[6:]:
         # the photodiode clamps' -12V branches keep RAIL_GAP from the junction's copper
