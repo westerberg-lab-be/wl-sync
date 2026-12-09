@@ -7,6 +7,8 @@ G-10
 G-10/foreign
 G-10/once
 G-10/stretch
+G-16
+G-17
 G-3
 G-4
 G-5
