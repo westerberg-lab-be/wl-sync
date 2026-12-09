@@ -160,6 +160,60 @@ def panel_anchor(ref: str, lib_id: str) -> tuple[float, float, int]:
 
 
 # ===========================================================================
+# Footprint geometry, read from the libraries.
+# ===========================================================================
+_PADHEAD_RE = re.compile(r'^\(pad\s+"([^"]*)"\s+(\S+)\s+(\S+)')
+_SIZE_RE = re.compile(r'\(size\s+(-?[\d.]+)\s+(-?[\d.]+)\)')
+_GEOM: dict[str, dict] = {}
+
+
+def geom(lib_id: str) -> dict:
+    """{'pads': [(num, lx, ly, w, h)], 'box': local keep-clear box} for a library footprint.
+    The box is the courtyard; a footprint that draws none (the net tie) gets its pads'
+    extent plus the courtyard gap, so nothing is placed on its copper."""
+    if lib_id not in _GEOM:
+        lib, mod = lib_id.split(":", 1)
+        pads = []
+        for child in _split_children(extract_footprint(lib, mod)):
+            if _child_tag(child) != "pad":
+                continue
+            m = _PADHEAD_RE.match(child)
+            lx, ly, ang = _child_at(child)
+            assert ang % 90 == 0, f"{lib_id}: pad at a non-right angle in the library"
+            sm = _SIZE_RE.search(child)
+            w, h = float(sm.group(1)), float(sm.group(2))
+            if ang % 180 == 90:
+                w, h = h, w
+            pads.append((m.group(1), lx, ly, w, h))
+        box = footprint_courtyard_bbox(lib, mod)
+        if box is None:
+            box = (min(p[1] - p[3] / 2 for p in pads) - COURTYARD_GAP_MM,
+                   min(p[2] - p[4] / 2 for p in pads) - COURTYARD_GAP_MM,
+                   max(p[1] + p[3] / 2 for p in pads) + COURTYARD_GAP_MM,
+                   max(p[2] + p[4] / 2 for p in pads) + COURTYARD_GAP_MM)
+        _GEOM[lib_id] = {"pads": pads, "box": box}
+    return _GEOM[lib_id]
+
+
+def placed_box(lib_id: str, x: float, y: float, rot: int) -> tuple[float, float, float, float]:
+    b = geom(lib_id)["box"]
+    pts = [place_point(x, y, rot, cx, cy) for cx in (b[0], b[2]) for cy in (b[1], b[3])]
+    return (min(p[0] for p in pts), min(p[1] for p in pts),
+            max(p[0] for p in pts), max(p[1] for p in pts))
+
+
+def placed_pads(lib_id: str, x: float, y: float, rot: int) -> dict[str, list[tuple[float, float, float, float]]]:
+    """{pad number: [(x, y, half_w, half_h), ...]} in board coordinates."""
+    out: dict[str, list] = {}
+    for num, lx, ly, w, h in geom(lib_id)["pads"]:
+        px, py = place_point(x, y, rot, lx, ly)
+        if rot % 180 == 90:
+            w, h = h, w
+        out.setdefault(num, []).append((px, py, w / 2, h / 2))
+    return out
+
+
+# ===========================================================================
 # 2. Anchors: straddlers, ICs, board connectors. ref -> (x, y, rot), board frame.
 #    Rev B (task 6, 2026-12-07): each group's reason is in placement.md §7, "Rev B anchors",
 #    and floorplan.md §R. Where a group keeps rev A's arrangement, it is written relative to
@@ -288,7 +342,39 @@ VIA_COLUMN = (3.25 + 0.3 + 0.2, 0.65)   # west of the pin centre: the far via's 
 VIA_COLUMN_ROWS = 0.5                   # web; to the pad's own end. And past the end rows.
 VIA_COLUMN_PAIRS = ("U8", "U9", "U10", "U11")  # U11: its K-33 pins and its panel pins'
 #                                               fan-out (ruling 104), pins 11 to 19
-_Y11 = chk.J4_PAD_CENTRE[1] - 2.5 - 0.95 - PAIR_SOUTH - 3.15   # J4 pad 1.9 high; pads 6.3
+# The pairs' buffers and J4, by the netlist's footprints (build() asserts them), so that the
+# pairs' places come from the libraries' pads rather than typed figures (task 11c).
+PAIR_FOOTPRINT = "Package_SO:Texas_PW0020A_TSSOP-20_4.4x6.5mm_P0.65mm"
+J4_FOOTPRINT = "Button_Switch_THT:SW_PUSH-12mm"
+
+
+def _pads_extent(pads) -> tuple[float, float, float, float]:
+    return (min(p[0] - p[2] for ps in pads.values() for p in ps),
+            min(p[1] - p[3] for ps in pads.values() for p in ps),
+            max(p[0] + p[2] for ps in pads.values() for p in ps),
+            max(p[1] + p[3] for ps in pads.values() for p in ps))
+
+
+def _via_column(ref, pads) -> tuple[float, float, float, float]:
+    """K-33's via column beside U_a `ref` with `pads` ({num: [(x, y, hw, hh)]}): VIA_COLUMN
+    west of the output pins 11 to 18 (the west column, rot 180; U11's to 19),
+    VIA_COLUMN_ROWS beyond the end rows."""
+    pins = [pads[str(n)][0] for n in range(11, 20 if ref == "U11" else 19)]
+    x = pins[0][0]
+    assert all(abs(p[0] - x) < 1e-6 for p in pins), (ref, pins)
+    ys = [p[1] for p in pins]
+    return (round(x - VIA_COLUMN[0], 3), round(min(ys) - VIA_COLUMN_ROWS, 3),
+            round(x - VIA_COLUMN[1], 3), round(max(ys) + VIA_COLUMN_ROWS, 3))
+
+
+# J4's pads' centre is J4_PAD_CENTRE (build() asserts it); the footprint's origin is its
+# first pad's, short of that centre by the pads' own mean offset.
+_J4_OFF = tuple(sum(q[i] for q in geom(J4_FOOTPRINT)["pads"]) / len(geom(J4_FOOTPRINT)["pads"])
+                for i in (1, 2))
+J4_ANCHOR = (chk.J4_PAD_CENTRE[0] - _J4_OFF[0], chk.J4_PAD_CENTRE[1] - _J4_OFF[1], 0)
+# U11/U73's pads end PAIR_SOUTH north of J4's north pads.
+_Y11 = (_pads_extent(placed_pads(J4_FOOTPRINT, *J4_ANCHOR))[1] - PAIR_SOUTH
+        - _pads_extent(placed_pads(PAIR_FOOTPRINT, 0.0, 0.0, 180))[3])
 for _k, (_a, _b) in enumerate((("U11", "U73"), ("U9", "U71"), ("U8", "U70"))):
     _dx = -PAIR_WEST if _a == "U8" else 0.0
     _y = round(_Y11 - PAIR_PITCH * _k, 3)
@@ -326,7 +412,9 @@ LED_SLOT = {"R156": 20}    # the slot after U61's four, not U60.3's own (H10)
 LED_OPTOS = ("U56", "U57", "U58", "U59", "U61", "U60")    # north to south
 LED_COL_X = NI_X + 5.6     # courtyard 79.07-82.13: 0.32 east of the optocouplers' (78.75)
 LED_PITCH = 2.96           # text 1.2 + 0.2 to the courtyard + courtyard 1.56
-LED_TOP = 99.65            # U8's via column ends at 99.625
+# The column starts below U8's via column's south end, on the routes' 0.05 mm grid.
+LED_TOP = round(math.ceil(round(_via_column("U8", placed_pads(PAIR_FOOTPRINT, *ANCHORS["U8"]))[3]
+                                / 0.05, 6)) * 0.05, 3)
 for _ref, (_u, _pin) in LED_RESISTORS.items():
     _slot = LED_SLOT.get(_ref, 4 * LED_OPTOS.index(_u) + (7 - _pin) // 2)
     _cy = round(LED_TOP + LED_PITCH * _slot + 1.4 + 0.78, 3)
@@ -356,10 +444,9 @@ ANCHORS["U12"] = (130.0, 105.5, 0)
 ANCHORS["R264"] = (FRONT_CENTRES["J5"] + 3.0, FRONT_Y - 19.75, 90)
 ANCHORS["D49"] = (FRONT_CENTRES["J5"] + 7.5, FRONT_Y - 22.5, 180)
 ANCHORS["R265"] = (ANCHORS["U7"][0] + 5.25, ANCHORS["U7"][1] - 0.25, 0)
-# J4's pads, the panel button's wire (ruling 79): pad centre J4_PAD_CENTRE. The footprint's
-# four pads are at (0, 0), (12.5, 0), (0, 5) and (12.5, 5), so the origin is 6.25 and 2.5 mm
-# short of the centre; build() asserts the centre.
-ANCHORS["J4"] = (chk.J4_PAD_CENTRE[0] - 6.25, chk.J4_PAD_CENTRE[1] - 2.5, 0)
+# J4's pads, the panel button's wire (ruling 79): pad centre J4_PAD_CENTRE, at J4_ANCHOR
+# (from the footprint's pads, above); build() asserts the centre.
+ANCHORS["J4"] = J4_ANCHOR
 
 # -- the status LEDs under the two front LED windows (ruling 80): rot 90, so that each 0603's
 #    courtyard is 1.46 mm across and two fit at the ruling's 3.0 mm.
@@ -694,60 +781,6 @@ SLOT_END_MM = 1.5   # [engineering judgment]: past the last part, short of the i
 # laminate the narrow section leaves beside the pad (0.55 mm), so the corner where the
 # slot widens is no nearer the pad than the slot's side is. [engineering judgment]
 C162_NARROW_PAST_PAD_MM = 0.55
-
-
-# ===========================================================================
-# Footprint geometry, read from the libraries.
-# ===========================================================================
-_PADHEAD_RE = re.compile(r'^\(pad\s+"([^"]*)"\s+(\S+)\s+(\S+)')
-_SIZE_RE = re.compile(r'\(size\s+(-?[\d.]+)\s+(-?[\d.]+)\)')
-_GEOM: dict[str, dict] = {}
-
-
-def geom(lib_id: str) -> dict:
-    """{'pads': [(num, lx, ly, w, h)], 'box': local keep-clear box} for a library footprint.
-    The box is the courtyard; a footprint that draws none (the net tie) gets its pads'
-    extent plus the courtyard gap, so nothing is placed on its copper."""
-    if lib_id not in _GEOM:
-        lib, mod = lib_id.split(":", 1)
-        pads = []
-        for child in _split_children(extract_footprint(lib, mod)):
-            if _child_tag(child) != "pad":
-                continue
-            m = _PADHEAD_RE.match(child)
-            lx, ly, ang = _child_at(child)
-            assert ang % 90 == 0, f"{lib_id}: pad at a non-right angle in the library"
-            sm = _SIZE_RE.search(child)
-            w, h = float(sm.group(1)), float(sm.group(2))
-            if ang % 180 == 90:
-                w, h = h, w
-            pads.append((m.group(1), lx, ly, w, h))
-        box = footprint_courtyard_bbox(lib, mod)
-        if box is None:
-            box = (min(p[1] - p[3] / 2 for p in pads) - COURTYARD_GAP_MM,
-                   min(p[2] - p[4] / 2 for p in pads) - COURTYARD_GAP_MM,
-                   max(p[1] + p[3] / 2 for p in pads) + COURTYARD_GAP_MM,
-                   max(p[2] + p[4] / 2 for p in pads) + COURTYARD_GAP_MM)
-        _GEOM[lib_id] = {"pads": pads, "box": box}
-    return _GEOM[lib_id]
-
-
-def placed_box(lib_id: str, x: float, y: float, rot: int) -> tuple[float, float, float, float]:
-    b = geom(lib_id)["box"]
-    pts = [place_point(x, y, rot, cx, cy) for cx in (b[0], b[2]) for cy in (b[1], b[3])]
-    return (min(p[0] for p in pts), min(p[1] for p in pts),
-            max(p[0] for p in pts), max(p[1] for p in pts))
-
-
-def placed_pads(lib_id: str, x: float, y: float, rot: int) -> dict[str, list[tuple[float, float, float, float]]]:
-    """{pad number: [(x, y, half_w, half_h), ...]} in board coordinates."""
-    out: dict[str, list] = {}
-    for num, lx, ly, w, h in geom(lib_id)["pads"]:
-        px, py = place_point(x, y, rot, lx, ly)
-        if rot % 180 == 90:
-            w, h = h, w
-        out.setdefault(num, []).append((px, py, w / 2, h / 2))
-    return out
 
 
 def label_size(ref: str) -> tuple[float, float]:
@@ -1455,18 +1488,8 @@ def pair_band(pl) -> tuple[float, float, float, float]:
 
 
 def via_columns(pl) -> list[tuple[float, float, float, float]]:
-    """K-33's via column beside each pair's U_a (ruling 108): VIA_COLUMN west of the output
-    pins 11 to 18 (the west column, rot 180; U11's to 19), VIA_COLUMN_ROWS beyond the end
-    rows."""
-    out = []
-    for ref in VIA_COLUMN_PAIRS:
-        pins = [pl.pads[ref][str(n)][0] for n in range(11, 20 if ref == "U11" else 19)]
-        x = pins[0][0]
-        assert all(abs(p[0] - x) < 1e-6 for p in pins), (ref, pins)
-        ys = [p[1] for p in pins]
-        out.append((round(x - VIA_COLUMN[0], 3), round(min(ys) - VIA_COLUMN_ROWS, 3),
-                    round(x - VIA_COLUMN[1], 3), round(max(ys) + VIA_COLUMN_ROWS, 3)))
-    return out
+    """K-33's via column beside each pair's U_a (ruling 108; _via_column)."""
+    return [_via_column(ref, pl.pads[ref]) for ref in VIA_COLUMN_PAIRS]
 
 
 def _pass3(pl, todo: list[str], partial: bool = False) -> list[str]:
@@ -1518,6 +1541,10 @@ def build(net_path: Path = NET_PATH, contract_path: Path = CONTRACT_PATH):
         pl.hole(ref, x, y, BOARD_HOLE_FOOTPRINT, None)
     for ref, (x, y) in chk.FIDUCIALS.items():
         pl.fiducial(ref, x, y, FIDUCIAL_FOOTPRINT)
+    # the footprints the pairs' and J4's anchors were derived from are the netlist's
+    for ref in ("U8", "U70", "U9", "U71", "U11", "U73"):
+        assert comps[ref]["lib_id"] == PAIR_FOOTPRINT, (ref, comps[ref]["lib_id"])
+    assert comps["J4"]["lib_id"] == J4_FOOTPRINT, comps["J4"]["lib_id"]
     # ruling 79: J4's pads where the table puts them
     j4 = [pt for ps in pl.pads["J4"].values() for pt in ps]
     assert (round(sum(p[0] for p in j4) / len(j4), 3),

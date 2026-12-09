@@ -363,3 +363,12 @@ tools:
       program the box loads rather than a hand-written table. Models only what
       it names and raises Unmodelled for the rest; whether silicon agrees is the
       bench's job. Copied, not imported, into wl-touchtrain.
+
+learnings:
+  - at: docs/learnings.md
+    topics: [pcb, kicad, routing, checks]
+    what: >-
+      Lessons from routing the breakout board: rules carried only in a
+      stage's acceptance test, negotiating crossing nets instead of
+      reordering them, and running the route driver directly when the
+      search is slow.

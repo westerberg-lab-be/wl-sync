@@ -423,8 +423,9 @@ PROBE_TRACK = 5.0
 # U11's west-column pins with no fan-out way (u11_fanout) before any copper of this stage.
 # Until ruling 108, U11.17 (PD2_COMP_TPC), whose west stub met R116.2 (PD2_COMP, placed by
 # task 3 1.6 mm west of the pad) inside N-13's 0.6 mm on the bare placed board and every
-# stage's board through 9 (measured, fix round 1). Ruling 108 anchors R116 east of U73, and
-# U11.17 has a way at (84.55, 134.475) as this stage starts (task 11b): none now.
+# stage's board through 9 (measured, fix round 1). Ruling 108 anchored R116 east of U73
+# (ruling 109 moved it on to x 107.0), and U11.17 has a way at (84.55, 134.475) as this stage
+# starts, so ruling 109 (task 11b, 2026-12-08) emptied PRE_STUCK: none now.
 PRE_STUCK: frozenset = frozenset()
 
 
