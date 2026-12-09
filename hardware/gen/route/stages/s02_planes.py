@@ -209,13 +209,15 @@ def ison12_rects():
 
 def j3_field():
     """+5V's hole over J3's In2.Cu escape field (the controller's ruling, task R12 fix round
-    1): J3's pin field and, east of the series resistors' first column, the escapes' via rows
-    down to the series resistors' north row. Read from the placed pads: J3's, and the clamp
-    series resistors' (the placement check's ORDERED_GROUPS; ruling 110 orders them by the
-    input buffers' pins, so which of R5 to R23 stands westmost is the placement's, and the
-    field is the row's, not one resistor's). The north row: the resistors with a pad within
-    1 mm of the northmost pad. Rev A's figures from its R5, the westmost of that row then:
-    the field 1.75 mm west of its pads, 2.325 mm north of them and 1.025 mm south."""
+    1): J3's pin field and the escapes' via rows down to the series resistors' row, from 1.75
+    mm west of the row's westmost pad to 1.75 mm east of its eastmost (rulings 110 and 113).
+    Read from the placed pads: J3's, and the clamp series resistors' (the placement check's
+    ORDERED_GROUPS; ruling 111 puts them in one row, ordered by the input buffers' pins, which
+    runs east past J3's pin field, so every one of the 19 escapes may take In2.Cu: controller
+    ruling R24). The row: the resistors with a pad within 1 mm of the northmost pad. Rev A's
+    figures from its R5, the westmost of its row then: the field 1.75 mm west of its pads,
+    2.325 mm north of them and 1.025 mm south; the same 1.75 mm east of the eastmost. Where
+    the row ends inside J3's pin field's east edge, the field's east side is that edge."""
     xs = [p.x for p in placed.pads_of("J3")]
     ys = [p.y for p in placed.pads_of("J3")]
     x0, x1, y0 = min(xs) - 1.545, max(xs) + 2.345, min(ys) - 1.2
@@ -224,7 +226,10 @@ def j3_field():
     row = [ps for ps in rs if min(p.y for p in ps) <= top + 1.0]
     y1 = max(p.y for ps in row for p in ps) + 1.025
     xr, yr = min(p.x for ps in row for p in ps) - 1.75, top - 2.325
-    return [(x0, y0), (x1, y0), (x1, y1), (xr, y1), (xr, yr), (x0, yr)]
+    xe = max(p.x for ps in row for p in ps) + 1.75
+    if xe <= x1:
+        return [(x0, y0), (x1, y0), (x1, y1), (xr, y1), (xr, yr), (x0, yr)]
+    return [(x0, y0), (x1, y0), (x1, yr), (xe, yr), (xe, y1), (xr, y1), (xr, yr), (x0, yr)]
 
 
 # The planes' thermal relief gap (rev A's R3: at 0.5 mm, two 1.5 mm2 webs between J45's and
