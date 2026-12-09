@@ -438,6 +438,20 @@ def chain_box():
                       max(c[3] for c in cs), FB)]
 
 
+def chain_strip():
+    """Ruling 112's second clause: F.Cu kept from the frame clamps south of chain_box(), over
+    its x-extent, from the buffers' courtyards to J7's. Every net between the buffers and J7
+    crosses there (stage 11's J7 legs, the inputs on to their pairs); with one clamp on F.Cu
+    and one on B.Cu along the box's south edge, both outer layers were walled and task 11d's
+    J7 probe lost EVT_D2_PI and EVT_D3_PI. On B.Cu only, F.Cu stays open to them, as it is
+    to the buffers' pads."""
+    from hardware.gen.route.search import rect_area
+    box = chain_box()[0]
+    x0, _y0, x1, y1 = box.bbox
+    j7 = placed.footprint("J7").crtyd
+    return [rect_area(x0, y1, x1, j7[1], (F,))]
+
+
 def clamp_field_b():
     """The clamps' own side of clamp_field(): B.Cu kept from them there, but for their way
     out of the gates' apron to their vias, so that they cross it on F.Cu."""
@@ -553,7 +567,7 @@ def route(ctx) -> None:
         if net not in I2C + CLAMPS and ("x" in opt or "band" in opt or "j7" in opt):
             kw["avoid"] += clamp_field()
         if net in CLAMPS:
-            kw["avoid"] += clamp_field_b() + chain_box()
+            kw["avoid"] += clamp_field_b() + chain_box() + chain_strip()
         src = [term(a, net, lay)]
         dst = [term(b, net, lay)]
         t = time.time()
