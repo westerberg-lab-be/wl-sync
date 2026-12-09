@@ -31,8 +31,7 @@ STEP = 0.05                 # the extension's step, along its own line, on the g
 # 0.6 mm on 0.3 mm drills, stubs 0.2 mm, as the engine laid them.
 REMOVED = {
     10: [],                 # rev B (task 10): stage 10 lays no via in its own pad
-    11: [("PD1_COMP_TPC", (113.6, 4.35), [[[113.75, 4.5], [113.6, 4.35]]]),
-         ("RHS_STIM_OUT_TPC", (128.3, 10.05), [[[128.3, 10.2], [128.3, 10.05]]])],
+    11: [],                 # rev B (task 11d, ruling 115): stage 11's pass removes nothing
 }
 
 
