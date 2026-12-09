@@ -23,8 +23,9 @@ one):
    so does each mounting hole's, `mh_<ref>`, a circle of MOUNTING_KEEPOUT_R_MM that no
    courtyard enters, outside the NI and Intan islands and the IO Board's outline.
 7. The project file carries the net classes, so that DRC is run against them.
-8. Each ORDERED_GROUP's parts stand along their row in the order of the pins they serve, so
-   that the group's nets need not cross one another (ruling 110, controller ruling R21).
+8. No two straight segments from an ORDERED_GROUP's parts to the pins they serve cross, nor
+   two inputs' chains (INPUT_CHAINS: pin to each stage's part in turn), so that the nets need
+   not cross one another (rulings 110 and 111, controller rulings R21 and R22).
 
 HOW A PART'S DOMAIN IS DERIVED (check 4). The netlist contract has no "domain" field. It has
 something better: which ground and which rails each part's pins are on. constraints.md §2
@@ -359,26 +360,42 @@ MECHANICAL = set(IO_BOARD_HOLES) | set(MOUNTING_HOLES) | set(FIDUCIALS)
 
 # Repeated, ordered groups (ruling 110; controller ruling R21, the user's decision of
 # 2026-12-09). A group is a set of like parts, each serving one pin of the `served` parts by a
-# signal net (a net of no domain's seed: not a rail, not a ground). Along `axis` the parts
-# must stand in the order of the pins they serve: two parts whose order is the reverse of their
-# pins' order force their nets to cross, and stage 11 of task 11c could not lay the inputs'
-# clamp ends for that (one to four of 57 walled in every order tried, and PathFinder did not
-# converge in 5.5 hours). The parts are declared here once; the generator puts them in this
-# order (gen_breakout_pcb.order_groups) and this check holds them to it.
+# signal net (a net of no domain's seed: not a rail, not a ground). Two parts whose straight
+# segments to the pins they serve cross force their nets to cross: stage 11 of task 11c could
+# not lay the inputs' clamp ends for that (one to four of 57 walled in every order tried, and
+# PathFinder did not converge in 5.5 hours). Ruling 111 (controller ruling R22): order along
+# one axis is not enough, since parts of one group may stand at different depths (task 11d's
+# diodes, from y 10.75 to 25.75, passed the 1-D check and walled each other), so the check is
+# in 2-D: each part's pad on the served net to the served pin's centre. `axis` is the row's
+# direction, kept for order_crossings (the generator's dealing order). The parts are declared
+# here once; the generator puts them in order (gen_breakout_pcb.order_groups, place_chain).
 ORDERED_GROUPS: dict[str, dict] = {
-    # J3's inputs: each series resistor's and clamp diode's clamped node runs to its input
-    # buffer's pin (U5, U6, U7, one row at y 31.1). J3's own pin order is the panel's and the
-    # buffers' the schematic's, and the two differ, so the crossings fall on J3's side, inside
-    # J3's escape field, where In2.Cu is offered (s02_planes.j3_field).
+    # J3's inputs: each series resistor's clamped node runs to its input buffer's pin (U5,
+    # U6, U7, one row at y 31.1). J3's own pin order is the panel's and the buffers' the
+    # schematic's, and the two differ, so the crossings fall on J3's side, inside J3's escape
+    # field, where In2.Cu is offered (s02_planes.j3_field).
     "clamp series resistors": {"parts": tuple(f"R{n}" for n in range(5, 24)),
                                "served": ("U5", "U6", "U7"), "axis": "x"},
     "clamp diodes": {"parts": tuple(f"D{n}" for n in range(4, 23)),
                      "served": ("U5", "U6", "U7"), "axis": "x"},
+    # each input's pulldown (R239-R246 U5's, R247-R254 U6's, R255-R257 U7's; ruling 111)
+    "clamp pulldowns": {"parts": tuple(f"R{n}" for n in range(239, 258)),
+                        "served": ("U5", "U6", "U7"), "axis": "x"},
     # The LED resistors' column by the NI line (rulings 108 and 109), north to south, each
     # beside its optocoupler's anode.
     "LED column": {"parts": tuple(f"R{n}" for n in range(122, 153, 2))
                    + ("R168", "R166", "R164", "R162", "R156"),
                    "served": ("U56", "U57", "U58", "U59", "U61", "U60"), "axis": "y"},
+}
+
+# An input chain (ruling 111, controller ruling R22): each served pin's way through one part of
+# each stage in turn, as the parts stand along it. The input clamps': the buffer pin, then its
+# pulldown (north of the pin row), its clamp diode (one row between the pulldowns and the
+# series resistors), its series resistor (whose other pad is J3's escape). No two inputs'
+# chains, as straight segments from pad to pad, may cross.
+INPUT_CHAINS: dict[str, dict] = {
+    "input clamps": {"served": ("U5", "U6", "U7"),
+                     "stages": ("clamp pulldowns", "clamp diodes", "clamp series resistors")},
 }
 
 
@@ -392,7 +409,7 @@ def served_pins(part_pads, served_pads) -> list:
 def order_crossings(rows) -> list:
     """rows [(part, its origin along the axis, its served pin's centre along the axis)]: every
     two parts in the reverse order of their pins, as (part, part), the first the one nearer
-    the axis's start. [] when the order matches."""
+    the axis's start. [] when the order matches. (1-D: the generator's dealing order.)"""
     out = []
     for i, ra in enumerate(rows):
         for rb in rows[i + 1:]:
@@ -400,6 +417,39 @@ def order_crossings(rows) -> list:
             if pa < pb - 1e-9 and qa > qb + 1e-9:
                 out.append((a, b))
     return sorted(out)
+
+
+def segments_cross(a, b, c, d, eps: float = 1e-9) -> bool:
+    """Do the segments a-b and c-d cross or touch (2-D)? Sharing an end point is no crossing."""
+    if {a, b} & {c, d}:
+        return False
+
+    def orient(p, q, r):
+        v = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+        return 0 if abs(v) <= eps else (1 if v > 0 else -1)
+
+    def on(p, q, r):            # r on p-q, given collinear
+        return (min(p[0], q[0]) - eps <= r[0] <= max(p[0], q[0]) + eps
+                and min(p[1], q[1]) - eps <= r[1] <= max(p[1], q[1]) + eps)
+    o1, o2, o3, o4 = orient(a, b, c), orient(a, b, d), orient(c, d, a), orient(c, d, b)
+    if o1 != o2 and o3 != o4 and 0 not in (o1, o2, o3, o4):
+        return True
+    return ((o1 == 0 and on(a, b, c)) or (o2 == 0 and on(a, b, d))
+            or (o3 == 0 and on(c, d, a)) or (o4 == 0 and on(c, d, b)))
+
+
+def polyline_crossings(lines) -> list:
+    """lines {key: [points]}: every two keys whose polylines cross, as sorted (key, key)."""
+    keys = sorted(lines)
+    out = []
+    for i, ka in enumerate(keys):
+        sa = list(zip(lines[ka], lines[ka][1:]))
+        for kb in keys[i + 1:]:
+            sb = list(zip(lines[kb], lines[kb][1:]))
+            if any(segments_cross(a, b, c, d) for a, b in sa for c, d in sb):
+                out.append((ka, kb))
+    return out
+
 
 # ---------------------------------------------------------------------------
 # Reading the board file.
@@ -1054,13 +1104,13 @@ def run_checks(pcb_text: str, contract: dict,
         if boxes_overlap(disc, IO_BOARD_OUTLINE):
             fails.append(f"6: mounting hole {ref}'s keep-out is under the CM5 IO Board")
 
-    # -- 8. repeated, ordered groups -------------------------------------------------------
+    # -- 8. repeated, ordered groups and input chains, in 2-D -------------------------------
     report["ordered_groups"] = {}
+    stage_pad = {}               # (group, served net) -> the part's pad on it, (ref, x, y)
     for name, g in ORDERED_GROUPS.items():
-        k = 0 if g["axis"] == "x" else 1
         served = [(p.ref, p.num, p.net, p.x, p.y) for r in g["served"] if r in by_ref
                   for p in by_ref[r].pads]
-        rows = []
+        lines = {}
         for ref in g["parts"]:
             f = by_ref.get(ref)
             if f is None:
@@ -1071,12 +1121,30 @@ def run_checks(pcb_text: str, contract: dict,
                 fails.append(f"8: {name}: {ref} serves {len(pins)} pins of {g['served']} "
                              f"({[f'{r}.{n}' for r, n, _x, _y in pins]}), not one")
                 continue
-            rows.append((ref, (f.x, f.y)[k], (pins[0][2], pins[0][3])[k]))
-        bad = order_crossings(rows)
+            net = next(n for r, num, n, _x, _y in served if (r, num) == pins[0][:2])
+            own = next(p for p in f.pads if p.net == net)
+            stage_pad[(name, net)] = (ref, own.x, own.y)
+            lines[ref] = [(own.x, own.y), (pins[0][2], pins[0][3])]
+        bad = polyline_crossings(lines)
         for a, b in bad:
-            fails.append(f"8: {name}: {a} and {b} stand in the reverse order of the pins they "
-                         f"serve along {g['axis']}, so their nets cross")
+            fails.append(f"8: {name}: {a} and {b}: their straight segments to the pins they "
+                         f"serve cross, so their nets cross")
         report["ordered_groups"][name] = len(bad)
+    report["input_chains"] = {}
+    for name, ch in INPUT_CHAINS.items():
+        lines = {}
+        for u in ch["served"]:
+            for p in (by_ref[u].pads if u in by_ref else ()):
+                if not p.net or p.net in SEED_DOMAIN:
+                    continue
+                pts = [stage_pad.get((st, p.net)) for st in ch["stages"]]
+                if all(pts):
+                    lines[p.net] = [(p.x, p.y)] + [(x, y) for _r, x, y in pts]
+        bad = polyline_crossings(lines)
+        for a, b in bad:
+            fails.append(f"8: {name}: the chains of {a} and {b} (pin, then "
+                         f"{', '.join(ch['stages'])}) cross")
+        report["input_chains"][name] = len(bad)
 
     # -- 7. the project's rules -----------------------------------------------------------
     if pro_text is not None:
@@ -1134,6 +1202,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  rule areas: {report.get('rule_areas')}")
     print(f"  net classes: {report.get('net_classes')}")
     print(f"  ordered groups, crossings: {report.get('ordered_groups')}")
+    print(f"  input chains, crossings: {report.get('input_chains')}")
     print(f"  routed items (tracks, vias): {report.get('routed_items')}")
     if fails:
         print(f"FAIL: {len(fails)} problem(s)")

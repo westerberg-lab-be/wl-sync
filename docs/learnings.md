@@ -43,7 +43,18 @@ What to do instead: when placing a repeated, ordered group (the parts of N ident
 channels between two pin rows), put the parts in the order of the pins they serve along
 the row, and leave the one unavoidable reorder to the end where layers are offered (here
 `J3`'s escape field, where In2.Cu is). Check it before routing:
-`check_breakout_placement.py` check 8 (`ORDERED_GROUPS`) fails any two parts of a declared
-group that stand in the reverse order of their served pins, and
-`gen_breakout_pcb.order_groups()` deals the group out in that order. A new board's
+`check_breakout_placement.py` check 8 (`ORDERED_GROUPS`, `INPUT_CHAINS`) fails any two
+parts of a declared group, or two inputs' chains, whose straight segments cross, and
+`gen_breakout_pcb.order_groups()` and `place_chain()` put the groups in order. A new board's
 repeated groups belong in `ORDERED_GROUPS` before its first route.
+
+**One axis is not enough; check the whole chain in 2-D** (task 11d, ruling 111). The first
+reorder put each clamp row in pin order along x, and the check (then 1-D) passed. The clamp
+trial still walled 7 to 9 of the 57 connections. Two causes, both invisible to a 1-D order:
+the inputs' pulldowns (`R239` to `R257`), a group nobody had declared, stood scrambled round
+the buffers' pin rows; and the diodes stood at depths from y 10.75 to 25.75, so straight
+segments to their pins crossed while their x order held. Check 8 now draws each part's straight
+segment to the pin it serves, and each input's whole chain (pin, pulldown, diode, series
+resistor), and fails any two that cross. `place_chain()` lays each stage out as one row in
+pin order, so the chains cannot cross. When a channel has several parts, declare every one of
+them and the order its net passes through them, before placing.

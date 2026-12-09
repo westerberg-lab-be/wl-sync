@@ -773,7 +773,7 @@ they were.
   on the placed board is clean (before: `R136`, `R128` and `C27` in the via columns).
 - **Routing.** Stages 2 to 10 are routed again on the new placement (task 11b).
 
-### Clamp rows ordered by task 11d (2026-12-09)
+### Clamp rows ordered by task 11d (2026-12-09; rulings 110 and 111)
 
 The user's decision (2026-12-09) and controller ruling R21: the input clamps' series
 resistors and diodes stand in the order of the buffer pins they serve (ruling 110).
@@ -789,23 +789,27 @@ series resistors and clamp diodes (along x, serving `U5` to `U7`) and the LED co
 (along y, serving `U56` to `U61`, ruling 108), each part serves exactly one pin, and no two
 parts' origins stand in the reverse order of their pins' centres.
 
-**The order** (`order_groups()`, after pass 3). West to east, the parts of `U5`'s pins 9
-to 2 (`EVT_D7` to `EVT_D0`), then `U6`'s 9 to 2 (`EVT_D15` to `EVT_D8`), then `U7`'s 4, 3,
-2 (`STIM_TRIG`, `RWD_CMD`, `STROBE`):
+**Superseded by ruling 111** (controller ruling R22, 2026-12-09). Ruling 110's order along x
+held, and the clamp trial still walled 7 to 9 of 57 connections. The pulldowns `R239` to
+`R257` were scrambled round the pin rows, and the diodes stood at many depths. Check 8 is now
+2-D: no two parts' straight segments to their pins cross, and no two inputs' chains cross
+(`INPUT_CHAINS`: pin, pulldown, diode, series resistor). `place_chain()` lays each stage out
+as one row along x, in pin order (`order_groups()` still deals out the LED column, which was
+already in order):
 
-- series resistors, in pass 3's own 19 slots: `R12` (103.75, 14.5), `R11`, `R10`, `R9`,
-  `R8`, `R7`, `R6`, `R5` (115.25, 14.5); `R20` (116.5, 17.75) to `R13` (126.5, 17.75);
-  `R23` (128.25, 14.5), `R22`, `R21` (131.5, 14.5);
-- diodes, placed again by pass 3's rule in that order, each courtyard wholly north of the
-  served pins' row (1 mm from the pad centres): `D11` (96.25, 18.25) to `D4` (127.75,
-  22); `D19` (132, 22) to `D12` (141.75, 10.75); `D22` (141.75, 5.5), `D21`, `D20`
-  (144.75, 19.75).
+- **pulldowns** (`R246` … `R255`, U5's then U6's then U7's): y 27.5, from x 73.0 to 131.5,
+  lying along the row 3.25 mm apart, each as near its pin as the order allows. Their
+  courtyards are 0.25 mm north of the buffers' texts (y 28.7).
+- **diodes** (`D11` … `D20`): y 22.0, from x 76.5 to 144.0, standing across the row (3.4 mm
+  wide) 3.75 mm apart. Each is as near the midpoint of its pulldown and its series resistor
+  as the order allows.
+- **series resistors** (`R12` … `R21`): y 15.0, from x 88.75 to 147.25, lying along the row
+  3.25 mm apart, centred on pass 3's slots. Their courtyards are 0.25 mm south of `J3`'s
+  text (y 13.9).
 
-A slot keeps its rotation or turns half round where that brings the part's signal pads
-nearer what they serve; each text takes the first free place near its courtyard. No
-reference changes; no other part or text moves (37 parts against f7bec0b's placed board,
-`R10` keeping its own slot). The one reorder left is `J3`'s escape to the resistors (the
-`*_TPC` nets), inside `J3`'s field, where stage 11 offers In2.Cu.
+Each part turns half round where that brings its signal pads nearer the next part of its
+chain, or its `J3` pin. 57 parts move against f7bec0b's placed board. No reference changes,
+and no other part or text moves.
 
 ### The board's mounting holes (task R0, 2026-11-22)
 

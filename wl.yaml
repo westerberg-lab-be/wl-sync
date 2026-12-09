@@ -370,5 +370,6 @@ learnings:
     what: >-
       Lessons from placing and routing the breakout board: rules carried only
       in a stage's acceptance test, forced crossings of repeated, ordered
-      groups as a placement defect (check 8 and order_groups), and running
-      the route driver directly when the search is slow.
+      groups as a placement defect, checked in 2-D over each input's whole
+      chain (check 8, order_groups, place_chain), and running the route
+      driver directly when the search is slow.

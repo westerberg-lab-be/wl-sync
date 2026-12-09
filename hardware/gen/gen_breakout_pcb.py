@@ -1524,18 +1524,15 @@ def _pass3(pl, todo: list[str], partial: bool = False) -> list[str]:
 
 
 LABEL_REACH_MM = 1.5    # how far from its courtyard a reordered part's text may stand
-# Groups placed again, once the groups before them are in order, by pass 3's own rule and in
-# the order of the pins they serve, before their slots are dealt out: the clamp diodes go
-# beside their series resistors (owner_of's rule 2), so each stands in its own input's way
-# from its resistor to its buffer pin. Dealt out over pass 3's first slots instead, two of
-# U5's diodes stood east of U6 (x 119, beside U6's own clamp nets' way to its pins).
-PLACE_AGAIN = ("clamp diodes",)
-PIN_ROW_GAP_MM = 1.0    # a placed-again part's courtyard to the served pins' row (pad centres)
+# The groups place_chain() lays out as rows (ruling 111); order_groups() deals out the rest.
+CHAIN_PLACED = ("clamp series resistors", "clamp diodes", "clamp pulldowns")
+LABEL_REACH_MAX_MM = 3.0   # place_chain's texts, in a dense row, may stand this far off
 
 
 def order_groups(pl) -> dict[str, list[tuple[str, str]]]:
-    """Ruling 110 (controller ruling R21): each of the placement check's ORDERED_GROUPS put in
-    the order of the pins its parts serve. Pass 3 puts each part beside what it serves, one at
+    """Ruling 110 (controller ruling R21): each of the placement check's ORDERED_GROUPS but
+    those place_chain() lays out as rows (CHAIN_PLACED, ruling 111) put in the order of the
+    pins its parts serve. Pass 3 puts each part beside what it serves, one at
     a time; the places it finds for a group (its slots) are kept, and the group's parts are
     dealt out over them again: along the group's axis, the part serving the first pin takes
     the first slot. A slot keeps its rotation, or turns half round where that leaves the
@@ -1544,6 +1541,8 @@ def order_groups(pl) -> dict[str, list[tuple[str, str]]]:
     part stays where pass 3 put it. Returns {group: [(part, the part whose slot it took)]}."""
     out = {}
     for name, g in chk.ORDERED_GROUPS.items():
+        if name in CHAIN_PLACED:
+            continue
         k = 0 if g["axis"] == "x" else 1
         refs = [r for r in g["parts"] if r in pl.at]
         assert len(refs) == len(g["parts"]), (name, sorted(set(g["parts"]) - set(refs)))
@@ -1560,21 +1559,6 @@ def order_groups(pl) -> dict[str, list[tuple[str, str]]]:
             got = chk.served_pins(own(ref), served)
             assert len(got) == 1, (name, ref, got)
             pin[ref] = got[0]
-        if name in PLACE_AGAIN:
-            assert not set(refs) & set(ANCHORS), (name, sorted(set(refs) & set(ANCHORS)))
-            pl._unreserve(refs + [r + " label" for r in refs])
-            # and on their own side of the served pins' row: a part beyond that row would
-            # bring its input's way across the other buffers' inputs to reach its pin
-            row = [(pin[r][2], pin[r][3])[1 - k] for r in refs]
-            side = sum((pl.at[r][1 - k] for r in refs)) / len(refs) - sum(row) / len(row)
-            near = min(row) if side < 0 else max(row)
-            within = [-1e9, -1e9, 1e9, 1e9]
-            within[(3 if side < 0 else 1) - k] = near - (PIN_ROW_GAP_MM if side < 0 else
-                                                         -PIN_ROW_GAP_MM)
-            for ref in refs:
-                del pl.at[ref], pl.boxes[ref], pl.pads[ref], pl.label_at[ref]
-            for ref in sorted(refs, key=lambda r: (pin[r][2], pin[r][3])[k]):
-                pl.auto(ref, within=tuple(within))
         libs = {pl.comps[r]["lib_id"] for r in refs}
         assert len(libs) == 1, (name, libs)         # like parts: one footprint, slots alike
         lib_id = libs.pop()
@@ -1646,6 +1630,212 @@ def order_groups(pl) -> dict[str, list[tuple[str, str]]]:
         out[name] = moved
     return out
 
+
+def _free_label(pl, ref, box, domain, first=(), avoid=(), reach=LABEL_REACH_MM):
+    """The first free place for `ref`'s text: `first`, then pass 3's four places, then any
+    place on a 0.1 mm grid within `reach` of the courtyard, nearest first; clear of `avoid`."""
+    w, h = label_size(ref)
+    grid = []
+    n = int(round(reach / 0.1))
+    cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+    for i in range(-n - 20, n + 21):
+        for j in range(-n - 20, n + 21):
+            px, py = round(cx + 0.1 * i, 3), round(cy + 0.1 * j, 3)
+            lb = (px - w / 2, py - h / 2, px + w / 2, py + h / 2)
+            gap = math.hypot(max(box[0] - lb[2], 0.0, lb[0] - box[2]),
+                             max(box[1] - lb[3], 0.0, lb[1] - box[3]))
+            if 0.1 <= gap <= reach:
+                grid.append((round(gap, 3), abs(i) + abs(j), px, py))
+    for pos in list(first) + pl._label_options(ref, box) + [(x, y) for _g, _d, x, y in sorted(grid)]:
+        lb = (pos[0] - w / 2, pos[1] - h / 2, pos[0] + w / 2, pos[1] + h / 2)
+        if any(chk.box_in_box(lb, r) for r in ALLOWED[domain]) and pl._label_ok(ref, pos) \
+                and not any(chk.boxes_overlap(lb, o) for o in avoid):
+            return pos
+    return None
+
+
+def _on_grid(xs, pitch):
+    """xs (in order, `pitch` or more apart) on the GRID_MM grid, still `pitch` or more apart
+    (`pitch` a whole number of grid steps): each rounded, then pushed on past its neighbour."""
+    out = []
+    for v in xs:
+        g = round(round(v / GRID_MM) * GRID_MM, 4)
+        if out and g < out[-1] + pitch - 1e-9:
+            g = round(out[-1] + pitch, 4)
+        out.append(g)
+    return out
+
+
+def _pav(ideal, pitch):
+    """Positions nearest `ideal` (least squares) in the same order, `pitch` or more apart."""
+    z = [v - i * pitch for i, v in enumerate(ideal)]
+    blocks = []                                       # [mean, count]
+    for v in z:
+        blocks.append([v, 1])
+        while len(blocks) > 1 and blocks[-2][0] > blocks[-1][0]:
+            m2, c2 = blocks.pop()
+            m1, c1 = blocks.pop()
+            blocks.append([(m1 * c1 + m2 * c2) / (c1 + c2), c1 + c2])
+    out = []
+    for m, c in blocks:
+        out += [m] * c
+    return [v + i * pitch for i, v in enumerate(out)]
+
+
+def place_chain(pl) -> dict[str, list[tuple[str, float, float, int]]]:
+    """Ruling 111 (controller rulings R21 and R22, the user's decisions of 2026-12-09): the input
+    chains (the placement check's INPUT_CHAINS) laid out as rows along x, one row per stage,
+    each in the order of the pins its parts serve, so that no two inputs' chains cross (check
+    8, in 2-D: straight segments between ordered rows cannot). For the input clamps, from the
+    buffers north:
+
+    - the pulldowns, one row just north of the buffers' pin row (courtyards COURTYARD_GAP_MM
+      off the buffers' courtyards and their texts), each as near the pin it serves as the
+      row's order allows (_pav);
+    - the diodes, one row midway between the pulldowns and the series resistors, each as near
+      the midpoint of its pulldown and its series resistor as the order allows;
+    - the series resistors, one row just south of J3 (COURTYARD_GAP_MM off J3's courtyard and
+      its text), centred where pass 3's 19 slots stood.
+
+    Resistors lie along the row (one text height a part, each text beside it); the diodes,
+    nearly square, stand across it, so 19 fit between the NI line and the board's east parts.
+    Each part turns half round where that brings its signal pads nearer what they join (its
+    J3 pin, the next part of its chain). Parts COURTYARD_GAP_MM apart, on the GRID_MM grid.
+    Nothing else moves; a part that would meet another, or leave its region, fails the build.
+    Returns {group: [(part, x, y, rot)]}."""
+    GAP = COURTYARD_GAP_MM
+    ch = chk.INPUT_CHAINS["input clamps"]
+    stages = ch["stages"]                     # pulldowns, diodes, series resistors
+    pins = {}                                 # net -> (buffer, x, y)
+    for u in ch["served"]:
+        for num, net in pl.pin_nets[u].items():
+            if num in pl.pads[u] and net not in chk.SEED_DOMAIN:
+                q = pl.pads[u][num]
+                pins[net] = (u, sum(t[0] for t in q) / len(q), sum(t[1] for t in q) / len(q))
+    parts, net_of, lib_of = {}, {}, {}
+    for st in stages:
+        refs = list(chk.ORDERED_GROUPS[st]["parts"])
+        assert not set(refs) & set(ANCHORS), (st, sorted(set(refs) & set(ANCHORS)))
+        libs = {pl.comps[r]["lib_id"] for r in refs}
+        assert len(libs) == 1, (st, libs)
+        lib_of[st] = libs.pop()
+        for r in refs:
+            ns = [n for n in pl.pin_nets[r].values() if n in pins]
+            assert len(ns) == 1, (st, r, ns)
+            net_of[r] = ns[0]
+        parts[st] = sorted(refs, key=lambda r: pins[net_of[r]][1])
+    pulls, diodes, series = (parts[st] for st in stages)
+    domain = {pl.dom["home"][r] for st in stages for r in parts[st]}
+    assert len(domain) == 1, domain
+    domain = domain.pop()
+    row_x = sum(pl.at[r][0] for r in series) / len(series)   # pass 3's series slots' middle
+    allref = [r for st in stages for r in parts[st]]
+    pl._unreserve(allref + [r + " label" for r in allref])
+    for r in allref:
+        del pl.at[r], pl.boxes[r], pl.pads[r], pl.label_at[r]
+
+    def lie(st, flat):
+        """(rotations, local box) of the stage's footprint lying along x (flat) or across."""
+        lib = lib_of[st]
+        by = {}
+        for rot in (0, 90, 180, 270):
+            b = placed_box(lib, 0.0, 0.0, rot)
+            by.setdefault((round(b[3] - b[1], 6) if flat else round(b[2] - b[0], 6)), []).append(
+                (rot, b))
+        got = by[min(by)]
+        return [rot for rot, _b in got], got[0][1]
+
+    def grid(v, down=False, up=False):
+        q = v / GRID_MM
+        return round((math.floor(q + 1e-9) if down else math.ceil(q - 1e-9) if up else round(q))
+                     * GRID_MM, 4)
+
+    def pitch(b):
+        return math.ceil((b[2] - b[0] + GAP) / GRID_MM - 1e-9) * GRID_MM
+
+    lh = LABEL_H_MM + 0.4                     # a text's height (label_size)
+    place = {}
+    rots = {}
+    # the pulldowns: north of every buffer's courtyard and text
+    rots[stages[0]], bp = lie(stages[0], flat=True)
+    edge = min(min(pl.boxes[u][1], pl.label_at[u][1] - label_size(u)[1] / 2)
+               for u in ch["served"])
+    yp = grid(edge - GAP - bp[3], down=True)
+    for r, x in zip(pulls, _on_grid(_pav([pins[net_of[r]][1] for r in pulls], pitch(bp)),
+                                    pitch(bp))):
+        place[r] = (x, yp)
+    # the series resistors: south of J3 and its text, centred on pass 3's row
+    rots[stages[2]], bs = lie(stages[2], flat=True)
+    edge = max(pl.boxes["J3"][3], pl.label_at["J3"][1] + label_size("J3")[1] / 2)
+    ys = grid(edge + GAP - bs[1], up=True)
+    xs = [row_x + (i - (len(series) - 1) / 2) * pitch(bs) for i in range(len(series))]
+    for r, x in zip(series, _on_grid(xs, pitch(bs))):
+        place[r] = (x, ys)
+    # the diodes: midway between, a text's height kept free under the series row
+    rots[stages[1]], bd = lie(stages[1], flat=False)
+    top = ys + bs[3] + GAP + lh + GAP
+    bot = yp + bp[1] - GAP
+    assert bot - top >= bd[3] - bd[1], ("no room for the diode row", top, bot)
+    yd = grid((top + bot) / 2 - (bd[1] + bd[3]) / 2)
+    yd = min(max(yd, grid(top - bd[1], up=True)), grid(bot - bd[3], down=True))
+    byn = {net_of[r]: r for r in pulls}
+    sbyn = {net_of[r]: r for r in series}
+    ideal = [(place[byn[net_of[d]]][0] + place[sbyn[net_of[d]]][0]) / 2 for d in diodes]
+    for d, x in zip(diodes, _on_grid(_pav(ideal, pitch(bd)), pitch(bd))):
+        place[d] = (x, yd)
+    # each part's turn: its signal pads nearest what they join (the chain's next parts' middles,
+    # its other nets' pads elsewhere)
+    stage_of = {r: st for st in stages for r in parts[st]}
+    chain = {}
+    for net in pins:
+        chain[net] = [pins[net][1:]] + [place[r] for st in stages for r in parts[st]
+                                         if net_of[r] == net]
+    final = {}
+    for r in allref:
+        st = stage_of[r]
+        lib = lib_of[st]
+        local = {num: (lx, ly) for num, lx, ly, _w, _h in geom(lib)["pads"]}
+        best = None
+        for rot in rots[st]:
+            cost = 0.0
+            for num, net in pl.pin_nets[r].items():
+                if net in chk.SEED_DOMAIN or num not in local:
+                    continue
+                px, py = place_point(*place[r], rot, *local[num])
+                if net in chain:
+                    pts = [q for q in chain[net] if q != place[r]]
+                else:
+                    pts = [(sum(q[0] for q in pl.pads[o][on]) / len(pl.pads[o][on]),
+                            sum(q[1] for q in pl.pads[o][on]) / len(pl.pads[o][on]))
+                           for o, on in pl.nets.get(net, ()) if o != r and o in pl.pads
+                           and on in pl.pads[o]]
+                if pts:
+                    cost += min(math.hypot(px - tx, py - ty) for tx, ty in pts)
+            if best is None or cost < best[0] - 1e-9:
+                best = (cost, rot)
+        final[r] = (place[r][0], place[r][1], best[1])
+    # every part where it is to stand, then each text
+    boxes = {}
+    for r in allref:
+        box = placed_box(lib_of[stage_of[r]], *final[r])
+        if not any(chk.box_in_box(box, a) for a in ALLOWED[domain]):
+            raise AssertionError(f"{r}: its row place {final[r]} leaves the {domain} region")
+        hit = pl._hit(box, GAP)
+        if hit is not None:
+            raise AssertionError(f"{r}: its row place {final[r]} meets {hit}")
+        boxes[r] = box
+        pl._reserve(box, r)                   # so the row's own parts are kept apart too
+    for r in allref:
+        pos = None
+        for reach in (LABEL_REACH_MM, LABEL_REACH_MAX_MM):
+            pos = _free_label(pl, r, boxes[r], domain, reach=reach)
+            if pos is not None:
+                break
+        if pos is None:
+            raise AssertionError(f"{r}: no free place for its reference text by its row place")
+        pl._unreserve([r])
+        pl._commit(r, *final[r], boxes[r], pos)
+    return {st: [(r, *final[r]) for r in parts[st]] for st in stages}
 
 def build(net_path: Path = NET_PATH, contract_path: Path = CONTRACT_PATH):
     seed_uuids("breakout")      # the same sources give the same uuids (task R1b)
@@ -1728,8 +1918,10 @@ def build(net_path: Path = NET_PATH, contract_path: Path = CONTRACT_PATH):
     assert not hit, f"the pair band {band} lands on {hit}"
     pl._reserve(band, "the pair band")
     _pass3(pl, left + [r for r in todo if not r.startswith("C") or r in PAIR_LATE_CAPS])
-    # ruling 110: the repeated, ordered groups in the order of the pins they serve
+    # rulings 110 and 111: the repeated, ordered groups in the order of the pins they serve,
+    # and the input chains as rows
     order_groups(pl)
+    place_chain(pl)
 
     # --- the board ----------------------------------------------------------
     b = Board(project="breakout", width=BOARD_W, height=BOARD_H,

@@ -463,7 +463,7 @@ def test_a_hole_moved_fails(board_text, contract):
     assert any(f.startswith("1:") and "H7" in f for f in fails), fails[:5]
 
 
-# ---- check 8: repeated, ordered groups (ruling 110, controller ruling R21) -------------------
+# ---- check 8: repeated, ordered groups and input chains, in 2-D (rulings 110 and 111) --------
 def test_order_crossings_counts_reversed_pairs():
     rows = [("A", 0.0, 10.0), ("B", 1.0, 11.0), ("C", 2.0, 12.0)]
     assert chk.order_crossings(rows) == []
@@ -481,22 +481,66 @@ def test_ordered_groups_are_declared_once_with_one_footprint(contract):
         assert g["axis"] in ("x", "y"), name
 
 
+def test_segments_cross():
+    assert chk.segments_cross((0, 0), (2, 2), (0, 2), (2, 0))
+    assert not chk.segments_cross((0, 0), (1, 0), (0, 1), (1, 1))       # parallel
+    assert not chk.segments_cross((0, 0), (1, 1), (1, 1), (2, 0))       # a shared end point
+    assert chk.segments_cross((0, 0), (2, 0), (1, 0), (1, 1))           # one ends on the other
+    assert not chk.segments_cross((0, 0), (1, 0), (2, 0), (3, 0))       # collinear, apart
+    assert chk.polyline_crossings({"a": [(0, 0), (1, 1), (2, 0)],
+                                   "b": [(0, 1.5), (2, 1.5)]}) == []
+    assert chk.polyline_crossings({"a": [(0, 0), (1, 2), (2, 0)],
+                                   "b": [(0, 1.5), (2, 1.5)]}) == [("a", "b")]
+
+
+def test_input_chains_name_declared_groups():
+    for name, ch in chk.INPUT_CHAINS.items():
+        assert ch["stages"] and set(ch["stages"]) <= set(chk.ORDERED_GROUPS), name
+        for st in ch["stages"]:
+            assert chk.ORDERED_GROUPS[st]["served"] == ch["served"], (name, st)
+
+
 @needs_kicad
 def test_ordered_groups_stand_in_the_order_they_serve(board_text, contract):
-    """Every ORDERED_GROUP on the fresh board: each part serves one pin, and no two parts
-    stand in the reverse order of their pins (check 8)."""
+    """Every ORDERED_GROUP on the fresh board: each part serves one pin, and no two parts'
+    straight segments to their pins cross; no two inputs' chains cross (check 8)."""
     fails, report = chk.run_checks(board_text, contract)
     assert not [f for f in fails if f.startswith("8:")], fails
     assert report["ordered_groups"] == {name: 0 for name in chk.ORDERED_GROUPS}
+    assert report["input_chains"] == {name: 0 for name in chk.INPUT_CHAINS}
+
+
+@needs_kicad
+def test_a_diode_moved_in_y_alone_fails(board_text, contract):
+    """The negative control the 1-D check missed (ruling 111): one of U6's clamp diodes moved
+    12 mm north, its x unchanged, keeps the group's order along x (order_crossings finds
+    nothing), and its input's chain now crosses its neighbours'."""
+    board = chk.read_board(board_text)
+    fps = {f.ref: f for f in board["footprints"]}
+    g = chk.ORDERED_GROUPS["clamp diodes"]
+    u6 = {p.net for p in fps["U6"].pads}
+    mine = sorted((r for r in g["parts"] if any(p.net in u6 for p in fps[r].pads)),
+                  key=lambda r: fps[r].x)
+    d = mine[len(mine) // 2]
+    text = _move(board_text, d, fps[d].x, fps[d].y - 12.0)
+    pin_x = {p.net: p.x for u in g["served"] for p in fps[u].pads}
+    moved = {f.ref: f for f in chk.read_board(text)["footprints"]}
+    rows = [(r, moved[r].x, next(pin_x[p.net] for p in moved[r].pads if p.net in pin_x
+                                 and p.net not in chk.SEED_DOMAIN)) for r in g["parts"]]
+    assert chk.order_crossings(rows) == []                    # the 1-D order holds
+    fails, report = chk.run_checks(text, contract)
+    net = next(p.net for p in fps[d].pads if p.net in pin_x and p.net not in chk.SEED_DOMAIN)
+    assert any(f.startswith("8: input clamps:") and net in f for f in fails), fails[:10]
+    assert report["input_chains"]["input clamps"] > 0
 
 
 @needs_kicad
 def test_two_clamp_parts_swapped_fail(board_text, contract):
     """The negative control: two series resistors of the clamp row swapped (each moved to the
-    other's origin), and two clamp diodes, are each seen as a crossing, naming both parts;
-    every other group is untouched."""
+    other's origin), two clamp diodes, and two pulldowns, are each seen as a crossing, naming
+    both parts; every other group is untouched."""
     fps = {f.ref: f for f in chk.read_board(board_text)["footprints"]}
-    for group in ("clamp series resistors", "clamp diodes"):
+    for group in ("clamp series resistors", "clamp diodes", "clamp pulldowns"):
         parts = sorted(chk.ORDERED_GROUPS[group]["parts"], key=lambda r: fps[r].x)
         a, b = parts[0], parts[-1]
         text = _move(_move(board_text, a, fps[b].x, fps[b].y), b, fps[a].x, fps[a].y)
