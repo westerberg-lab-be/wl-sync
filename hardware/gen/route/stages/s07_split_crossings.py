@@ -452,6 +452,17 @@ def chain_strip():
     return [rect_area(x0, y1, x1, j7[1], (F,))]
 
 
+def pos3v3_no_via():
+    """Ruling 112's third clause: no frame-clamp via in +3V3's In2.Cu finger along U5 to U7's
+    pin-20 row (stage 2's pos3v3_rects()[1]). Round the rows'
+    south the clamps run beside that finger, and their layer changes at its east end
+    (148.75, 37.95) and (150.9, 36.7) necked the plane to 1.9 mm, under the 2.0 mm that holds
+    until stage 12."""
+    from hardware.gen.route.search import rect_area
+    from hardware.gen.route.stages import s02_planes as s2
+    return [rect_area(*s2.pos3v3_rects()[1], ("F.Cu", "In1.Cu", "In2.Cu", "B.Cu"))]
+
+
 def clamp_field_b():
     """The clamps' own side of clamp_field(): B.Cu kept from them there, but for their way
     out of the gates' apron to their vias, so that they cross it on F.Cu."""
@@ -568,6 +579,7 @@ def route(ctx) -> None:
             kw["avoid"] += clamp_field()
         if net in CLAMPS:
             kw["avoid"] += clamp_field_b() + chain_box() + chain_strip()
+            kw["via_avoid"] += pos3v3_no_via()
         src = [term(a, net, lay)]
         dst = [term(b, net, lay)]
         t = time.time()
