@@ -422,6 +422,22 @@ def clamp_field():
     return [rect_area(j7[2] + 3.0, bufs[3] + 1.0, SPLIT_X - 0.12, 72.0, (F,))]
 
 
+def chain_box():
+    """Ruling 112 (controller ruling R23): the input clamps' rows and their buffers (the
+    placement check's INPUT_CHAINS, rows by ruling 111), from J3's courtyard south to the
+    buffers', across the rows' whole extent, as their courtyards stand on the placed board.
+    The frame clamps (CLAMPS) keep out of it on both outer layers: run straight through it, as
+    they did, each of the 19 inputs' diode-to-resistor links had to cross both of them by a
+    via beside its diode, and the clamp trial laid 51 of 57 (57 with them left out)."""
+    from hardware.gen.route.search import rect_area
+    ch = chk.INPUT_CHAINS["input clamps"]
+    refs = [r for st in ch["stages"] for r in chk.ORDERED_GROUPS[st]["parts"]]
+    cs = [placed.footprint(r).crtyd for r in refs + list(ch["served"])]
+    j3 = placed.footprint("J3").crtyd
+    return [rect_area(min(c[0] for c in cs), j3[3], max(c[2] for c in cs),
+                      max(c[3] for c in cs), FB)]
+
+
 def clamp_field_b():
     """The clamps' own side of clamp_field(): B.Cu kept from them there, but for their way
     out of the gates' apron to their vias, so that they cross it on F.Cu."""
@@ -537,7 +553,7 @@ def route(ctx) -> None:
         if net not in I2C + CLAMPS and ("x" in opt or "band" in opt or "j7" in opt):
             kw["avoid"] += clamp_field()
         if net in CLAMPS:
-            kw["avoid"] += clamp_field_b()
+            kw["avoid"] += clamp_field_b() + chain_box()
         src = [term(a, net, lay)]
         dst = [term(b, net, lay)]
         t = time.time()
