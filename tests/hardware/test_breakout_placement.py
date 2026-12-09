@@ -461,3 +461,47 @@ def test_a_hole_moved_fails(board_text, contract):
     hx, hy = chk.MOUNTING_HOLES["H7"]
     fails, _ = chk.run_checks(_move(board_text, "H7", hx + 0.5, hy), contract)
     assert any(f.startswith("1:") and "H7" in f for f in fails), fails[:5]
+
+
+# ---- check 8: repeated, ordered groups (ruling 110, controller ruling R21) -------------------
+def test_order_crossings_counts_reversed_pairs():
+    rows = [("A", 0.0, 10.0), ("B", 1.0, 11.0), ("C", 2.0, 12.0)]
+    assert chk.order_crossings(rows) == []
+    assert chk.order_crossings([("A", 0.0, 10.0), ("B", 1.0, 12.0), ("C", 2.0, 11.0)]) == [
+        ("B", "C")]
+    # a part level with another (the same place along the axis) is no crossing
+    assert chk.order_crossings([("A", 1.0, 12.0), ("B", 1.0, 11.0)]) == []
+
+
+def test_ordered_groups_are_declared_once_with_one_footprint(contract):
+    for name, g in chk.ORDERED_GROUPS.items():
+        assert len(set(g["parts"])) == len(g["parts"]), name
+        assert set(g["parts"]) <= set(contract["component_values"]), name
+        assert set(g["served"]) <= set(contract["component_values"]), name
+        assert g["axis"] in ("x", "y"), name
+
+
+@needs_kicad
+def test_ordered_groups_stand_in_the_order_they_serve(board_text, contract):
+    """Every ORDERED_GROUP on the fresh board: each part serves one pin, and no two parts
+    stand in the reverse order of their pins (check 8)."""
+    fails, report = chk.run_checks(board_text, contract)
+    assert not [f for f in fails if f.startswith("8:")], fails
+    assert report["ordered_groups"] == {name: 0 for name in chk.ORDERED_GROUPS}
+
+
+@needs_kicad
+def test_two_clamp_parts_swapped_fail(board_text, contract):
+    """The negative control: two series resistors of the clamp row swapped (each moved to the
+    other's origin), and two clamp diodes, are each seen as a crossing, naming both parts;
+    every other group is untouched."""
+    fps = {f.ref: f for f in chk.read_board(board_text)["footprints"]}
+    for group in ("clamp series resistors", "clamp diodes"):
+        parts = sorted(chk.ORDERED_GROUPS[group]["parts"], key=lambda r: fps[r].x)
+        a, b = parts[0], parts[-1]
+        text = _move(_move(board_text, a, fps[b].x, fps[b].y), b, fps[a].x, fps[a].y)
+        fails, report = chk.run_checks(text, contract)
+        got = [f for f in fails if f.startswith(f"8: {group}:")]
+        assert any(a in f and b in f for f in got), (group, fails[:10])
+        assert report["ordered_groups"][group] > 0
+        assert all(report["ordered_groups"][n] == 0 for n in chk.ORDERED_GROUPS if n != group)

@@ -23,6 +23,8 @@ one):
    so does each mounting hole's, `mh_<ref>`, a circle of MOUNTING_KEEPOUT_R_MM that no
    courtyard enters, outside the NI and Intan islands and the IO Board's outline.
 7. The project file carries the net classes, so that DRC is run against them.
+8. Each ORDERED_GROUP's parts stand along their row in the order of the pins they serve, so
+   that the group's nets need not cross one another (ruling 110, controller ruling R21).
 
 HOW A PART'S DOMAIN IS DERIVED (check 4). The netlist contract has no "domain" field. It has
 something better: which ground and which rails each part's pins are on. constraints.md §2
@@ -354,6 +356,50 @@ FIDUCIAL_CLEAR_MM = 3.0
 
 # the IO Board's two standoff holes, the eight mounting holes and the three fiducials
 MECHANICAL = set(IO_BOARD_HOLES) | set(MOUNTING_HOLES) | set(FIDUCIALS)
+
+# Repeated, ordered groups (ruling 110; controller ruling R21, the user's decision of
+# 2026-12-09). A group is a set of like parts, each serving one pin of the `served` parts by a
+# signal net (a net of no domain's seed: not a rail, not a ground). Along `axis` the parts
+# must stand in the order of the pins they serve: two parts whose order is the reverse of their
+# pins' order force their nets to cross, and stage 11 of task 11c could not lay the inputs'
+# clamp ends for that (one to four of 57 walled in every order tried, and PathFinder did not
+# converge in 5.5 hours). The parts are declared here once; the generator puts them in this
+# order (gen_breakout_pcb.order_groups) and this check holds them to it.
+ORDERED_GROUPS: dict[str, dict] = {
+    # J3's inputs: each series resistor's and clamp diode's clamped node runs to its input
+    # buffer's pin (U5, U6, U7, one row at y 31.1). J3's own pin order is the panel's and the
+    # buffers' the schematic's, and the two differ, so the crossings fall on J3's side, inside
+    # J3's escape field, where In2.Cu is offered (s02_planes.j3_field).
+    "clamp series resistors": {"parts": tuple(f"R{n}" for n in range(5, 24)),
+                               "served": ("U5", "U6", "U7"), "axis": "x"},
+    "clamp diodes": {"parts": tuple(f"D{n}" for n in range(4, 23)),
+                     "served": ("U5", "U6", "U7"), "axis": "x"},
+    # The LED resistors' column by the NI line (rulings 108 and 109), north to south, each
+    # beside its optocoupler's anode.
+    "LED column": {"parts": tuple(f"R{n}" for n in range(122, 153, 2))
+                   + ("R168", "R166", "R164", "R162", "R156"),
+                   "served": ("U56", "U57", "U58", "U59", "U61", "U60"), "axis": "y"},
+}
+
+
+def served_pins(part_pads, served_pads) -> list:
+    """The pads of `served_pads` [(ref, num, net, x, y)] on a signal net of `part_pads`
+    [(num, net, x, y)] (ORDERED_GROUPS): [(ref, num, x, y)]."""
+    nets = {n for _num, n, _x, _y in part_pads if n and n not in SEED_DOMAIN}
+    return [(r, num, x, y) for r, num, n, x, y in served_pads if n in nets]
+
+
+def order_crossings(rows) -> list:
+    """rows [(part, its origin along the axis, its served pin's centre along the axis)]: every
+    two parts in the reverse order of their pins, as (part, part), the first the one nearer
+    the axis's start. [] when the order matches."""
+    out = []
+    for i, ra in enumerate(rows):
+        for rb in rows[i + 1:]:
+            (a, pa, qa), (b, pb, qb) = sorted((ra, rb), key=lambda r: r[1])
+            if pa < pb - 1e-9 and qa > qb + 1e-9:
+                out.append((a, b))
+    return sorted(out)
 
 # ---------------------------------------------------------------------------
 # Reading the board file.
@@ -1008,6 +1054,30 @@ def run_checks(pcb_text: str, contract: dict,
         if boxes_overlap(disc, IO_BOARD_OUTLINE):
             fails.append(f"6: mounting hole {ref}'s keep-out is under the CM5 IO Board")
 
+    # -- 8. repeated, ordered groups -------------------------------------------------------
+    report["ordered_groups"] = {}
+    for name, g in ORDERED_GROUPS.items():
+        k = 0 if g["axis"] == "x" else 1
+        served = [(p.ref, p.num, p.net, p.x, p.y) for r in g["served"] if r in by_ref
+                  for p in by_ref[r].pads]
+        rows = []
+        for ref in g["parts"]:
+            f = by_ref.get(ref)
+            if f is None:
+                continue
+            pads = [(p.num, p.net, p.x, p.y) for p in f.pads]
+            pins = served_pins(pads, served)
+            if len(pins) != 1:
+                fails.append(f"8: {name}: {ref} serves {len(pins)} pins of {g['served']} "
+                             f"({[f'{r}.{n}' for r, n, _x, _y in pins]}), not one")
+                continue
+            rows.append((ref, (f.x, f.y)[k], (pins[0][2], pins[0][3])[k]))
+        bad = order_crossings(rows)
+        for a, b in bad:
+            fails.append(f"8: {name}: {a} and {b} stand in the reverse order of the pins they "
+                         f"serve along {g['axis']}, so their nets cross")
+        report["ordered_groups"][name] = len(bad)
+
     # -- 7. the project's rules -----------------------------------------------------------
     if pro_text is not None:
         try:
@@ -1063,6 +1133,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  pad-to-slot margin per straddler (mm): {report.get('straddler_pad_to_slot_mm')}")
     print(f"  rule areas: {report.get('rule_areas')}")
     print(f"  net classes: {report.get('net_classes')}")
+    print(f"  ordered groups, crossings: {report.get('ordered_groups')}")
     print(f"  routed items (tracks, vias): {report.get('routed_items')}")
     if fails:
         print(f"FAIL: {len(fails)} problem(s)")

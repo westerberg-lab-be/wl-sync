@@ -773,6 +773,40 @@ they were.
   on the placed board is clean (before: `R136`, `R128` and `C27` in the via columns).
 - **Routing.** Stages 2 to 10 are routed again on the new placement (task 11b).
 
+### Clamp rows ordered by task 11d (2026-12-09)
+
+The user's decision (2026-12-09) and controller ruling R21: the input clamps' series
+resistors and diodes stand in the order of the buffer pins they serve (ruling 110).
+
+**Why.** Pass 3 had put each clamp's series resistor (`R5` to `R23`) and diode (`D4` to
+`D22`) beside `J3`, so the row followed `J3`'s pin order, while each net runs on to a pin
+of `U5`, `U6` or `U7` in another order. 56 pairs of resistors and 52 of diodes stood in the
+reverse order of their buffer pins; the engine, KiCadRoutingTools and 5.5 hours of
+`negotiate()` all failed on those 57 connections (task 11c).
+
+**The check.** `check_breakout_placement.py` check 8 (`ORDERED_GROUPS`): for the clamp
+series resistors and clamp diodes (along x, serving `U5` to `U7`) and the LED column
+(along y, serving `U56` to `U61`, ruling 108), each part serves exactly one pin, and no two
+parts' origins stand in the reverse order of their pins' centres.
+
+**The order** (`order_groups()`, after pass 3). West to east, the parts of `U5`'s pins 9
+to 2 (`EVT_D7` to `EVT_D0`), then `U6`'s 9 to 2 (`EVT_D15` to `EVT_D8`), then `U7`'s 4, 3,
+2 (`STIM_TRIG`, `RWD_CMD`, `STROBE`):
+
+- series resistors, in pass 3's own 19 slots: `R12` (103.75, 14.5), `R11`, `R10`, `R9`,
+  `R8`, `R7`, `R6`, `R5` (115.25, 14.5); `R20` (116.5, 17.75) to `R13` (126.5, 17.75);
+  `R23` (128.25, 14.5), `R22`, `R21` (131.5, 14.5);
+- diodes, placed again by pass 3's rule in that order, each courtyard wholly north of the
+  served pins' row (1 mm from the pad centres): `D11` (96.25, 18.25) to `D4` (127.75,
+  22); `D19` (132, 22) to `D12` (141.75, 10.75); `D22` (141.75, 5.5), `D21`, `D20`
+  (144.75, 19.75).
+
+A slot keeps its rotation or turns half round where that brings the part's signal pads
+nearer what they serve; each text takes the first free place near its courtyard. No
+reference changes; no other part or text moves (37 parts against f7bec0b's placed board,
+`R10` keeping its own slot). The one reorder left is `J3`'s escape to the resistors (the
+`*_TPC` nets), inside `J3`'s field, where stage 11 offers In2.Cu.
+
 ### The board's mounting holes (task R0, 2026-11-22)
 
 The user's decision: "Use these 8"; then (5, 20), which lies under the CM5 IO Board (x 0 to

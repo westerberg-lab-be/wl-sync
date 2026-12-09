@@ -209,14 +209,21 @@ def ison12_rects():
 
 def j3_field():
     """+5V's hole over J3's In2.Cu escape field (the controller's ruling, task R12 fix round
-    1): J3's pin field and, east of the first series resistor's column, the escapes' via rows
-    between R5-R22. J3 and its resistors are where rev A put them (floorplan.md §R.1), so the
-    field is rev A's, now read from the placed pads."""
+    1): J3's pin field and, east of the series resistors' first column, the escapes' via rows
+    down to the series resistors' north row. Read from the placed pads: J3's, and the clamp
+    series resistors' (the placement check's ORDERED_GROUPS; ruling 110 orders them by the
+    input buffers' pins, so which of R5 to R23 stands westmost is the placement's, and the
+    field is the row's, not one resistor's). The north row: the resistors with a pad within
+    1 mm of the northmost pad. Rev A's figures from its R5, the westmost of that row then:
+    the field 1.75 mm west of its pads, 2.325 mm north of them and 1.025 mm south."""
     xs = [p.x for p in placed.pads_of("J3")]
     ys = [p.y for p in placed.pads_of("J3")]
     x0, x1, y0 = min(xs) - 1.545, max(xs) + 2.345, min(ys) - 1.2
-    y1 = _y("R5.2") + 1.025
-    xr, yr = _x("R5.1") - 1.75, _y("R5.1") - 2.325
+    rs = [placed.pads_of(r) for r in chk.ORDERED_GROUPS["clamp series resistors"]["parts"]]
+    top = min(p.y for ps in rs for p in ps)
+    row = [ps for ps in rs if min(p.y for p in ps) <= top + 1.0]
+    y1 = max(p.y for ps in row for p in ps) + 1.025
+    xr, yr = min(p.x for ps in row for p in ps) - 1.75, top - 2.325
     return [(x0, y0), (x1, y0), (x1, y1), (xr, y1), (xr, yr), (x0, yr)]
 
 
