@@ -58,3 +58,32 @@ segment to the pin it serves, and each input's whole chain (pin, pulldown, diode
 resistor), and fails any two that cross. `place_chain()` lays each stage out as one row in
 pin order, so the chains cannot cross. When a channel has several parts, declare every one of
 them and the order its net passes through them, before placing.
+
+## Two parallel tracks on F.Cu and B.Cu are a wall (rev B, task 11d, 2026-12-09)
+
+**Two nets run side by side, one on each outer layer, wall everything that has to cross
+them on a two-layer search.** Ruling 112 sent stage 7's two frame clamps round the input
+rows' south, and the engine laid them along y 38.0 from x 71.5 to 148.7, one on F.Cu and one
+on B.Cu, just south of the buffers' courtyards. Every net between the buffers and `J7` has
+to cross there, and task 11b's J7 probe, which had laid 23 of 23, lost its first two legs.
+Keeping the pair on one layer (B.Cu, ruling 112's second clause, `s07.chain_strip()`) gave
+23 of 23 on stages 2 to 7. Before routing a long net across a field that later stages must
+cross, decide which layer the crossings will use and keep the long net off it. After
+re-routing an early stage, re-run the probes of the stages that cross its copper: the
+partial judge cannot see a wall, because it checks only what has been laid. Nor does it
+hold the plane-neck floor: the same re-route's layer changes then necked +3V3's In2.Cu
+finger to 1.9 mm with the partial judge at exit 0, and only `test_stage_02_planes` caught
+it (ruling 112's third clause). Check necks with that test after every re-route.
+
+## A leg's source must not hold its own goal (rev B, task 11d, 2026-12-09)
+
+**A search from all of a net's copper (`Copper(net)`) to one of its pads "succeeds" with
+nothing laid when a fixed piece already sits on that pad.** Stage 11's rev-B rewrite joined
+each input to its pair's pins from `own(net)`, and the pairs' fixed in-body stubs (`Pair`)
+touch those pins, so every pair leg logged "ok" in a second and the stage ended with 68 nets
+in pieces. Rev A had guarded this with `terms()`: each piece its own terminal, a fixed
+piece entered only at its exit. Stage 11's rewrite (parked on `breakout-rev-b-11d-wip`
+until stage 11 lands) now joins pieces (`join()`: `_groups()` for the pieces, `Pair.exits`
+for the fixed ones) and fails a leg that leaves the count of pieces unchanged. When a rewrite drops a helper that looks like bookkeeping, find out what it
+guarded before deleting it; and check a stage's legs by its pieces, not by its log.
+
