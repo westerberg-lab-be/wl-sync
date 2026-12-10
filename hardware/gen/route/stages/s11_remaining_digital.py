@@ -95,6 +95,20 @@ GAP_CH = (87.96, 88.505, 89.05)                       # input channels in the ga
 BODY_CH = 85.35                                       # input channel in U_a's body
 UB_CH = (92.65, 93.2, 93.75, 94.3)                    # input channels in U_b's body
 TOP_DY, BOT_DY = -0.725, 0.6       # the channels' ends, off the first and last rows (0, 9)
+# Rev A's staggered LED-branch fan-out (b27d0ff), in rev A's frame: each output's branch
+# leaves U_a's body along its LED channel and turns TURN_PITCH past the previous one's turn,
+# the westmost channel first, to a via: north (rows 0 to 3) west to NORTH_VX, south (rows 4 to
+# 7) east to SOUTH_VX. The south strip is kept clear of parts (ruling 116, gen_breakout_pcb's
+# _exit_strip(), whose EXIT_SOUTH is BOT_DY less half a pad, three turns and a via's radius).
+TURN_PITCH = 0.8
+NORTH_VX, SOUTH_VX = 80.0, 84.2
+# Rev B: U10's south channels are closed in. Stage 6's BARCODE_BUF crosses under them on
+# B.Cu (y 163.0, 0.725 mm south of U10's last row), C153 stands east of them (its DGND pad
+# from x 89.25), H10's keep-out (3.6 mm round (84, 166)) west and C27 south: no via fits
+# there, three turns 0.8 mm apart. So U10's south branches end, as task 11d's did, at the
+# channels' ends with no via (rev A left EVT_STROBE_BUF's without one too, NO_BRANCH_VIA),
+# and are taken on F.Cu from there.
+NO_SOUTH_FAN = frozenset(["U10"])
 
 
 class Pair:
@@ -106,12 +120,15 @@ class Pair:
         self.y = [_r(y + 0.65 * k) for k in range(10)]
         self.a, self.b, self.outs, self.ins = a, b, outs, ins
         self.copper, self.exits = [], {}
+        self.exit_lays = {}     # (net, exit): the layers it is taken on, where not every one
 
     def X(self, v):
         return _r(v + self.dx)
 
-    def exit(self, net, x, y):
+    def exit(self, net, x, y, lays=None):
         self.exits.setdefault(net, []).append((_r(x), _r(y)))
+        if lays:
+            self.exit_lays[(net, (_r(x), _r(y)))] = lays
 
     def build(self):
         y, X = self.y, self.X
@@ -123,10 +140,22 @@ class Pair:
                             _t(net, (xa, yr), (xj, yr), layer=B),
                             _t(net, (xj, yr), (xb, yr), layer=B), _v(net, xb, yr),
                             _t(net, (X(STUB_B), yr), (xb, yr)), _v(net, xj, yr)]
-            ch = X(LED_CH[r] if r < 4 else LED_CH[7 - r])
-            pts = [(xj, yr), (ch, yr), (ch, top if r < 4 else bot)]
-            self.copper.append(_t(net, *pts))
-            self.exit(net, *pts[-1])
+            # the LED branch: along its channel out of the body, then a staggered turn to a via
+            if r < 4:                       # north: row 3, the westmost channel, turns first
+                ch, h, vx = X(LED_CH[r]), top - TURN_PITCH * (3 - r), X(NORTH_VX)
+            elif self.a in NO_SOUTH_FAN:    # south, closed in: the channel's end, no via
+                ch = X(LED_CH[7 - r])
+                pts = [(xj, yr), (ch, yr), (ch, bot)]
+                self.copper.append(_t(net, *pts))
+                self.exit(net, *pts[-1])
+                continue
+            else:                           # south: row 4, the westmost, turns last
+                ch, h, vx = X(LED_CH[7 - r]), bot + TURN_PITCH * (7 - r), X(SOUTH_VX)
+            pts = [(xj, yr), (ch, yr), (ch, _r(h)), (vx, _r(h))]
+            self.copper += [_t(net, *pts), _v(net, *pts[-1])]
+            # taken on from the via on the layers its branch does not arrive on (rev A's
+            # exit_layers()), so that the via is used on two layers, not joined on F.Cu alone
+            self.exit(net, *pts[-1], lays=(B, I2))
         for r, net in sorted(self.ins.items()):
             yr = y[r]
             if r in (1, 2, 3):
@@ -655,7 +684,7 @@ def group(state, items, tries, say=print):
 
 
 def route(ctx) -> None:
-    from hardware.gen.route.search import Copper, route_connection
+    from hardware.gen.route.search import LAYERS, Copper, route_connection
     from hardware.gen.route.stages import s07_split_crossings as s7
     from hardware.gen.route.stages import s09_analog_distribution as s9
     from hardware.gen.route.stages import s10_comparators as s10
@@ -714,10 +743,11 @@ def route(ctx) -> None:
     # and lays nothing. A piece is its pads and its copper clipped to its box; a piece that
     # holds a pair's exit (Pair.exits: the end of a fixed stub out of the pair's body) is that
     # exit only, so that the pair's construction is entered where it was built to be.
-    exits = {}
+    exits, exit_lays = {}, {}
     for pr in pairs():
         for net, qs in pr.exits.items():
             exits.setdefault(net, []).extend(qs)
+        exit_lays.update(pr.exit_lays)
 
     def pts_of(piece):
         return [P[k].at for k in piece[0]] + [tuple(q) for q in piece[1]]
@@ -725,7 +755,8 @@ def route(ctx) -> None:
     def terms(net, piece):
         ex = [q for q in exits.get(net, ()) if any(math.dist(q, c) < 1e-3 for c in piece[1])]
         if ex:
-            return [Copper(net, clip=(x - 0.25, y - 0.25, x + 0.25, y + 0.25)) for x, y in ex]
+            return [Copper(net, layers=exit_lays.get((net, (x, y)), LAYERS),
+                           clip=(x - 0.25, y - 0.25, x + 0.25, y + 0.25)) for x, y in ex]
         out = [P[k] for k in piece[0]]
         if piece[1]:
             xs = [q[0] for q in piece[1]]
