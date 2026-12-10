@@ -5,8 +5,8 @@ Board frame, mm, y down. Every via 0.6 mm on a 0.3 mm drill (N-14), none in or w
 of an SMD pad (N-16); every track 0.2 mm (Default), 0.25 mm on the ANALOG *_THR nets (N-7);
 nothing crosses the split (G-10: the G-11 nets crossed at stage 7). The nets:
 - the comparator outputs (K-24), from their stage-7 copper on: PD1_COMP to J7.38, U14.3,
-  TP20, U73.2, U11.2/U11.6 and R113; PD2_COMP to J7.40, TP21, U54.1, U73.3, U11.3/U11.7 and
-  R116; ACC_TRIG to J7.22, TP22, U54.13, U11.4 and R119;
+  TP20, U73.2, U11.2/U11.8 and R113; PD2_COMP to J7.40, TP21, U54.1, U73.3, U11.3/U11.9 and
+  R116; ACC_TRIG to J7.22, TP22, U54.13, U11.4 and R119 (U11's pins by ruling 117);
 - the four threshold nets from U55 (MCP4728, MSOP-10) to U54 (K-25) and their test points
   (TP16 to TP19, rev B), and the six hysteresis nodes of U54 and U76 (K-26:
   PD1/PD2/ACC_TRIG/A_MISC1_COMP_FB, CAM_FRAME_EYE/BEH_FB);
@@ -24,10 +24,11 @@ and the engine routes the field from U55's fan-out (fanout()) on. Fixed copper:
   on S-5 neck-downs that end inside the courtyard, and the AGND pin 10 go east to a column
   of vias in the pocket between the pads' ends and ACC_TRIG, 0.8 mm apart; pins 7
   (PD2_COMP_THR) and 6 (PD1_COMP_THR) go west on necks to vias in the body, 0.8 mm apart.
-- U11 (u11(), from its pads): its inputs interleave (2 PD1, 3 PD2, 4 ACC, 5 RHS, 6 PD1, 7 PD2,
-  8 and 9 RHS), so both pairs join on the inner side: PD1_COMP by two vias in the body and
-  B.Cu between, PD2_COMP by F.Cu through the body west of them. U11.4 to U11.9 keep their
-  outer ends, and R12's RHS_STIM_OUT keeps two via sites east of pin 5 and of pins 8/9
+- U11 (u11(), from its pads and their nets): its inputs interleave (ruling 117: 2 PD1, 3 PD2,
+  4 ACC, 5 to 7 RHS, 8 PD1, 9 PD2; rev A's and ruling 117's predecessor had 6 PD1, 7 PD2, 8
+  and 9 RHS), so both pairs join on the inner side: PD1_COMP by two vias in the body and B.Cu
+  between, PD2_COMP by F.Cu through the body west of them. The pins between keep their outer
+  ends, and R12's RHS_STIM_OUT keeps two via sites east of its first pin and of its last two
   (r12_sites(), held clear). Rev B moved U11 as a body (5 mm east, 26 mm north): the offsets
   are rev A's.
 - THE USB PAIR (usb(), from the pads): round U66's north end on F.Cu, 0.2 mm tracks 0.4 mm
@@ -133,27 +134,39 @@ def fanout() -> list[dict]:
 
 # ---- U11's inputs ----------------------------------------------------------------------------
 # rev A's offsets from U11's pads (U11 moved as a body in rev B)
-P_DX = -1.3                # PD1_COMP's vias in U11's body, west of pins 2 and 6
+P_DX = -1.3                # PD1_COMP's vias in U11's body, west of its two input pins
 LANE_DX = -2.0             # PD2_COMP's lane through the body, west of the pin column
-R12_AT = [("5", 1.4, 0.0), ("9", 1.35, 0.175)]    # RHS_STIM_OUT's via sites (R12), kept clear
+# RHS_STIM_OUT's via sites (R12), kept clear: east of its first input pin, and east of its
+# last, toward the one before it ("first", "last": of RHS_STIM_OUT's input pins, ruling 117)
+R12_AT = [("first", 1.4, 0.0), ("last", 1.35, 0.175)]
 
 
 def _u11(num):
     return placed.at(f"U11.{num}")
 
 
+def _u11_inputs(net) -> list[str]:
+    """U11's input pins (2 to 9) on `net`, in pin order, from the placed pads (ruling 117
+    reordered them; nothing here types a pin)."""
+    return [str(n) for n in range(2, 10) if placed.pad(f"U11.{n}").net == net]
+
+
 def r12_sites():
-    return [(_r(_u11(n)[0] + dx), _r(_u11(n)[1] + dy)) for n, dx, dy in R12_AT]
+    rhs = _u11_inputs("RHS_STIM_OUT")
+    pins = {"first": rhs[0], "last": rhs[-1]}
+    return [(_r(_u11(pins[k])[0] + dx), _r(_u11(pins[k])[1] + dy)) for k, dx, dy in R12_AT]
 
 
 def u11() -> list[dict]:
-    p2, p3, p6, p7 = _u11("2"), _u11("3"), _u11("6"), _u11("7")
-    a, b = (p2[0] + P_DX, p2[1]), (p6[0] + P_DX, p6[1])
-    xl = p3[0] + LANE_DX
-    return [_t("PD1_COMP", p2, a), _v("PD1_COMP", *a),
+    (n1a, n1b), (n2a, n2b) = _u11_inputs("PD1_COMP"), _u11_inputs("PD2_COMP")
+    assert int(n1a) + 1 == int(n2a) and int(n1b) + 1 == int(n2b), (n1a, n1b, n2a, n2b)
+    p1a, p2a, p1b, p2b = _u11(n1a), _u11(n2a), _u11(n1b), _u11(n2b)
+    a, b = (p1a[0] + P_DX, p1a[1]), (p1b[0] + P_DX, p1b[1])
+    xl = p2a[0] + LANE_DX
+    return [_t("PD1_COMP", p1a, a), _v("PD1_COMP", *a),
             _t("PD1_COMP", a, b, layer=B), _v("PD1_COMP", *b),
-            _t("PD1_COMP", b, p6),
-            _t("PD2_COMP", p3, (xl, p3[1]), (xl, p7[1]), p7)]
+            _t("PD1_COMP", b, p1b),
+            _t("PD2_COMP", p2a, (xl, p2a[1]), (xl, p2b[1]), p2b)]
 
 
 # ---- the USB pair (N-9) ----------------------------------------------------------------------
@@ -277,6 +290,37 @@ def site_keep():
     return [rect_area(x - 0.62, y - 0.62, x + 0.62, y + 0.62, (F, B)) for x, y in r12_sites()]
 
 
+# Ruling 117: stage 11's K-33 at U11/U73 runs PD2_COMP_BUF and PD1_COMP_BUF east on B.Cu
+# along their own U11 rows (the first two, pins 11 and 12) to vias in U73's body, which U73's
+# pins 17 and 18 reach on F.Cu up the body's west side. This stage keeps out of both: B.Cu
+# over the two rows, from U11's west column's inner end to K33_U73_DX into U73's body, and
+# F.Cu up that strip of U73's body to U73's pins' rows, each K33_KEEP_MARGIN past the rows
+# (a via's radius, N-16's 0.2 mm and half a track); no via of this stage goes in either.
+K33_LEGS = ("PD2_COMP_BUF", "PD1_COMP_BUF")
+K33_U73_DX = 2.0
+K33_KEEP_MARGIN = 0.6
+
+
+def k33_keep():
+    """([Area] no track enters, [Area] no via goes in): ruling 117's K-33 ways at U11/U73."""
+    from hardware.gen.route.search import rect_area
+    a = [placed.at(f"U11.{n}") for n in range(11, 15)
+         if placed.pad(f"U11.{n}").net in K33_LEGS]
+    b = [placed.at(f"U73.{n}") for n in range(11, 19)
+         if placed.pad(f"U73.{n}").net in K33_LEGS]
+    assert len(a) == len(b) == 2, (a, b)
+    m = K33_KEEP_MARGIN
+    x0 = placed.box("U11.11")[2]
+    xu0 = placed.box("U73.17")[2]
+    xu1 = xu0 + K33_U73_DX
+    y0, y1 = min(q[1] for q in a) - m, max(q[1] for q in a) + m
+    yb = max(q[1] for q in b) + m
+    band = rect_area(x0, y0, xu1, y1, (B,))
+    col = rect_area(xu0, y0, xu1, yb, (F,))
+    allc = (F, B, "In1.Cu", "In2.Cu")
+    return [band, col], [rect_area(x0, y0, xu1, y1, allc), rect_area(xu0, y0, xu1, yb, allc)]
+
+
 # Later stages' pads that this stage's legs walled in development (the escape probe): their
 # ways out are found on the board before the legs and reserved (stage 9's protect_ways), and
 # must be PROTECT_WAYS's. Rev A's were round its U11, U68, U73 and U76; rev B's are found
@@ -333,8 +377,9 @@ def route(ctx) -> None:
     say = print
     P = {p.key: p for p in ctx.grid.pads}
     t0 = time.time()
-    avoid = s7.walls() + site_keep() + protect_ways(ctx)
-    via_avoid = s9.no_via()
+    k33, k33_v = k33_keep()
+    avoid = s7.walls() + site_keep() + protect_ways(ctx) + k33
+    via_avoid = s9.no_via() + k33_v
     fan, fan_keep = u11_keep(ctx)
 
     def lay(path):
@@ -431,9 +476,11 @@ PRE_STUCK: frozenset = frozenset()
 
 # Stage 11's U11 fan-out (rev A's plan, s11 U11_Y and TPC_PLAN): each west-column pin leaves
 # on an F.Cu stub straight out of its pad to a via, the panel nets' neighbours on opposite
-# sides (N-13's 0.6 mm holds between two U11 nets' tracks): 13, 14, 16 and 18 east into the
-# body, 15, 17 and 19 west; RHS_STIM_OUT_BUF's 11 and 12 either side. {pin: sides}
-U11_FAN = {11: "we", 12: "we", 13: "e", 14: "e", 15: "w", 16: "e", 17: "w", 18: "e", 19: "w"}
+# sides (N-13's 0.6 mm holds between two U11 nets' tracks): 11, 12, 14, 16 and 18 east into
+# the body, 15, 17 and 19 west; RHS_STIM_OUT_BUF's 13 either side. Ruling 117 put PD2_COMP_BUF
+# and PD1_COMP_BUF on 11 and 12 (they were 13 and 14, which RHS_STIM_OUT_BUF now has; it had
+# 11 and 12), so each pin keeps the side its net had. {pin: sides}
+U11_FAN = {11: "e", 12: "e", 13: "we", 14: "e", 15: "w", 16: "e", 17: "w", 18: "e", 19: "w"}
 U11_FAN_MIN, U11_FAN_MAX, U11_FAN_STEP = 0.9, 4.0, 0.05     # the via's offset from the pad
 U11_PINS = frozenset(f"U11.{k}" for k in U11_FAN)
 
