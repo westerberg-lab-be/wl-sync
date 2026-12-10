@@ -4,16 +4,16 @@
   "copper drawings": 0,
   "footprints": 568,
   "other": 45,
-  "tracks": 1205,
-  "vias": 266,
+  "tracks": 1503,
+  "vias": 308,
   "zones": 30
  },
  "digests": {
   "copper drawings": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
   "footprints": "d6192fceb80935448441e16b6f34f43d46ccd4c4688d08b42b2ee510ca1569d7",
   "other": "c7a592eea2949c040bdff6f679dec88e0afae8390035f3f8b7735e048e0f0916",
-  "tracks": "51cb219c6509748ea08d5c8dfbd90d6863c704c417a3b06fab313c1d7198f235",
-  "vias": "8ee7a43b2fd95f022ba67c41cce261a86a5dfd3ee0536429c79d638210d4c24c",
+  "tracks": "f2efdd6a5acd73510bca55cf74f0ca22cfa4711e74acdc1259e4f2c254f57aad",
+  "vias": "bc2abc68f45e3de74568b3974b05087f1d322522edf233562801237f9b2a23ff",
   "zones": "6139b14b72728c25979f9fd164a16450e5f8ef2ced62b99037d75fc6acded4c9"
  },
  "route_files": {
@@ -21,9 +21,10 @@
   "stage-03.json": "3b4aab806605f035ffc5ccc051c6863a345003a40fa6fc3d42f905c4d476d228",
   "stage-04.json": "57a90be66e4cb132df6b9d1659e388e82e831467dadc42dda8ab7e8698d38a72",
   "stage-05.json": "cfc34188365beaa18ddfadc984e10a85f759fcb1b6d61ae9e9e02fca8f5622e7",
-  "stage-06.json": "084e7d1914c62e6279fe592250886001cf77b5fb47f45f9501b1d2c2cd8ccd09"
+  "stage-06.json": "084e7d1914c62e6279fe592250886001cf77b5fb47f45f9501b1d2c2cd8ccd09",
+  "stage-07.json": "ef611850e0e6802780ecad7a107c555be3886d295e7860d155dc9b49256b4ea5"
  },
  "schema": "wl-sync-route-built",
- "through": 6,
+ "through": 7,
  "version": 1
 }
