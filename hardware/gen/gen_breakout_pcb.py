@@ -387,10 +387,24 @@ J4_ANCHOR = (chk.J4_PAD_CENTRE[0] - _J4_OFF[0], chk.J4_PAD_CENTRE[1] - _J4_OFF[1
 _Y11 = (_pads_extent(placed_pads(J4_FOOTPRINT, *J4_ANCHOR))[1] - PAIR_SOUTH
         - _pads_extent(placed_pads(PAIR_FOOTPRINT, 0.0, 0.0, 180))[3])
 for _k, (_a, _b) in enumerate((("U11", "U73"), ("U9", "U71"), ("U8", "U70"))):
+    if _a == "U11":                     # ruling 119: placed below, out of the tongue
+        continue
     _dx = -PAIR_WEST if _a == "U8" else 0.0
     _y = round(_Y11 - PAIR_PITCH * _k, 3)
     ANCHORS[_a] = (NI_X + 14.0 + _dx, _y, 180)
     ANCHORS[_b] = (NI_X + 23.0 + _dx, _y, 180)
+# Ruling 119 (the user's approval of 2026-12-10, task 11i): U11/U73 leave the tongue. In it,
+# U11's four J3 outputs (N-13 panel nets) ran about 130 mm north through the pairs' bands and
+# took the space the pair outputs need (task 11h's corridor trial, 14 of 17). They stand in
+# the DGND area under the IO Board instead (X-3: low parts), north of J7 and east of the fan
+# of J7's legs from U5-U7 (its east edge, U7 at (128, 37) to J7.36 at (146.2, 94.5), is at
+# x 132 at y 50), so that the J3 outputs run north past U7's east end and the inputs face
+# the comparator outputs' stage-7 copper. U73 stays U11_TO_U73 east (K-33). The chain above
+# still places U9/U71 and U8/U70 from _Y11, J4's north pads less PAIR_SOUTH.
+U11_AT = (141.5, 53.5)
+U11_TO_U73 = 9.0       # rev A's and ruling 108's: NI_X + 23 against NI_X + 14
+ANCHORS["U11"] = (U11_AT[0], U11_AT[1], 180)
+ANCHORS["U73"] = (U11_AT[0] + U11_TO_U73, U11_AT[1], 180)
 ANCHORS["U10"] = (NI_X + 14.0, 158.75, 180)
 ANCHORS["U72"] = (NI_X + 23.0, 158.75, 180)
 PAIR_NORTH = 6.0     # rev A: a pair's own copper reached 7.15 mm north of its pads at most
@@ -439,9 +453,10 @@ for _ref, (_u, _pin) in LED_RESISTORS.items():
 # west for U11, with the rail pad (1) east, away from those legs, and the input pad (2) west:
 # at x 103.75, rail pads west, the legs walled R116.1 and R184.1. LED_PITCH apart, each
 # reference text just above it, as in the LED resistors' column.
+# Ruling 119: they move with U11, at the same offsets (18 mm east of it, from 4.5 mm north).
 U11_PULLUPS = ("R119", "R113", "R116", "R184")
 for _k, _ref in enumerate(U11_PULLUPS):
-    ANCHORS[_ref] = (NI_X + 32.0, round(_Y11 - 4.5 + LED_PITCH * _k, 3), 180)
+    ANCHORS[_ref] = (U11_AT[0] + 18.0, round(U11_AT[1] - 4.5 + LED_PITCH * _k, 3), 180)
 
 # The reward logic (U13 debounce, U69 one-shot, U12 OR with RWD_CMD): rev A's tongue behind
 # J5 has no room left in rev B, so it goes in the DGND strip between J7 and the Intan line,
@@ -1499,16 +1514,19 @@ def rules_for(contract: dict) -> tuple[str, str]:
 # ===========================================================================
 def pair_band(pl) -> tuple[float, float, float, float]:
     """The pairs behind J4 and the bands between them (ruling 108): from U8's output pads
-    (the east edge of its via column) to the centres of U70's, U71's and U73's east pins
-    (their courtyards keep parts out beyond that; a text may still stand there, as R24's),
-    from PAIR_NORTH above U8's pads to PAIR_SOUTH below U11's, J4's north pads. Pass 3
-    places only capacitors in it (the bypass capacitors beside their pairs, as in rev A)."""
+    (the east edge of its via column) to the centres of U70's and U71's east pins (their
+    courtyards keep parts out beyond that; a text may still stand there, as R24's), from
+    PAIR_NORTH above U8's pads to J4's north pads (ruling 119: U11/U73, whose pads ended
+    PAIR_SOUTH short of them, are no longer in the tongue). Pass 3 places only capacitors in
+    it (the bypass capacitors beside their pairs, as in rev A)."""
     x0 = via_columns(pl)[0][2]
-    x1 = max(pl.pads[r]["1"][0][0] for r in ("U70", "U71", "U73"))
+    x1 = max(pl.pads[r]["1"][0][0] for r in ("U70", "U71"))
     top = min(p[1] - p[3] for ps in pl.pads["U8"].values() for p in ps)
-    bot = max(p[1] + p[3] for ps in pl.pads["U11"].values() for p in ps)
+    # ruling 119: U11 has left the tongue; the band still ends at J4's north pads, where
+    # U11/U73's pads ended PAIR_SOUTH short of them
+    bot = min(p[1] - p[3] for ps in pl.pads["J4"].values() for p in ps)
     return (round(x0, 3), round(top - PAIR_NORTH, 3), round(x1, 3),
-            round(bot + PAIR_SOUTH - COURTYARD_GAP_MM, 3))
+            round(bot - COURTYARD_GAP_MM, 3))
 
 
 def _exit_strip(ref, pads) -> tuple[float, float, float, float]:

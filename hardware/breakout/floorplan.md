@@ -309,7 +309,8 @@ Placement is a later task. These are the anchors the regions were drawn round.
 | NI and task-PC buffer banks | `AGND`, between the mux bank, `J36` and `J2` | K-18, K-19 |
 | `U3`, `U4`, the two pi filters, `TP5` to `TP7` | Intan island, between the BNC bodies and the line | P-4, P-5, P-6, P-15 |
 | `U1` | `DGND`, beside the `+5V` entry capacitors at `J1` | P-13 |
-| `U8` to `U11`, `U70` to `U73` | `DGND`, between `J7` and the NI line | K-33 |
+| `U8` to `U10`, `U70` to `U72` | `DGND`, between `J7` and the NI line | K-33 |
+| `U11`, `U73` | `DGND`, north of `J7` under the IO Board, east of the `J7` legs' fan (ruling 119, 2026-12-10) | K-33, X-3 |
 | `U5`, `U6`, `U7` and their clamps | `DGND`, at `J3` | G-23 |
 | `U15`, `U74`, `J8` to `J12` | `DGND`, beside `J7` | K-6, K-8 |
 

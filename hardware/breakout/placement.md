@@ -365,7 +365,7 @@ with that part. Each group, and why it is there:
 | `J1`, `NT1`, `NT2`, `NT3`, `J56`, `F1` to `F4`, `D1`, `D2`, `D3`, `D44`, `U1` | `J1` (175.5, 23); `NT1` on x = 172 at y 37.5; the rest round `J1` | Ruling 75 and §R.1: the star at the back edge on the split, beside the M12 inlet. G-1, G-2, G-5, G-15, P-1, P-2, P-13, G-14, G-24: rev A's arrangement round `J1`, relative to it. `J1` clears `J57`'s body (to y 16.0). |
 | `J52`, `J53` | (4, 60), (4, 66), rot 90 | P-14 rev B (ruling 84): `DGND`, by the left side wall, under the IO Board's outline. 12 mm from `FID1`. **[engineering judgment]** for y. |
 | `J7`, `J18`, `U66`, `U15`, `U74`, `U14`, `J8` to `J12`, `U5`, `U6`, `U7` | rev A's places | The `DGND` region behind the NI island is unchanged by rev B (M-17, K-6, K-8, K-30, G-23). |
-| `U8`/`U70`, `U9`/`U71`, `U11`/`U73`, `U10`/`U72` | U9/U71 and U11/U73 at x 89 and 98 (NI_X + 14, + 23), y 115.5 and 133.5; U8/U70 at x 88 and 97, y 97.5; U10/U72 at x 89 and 98, y 158.75; rot 180 | K-33: each pair side by side, 14 and 23 mm from the NI line as in rev A. Rev B's tongue also holds `J4`'s pads (ruling 79), `H8` and `H10` (ruling 81), so the pairs are not each level with their optocouplers as in rev A. The three behind `J4` are 18 mm apart (task 11b, ruling 108, below), and U8/U70 1 mm west, clear of `J7`. **[engineering judgment]** |
+| `U8`/`U70`, `U9`/`U71`, `U11`/`U73`, `U10`/`U72` | U11/U73 at (141.5, 53.5) and (150.5, 53.5) since ruling 119 (below); U9/U71 at x 89 and 98 (NI_X + 14, + 23), y 115.5 (U11/U73's former y 133.5 less PAIR_PITCH); U8/U70 at x 88 and 97, y 97.5; U10/U72 at x 89 and 98, y 158.75; rot 180 | K-33: each pair side by side, 14 and 23 mm from the NI line as in rev A. Rev B's tongue also holds `J4`'s pads (ruling 79), `H8` and `H10` (ruling 81), so the pairs are not each level with their optocouplers as in rev A. The three behind `J4` are 18 mm apart (task 11b, ruling 108, below), and U8/U70 1 mm west, clear of `J7`. **[engineering judgment]** |
 | `R264`, `D49`; `R265` | `R264` (103, 160.25) rot 90 and `D49` (107.5, 157.5) rot 180, i.e. `J5` + (3, −19.75) and + (7.5, −22.5) from the front edge; `R265` `U7` + (5.25, −0.25) | Task 6b (2026-12-07, ruling R15, rulings file 93): the reward-witness input on `J5B`. The 100 Ω and the `BAT54S` at the connector, between the panel and the silicon (K-28, K-36); the 15 kΩ pull-up beside its reader `U7`. Each is the position pass 3's rules gave it (rules 3, 2 and 4), anchored so it holds: with or without the anchors no other footprint moves (568 placed, 0 moved against `f65001b`). The silk "J5B spare" becomes "J5B RWD WITNESS", 2 mm right, clear of `U72`. **[engineering judgment]** |
 | `U13`, `U69`, `U12` | y 105.5, x 110, 120, 130 | The reward logic. Rev A's place behind `J5` has no room in rev B; it moves to the `DGND` strip between `J7` (`RWD_CMD`) and the Intan line. **[engineering judgment]** |
 | `J4` | origin (85.75, 143.5); pad centre (92.0, 146.0) | Ruling 79, §R.1. The generator asserts the pad centre. |
@@ -379,7 +379,7 @@ with that part. Each group, and why it is there:
 | `R235`, `R236`, `R237` | on the pin-2 column of `J28`, `J30`, `J32` (x 367.27, 340.27, 349.27), y 42.25, rot 270 | K-15, ruling 106: task 10b (below). |
 | LED resistors of `U56` to `U59` (`R122` to `R152`, even) | one column at x 80.6 (NI_X + 5.6), from y 101.83 at 2.96 mm, rot 180 | Task 11b, ruling 108 (below). |
 | LED resistors of `U61` (`R168`, `R166`, `R164`, `R162`) and `R156` (`U60`.3) | the same column, y 149.19 to 161.03 | Task 11b, ruling 109 (below). |
-| `R119`, `R113`, `R116`, `R184` (`U11`'s input pull-ups) | x 107.0, y 129 to 137.88 at 2.96 mm, rot 180 | Task 11b, rulings 108 and 109 (below): east of `U73`. |
+| `R119`, `R113`, `R116`, `R184` (`U11`'s input pull-ups) | x 159.5, y 49 to 57.88 at 2.96 mm, rot 180 (ruling 119; x 107.0, y 129 to 137.88 before) | Task 11b, rulings 108 and 109 (below): east of `U73`, at the same offsets from `U11`. |
 | `H3` to `H10` | §R.1 | M-16 rev B, ruling 81. Each with its `mh_<ref>` keep-out. |
 | `FID1` (5, 80), `FID2` (420, 100), `FID3` (380, 176) | §R.1 | Ruling 82. `Fiducial_1mm_Mask3mm`, no net, off the BOM; no courtyard within 3.0 mm. |
 
@@ -729,6 +729,11 @@ capacitors in the band, as rev A had them; `C27` (`U10`'s bypass) goes after the
 capacitors, so it does not take the strip under `U10`'s south pins. K-35's deal is unchanged:
 no capacitor is renamed.
 
+**Since ruling 119** (task 11j, 2026-12-10, below), `U11`/`U73` are no longer in the tongue.
+The band (`pair_band()`) runs from 6 mm above `U8`'s pads to `J4`'s north pads, the line
+`U11`/`U73`'s `PAIR_SOUTH` had ended at. `U9`/`U71` and `U8`/`U70` keep their places, which
+the chain still derives from `_Y11`.
+
 **The satellites, by design.**
 
 - **The 16 LED resistors of `U56` to `U59`** (`R122` to `R152`, even; +5V to each LED anode,
@@ -1032,3 +1037,30 @@ value, footprint or DNP flag differs.
    12.0 and 15.5 mm. The ICs behind `J3`, `J2`, `J36` and the analog BNCs were moved up to
    their connectors on 2026-11-20. The region boundaries, the barriers and everything
    placed against them were not re-drawn.
+
+## U11/U73 out of the tongue (task 11j, ruling 119, 2026-12-10)
+
+The user approved task 11i's proposal on 2026-12-10. `U11`/`U73`, their four input pull-ups
+and their two bypass capacitors move to the `DGND` area under the IO Board, north of `J7`
+and east of the fan of `J7`'s legs from `U5` to `U7`. Nothing else moves; the placed-board
+diff against 372d847's, texts included, lists these eight:
+
+| Part | From | To |
+|---|---|---|
+| `U11` | (89.0, 133.5) rot 180 | (141.5, 53.5) rot 180 (`U11_AT`) |
+| `U73` | (98.0, 133.5) rot 180 | (150.5, 53.5) rot 180 (`U11_TO_U73` 9 mm east, K-33) |
+| `R119`, `R113`, `R116`, `R184` | x 107.0, y 129.0 to 137.88 | x 159.5, y 49.0 to 57.88 (18 mm east of `U11`, from 4.5 mm north, 2.96 mm apart) |
+| `C28` (pass 3) | (86.5, 128.25) rot 90 | (138.5, 58.75) rot 270 |
+| `C154` (pass 3) | (100.75, 138.75) rot 270 | (147.5, 58.75) rot 270 |
+
+- **Why there.** `J3`'s four `U11` pins are at x 114 to 128, and `U11`'s outputs to them are
+  N-13 panel nets. The fan of `J7`'s legs runs from `U5` to `U7` (y 37) to `J7` (x 105 to
+  151, y 94.5); its east edge is x 132 at y 50. East of it, the `J3` outputs run north past
+  `U7`'s east end without crossing the fan, and the inputs face the comparator outputs'
+  stage-7 copper. West of the fan, or under `U6`/`U7`, `U11` would stand in the `J7` legs'
+  and the clamp chains' way. The strip south of `J7`'s east part holds `U12`, `U63`, `U2`,
+  `U66` and `J18`.
+- **What it costs.** The three LED legs to `U61` become about 130 mm. `RHS_STIM_OUT` (`U65`.3
+  to `R184` and `U11`) becomes about 75 mm, crossing `J7`'s row.
+- **Checks.** `DGND` (G-23); low parts under the IO Board (X-3); placement check PASS, with
+  check 8's event links at 0. N-13's `U11` exemption is per footprint and unchanged.
