@@ -332,14 +332,22 @@ def k33_keep():
 # F.Cu; and the ACC_TRIG and PD2_COMP legs toward the main copper pass U65.7 and R179.2
 # (STIM_TRIG_INTAN_LEDA, stage 11's). Each one's way, as the probe finds it on the stage-9
 # board, is reserved likewise.
-PROTECT: list = ["U54.12", "U65.7", "R179.2", "U73.20"]
+# Ruling 120 (task 11j, ruling 119's placement): U73.20's way moved with U73 (the same shape,
+# found again by the probe at U73's new place), and two pads at U11's new place that this
+# stage's legs from the comparator outputs' "main" copper wall: R113.1 (+3V3, the rail pad of
+# PD1_COMP's pull-up, between the legs to R113.2 and R116.2) and U11.1 (DGND, at the south
+# end of U11's input column, where PD1_COMP's leg to U11.2 passes). Each way as the probe
+# finds it on the stage-9 board.
+PROTECT: list = ["U54.12", "U65.7", "R179.2", "U73.20", "R113.1", "U11.1"]
 PROTECT_WAYS: dict = {
     "U54.12": ("AGND", 0.2, [[181.35, 48.55], [183.25, 48.55], [183.85, 47.95]], (183.85, 47.95)),
     "U65.7": ("STIM_TRIG_INTAN_LEDA", 0.2, [[120.6, 116.85], [120.0, 116.25], [120.0, 114.25]],
               (120.0, 114.25)),
     "R179.2": ("STIM_TRIG_INTAN_LEDA", 0.2, [[119.55, 114.85], [119.55, 114.25]],
                (119.55, 114.25)),
-    "U73.20": ("+5V", 0.4, [[94.45, 136.55], [94.0, 137.0]], (94.0, 137.0)),
+    "U73.20": ("+5V", 0.4, [[146.95, 56.55], [146.5, 57.0]], (146.5, 57.0)),
+    "R113.1": ("+3V3", 0.2, [[160.0, 52.25], [159.55, 52.7]], (159.55, 52.7)),
+    "U11.1": ("DGND", 0.2, [[143.75, 56.55], [143.3, 57.0]], (143.3, 57.0)),
 }
 
 
@@ -427,6 +435,7 @@ def route(ctx) -> None:
     # 0.45 mm (pad_vias.py, fab fix round 1)
     from hardware.gen.route.stages.pad_vias import drop_pad_vias
     drop_pad_vias(ctx, say)
+    undouble(ctx, say)
     # the escape probe (stages 4 to 9's): no later stage's pad walled off
     from hardware.gen.route.stages.s04_barrier_parts import IntanLine
     line = IntanLine(ctx.grid, ctx.result, ctx.rules, log=say)
@@ -441,6 +450,36 @@ def route(ctx) -> None:
     say(f"U11 fan-out: {len(lost)} pins walled off {lost}", flush=True)
     for key in lost:
         ctx.failed[f"u11-fan-{key}"] = [key]
+
+
+def undouble(ctx, say=print) -> int:
+    """Ruling 120: drop each piece of this stage's tracks that lies along an earlier stage's
+    track of its net, on its layer: both ends within half that track's width of one of its
+    segments. Stage 7's diagonal comparator runs lie 0.035 mm off the 0.05 mm grid, and a
+    "main" leg (term()) that ends on one can run back along it, 0.035 mm off its centre
+    line, to a via beside it. KiCad reports such a doubled piece as track_dangling (task 11i:
+    PD1_COMP and PD2_COMP), as stage 11's undouble() records for its own fixed copper. The
+    piece adds no copper: what its ends joined lies inside the earlier track, which KiCad and
+    the judge both join. Runs are split into single segments first. Returns the count."""
+    from hardware.gen.route.stage import _pt_seg
+    old = [(t["net"], t["layer"], t["width"] / 2, a, b) for r in ctx.earlier
+           for d in [r.as_dict()]
+           for t in d["tracks"] + [f["track"] for f in d["fixed"] if "track" in f]
+           for a, b in zip(t["pts"], t["pts"][1:])]
+    keep, n = [], 0
+    for t in ctx.result.tracks:
+        for a, b in zip(t["pts"], t["pts"][1:]):
+            if any(net == t["net"] and la == t["layer"] and
+                   _pt_seg(a[0], a[1], *c, *d)[0] <= hw + 1e-6 and
+                   _pt_seg(b[0], b[1], *c, *d)[0] <= hw + 1e-6
+                   for net, la, hw, c, d in old):
+                n += 1
+                say(f"  undouble: {t['net']} {t['layer']} {list(a)} -> {list(b)}", flush=True)
+            else:
+                keep.append(dict(t, pts=[list(a), list(b)]))
+    ctx.result.tracks[:] = keep
+    say(f"undouble: {n} pieces along an earlier stage's copper dropped", flush=True)
+    return n
 
 
 def protect_ways(ctx):
