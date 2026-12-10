@@ -811,6 +811,23 @@ Each part turns half round where that brings its signal pads nearer the next par
 chain, or its `J3` pin. 57 parts move against f7bec0b's placed board. No reference changes,
 and no other part or text moves.
 
+### `C25` and `C26` moved off the pairs' south exits by task 11g (2026-12-10; ruling 116)
+
+The user approved this on 2026-12-10, for these two capacitors only. Each of `U8`'s and `U9`'s bypass
+capacitors stood on its pair's south exits, where the LED branches leave U_a's body and
+fan out (rev A's four turns 0.8 mm apart, each ending in a via). `_exit_strip()` now
+reserves that strip under `U8` and `U9` before pass 3 places the capacitors: between the
+inner ends of U_a's pad columns, `EXIT_SOUTH` (3.075 mm) south of its pads. Pass 3 puts each
+capacitor at the free place nearest its supply pin:
+
+| Part | Was | Now | +5V pad to pin 20 |
+|---|---|---|---|
+| `C25` | (86.5, 102.75) | (85.0, 105.5) | 2.09 → 4.30 mm |
+| `C26` | (86.5, 120.75) | (85.75, 122.25) | 1.60 → 3.07 mm |
+
+Straight west would land on `U56`'s and `U57`'s texts. Straight south is further from the
+pin. No other part or text moves, and no reference changes.
+
 ### The board's mounting holes (task R0, 2026-11-22)
 
 The user's decision: "Use these 8"; then (5, 20), which lies under the CM5 IO Board (x 0 to

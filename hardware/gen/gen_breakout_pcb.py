@@ -342,6 +342,17 @@ VIA_COLUMN = (3.25 + 0.3 + 0.2, 0.65)   # west of the pin centre: the far via's 
 VIA_COLUMN_ROWS = 0.5                   # web; to the pad's own end. And past the end rows.
 VIA_COLUMN_PAIRS = ("U8", "U9", "U10", "U11")  # U11: its K-33 pins and its panel pins'
 #                                               fan-out (ruling 104), pins 11 to 19
+# Ruling 116 (the user's approval of 2026-12-10): under each pair's U_a, between its two pad
+# columns, the outputs' LED branches and the inputs leave south and fan out (rev A's staggered
+# construction: four turns TURN_PITCH apart, the first BOT_DY past the end row's centre, each
+# ending in a via). That strip is reserved before the capacitors are placed, so a bypass
+# capacitor stands beside it, not on the exits (C25 and C26 had). Its depth, past the pads'
+# end (half a pad, PAD_HH, short of the end row's centre): BOT_DY + 3 turns + the via's radius.
+EXIT_BOT_DY, EXIT_TURN_PITCH, EXIT_VIA_R, PAD_HH = 0.6, 0.8, 0.3, 0.225   # s11's figures
+EXIT_SOUTH = round(EXIT_BOT_DY - PAD_HH + 3 * EXIT_TURN_PITCH + EXIT_VIA_R, 3)
+# U8 and U9 only: U10's bypass (C27, PAIR_LATE_CAPS) already stands south of its strip, and
+# U11's outputs leave by their own construction.
+EXIT_STRIP_PAIRS = ("U8", "U9")
 # The pairs' buffers and J4, by the netlist's footprints (build() asserts them), so that the
 # pairs' places come from the libraries' pads rather than typed figures (task 11c).
 PAIR_FOOTPRINT = "Package_SO:Texas_PW0020A_TSSOP-20_4.4x6.5mm_P0.65mm"
@@ -1500,6 +1511,25 @@ def pair_band(pl) -> tuple[float, float, float, float]:
             round(bot + PAIR_SOUTH - COURTYARD_GAP_MM, 3))
 
 
+def _exit_strip(ref, pads) -> tuple[float, float, float, float]:
+    """Ruling 116: the strip south of U_a `ref` with `pads` ({num: [(x, y, hw, hh)]}) where
+    its exits leave: between the inner ends of its two pad columns (pins 11 to 20 west, 1 to
+    10 east, rot 180), from the pads' south end EXIT_SOUTH further."""
+    west = [pads[str(n)][0] for n in range(11, 21)]
+    east = [pads[str(n)][0] for n in range(1, 11)]
+    assert all(abs(p[3] - PAD_HH) < 1e-6 for p in west + east), (ref, west[0])
+    x0 = max(p[0] + p[2] for p in west)
+    x1 = min(p[0] - p[2] for p in east)
+    y0 = max(p[1] + p[3] for p in west + east)
+    assert x0 < x1, (ref, x0, x1)
+    return (round(x0, 3), round(y0, 3), round(x1, 3), round(y0 + EXIT_SOUTH, 3))
+
+
+def exit_strips(pl) -> list[tuple[float, float, float, float]]:
+    """Ruling 116's exit strip under each pair's U_a (_exit_strip)."""
+    return [_exit_strip(ref, pl.pads[ref]) for ref in EXIT_STRIP_PAIRS]
+
+
 def via_columns(pl) -> list[tuple[float, float, float, float]]:
     """K-33's via column beside each pair's U_a (ruling 108; _via_column)."""
     return [_via_column(ref, pl.pads[ref]) for ref in VIA_COLUMN_PAIRS]
@@ -1909,6 +1939,10 @@ def build(net_path: Path = NET_PATH, contract_path: Path = CONTRACT_PATH):
         hit = [r for r, b in pl.boxes.items() if r != ref and chk.boxes_overlap(b, box)]
         assert not hit, f"{ref}'s via column {box} lands on {hit}"
         pl._reserve(box, f"{ref}'s via column")
+    for ref, box in zip(EXIT_STRIP_PAIRS, exit_strips(pl)):
+        hit = [r for r, b in pl.boxes.items() if r != ref and chk.boxes_overlap(b, box)]
+        assert not hit, f"{ref}'s exit strip {box} lands on {hit}"
+        pl._reserve(box, f"{ref}'s exit strip")
     todo = sorted((r for r in comps if r not in pl.at), key=_natural_key)
     left = _pass3(pl, [r for r in todo if r.startswith("C") and r not in PAIR_LATE_CAPS],
                   partial=True)
