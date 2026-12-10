@@ -112,3 +112,15 @@ order. Channels that share an enable are interchangeable, so reorder them in the
 `EVENT_LINKS`, with a negative control). Score only local links. A straight line to a
 connector whose pin order is fixed crosses everything and says nothing about routability:
 gate those with a probe instead.
+
+## A track doubled along its own net is dangling, wherever its ends are (rev B, task 11j, 2026-12-10)
+
+**KiCad reports a track that runs along another track of its own net as track_dangling,
+even when both of its ends lie on that track's centre line.** On ruling 119's board, two
+stage-10 legs left stage 7's diagonal comparator runs, which lie 0.035 mm off the 0.05 mm
+grid, and ran back along them to vias beside them. DRC gave 2 track_dangling. Moving the
+legs' ends onto the centre line, the obvious fix, left the same 2 errors. Dropping the
+doubled pieces cleared them (`s10.undouble()`, ruling 120), because their vias already
+stood inside the earlier tracks. Stage 11's `undouble()` had recorded the same behaviour
+for its own fixed copper. When DRC calls a track dangling and its ends look connected,
+check whether it lies along copper of its own net before moving its ends.
