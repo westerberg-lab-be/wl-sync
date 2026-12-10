@@ -87,3 +87,16 @@ until stage 11 lands) now joins pieces (`join()`: `_groups()` for the pieces, `P
 for the fixed ones) and fails a leg that leaves the count of pieces unchanged. When a rewrite drops a helper that looks like bookkeeping, find out what it
 guarded before deleting it; and check a stage's legs by its pieces, not by its log.
 
+
+## DRC on copper applied over a built board names the wrong items (rev B, task 11g, 2026-12-10)
+
+**`board_io apply` seeds KiCad's uuid generator, so copper applied onto a board it has
+already built gets the same uuids as that board's own items, and KiCad's DRC report then
+names the wrong ones.** Checking stage 11's restored LED-branch fan-out, applied onto the
+stage-10 board, gave six errors on stage 4's `EVT_D13_NI` and `EVT_D11_NI` tracks at x 43 to
+68, "inside" `H10`'s keep-out at (84, 166). The board held 330 repeated uuids, and the
+errors were the fan-out's own items, reported under the uuids they shared. Apply every
+stage's route file and the new copper onto the placed board in one call, as the driver's
+build does (0 repeated uuids). Then the report is true, and at `U10` it named the real
+fault: rev A's east turns short to `C153`'s DGND pad and to stage 6's `BARCODE_BUF` on
+B.Cu. Before trusting a DRC item's name, count the board's repeated uuids.
