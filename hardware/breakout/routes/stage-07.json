@@ -370,7 +370,7 @@
   "PD1_COMP_PFI_BUF",
   "PD2_COMP"
  ],
- "placement_sha256": "9cb8b7d6ebef062919715825e39c1829615f439335ad921ab055296e774d8167",
+ "placement_sha256": "cf1d99cc841e73e852a93eb4414beba7f69f55bd33075e32cb52bf7030a675f1",
  "rules_sha256": "b9562da3bd108b97391aaa0e0ee5d8b65eb7a53321a043007f5a281f320004d1",
  "stage": 7,
  "tracks": [
@@ -1790,7 +1790,7 @@
    "pts": [
     [
      160.8,
-     50.9
+     42.3
     ],
     [
      160.8,
@@ -1804,12 +1804,42 @@
    "net": "CAM_FRAME_BEH_CLAMP",
    "pts": [
     [
+     161.5,
+     43.0
+    ],
+    [
+     160.8,
+     42.3
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "F.Cu",
+   "net": "CAM_FRAME_BEH_CLAMP",
+   "pts": [
+    [
+     161.5,
+     51.6
+    ],
+    [
+     161.5,
+     43.0
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "F.Cu",
+   "net": "CAM_FRAME_BEH_CLAMP",
+   "pts": [
+    [
      169.35,
      59.45
     ],
     [
-     160.8,
-     50.9
+     161.5,
+     51.6
     ]
    ],
    "width": 0.2
@@ -2345,7 +2375,7 @@
    "pts": [
     [
      156.8,
-     48.0
+     45.5
     ],
     [
      156.8,
@@ -2359,12 +2389,72 @@
    "net": "CAM_FRAME_EYE_CLAMP",
    "pts": [
     [
+     159.4,
+     48.1
+    ],
+    [
+     156.8,
+     45.5
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "F.Cu",
+   "net": "CAM_FRAME_EYE_CLAMP",
+   "pts": [
+    [
+     159.4,
+     49.5
+    ],
+    [
+     159.4,
+     48.1
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "F.Cu",
+   "net": "CAM_FRAME_EYE_CLAMP",
+   "pts": [
+    [
+     161.05,
+     51.15
+    ],
+    [
+     159.4,
+     49.5
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "F.Cu",
+   "net": "CAM_FRAME_EYE_CLAMP",
+   "pts": [
+    [
+     161.05,
+     52.25
+    ],
+    [
+     161.05,
+     51.15
+    ]
+   ],
+   "width": 0.2
+  },
+  {
+   "layer": "F.Cu",
+   "net": "CAM_FRAME_EYE_CLAMP",
+   "pts": [
+    [
      168.6,
      59.8
     ],
     [
-     156.8,
-     48.0
+     161.05,
+     52.25
     ]
    ],
    "width": 0.2
