@@ -937,7 +937,8 @@ def test_driver_pin_sink_load_fires_on_doubled_led(nodes, values):
     corrupted = dict(nodes)
     corrupted["BARCODE_INTAN_BUF"] = [n for n in nodes["BARCODE_INTAN_BUF"] if tuple(n) != led]
     corrupted["STIM_TRIG_BUF"] = list(nodes["STIM_TRIG_BUF"]) + [led]
-    with pytest.raises(AssertionError, match=r"U10 pin 16"):
+    # ruling 117 (2026-12-10): STIM_TRIG_BUF is U10's channel 6 (pin 12), was channel 2 (16)
+    with pytest.raises(AssertionError, match=r"U10 pin 12"):
         _check_driver_pin_sink_load(corrupted, values)
 
 

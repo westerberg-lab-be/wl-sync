@@ -100,3 +100,15 @@ stage's route file and the new copper onto the placed board in one call, as the 
 build does (0 repeated uuids). Then the report is true, and at `U10` it named the real
 fault: rev A's east turns short to `C153`'s DGND pad and to stage 6's `BARCODE_BUF` on
 B.Cu. Before trusting a DRC item's name, count the board's repeated uuids.
+
+## The pin and channel map is part of placement order (rev B, task 11h, 2026-12-10)
+
+**Which buffer channel carries which signal decides whether a pair's outputs can reach
+their LEDs without crossing, as much as where the parts stand.** With the '541 channels in
+event order, U8's north half served the optocoupler south of the one its south half served.
+No placement or fan-out could fix that, and the corridor trial walled 4 to 7 of 17 in every
+order. Channels that share an enable are interchangeable, so reorder them in the schematic
+(ruling 117) and hold the result with a crossing check on the local links (check 8's
+`EVENT_LINKS`, with a negative control). Score only local links. A straight line to a
+connector whose pin order is fixed crosses everything and says nothing about routability:
+gate those with a probe instead.

@@ -961,12 +961,34 @@ OUTBOUND_CHANNELS = [
 # BARCODE_OPTO_LEGS); the stim trigger's moved from U65 channel 1 to channel 2.
 #
 # (channel index on U10, input net, output net, which optocoupler it drives)
+# Ruling 117 (2026-12-10): RWD_DLVR's leg takes channel 2 and STIM_TRIG's own channel 6
+# (BUF_CHANNEL_ORDER), so that U10's outputs stand in the order of the LED pins they drive.
 SECOND_LEG_CHANNELS = [
     (5, "STIM_TRIG_CLAMP", "STIM_TRIG_INTAN_BUF", "opto-intan U65 channel 2"),
-    (6, "RWD_DLVR", "RWD_DLVR_BUF", "opto-ni U60 channel 4"),
+    (2, "RWD_DLVR", "RWD_DLVR_BUF", "opto-ni U60 channel 4"),
 ]
 assert len(SECOND_LEG_CHANNELS) == 2
-assert {c[0] for c in SECOND_LEG_CHANNELS} == {5, 6}, "U10 channels 5 and 6; 3, 4 and 7 are spare"
+assert {c[0] for c in SECOND_LEG_CHANNELS} == {2, 5}, "U10 channels 2 and 5; 3, 4 and 7 are spare"
+
+# RULING 117 (2026-12-10; the user's decision "Fix the order, router picks", controller
+# ruling R26): THE _BUF BANK'S CHANNEL ORDER FOLLOWS THE OPTOCOUPLERS' LED PINS. A '541's
+# eight channels share one output enable, so which channel carries which signal is free;
+# the signal names, the clamp nets, the LVC541 bank (and so J7's pins) and the optocoupler
+# channels do not change. On the board each pair's U_a outputs (pins 11 to 18, north to
+# south) leave toward the optocouplers' LED pins, and with the channels in event order
+# U8's north half (EVT_D7-D4) served U57, south of U56, which its south half (EVT_D3-D0)
+# served: the two halves had to cross (task 11g's corridor trial, 10 of 17). Each bank's
+# events take the channel BUF_CHANNEL_ORDER[bank] gives (default: their own); the
+# parallel legs mirror it (_place_parallel_legs), so both buffers of a pair swap alike.
+# U8 and U9: halves swapped. U10: STIM_TRIG (local 2) and RWD_DLVR's leg trade channels 2
+# and 6. check_breakout_placement.py's check 8 holds the result (EVENT_CHAINS).
+_HALF_SWAP = {i: (i + 4) % 8 for i in range(8)}
+BUF_CHANNEL_ORDER = {0: _HALF_SWAP, 1: _HALF_SWAP, 2: {2: 6}}
+
+
+def buf_channel(bank: int, local: int) -> int:
+    """The _BUF bank channel that inbound local `local` of `bank` takes (ruling 117)."""
+    return BUF_CHANNEL_ORDER.get(bank, {}).get(local, local)
 
 # REV B (2026-12-07, design §4a item 1): A 47k PULL-DOWN TO DGND ON EVERY TASK-PC INPUT,
 # at the clamp node. With J3 unplugged (or the task PC's DIO lines tri-stated at its own
@@ -1013,9 +1035,12 @@ REWARD_WITNESS_PULLUP_OHMS = "15k"
 # network is involved. (output-only: no MDR68 pin, unlike OUTBOUND_CHANNELS.)
 #
 # (channel index on the outbound HCT541, input net, output net)
+# Ruling 117 (2026-12-10): channels 6 and 7, was 4 and 5, and RHS_STIM_OUT_BUF's two legs
+# 4 and 5, was 6 and 7: U11's pins 11 to 14, north to south, then carry PD2_COMP_BUF,
+# PD1_COMP_BUF and RHS_STIM_OUT_BUF twice, the order of U61's LED pins 8, 6 and 4.
 COMPARATOR_OPTO_LEGS = [
-    (4, "PD1_COMP", "PD1_COMP_BUF"),
-    (5, "PD2_COMP", "PD2_COMP_BUF"),
+    (6, "PD1_COMP", "PD1_COMP_BUF"),
+    (7, "PD2_COMP", "PD2_COMP_BUF"),
 ]
 
 # ---------------------------------------------------------------------------
@@ -1076,8 +1101,8 @@ PARALLEL_LEG_REFS = [("U70", "C151"), ("U71", "C152"), ("U72", "C153"), ("U73", 
 # retires that exception, so the LED moves to a buffered leg like every other channel and
 # the ACSL output is left driving only its pull-up (~1.2mA). U11's channel 3 already
 # takes RHS_STIM_OUT as an input, so both legs sit on the package that already has it.
-RHS_STIM_OUT_BUF_LEGS = [(6, "RHS_STIM_OUT", "RHS_STIM_OUT_BUF"),
-                         (7, "RHS_STIM_OUT", "RHS_STIM_OUT_BUF")]
+RHS_STIM_OUT_BUF_LEGS = [(4, "RHS_STIM_OUT", "RHS_STIM_OUT_BUF"),
+                         (5, "RHS_STIM_OUT", "RHS_STIM_OUT_BUF")]   # ruling 117: was 6, 7
 
 
 def _place_connector0(sch, refs):
@@ -1302,7 +1327,7 @@ def _place_inbound(sch, refs):
     buf_channels = [{}, {}, {}]
     for ch_idx, _raw, clamp_net, _pi, buf_net in INBOUND_CHANNELS:
         bank, local = divmod(ch_idx, 8)
-        buf_channels[bank][local] = (clamp_net, buf_net)
+        buf_channels[bank][buf_channel(bank, local)] = (clamp_net, buf_net)   # ruling 117
     # One LED per driver pin -- see SECOND_LEG_CHANNELS' own comment for the defect these
     # channels fix. Rev B: two of them, so the third package uses 5 of 8.
     for local, in_net, out_net, _dest in SECOND_LEG_CHANNELS:
@@ -1499,7 +1524,7 @@ def _place_parallel_legs(sch, refs):
     buf_channels = [{}, {}, {}]
     for ch_idx, _raw, clamp_net, _pi, buf_net in INBOUND_CHANNELS:
         bank, local = divmod(ch_idx, 8)
-        buf_channels[bank][local] = (clamp_net, buf_net)
+        buf_channels[bank][buf_channel(bank, local)] = (clamp_net, buf_net)   # ruling 117
     for local, in_net, out_net, _dest in SECOND_LEG_CHANNELS:
         buf_channels[2][local] = (in_net, out_net)
 

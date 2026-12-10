@@ -508,6 +508,22 @@ def test_ordered_groups_stand_in_the_order_they_serve(board_text, contract):
     assert not [f for f in fails if f.startswith("8:")], fails
     assert report["ordered_groups"] == {name: 0 for name in chk.ORDERED_GROUPS}
     assert report["input_chains"] == {name: 0 for name in chk.INPUT_CHAINS}
+    assert report["event_links"] == {name: 0 for name in chk.EVENT_LINKS}
+
+
+@needs_kicad
+def test_two_optocouplers_swapped_cross_the_event_links(board_text, contract):
+    """The negative control for ruling 117: U56 and U57 swapped (each moved to the other's
+    origin) put U8's two output halves on the wrong optocouplers again, and check 8 names
+    the crossing links, each one of U8's."""
+    fps = {f.ref: f for f in chk.read_board(board_text)["footprints"]}
+    a, b = fps["U56"], fps["U57"]
+    text = _move(_move(board_text, "U56", b.x, b.y), "U57", a.x, a.y)
+    fails, report = chk.run_checks(text, contract)
+    name = "pair outputs to LED pins"
+    got = [f for f in fails if f.startswith(f"8: {name}:")]
+    assert got and all("(U8." in f for f in got), got[:5]
+    assert report["event_links"][name] > 0
 
 
 @needs_kicad

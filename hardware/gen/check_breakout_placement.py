@@ -24,8 +24,9 @@ one):
    courtyard enters, outside the NI and Intan islands and the IO Board's outline.
 7. The project file carries the net classes, so that DRC is run against them.
 8. No two straight segments from an ORDERED_GROUP's parts to the pins they serve cross, nor
-   two inputs' chains (INPUT_CHAINS: pin to each stage's part in turn), so that the nets need
-   not cross one another (rulings 110 and 111, controller rulings R21 and R22).
+   two inputs' chains (INPUT_CHAINS: pin to each stage's part in turn), nor two of the
+   pairs' event links (EVENT_LINKS: output pin to LED pin), so that the nets need not cross
+   one another (rulings 110, 111 and 117, controller rulings R21, R22 and R26).
 
 HOW A PART'S DOMAIN IS DERIVED (check 4). The netlist contract has no "domain" field. It has
 something better: which ground and which rails each part's pins are on. constraints.md §2
@@ -396,6 +397,21 @@ ORDERED_GROUPS: dict[str, dict] = {
 INPUT_CHAINS: dict[str, dict] = {
     "input clamps": {"served": ("U5", "U6", "U7"),
                      "stages": ("clamp pulldowns", "clamp diodes", "clamp series resistors")},
+}
+
+
+# Event links (ruling 117, controller ruling R26, the user's decision of 2026-12-10 "Fix the
+# order, router picks"): each pair's U_a output pin to the optocoupler LED pin it drives, as a
+# straight segment. No two may cross. With the '541 channels in event order, U8's north
+# outputs (EVT_D7-D4) served U57 and its south outputs (EVT_D3-D0) U56, north of U57, and the
+# two halves walled each other between the pair and the LED column (task 11g's corridor
+# trial, 10 of 17; 35 crossings here). The channel map is part of the placement order: the
+# schematic generator orders the channels (gen_breakout_taskpc_digital.BUF_CHANNEL_ORDER)
+# and this holds it. Only these local links are scored; the long straight lines to J7 and
+# J45, whose pin orders are fixed, are not (R26).
+EVENT_LINKS: dict[str, dict] = {
+    "pair outputs to LED pins": {"drivers": ("U8", "U9", "U10", "U11"),
+                                 "served": ("U56", "U57", "U58", "U59", "U60", "U61")},
 }
 
 
@@ -1145,6 +1161,26 @@ def run_checks(pcb_text: str, contract: dict,
             fails.append(f"8: {name}: the chains of {a} and {b} (pin, then "
                          f"{', '.join(ch['stages'])}) cross")
         report["input_chains"][name] = len(bad)
+    report["event_links"] = {}
+    for name, ev in EVENT_LINKS.items():
+        served = {}
+        for r in ev["served"]:
+            for p in (by_ref[r].pads if r in by_ref else ()):
+                if p.net and p.net not in SEED_DOMAIN:
+                    served.setdefault(p.net, []).append(p)
+        lines = {}
+        for d in ev["drivers"]:
+            for p in (by_ref[d].pads if d in by_ref else ()):
+                if p.net in served and len(served[p.net]) == 1:
+                    q = served[p.net][0]
+                    lines[f"{p.net} ({d}.{p.num})"] = [(p.x, p.y), (q.x, q.y)]
+        if not lines:
+            fails.append(f"8: {name}: no link found ({ev['drivers']} to {ev['served']})")
+        bad = polyline_crossings(lines)
+        for a, b in bad:
+            fails.append(f"8: {name}: {a} and {b}: their straight links cross, so their nets "
+                         f"cross (ruling 117)")
+        report["event_links"][name] = len(bad)
 
     # -- 7. the project's rules -----------------------------------------------------------
     if pro_text is not None:
@@ -1203,6 +1239,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  net classes: {report.get('net_classes')}")
     print(f"  ordered groups, crossings: {report.get('ordered_groups')}")
     print(f"  input chains, crossings: {report.get('input_chains')}")
+    print(f"  event links, crossings: {report.get('event_links')}")
     print(f"  routed items (tracks, vias): {report.get('routed_items')}")
     if fails:
         print(f"FAIL: {len(fails)} problem(s)")
