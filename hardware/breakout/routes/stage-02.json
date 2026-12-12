@@ -21,7 +21,7 @@
   "NI_5V",
   "NI_GND"
  ],
- "placement_sha256": "cf1d99cc841e73e852a93eb4414beba7f69f55bd33075e32cb52bf7030a675f1",
+ "placement_sha256": "a594ce0625c0e6d52eb94a7b94f97a7fc45921bf2ddcf0c243a9e15a3b4f074e",
  "rules_sha256": "b9562da3bd108b97391aaa0e0ee5d8b65eb7a53321a043007f5a281f320004d1",
  "stage": 2,
  "tracks": [],
@@ -30,7 +30,7 @@
   {
    "clearance": 0.2,
    "connect": "thermal",
-   "layer": "In2.Cu",
+   "layer": "In4.Cu",
    "min_width": 0.25,
    "name": "+12V plane (S-7)",
    "net": "+12V",
@@ -67,7 +67,7 @@
   {
    "clearance": 0.2,
    "connect": "thermal",
-   "layer": "In2.Cu",
+   "layer": "In4.Cu",
    "min_width": 0.25,
    "name": "+3V3 plane (S-7)",
    "net": "+3V3",
@@ -136,43 +136,7 @@
   {
    "clearance": 0.2,
    "connect": "thermal",
-   "holes": [
-    [
-     [
-      84.5,
-      3.9
-     ],
-     [
-      130.3,
-      3.9
-     ],
-     [
-      130.3,
-      12.675
-     ],
-     [
-      149.825,
-      12.675
-     ],
-     [
-      149.825,
-      16.025
-     ],
-     [
-      86.175,
-      16.025
-     ],
-     [
-      86.175,
-      12.675
-     ],
-     [
-      84.5,
-      12.675
-     ]
-    ]
-   ],
-   "layer": "In2.Cu",
+   "layer": "In4.Cu",
    "min_width": 0.25,
    "name": "+5V plane (S-7)",
    "net": "+5V",
@@ -217,7 +181,7 @@
   {
    "clearance": 0.2,
    "connect": "thermal",
-   "layer": "In2.Cu",
+   "layer": "In4.Cu",
    "min_width": 0.25,
    "name": "-12V plane (S-7)",
    "net": "-12V",
@@ -461,7 +425,7 @@
   {
    "clearance": 0.2,
    "connect": "thermal",
-   "layer": "In2.Cu",
+   "layer": "In4.Cu",
    "min_width": 0.25,
    "name": "ISO_5V plane (S-7)",
    "net": "ISO_5V",
@@ -490,7 +454,7 @@
   {
    "clearance": 0.2,
    "connect": "thermal",
-   "layer": "In2.Cu",
+   "layer": "In4.Cu",
    "min_width": 0.25,
    "name": "ISO_N12 plane (S-7)",
    "net": "ISO_N12",
@@ -535,7 +499,7 @@
   {
    "clearance": 0.2,
    "connect": "thermal",
-   "layer": "In2.Cu",
+   "layer": "In4.Cu",
    "min_width": 0.25,
    "name": "ISO_P12 plane (S-7)",
    "net": "ISO_P12",
@@ -564,7 +528,7 @@
   {
    "clearance": 0.2,
    "connect": "thermal",
-   "layer": "In2.Cu",
+   "layer": "In4.Cu",
    "min_width": 0.25,
    "name": "NI_5V plane (S-7)",
    "net": "NI_5V",
