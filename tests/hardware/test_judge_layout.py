@@ -444,6 +444,11 @@ def j45_field(clearance=0.2, net="NI_GND", layer="In1.Cu"):
             f" for q in b.Zones() if q.GetZoneName() == 'test_{net}_{layer}']")
 
 
+NI5V_GAP = (j45_field(net="NI_5V", layer="In4.Cu")
+            + ";track('RWD_BTN', 'In4.Cu', [(0.6, 160), (40, 160)], 0.25)"
+            ";track('RWD_BTN', 'In4.Cu', [(40 + {}, 160), (74, 160)], 0.25)")
+
+
 # N-17: a victim on In2.Cu from (250, 110) to (255, 110), and RWD_BTN on In3.Cu along `pts`
 def xt(victim, pts):
     return (f"track('{victim}', 'In2.Cu', [(250, 110), (255, 110)]);"
@@ -632,6 +637,12 @@ CASES = {
     "S-8/listed": ("S-8", "every plane feeds its contacts", j45_field(), j45_field(0.25),
                    "J45.4 at (17.36, 171.09) is reached only through copper 0.63 mm wide, under "
                    "its listed 0.70 mm"),
+    # ruling 132: and only near the pin. NI_5V's field with no via beside J45, so the listed
+    # J45.8 and .14 are its only contacts there, against the same with a 1.0 mm gap in the
+    # plane 11 mm north of them (RWD_BTN, 0.25 mm, in a 1.65 mm opening at 0.2 mm clearance)
+    "S-8/listed-far": ("S-8", "every plane feeds its contacts", NI5V_GAP.format(5.0),
+                       NI5V_GAP.format(1.65), "J45.8 at (22.43, 171.09) is reached only through "
+                       "copper 0.73 mm wide; its listed 0.70 mm holds only near the pin"),
     # and the exclusion's own: a neck through a pad's thermal relief is a neck
     "S-8/relief": ("S-8", "every plane feeds its contacts", relieved(False), relieved(True),
                    "+12V on In4.Cu: via at "),
@@ -643,6 +654,9 @@ CASES = {
                   xt("A_PD1", "[(252, 108), (252, 112)]"), "RWD_BTN faces A_PD1"),
     "N-17/comparator": ("N-17", "no aggressor faces", xt("PD1_COMP_FB", "[(250, 112), (250, 116)]"),
                         xt("PD1_COMP_FB", "[(252, 108), (252, 112)]"), "RWD_BTN faces PD1_COMP_FB"),
+    # AGND is no victim, though U76's spare inputs are tied to it (ruling 132); an input is
+    "N-17/ground": ("N-17", "no aggressor faces", xt("AGND", "[(252, 108), (252, 112)]"),
+                    xt("PD1_COMP_FB", "[(252, 108), (252, 112)]"), "RWD_BTN faces PD1_COMP_FB"),
     "N-17/crossing": ("N-17", "an aggressor only crosses",
                       xt("A_ACC_NI", "[(252, 108), (252, 112)]"),
                       xt("A_ACC_NI", "[(251, 110.2), (254, 110.2)]"),
@@ -1378,6 +1392,8 @@ def test_s8_list_is_the_ruled_one(judged):
     j = _judge_module()
     assert {e[:3]: e[3] for e in j.S8_LISTED} == S8_LIST and len(j.S8_LISTED) == 13
     assert all(why and feeds for *_, why, feeds in j.S8_LISTED)
+    assert {e[0]: e[4] for e in j.S8_LISTED if e[4] != 4.0} == dict.fromkeys(
+        ("J45.12", "J45.13", "J45.15"), 7.0)                                # ruling 132
     status, ev = s8_evidence(judged[j45_field()][1])
     assert status == "PASS"
     for n, w in (("4", "0.73"), ("12", "0.53"), ("18", "0.73"), ("53", "0.73")):
@@ -1463,6 +1479,33 @@ def test_n17_coupling_never_under_reads(monkeypatch):
         want = solve(d, w=v, wa=w, half=5.0)[1]
         assert c >= 0.98 * want - 5e-5, (v, w, d, c, want)
     assert abs(got[FACING_PROBES.index((.25, 1., .5))] - 0.110) < 0.001
+
+
+def test_n17_tables_are_this_stacks(monkeypatch):
+    """N-17's figures are a solution of one cross-section, the board's. Each dimension the
+    solver uses is STACKUP's own, so a change to the L3-L4 prepreg, a core or the inner copper
+    fails here until facing_capacitance.py is corrected, and the two tables' middles are then
+    that solution's (ruling 132)."""
+    pytest.importorskip("numpy")
+    monkeypatch.syspath_prepend(str(JUDGE.parent))
+    import facing_capacitance as fc
+    p = subprocess.run([str(KICAD_PY), "-c", f"import sys; sys.path.insert(0, {str(JUDGE.parent)!r});"
+                        "import judge_layout as j, gen_breakout_pcb as g, json;"
+                        "print('GOT', json.dumps([g.STACKUP, j.FACING_PF_PER_MM[0],"
+                        " dict(j.FACING_WIDE_PF_PER_MM)[0.0]]))"],
+                       capture_output=True, text=True, timeout=300)
+    stack, aligned, wide = json.loads(re.search(r"GOT (\[.*\])", p.stdout).group(1))
+    layers = re.findall(r'\(layer "([^"]+)" \(type "[^"]+"\) \(thickness ([\d.]+)\)'
+                        r'(?: \(material "[^"]+"\) \(epsilon_r ([\d.]+)\))?', stack)
+    at = {n: k for k, (n, _, _) in enumerate(layers)}
+    a, b = at["In2.Cu"], at["In3.Cu"]
+    assert (at["In1.Cu"], at["In4.Cu"], b) == (a - 2, b + 2, a + 2), layers
+    assert [tuple(map(float, layers[k][1:])) for k in (a - 1, a + 1, b + 1)] == [
+        (fc.CORE, fc.CORE_DK), (fc.PUBLISHED, fc.PP_DK), (fc.CORE, fc.CORE_DK)], layers
+    assert {float(layers[k][1]) for k in (a, b)} == {fc.CU}
+    assert abs(fc.GAP - (fc.PUBLISHED - fc.CU)) <= fc.H / 2
+    assert aligned == [0.0, round(fc.solve(0.0, half=fc.WIDE_HALF)[1], 4)]
+    assert wide == round(fc.solve(fc.WIDE / 2, wa=fc.WIDE, half=fc.WIDE_HALF, tol=1e-8)[1], 4)
 
 
 def test_every_clause_is_classified(judged):

@@ -258,7 +258,9 @@ READINGS = {
            "parts over 0.25 mm2 (a square corner rounds off by 0.21), and does not fail (ruling "
            "126 as amended, the controller's R29). 13 pins of J3 and J45, and no other contact, have "
            "a floor of their own, 0.45 to 0.70 mm, each listed by pad, net and layer in "
-           "S8_LISTED (ruling 131, the controller's R30); an entry whose pin or net or layer is "
+           "S8_LISTED (ruling 131, the controller's R30), and each holds only near its pin: copper "
+           "that wide must join the pin to the plane's full-width copper within 4.0 mm of its "
+           "centre, or 7.0 for J45.12, .13 and .15 (ruling 132); an entry whose pin or net or layer is "
            "not the board's FAILs, and one whose pin now has 2.0 mm is called stale. Judged on the plane nets' pours on their "
            "plane layers (S-6, S-7); outer-layer areas are not planes",
     "N-17": "\"facing\": a victim's track on L3 or L4 and an aggressor's on the other, within "
@@ -362,25 +364,29 @@ THIN_PART_MM2 = 0.25         # a smaller part under the floor is a corner's roun
 # The contacts S-8 holds to a floor of their own (ruling 131, the controller's R30): pins of
 # the two 68-pin connectors, each by name, with its net and its net's plane layer. Nothing
 # else on J3 or J45 is listed, and a pin on another net or layer than its entry's is not the
-# one that was ruled on. (contact, net, layer, floor mm, why, what it feeds)
+# one that was ruled on. A listed floor holds only near its pin (ruling 132): within `reach`
+# mm of the pin's centre, copper that wide must join it to the plane's full-width copper. The
+# pins reach it within 2.5 to 3.5 mm on the stage 10 board, the three behind stage 4's escape
+# vias within 5.25 to 6.75. (contact, net, layer, floor mm, reach mm, why, what it feeds)
 _ROW = "inner row: the web between two pads of its row is at most 0.74 mm"
 _PAIR = "inner row, beside pin 13 of its own net, whose relief leaves a web of 0.54 mm"
 _VIAS = "outer row, behind stage 4's escape vias: the webs between rows are at most 0.48 mm"
+_NEAR, _FAR = 4.0, 7.0
 S8_LISTED = (
-    ("J3.4", "DGND", "In1.Cu", 0.70, _ROW, "the task PC's IO Board, a ground pin"),
-    ("J3.18", "DGND", "In1.Cu", 0.70, _ROW, "the task PC's IO Board, a ground pin"),
-    ("J3.53", "DGND", "In1.Cu", 0.70, _ROW, "the task PC's IO Board, a ground pin"),
-    ("J3.12", "DGND", "In1.Cu", 0.50, _PAIR, "the task PC's IO Board, a ground pin"),
-    ("J45.8", "NI_5V", "In4.Cu", 0.70, _ROW, "the NI domain's 5 V supply, with pin 14"),
-    ("J45.14", "NI_5V", "In4.Cu", 0.70, _ROW, "the NI domain's 5 V supply, with pin 8"),
-    ("J45.4", "NI_GND", "In1.Cu", 0.70, _ROW, "the NI domain's return, one pin of twelve"),
-    ("J45.18", "NI_GND", "In1.Cu", 0.70, _ROW, "the NI domain's return, one pin of twelve"),
-    ("J45.53", "NI_GND", "In1.Cu", 0.70, _ROW, "the NI domain's return, one pin of twelve"),
-    ("J45.12", "NI_GND", "In1.Cu", 0.45, _PAIR + ", and stage 4's escape vias beyond it, which "
+    ("J3.4", "DGND", "In1.Cu", 0.70, _NEAR, _ROW, "the task PC's IO Board, a ground pin"),
+    ("J3.18", "DGND", "In1.Cu", 0.70, _NEAR, _ROW, "the task PC's IO Board, a ground pin"),
+    ("J3.53", "DGND", "In1.Cu", 0.70, _NEAR, _ROW, "the task PC's IO Board, a ground pin"),
+    ("J3.12", "DGND", "In1.Cu", 0.50, _NEAR, _PAIR, "the task PC's IO Board, a ground pin"),
+    ("J45.8", "NI_5V", "In4.Cu", 0.70, _NEAR, _ROW, "the NI domain's 5 V supply, with pin 14"),
+    ("J45.14", "NI_5V", "In4.Cu", 0.70, _NEAR, _ROW, "the NI domain's 5 V supply, with pin 8"),
+    ("J45.4", "NI_GND", "In1.Cu", 0.70, _NEAR, _ROW, "the NI domain's return, one pin of twelve"),
+    ("J45.18", "NI_GND", "In1.Cu", 0.70, _NEAR, _ROW, "the NI domain's return, one pin of twelve"),
+    ("J45.53", "NI_GND", "In1.Cu", 0.70, _NEAR, _ROW, "the NI domain's return, one pin of twelve"),
+    ("J45.12", "NI_GND", "In1.Cu", 0.45, _FAR, _PAIR + ", and stage 4's escape vias beyond it, which "
      "leave 0.48 mm between rows", "the NI domain's return, one pin of twelve"),
-    ("J45.9", "NI_GND", "In1.Cu", 0.45, _VIAS, "the NI domain's return, one pin of twelve"),
-    ("J45.13", "NI_GND", "In1.Cu", 0.45, _VIAS, "the NI domain's return, one pin of twelve"),
-    ("J45.15", "NI_GND", "In1.Cu", 0.45, _VIAS, "the NI domain's return, one pin of twelve"),
+    ("J45.9", "NI_GND", "In1.Cu", 0.45, _NEAR, _VIAS, "the NI domain's return, one pin of twelve"),
+    ("J45.13", "NI_GND", "In1.Cu", 0.45, _FAR, _VIAS, "the NI domain's return, one pin of twelve"),
+    ("J45.15", "NI_GND", "In1.Cu", 0.45, _FAR, _VIAS, "the NI domain's return, one pin of twelve"),
 )
 
 # N-17 (ruling 125): crosstalk between the two facing signal layers, L3 and L4.
@@ -2068,12 +2074,16 @@ class Judge:
                         near, ring))
         return out
 
-    def plane_reach(self, net, ln):
+    def plane_reach(self, net, ln, listed=None):
         """What S-8 judges of `net`'s fill on `ln` (READINGS["S-8"]), or None with no fill:
-        {"cut": [(name, (x, y), the widest copper that reaches it, mm)], "fed": the names of
-        the contacts reached, "off": contacts the pour does not join, "wide": whether any copper is as wide
-        as the floor, "thin": [(mm2, box)] of the copper under it, "loose": [(mm2, box)] of the
-        wide pieces that only thin copper holds}."""
+        {"cut": [(name, (x, y), the widest copper that reaches it, mm, near)], "fed": the names
+        of the contacts reached, "off": contacts the pour does not join, "wide": whether any
+        copper is as wide as the floor, "thin": [(mm2, box)] of the copper under it, "loose": [(mm2, box)] of the
+        wide pieces that only thin copper holds}. `near` is for a contact with a floor of its
+        own in `listed` ({name: (floor mm, reach mm)}): whether copper that wide joins it to the
+        plane's full-width copper within that reach of its centre (ruling 132). Another
+        contact's is None."""
+        listed = listed or {}
         isl = [i for i in self.m.islands if i.net == net and i.layer == ln]
         if not isl:
             return None
@@ -2092,8 +2102,8 @@ class Judge:
             c.BooleanIntersection(b)
             return c.OutlineCount() > 0
 
-        def grown(w):                   # the pieces `w` wide or more, the largest first
-            d = pcbnew.SHAPE_POLY_SET(fill)
+        def grown(w, of=None):          # the pieces `w` wide or more, the largest first
+            d = pcbnew.SHAPE_POLY_SET(fill if of is None else of)
             d.Deflate(nm(w / 2), pcbnew.CORNER_STRATEGY_ROUND_ALL_CORNERS, MAXERR)
             out = sorted(parts(d), key=lambda p: -p.Area())
             for p in out:               # 0.01: to meet what it only touches
@@ -2114,6 +2124,17 @@ class Judge:
                 g = grown(w)
                 body[w] = g[0] if g else None
             return body[w] is not None and any(meets(p, body[w]) for p in q)
+
+        def joined_near(q, at, own, reach):
+            c = pcbnew.SHAPE_POLY_SET()
+            c.NewOutline()
+            for k in range(72):
+                a = math.radians(5 * k)
+                c.Append(nm(at[0] + reach * math.cos(a)), nm(at[1] + reach * math.sin(a)))
+            c.BooleanIntersection(fill)
+            return body[floor] is not None and any(
+                meets(g, body[floor]) and any(meets(p, g) for p in q)
+                for g in grown(own - NECK_TOL_MM, c))
         cut, fed = [], []
         for name, at, q in stubs:
             if reached(q, floor):
@@ -2123,7 +2144,8 @@ class Judge:
             while hi - lo > 1:
                 mid = (lo + hi) // 2
                 lo, hi = (mid, hi) if reached(q, mid / 100) else (lo, mid)
-            cut.append((name, at, lo / 100))
+            cut.append((name, at, lo / 100,
+                        joined_near(q, at, *listed[name]) if name in listed else None))
         thin = pcbnew.SHAPE_POLY_SET(fill)
         for p in wide:
             thin.BooleanSubtract(p)
@@ -2143,13 +2165,14 @@ class Judge:
         NECK_FLOOR_MM wide (READINGS["S-8"])."""
         grounds = {"AGND", "DGND", "NI_GND", "INTAN_GND"}
         bad, ok, notes = [], [], []
-        listed = {(c, n, ln): (w, why, feeds) for c, n, ln, w, why, feeds in S8_LISTED}
+        listed = {(c, n, ln): tuple(e) for c, n, ln, *e in S8_LISTED}
 
         def box(b):
             return f"({b[0]:.1f},{b[1]:.1f})-({b[2]:.1f},{b[3]:.1f})"
         for n in sorted(PLANE_NETS):
             ln = GND_LAYER if n in grounds else PWR_LAYER
-            got = self.plane_reach(n, ln)
+            got = self.plane_reach(n, ln, {c: e[:2] for (c, n2, l2), e in listed.items()
+                                           if (n2, l2) == (n, ln)})
             if got is None:
                 continue
             faults = []
@@ -2160,8 +2183,8 @@ class Judge:
             if not got["wide"]:
                 faults.append(f"{n} on {ln}: no copper in it is {NECK_FLOOR_MM} mm wide")
             held = []
-            for name, (x, y), w in got["cut"]:
-                own, why, feeds = listed.get((name, n, ln), (None, None, None))
+            for name, (x, y), w, near in got["cut"]:
+                own, reach, why, feeds = listed.get((name, n, ln), (None,) * 4)
                 line = (f"{n} on {ln}: {name} at ({x:.2f}, {y:.2f}) is " + (
                     f"reached only through copper {w:.2f} mm wide" if w else
                     "cut off from the plane"))
@@ -2169,6 +2192,10 @@ class Judge:
                     faults.append(line)
                 elif w + NECK_TOL_MM < own - 1e-9:
                     faults.append(line + f", under its listed {own:.2f} mm (ruling 131)")
+                elif not near:
+                    faults.append(line + f"; its listed {own:.2f} mm holds only near the pin, and "
+                                  f"no copper that wide joins it to the plane within {reach:.1f} "
+                                  "mm (ruling 132)")
                 else:
                     held.append(line + f"; listed at {own:.2f} mm (ruling 131): {why}; feeds {feeds}")
             bad += faults
@@ -2178,7 +2205,7 @@ class Judge:
                           + (f", and {len(held)} listed" if held else ""))
             ok += held
             notes += [f"STALE: {c} ({n} on {ln}, listed at {w:.2f} mm, ruling 131) is reached "
-                      f"through {NECK_FLOOR_MM} mm here" for (c, n2, l2), (w, _, _) in
+                      f"through {NECK_FLOOR_MM} mm here" for (c, n2, l2), (w, *_) in
                       listed.items() if (n2, l2) == (n, ln) and c in got["fed"]]
             thin = got["thin"]
             if thin:
@@ -2210,8 +2237,9 @@ class Judge:
         import gen_breakout_pcb as gen
         nets = self.contract["nets"]
         analog = {n for n in nets if gen.net_class_of(n) == "ANALOG"}
+        # a spare comparator's inputs are tied to AGND: a ground is no one's input
         inputs = {n for n, pins in nets.items() for ref, _num, fn, *_ in pins
-                  if ref in COMPARATOR_REFS and fn[:1] in ("+", "-")}
+                  if ref in COMPARATOR_REFS and fn[:1] in ("+", "-")} - QUIET_NETS
         crossed = {n for n in analog if any(p[0] in CONNECTOR_REFS for p in nets[n])}
         return (analog | inputs | set(FRAME_CLAMPS)) - crossed, crossed, analog
 

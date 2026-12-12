@@ -17,8 +17,12 @@ import numpy as np
 E0 = 8.8541878e-3                 # pF/mm
 CORE, CORE_DK = 0.430, 4.6        # PCBWay's 6-layer build no. 2 (constraints.md S-3)
 PP_DK, CU = 4.74, 0.035
-GAP = 0.125                       # 0.127 mm on the mesh: the sheet pressed into bare layers
 H = 0.0125
+# PCBWay's published L3-L4 prepreg, pressed between two half-full layers. Between bare ones the
+# same resin also fills the other half of both: PUBLISHED - 2 * CU / 2, on the mesh. A test
+# holds these four figures to the board's own STACKUP, and judge_layout's tables to this solver.
+PUBLISHED = 0.161
+GAP = round((PUBLISHED - CU) / H) * H       # 0.125
 OFFSETS = (0.0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.75, 1.0, 1.25, 1.5, 2.0)
 # the bound for a wider aggressor: one this wide, by its near edge (past 1.0 mm of width the
 # coupling moves by under 0.2%), in a domain wide enough to hold it
