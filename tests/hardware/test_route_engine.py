@@ -535,16 +535,22 @@ def test_pad_vias_fails_a_pass_that_is_not_its_record(monkeypatch):
     assert "pad-vias" in ctx.failed
 
 
-def test_hold_removed_puts_earlier_stages_pieces_in_the_grid_only():
+def test_hold_removed_puts_earlier_stages_pieces_in_the_grid_only(monkeypatch):
     from types import SimpleNamespace
-    from hardware.gen.route.stages.pad_vias import REMOVED, hold_removed
+    from hardware.gen.route.stages import pad_vias
+    from hardware.gen.route.stages.pad_vias import hold_removed
+    # rev B: neither stage's pass removes anything (rulings 102 and 115; their routes log "pad
+    # vias: 0 removed"), so the pieces this test holds are its own: rev A's stage 11 table
+    assert pad_vias.REMOVED == {10: [], 11: []}
+    REMOVED = {10: [], 11: [
+        ("PD1_COMP_TPC", (113.6, 4.35), [[[113.75, 4.5], [113.6, 4.35]]]),
+        ("RHS_STIM_OUT_TPC", (128.3, 10.05), [[[128.3, 10.2], [128.3, 10.05]]])]}
+    monkeypatch.setattr(pad_vias, "REMOVED", REMOVED)
     added = []
     grid = SimpleNamespace(add_copper=lambda r, origin="": added.append((origin, r)))
     ctx = SimpleNamespace(grid=grid, result=RouteResult(stage=12))
     n = hold_removed(ctx, say=lambda *a, **k: None)
-    # rev B (task 10, ruling 102): stage 10's pass removes nothing (REMOVED[10] is empty, its
-    # route logs "pad vias: 0 removed"), so the pieces held are stage 11's two vias and stubs
-    assert REMOVED[10] == []
+    # the two vias and their two stubs, all of stage 11's
     assert n == 4 and [o for o, _ in added] == ["stage-10-removed", "stage-11-removed"]
     assert ctx.result.vias == [] and ctx.result.tracks == []
     assert sorted(v["at"] for _, r in added for v in r.vias) == sorted(
