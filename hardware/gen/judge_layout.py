@@ -256,7 +256,10 @@ READINGS = {
            "only where it touches the pad, and only when that pad is judged. Every other pad's "
            "relief counts as the hole it is. Thin copper that cuts no contact off is listed, in "
            "parts over 0.25 mm2 (a square corner rounds off by 0.21), and does not fail (ruling "
-           "126 as amended, the controller's R29). Judged on the plane nets' pours on their "
+           "126 as amended, the controller's R29). 13 pins of J3 and J45, and no other contact, have "
+           "a floor of their own, 0.45 to 0.70 mm, each listed by pad, net and layer in "
+           "S8_LISTED (ruling 131, the controller's R30); an entry whose pin or net or layer is "
+           "not the board's FAILs, and one whose pin now has 2.0 mm is called stale. Judged on the plane nets' pours on their "
            "plane layers (S-6, S-7); outer-layer areas are not planes",
     "N-17": "\"facing\": a victim's track on L3 or L4 and an aggressor's on the other, within "
             f"{0.75:g} mm centre to centre in plan for two 0.25 mm tracks, and farther by the "
@@ -356,6 +359,29 @@ assert set(ADJACENT_PLANE) == set(cbp.COPPER_LAYERS)
 NECK_FLOOR_MM = 2.0
 NECK_TOL_MM = 0.01           # the erosion's own arc error, MAXERR on each side of a neck
 THIN_PART_MM2 = 0.25         # a smaller part under the floor is a corner's rounding
+# The contacts S-8 holds to a floor of their own (ruling 131, the controller's R30): pins of
+# the two 68-pin connectors, each by name, with its net and its net's plane layer. Nothing
+# else on J3 or J45 is listed, and a pin on another net or layer than its entry's is not the
+# one that was ruled on. (contact, net, layer, floor mm, why, what it feeds)
+_ROW = "inner row: the web between two pads of its row is at most 0.74 mm"
+_PAIR = "inner row, beside pin 13 of its own net, whose relief leaves a web of 0.54 mm"
+_VIAS = "outer row, behind stage 4's escape vias: the webs between rows are at most 0.48 mm"
+S8_LISTED = (
+    ("J3.4", "DGND", "In1.Cu", 0.70, _ROW, "the task PC's IO Board, a ground pin"),
+    ("J3.18", "DGND", "In1.Cu", 0.70, _ROW, "the task PC's IO Board, a ground pin"),
+    ("J3.53", "DGND", "In1.Cu", 0.70, _ROW, "the task PC's IO Board, a ground pin"),
+    ("J3.12", "DGND", "In1.Cu", 0.50, _PAIR, "the task PC's IO Board, a ground pin"),
+    ("J45.8", "NI_5V", "In4.Cu", 0.70, _ROW, "the NI domain's 5 V supply, with pin 14"),
+    ("J45.14", "NI_5V", "In4.Cu", 0.70, _ROW, "the NI domain's 5 V supply, with pin 8"),
+    ("J45.4", "NI_GND", "In1.Cu", 0.70, _ROW, "the NI domain's return, one pin of twelve"),
+    ("J45.18", "NI_GND", "In1.Cu", 0.70, _ROW, "the NI domain's return, one pin of twelve"),
+    ("J45.53", "NI_GND", "In1.Cu", 0.70, _ROW, "the NI domain's return, one pin of twelve"),
+    ("J45.12", "NI_GND", "In1.Cu", 0.45, _PAIR + ", and stage 4's escape vias beyond it, which "
+     "leave 0.48 mm between rows", "the NI domain's return, one pin of twelve"),
+    ("J45.9", "NI_GND", "In1.Cu", 0.45, _VIAS, "the NI domain's return, one pin of twelve"),
+    ("J45.13", "NI_GND", "In1.Cu", 0.45, _VIAS, "the NI domain's return, one pin of twelve"),
+    ("J45.15", "NI_GND", "In1.Cu", 0.45, _VIAS, "the NI domain's return, one pin of twelve"),
+)
 
 # N-17 (ruling 125): crosstalk between the two facing signal layers, L3 and L4.
 # The capacitance per mm between two parallel 0.25 mm tracks of 35 um copper, one on each, by
@@ -2044,8 +2070,8 @@ class Judge:
 
     def plane_reach(self, net, ln):
         """What S-8 judges of `net`'s fill on `ln` (READINGS["S-8"]), or None with no fill:
-        {"cut": [(name, (x, y), the widest copper that reaches it, mm)], "fed": contacts
-        reached, "off": contacts the pour does not join, "wide": whether any copper is as wide
+        {"cut": [(name, (x, y), the widest copper that reaches it, mm)], "fed": the names of
+        the contacts reached, "off": contacts the pour does not join, "wide": whether any copper is as wide
         as the floor, "thin": [(mm2, box)] of the copper under it, "loose": [(mm2, box)] of the
         wide pieces that only thin copper holds}."""
         isl = [i for i in self.m.islands if i.net == net and i.layer == ln]
@@ -2088,9 +2114,10 @@ class Judge:
                 g = grown(w)
                 body[w] = g[0] if g else None
             return body[w] is not None and any(meets(p, body[w]) for p in q)
-        cut = []
+        cut, fed = [], []
         for name, at, q in stubs:
             if reached(q, floor):
+                fed.append(name)
                 continue
             lo, hi = 0, round(floor * 100)          # hundredths: reached at lo, not at hi
             while hi - lo > 1:
@@ -2105,7 +2132,7 @@ class Judge:
 
         def mm2(p):
             return p.Area() / 1e12
-        return {"cut": cut, "fed": len(stubs) - len(cut), "off": off, "wide": bool(wide),
+        return {"cut": cut, "fed": fed, "off": off, "wide": bool(wide),
                 "thin": sorted(((mm2(p), poly_bbox(p)) for p in parts(thin)
                                 if mm2(p) > THIN_PART_MM2), reverse=True),
                 "loose": [(mm2(p), poly_bbox(p)) for p in wide[1:]]}
@@ -2116,6 +2143,7 @@ class Judge:
         NECK_FLOOR_MM wide (READINGS["S-8"])."""
         grounds = {"AGND", "DGND", "NI_GND", "INTAN_GND"}
         bad, ok, notes = [], [], []
+        listed = {(c, n, ln): (w, why, feeds) for c, n, ln, w, why, feeds in S8_LISTED}
 
         def box(b):
             return f"({b[0]:.1f},{b[1]:.1f})-({b[2]:.1f},{b[3]:.1f})"
@@ -2131,13 +2159,27 @@ class Judge:
                 faults.append(f"{n} on {ln}: in {len(big)} pieces, {', '.join(map(repr, big))}")
             if not got["wide"]:
                 faults.append(f"{n} on {ln}: no copper in it is {NECK_FLOOR_MM} mm wide")
-            faults += [f"{n} on {ln}: {name} at ({x:.2f}, {y:.2f}) is " + (
-                f"reached only through copper {w:.2f} mm wide" if w else "cut off from the plane")
-                for name, (x, y), w in got["cut"]]
+            held = []
+            for name, (x, y), w in got["cut"]:
+                own, why, feeds = listed.get((name, n, ln), (None, None, None))
+                line = (f"{n} on {ln}: {name} at ({x:.2f}, {y:.2f}) is " + (
+                    f"reached only through copper {w:.2f} mm wide" if w else
+                    "cut off from the plane"))
+                if own is None:
+                    faults.append(line)
+                elif w + NECK_TOL_MM < own - 1e-9:
+                    faults.append(line + f", under its listed {own:.2f} mm (ruling 131)")
+                else:
+                    held.append(line + f"; listed at {own:.2f} mm (ruling 131): {why}; feeds {feeds}")
             bad += faults
             if not faults:
-                ok.append(f"{n} on {ln}: {got['fed']} contacts, each reached through "
-                          f"{NECK_FLOOR_MM} mm or more")
+                ok.append(f"{n} on {ln}: {len(got['fed'])} contacts, each reached through "
+                          f"{NECK_FLOOR_MM} mm or more"
+                          + (f", and {len(held)} listed" if held else ""))
+            ok += held
+            notes += [f"STALE: {c} ({n} on {ln}, listed at {w:.2f} mm, ruling 131) is reached "
+                      f"through {NECK_FLOOR_MM} mm here" for (c, n2, l2), (w, _, _) in
+                      listed.items() if (n2, l2) == (n, ln) and c in got["fed"]]
             thin = got["thin"]
             if thin:
                 notes.append(f"{n} on {ln}: {sum(a for a, _ in thin):.1f} mm2 under "
@@ -2152,6 +2194,13 @@ class Judge:
                     f"{name} ({x:.2f}, {y:.2f})" for name, (x, y), _ in got["off"])))
         if not bad and not ok:
             return r.set(NA, "no plane net is poured yet")
+        # an entry must name a pin of the board, on its net, and that net's plane layer
+        for c, n, ln in listed:
+            p = self.m.pad_by.get(tuple(c.split(".")))
+            on = p.net if p else "no such pad"
+            if on != n or ln != (GND_LAYER if n in grounds else PWR_LAYER):
+                bad.append(f"S8_LISTED has {c} as {n} on {ln}: the pad is on {on or 'no net'}, and "
+                           f"{n}'s plane on {GND_LAYER if n in grounds else PWR_LAYER}")
         r.clause("every plane feeds its contacts through at least 2.0 mm", self.verdict(bad),
                  *(bad + ok + notes))
 

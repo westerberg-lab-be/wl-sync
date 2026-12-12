@@ -433,6 +433,17 @@ def relieved(thermal):
                " for q in b.Zones() if q.GetZoneName() == 'test_+12V_In4.Cu']" if thermal else ""))
 
 
+# J45's pin field on NI_GND's plane, poured as stage 2 pours it but for the clearance, with a
+# via in the plane north of it. At 0.2 mm the web beside J45.4 (listed at 0.70 mm, ruling 131)
+# is 0.74 mm; at 0.25 it is 0.64
+def j45_field(clearance=0.2, net="NI_GND", layer="In1.Cu"):
+    return (f"zone('{net}', '{layer}', 1, 96, 73, 179); via('{net}', 55, 150);"
+            f"[(q.SetLocalClearance(F({clearance})),"
+            " q.SetPadConnection(pcbnew.ZONE_CONNECTION_THERMAL), q.SetThermalReliefGap(F(0.4)),"
+            " q.SetThermalReliefSpokeWidth(F(0.6)))"
+            f" for q in b.Zones() if q.GetZoneName() == 'test_{net}_{layer}']")
+
+
 # N-17: a victim on In2.Cu from (250, 110) to (255, 110), and RWD_BTN on In3.Cu along `pts`
 def xt(victim, pts):
     return (f"track('{victim}', 'In2.Cu', [(250, 110), (255, 110)]);"
@@ -617,6 +628,10 @@ CASES = {
                    "via at (61.40, 150.00) is reached only through copper "),
     "S-8/lobe": ("S-8", "every plane feeds its contacts", lobe(2.4), lobe(1.5),
                  "via at (44.00, 150.00) is reached only through copper 1."),
+    # ruling 131: a listed pin is held to its own floor
+    "S-8/listed": ("S-8", "every plane feeds its contacts", j45_field(), j45_field(0.25),
+                   "J45.4 at (17.36, 171.09) is reached only through copper 0.63 mm wide, under "
+                   "its listed 0.70 mm"),
     # and the exclusion's own: a neck through a pad's thermal relief is a neck
     "S-8/relief": ("S-8", "every plane feeds its contacts", relieved(False), relieved(True),
                    "+12V on In4.Cu: via at "),
@@ -1342,6 +1357,89 @@ def test_s8_lists_thin_copper_that_feeds_nothing(judged):
     assert ">12 mm" not in stdout and "29." in listed[0], listed
 
 
+S8_LIST = {("J3.4", "DGND", "In1.Cu"): 0.70, ("J3.18", "DGND", "In1.Cu"): 0.70,
+           ("J3.53", "DGND", "In1.Cu"): 0.70, ("J3.12", "DGND", "In1.Cu"): 0.50,
+           ("J45.8", "NI_5V", "In4.Cu"): 0.70, ("J45.14", "NI_5V", "In4.Cu"): 0.70,
+           ("J45.4", "NI_GND", "In1.Cu"): 0.70, ("J45.18", "NI_GND", "In1.Cu"): 0.70,
+           ("J45.53", "NI_GND", "In1.Cu"): 0.70, ("J45.12", "NI_GND", "In1.Cu"): 0.45,
+           ("J45.9", "NI_GND", "In1.Cu"): 0.45, ("J45.13", "NI_GND", "In1.Cu"): 0.45,
+           ("J45.15", "NI_GND", "In1.Cu"): 0.45}
+
+
+def s8_evidence(js) -> tuple[str, str]:
+    c = checks(js)["S-8"]["clauses"][0]
+    return c["status"], " | ".join(c["evidence"])
+
+
+def test_s8_list_is_the_ruled_one(judged):
+    """Ruling 131 (the controller's R30): 13 contacts by name, each with its floor, its reason
+    and what it feeds, and no more. On J45's bare field the listed pins pass at their own
+    floors, and the three that stand clear until stage 4's vias are called stale."""
+    j = _judge_module()
+    assert {e[:3]: e[3] for e in j.S8_LISTED} == S8_LIST and len(j.S8_LISTED) == 13
+    assert all(why and feeds for *_, why, feeds in j.S8_LISTED)
+    status, ev = s8_evidence(judged[j45_field()][1])
+    assert status == "PASS"
+    for n, w in (("4", "0.73"), ("12", "0.53"), ("18", "0.73"), ("53", "0.73")):
+        assert re.search(rf"J45\.{n} at \([^)]*\) is reached only through copper {w} mm wide; listed", ev), ev
+    assert re.findall(r"STALE: (J45\.\d+)", ev) == ["J45.9", "J45.13", "J45.15"], ev
+
+
+@pytest.fixture(scope="module")
+def s8_boards(tmp_path_factory):
+    """J45's field with one pin's net changed on the board: pin 22, unlisted and in pin 4's
+    row, put on NI_GND; and pin 4, listed on NI_GND, put on NI_5V with that plane poured.
+    Neither has a neighbour on its new net, so each has the row's whole 0.74 mm web."""
+    d = tmp_path_factory.mktemp("s8-listed")
+    codes = {"unlisted": "set_pad_net('J45', '22', 'NI_GND');" + j45_field(),
+             "net": "set_pad_net('J45', '4', 'NI_5V');" + j45_field(net="NI_5V", layer="In4.Cu"),
+             "base": j45_field()}
+    boards = make_boards(d, list(codes.values()))
+    return d, {n: boards[c] for n, c in codes.items()}
+
+
+def test_s8_unlisted_pin_on_the_same_connector_fails(s8_boards):
+    """J45.22 at 0.73 mm, as wide as its listed neighbour J45.4 has: it is not on the list."""
+    d, boards = s8_boards
+    _, js, _ = run_judge(boards["unlisted"], "--skip-drc", json_out=d / "unlisted.json")
+    status, ev = s8_evidence(js)
+    assert status == "FAIL"
+    assert re.search(r"J45\.22 at \([^)]*\) is reached only through copper 0\.73 mm wide( \||$)", ev), ev
+    assert "J45.4 at (17.36, 171.09) is reached only through copper 0.73 mm wide; listed" in ev, ev
+
+
+def test_s8_listed_pin_on_the_wrong_net_fails(s8_boards):
+    """J45.4 is listed on NI_GND at 0.70 mm. On NI_5V, at 0.73, its entry does not cover it,
+    and is itself wrong."""
+    d, boards = s8_boards
+    _, js, _ = run_judge(boards["net"], "--skip-drc", json_out=d / "net.json")
+    status, ev = s8_evidence(js)
+    assert status == "FAIL"
+    assert re.search(r"NI_5V on In4\.Cu: J45\.4 at \([^)]*\) is reached only through copper "
+                     r"0\.73 mm wide( \||$)", ev), ev
+    assert "S8_LISTED has J45.4 as NI_GND on In1.Cu: the pad is on NI_5V" in ev, ev
+
+
+@pytest.mark.parametrize("change, fault", [
+    ("(c, n, 'In4.Cu' if c == 'J45.4' else ln, *q)", "S8_LISTED has J45.4 as NI_GND on In4.Cu"),
+    ("(c, 'DGND' if c == 'J45.4' else n, ln, *q)", "S8_LISTED has J45.4 as DGND on In1.Cu"),
+    ("('J45.99' if c == 'J45.4' else c, n, ln, *q)", "S8_LISTED has J45.99 as NI_GND on In1.Cu"),
+])
+def test_s8_entry_on_the_wrong_net_or_layer_fails(s8_boards, change, fault):
+    """The same board, with J45.4's entry changed: the entry no longer covers the pin, which
+    fails at 0.73 mm, and the entry itself is refused."""
+    d, boards = s8_boards
+    out = d / f"{key(change)}.json"
+    code = (f"import sys; sys.path.insert(0, {str(JUDGE.parent)!r}); import judge_layout as j;"
+            f"j.S8_LISTED = tuple({change} for c, n, ln, *q in j.S8_LISTED);"
+            f"j.main([{str(boards['base'])!r}, '--skip-drc', '--json', {str(out)!r}])")
+    p = subprocess.run([str(KICAD_PY), "-c", code], capture_output=True, text=True, timeout=600)
+    assert out.exists(), p.stdout[-2000:] + p.stderr[-2000:]
+    status, ev = s8_evidence(json.loads(out.read_text()))
+    assert status == "FAIL" and fault in ev, ev
+    assert re.search(r"J45\.4 at \([^)]*\) is reached only through copper 0\.73 mm wide( \||$)", ev), ev
+
+
 # (victim's width, aggressor's width, distance between centre lines), mm
 FACING_PROBES = [(.25, .25, 0), (.25, .25, .75), (.25, .25, 1.5), (.2, .2, .3), (.25, .3, 0),
                  (.25, .5, .4), (.25, .8, .8), (.25, 1., 0), (.25, 1., .5), (.25, 1., 1.2),
@@ -1530,7 +1628,7 @@ def test_contract_r3_planes_pass(contract):
     # and S-8 since ruling 126: its planes are rectangles side by side, at KiCad's default
     # clearance, and fill in pieces
     assert out["not_passing"] == ["DRC", "S-8"], out["not_passing"]
-    assert all("pieces" in e or "splits" in e for e in checks(out)["S-8"]["clauses"][0]["evidence"])
+    assert "AGND on In1.Cu: in 2 pieces" in " | ".join(checks(out)["S-8"]["clauses"][0]["evidence"])
     assert checks(out)["S-7"]["status"] == "PASS"
 
 
