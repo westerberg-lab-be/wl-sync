@@ -159,3 +159,27 @@ the method sees. Ask what the copper feeds instead: erode, grow back, and test w
 pad and via still meets the plane (ruling 126). The same round found a coupling table for
 0.25 mm tracks used for 1.0 mm ones. For any check built on a table or a count, write the
 control that steps outside what it was made for: wider, thinner, or gone.
+
+## A reserved way must be the way the next stage will lay (rev B, task 11n, 2026-12-12)
+
+**An escape probe that asks for less than the next stage lays passes pads that have no way.**
+Stage 11's probe took a track at the net's class width to a via anywhere, one pad at a time.
+Stage 12 lays 0.4 mm on a rail, to a via that must stand in its own plane's fill, for all 485
+pads together, and found five with none. Give both stages one function for the way, plan all of
+them at once, and run that plan as the earlier stage's last check (ruling 133).
+
+## Reservations should move, and so should copper (rev B, task 11n, 2026-12-12)
+
+**Holding every later way for good walls the stage that holds them, and trying a group's
+connections in other orders only changes which one is walled.** Two changes closed 143 nets in
+one run where a day of re-ordering had not. A held way is planned again round a connection that
+needs its room, and the connection is refused only if a pad would lose its way. A connection
+with no way crosses other runs at a price, takes them up, and they are laid again (ruling 133).
+
+## A router that frees a net's own copper lets its holes meet (rev B, task 11n, 2026-12-12)
+
+**Same-net copper is no obstacle to the engine, so two pads of one net each took a via at
+nearly the same spot, 0.05 mm apart, which no drill can make.** The clearance model is per pair
+of nets and says nothing here. Keep hole-to-hole distance as a rule of its own, for a net
+against itself too. The same round: a part with two pads of one number (a regulator and its
+tab) was looked up by number, so both pads' ways started on one pad and the other got none.

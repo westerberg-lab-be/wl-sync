@@ -67,6 +67,7 @@ INSET = 0.05            # a terminal cell lies this far inside its pad or copper
 COARSE = 4              # coarse blocks are 4 x 4 cells (0.2 mm at the default pitch)
 CORRIDOR_BLOCKS = (2, 6)  # the fine search's corridor round the coarse path, in blocks
 FINE_ONLY_CELLS = 40_000  # a window this small is searched fine at once
+GREEDY_WEIGHT = 2.0     # `greedy`'s heuristic weight
 COARSE_WEIGHT = 1.5     # the coarse pass's heuristic weight: it only picks a corridor
 CORRIDOR_WEIGHT = 1.0   # the corridor search is plain A* (1.2 was tried: no faster)
 REVERSE_POPS = 300_000  # the bound on the search back from the goals (sealed-goal test)
@@ -291,11 +292,12 @@ class _Neg(dict):
 
 class _Miss:
     """A search that found nothing. `touched`: it reached the window's frame (or hit its pop
-    limit), so a larger window might still hold a path; if not, none can."""
-    __slots__ = ("touched",)
+    limit), so a larger window might still hold a path; if not, none can. `spent`: it hit its
+    pop limit."""
+    __slots__ = ("touched", "spent")
 
-    def __init__(self, touched: bool):
-        self.touched = touched
+    def __init__(self, touched: bool, spent: bool = False):
+        self.touched, self.spent = touched, spent
 
     def __bool__(self):
         return False
@@ -425,7 +427,7 @@ def _astar(W, H, free, via_ok, via_goal, lay, srcs, goals, hbox, pitch, via_cost
             continue
         pops += 1
         if pops > max_pops:
-            return _Miss(True)
+            return _Miss(True, True)
         cl, d = divmod(s, 9)
         c, k = divmod(cl, nl)
         if edge[c]:
@@ -520,7 +522,8 @@ def route_connection(grid: Grid, net: str, sources: list, goals: list,
                      avoid: list | None = None, within: list | None = None,
                      margin: float = 5.0, max_pops: int = 4_000_000,
                      max_cost: float | None = None, via_avoid: list | None = None,
-                     congestion: Congestion | None = None) -> Path | None:
+                     congestion: Congestion | None = None,
+                     greedy: bool | str = False) -> Path | None:
     """The cheapest path for `net` from any source terminal to any goal terminal, on
     `layers`, or None if there is none.
 
@@ -541,7 +544,13 @@ def route_connection(grid: Grid, net: str, sources: list, goals: list,
     `Path.cost` is the multiplied total. A ViaSite goal's end via, free in the plain search,
     pays via_cost x (multiplier - 1) at its cell. The window grows as without it: a search that
     fails in a window doubles it while the failure reached the frame, and a path found in a
-    window is returned even if a cheaper one might lie outside it. None: today's search."""
+    window is returned even if a cheaper one might lie outside it. None: today's search.
+
+    greedy (task 11k): before the exact search of a window, try one with the heuristic
+    weighted GREEDY_WEIGHT, and take what it finds: a path up to that many times the cheapest,
+    where over four signal layers the exact search runs out of max_pops. "only": that search
+    and no exact one after it, and no larger window once it has spent max_pops. Off by
+    default, so that the stages routed without it still route the same."""
     rules = grid.rules
     w = rules.width(net) if width is None else width
     via = rules.via
@@ -573,11 +582,13 @@ def route_connection(grid: Grid, net: str, sources: list, goals: list,
                min(grid.nx - 1, grid.ix(bx1 + m)), min(grid.ny - 1, grid.iy(by1 + m)))
         got = _route_in(grid, net, w, via, lay, sources, goal_terms, goal_via, box, via_cost,
                         bend_cost, mult, pref, avoid, within, allow_via, max_pops, max_cost,
-                        via_avoid, congestion)
+                        via_avoid, congestion, greedy)
         if isinstance(got, Path):
             return got
         if box == full or not got.touched:
             return None             # no larger window can hold a path
+        if greedy == "only" and got.spent:
+            return None             # it ran out of pops, not of window
         m *= 2
 
 
@@ -640,7 +651,7 @@ def _multipliers(grid, net, w, box, lay, via, congestion):
 
 def _route_in(grid, net, w, via, lay, sources, goal_terms, goal_via, box, via_cost,
               bend_cost, mult, pref, avoid, within, allow_via, max_pops, max_cost,
-              via_avoid=None, congestion=None):
+              via_avoid=None, congestion=None, greedy=False):
     ix0, iy0, ix1, iy1 = box
     W, H = ix1 - ix0 + 1, iy1 - iy0 + 1
     need_via = allow_via or goal_via
@@ -686,7 +697,7 @@ def _route_in(grid, net, w, via, lay, sources, goal_terms, goal_via, box, via_co
     if not srcs or (not has_goal and not goal_via):
         return _Miss(False)
 
-    def fine(corridor=None):
+    def fine(corridor=None, weight=1.0):
         if corridor is None:
             f, v, ss, gg = fr, vf, srcs, gmask
         else:
@@ -699,7 +710,7 @@ def _route_in(grid, net, w, via, lay, sources, goal_terms, goal_via, box, via_co
                 return _Miss(True)
         return _astar(W, H, f, v if allow_via else None, v if goal_via else None, lay, ss,
                       gg, _hbox(gg), grid.pitch, via_cost, bend_cost, mult, pref,
-                      max_pops, max_cost, weight=1.0 if corridor is None else CORRIDOR_WEIGHT,
+                      max_pops, max_cost, weight=weight if corridor is None else CORRIDOR_WEIGHT,
                       cmult=cmult, vmult=vmult, cent=cent)
 
     if W * H <= FINE_ONLY_CELLS:
@@ -734,6 +745,10 @@ def _route_in(grid, net, w, via, lay, sources, goal_terms, goal_via, box, via_co
                           REVERSE_POPS, max_cost)
             if isinstance(back, _Miss) and not back.touched:
                 return back
+        if not found and greedy:
+            found = fine(weight=GREEDY_WEIGHT)
+            if greedy == "only" and not found:
+                return found
         if not found:
             found = fine()
     if not found:

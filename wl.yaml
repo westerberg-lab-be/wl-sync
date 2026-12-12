@@ -68,7 +68,9 @@ status:
     (2026-11-21). Rev A is not ordered; rev B is under way on branch
     breakout-rev-b (2026-12-07): a smaller two-edge board, the Intan fed only
     what its base controller takes, in a flat box off the rack
-    (docs/superpowers/specs/2026-12-07-breakout-rev-b-design.md). On 2026-11-07 the strobe-capture
+    (docs/superpowers/specs/2026-12-07-breakout-rev-b-design.md), on six
+    copper layers; its routing stages 02 to 11 of 13 are committed there
+    (2026-12-12). On 2026-11-07 the strobe-capture
     program was fixed. It lost 1.5 ticks per strobe and could leave its program
     when its counter wrapped. The fix counts 2:1 on every path, which is proven
     by simulating the program's words but not yet on silicon. One clock
