@@ -1343,8 +1343,13 @@ R3_OUTLINES = [
 
 
 def r3_planes(skip=()):
-    z = [f"zonepoly('{n}', '{ln}', {pts}); [q.SetIslandRemovalMode("
-         f"pcbnew.ISLAND_REMOVAL_MODE_ALWAYS) for q in b.Zones() "
+    # stage 2's own pour settings (routes/stage-02.json: 0.2 mm clearance, thermal pads, 0.4
+    # mm gap, 0.6 mm spokes). At KiCad's default clearance and solid pads the 68-pin
+    # connectors cut pockets off, or leave them on a 0.8 mm neck, and S-8 fails the plane
+    z = [f"zonepoly('{n}', '{ln}', {pts}); [(q.SetLocalClearance(F(0.2)), "
+         f"q.SetPadConnection(pcbnew.ZONE_CONNECTION_THERMAL), q.SetThermalReliefGap(F(0.4)), "
+         f"q.SetThermalReliefSpokeWidth(F(0.6)), q.SetIslandRemovalMode("
+         f"pcbnew.ISLAND_REMOVAL_MODE_ALWAYS)) for q in b.Zones() "
          f"if q.GetZoneName() == 'test_{n}_{ln}']" for n, ln, pts in R3_OUTLINES if n not in skip]
     return ";".join(z + ["via_beside_pads([('C75', '1'), ('C144', '1')])",
                          "[t.SetWidth(F(0.8)) for t, n in ADDED if t.GetClass() == 'PCB_TRACK']"])
@@ -1389,7 +1394,7 @@ def test_contract_r3_planes_pass(contract):
     """R3's shape: the plane nets touched, none complete, DUE = S-7, the G-1 plane clause and
     G-3. The DRC-clean planes exit 0, DRC run, G-1 waived for its hardware clause; the
     reviewer's own board (which DRC faults for zones_intersect and isolated_copper, its own
-    drawing) fails on the skipped DRC alone."""
+    drawing) fails on the skipped DRC and on S-8 (ruling 126), and passes S-7."""
     code, out, stdout = contract("r3", touched=PLANE_NETS, due=R3_DUE,
                                  extra=("--allow-not-checked", "G-1"))
     assert out["not_passing"] == [] and code == 0, (out["not_passing"], stdout[-3000:])
@@ -1398,7 +1403,9 @@ def test_contract_r3_planes_pass(contract):
     st = checks(out)
     s7 = st["S-7"]
     assert s7["status"] == "PASS" and {c["key"]: c["status"] for c in s7["clauses"]} == \
-        {"S-7/layer": "PASS", "S-7/region": "PASS", "S-7/poured": "PASS"}, s7
+        {"S-7/layer": "PASS", "S-7/signal": "PASS", "S-7/region": "PASS",
+         "S-7/poured": "PASS"}, s7
+    assert st["S-8"]["status"] == "PASS", st["S-8"]
     assert all(c["due"] == "S-7" for c in s7["clauses"])
     assert clause(st["G-1"], "no AGND/DGND pour overlap")["due"] == "G-1/overlap"
     assert st["G-3"]["status"] == "PASS"
@@ -1406,7 +1413,10 @@ def test_contract_r3_planes_pass(contract):
         assert st[rid]["status"] == "PENDING", st[rid]
     code, out, _ = contract("rv", touched=PLANE_NETS, due=R3_DUE,
                             extra=("--skip-drc", "--allow-not-checked", "G-1"))
-    assert out["not_passing"] == ["DRC"], out["not_passing"]
+    # and S-8 since ruling 126: its planes are rectangles side by side, at KiCad's default
+    # clearance, and fill in pieces
+    assert out["not_passing"] == ["DRC", "S-8"], out["not_passing"]
+    assert all("pieces" in e or "splits" in e for e in checks(out)["S-8"]["clauses"][0]["evidence"])
     assert checks(out)["S-7"]["status"] == "PASS"
 
 

@@ -873,7 +873,8 @@ def check_stage_02(root: Path, tmp: Path, waive: str) -> None:
     checks = {c["id"]: c for c in js["checks"]}
     assert checks["S-7"]["status"] == "PASS"
     assert {cl["key"]: cl["status"] for cl in checks["S-7"]["clauses"]} == {
-        "S-7/layer": "PASS", "S-7/region": "PASS", "S-7/poured": "PASS"}
+        "S-7/layer": "PASS", "S-7/signal": "PASS", "S-7/region": "PASS", "S-7/poured": "PASS"}
+    assert checks["S-8"]["status"] == "PASS"
     assert [cl["status"] for cl in checks["G-1"]["clauses"]
             if cl["key"] == "G-1/overlap"] == ["PASS"]
     assert checks["G-3"]["status"] == "PASS"
@@ -917,7 +918,7 @@ def test_stage_02_planes(tmp_path):
     In1.Cu (S-6) and the eight rails on In4.Cu (S-7), each inside its domain, clear of the
     bands, slots, the AGND/DGND gap (G-9) and the mounting-hole keep-outs. A zone completes
     no net, so stage 2 completes nothing and touches every plane net. The judge must PASS
-    S-7 (all three clauses), G-1/overlap and G-3; each plane fill is one piece with a
+    S-7 (all four clauses), S-8, G-1/overlap and G-3; each plane fill is one piece with a
     narrowest neck of at least 2.0 mm. Judged on the committed board as built through its
     latest stage, with that stage's waiver."""
     check_stage_02(REPO, tmp_path, stage_waiver(built_through()))
