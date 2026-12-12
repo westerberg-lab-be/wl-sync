@@ -382,14 +382,55 @@ PIN_OF = ("pin_of = lambda ref, n: next(p.GetNumber() for p in"
           " b.FindFootprintByReference(ref).Pads() if p.GetNetname() == n);")
 
 
-# S-8: NI_GND's plane pinched to `w` mm at x = 40 by two notches; 0 cuts it in two
+# S-8 judges what a plane feeds (ruling 126 as amended, R29), so each board has vias of the
+# plane's net. NI_GND's plane pinched to `w` mm at x = 40 by two notches, with a via on each
+# side; 0 cuts it in two
+NECK_VIAS = "; via('NI_GND', 15, 150); via('NI_GND', 55, 150)"
+
+
 def necked(w):
+    return necked_plane(w) + NECK_VIAS
+
+
+def necked_plane(w):
     y0, y1 = 150 - w / 2, 150 + w / 2
     if not w:
         return "zone('NI_GND', 'In1.Cu', 10, 140, 39, 160); zone('NI_GND', 'In1.Cu', 41, 140, 60, 160)"
     return ("zonepoly('NI_GND', 'In1.Cu', [(10, 140), (38, 140), (38, %s), (42, %s), (42, 140),"
             " (60, 140), (60, 160), (42, 160), (42, %s), (38, %s), (38, 160), (10, 160)])"
             % (y0, y0, y1, y1))
+
+
+# The review's three S-8 probes (task 11m fix round 1), each with what makes it a fault: a 30
+# mm strip with a via at one end; a plane with a 30 mm finger 1.0 mm wide, a via in the plane
+# and, with `tip`, one at the finger's end; and a 4 x 3 mm lobe with a via in it, on a neck
+def strip(w):
+    return f"zone('NI_GND', 'In1.Cu', 10, {150 - w / 2}, 40, {150 + w / 2}); via('NI_GND', 12, 150)"
+
+
+def finger(tip):
+    return ("zonepoly('NI_GND', 'In1.Cu', [(10, 140), (32, 140), (32, 149.5), (62, 149.5),"
+            " (62, 150.5), (32, 150.5), (32, 160), (10, 160)]); via('NI_GND', 12, 150)"
+            + ("; via('NI_GND', 61.4, 150)" if tip else ""))
+
+
+def lobe(w):
+    y0, y1 = 150 - w / 2, 150 + w / 2
+    return (f"zonepoly('NI_GND', 'In1.Cu', [(10, 140), (40, 140), (40, {y0}), (42, {y0}),"
+            f" (42, 148.5), (46, 148.5), (46, 151.5), (42, 151.5), (42, {y1}), (40, {y1}),"
+            " (40, 160), (10, 160)]); via('NI_GND', 12, 150); via('NI_GND', 44, 150)")
+
+
+# What S-8 leaves out, a pad's own relief, must not hide a neck: +12V's plane with a 3.6 mm
+# neck whose middle is TP1 (2.0 mm, at (195.25, 30)), joined solid, then by thermal spokes.
+# The spokes leave 0.4 mm of copper on each side of the relief, all that feeds the far via.
+def relieved(thermal):
+    return ("zonepoly('+12V', 'In4.Cu', [(180, 20), (193, 20), (193, 28.2), (197.5, 28.2),"
+            " (197.5, 20), (212, 20), (212, 40), (197.5, 40), (197.5, 31.8), (193, 31.8),"
+            " (193, 40), (180, 40)]); via('+12V', 183, 24); via('+12V', 209, 36)"
+            + ("; [(q.SetPadConnection(pcbnew.ZONE_CONNECTION_THERMAL),"
+               " q.SetThermalReliefGap(F(0.4)), q.SetThermalReliefSpokeWidth(F(0.6)))"
+               " for q in b.Zones() if q.GetZoneName() == 'test_+12V_In4.Cu']" if thermal else ""))
 
 
 # N-17: a victim on In2.Cu from (250, 110) to (255, 110), and RWD_BTN on In3.Cu along `pts`
@@ -403,6 +444,23 @@ XT_WIT = "track('RWD_WIT_CLAMP', 'In3.Cu', [(30, 60), (130, 60)], 0.2)"
 
 def xt_run(mm):
     return f"track('EVT_D0_BUF', 'In2.Cu', [(60, 60), ({60 + mm}, 60)], 0.2)"
+
+
+# The review's two N-17 probes (task 11m fix round 1): a wide aggressor `off` mm from the
+# victim's centre line, centre to centre. FAN_12V, 0.8 mm, beside an internal analog net for
+# 30 mm; P5_FUSED, 1.0 mm, beside the witness for 15 mm
+def xt_fan(off):
+    return ("track('A_PD1', 'In2.Cu', [(250, 110), (280, 110)]);"
+            f"track('FAN_12V', 'In3.Cu', [(250, {110 + off}), (280, {110 + off})], 0.8)")
+
+
+def xt_fused(off):
+    return (XT_WIT + f";track('P5_FUSED', 'In2.Cu', [(60, {60 + off}), (75, {60 + off})], 1.0)")
+
+
+def xt_beside(*offs, mm=6):   # EVT_D0_BUF along the witness at each offset
+    return XT_WIT + "".join(f";track('EVT_D0_BUF', 'In2.Cu', [(60, {60 + y}), ({60 + mm}, {60 + y})],"
+                            " 0.2)" for y in offs)
 
 
 def k33(jx):
@@ -543,15 +601,25 @@ CASES = {
     "S-1/nearest": ("S-1", "each signal layer's nearest plane", TRIVIAL,
                     TRIVIAL + ";EDIT.append(('(thickness 0.43)', '(thickness 1.43)', 1))",
                     "In2.Cu: In1.Cu at 1.430 mm, In4.Cu at 0.626 mm"),
-    # ruling 126: a plane necked to 1.8 mm by two notches against one necked to 2.6, and a
-    # plane in two pieces
-    "S-8/neck": ("S-8", "every plane at least 2.0 mm", necked(2.6), necked(1.8),
-                 "NI_GND on In1.Cu: splits when eroded by 1."),
+    # ruling 126: a plane necked to 1.8 mm by two notches against one necked to 2.6, a via on
+    # each side, and a plane in two pieces
+    "S-8/neck": ("S-8", "every plane feeds its contacts", necked(2.6), necked(1.8),
+                 "NI_GND on In1.Cu: via at (55.00, 150.00) is reached only through copper 1.79"),
     # at the floor: 2.0 mm holds, 1.96 does not, though NECK's 0.1 mm steps read both as 2.0
-    "S-8/at-floor": ("S-8", "every plane at least 2.0 mm", necked(2.0), necked(1.96),
-                     "NI_GND on In1.Cu: splits when eroded by 1.99 mm"),
-    "S-8/cut": ("S-8", "every plane at least 2.0 mm", necked(2.6), necked(0),
+    "S-8/at-floor": ("S-8", "every plane feeds its contacts", necked(2.0), necked(1.96),
+                     "is reached only through copper 1.9"),
+    "S-8/cut": ("S-8", "every plane feeds its contacts", necked(2.6), necked(0),
                 "NI_GND on In1.Cu: in 2 pieces"),
+    # the review's three probes: copper that erodes away raises no count of pieces
+    "S-8/strip": ("S-8", "every plane feeds its contacts", strip(2.6), strip(1.0),
+                  "NI_GND on In1.Cu: no copper in it is 2.0 mm wide"),
+    "S-8/finger": ("S-8", "every plane feeds its contacts", finger(False), finger(True),
+                   "via at (61.40, 150.00) is reached only through copper "),
+    "S-8/lobe": ("S-8", "every plane feeds its contacts", lobe(2.4), lobe(1.5),
+                 "via at (44.00, 150.00) is reached only through copper 1."),
+    # and the exclusion's own: a neck through a pad's thermal relief is a neck
+    "S-8/relief": ("S-8", "every plane feeds its contacts", relieved(False), relieved(True),
+                   "+12V on In4.Cu: via at "),
     # N-17 (ruling 125), each victim class: an internal analog net and RWD_BTN on the other
     # signal layer 2 mm away, then crossing it; a comparator input the same; a connector-side
     # analog net crossed at 90 degrees, then run along for 3 mm; the witness's 100 mm node
@@ -566,6 +634,15 @@ CASES = {
                       "over a 45 degree crossing's 0.116 pF"),
     "N-17/logic": ("N-17", "a logic node's dip", XT_WIT + ";" + xt_run(3), XT_WIT + ";" + xt_run(12),
                    "RWD_WIT_CLAMP: ", "NOT CHECKED"),
+    # the review's two probes, each against the same track 3 mm away; then one net on both
+    # sides of the witness against one side, and a track past 0.75 mm for 95 mm (the tail)
+    "N-17/wide": ("N-17", "no aggressor faces", xt_fan(3.0), xt_fan(0.8), "FAN_12V faces A_PD1"),
+    "N-17/wide-logic": ("N-17", "a logic node's dip", xt_fused(3.0), xt_fused(0.5),
+                        "RWD_WIT_CLAMP: 6", "NOT CHECKED"),
+    "N-17/both-sides": ("N-17", "a logic node's dip", xt_beside(0.3), xt_beside(0.3, -0.3),
+                        "RWD_WIT_CLAMP: 3", "NOT CHECKED"),
+    "N-17/tail": ("N-17", "a logic node's dip", xt_beside(2.5, mm=60), xt_beside(0.8, mm=60),
+                  "RWD_WIT_CLAMP: 2", "NOT CHECKED"),
     # one pour on each, so that S-8 (a plane in two pieces) passes both
     "S-7/region": ("S-7", "each plane-net pour inside", S7,
                    "zone('NI_GND', 'In1.Cu', 102, 125, 110, 133)", "outside the NI region"),
@@ -1251,6 +1328,43 @@ def test_readings_accepted(judged):
     assert "[extended since the ruling, task R7]" in stdout
     assert "[extended since the ruling, rev B task 7]" in stdout
     assert "[extended since the ruling, task 11m]" in stdout
+
+
+def test_s8_lists_thin_copper_that_feeds_nothing(judged):
+    """The controller's R29: a finger with no contact on it does not fail, and is listed; and
+    neither S-8 nor the metrics call a plane with thin copper in it ">12 mm" wide."""
+    _, js, stdout = judged[finger(False)]
+    s8 = checks(js)["S-8"]
+    assert s8["status"] == "PASS"
+    listed = [e for e in s8["clauses"][0]["evidence"] if "under 2.0 mm wide" in e]
+    assert len(listed) == 1 and "(32.0,149.5)-(62.0,150.5)" in listed[0], s8
+    assert [p["neck_mm"] for p in js["metrics"]["pours"]] == [">12"]     # NECK sees no split
+    assert ">12 mm" not in stdout and "29." in listed[0], listed
+
+
+# (victim's width, aggressor's width, distance between centre lines), mm
+FACING_PROBES = [(.25, .25, 0), (.25, .25, .75), (.25, .25, 1.5), (.2, .2, .3), (.25, .3, 0),
+                 (.25, .5, .4), (.25, .8, .8), (.25, 1., 0), (.25, 1., .5), (.25, 1., 1.2),
+                 (.25, 2., 1.1), (.25, 4., 2.), (.5, 1., .6), (.6, .25, .3)]
+
+
+def test_n17_coupling_never_under_reads(monkeypatch):
+    """The judge's tables (KiCad's Python) against the solver itself (this one, which has
+    numpy), for tracks of every width in use and wider: never more than 2% under it, the
+    tables' interpolation and rounding. The first reading gave 0.028 for the 1.0 mm track at
+    0.5 mm, which is 0.110."""
+    pytest.importorskip("numpy")
+    monkeypatch.syspath_prepend(str(JUDGE.parent))
+    from facing_capacitance import solve
+    p = subprocess.run([str(KICAD_PY), "-c", f"import sys; sys.path.insert(0, {str(JUDGE.parent)!r});"
+                        f"import judge_layout as j; print('GOT', [j.facing_pf_per_mm(d, w, v) "
+                        f"for v, w, d in {FACING_PROBES}])"], capture_output=True, text=True, timeout=300)
+    got = json.loads(re.search(r"GOT (\[.*\])", p.stdout).group(1))
+    assert len(got) == len(FACING_PROBES), p.stderr[-2000:]
+    for (v, w, d), c in zip(FACING_PROBES, got):
+        want = solve(d, w=v, wa=w, half=5.0)[1]
+        assert c >= 0.98 * want - 5e-5, (v, w, d, c, want)
+    assert abs(got[FACING_PROBES.index((.25, 1., .5))] - 0.110) < 0.001
 
 
 def test_every_clause_is_classified(judged):

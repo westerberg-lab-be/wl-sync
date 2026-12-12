@@ -1,5 +1,6 @@
 """The capacitance between two tracks on the breakout's facing signal layers, L3 and L4
-(constraints.md N-17, ruling 125). Prints the table judge_layout.FACING_PF_PER_MM holds and the
+(constraints.md N-17, ruling 125). Prints the two tables judge_layout holds (FACING_PF_PER_MM,
+FACING_WIDE_PF_PER_MM) and the
 capacitance of a track with nothing facing it (OWN_PF_PER_MM's inner figure).
 
     python3 hardware/gen/facing_capacitance.py
@@ -18,13 +19,20 @@ CORE, CORE_DK = 0.430, 4.6        # PCBWay's 6-layer build no. 2 (constraints.md
 PP_DK, CU = 4.74, 0.035
 GAP = 0.125                       # 0.127 mm on the mesh: the sheet pressed into bare layers
 H = 0.0125
-OFFSETS = (0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.75)
+OFFSETS = (0.0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.75, 1.0, 1.25, 1.5, 2.0)
+# the bound for a wider aggressor: one this wide, by its near edge (past 1.0 mm of width the
+# coupling moves by under 0.2%), in a domain wide enough to hold it
+WIDE, WIDE_HALF = 3.0, 6.0
+EDGES = (-1.5, -1.0, -0.75, -0.5, -0.375, -0.3, -0.25, -0.2, -0.125, -0.05, 0.0, 0.05, 0.125,
+         0.2, 0.25, 0.3, 0.375, 0.5, 0.625, 0.8, 1.0, 1.25, 1.5, 2.0)
 
 
 def solve(offset: float, w: float = 0.25, gap: float = GAP, half: float = 2.0,
-          rounds: int = 20000, tol: float = 1e-7) -> tuple[float, float]:
-    """(total, mutual) capacitance, pF/mm, of two `w` mm tracks `offset` apart in plan, by
-    red-black successive over-relaxation."""
+          rounds: int = 20000, tol: float = 1e-7, wa: float | None = None) -> tuple[float, float]:
+    """(total, mutual) capacitance, pF/mm, of a `w` mm victim and a `wa` mm aggressor (`w`
+    unless given) `offset` apart in plan, centre to centre, by red-black successive
+    over-relaxation."""
+    wa = w if wa is None else wa
     def n(t):
         return int(round(t / H))
     c, k, g = n(CORE), n(CU), n(gap)
@@ -37,7 +45,7 @@ def solve(offset: float, w: float = 0.25, gap: float = GAP, half: float = 2.0,
     held[[0, -1]] = held[:, [0, -1]] = True
     one, two = np.zeros_like(held), np.zeros_like(held)
     one[c:c + k + 1, np.abs(x) <= w / 2 + 1e-9] = True
-    two[c + k + g:c + 2 * k + g + 1, np.abs(x - offset) <= w / 2 + 1e-9] = True
+    two[c + k + g:c + 2 * k + g + 1, np.abs(x - offset) <= wa / 2 + 1e-9] = True
     held |= one | two
     v[one] = 1.0
     up = np.concatenate([[0.0], dk])[:, None]          # the edge above each row of nodes
@@ -66,5 +74,9 @@ def solve(offset: float, w: float = 0.25, gap: float = GAP, half: float = 2.0,
 
 if __name__ == "__main__":
     for d in OFFSETS:
-        print(f"{d:.2f} mm apart: {solve(d)[1]:.4f} pF/mm")
+        print(f"two 0.25 mm tracks, {d:.2f} mm apart: {solve(d, half=WIDE_HALF)[1]:.4f} pF/mm")
+    for e in EDGES:
+        c = solve(e + WIDE / 2, wa=WIDE, half=WIDE_HALF, tol=1e-8)[1]
+        print(f"a {WIDE:g} mm aggressor, its near edge {e:.3f} mm from the victim's centre: "
+              f"{c:.4f} pF/mm")
     print(f"0.2 mm track, nothing facing it: {solve(1.9, w=0.2)[0]:.4f} pF/mm")

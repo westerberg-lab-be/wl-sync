@@ -149,3 +149,13 @@ crosstalk limit from the pressed gap, and ask the fab for it with the order (rul
 1.9 and up to 2.0.** A check on the 2.0 mm floor written as "greater than" failed a plane that
 has exactly 2.0, and "at least" would pass one that has 1.91. Measure once more just inside
 the limit (1.99 mm, the erosion's own error) and decide on that (ruling 126).
+
+## An erosion that counts pieces cannot see what it erodes away (rev B, task 11m fix round 1, 2026-12-12)
+
+**A neck check that erodes a plane and counts the pieces left passes a strip, a finger or a
+lobe that vanishes whole.** Nothing is left to count, so the judge called a 1.0 mm strip
+">12 mm" wide. The three controls all pinched a plane between two big halves, the one shape
+the method sees. Ask what the copper feeds instead: erode, grow back, and test whether each
+pad and via still meets the plane (ruling 126). The same round found a coupling table for
+0.25 mm tracks used for 1.0 mm ones. For any check built on a table or a count, write the
+control that steps outside what it was made for: wider, thinner, or gone.

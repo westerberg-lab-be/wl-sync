@@ -77,7 +77,7 @@ behind, is mirrored.
 | Item | Value | Source |
 |---|---|---|
 | Outline | **430 × 240 mm, nominal** | SPEC:767–769; S-2 |
-| Layers | four | S-1 |
+| Layers | four; **rev B: six** (ruling 122) | S-1 |
 | Chassis | 2U, 19 in rack | SPEC:767 |
 | Chassis interior width | about 470 mm, so 20 mm clear on each side of the board | SPEC:860–861 |
 | Panel width between rack ears | about 450 mm | PE:52 |

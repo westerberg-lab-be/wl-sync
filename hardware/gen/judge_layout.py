@@ -245,20 +245,31 @@ READINGS = {
            "(F.Cu->In1.Cu, In2.Cu->In1.Cu, In3.Cu->In4.Cu, B.Cu->In4.Cu, and for a track on a "
            "plane layer the other plane). Rulings 122 and 124: S-1's check holds it to the "
            "board's own stack-up, where that plane must be the nearest by dielectric thickness",
-    "S-8": "a plane's neck is at least 2.0 mm: a pour that splits (NECK's pieces) at any of NECK's "
-           "erosion steps under 2.0 mm, or when eroded by 1.99 mm, has a narrower one and FAILs, "
-           "and a pour already in two pieces of 5 mm2 or more has none at all. The last step is "
-           "there because NECK's 0.1 mm steps read every neck over 1.9 and up to 2.0 mm as 2.0; "
-           "the 0.01 mm is the two sides' arc error in the erosion (MAXERR, 5 um each). Judged on the plane nets' pours on their plane "
-           "layers (S-6, S-7); outer-layer areas are not planes",
+    "S-8": "what a plane feeds is its net's pads and vias (its contacts) that the pour joins. A "
+           "contact is reached when the copper 1.99 mm wide or more that holds together with the "
+           "plane's largest such piece meets it: the fill eroded by half of 1.99 mm, its largest "
+           "piece, grown back. 1.99 is the 2.0 mm floor less the erosion's arc error (MAXERR, 5 "
+           "um a side). A contact not reached hangs on a neck, and FAILs with the widest copper "
+           "that does reach it; so does a plane with no copper that wide, and one in two pieces "
+           "of 5 mm2 or more. A pad's thermal spokes and ring are no neck of that pad: what is "
+           "left out is only the fill inside its own relief gap (none at a via or a solid pad), "
+           "only where it touches the pad, and only when that pad is judged. Every other pad's "
+           "relief counts as the hole it is. Thin copper that cuts no contact off is listed, in "
+           "parts over 0.25 mm2 (a square corner rounds off by 0.21), and does not fail (ruling "
+           "126 as amended, the controller's R29). Judged on the plane nets' pours on their "
+           "plane layers (S-6, S-7); outer-layer areas are not planes",
     "N-17": "\"facing\": a victim's track on L3 or L4 and an aggressor's on the other, within "
-            f"{0.75:g} mm centre to centre in plan; the coupling is the capacitance between two "
-            "0.25 mm tracks at their plan distance, from a 2-D field solution of the stack "
-            "(FACING_PF_PER_MM), sampled every 0.05 mm; \"a crossing\": one facing stretch with "
+            f"{0.75:g} mm centre to centre in plan for two 0.25 mm tracks, and farther by the "
+            "extra half-width of a wider one; the coupling is from a 2-D field solution of the "
+            "stack, sampled every 0.05 mm: for an aggressor to 0.25 mm wide, two 0.25 mm "
+            "tracks' at their distance (FACING_PF_PER_MM), and for a wider one a 3 mm track's "
+            "at the distance to its near copper edge (FACING_WIDE_PF_PER_MM), which no width "
+            "exceeds; tracks of one net on both sides add up; \"a crossing\": one facing stretch with "
             "no more coupling than two straight tracks crossing at 45 degrees; \"aggressor\": "
             "every net but the planes' and other grounds and the ANALOG nets; the logic nodes' "
             "dip is the charge divider of a 5 V step on every facing aggressor at once into the "
-            "node's own track capacitance, its pins and clamps left out (they only lower it)",
+            "node's own track capacitance, its pins and clamps left out (they only lower it), with "
+            f"every aggressor counted out to {2.0:g} mm",
 }
 # The user's ruling on READINGS (task R2): "all 27 accepted as written", 2026-11-22, on the
 # sheet .superpowers/sdd/2026-11-07-one-clock/judge-readings-2026-11-22.md, which quotes
@@ -344,18 +355,33 @@ assert set(ADJACENT_PLANE) == set(cbp.COPPER_LAYERS)
 # S-8 (ruling 126): the planes' neck floor, mm.
 NECK_FLOOR_MM = 2.0
 NECK_TOL_MM = 0.01           # the erosion's own arc error, MAXERR on each side of a neck
+THIN_PART_MM2 = 0.25         # a smaller part under the floor is a corner's rounding
 
 # N-17 (ruling 125): crosstalk between the two facing signal layers, L3 and L4.
 # The capacitance per mm between two parallel 0.25 mm tracks of 35 um copper, one on each, by
 # the distance between their centre lines in plan (mm, pF/mm): a 2-D finite-volume solution
 # of the stack, the two planes grounded, 0.430 mm cores of Dk 4.6, and 0.125 mm of Dk 4.74
-# prepreg between the tracks (hardware/gen/facing_capacitance.py prints it). 0.125 and not
-# the published 0.161 mm: the same prepreg sheet presses to about 0.127 mm when the two
-# layers it fills are nearly bare, as rev B's are (constraints.md S-3).
-FACING_PF_PER_MM = ((0.0, 0.1161), (0.1, 0.1060), (0.2, 0.0832), (0.3, 0.0585),
-                    (0.4, 0.0402), (0.5, 0.0284), (0.6, 0.0205), (0.75, 0.0129))
-FACING_REACH_MM = FACING_PF_PER_MM[-1][0]     # 11% of the aligned figure; not counted past it
-FACING_W_MM = 0.25                            # the table's width; a wider pair scales up
+# prepreg between the tracks (hardware/gen/facing_capacitance.py prints both tables). 0.125
+# and not the published 0.161 mm: the same prepreg sheet presses to about 0.127 mm when the
+# two layers it fills are nearly bare, as rev B's are (constraints.md S-3).
+FACING_PF_PER_MM = ((0.0, 0.1161), (0.05, 0.1134), (0.1, 0.1060), (0.2, 0.0832), (0.3, 0.0585),
+                    (0.4, 0.0402), (0.5, 0.0284), (0.6, 0.0205), (0.75, 0.0129), (1.0, 0.0061),
+                    (1.25, 0.0029), (1.5, 0.0014), (2.0, 0.0003))
+# The same for an aggressor wider than 0.25 mm, by the distance from the victim's centre line
+# to the aggressor's near copper edge (negative: the edge lies past the centre line, over the
+# victim). Solved for a 3.0 mm aggressor. A bound for every width: adding copper to the
+# aggressor's far side only raises the coupling, and past 1.0 mm by under 0.2%.
+FACING_WIDE_PF_PER_MM = (
+    (-1.5, 0.1599), (-1.0, 0.1598), (-0.75, 0.1595), (-0.5, 0.1582), (-0.375, 0.1562),
+    (-0.3, 0.1539), (-0.25, 0.1515), (-0.2, 0.1477), (-0.125, 0.1382), (-0.05, 0.1227),
+    (0.0, 0.1099), (0.05, 0.0958), (0.125, 0.0745), (0.2, 0.0560), (0.25, 0.0463),
+    (0.3, 0.0386), (0.375, 0.0298), (0.5, 0.0199), (0.625, 0.0135), (0.8, 0.0080),
+    (1.0, 0.0044), (1.25, 0.0021), (1.5, 0.0010), (2.0, 0.0002))
+FACING_W_MM = 0.25           # the first table's width, and a victim strip's in the second
+# How far apart two tracks still "face", mm: centre to centre for two 0.25 mm tracks, plus
+# what a wider track's half-width adds. At it the coupling is 11% of the aligned figure.
+FACING_REACH_MM = 0.75
+FACING_TAIL_MM = 2.0         # the same for clause (c)'s sum, which takes in the tail (0.3%)
 # A net's own capacitance to its planes, pF/mm, a lower figure for each (0.2 mm track): inner,
 # the same solution with nothing facing; outer, a microstrip over 0.19 mm of Dk 4.74
 # (Hammerstad, 65 ohm).
@@ -377,20 +403,39 @@ QUIET_NETS = PLANE_NETS | {"AO_GND_TPC", "ACCESIO_AGND", "ACCESIO_SHELL", "CHASS
                            "ISO_5V_RTN"}
 
 
-def facing_pf_per_mm(d: float, w: float = FACING_W_MM) -> float:
-    """FACING_PF_PER_MM at plan distance `d`, scaled up for a pair of tracks both wider than
-    the table's (a parallel-plate bound)."""
-    if d > FACING_REACH_MM:
-        return 0.0
-    for (d0, c0), (d1, c1) in zip(FACING_PF_PER_MM, FACING_PF_PER_MM[1:]):
-        if d <= d1:
-            return (c0 + (c1 - c0) * (d - d0) / (d1 - d0)) * max(1.0, w / FACING_W_MM)
+def _interp(table, x: float) -> float:
+    if x <= table[0][0]:
+        return table[0][1]
+    for (x0, c0), (x1, c1) in zip(table, table[1:]):
+        if x <= x1:
+            return c0 + (c1 - c0) * (x - x0) / (x1 - x0)
     return 0.0
 
 
-# One 45 degree crossing of two 0.25 mm tracks, pF: the table integrated along the victim.
+def facing_extra(w: float, v: float) -> float:
+    """What an aggressor `w` and a victim `v` mm wide add to a reach given for two 0.25 mm
+    tracks: the half-widths over the table's."""
+    return (max(0.0, w - FACING_W_MM) + max(0.0, v - FACING_W_MM)) / 2
+
+
+def facing_pf_per_mm(d: float, w: float = FACING_W_MM, v: float = FACING_W_MM) -> float:
+    """The coupling per mm of a `v` mm victim and a `w` mm aggressor whose centre lines are `d`
+    apart in plan, never under the solver's. A narrower track than 0.25 mm counts as 0.25; a
+    wider aggressor reads the second table at its near edge; a wider victim is the sum of
+    strips of 0.25 mm or less, each taken alone (together they shield one another)."""
+    if v > FACING_W_MM + 1e-6:
+        n = math.ceil(v / FACING_W_MM - 1e-6)
+        return sum(facing_pf_per_mm(abs(d - ((k + 0.5) / n - 0.5) * v), w) for k in range(n))
+    if w <= FACING_W_MM + 1e-6:
+        return _interp(FACING_PF_PER_MM, d)
+    return _interp(FACING_WIDE_PF_PER_MM, d - w / 2)
+
+
+# One 45 degree crossing of two 0.25 mm tracks, pF: the first table integrated along the
+# victim, as far as the two face.
 CROSSING_PF = 2 * math.sqrt(2) * sum((c0 + c1) / 2 * (d1 - d0) for (d0, c0), (d1, c1)
-                                     in zip(FACING_PF_PER_MM, FACING_PF_PER_MM[1:]))
+                                     in zip(FACING_PF_PER_MM, FACING_PF_PER_MM[1:])
+                                     if d1 <= FACING_REACH_MM)
 
 
 def mm(v: float) -> float:
@@ -1116,7 +1161,7 @@ CLASSES = {
         ("nearest", r"each signal layer's nearest plane", PRO, None,
          "a fact of the board file's stack-up"),
     ],
-    "S-8": [("neck", r"every plane at least 2\.0 mm", PRO, None,
+    "S-8": [("neck", r"every plane feeds its contacts", PRO, None,
              "a neck under the floor breaks it; later copper only narrows a plane")],
     "N-17": [
         ("none", r"no aggressor faces", PRO, None, "any facing aggressor breaks it"),
@@ -1517,7 +1562,7 @@ class Judge:
           "domain's region", self.s7, "S-7")
         A("S-1", "Six copper layers in S-1's order, each signal layer next to its reference "
           "plane", self.s1, "REF")
-        A("S-8", "Every plane's narrowest neck at least 2.0 mm", self.s8, "S-8")
+        A("S-8", "Every plane feeds its contacts through at least 2.0 mm", self.s8, "S-8")
         A("N-17", "Crosstalk between the facing signal layers L3 and L4: the sensitive nets",
           self.n17, "N-17")
         A("X-6", "BNC post-mount pads: every net and pour clear by 0.2 mm", self.x6)
@@ -1977,29 +2022,138 @@ class Judge:
         r.clause("each signal layer's nearest plane is its reference", self.verdict(bad),
                  *(bad or ok))
 
+    def plane_contacts(self, net, ln):
+        """The pads and vias of `net` on `ln`: [(name, (x, y), the copper's outline, the same
+        grown by the relief gap)]. The gap is the zone's own where it relieves pads, else 0."""
+        lid, gap = self.m.lid[ln], 0.0
+        for zm in self.m.zones_meta:
+            if zm["net"] == net and ln in zm["layers"] and zm["zone"].GetPadConnection() in (
+                    pcbnew.ZONE_CONNECTION_THERMAL, pcbnew.ZONE_CONNECTION_THT_THERMAL):
+                gap = max(gap, mm(zm["zone"].GetThermalReliefGap()))
+        out = []
+        for c in [p for p in self.m.pads if p.net == net and ln in p.layers] \
+                + [v for v in self.m.vias if v.net == net and ln in v.layers]:
+            pad = isinstance(c, Pad)
+            near, ring = pcbnew.SHAPE_POLY_SET(), pcbnew.SHAPE_POLY_SET()
+            c.obj.TransformShapeToPolygon(near, lid, nm(0.01), MAXERR, pcbnew.ERROR_INSIDE)
+            c.obj.TransformShapeToPolygon(ring, lid, nm((gap if pad else 0.0) + 0.02), MAXERR,
+                                          pcbnew.ERROR_INSIDE)
+            out.append((f"{c.ref}.{c.num or '(unnumbered)'}" if pad else "via", (c.x, c.y),
+                        near, ring))
+        return out
+
+    def plane_reach(self, net, ln):
+        """What S-8 judges of `net`'s fill on `ln` (READINGS["S-8"]), or None with no fill:
+        {"cut": [(name, (x, y), the widest copper that reaches it, mm)], "fed": contacts
+        reached, "off": contacts the pour does not join, "wide": whether any copper is as wide
+        as the floor, "thin": [(mm2, box)] of the copper under it, "loose": [(mm2, box)] of the
+        wide pieces that only thin copper holds}."""
+        isl = [i for i in self.m.islands if i.net == net and i.layer == ln]
+        if not isl:
+            return None
+        fill = pcbnew.SHAPE_POLY_SET()
+        for i in isl:
+            fill.Append(i.poly)
+        floor = NECK_FLOOR_MM - NECK_TOL_MM
+
+        def parts(p):
+            return [p.UnitSet(k) for k in range(p.OutlineCount())]
+
+        def meets(a, b):
+            if not a.BBox().Intersects(b.BBox()):
+                return False
+            c = pcbnew.SHAPE_POLY_SET(a)
+            c.BooleanIntersection(b)
+            return c.OutlineCount() > 0
+
+        def grown(w):                   # the pieces `w` wide or more, the largest first
+            d = pcbnew.SHAPE_POLY_SET(fill)
+            d.Deflate(nm(w / 2), pcbnew.CORNER_STRATEGY_ROUND_ALL_CORNERS, MAXERR)
+            out = sorted(parts(d), key=lambda p: -p.Area())
+            for p in out:               # 0.01: to meet what it only touches
+                p.Inflate(nm(w / 2 + 0.01), pcbnew.CORNER_STRATEGY_ROUND_ALL_CORNERS, MAXERR)
+            return out
+        stubs, off, rings = [], [], pcbnew.SHAPE_POLY_SET()
+        for name, at, near, ring in self.plane_contacts(net, ln):
+            q = pcbnew.SHAPE_POLY_SET(fill)
+            q.BooleanIntersection(ring)
+            rings.Append(ring)
+            q = [p for p in parts(q) if meets(p, near)]
+            (stubs if q else off).append((name, at, q))
+        wide = grown(floor)
+        body = {floor: wide[0] if wide else None}
+
+        def reached(q, w):
+            if w not in body:
+                g = grown(w)
+                body[w] = g[0] if g else None
+            return body[w] is not None and any(meets(p, body[w]) for p in q)
+        cut = []
+        for name, at, q in stubs:
+            if reached(q, floor):
+                continue
+            lo, hi = 0, round(floor * 100)          # hundredths: reached at lo, not at hi
+            while hi - lo > 1:
+                mid = (lo + hi) // 2
+                lo, hi = (mid, hi) if reached(q, mid / 100) else (lo, mid)
+            cut.append((name, at, lo / 100))
+        thin = pcbnew.SHAPE_POLY_SET(fill)
+        for p in wide:
+            thin.BooleanSubtract(p)
+        rings.Simplify()
+        thin.BooleanSubtract(rings)
+
+        def mm2(p):
+            return p.Area() / 1e12
+        return {"cut": cut, "fed": len(stubs) - len(cut), "off": off, "wide": bool(wide),
+                "thin": sorted(((mm2(p), poly_bbox(p)) for p in parts(thin)
+                                if mm2(p) > THIN_PART_MM2), reverse=True),
+                "loose": [(mm2(p), poly_bbox(p)) for p in wide[1:]]}
+
     def s8(self, r):
-        """Ruling 126: every plane net's pour on its plane layer is one piece, and stays one
-        when eroded by anything under NECK_FLOOR_MM (READINGS["S-8"])."""
+        """Ruling 126, as amended by the controller's R29: every plane net's pour on its plane
+        layer is one piece, and feeds each of its contacts through copper at least
+        NECK_FLOOR_MM wide (READINGS["S-8"])."""
         grounds = {"AGND", "DGND", "NI_GND", "INTAN_GND"}
-        bad, ok = [], []
+        bad, ok, notes = [], [], []
+
+        def box(b):
+            return f"({b[0]:.1f},{b[1]:.1f})-({b[2]:.1f},{b[3]:.1f})"
         for n in sorted(PLANE_NETS):
             ln = GND_LAYER if n in grounds else PWR_LAYER
-            isl = [i for i in self.m.islands if i.net == n and i.layer == ln]
-            big = [i for i in isl if i.area >= self.NECK_PIECE_MM2]
-            if not isl:
+            got = self.plane_reach(n, ln)
+            if got is None:
                 continue
-            w = self.neck(isl)
+            faults = []
+            big = [i for i in self.m.islands if i.net == n and i.layer == ln
+                   and i.area >= self.NECK_PIECE_MM2]
             if len(big) > 1:
-                bad.append(f"{n} on {ln}: in {len(big)} pieces, {', '.join(map(repr, big))}")
-            elif w != ">12" and w < NECK_FLOOR_MM:
-                bad.append(f"{n} on {ln}: splits when eroded by {w} mm")
-            elif w == NECK_FLOOR_MM and self.neck(isl, [NECK_FLOOR_MM - NECK_TOL_MM]) != ">12":
-                bad.append(f"{n} on {ln}: splits when eroded by {NECK_FLOOR_MM - NECK_TOL_MM} mm")
-            else:
-                ok.append(f"{n} on {ln}: {w} mm")
+                faults.append(f"{n} on {ln}: in {len(big)} pieces, {', '.join(map(repr, big))}")
+            if not got["wide"]:
+                faults.append(f"{n} on {ln}: no copper in it is {NECK_FLOOR_MM} mm wide")
+            faults += [f"{n} on {ln}: {name} at ({x:.2f}, {y:.2f}) is " + (
+                f"reached only through copper {w:.2f} mm wide" if w else "cut off from the plane")
+                for name, (x, y), w in got["cut"]]
+            bad += faults
+            if not faults:
+                ok.append(f"{n} on {ln}: {got['fed']} contacts, each reached through "
+                          f"{NECK_FLOOR_MM} mm or more")
+            thin = got["thin"]
+            if thin:
+                notes.append(f"{n} on {ln}: {sum(a for a, _ in thin):.1f} mm2 under "
+                             f"{NECK_FLOOR_MM} mm wide, in {len(thin)} parts; the largest "
+                             + ", ".join(f"{a:.1f} mm2 in {box(b)}" for a, b in thin[:3]))
+            if got["loose"]:
+                notes.append(f"{n} on {ln}: {len(got['loose'])} wide piece(s) held by thin "
+                             "copper: " + ", ".join(f"{a:.1f} mm2 in {box(b)}"
+                                                    for a, b in got["loose"][:4]))
+            if got["off"]:
+                notes.append(f"{n} on {ln}: not joined by the pour: " + short_list(sorted(
+                    f"{name} ({x:.2f}, {y:.2f})" for name, (x, y), _ in got["off"])))
         if not bad and not ok:
             return r.set(NA, "no plane net is poured yet")
-        r.clause("every plane at least 2.0 mm at its narrowest", self.verdict(bad), *(bad or ok))
+        r.clause("every plane feeds its contacts through at least 2.0 mm", self.verdict(bad),
+                 *(bad + ok + notes))
 
     def xtalk_victims(self):
         """N-17's nets, from the contract and the generator's net classes: (nets nothing may
@@ -2012,9 +2166,41 @@ class Judge:
         crossed = {n for n in analog if any(p[0] in CONNECTOR_REFS for p in nets[n])}
         return (analog | inputs | set(FRAME_CLAMPS)) - crossed, crossed, analog
 
-    def facing(self, victims, quiet):
-        """The stretches where an aggressor's track faces a victim's across L3 and L4:
-        [(victim, aggressor, pF, mm, (x, y))], each stretch contiguous along the victim."""
+    def facing_at(self, s, x, y, near, reach):
+        """{aggressor net: pF/mm} at the point (x, y) of the victim's segment `s`, over the
+        `near` segments within `reach`. A net's segments add up, so one that runs on both
+        sides of the victim counts twice, with two limits: a segment that only continues a
+        closer one (its nearest point lies on that one) adds nothing, and the sum is never
+        more than one track's that covers them all."""
+        ux, uy = s.x2 - s.x1, s.y2 - s.y1
+        per = {}
+        for o in near:
+            d, _ = seg_point_dist(x, y, o.x1, o.y1, o.x2, o.y2)
+            if d - facing_extra(o.w, s.w) > reach:
+                continue
+            q = o.x2 - o.x1, o.y2 - o.y1
+            t = ((x - o.x1) * q[0] + (y - o.y1) * q[1]) / ((q[0] ** 2 + q[1] ** 2) or 1.0)
+            t = min(1.0, max(0.0, t))
+            at = o.x1 + t * q[0], o.y1 + t * q[1]
+            side = 1 if ux * (at[1] - y) - uy * (at[0] - x) >= 0 else -1
+            per.setdefault(o.net, []).append((facing_pf_per_mm(d, o.w, s.w), o, at, side * d))
+        out = {}
+        for net, hits in per.items():
+            keep = []
+            for i, (c, o, at, off) in enumerate(hits):
+                if not any((c2, -j) > (c, -i) and seg_point_dist(
+                        *at, o2.x1, o2.y1, o2.x2, o2.y2)[0] <= 1e-3
+                        for j, (c2, o2, _, _) in enumerate(hits) if j != i):
+                    keep.append((c, off - o.w / 2, off + o.w / 2))
+            lo, hi = min(k[1] for k in keep), max(k[2] for k in keep)
+            whole = facing_pf_per_mm(abs(lo + hi) / 2, hi - lo, s.w)
+            out[net] = min(sum(k[0] for k in keep), whole) if len(keep) > 1 else keep[0][0]
+        return out
+
+    def facing(self, victims, quiet, reach=FACING_REACH_MM):
+        """The stretches where an aggressor's track faces a victim's across L3 and L4, within
+        `reach` (facing_extra() added): [(victim, aggressor, pF, mm, (x, y))], each stretch
+        contiguous along the victim."""
         a, b = cbp.SIGNAL_INNER
         step = 0.05
         raw = {}
@@ -2023,20 +2209,14 @@ class Judge:
                 continue
             near = [o for o in self.m.segs if o.layer == (b if s.layer == a else a)
                     and o.net != s.net and o.net not in quiet and o.net not in victims[s.net]
-                    and bbox_hit(s.bbox, o.bbox, FACING_REACH_MM)]
+                    and bbox_hit(s.bbox, o.bbox, reach)]
             if not near:
                 continue
             n = max(1, math.ceil(s.length / step))
             for k in range(n):
                 t = (k + 0.5) / n
                 x, y = s.x1 + t * (s.x2 - s.x1), s.y1 + t * (s.y2 - s.y1)
-                best = {}
-                for o in near:
-                    d, _ = seg_point_dist(x, y, o.x1, o.y1, o.x2, o.y2)
-                    c = facing_pf_per_mm(d, min(s.w, o.w))
-                    if c > best.get(o.net, 0.0):
-                        best[o.net] = c
-                for net, c in best.items():
+                for net, c in self.facing_at(s, x, y, near, reach).items():
                     raw.setdefault((s.net, net), []).append((x, y, c * s.length / n, s.length / n))
         out = []
         for (vn, an), pts in sorted(raw.items()):
@@ -2067,7 +2247,8 @@ class Judge:
         onin = sorted({s.net for s in self.m.segs if s.layer in cbp.SIGNAL_INNER})
         if not onin:
             return r.set(NA, "no track on L3 or L4 yet")
-        runs = self.facing(victims, quiet)
+        runs = self.facing({n: victims[n] for n in none | crossed}, quiet)
+        tails = self.facing({n: victims[n] for n in own}, quiet, FACING_TAIL_MM)
 
         def line(v, a, pf, length, at):
             return f"{a} faces {v} over {length:.2f} mm at {at}: {pf:.3f} pF"
@@ -2088,7 +2269,7 @@ class Judge:
             if not segs:
                 continue
             c0 = sum(s.length * OWN_PF_PER_MM[s.layer] for s in segs)
-            mine = [q for q in runs if q[0] in node[name]]
+            mine = [q for q in tails if q[0] in node[name]]
             cf = sum(q[2] for q in mine)
             dv = AGGRESSOR_V * cf / (c0 + cf)
             t = (f"{name}: {dv * 1000:.0f} mV of {margin * 1000:.0f} mV ({why}); {cf:.2f} pF "
@@ -3032,6 +3213,9 @@ class Judge:
                               "islands": len(isl),
                               "area_mm2": round(sum(i.area for i in isl), 1),
                               "neck_mm": self.neck(isl)})
+                if zm["net"] in PLANE_NETS and ln in (GND_LAYER, PWR_LAYER):
+                    got = self.plane_reach(zm["net"], ln)
+                    pours[-1]["thin_mm2"] = round(sum(a for a, _ in got["thin"]), 1) if got else 0
         out["pours"] = pours
         out["bypass"] = self.bypass()
         total, lb, per = 0.0, 0.0, []
@@ -3609,8 +3793,11 @@ def fmt_metrics(mt: dict) -> list[str]:
         L.append(f"  {ln}: signal tracks {d['signal_length_mm']} mm in {d['signal_segments']} "
                  f"pieces {d['nets'][:6]}")
     for p in mt["pours"]:
+        thin = p.get("thin_mm2")
+        neck = (f"narrowest neck {p['neck_mm']} mm" if not (thin and p["neck_mm"] == ">12") else
+                "no neck parts it") + (f", {thin} mm2 under {NECK_FLOOR_MM} mm wide" if thin else "")
         L.append(f"  pour {p['net']} '{p['zone']}' {p['layer']}: {p['islands']} island(s), "
-                 f"{p['area_mm2']} mm2, narrowest neck {p['neck_mm']} mm")
+                 f"{p['area_mm2']} mm2, {neck}")
     if not mt["pours"]:
         L.append("  no pours")
     ln = mt["length"]
