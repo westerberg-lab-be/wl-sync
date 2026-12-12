@@ -60,6 +60,8 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import check_breakout_placement as chk  # noqa: E402
 import placed  # noqa: E402
 
 STAGE = 10
@@ -137,7 +139,9 @@ def fanout() -> list[dict]:
 P_DX = -1.3                # PD1_COMP's vias in U11's body, west of its two input pins
 LANE_DX = -2.0             # PD2_COMP's lane through the body, west of the pin column
 # RHS_STIM_OUT's via sites (R12), kept clear: east of its first input pin, and east of its
-# last, toward the one before it ("first", "last": of RHS_STIM_OUT's input pins, ruling 117)
+# last, toward the one before it ("first", "last": of RHS_STIM_OUT's input pins, ruling 117).
+# Held from this stage's copper, and from a later stage's until the net has its own via there
+# (ruling 130)
 R12_AT = [("first", 1.4, 0.0), ("last", 1.35, 0.175)]
 
 
@@ -317,7 +321,7 @@ def k33_keep():
     yb = max(q[1] for q in b) + m
     band = rect_area(x0, y0, xu1, y1, (B,))
     col = rect_area(xu0, y0, xu1, yb, (F,))
-    allc = (F, B, "In1.Cu", "In2.Cu")
+    allc = chk.COPPER_LAYERS
     return [band, col], [rect_area(x0, y0, xu1, y1, allc), rect_area(xu0, y0, xu1, yb, allc)]
 
 

@@ -10,8 +10,9 @@ file is stale. Positions are in `placement.md`, regions in `floorplan.md`, panel
 in `panel-elevations.md`, rulings in `parametric-audit.md`.
 
 Coordinates are the board file's: x to the right, y down, the back edge at y = 0 and the
-front edge at y = 240 (`placement.md` §1). Layers: L1 is F.Cu, L2 In1.Cu, L3 In2.Cu,
-L4 B.Cu.
+front edge at y = 240 (`placement.md` §1). Layers (rev B, six
+since 2026-12-12, ruling 122): L1 is F.Cu, L2 In1.Cu (ground), L3 In2.Cu, L4 In3.Cu,
+L5 In4.Cu (power), L6 B.Cu. Rev A had four: its L3 was the power layer In2.Cu, its L4 B.Cu.
 
 Nothing on this board has been built or measured.
 
@@ -24,8 +25,8 @@ loads both with the board.
 **Read before the first track:** `placement.md` (all of it), then
 `constraints.md` §2 to §6. `floorplan.md` §7 is a plan view of the regions.
 
-**What the board file already has:** the 430 × 240 mm outline, four copper layers, the two
-isolation slots on Edge.Cuts, 577 footprints (567 from the netlist, the IO Board's
+**What the board file already has:** the 430 × 240 mm outline, four copper layers
+(rev B: six), the two isolation slots on Edge.Cuts, 577 footprints (567 from the netlist, the IO Board's
 two standoff holes `H1` and `H2`, and the board's eight mounting holes `H3` to `H10`, added
 by task R0 on the user's decision of 2026-11-22), every pad on its net, 17 named keep-out
 rule areas (the nine barrier and split areas, and `mh_H3` to `mh_H10` round the mounting
@@ -116,7 +117,16 @@ the NI island reports 144 by both this count and DRC.
 
 ## 2. Stack-up and net classes
 
-**Stack-up** (S-1, S-3, S-4): four layers, signal / ground / power / signal; 1.6 mm;
+**Stack-up, rev B** (S-1, S-3, S-4; ruling 122): six layers, signal / ground / signal / signal
+/ power / signal **[the user, 2026-12-12]**; 1.6 mm; 1 oz copper on all six, ENIG, made by
+PCBWay on its published build; every part on L1. Copper 0.035 / prepreg 0.1785 / copper 0.035
+/ core 0.430 / copper 0.035 / prepreg 0.161 / copper 0.035 / core 0.430 / copper 0.035 /
+prepreg 0.1785 / copper 0.035 mm, in the board file. Inner copper is 35 µm, as the widths of
+`constraints.md` §4 assume. L2 and L5 are typed as planes; L3 and L4 carry tracks only
+(ruling 123), and face each other across about 0.13 mm with no plane between, so N-17 says
+which nets may face there. L1 and L3 refer to L2, L4 and L6 to L5 (ruling 124).
+
+**Rev A's stack-up:** four layers, signal / ground / power / signal; 1.6 mm;
 1 oz copper on all four, ENIG, made by JLCPCB **[the user, 2026-12-05]**; every part on L1.
 The two inner layers are typed as planes. **The board file has a stack-up block since
 2026-12-05**, JLCPCB's build `JLC041611-7628` (S-3): copper 0.035 / prepreg 0.203 / copper
@@ -179,7 +189,7 @@ their paths first. **[engineering judgment]** for the order itself; no source gi
 1. **Confirm the fences.** Run both checks. Look at the 17 rule areas (the nine of
    `placement.md` §3.4, and the eight mounting-hole keep-outs of task R0) and the two
    slots in pcbnew so that you know where copper cannot go (`placement.md` §3.4).
-2. **Draw the planes: L2, then L3** (§5 below; S-6, S-7, G-9). Everything else is routed
+2. **Draw the planes: L2, then L5** (rev A: L3; §5 below; S-6, S-7, G-9). Everything else is routed
    against them, and K-2, K-3, K-18 and N-9 are all statements about which plane lies
    under a track. Fill, run DRC, and confirm each plane is one piece.
 3. **The star and the inlet** (G-1 to G-8, G-14, G-15, P-1, P-2, N-1 to N-3). It is one
@@ -237,7 +247,7 @@ relying on the line.
 ### 4.2 Ground domains and their single bonds
 
 - **`AGND` and `DGND` meet at `NT1` and nowhere else** (G-1): no stitching via between
-  the two pours, no shared pad, no overlap. The gap between them on L2 and L3 is 1.0 mm,
+  the two pours, no shared pad, no overlap. The gap between them is 1.0 mm on every inner layer,
   on x = 170 from the back edge to y = 165 (G-9; rule area `agnd_dgnd_gap`).
 - **Three more ties, each the only join of its net** (G-3 to G-7): `NT2` for `FAN_RTN`,
   `NT3` for `CHASSIS_GND`, both to `DGND` at the star; `NT4` for `ISO_5V_RTN` to
@@ -266,8 +276,8 @@ relying on the line.
   `PD2_COMP`, `ACC_TRIG`, `A_MISC1_COMP`, `CAM_FRAME_EYE`, `CAM_FRAME_BEH`, their two
   `_CLAMP` nets, `CAM_FRAME_THR`, `PD1_COMP_PFI_BUF`, `P5_RAW` and `FAN_12V_RAW`.
   `+12V` and `+3V3` cross too, as rails (P-3, G-12).
-- **No rule area can express G-10**, so nothing stops a track crossing x = 170 on L1 or
-  L4 somewhere else. This is yours to hold. `floorplan.md` §3.3 expects the crossings
+- **No rule area can express G-10**, so nothing stops a track crossing x = 170 (rev B:
+  172) on L1, L3, L4 or L6 somewhere else. This is yours to hold. `floorplan.md` §3.3 expects the crossings
   between y = 50 and 165 on x = 170.
 - A signal that crosses returns through `NT1`: keep each crossing short and near the tie.
 
@@ -278,7 +288,7 @@ relying on the line.
   `CAM_SYNC_*` nets (`constraints.md` §5.1).
 - **K-1 has two readings and the sources do not choose** (Open question 2). **K-2, the
   region reading:** no barcode net enters `AGND`, or runs over or under it, on any layer.
-  **K-3, the layer reading:** barcode on L4 under a `DGND`-domain rail, analog on L1 over
+  **K-3, the layer reading:** barcode on the bottom layer (L6) under a `DGND`-domain rail, analog on L1 over
   `AGND`. `floorplan.md` §4 draws a strip, x = 75 to 110 and floorplan Y = 80 to 150
   (board y = 90 to 160), in which both hold. Meet K-2 always. K-3 costs a via at every
   barcode pin; whether to take it is the designer's decision, and is not made.
@@ -320,16 +330,19 @@ relying on the line.
 | Layer | Pours | Rule |
 |---|---|---|
 | L2 | `NI_GND`, `INTAN_GND`, `DGND`, `AGND`, one per region | S-6 |
-| L3 | `NI_5V` in the NI region; `ISO_P12`, `ISO_N12`, `ISO_5V` in the Intan region; `+5V`, `+3V3` in the `DGND` region; `+12V`, `-12V` in the `AGND` region. How each region is divided between its rails is left to you. | S-7 |
+| L5 (rev A: L3) | `NI_5V` in the NI region; `ISO_P12`, `ISO_N12`, `ISO_5V` in the Intan region; `+5V`, `+3V3` in the `DGND` region; `+12V`, `-12V` in the `AGND` region. How each region is divided between its rails is left to you. | S-7 |
 | L1 | an `INTAN_GND` area under each of `U3` and `U4`, joined to pad 9 and stitched to L2 by vias under the pad | P-6 |
 | L1 | a `+3V3` area for `U1`'s tab (pin 2), clear of `DGND` | P-12 |
 
-- **The L3 splits are in the same places as the L2 ones** (S-6), so no domain's plane lies
+- **The L5 splits are in the same places as the L2 ones** (S-6), so no domain's plane lies
   over another's.
+- **L3 and L4 get no pour** (S-7, ruling 123), and no ground is poured on any layer but L2:
+  one ground plane.
+- **Every neck of a plane is at least 2.0 mm** through stage 11 (S-8, ruling 126).
 - The regions' rectangles are `REGIONS` in `hardware/gen/check_breakout_placement.py` and
   `floorplan.md` §3.1. The rule areas hold each pour back from the barrier lines and the
   split, so a pour drawn to the region's outline fills correctly.
-- **K-3, if taken:** over the barcode strip L3 must be `+5V` or `+3V3`.
+- **K-3, if taken:** over the barcode strip L5 must be `+5V` or `+3V3`.
 - No outer-layer ground flood is asked for anywhere. If you add one, G-1, G-3, G-16 to
   G-20, X-6 and B-16 all bear on it.
 - The only holes for hardware on the board are `J56`, the earth stud; `H1` and `H2`,
@@ -443,7 +456,8 @@ holes").
   Task R13 routes `FAN_12V` and `FAN_RTN` from the inlet to `J52` to `J55` at 0.8 mm (N-3), in
   `DGND` (G-24), and across the camera-sync lanes once, at 90 degrees, on their north-west runs
   (x 49.9 to 69.4, y 45.4 to 65.0; task R13's report). `FAN_RTN` reaches `NT2.1` by an In2.Cu
-  hop in its named area (Notes from R12).
+  hop in its named area (Notes from R12). Rev B: no hop; the pair's way is found before stage
+  11 and held in `hardware/gen/route/fan_way.py` (ruling 127).
 - *DRC's exit code* (Task 14 Step 4). Settled by the judge's DRC gate: the classes against the
   accepted 24 `silk_edge_clearance`, nothing else (§7, "The automatic judge"); `kicad-cli`'s
   own exit code is not used.
@@ -469,7 +483,7 @@ holes").
 | Series termination on the MDR68-bound buffers | Open question 9, K-32 | no footprints exist; note the lengths you route |
 | A local bypass for `U1` | Open question 20, P-13 | no part exists; `U1` is at the entry capacitors |
 | `J4`, the reward button | Open question 14 | board-mounted or wired; its pads are placed either way |
-| Corner radius, standoff material, stiffness, impedance control | Open question 8 | none is on the board. The mounting holes are (above); the fab house and stack-up were decided on 2026-12-05 (JLCPCB, 1.6 mm, 1 oz on all four layers, ENIG; §2) |
+| Corner radius, standoff material, stiffness, impedance control | Open question 8 | none is on the board. The mounting holes are (above); the fab house and stack-up were decided on 2026-12-05 (JLCPCB, 1.6 mm, 1 oz on all four layers, ENIG; §2), and for rev B on 2026-12-12 (PCBWay, six layers; §2) |
 | The 362 parts placed by rule | `placement.md` §7 and §10 | proposals; read the board before routing it |
 | The regions are deeper than the connectors now need | `placement.md` §10 item 8 | there is spare depth behind each connector row |
 
@@ -557,12 +571,12 @@ person, once, before fab. Run it with KiCad's own Python, from the repository ro
 - **FIXED** compares the panel connectors, straddlers, `NT1`, `J1`, Edge.Cuts and rule
   areas with `--reference`, else `--baseline`, else this board as committed on `main`; when
   the reference is the board itself it says so and reports `NOT CHECKED`.
-- **Layer 3:** comparison numbers (vias, signal copper on L2 and L3, pour islands and
+- **Layer 3:** comparison numbers (vias, signal copper on the inner layers, pour islands and
   necks, bypass path lengths, routed length against a minimum spanning tree, layer changes),
   against `--baseline` if given.
 - **Layer 4, `--kicad-happy`:** kicad-happy's findings new in the board, advisory only.
   Its return-path figures are re-measured on the adjacent plane: with no stack-up in the
-  board file it sampled the opposite outer layer instead. The board has carried JLCPCB's
+  board file it sampled the opposite outer layer instead. The board has carried its fab's
   stack-up since 2026-12-05, so the analyzer now reads the adjacent layer itself, and the
   judge's "analyzer artefact" verdict (given only when the board has no stack-up) no longer
   arises.
@@ -628,7 +642,7 @@ git show 96a7d50:hardware/breakout/breakout.kicad_pcb > /tmp/breakout-placement.
   on the board.
 - `K-23`: a 2-gang block fitted and moved by hand is a matter of access, not of copper.
 - `K-35`: `U65` is an ACSL-6420, whose supply pins K-35 does not name.
-- `N-10`: with `+5V` an L3 plane, every path from `D3` crosses a pour, whose resistance the
+- `N-10`: with `+5V` a plane on the power layer, every path from `D3` crosses a pour, whose resistance the
   judge bounds only from below, so it can fail the 83 squares but never pass them.
 
 `--reference` matters once the routed board is on `main`: without it FIXED compares the

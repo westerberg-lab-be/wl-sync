@@ -1,7 +1,7 @@
 """Generator for hardware/breakout/breakout.kicad_pcb -- the breakout's generated placement
 (layout task L4; plan Task 14 Step 3, "Place connectors first, everything else after").
 
-What it writes: the board outline; four copper layers and their stack-up (STACKUP, below);
+What it writes: the board outline; six copper layers and their stack-up (STACKUP, below);
 the two isolation slots as Edge.Cuts cutouts (2.0 mm under the SOIC-16 optocouplers,
 1.5 mm under C162, 2.5 mm elsewhere); every footprint in the netlist, placed; each pad's net; the barrier keep-outs as rule
 areas; the CM5 IO Board's outline and its two inboard standoff holes; the board's eight
@@ -66,7 +66,7 @@ import check_breakout_placement as chk  # noqa: E402
 import silk_art  # noqa: E402
 from check_breakout_placement import (  # noqa: E402
     BACK_Y, BAND_MM, BOARD_H, BOARD_W, COPPER_LAYERS, FRONT_Y, INTAN_LINE_Y, INTAN_X0,
-    INTAN_X1, KEEPOUT_MARGIN_MM, NI_BACK_Y, NI_X, SLOT_C162_MM, SLOT_MM, SLOT_OPTO_MM,
+    INNER_LAYERS, INTAN_X1, KEEPOUT_MARGIN_MM, NI_BACK_Y, NI_X, SLOT_C162_MM, SLOT_MM, SLOT_OPTO_MM,
     SPLIT_GAP_MM,
     SPLIT_X,
 )
@@ -75,7 +75,7 @@ from gen_breakout_netlist_contract import (  # noqa: E402
 )
 from kicad_pcb import (  # noqa: E402
     Board, _child_at, _child_tag, _split_children, extract_footprint,
-    footprint_courtyard_bbox, four_layer_stackup, place_point, seed_uuids,
+    footprint_courtyard_bbox, place_point, seed_uuids, stackup_block,
 )
 
 OUT = Path(__file__).resolve().parent.parent / "breakout"
@@ -86,30 +86,28 @@ DRU_PATH = OUT / "breakout.kicad_dru"
 CONTRACT_PATH = OUT / "netlist-contract.json"
 
 # ===========================================================================
-# 0. The stack-up (S-3, as decided by the user on 2026-12-05: JLCPCB, 1.6 mm, 1 oz copper
-#    on all four layers, ENIG). The figures are JLCPCB's own build for that order,
-#    JLC041611-7628, the one its order page offers as "No requirement" (the default) for
-#    4 layers, 1.6 mm, outer 1 oz, inner 1 oz: top copper 0.035, 7628 prepreg 0.203,
-#    inner copper 0.030, core 1.03 ("1.1mm 1/1OZ with copper"), inner copper 0.030,
-#    7628 prepreg 0.203, bottom copper 0.035; pressed thickness 1.566 mm. Source: the
-#    impedance-template service behind JLCPCB's impedance calculator and stack-up picker,
-#    POST https://cart.jlcpcb.com/api/overseas-shop-cart/v1/shoppingCart/
-#    getImpedanceTemplateSettings {"stencilLayer":4,"stencilPly":1.6,"cuprumThickness":1,
-#    "insideCuprumThickness":1}, fetched 2026-12-05 and kept at
-#    hardware/breakout/fab/sources/jlc-stackup-4L-1.6mm-1oz-1oz-2026-12-05.json.
-#    Note the inner copper: JLCPCB's finished 1 oz inner layer is 0.030 mm, not the
-#    35 um this repository's inner-layer current figures assume (fab-prep report).
-#    epsilon_r 4.4 is JLCPCB's figure for 7628 prepreg (jlcpcb.com/capabilities/
-#    pcb-capabilities, 2026-12-05); it publishes none for the core, and 4.4 is used for
-#    it too. The solder mask is 0.6 mil (0.01524 mm) on copper and its epsilon_r 3.8
-#    (jlcpcb.com/help/article/User-Guide-to-the-JLCPCB-Impedance-Calculator). Nothing on
-#    this board is impedance-controlled (N-9's pair is full-speed USB), so the dielectric
-#    figures are recorded, not relied on. loss_tangent 0.02 is KiCad's own FR4 figure.
+# 0. The stack-up (S-1 and S-3 as amended by ruling 122: the user, 2026-12-12, six layers with
+#    two facing signal layers). PCBWay's published 6-layer build for 1.6 mm, finished outer
+#    copper 1 oz, inner copper 1 oz, "Regular", no. 2 of its 6-layer list, the one for an
+#    inner copper ratio of 50% (over 40% to 60%): rev B's four inner layers average about 47%
+#    (L2 93%, L5 92%, L3 and L4 about 1%). Source:
+#    https://www.pcbway.com/multi-layer-laminated-structure.html, read 2026-12-12; its
+#    figures are transcribed in fab/sources/pcbway-stackup-6L-1.6mm-1oz-1oz-2026-12-12.json.
+#    Outer copper is 0.5 oz base plated to 1 oz, 0.035 finished here. The thicknesses are the
+#    page's pressed ones. Between L3 and L4 the page has 0.161 mm, for a half-full pair of
+#    layers; with L3 and L4 nearly bare the same prepreg presses to about 0.127 mm
+#    (ruling 122), which is what N-17's crosstalk limits use. Nothing on this board is
+#    impedance-controlled (N-9's pair is full-speed USB). loss_tangent 0.02 is KiCad's own FR4
+#    figure, and the solder mask is KiCad's customary 0.6 mil; the page states neither.
 # ===========================================================================
-STACKUP = four_layer_stackup(
-    outer_cu=0.035, inner_cu=0.030, prepreg=0.203, core=1.03,
-    prepreg_material="FR4 7628 (JLC041611-7628)", core_material="FR4 core (JLC041611-7628)",
-    epsilon_r=4.4, loss_tangent=0.02, mask=0.01524, finish="ENIG")
+INNER_CU_MM = 0.035
+_PP = ("prepreg", "FR4 7628 RC46% (PCBWay 6L no. 2)", 4.74)
+_CORE = ("core", 0.430, "FR4 core (PCBWay 6L no. 2)", 4.6)
+STACKUP = stackup_block(
+    [(n, 0.035 if n in ("F.Cu", "B.Cu") else INNER_CU_MM) for n in COPPER_LAYERS],
+    [(_PP[0], 0.1785) + _PP[1:], _CORE, (_PP[0], 0.161) + _PP[1:], _CORE,
+     (_PP[0], 0.1785) + _PP[1:]],
+    loss_tangent=0.02, mask=0.01524, finish="ENIG")
 
 # JLCPCB's least silkscreen line width, "Minimum Line Width >=0.15mm ... Characters width
 # less than 0.15mm will be unidentifiable" (jlcpcb.com/capabilities/pcb-capabilities,
@@ -676,7 +674,7 @@ CM5_HOLE_FOOTPRINT = "MountingHole:MountingHole_2.7mm_M2.5"
 # The board's eight mounting holes (M-16 rev B, ruling 81): unplated M3, no net, at
 # check_breakout_placement.MOUNTING_HOLES (one source for both). They are placed with H1 and
 # H2, before pass 3, so that no part is put on one. Each has a keep-out rule area `mh_<ref>`,
-# no track, via or pour on all four copper layers, a 32-gon drawn round the
+# no track, via or pour on any copper layer, a 32-gon drawn round the
 # MOUNTING_KEEPOUT_R_MM circle so that the whole disc is inside it. Their reference texts
 # take the first free place beside them.
 BOARD_HOLE_FOOTPRINT = "MountingHole:MountingHole_3.2mm_M3"
@@ -1977,7 +1975,7 @@ def build(net_path: Path = NET_PATH, contract_path: Path = CONTRACT_PATH):
 
     # --- the board ----------------------------------------------------------
     b = Board(project="breakout", width=BOARD_W, height=BOARD_H,
-              sch_filename="breakout.kicad_sch", copper_layers=4, stackup=STACKUP,
+              sch_filename="breakout.kicad_sch", copper_layers=len(COPPER_LAYERS), stackup=STACKUP,
               silk_stroke_min=SILK_STROKE_MIN_MM)
     b.edge_rect(0, 0, BOARD_W, BOARD_H)
     sections = slot_sections(pl)
@@ -1991,7 +1989,7 @@ def build(net_path: Path = NET_PATH, contract_path: Path = CONTRACT_PATH):
                         (rect[0], rect[3])], name, layers=COPPER_LAYERS, tracks=tracks_ok)
     s = chk.SPLIT_STRIP
     b.keepout_poly([(s[0], s[1]), (s[2], s[1]), (s[2], s[3]), (s[0], s[3])],
-                   "agnd_dgnd_gap", layers=("In1.Cu", "In2.Cu"))
+                   "agnd_dgnd_gap", layers=INNER_LAYERS)
     for ref, (x, y) in chk.MOUNTING_HOLES.items():
         b.keepout_poly(hole_keepout(x, y), f"mh_{ref}", layers=COPPER_LAYERS)
 

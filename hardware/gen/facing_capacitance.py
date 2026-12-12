@@ -1,0 +1,70 @@
+"""The capacitance between two tracks on the breakout's facing signal layers, L3 and L4
+(constraints.md N-17, ruling 125). Prints the table judge_layout.FACING_PF_PER_MM holds and the
+capacitance of a track with nothing facing it (OWN_PF_PER_MM's inner figure).
+
+    python3 hardware/gen/facing_capacitance.py
+
+A 2-D finite-volume solution of Laplace's equation in the stack's cross-section between the L2
+and L5 planes, both grounded: core, the L3 copper in prepreg, the gap, the L4 copper, core. One
+track at 1 V, the other grounded; the charge on the second is the mutual capacitance. Uniform
+12.5 um mesh; halving it moves the aligned figure by under 1%. Needs numpy only.
+"""
+from __future__ import annotations
+
+import numpy as np
+
+E0 = 8.8541878e-3                 # pF/mm
+CORE, CORE_DK = 0.430, 4.6        # PCBWay's 6-layer build no. 2 (constraints.md S-3)
+PP_DK, CU = 4.74, 0.035
+GAP = 0.125                       # 0.127 mm on the mesh: the sheet pressed into bare layers
+H = 0.0125
+OFFSETS = (0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.75)
+
+
+def solve(offset: float, w: float = 0.25, gap: float = GAP, half: float = 2.0,
+          rounds: int = 20000, tol: float = 1e-7) -> tuple[float, float]:
+    """(total, mutual) capacitance, pF/mm, of two `w` mm tracks `offset` apart in plan, by
+    red-black successive over-relaxation."""
+    def n(t):
+        return int(round(t / H))
+    c, k, g = n(CORE), n(CU), n(gap)
+    rows, cols = 2 * c + 2 * k + g, 2 * n(half)
+    dk = np.full(rows, PP_DK)
+    dk[:c] = dk[c + k + g + k:] = CORE_DK
+    x = np.arange(cols + 1) * H - half
+    v = np.zeros((rows + 1, cols + 1))
+    held = np.zeros_like(v, bool)
+    held[[0, -1]] = held[:, [0, -1]] = True
+    one, two = np.zeros_like(held), np.zeros_like(held)
+    one[c:c + k + 1, np.abs(x) <= w / 2 + 1e-9] = True
+    two[c + k + g:c + 2 * k + g + 1, np.abs(x - offset) <= w / 2 + 1e-9] = True
+    held |= one | two
+    v[one] = 1.0
+    up = np.concatenate([[0.0], dk])[:, None]          # the edge above each row of nodes
+    dn = np.concatenate([dk, [0.0]])[:, None]
+    side = (up + dn) / 2
+    total = up + dn + 2 * side
+    i, j = np.indices(v.shape)
+    sor = 2 / (1 + np.sin(np.pi / max(rows, cols)))
+    pad = ((1, 1), (1, 1))
+
+    def around():
+        q = np.pad(v, pad)
+        return up * q[:-2, 1:-1] + dn * q[2:, 1:-1] + side * (q[1:-1, :-2] + q[1:-1, 2:])
+    for _ in range(rounds):
+        worst = 0.0
+        for colour in (0, 1):
+            m = ~held & ((i + j) % 2 == colour)
+            step = (around() / total - v)[m]
+            v[m] += sor * step
+            worst = max(worst, np.abs(step).max())
+        if worst < tol:
+            break
+    charge = (total * v - around()) * E0
+    return float(charge[one].sum()), float(-charge[two].sum())
+
+
+if __name__ == "__main__":
+    for d in OFFSETS:
+        print(f"{d:.2f} mm apart: {solve(d)[1]:.4f} pF/mm")
+    print(f"0.2 mm track, nothing facing it: {solve(1.9, w=0.2)[0]:.4f} pF/mm")

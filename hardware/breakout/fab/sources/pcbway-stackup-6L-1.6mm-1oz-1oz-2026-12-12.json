@@ -1,0 +1,148 @@
+{
+ "source": "https://www.pcbway.com/multi-layer-laminated-structure.html",
+ "read": "2026-12-12",
+ "what": "PCBWay's published builds for 6 layers, 1.6 mm, finished outer copper 1 oz, inner copper 1 oz, type Regular: every one the page lists. Transcribed figures only.",
+ "outer_copper_mm": {
+  "base_0.5oz": 0.0175,
+  "note": "plated to 1 oz"
+ },
+ "inner_copper_mm": 0.035,
+ "builds": [
+  {
+   "no": 1,
+   "residual_copper_ratio": "70%",
+   "for": "> 60%",
+   "L1-L2": {
+    "type": "prepreg",
+    "sheet": "2116",
+    "rc": "58%",
+    "dk": 4.45,
+    "raw_mm": 0.13,
+    "pressed_mm": 0.1195
+   },
+   "L2-L3": {
+    "type": "core",
+    "dk": 4.6,
+    "thickness_mm": 0.43,
+    "with_copper_mm": 0.5
+   },
+   "L3-L4": {
+    "type": "prepreg",
+    "sheet": "7628",
+    "rc": "46%",
+    "dk": 4.74,
+    "raw_mm": 0.196,
+    "pressed_mm": 0.175
+   },
+   "L4-L5": {
+    "type": "core",
+    "dk": 4.6,
+    "thickness_mm": 0.43,
+    "with_copper_mm": 0.5
+   },
+   "L5-L6": {
+    "type": "prepreg",
+    "sheet": "2116",
+    "rc": "58%",
+    "dk": 4.45,
+    "raw_mm": 0.13,
+    "pressed_mm": 0.1195
+   },
+   "after_lamination_mm": 1.45,
+   "finished_mm": 1.55,
+   "tolerance": "+/-10%"
+  },
+  {
+   "no": 2,
+   "residual_copper_ratio": "50%",
+   "for": "between 40% and 60%",
+   "L1-L2": {
+    "type": "prepreg",
+    "sheet": "7628",
+    "rc": "46%",
+    "dk": 4.74,
+    "raw_mm": 0.196,
+    "pressed_mm": 0.1785
+   },
+   "L2-L3": {
+    "type": "core",
+    "dk": 4.6,
+    "thickness_mm": 0.43,
+    "with_copper_mm": 0.5
+   },
+   "L3-L4": {
+    "type": "prepreg",
+    "sheet": "7628",
+    "rc": "46%",
+    "dk": 4.74,
+    "raw_mm": 0.196,
+    "pressed_mm": 0.161
+   },
+   "L4-L5": {
+    "type": "core",
+    "dk": 4.6,
+    "thickness_mm": 0.43,
+    "with_copper_mm": 0.5
+   },
+   "L5-L6": {
+    "type": "prepreg",
+    "sheet": "7628",
+    "rc": "46%",
+    "dk": 4.74,
+    "raw_mm": 0.196,
+    "pressed_mm": 0.1785
+   },
+   "after_lamination_mm": 1.55,
+   "finished_mm": 1.65,
+   "tolerance": "+/-10%"
+  },
+  {
+   "no": 24,
+   "residual_copper_ratio": "30%",
+   "for": "<= 40%",
+   "L1-L2": {
+    "type": "prepreg",
+    "sheet": "2116",
+    "rc": "58%",
+    "dk": 4.45,
+    "raw_mm": 0.13,
+    "pressed_mm": 0.1055
+   },
+   "L2-L3": {
+    "type": "core",
+    "dk": 4.6,
+    "thickness_mm": 0.43,
+    "with_copper_mm": 0.5
+   },
+   "L3-L4": {
+    "type": "prepreg",
+    "sheet": "2 x 2116",
+    "rc": "58%",
+    "dk": 4.45,
+    "raw_mm": 0.26,
+    "pressed_mm": 0.211
+   },
+   "L4-L5": {
+    "type": "core",
+    "dk": 4.6,
+    "thickness_mm": 0.43,
+    "with_copper_mm": 0.5
+   },
+   "L5-L6": {
+    "type": "prepreg",
+    "sheet": "2116",
+    "rc": "58%",
+    "dk": 4.45,
+    "raw_mm": 0.13,
+    "pressed_mm": 0.1055
+   },
+   "after_lamination_mm": 1.46,
+   "finished_mm": 1.56,
+   "tolerance": "+/-10%"
+  }
+ ],
+ "used": {
+  "build": 2,
+  "by": "hardware/gen/gen_breakout_pcb.py STACKUP, ruling 122"
+ }
+}

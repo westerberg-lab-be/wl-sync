@@ -55,7 +55,7 @@ PD1_COMP_PFI_BUF; +12V crosses last, south of the clamps, and runs south under t
 rev A, a net is completed (A_MISC1_COMP, PD1_COMP_PFI_BUF, the frame inputs and clamps) or
 taken to its nearest DGND load (PD1_COMP to U14.3, PD2_COMP to J7.40, ACC_TRIG to J7.22,
 I2C_SCL and I2C_SDA to U66), the rest being the comparator and digital stages' (K-24,
-K-29). +3V3 leaves U55's C120 by a via and ends in a via into its DGND plane (In2.Cu, x
+K-29). +3V3 leaves U55's C120 by a via and ends in a via into its DGND plane (In4.Cu, x
 154.75 to 171.5), and +12V leaves its AGND plane by a via beside the corridor's south end
 and joins stage 4's C9.1-U2.3 copper.
 
@@ -90,6 +90,7 @@ DUE = ["G-10", "B-16", "B-18"]
 
 F, B = "F.Cu", "B.Cu"
 FB = (F, B)
+SIGNALS = (F, *chk.SIGNAL_INNER, B)    # L1, L3, L4 and L6 (ruling 122)
 W_AN = 0.25             # ANALOG: A_PDn_NI_BUF, and its AGND sense trace beside it (B-18)
 W_RAIL = 0.4            # RAIL_BRANCH (N-6): +3V3 to U55, +12V to U2
 VIA = {"size": 0.6, "drill": 0.3}
@@ -223,7 +224,7 @@ def pairs() -> list[dict]:
 
 # ---- the rails' hand-placed vias -----------------------------------------------------------
 def v12() -> tuple[float, float]:
-    """+12V's drop from its AGND plane (In2.Cu): beside the corridor's south end, 1.0 mm east
+    """+12V's drop from its AGND plane (In4.Cu): beside the corridor's south end, 1.0 mm east
     of the split's gap, west of R213 (the frame clamp's pull-down column)."""
     return (SPLIT_X + 1.0, GATES["+12V"])
 
@@ -280,7 +281,7 @@ GATE_HALF = 0.4
 
 
 def walls(gate: str | None = None):
-    """What the engine may not cross: x = SPLIT_X on both outer layers from the back edge to
+    """What the engine may not cross: x = SPLIT_X on every signal layer from the back edge to
     the Intan line (every crossing is planned, G-10: once each), except at `gate`'s window
     when one is named; and the Intan line from the split to the island's east side (B-17:
     only the pairs cross it)."""
@@ -288,13 +289,13 @@ def walls(gate: str | None = None):
     y_end = LINE_Y + chk.BAND_MM / 2
     out = []
     if gate is None:
-        out.append(rect_area(SPLIT_X - 0.12, -1.0, SPLIT_X + 0.12, y_end, FB))
+        out.append(rect_area(SPLIT_X - 0.12, -1.0, SPLIT_X + 0.12, y_end, SIGNALS))
     else:
         g = GATES[gate]
-        out += [rect_area(SPLIT_X - 0.12, -1.0, SPLIT_X + 0.12, g - GATE_HALF, FB),
-                rect_area(SPLIT_X - 0.12, g + GATE_HALF, SPLIT_X + 0.12, y_end, FB)]
+        out += [rect_area(SPLIT_X - 0.12, -1.0, SPLIT_X + 0.12, g - GATE_HALF, SIGNALS),
+                rect_area(SPLIT_X - 0.12, g + GATE_HALF, SPLIT_X + 0.12, y_end, SIGNALS)]
     out.append(rect_area(SPLIT_X - 0.5, LINE_Y - 0.15, chk.INTAN_X1 + chk.BAND_MM / 2,
-                         LINE_Y + 0.15, FB))
+                         LINE_Y + 0.15, SIGNALS))
     return out
 
 
@@ -360,7 +361,7 @@ def vias_only_in(boxes):
     """via_avoid: everywhere but `boxes`."""
     from hardware.gen.route.search import rect_area
     out = _hole_rects((-1.0, -1.0, chk.BOARD_W + 1, chk.BOARD_H + 1), boxes)
-    return [rect_area(*r, ("F.Cu", "In1.Cu", "In2.Cu", "B.Cu")) for r in out]
+    return [rect_area(*r, chk.COPPER_LAYERS) for r in out]
 
 
 RAIL_FROM = {"+3V3": lambda: v33(), "+12V": lambda: v12()}
@@ -371,7 +372,7 @@ NEAR_U2 = (145.0, 88.0, SPLIT_X - 0.6, 118.0)
 # The gates' apron: no via within 2.6 mm west of the split along the gates' stretch, so a
 # net's via on the DGND side cannot sit in the next net's gate (gates are 1 mm apart)
 APRON = (SPLIT_X - 2.6, 16.0, SPLIT_X - 0.12, 72.0)
-# No via where +3V3's U5-U7 finger (stage 2, In2.Cu) leaves U1's block: the block's only
+# No via where +3V3's U5-U7 finger (stage 2, In4.Cu) leaves U1's block: the block's only
 # way south past U1's +5V pin, TP9 and stage 3's vias is beside the finger's root, and a via
 # there leaves it a 1.2 mm neck
 FINGER_ROOT = (152.5, 34.5, 157.5, 41.5)
@@ -453,14 +454,14 @@ def chain_strip():
 
 
 def pos3v3_no_via():
-    """Ruling 112's third clause: no frame-clamp via in +3V3's In2.Cu finger along U5 to U7's
+    """Ruling 112's third clause: no frame-clamp via in +3V3's In4.Cu finger along U5 to U7's
     pin-20 row (stage 2's pos3v3_rects()[1]). Round the rows'
     south the clamps run beside that finger, and their layer changes at its east end
     (148.75, 37.95) and (150.9, 36.7) necked the plane to 1.9 mm, under the 2.0 mm that holds
     until stage 12."""
     from hardware.gen.route.search import rect_area
     from hardware.gen.route.stages import s02_planes as s2
-    return [rect_area(*s2.pos3v3_rects()[1], ("F.Cu", "In1.Cu", "In2.Cu", "B.Cu"))]
+    return [rect_area(*s2.pos3v3_rects()[1], chk.COPPER_LAYERS)]
 
 
 def clamp_field_b():
@@ -572,7 +573,7 @@ def route(ctx) -> None:
         if net in ("+3V3", "+12V"):
             kw["width"] = W_RAIL
         kw["via_avoid"] = kw.get("via_avoid", []) + [
-            rect_area(*r, ("F.Cu", "In1.Cu", "In2.Cu", "B.Cu")) for r in (APRON, FINGER_ROOT)]
+            rect_area(*r, chk.COPPER_LAYERS) for r in (APRON, FINGER_ROOT)]
         kw["max_pops"] = MAX_POPS
         kw["avoid"] = avoid + lanes(net, (B,) if net in I2C else FB)
         if net not in I2C + CLAMPS and ("x" in opt or "band" in opt or "j7" in opt):

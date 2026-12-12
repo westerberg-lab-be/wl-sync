@@ -34,7 +34,7 @@ pad 9 carries four vias to the In1.Cu INTAN_GND plane (2 x 2 at 0.8 x 1.0 mm,
 [engineering judgment]) and pin 4 joins it on F.Cu; C14.2 (and C15.2 through it) drop into
 it. U4 (rev B) has no PowerPAD: its GND pin 1 takes the plane by a via of its own.
 
-THE PLANE VIAS. A via that joins a plane must stand in that plane's own fill on In2.Cu:
+THE PLANE VIAS. A via that joins a plane must stand in that plane's own fill on In4.Cu:
 ISO_5V in its block, ISO_N12 in its strip, spine and U4 band, ISO_P12 elsewhere in the
 island (stage 2's rectangles, read from its module); each plane via's search is barred
 from placing it anywhere else (via_avoid), 0.8 mm in from each edge. A via in passing (a
@@ -69,7 +69,7 @@ COMPLETE = ["ISO_5V", "ISO_N12", "ISO_N15_FILT", "ISO_N15_RAW", "ISO_P12", "ISO_
             "ISO_P15_RAW", "U3_FB", "U3_NRSS", "U4_ADJ", "U4_NR"]
 GND = "INTAN_GND"
 F, B = "F.Cu", "B.Cu"
-ALL = ("F.Cu", "In1.Cu", "In2.Cu", "B.Cu")
+ALL = chk.COPPER_LAYERS
 VIA = {"size": 0.6, "drill": 0.3}
 W_TIE = 0.3          # U3 pin 4 to pad 9 (passes pin 3 at 0.25 mm)
 W_RAW = 0.5          # the raw 15 V nets' width (their net class, read from the rules)

@@ -11,7 +11,7 @@ first repeated), in either winding.
 
     {"schema": "wl-sync-route-obstacles", "version": 1, "units": "mm",
      "board": "breakout.kicad_pcb", "placement_sha256": "<sha256 of the placed board file>",
-     "layers": ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"],
+     "layers": ["F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "B.Cu"],
      "design": {"min_copper_edge_clearance": 0.5, "min_hole_clearance": 0.25,
                 "min_hole_to_hole": 0.25},       required: the board's own, from pcbnew
      "outline": {"outer": [[x, y], ...],                          the board edge
@@ -49,8 +49,8 @@ decimal places.
 
 A zone may also carry "clearance", "thermal_gap" and "spoke_width" (mm); without them the
 net class's clearance and KiCad's thermal defaults apply. It may carry "holes", [[[x, y],
-...], ...]: polygons inside its outline that it does not fill (task R12 fix round 1, the +5V
-plane's hole over J3's In2.Cu escape field). `fixed` holds hand-specified
+...], ...]: polygons inside its outline that it does not fill (task R12 fix round 1; the +5V
+plane's over J3's escape field, until ruling 122 gave the rails a layer of their own). `fixed` holds hand-specified
 tracks and vias in the same shapes, which a stage replays verbatim before it searches.
 """
 from __future__ import annotations
@@ -61,7 +61,7 @@ from dataclasses import dataclass, field
 
 OBSTACLES_SCHEMA = "wl-sync-route-obstacles"
 OBSTACLES_VERSION = 1
-LAYERS = ("F.Cu", "In1.Cu", "In2.Cu", "B.Cu")
+LAYERS = ("F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "B.Cu")
 FORBIDS = frozenset({"tracks", "vias", "pours"})
 DESIGN_KEYS = ("min_copper_edge_clearance", "min_hole_clearance", "min_hole_to_hole")
 

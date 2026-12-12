@@ -288,7 +288,7 @@ class Grid:
             self.outline.append(v)
             self._on = None
             for a, b in zip(v, np.roll(v, -1, axis=0)):
-                self._add(_Obj("edge", 0, "", tuple(range(4)),
+                self._add(_Obj("edge", 0, "", tuple(range(len(LAYERS))),
                                Shape("seg", (a[0], a[1], b[0], b[1], 0.0)),
                                name="outer" if k == 0 else f"cut-out {k}"))
         for d in obstacles["pads"]:
@@ -306,7 +306,7 @@ class Grid:
                 self.pad_obj[(p.ref, p.num)] = i
         for h in obstacles["holes"]:
             nid = self.net_id(h["net"])
-            self._add(_Obj("hole", nid, h["net"], tuple(range(4)),
+            self._add(_Obj("hole", nid, h["net"], tuple(range(len(LAYERS))),
                            Shape("circle", (h["at"][0], h["at"][1], h["diameter"] / 2)),
                            plated=bool(h["plated"])))
         for k in obstacles["keepouts"]:
@@ -361,9 +361,9 @@ class Grid:
         nid = self.net_id(v["net"])
         ctx = self.rules.item(v["net"], "Via")
         x, y = v["at"]
-        self._add_tagged(_Obj("via", nid, v["net"], tuple(range(4)),
+        self._add_tagged(_Obj("via", nid, v["net"], tuple(range(len(LAYERS))),
                               Shape("circle", (x, y, v["size"] / 2)), ctx), dkey, tag)
-        self._add_tagged(_Obj("hole", nid, v["net"], tuple(range(4)),
+        self._add_tagged(_Obj("hole", nid, v["net"], tuple(range(len(LAYERS))),
                               Shape("circle", (x, y, v["drill"] / 2)), plated=True),
                          dkey, tag)
 

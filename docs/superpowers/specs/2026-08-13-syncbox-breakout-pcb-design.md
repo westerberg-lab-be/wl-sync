@@ -786,7 +786,7 @@ but that is where the evidence stops.
 
 ### 9.4 Enclosure
 
-> **Rev B (2026-12-07).** The box is no longer a 2U rack chassis. It is a flat folded-aluminium box, mounted on the booth exterior or the rack side, about 425 × 180 mm with connectors on the front and back edges only (§3.3 and §4 of the design). See the [rev-B design](2026-12-07-breakout-rev-b-design.md).
+> **Rev B (2026-12-07; six copper layers since 2026-12-12).** The box is no longer a 2U rack chassis. It is a flat folded-aluminium box, mounted on the booth exterior or the rack side, about 425 × 180 mm with connectors on the front and back edges only (§3.3 and §4 of the design). See the [rev-B design](2026-12-07-breakout-rev-b-design.md).
 
 **2U 19" rack chassis.** Rig-facing connectors front, equipment-facing rear, so the board spans
 the chassis depth: approximately **430 × 240 mm, 4 layers.** Panels are machined to match the

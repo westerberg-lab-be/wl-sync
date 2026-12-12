@@ -38,7 +38,7 @@ from hardware.gen.route.stage import pads_of  # noqa: E402
 from tests.hardware.test_route_engine import (BREAKOUT, grid_for, obstacles, pad,  # noqa: E402
                                               rect)
 
-ALL = ("F.Cu", "In1.Cu", "In2.Cu", "B.Cu")
+ALL = ("F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "B.Cu")
 # Cells x 10..30 mm, y 5..15 mm: well inside the 40 x 20 mm board, so neither the board
 # edge nor the window's frame reaches the copper placed below.
 BOX = (200, 100, 600, 300)
@@ -315,7 +315,7 @@ def engine_fixtures(rules):
     out.append((g, net, pads_of(g, "R1"), pads_of(g, "R2"), ("F.Cu",)))
     a = pad("R1", "1", "SIG_A", 10.0, 10.0)
     b = pad("J1", "1", "SIG_A", 30.0, 10.0, w=1.7, h=1.7,
-            layers=("F.Cu", "In1.Cu", "In2.Cu", "B.Cu"), smd=False)
+            layers=("F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "B.Cu"), smd=False)
     hole = {"at": [30.0, 10.0], "diameter": 1.0, "plated": True, "net": "SIG_A"}
     wall = {"name": "wall", "layers": ["F.Cu"], "forbids": ["tracks", "vias", "pours"],
             "polygon": rect(20.0, 10.0, 1.0, 20.0)}

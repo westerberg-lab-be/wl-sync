@@ -36,9 +36,9 @@ nothing mirrored. Every coordinate below is given as (x, y) in the board file's 
 | Thing | Board file | Source |
 |---|---|---|
 | Outline | 430 × 240 mm, corners at (0, 0) and (430, 240), square | floorplan §1; S-2. No corner radius is in the sources. |
-| Copper layers | F.Cu, In1.Cu, In2.Cu, B.Cu; the two inner layers typed as planes | S-1 |
-| Thickness | 1.6 mm nominal; the stack-up adds up to 1.596 mm (1.566 mm pressed, JLCPCB's figure, plus the two masks), which is what pcbnew records | S-3 |
-| Stack-up block | **JLCPCB's `JLC041611-7628`** (since 2026-12-05) | S-3, the user's decision of 2026-12-05: JLCPCB, 1.6 mm, 1 oz copper on all four layers, ENIG. Copper 0.035 / 7628 prepreg 0.203 / copper 0.030 / core 1.03 / copper 0.030 / prepreg 0.203 / copper 0.035 mm, written by the generator (`STACKUP`). Until then it was not written: the three dielectric thicknesses were not in the sources, and pcbnew's default is not design data. |
+| Copper layers | Rev B: F.Cu, In1.Cu, In2.Cu, In3.Cu, In4.Cu, B.Cu; In1.Cu (ground) and In4.Cu (power) typed as planes. Rev A: F.Cu, In1.Cu, In2.Cu, B.Cu, the two inner ones planes | S-1 |
+| Thickness | 1.6 mm nominal; rev B's stack-up adds up to 1.618 mm (1.588 mm of copper and laminate, plus the two masks), which is what pcbnew records; rev A's to 1.596 mm | S-3 |
+| Stack-up block | **Rev B: PCBWay's 6-layer, 1.6 mm, 1 oz / 1 oz build no. 2** (since 2026-12-12). Rev A: JLCPCB's `JLC041611-7628` (2026-12-05) | S-3 and ruling 122: copper 0.035 / 7628 prepreg 0.1785 / copper 0.035 / core 0.430 / copper 0.035 / prepreg 0.161 / copper 0.035 / core 0.430 / copper 0.035 / prepreg 0.1785 / copper 0.035 mm. Rev A: the user's decision of 2026-12-05: JLCPCB, 1.6 mm, 1 oz copper on all four layers, ENIG. Copper 0.035 / 7628 prepreg 0.203 / copper 0.030 / core 1.03 / copper 0.030 / prepreg 0.203 / copper 0.035 mm, written by the generator (`STACKUP`). Until then it was not written: the three dielectric thicknesses were not in the sources, and pcbnew's default is not design data. |
 | Components | all on F.Cu | S-4 |
 | Board mounting holes | **eight placed**, `H3` to `H10` | Not in the sources; placed by task R0 on the user's decision of 2026-11-22: unplated 3.2 mm, no net, each in a 3.6 mm keep-out (M-16; §7, "The board's mounting holes"; constraints Open question 8). |
 
@@ -227,14 +227,14 @@ once (D-4).
 
 | Rule area | Extent | Layers | Blocks | Source |
 |---|---|---|---|---|
-| `ni_slot_keepout`, `intan_slot_keepout` | each cutout plus 1 mm; the Intan one follows the step | all four | tracks, vias, pours | B-8, B-23 |
-| `ni_band_side`, `ni_band_back`, `intan_band_dgnd`, `intan_band_left`, `intan_band_right` | 2.5 mm on each barrier line, for its whole length, to the board edge | all four | tracks, vias, pours | B-7, B-9 |
-| `intan_band_agnd` | 2.5 mm on y = 165 from the T to x = 239.25 | all four | vias and pours; tracks are allowed | B-17: the 16 `INA105` traces cross it |
-| `agnd_dgnd_gap` | 1.0 mm on x = 170, from the back edge to the Intan band | In1.Cu, In2.Cu | tracks, vias, pours | G-9 |
+| `ni_slot_keepout`, `intan_slot_keepout` | each cutout plus 1 mm; the Intan one follows the step | all six | tracks, vias, pours | B-8, B-23 |
+| `ni_band_side`, `ni_band_back`, `intan_band_dgnd`, `intan_band_left`, `intan_band_right` | 2.5 mm on each barrier line, for its whole length, to the board edge | all six | tracks, vias, pours | B-7, B-9 |
+| `intan_band_agnd` | 2.5 mm on y = 165 from the T to x = 239.25 | all six | vias and pours; tracks are allowed | B-17: the 16 `INA105` traces cross it |
+| `agnd_dgnd_gap` | 1.0 mm on x = 170, from the back edge to the Intan band | every inner layer (rev A: In1.Cu, In2.Cu) | tracks, vias, pours | G-9 |
 
 Not drawn, because a rule area cannot say them: X-3 (height under the IO Board), X-9 and
-X-10 (airflow and fans), G-10 (which nets may cross the split on L1 and L4), K-2 (the
-barcode out of `AGND`). The L2 and L3 planes themselves (S-6, S-7) are pours, and pours
+X-10 (airflow and fans), G-10 (which nets may cross the split on a signal layer), K-2 (the
+barcode out of `AGND`). The L2 and L5 planes themselves (S-6, S-7) are pours, and pours
 are routing.
 
 ## 4. The star
@@ -244,7 +244,7 @@ are routing.
 
 - **`J1` is beside the line, not on it. [engineering judgment]** Its two ground pins are
   both `AGND` (G-15) and pins 1 and 2 are the ±12 V feeds, so four of its five pins belong
-  on the `AGND` side. A through-hole pad on the line would also pierce the L2 and L3 gap.
+  on the `AGND` side. A through-hole pad on the line would also pierce the planes' gap.
 - **Two nets therefore cross the split at the inlet:** `P5_RAW` (`J1` pin 3 to `F4`) and
   `FAN_12V_RAW` (`F1` to `D44`), both within 20 mm of `NT1`. G-11 allows them as amended
   on 2026-11-20 (ruling R45), and the check declares both.
@@ -839,7 +839,7 @@ The user's decision: "Use these 8"; then (5, 20), which lies under the CM5 IO Bo
 160, y 0 to 90), moved to (165.5, 12) ("Move to (165.5, 12)"). The positions are proposals
 measured on the placed board. Each is an unplated 3.2 mm hole with no net (M-16), the stock
 `MountingHole:MountingHole_3.2mm_M3`, marked board-only as `H1` and `H2` are. Each has a rule
-area `mh_<ref>` on all four copper layers that allows no track, via or pour: a 32-sided
+area `mh_<ref>` on every copper layer that allows no track, via or pour: a 32-sided
 polygon drawn round a circle of 3.6 mm, so the whole circle is inside it. The radius is
 **[engineering judgment]**, an M3 washer of 7 mm plus margin.
 

@@ -151,7 +151,7 @@ class Connection:
 
 @dataclass(frozen=True)
 class Hotspot:                # from a check: congestion that is not overlap
-    kind: str                 # e.g. "neck:+5V:In2.Cu", "walled:U15.4"
+    kind: str                 # e.g. "neck:+5V:In4.Cu", "walled:U15.4"
     x: float
     y: float
     radius: float

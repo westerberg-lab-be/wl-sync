@@ -108,6 +108,12 @@ The user chose to run **our router and an outside autorouter in parallel**, on t
 
 This is also the "fair external-router trial next board" that was promised after rev A.
 
+### 3.5 Layers (added 2026-12-12)
+
+Rev B has **six copper layers: signal / GND / signal / signal / power / signal** (user, 2026-12-12, shown task 11k's routing trials; rulings file, ruling 122). Rev A had four, and rev B was placed and first routed on four. The remaining digital nets (stage 11) do not fit two signal layers: the two new ones are for them. The board keeps its size, its placement, 1.6 mm, and 1 oz copper on every layer. PCBWay makes it on its published six-layer build (`constraints.md` S-3).
+
+The two new signal layers face each other with no plane between, so rule N-17 limits what may run beside a sensitive net there. There is still one ground plane, on layer 2.
+
 ## 4. My calls (the user can override any of these)
 
 1. **Enclosure: a custom folded-aluminium box** (base tray plus lid), cut to the board, with flanges or a bracket that suit both the booth wall and the rack side. The drawing comes from the board, as SPEC §9.4 already requires. Sheet-metal fab can go to PCBWay with the board, or to a local shop.

@@ -42,7 +42,7 @@ via in or within 0.2 mm of an SMD pad, N-16; no via in the agnd_dgnd_gap):
     as well as through the plane (G-4: "the fan feed and return are star-connected there").
     Five vias, by the via rule below.
   - Nothing crosses the split here: NT1's own pads straddle it.
-- N-1, +5V from D3 to its In2.Cu plane at 1.0 mm: D3.1 -> three vias south of the pad,
+- N-1, +5V from D3 to its In4.Cu plane at 1.0 mm: D3.1 -> three vias south of the pad,
   with the entry capacitors C5.1 and C6.1 on the same 1.0 mm copper (G-14), so every +5V
   track before the plane is 1.0 mm.
 - N-2, -12V from D2 to its plane at 0.8 mm: D2.2 -> C4.1 and C3.1, and two vias on a

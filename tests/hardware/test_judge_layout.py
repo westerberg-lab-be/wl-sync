@@ -81,7 +81,8 @@ PRELUDE = r'''
 import json, sys, pcbnew
 F = pcbnew.FromMM
 def V(x, y): return pcbnew.VECTOR2I(F(x), F(y))
-LAYER = {"F.Cu": pcbnew.F_Cu, "In1.Cu": pcbnew.In1_Cu, "In2.Cu": pcbnew.In2_Cu, "B.Cu": pcbnew.B_Cu}
+LAYER = {"F.Cu": pcbnew.F_Cu, "In1.Cu": pcbnew.In1_Cu, "In2.Cu": pcbnew.In2_Cu,
+         "In3.Cu": pcbnew.In3_Cu, "In4.Cu": pcbnew.In4_Cu, "B.Cu": pcbnew.B_Cu}
 def net(name):
     n = b.FindNet(name)
     assert n is not None, name
@@ -121,7 +122,7 @@ def nudge_area(name, dx):
     for z in b.Zones():
         if z.GetIsRuleArea() and z.GetZoneName() == name:
             z.Outline().Move(V(dx, 0))
-def rule_area(zname, x0, y0, x1, y1):   # a keep-out on the four copper layers
+def rule_area(zname, x0, y0, x1, y1):   # a keep-out on every copper layer
     z = pcbnew.ZONE(b)
     z.SetIsRuleArea(True)
     z.SetDoNotAllowTracks(True); z.SetDoNotAllowVias(True); z.SetDoNotAllowZoneFills(True)
@@ -199,7 +200,7 @@ DRIVER = PRELUDE + r'''
 cases = json.loads(open(sys.argv[2]).read())
 for dst, code in cases:
     b = pcbnew.LoadBoard(sys.argv[1])
-    ADDED = []
+    ADDED, EDIT = [], []
     exec(code)
     # pcbnew gives a track the net of a foreign pad it lands on; a control that did so
     # would test something else, so refuse it
@@ -207,6 +208,12 @@ for dst, code in cases:
     for item, name in ADDED:
         assert item.GetNetname() == name, (dst, name, item.GetNetname(), code[:80])
     pcbnew.SaveBoard(dst, b)
+    if EDIT:                       # a change to the file itself: (text, text, how many)
+        s = open(dst).read()
+        for old, new, n in EDIT:
+            assert old in s, old
+            s = s.replace(old, new, n)
+        open(dst, "w").write(s)
 '''
 
 # ---- bases -------------------------------------------------------------------------------
@@ -263,11 +270,11 @@ K11 = "track('A_PD1_CLAMP', 'F.Cu', [(300, 140), (302, 140)])"
 # capacitor and optocoupler supply pin joined to them by a via beside it
 NI_VIAS = ("via_beside_pads([(f'C{n}', p) for n in range(121, 135) for p in ('1', '2')]"
            " + [(f'U{u}', p) for u in range(56, 62) for p in ('9', '10', '15', '16')])")
-NI_PLANES = "zone('NI_GND', 'In1.Cu', 1, 95, 73, 179); zone('NI_5V', 'In2.Cu', 1, 95, 73, 179);" + NI_VIAS
+NI_PLANES = "zone('NI_GND', 'In1.Cu', 1, 95, 73, 179); zone('NI_5V', 'In4.Cu', 1, 95, 73, 179);" + NI_VIAS
 # J45's pin 53 (36.41, 173.0) cut out of the NI_GND plane by a notch from the front edge
 NI_GND_NOTCH = ("zonepoly('NI_GND', 'In1.Cu', [(1, 95), (73, 95), (73, 179), (38.6, 179),"
                 " (38.6, 171.3), (34.4, 171.3), (34.4, 179), (1, 179)]);"
-                "zone('NI_5V', 'In2.Cu', 1, 95, 73, 179);" + NI_VIAS)
+                "zone('NI_5V', 'In4.Cu', 1, 95, 73, 179);" + NI_VIAS)
 N4_STUBS = ("zone('NI_GND', 'In1.Cu', 1, 95, 73, 179);"
             "x, y = pad_xy('J45', '8'); track('NI_5V', 'F.Cu', [(x, y), (x, y - 2.0)], 0.6);"
             "x, y = pad_xy('J45', '14'); track('NI_5V', 'F.Cu', [(x, y), (x, y - 2.0)], 0.6)")
@@ -279,18 +286,18 @@ N4_ONE = ("zone('NI_GND', 'In1.Cu', 1, 95, 73, 179);"
 # (156.5, 25.3)
 def n1(w):
     return (f"track('+5V', 'F.Cu', [pad_xy('D3', '1'), (156.5, 25.3)], {w});"
-            "via('+5V', 156.5, 25.3); zone('+5V', 'In2.Cu', 151, 21, 161, 27)")
+            "via('+5V', 156.5, 25.3); zone('+5V', 'In4.Cu', 151, 21, 161, 27)")
 
 
 def n2(w):
     return (f"track('-12V', 'F.Cu', [pad_xy('D2', '2'), (195.0, 26.0)], {w});"
-            "via('-12V', 195.0, 26.0); zone('-12V', 'In2.Cu', 193, 21, 205, 31)")
+            "via('-12V', 195.0, 26.0); zone('-12V', 'In4.Cu', 193, 21, 205, 31)")
 
 
 def rv_n1(w):   # the reviewer's n1 (j1-review/mutate.py), with the track width varied
     return ("zone('+5V', 'F.Cu', 154.9, 24.2, 158.1, 28.0);"
             f"track('+5V', 'F.Cu', [(156.5, 24.4), (147.0, 24.4)], {w});"
-            "via('+5V', 147.0, 24.4); zone('+5V', 'In2.Cu', 140.0, 20.0, 148.0, 29.0)")
+            "via('+5V', 147.0, 24.4); zone('+5V', 'In4.Cu', 140.0, 20.0, 148.0, 29.0)")
 
 
 # N-10's paths to R122 pad 1 (81.325, 107.5): up from D3 to a via, along B.Cu by y = 25.3,
@@ -369,8 +376,37 @@ def n9(dm_end=50.0, dm_y=50.45, pour_x1=52, vbus=False):
                if vbus else ""))
 
 
+# K-33: EVT_D0_BUF's pins on U8, U70 and U56, read from the board's own nets: ruling 117 moved
+# the pair's channel (pin 18 to 14), and the pins typed here went on naming another net's pads
+PIN_OF = ("pin_of = lambda ref, n: next(p.GetNumber() for p in"
+          " b.FindFootprintByReference(ref).Pads() if p.GetNetname() == n);")
+
+
+# S-8: NI_GND's plane pinched to `w` mm at x = 40 by two notches; 0 cuts it in two
+def necked(w):
+    y0, y1 = 150 - w / 2, 150 + w / 2
+    if not w:
+        return "zone('NI_GND', 'In1.Cu', 10, 140, 39, 160); zone('NI_GND', 'In1.Cu', 41, 140, 60, 160)"
+    return ("zonepoly('NI_GND', 'In1.Cu', [(10, 140), (38, 140), (38, %s), (42, %s), (42, 140),"
+            " (60, 140), (60, 160), (42, 160), (42, %s), (38, %s), (38, 160), (10, 160)])"
+            % (y0, y0, y1, y1))
+
+
+# N-17: a victim on In2.Cu from (250, 110) to (255, 110), and RWD_BTN on In3.Cu along `pts`
+def xt(victim, pts):
+    return (f"track('{victim}', 'In2.Cu', [(250, 110), (255, 110)]);"
+            f"track('RWD_BTN', 'In3.Cu', {pts}, 0.2)")
+
+
+XT_WIT = "track('RWD_WIT_CLAMP', 'In3.Cu', [(30, 60), (130, 60)], 0.2)"
+
+
+def xt_run(mm):
+    return f"track('EVT_D0_BUF', 'In2.Cu', [(60, 60), ({60 + mm}, 60)], 0.2)"
+
+
 def k33(jx):
-    return ("a = pad_xy('U8', '18'); c = pad_xy('U70', '18'); l = pad_xy('U56', '2');"
+    return (PIN_OF + "a, c, l = (pad_xy(r, pin_of(r, 'EVT_D0_BUF')) for r in ('U8', 'U70', 'U56'));"
             "via('EVT_D0_BUF', *a); via('EVT_D0_BUF', *c); via('EVT_D0_BUF', *l);"
             f"j = (a[0] + {jx}, a[1]);"
             "track('EVT_D0_BUF', 'B.Cu', [a, j]); track('EVT_D0_BUF', 'B.Cu', [j, c]);"
@@ -396,6 +432,11 @@ K4_VIA_BASE = BINTAN + ";track('INTAN_AO1', 'F.Cu', [(114.5, 157), (118.5, 157)]
 # FIXED's clause names carry rev B's counts: the panel connectors, the eleven straddlers, NT1
 # and J1; and the placed board's rule areas
 FIXED_PARTS, RULE_AREAS = "32 fixed parts", "the 18 rule areas"
+
+
+# EVT_D0_BUF's two driver pins as the netlist contract has them (ruling 117: U8.14, U70.14)
+D0_PINS = [f"{r}.{n}" for u in ("U8", "U70") for r, n, *_ in json.loads(
+    (HW / "netlist-contract.json").read_text())["nets"]["EVT_D0_BUF"] if r == u]
 
 
 # Each case: (check, clause prefix, base, control, evidence the control must print,
@@ -443,8 +484,11 @@ CASES = {
                "copper touches H1"),
     "G-3/tie": ("G-3", "only its tie joins", FANF, FANF + ";set_pad_net('C161', '1', 'FAN_RTN')",
                 "FAN_RTN: parts joining it to DGND"),
-    "G-3/plane": ("G-3", "not poured on a plane layer", FANF,
-                  "zone('FAN_RTN', 'In1.Cu', 100, 40, 110, 50)", "FAN_RTN poured on a plane layer"),
+    "G-3/plane": ("G-3", "not poured on an inner layer", FANF,
+                  "zone('FAN_RTN', 'In1.Cu', 100, 40, 110, 50)", "FAN_RTN poured on an inner layer"),
+    "G-3/power-layer": ("G-3", "not poured on an inner layer", FANF,
+                        "zone('FAN_RTN', 'In4.Cu', 100, 40, 110, 50)",
+                        "FAN_RTN poured on an inner layer"),
     "G-4": ("G-4", "NT2 within", TRIVIAL, TRIVIAL + ";move('NT2', 150.0, 98.5)", "NT2 at (150.00,98.50)"),
     "G-5/distance": ("G-5", "NT3 within", CHASSIS, CHASSIS + ";move('NT3', 145.0, 101.5)",
                      "NT3 at (145.00,101.50)"),
@@ -478,9 +522,53 @@ CASES = {
                   "on ACCESIO_SHELL"),
     "G-20/R224": ("G-20", "R224 within", TRIVIAL, TRIVIAL + ";move('R224', 334.5, 40.0)", "to J19.SH"),
     "S-7/layer": ("S-7", "each plane net on its plane layer", S7,
-                  "zone('NI_GND', 'In2.Cu', 10, 150, 20, 160)", "S-6/S-7 put NI_GND on In1.Cu"),
+                  S7 + ";zone('NI_GND', 'In4.Cu', 30, 150, 40, 160)", "S-6/S-7 put NI_GND on In1.Cu"),
+    # ruling 123: one ground plane, so no ground and no rail on a layer the stack added (the
+    # rail on L5 is right, the same rail on L2 is not)
+    "S-7/rail-layer": ("S-7", "each plane net on its plane layer",
+                       "zone('NI_5V', 'In4.Cu', 10, 150, 20, 160)",
+                       "zone('NI_5V', 'In4.Cu', 10, 150, 20, 160);"
+                       "zone('NI_5V', 'In1.Cu', 30, 150, 40, 160)", "S-6/S-7 put NI_5V on In4.Cu"),
+    # the flood check on the two signal layers: a signal net's pour (a ground's would fail the
+    # clause above too), on each of them
+    "S-7/flood-L3": ("S-7", "no pour on L3 or L4", S7,
+                     S7 + ";zone('RWD_BTN', 'In2.Cu', 100, 40, 110, 50)", "RWD_BTN on In2.Cu"),
+    "S-7/flood-L4": ("S-7", "no pour on L3 or L4", S7,
+                     S7 + ";zone('RWD_BTN', 'In3.Cu', 100, 40, 110, 50)", "RWD_BTN on In3.Cu"),
+    # ruling 124: the stack as the board file has it. The controls change the placed board's
+    # own file after it is saved: two layers' names swapped in the stack-up, and a stack whose
+    # thick prepreg is moved beside L2, so L3's nearest plane is L5
+    "S-1/layers": ("S-1", "six copper layers", TRIVIAL, TRIVIAL + ";b.SetCopperLayerCount(4)",
+                   "S-1 asks for"),
+    "S-1/nearest": ("S-1", "each signal layer's nearest plane", TRIVIAL,
+                    TRIVIAL + ";EDIT.append(('(thickness 0.43)', '(thickness 1.43)', 1))",
+                    "In2.Cu: In1.Cu at 1.430 mm, In4.Cu at 0.626 mm"),
+    # ruling 126: a plane necked to 1.8 mm by two notches against one necked to 2.6, and a
+    # plane in two pieces
+    "S-8/neck": ("S-8", "every plane at least 2.0 mm", necked(2.6), necked(1.8),
+                 "NI_GND on In1.Cu: splits when eroded by 1."),
+    # at the floor: 2.0 mm holds, 1.96 does not, though NECK's 0.1 mm steps read both as 2.0
+    "S-8/at-floor": ("S-8", "every plane at least 2.0 mm", necked(2.0), necked(1.96),
+                     "NI_GND on In1.Cu: splits when eroded by 1.99 mm"),
+    "S-8/cut": ("S-8", "every plane at least 2.0 mm", necked(2.6), necked(0),
+                "NI_GND on In1.Cu: in 2 pieces"),
+    # N-17 (ruling 125), each victim class: an internal analog net and RWD_BTN on the other
+    # signal layer 2 mm away, then crossing it; a comparator input the same; a connector-side
+    # analog net crossed at 90 degrees, then run along for 3 mm; the witness's 100 mm node
+    # faced over 3 mm, then over 12 mm
+    "N-17/none": ("N-17", "no aggressor faces", xt("A_PD1", "[(250, 112), (250, 116)]"),
+                  xt("A_PD1", "[(252, 108), (252, 112)]"), "RWD_BTN faces A_PD1"),
+    "N-17/comparator": ("N-17", "no aggressor faces", xt("PD1_COMP_FB", "[(250, 112), (250, 116)]"),
+                        xt("PD1_COMP_FB", "[(252, 108), (252, 112)]"), "RWD_BTN faces PD1_COMP_FB"),
+    "N-17/crossing": ("N-17", "an aggressor only crosses",
+                      xt("A_ACC_NI", "[(252, 108), (252, 112)]"),
+                      xt("A_ACC_NI", "[(251, 110.2), (254, 110.2)]"),
+                      "over a 45 degree crossing's 0.116 pF"),
+    "N-17/logic": ("N-17", "a logic node's dip", XT_WIT + ";" + xt_run(3), XT_WIT + ";" + xt_run(12),
+                   "RWD_WIT_CLAMP: ", "NOT CHECKED"),
+    # one pour on each, so that S-8 (a plane in two pieces) passes both
     "S-7/region": ("S-7", "each plane-net pour inside", S7,
-                   S7 + ";zone('NI_GND', 'In1.Cu', 102, 125, 110, 133)", "outside the NI region"),
+                   "zone('NI_GND', 'In1.Cu', 102, 125, 110, 133)", "outside the NI region"),
     "X-6": ("X-6", "post-mount pads clear", X6, "track('RWD_BTN', 'F.Cu', [(408.5, 4.0), (408.5, 8.0)])",
             "J20.(unnumbered) (410.42,5.56) (no net) touched"),
     "P-5/pin7": ("P-5", "pin 7 gets no copper", P5,
@@ -528,14 +616,14 @@ CASES = {
                 NI_PLANES + ";move('C127', 40.0, 120.0)", "no capacitor with both pads within 5.0 mm"),
     "N-4/symmetric": ("N-4", "symmetric copper", NI_PLANES,
                       NI_PLANES + ";x, y = pad_xy('J45', '8'); track('NI_5V', 'F.Cu', [(x, y), (x, y - 3.0)], 0.6)",
-                      "pin 8: pour on ['In2.Cu'], 3.0 mm"),
+                      "pin 8: pour on ['In4.Cu'], 3.0 mm"),
     "N-4/nipin": ("N-4", "both NI_5V pins", N4_STUBS, N4_ONE, "J45 pin 14 (NI_5V) has no copper"),
     "N-4/gndpin": ("N-4", "all twelve NI_GND pins used", NI_PLANES, NI_GND_NOTCH, "['53']"),
-    "N-1/width": ("N-1", "every track before the In2.Cu plane", n1(1.0), n1(0.5), "0.50 mm track"),
-    "N-1/reviewer-n1": ("N-1", "every track before the In2.Cu plane", rv_n1(1.0), rv_n1(0.4),
+    "N-1/width": ("N-1", "every track before the In4.Cu plane", n1(1.0), n1(0.5), "0.50 mm track"),
+    "N-1/reviewer-n1": ("N-1", "every track before the In4.Cu plane", rv_n1(1.0), rv_n1(0.4),
                         "0.40 mm track (156.50,24.40)-(147.00,24.40)"),
-    "N-2/width": ("N-2", "every track before the In2.Cu plane", n2(0.8), n2(0.4), "0.40 mm track"),
-    "N-10/tracks": ("N-10", "at most 83 squares", n10_tracks(3.0), n10_tracks(1.0), "R122 pad 1: 162.4 squares"),
+    "N-2/width": ("N-2", "every track before the In4.Cu plane", n2(0.8), n2(0.4), "0.40 mm track"),
+    "N-10/tracks": ("N-10", "at most 83 squares", n10_tracks(3.0), n10_tracks(1.0), "R122 pad 1: 168.9 squares"),
     "N-10/reviewer-n10": ("N-10", "at most 83 squares", rv_n10(21.3, 29.3), rv_n10(24.8, 25.8),
                           "proved over", "NOT CHECKED"),
     "B-13/reviewer-b13": ("B-13", "each trace leaves its pad from the outer end", rv_b13(117.6),
@@ -567,7 +655,7 @@ CASES = {
     "N-9/coupled": ("N-9", "coupled", n9(), n9(dm_y=52.0), "USB_DP_PI: 0% of its length"),
     "N-9/plane": ("N-9", "over unbroken DGND", n9(), n9(pour_x1=45), "samples not over a DGND fill"),
     "N-9/vbus": ("N-9", "J18 pin 1", n9(), n9(vbus=True), "J18 pin 1 touched"),
-    "K-33": ("K-33", "legs at most 10 mm", k33(4.5), k33(1.5), "legs 1.50 mm (U8.18)"),
+    "K-33": ("K-33", "legs at most 10 mm", k33(4.5), k33(1.5), f"legs 1.50 mm ({D0_PINS[0]})"),
     "K-23/length": ("K-23", "each leg's twin within 1.0 mm", k23(), k23(shld_end=202),
                     "A_MISC1_SHLD_MID 7.00 mm", "NOT CHECKED"),
     "K-23/vias": ("K-23", "each leg's twin with as many vias", k23() + ";" + N16_BASE,
@@ -1130,30 +1218,39 @@ def _judge_module():
 
 
 def test_readings_accepted(judged):
-    """The user accepted all 27 READINGS on 2026-11-22 (judge-readings-2026-11-22.md). The
-    reading stays marked [judge's reading], so a reader can still tell it from a sourced
-    value, with the acceptance beside it."""
+    """The user accepted all 27 READINGS there were on 2026-11-22
+    (judge-readings-2026-11-22.md). The reading stays marked [judge's reading], so a reader
+    can still tell it from a sourced value, with the acceptance beside it. Two readings have
+    been added since, S-8 and N-17 (rulings 126 and 125), which the user has not been asked
+    about: they carry no acceptance."""
     j = _judge_module()
-    assert len(j.READINGS) == 27
-    assert set(j.READINGS) <= set(j.ACCEPTED_READINGS), set(j.READINGS) - set(j.ACCEPTED_READINGS)
-    assert all(j.ACCEPTED_READINGS[k] == "2026-11-22" for k in j.READINGS)
+    new = {"S-8", "N-17"}
+    assert len(j.READINGS) == 27 + len(new)
+    assert set(j.READINGS) - set(j.ACCEPTED_READINGS) == new
+    assert len(j.ACCEPTED_READINGS) == 27 and set(j.ACCEPTED_READINGS.values()) == {"2026-11-22"}
     _, js, stdout = judged[TRIVIAL]
     assert "[judge's reading] [reading accepted 2026-11-22]" in stdout
     with_reading = [c for c in js["checks"] if c.get("judges_reading")]
     assert with_reading
-    assert all(c["reading_accepted"] == "2026-11-22" for c in with_reading)
-    assert js["readings_accepted"] == {k: "2026-11-22" for k in j.READINGS}
+    assert all(c.get("reading_accepted") == (None if c["id"] in new else "2026-11-22")
+               for c in with_reading), with_reading
+    assert new <= {c["id"] for c in with_reading}
+    assert js["readings_accepted"] == {k: None if k in new else "2026-11-22"
+                                       for k in j.READINGS}
     # G-1's and FIXED's readings grew after the ruling (task R0, mounting holes): said so
     # and K-4's (task R7 fix round 1, M-5: the barcode's vias and every INTAN_AO* pad), and
     # rev B's task 7 moved five whose words named rev A's geometry or parts (rulings 75, 77,
     # 83, 89, 91)
     assert set(j.READINGS_EXTENDED_SINCE_RULING) == {"G-1", "FIXED", "K-4", "G-10", "B-13",
-                                                     "B-18", "N-10", "P-5"}
+                                                     "B-18", "N-10", "P-5",
+                                                     # task 11m, six layers (rulings 122-124)
+                                                     "S-7", "G-3", "N-1", "N-9", "REF"}
     assert set(j.READINGS_EXTENDED_BY) == set(j.READINGS_EXTENDED_SINCE_RULING)
     fixed = checks(js)["FIXED"]
     assert "task R0" in fixed["reading_extended_since_ruling"]
     assert "[extended since the ruling, task R7]" in stdout
     assert "[extended since the ruling, rev B task 7]" in stdout
+    assert "[extended since the ruling, task 11m]" in stdout
 
 
 def test_every_clause_is_classified(judged):
@@ -1210,7 +1307,7 @@ def test_contract_bad_argument(tmp_path):
 PLANE_NETS = ["AGND", "DGND", "NI_GND", "INTAN_GND", "+12V", "-12V", "+5V", "+3V3", "NI_5V",
               "ISO_P12", "ISO_N12", "ISO_5V"]
 # The reviewer's scratch R3 (task-R2-review.md, C-1), on rev B's regions: 15 rectangles for
-# the 12 plane nets, grounds on In1.Cu and rails on In2.Cu, each 1 mm inside its region; no
+# the 12 plane nets, grounds on In1.Cu and rails on In4.Cu, each 1 mm inside its region; no
 # track or via. DGND's rails split at y = 94: +5V behind (the IO Board's area), +3V3 in
 # front; AGND's at the Intan island's back line, +12V behind, -12V beside the island; the
 # Intan island's three rails side by side, each over its test point (TP5, TP6) or U63.4.
@@ -1218,11 +1315,11 @@ RV_R3 = ";".join([
     "zone('NI_GND','In1.Cu',1,95,74,179)", "zone('INTAN_GND','In1.Cu',114,121,191,179)",
     "zone('DGND','In1.Cu',1,1,171,93)", "zone('DGND','In1.Cu',76,93,171,119)",
     "zone('DGND','In1.Cu',76,119,112,179)", "zone('AGND','In1.Cu',173,1,424,119)",
-    "zone('AGND','In1.Cu',193,119,424,179)", "zone('NI_5V','In2.Cu',1,95,74,179)",
-    "zone('ISO_P12','In2.Cu',114,121,124,179)", "zone('ISO_N12','In2.Cu',126,121,133,179)",
-    "zone('ISO_5V','In2.Cu',135,121,191,179)", "zone('+5V','In2.Cu',1,1,171,93)",
-    "zone('+3V3','In2.Cu',76,95,171,119)", "zone('+12V','In2.Cu',173,1,424,119)",
-    "zone('-12V','In2.Cu',193,121,424,179)"])
+    "zone('AGND','In1.Cu',193,119,424,179)", "zone('NI_5V','In4.Cu',1,95,74,179)",
+    "zone('ISO_P12','In4.Cu',114,121,124,179)", "zone('ISO_N12','In4.Cu',126,121,133,179)",
+    "zone('ISO_5V','In4.Cu',135,121,191,179)", "zone('+5V','In4.Cu',1,1,171,93)",
+    "zone('+3V3','In4.Cu',76,95,171,119)", "zone('+12V','In4.Cu',173,1,424,119)",
+    "zone('-12V','In4.Cu',193,121,424,179)"])
 # The same planes as a DRC-clean R3 would draw them: one outline per domain, no two zones of
 # a net touching (the reviewer's touch, zones_intersect), islands removed, and a via beside
 # one pad of each of the two rails no through-hole pin of theirs reaches inside their outline
@@ -1234,14 +1331,14 @@ R3_OUTLINES = [
     ("AGND", "In1.Cu", [(173, 1), (424, 1), (424, 179), (193, 179), (193, 119), (173, 119)]),
     ("NI_GND", "In1.Cu", [(1, 95), (74, 95), (74, 179), (1, 179)]),
     ("INTAN_GND", "In1.Cu", [(114, 121), (191, 121), (191, 179), (114, 179)]),
-    ("+5V", "In2.Cu", [(1, 1), (171, 1), (171, 92), (1, 92)]),
-    ("+3V3", "In2.Cu", [(76, 95), (171, 95), (171, 119), (112, 119), (112, 179), (76, 179)]),
-    ("+12V", "In2.Cu", [(173, 1), (424, 1), (424, 118), (173, 118)]),
-    ("-12V", "In2.Cu", [(193, 121), (424, 121), (424, 179), (193, 179)]),
-    ("NI_5V", "In2.Cu", [(1, 95), (74, 95), (74, 179), (1, 179)]),
-    ("ISO_P12", "In2.Cu", [(114, 121), (124, 121), (124, 179), (114, 179)]),
-    ("ISO_N12", "In2.Cu", [(126, 121), (133, 121), (133, 179), (126, 179)]),
-    ("ISO_5V", "In2.Cu", [(135, 121), (191, 121), (191, 179), (135, 179)]),
+    ("+5V", "In4.Cu", [(1, 1), (171, 1), (171, 92), (1, 92)]),
+    ("+3V3", "In4.Cu", [(76, 95), (171, 95), (171, 119), (112, 119), (112, 179), (76, 179)]),
+    ("+12V", "In4.Cu", [(173, 1), (424, 1), (424, 118), (173, 118)]),
+    ("-12V", "In4.Cu", [(193, 121), (424, 121), (424, 179), (193, 179)]),
+    ("NI_5V", "In4.Cu", [(1, 95), (74, 95), (74, 179), (1, 179)]),
+    ("ISO_P12", "In4.Cu", [(114, 121), (124, 121), (124, 179), (114, 179)]),
+    ("ISO_N12", "In4.Cu", [(126, 121), (133, 121), (133, 179), (126, 179)]),
+    ("ISO_5V", "In4.Cu", [(135, 121), (191, 121), (191, 179), (135, 179)]),
 ]
 
 
@@ -1318,7 +1415,7 @@ def test_contract_r3_missing_plane_fails_s7(contract):
     s7 = checks(out)["S-7"]
     c = clause(s7, "every plane net poured")
     assert c["status"] == "FAIL" and c["class"] == "requirement", c
-    assert "ISO_N12: 0 mm2 of fill on In2.Cu inside the INTAN region" in c["evidence"], c
+    assert "ISO_N12: 0 mm2 of fill on In4.Cu inside the INTAN region" in c["evidence"], c
     assert s7["status"] == "FAIL" and "S-7" in out["not_passing"] and code == 1
     # not due, the same missing plane waits: S-7's requirement is PENDING, so far FAIL
     _, out, _ = contract("r3-no-iso-n12", touched=PLANE_NETS)
@@ -1515,7 +1612,7 @@ def test_k33_due_whole_passes(seams):
     assert k33["status"] == "PASS", k33
     assert {c["key"]: c["status"] for c in k33["clauses"]} == {"K-33/joined": "PASS",
                                                                 "K-33/legs": "PASS"}
-    assert "EVT_D0_BUF: U8.18 and U70.18 joined to the LED" in \
+    assert f"EVT_D0_BUF: {D0_PINS[0]} and {D0_PINS[1]} joined to the LED" in \
         clause(k33, "both outputs joined")["evidence"]
 
 

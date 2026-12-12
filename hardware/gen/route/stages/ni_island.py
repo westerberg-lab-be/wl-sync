@@ -112,12 +112,12 @@ PLANE_ZONE = dict(priority=0, connect="thermal", min_width=0.25, clearance=0.2,
 
 
 def plane_zones(**settings) -> list[dict]:
-    """The NI_GND (In1.Cu) and NI_5V (In2.Cu) planes over the island's window, as zone
+    """The NI_GND (In1.Cu) and NI_5V (In4.Cu) planes over the island's window, as zone
     dicts for RouteResult.add_zone, with PLANE_ZONE's settings (any given here instead)."""
     rect = [[WIN[0], WIN[1]], [WIN[2], WIN[1]], [WIN[2], WIN[3]], [WIN[0], WIN[3]]]
     return [dict(PLANE_ZONE, **settings, net=net, layer=layer, outline=rect, name=name)
-            for net, layer, name in (("NI_GND", "In1.Cu", "NI_GND plane (S-6)"),
-                                     ("NI_5V", "In2.Cu", "NI_5V plane (S-7)"))]
+            for net, layer, name in (("NI_GND", chk.GROUND_LAYER, "NI_GND plane (S-6)"),
+                                     ("NI_5V", chk.POWER_LAYER, "NI_5V plane (S-7)"))]
 
 
 def band(a, b, half):
@@ -383,7 +383,9 @@ class NiIsland:
         """Rev B (task 9): a lane on In2.Cu from each of J45's NI_5V pins (8 and 14, on its
         second row) south to the plane beyond J45, kept free of escapes, so that the pin's
         thermal on the NI_5V plane is never on an island the escapes cut round it (KiCad's
-        starved_thermal: rev B's first search left J45.14's In2.Cu relief on one). The lane
+        starved_thermal: rev B's first search left J45.14's In2.Cu relief on one). Since ruling 122 NI_5V's plane is
+        on In4.Cu and no escape shares its layer; the lane stays, because the committed escapes
+        were laid with it and it costs them nothing. The lane
         goes south, between the third row's pins either side of the pin, then half a pitch
         east, between the fourth row's: the north way out (between the first row's pins) is
         the channel the inner rows' escapes need, and taking it walls one of them off."""

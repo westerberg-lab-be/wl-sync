@@ -41,9 +41,9 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-LAYERS = ("F.Cu", "In1.Cu", "In2.Cu", "B.Cu")
+LAYERS = ("F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "B.Cu")
 OUTER = frozenset({"F.Cu", "B.Cu"})
-INNER = frozenset({"In1.Cu", "In2.Cu"})
+INNER = frozenset(LAYERS[1:-1])
 
 # KiCad 10.0.5's defaults for the three board-level rules breakout.kicad_pro does not set
 # (see the module docstring); a value in the .kicad_pro's design_settings.rules wins.

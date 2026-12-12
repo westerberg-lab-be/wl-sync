@@ -8,24 +8,24 @@ twelve planes, one zone each, and nothing else: no track, no via. A zone complet
 COMPLETE is empty and every plane net is only touched.
 
 L2 (In1.Cu), S-6: AGND, DGND, NI_GND and INTAN_GND, each over its whole domain.
-L3 (In2.Cu), S-7: in each domain its rails, the splits in the same places as L2's (S-6),
+L5 (In4.Cu), S-7 (L3 until ruling 122): in each domain its rails, the splits in the same places as L2's (S-6),
 because every outline below is its domain's REGIONS rectangle(s) less the barrier bands
 (B-7) and the AGND/DGND gap (G-9, 1.0 mm on x = SPLIT_X), so no domain's plane lies over or
 under another's. Every number is check_breakout_placement's (rev B's floorplan §R) or a
 placed pad's (placed.py); none is rev A's.
 
 - NI: NI_5V alone, over the island's window (ni_island.plane_zones());
-- DGND: +5V over the domain but J3's In2.Cu escape field (J3_FIELD, a hole), and +3V3 a
-  tree inside it (priority 1);
+- DGND: +5V over the domain, and +3V3 a tree inside it (priority 1). Until ruling 122 +5V had
+  a hole over J3's escape field, whose tracks ran on the power layer; they are on L3 now;
 - AGND: +12V over the domain, and -12V a tree inside it (priority 1);
 - INTAN: ISO_P12 over the domain, ISO_5V a block in its north-west corner (priority 1) and
   ISO_N12 a tree (priority 2).
 
-How a domain's L3 is divided between its rails is the router's (S-7, [engineering
+How a domain's L5 is divided between its rails is the router's (S-7, [engineering
 judgment]). As in rev A, the primary rail fills the domain and the secondary rail is a tree
 of fingers, one along each cluster's row of its pins, joined by a spine through open board;
 a tree that meets the domain's edge along one stretch at most leaves the primary in one
-piece. On In2.Cu only through-hole pads and vias are obstacles, so a finger's width is set by
+piece. On In4.Cu only through-hole pads and vias are obstacles, so a finger's width is set by
 the through-hole pads in it: none leaves a neck under 2 mm. The pads a finger does not reach
 are later stages' branches (R13's RAIL_BRANCH, N-6, and R9's clamp ends), as in rev A.
 
@@ -208,8 +208,10 @@ def ison12_rects():
 
 
 def j3_field():
-    """+5V's hole over J3's In2.Cu escape field (the controller's ruling, task R12 fix round
-    1): J3's pin field and the escapes' via rows down to the series resistors' row, from 1.75
+    """J3's In2.Cu escape field, where J3's 19 escapes may leave its pins on In2.Cu (the
+    controller's ruling, task R12 fix round 1). Until ruling 122 it was also a hole in +5V's
+    plane, which shared the layer; In2.Cu is now L3, a signal layer, and the hole is gone. The
+    field: J3's pin field and the escapes' via rows down to the series resistors' row, from 1.75
     mm west of the row's westmost pad to 1.75 mm east of its eastmost (rulings 110 and 113).
     Read from the placed pads: J3's, and the clamp series resistors' (the placement check's
     ORDERED_GROUPS; ruling 111 puts them in one row, ordered by the input buffers' pins, which
@@ -248,19 +250,19 @@ def _plane(net, layer, outline, priority=0, **kw):
 
 def zones() -> list[dict]:
     from hardware.gen.route.stages.ni_island import plane_zones
-    L2, L3 = "In1.Cu", "In2.Cu"
+    L2, L5 = chk.GROUND_LAYER, chk.POWER_LAYER
     u = placed.rect_union
     return plane_zones(thermal_gap=THERMAL_GAP) + [
         _plane("DGND", L2, DGND_OUTLINE),
         _plane("AGND", L2, agnd_l2_outline(), connect="solid"),
         _plane("INTAN_GND", L2, INTAN_OUTLINE),
-        _plane("+5V", L3, DGND_OUTLINE, holes=[[list(q) for q in j3_field()]]),
-        _plane("+3V3", L3, u(pos3v3_rects()), priority=1),
-        _plane("+12V", L3, AGND_OUTLINE),
-        _plane("-12V", L3, u(neg12_rects()), priority=1),
-        _plane("ISO_P12", L3, INTAN_OUTLINE),
-        _plane("ISO_5V", L3, u(iso5v_rects()), priority=1),
-        _plane("ISO_N12", L3, u(ison12_rects()), priority=2),
+        _plane("+5V", L5, DGND_OUTLINE),
+        _plane("+3V3", L5, u(pos3v3_rects()), priority=1),
+        _plane("+12V", L5, AGND_OUTLINE),
+        _plane("-12V", L5, u(neg12_rects()), priority=1),
+        _plane("ISO_P12", L5, INTAN_OUTLINE),
+        _plane("ISO_5V", L5, u(iso5v_rects()), priority=1),
+        _plane("ISO_N12", L5, u(ison12_rects()), priority=2),
     ]
 
 
@@ -269,7 +271,7 @@ def nets(board_nets: list[str]) -> list[str]:
 
 
 def layers(net: str) -> tuple[str, ...]:
-    return ("In1.Cu",) if net in GROUNDS else ("In2.Cu",)
+    return (chk.GROUND_LAYER,) if net in GROUNDS else (chk.POWER_LAYER,)
 
 
 def order(nets: list[str]) -> list[str]:

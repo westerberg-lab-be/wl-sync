@@ -217,7 +217,8 @@ Every extent is **[engineering judgment]**: the sources fix which edge each doma
 (B-2(a)) and nothing about its size. The depths 140 and 75 are allowances, not sums of
 sourced dimensions, and placement will move them.
 
-Rails follow the regions on L3 (S-7), and L2 and L3 are split in the same places (S-6).
+Rails follow the regions on the power layer (S-7: L5 on rev B's six layers, L3 on rev A's
+four), and it and L2 are split in the same places (S-6).
 
 ### 3.2 The barriers
 
@@ -272,7 +273,7 @@ depth of the Intan island (B-20).
 ### 3.3 The AGND/DGND split, and the star
 
 The split is one straight line, **X = 170**, from the back edge to the T at Y = 75. It is
-a gap of at least 1.0 mm on L2 and L3 (G-9), not an isolation barrier, and has no slot.
+a gap of at least 1.0 mm on every inner layer (G-9), not an isolation barrier, and has no slot.
 
 **[engineering judgment]** Two things bound where it can be at the back edge:
 
@@ -340,9 +341,9 @@ about 130 mm. **[engineering judgment]** for the strip's position: it is the sho
 
 **Region reading (K-2).** Met: no barcode net enters, overlies or underlies `AGND`.
 
-**Layer reading (K-3).** Also available: in this strip L3 is `+5V` or `+3V3` (S-7), so a
-barcode net taken to L4 has a `DGND`-domain rail above it for its whole length. Whether
-to put it on L4 is the designer's decision.
+**Layer reading (K-3).** Also available: in this strip the power layer is `+5V` or `+3V3`
+(S-7), so a barcode net taken to the bottom layer has a `DGND`-domain rail above it for its
+whole length. Whether to put it there is the designer's decision.
 
 **Front edge (K-4).** The barcode reaches the front edge twice, at `J45` and `J46`, and
 both are at the left: `J46` is 3 × 18.0 = 54 mm from `J37`, the nearest Intan analog

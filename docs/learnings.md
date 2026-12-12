@@ -124,3 +124,28 @@ doubled pieces cleared them (`s10.undouble()`, ruling 120), because their vias a
 stood inside the earlier tracks. Stage 11's `undouble()` had recorded the same behaviour
 for its own fixed copper. When DRC calls a track dangling and its ends look connected,
 check whether it lies along copper of its own net before moving its ends.
+
+## A distance between tracks must know about crossing (rev B, task 11m, 2026-12-12)
+
+**The least of the four end-to-segment distances is not the distance between two segments:
+where they cross, it reads millimetres and the answer is 0.** The tests' `_seg_seg()` took
+that shortcut because "DRC holds that two nets never cross". But it also judged ways held for
+a later stage, which are not copper, so DRC never saw them. The fan pair's held way crossed
+two of stage 7's tracks 6 mm and more from every end, and its test passed for two tasks
+(ruling 127). Test a distance helper on a crossing first. When a helper leaves a case to
+another check, list who calls it, and ask whether that check sees every caller's input.
+
+## A pressed prepreg is as thick as its neighbours' copper lets it be (rev B, task 11m, 2026-12-12)
+
+**A fab's stack-up table gives each prepreg's thickness for one inner copper ratio, and a board
+with bare signal layers between solid planes does not have that ratio.** PCBWay's six-layer
+build gives 0.161 mm between L3 and L4 at 50 % copper. Its figures are the raw ply less 35 um
+for the bare part of each 1 oz face, so two nearly bare faces leave about 0.127 mm. Derive a
+crosstalk limit from the pressed gap, and ask the fab for it with the order (ruling 122).
+
+## A measure in steps reads the step, not the value (rev B, task 11m, 2026-12-12)
+
+**The judge's neck is the first 0.1 mm erosion step that splits a plane, so "2.0" means over
+1.9 and up to 2.0.** A check on the 2.0 mm floor written as "greater than" failed a plane that
+has exactly 2.0, and "at least" would pass one that has 1.91. Measure once more just inside
+the limit (1.99 mm, the erosion's own error) and decide on that (ruling 126).

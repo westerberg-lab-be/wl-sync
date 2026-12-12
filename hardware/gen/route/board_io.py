@@ -46,7 +46,7 @@ from .stage import (DESIGN_KEYS, LAYERS, OBSTACLES_SCHEMA, OBSTACLES_VERSION, Ro
                     norm_track, norm_via, norm_zone, validate_obstacles)
 
 LID = {"F.Cu": pcbnew.F_Cu, "In1.Cu": pcbnew.In1_Cu, "In2.Cu": pcbnew.In2_Cu,
-       "B.Cu": pcbnew.B_Cu}
+       "In3.Cu": pcbnew.In3_Cu, "In4.Cu": pcbnew.In4_Cu, "B.Cu": pcbnew.B_Cu}
 assert tuple(LID) == LAYERS
 CONNECT = {"thermal": pcbnew.ZONE_CONNECTION_THERMAL, "solid": pcbnew.ZONE_CONNECTION_FULL,
            "none": pcbnew.ZONE_CONNECTION_NONE,

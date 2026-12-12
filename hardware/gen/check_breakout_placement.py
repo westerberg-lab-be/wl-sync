@@ -19,7 +19,7 @@ one):
    the wrong side of a barrier defeats the barrier with a clean netlist and a clean DRC.
 5. No copper is in any slot or in any barrier's copper-free band, and the slots themselves
    are where the constraints put them, at the widths they rule.
-6. The keep-outs that guard the barriers exist as rule areas on all four copper layers, and
+6. The keep-outs that guard the barriers exist as rule areas on every copper layer, and
    so does each mounting hole's, `mh_<ref>`, a circle of MOUNTING_KEEPOUT_R_MM that no
    courtyard enters, outside the NI and Intan islands and the IO Board's outline.
 7. The project file carries the net classes, so that DRC is run against them.
@@ -143,7 +143,14 @@ BANDS: list[tuple[str, tuple[float, float, float, float], bool]] = [
     ("intan_band_right", (INTAN_X1 - _H, INTAN_LINE_Y - _H, INTAN_X1 + _H, FRONT_Y), False),
 ]
 SPLIT_STRIP = (SPLIT_X - SPLIT_GAP_MM / 2, BACK_Y, SPLIT_X + SPLIT_GAP_MM / 2, INTAN_LINE_Y - _H)
-COPPER_LAYERS = ("F.Cu", "In1.Cu", "In2.Cu", "B.Cu")
+# S-1 as amended 2026-12-12 (ruling 122): L1 signal, L2 the ground planes, L3 and L4 signal,
+# L5 the power planes, L6 signal. The names are in physical order; every other module takes
+# a layer's role from here.
+COPPER_LAYERS = ("F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "B.Cu")
+INNER_LAYERS = COPPER_LAYERS[1:-1]
+GROUND_LAYER = "In1.Cu"           # L2, S-6
+SIGNAL_INNER = ("In2.Cu", "In3.Cu")     # L3 and L4, which face each other (N-17)
+POWER_LAYER = "In4.Cu"            # L5, S-7
 
 # ---------------------------------------------------------------------------
 # Domains. constraints.md §2, the table "Their nets, as the netlist has them".
@@ -374,7 +381,7 @@ ORDERED_GROUPS: dict[str, dict] = {
     # J3's inputs: each series resistor's clamped node runs to its input buffer's pin (U5,
     # U6, U7, one row at y 31.1). J3's own pin order is the panel's and the buffers' the
     # schematic's, and the two differ, so the crossings fall on J3's side, inside J3's escape
-    # field, where In2.Cu is offered (s02_planes.j3_field).
+    # field, where In2.Cu is offered (rulings 113 and 122).
     "clamp series resistors": {"parts": tuple(f"R{n}" for n in range(5, 24)),
                                "served": ("U5", "U6", "U7"), "axis": "x"},
     "clamp diodes": {"parts": tuple(f"D{n}" for n in range(4, 23)),
@@ -1056,7 +1063,7 @@ def run_checks(pcb_text: str, contract: dict,
             fails.append(f"6: no rule area {name} (B-7, B-9)")
             continue
         if not set(COPPER_LAYERS) <= z["layers"]:
-            fails.append(f"6: rule area {name} is not on all four copper layers")
+            fails.append(f"6: rule area {name} is not on every copper layer")
         if not box_in_box(rect, bbox(z["pts"])):
             fails.append(f"6: rule area {name} does not cover its band {rect}")
         k = z["keepout"] or {}
@@ -1080,11 +1087,11 @@ def run_checks(pcb_text: str, contract: dict,
                 ok = True
         if not ok:
             fails.append(f"6: slot {i} has no keep-out reaching {KEEPOUT_MARGIN_MM} mm "
-                         f"beyond it on all four layers (B-8)")
+                         f"beyond it on every copper layer (B-8)")
     z = zones.get("agnd_dgnd_gap")
-    if z is None or not {"In1.Cu", "In2.Cu"} <= z["layers"] \
+    if z is None or not set(INNER_LAYERS) <= z["layers"] \
             or not box_in_box(SPLIT_STRIP, bbox(z["pts"])):
-        fails.append("6: no rule area agnd_dgnd_gap on L2 and L3 covering the split (G-9)")
+        fails.append("6: no rule area agnd_dgnd_gap on every inner layer covering the split (G-9)")
     R = MOUNTING_KEEPOUT_R_MM
     for ref, (hx, hy) in MOUNTING_HOLES.items():
         name = f"mh_{ref}"
@@ -1094,7 +1101,7 @@ def run_checks(pcb_text: str, contract: dict,
             fails.append(f"6: no rule area {name} for mounting hole {ref} (M-16)")
         else:
             if not set(COPPER_LAYERS) <= z["layers"]:
-                fails.append(f"6: rule area {name} is not on all four copper layers")
+                fails.append(f"6: rule area {name} is not on every copper layer")
             k = z["keepout"] or {}
             if any(k.get(w) != "not_allowed" for w in ("tracks", "vias", "copperpour")):
                 fails.append(f"6: rule area {name} lets a track, a via or a pour in")

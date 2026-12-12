@@ -132,7 +132,7 @@ B17_NETS = ("A_PD1_NI_BUF", "A_PD2_NI_BUF")
 # Intan island) and the two rails G-11 names, +12V and +3V3.
 G11_NETS = frozenset(
     [n for n in cbp.EXPECTED_CROSSINGS if n not in B17_NETS] + ["+12V", "+3V3"])
-PLANE_NETS = frozenset([                             # S-6 (L2) and S-7 (L3)
+PLANE_NETS = frozenset([                             # S-6 (L2) and S-7 (L5)
     "AGND", "DGND", "NI_GND", "INTAN_GND",
     "+12V", "-12V", "+5V", "+3V3", "NI_5V", "ISO_P12", "ISO_N12", "ISO_5V"])
 SHIELD_NETS = ["A_PD1_SHLD", "A_PD2_SHLD", "A_MIC_SHLD", "A_AMB_SHLD", "A_ACC_SHLD",
@@ -159,9 +159,10 @@ READINGS = {
            "or via within 2.5 mm (the B-7 band) of INTAN_AO* copper, an INTAN_AO* pad on any "
            "part, or an INA105 pad",
     "G-20": "\"R224 is placed at J19\": an R224 pad within 10 mm of a J19 shell pad",
-    "S-7": "S-6 puts the four grounds on L2 and S-7 the rails on L3: a plane net's pour on "
-           "In1.Cu/In2.Cu must be on that layer (outer-layer areas such as P-6's and P-12's "
-           "are allowed); every plane-net fill lies inside its domain's REGIONS rectangles",
+    "S-7": "S-6 puts the four grounds on L2 and S-7 the rails on L5 (ruling 122): a plane "
+           "net's pour on any inner layer must be on that layer, so L2 is the board's one "
+           "ground plane, and no net at all is poured on L3 or L4, the signal layers between "
+           "the planes (outer-layer areas such as P-6's and P-12's are allowed); every plane-net fill lies inside its domain's REGIONS rectangles",
     "P-5": "\"at the pins\": the nearest same-net pads of each of C11/C14 (U3), C17/C20 (U4) "
            "and of the FB and NR/SS parts within 6 mm of the LDO's pin (the placement has "
            "5.25 mm at most). Rev B (ruling 89): U4 is the ADP7182 (VIN pin 2, VOUT pin 5), "
@@ -184,11 +185,13 @@ READINGS = {
            "routing-brief §4.4 lists; \"enters, over or under\": any of its copper "
            "(track, via or pour) with area inside an AGND rectangle of REGIONS",
     "G-1": "\"no pour overlap\": the AGND and DGND fills, projected onto one plane from "
-           "all four layers, share no area; \"no mounting-hardware path\": every hole of "
+           "all six layers, share no area; \"no mounting-hardware path\": every hole of "
            "MECHANICAL (H1 and H2, the IO Board's standoffs; H3 to H10, the board's own, "
            "task R0) carries no net and no copper touches it",
     "G-3": "\"never flood it into the plane it ties to\": no pour of FAN_RTN, "
-           "CHASSIS_GND or ISO_5V_RTN on In1.Cu or In2.Cu, the plane layers",
+           "CHASSIS_GND or ISO_5V_RTN on any inner layer: the plane layers, and (ruling 123) L3 "
+           "and L4, the signal layers between them, where an island of it would face the plane "
+           "it ties to",
     "G-4": "\"beside NT1\": NT2's centre within 10 mm of NT1's",
     "G-5": "\"at the inlet star cluster\": NT3's centre within 10 mm of NT1's; "
            "\"dedicated trace\": no pour on CHASSIS_GND, and J56 reaches NT3 by tracks",
@@ -200,7 +203,7 @@ READINGS = {
     "N-4": "\"symmetric copper\": pins 8 and 14 joined by NI_5V pours on the same layers, "
            "and the tracks hanging off each (through tracks and vias, up to a pour contact) "
            "within 1.0 mm in total length, with the same narrowest width and via count",
-    "N-1": "\"+5V from D3 to its plane\": its plane is its pour on In2.Cu (S-7, L3); every "
+    "N-1": "\"+5V from D3 to its plane\": its plane is its pour on In4.Cu (S-7, L5); every "
            "track reachable from D3 pad 1 through tracks, vias and outer-layer pours of the "
            "net before that plane; an outer-layer pour on the way is NOT CHECKED (its "
            "width is not measured)",
@@ -227,7 +230,8 @@ READINGS = {
     "N-9": "\"coupled\": at least 80% of each trace's length within a 0.4 mm edge gap "
            "of the other on the same layer; \"matched\": lengths within 1.0 mm; "
            "\"over unbroken DGND\": every 0.25 mm sample of both traces over a DGND fill "
-           "on the adjacent layer (F.Cu->In1.Cu, B.Cu->In2.Cu), except within 1.0 mm "
+           "on the adjacent layer (F.Cu->In1.Cu, B.Cu->In4.Cu; a track of the pair on an "
+           "inner layer is over none), except within 1.0 mm "
            "of the pair's own pads",
     "K-33": "\"short, equal traces\": the two legs from the paralleled outputs to their "
             "junction each at most 10 mm, differing by at most 1.0 mm",
@@ -238,8 +242,23 @@ READINGS = {
             "6 mm, 1 mm to 12 mm) at which eroding the fill by w/2 raises the count of "
             "pieces of at least 5 mm2",
     "REF": "a track's reference plane is the plane layer next to it in S-1's order "
-           "(F.Cu->In1.Cu, B.Cu->In2.Cu, and for a track on a plane layer the other plane), "
-           "since the board has no stack-up block to say which is nearer",
+           "(F.Cu->In1.Cu, In2.Cu->In1.Cu, In3.Cu->In4.Cu, B.Cu->In4.Cu, and for a track on a "
+           "plane layer the other plane). Rulings 122 and 124: S-1's check holds it to the "
+           "board's own stack-up, where that plane must be the nearest by dielectric thickness",
+    "S-8": "a plane's neck is at least 2.0 mm: a pour that splits (NECK's pieces) at any of NECK's "
+           "erosion steps under 2.0 mm, or when eroded by 1.99 mm, has a narrower one and FAILs, "
+           "and a pour already in two pieces of 5 mm2 or more has none at all. The last step is "
+           "there because NECK's 0.1 mm steps read every neck over 1.9 and up to 2.0 mm as 2.0; "
+           "the 0.01 mm is the two sides' arc error in the erosion (MAXERR, 5 um each). Judged on the plane nets' pours on their plane "
+           "layers (S-6, S-7); outer-layer areas are not planes",
+    "N-17": "\"facing\": a victim's track on L3 or L4 and an aggressor's on the other, within "
+            f"{0.75:g} mm centre to centre in plan; the coupling is the capacitance between two "
+            "0.25 mm tracks at their plan distance, from a 2-D field solution of the stack "
+            "(FACING_PF_PER_MM), sampled every 0.05 mm; \"a crossing\": one facing stretch with "
+            "no more coupling than two straight tracks crossing at 45 degrees; \"aggressor\": "
+            "every net but the planes' and other grounds and the ANALOG nets; the logic nodes' "
+            "dip is the charge divider of a 5 V step on every facing aggressor at once into the "
+            "node's own track capacitance, its pins and clamps left out (they only lower it)",
 }
 # The user's ruling on READINGS (task R2): "all 27 accepted as written", 2026-11-22, on the
 # sheet .superpowers/sdd/2026-11-07-one-clock/judge-readings-2026-11-22.md, which quotes
@@ -294,10 +313,84 @@ READINGS_EXTENDED_SINCE_RULING.update({
 READINGS_EXTENDED_BY = {"G-1": "task R0", "FIXED": "task R0", "K-4": "task R7",
                         "G-10": "rev B task 7", "B-13": "rev B task 7", "B-18": "rev B task 7",
                         "N-10": "rev B task 7", "P-5": "rev B task 7"}
+# The six-layer stack (the user's choice of 2026-12-12, ruling 122; task 11m). The accepted
+# sheet's text names the four-layer stack's L3 power plane (In2.Cu); the power planes are on
+# L5 (In4.Cu) now, and L3 and L4 are signal layers. None of these has been put to the user.
+_11M = "by task 11m after the sheet (ruling 12{}): "
+READINGS_EXTENDED_SINCE_RULING.update({
+    "S-7": "extended " + _11M.format(3) + "the rails are on L5 (In4.Cu), not L3, and the "
+           "clause now covers every inner layer: one ground plane, on L2",
+    "G-3": "extended " + _11M.format(3) + "any inner layer, where the sheet has the two plane "
+           "layers",
+    "N-1": "extended " + _11M.format(2) + "+5V's plane is on In4.Cu (L5); the sheet has In2.Cu",
+    "N-9": "extended " + _11M.format(4) + "B.Cu's adjacent plane layer is In4.Cu; the sheet has "
+           "In2.Cu",
+    "REF": "extended " + _11M.format(4) + "L3 refers to L2 and L4 and L6 to L5, held to the "
+           "board's stack-up block; the sheet has the four-layer order and no stack-up",
+})
+READINGS_EXTENDED_SINCE_RULING["G-1"] += "; and by task 11m (ruling 122): six layers, not four"
+READINGS_EXTENDED_BY.update({k: "task 11m" for k in ("S-7", "G-3", "N-1", "N-9", "REF")})
+# Two readings are new since the sheet (S-8: ruling 126; N-17: ruling 125). They are not in
+# ACCEPTED_READINGS: the user has not been asked.
 SHORT_RATIO = 1.5
-# The plane layer next to each copper layer in S-1's order (L1 signal, L2 ground, L3
-# power, L4 signal); for the two plane layers, the other plane.
-ADJACENT_PLANE = {"F.Cu": "In1.Cu", "In1.Cu": "In2.Cu", "In2.Cu": "In1.Cu", "B.Cu": "In2.Cu"}
+# The plane layer next to each copper layer in S-1's order as ruling 122 amends it (L1
+# signal, L2 ground, L3 and L4 signal, L5 power, L6 signal); for the two plane layers, the
+# other plane. s1() holds it to the board's own stack-up.
+GND_LAYER, PWR_LAYER = cbp.GROUND_LAYER, cbp.POWER_LAYER
+ADJACENT_PLANE = {"F.Cu": GND_LAYER, "In2.Cu": GND_LAYER, "In3.Cu": PWR_LAYER,
+                  "B.Cu": PWR_LAYER, GND_LAYER: PWR_LAYER, PWR_LAYER: GND_LAYER}
+assert set(ADJACENT_PLANE) == set(cbp.COPPER_LAYERS)
+
+# S-8 (ruling 126): the planes' neck floor, mm.
+NECK_FLOOR_MM = 2.0
+NECK_TOL_MM = 0.01           # the erosion's own arc error, MAXERR on each side of a neck
+
+# N-17 (ruling 125): crosstalk between the two facing signal layers, L3 and L4.
+# The capacitance per mm between two parallel 0.25 mm tracks of 35 um copper, one on each, by
+# the distance between their centre lines in plan (mm, pF/mm): a 2-D finite-volume solution
+# of the stack, the two planes grounded, 0.430 mm cores of Dk 4.6, and 0.125 mm of Dk 4.74
+# prepreg between the tracks (hardware/gen/facing_capacitance.py prints it). 0.125 and not
+# the published 0.161 mm: the same prepreg sheet presses to about 0.127 mm when the two
+# layers it fills are nearly bare, as rev B's are (constraints.md S-3).
+FACING_PF_PER_MM = ((0.0, 0.1161), (0.1, 0.1060), (0.2, 0.0832), (0.3, 0.0585),
+                    (0.4, 0.0402), (0.5, 0.0284), (0.6, 0.0205), (0.75, 0.0129))
+FACING_REACH_MM = FACING_PF_PER_MM[-1][0]     # 11% of the aligned figure; not counted past it
+FACING_W_MM = 0.25                            # the table's width; a wider pair scales up
+# A net's own capacitance to its planes, pF/mm, a lower figure for each (0.2 mm track): inner,
+# the same solution with nothing facing; outer, a microstrip over 0.19 mm of Dk 4.74
+# (Hammerstad, 65 ohm).
+OWN_PF_PER_MM = {"F.Cu": 0.09, "B.Cu": 0.09, "In2.Cu": 0.1136, "In3.Cu": 0.1136,
+                 GND_LAYER: 0.0, PWR_LAYER: 0.0}
+AGGRESSOR_V = 5.0                             # the SN74AHCT541s' swing, on +5V
+CONNECTOR_REFS = ("J2", "J36", "J19")         # the analog nets driven by 100 ohm or less (K-19)
+COMPARATOR_REFS = ("U54", "U76")              # K-24 to K-28
+FRAME_CLAMPS = ("CAM_FRAME_EYE_CLAMP", "CAM_FRAME_BEH_CLAMP")      # K-28
+# The logic nodes held by a resistor alone in one state: net -> (the copper that is the same
+# node through 100 ohm, the margin in V and where it comes from).
+_VIH = "3.135 V (+3V3 5% low) less V_IH 2.0 V and the 0.15 V guard"
+XTALK_LOGIC = {
+    "RWD_WIT_CLAMP": (("RWD_WIT_BNC",), 0.23, "released worst case 2.38 V less 2.15 V "
+                      "(datasheet-params.toml [reward_witness_pullup])"),
+    **{n: ((), 0.985, _VIH) for n in ("PD1_COMP", "PD2_COMP", "ACC_TRIG", "CAM_FRAME_EYE",
+                                      "CAM_FRAME_BEH")}}      # K-24: 2.2 k pull-ups to +3V3
+QUIET_NETS = PLANE_NETS | {"AO_GND_TPC", "ACCESIO_AGND", "ACCESIO_SHELL", "CHASSIS_GND",
+                           "ISO_5V_RTN"}
+
+
+def facing_pf_per_mm(d: float, w: float = FACING_W_MM) -> float:
+    """FACING_PF_PER_MM at plan distance `d`, scaled up for a pair of tracks both wider than
+    the table's (a parallel-plate bound)."""
+    if d > FACING_REACH_MM:
+        return 0.0
+    for (d0, c0), (d1, c1) in zip(FACING_PF_PER_MM, FACING_PF_PER_MM[1:]):
+        if d <= d1:
+            return (c0 + (c1 - c0) * (d - d0) / (d1 - d0)) * max(1.0, w / FACING_W_MM)
+    return 0.0
+
+
+# One 45 degree crossing of two 0.25 mm tracks, pF: the table integrated along the victim.
+CROSSING_PF = 2 * math.sqrt(2) * sum((c0 + c1) / 2 * (d1 - d0) for (d0, c0), (d1, c1)
+                                     in zip(FACING_PF_PER_MM, FACING_PF_PER_MM[1:]))
 
 
 def mm(v: float) -> float:
@@ -471,6 +564,26 @@ class Island:
         b = self.bbox
         return (f"pour {self.net} '{self.zone}' {self.layer} "
                 f"({b[0]:.1f},{b[1]:.1f})-({b[2]:.1f},{b[3]:.1f})")
+
+
+def stackup_of(text: str) -> list[tuple[str, str, float]]:
+    """The board file's stack-up from the top, [(layer, type, mm)], its copper and dielectric
+    layers only; [] with no stack-up block."""
+    i = text.find("(stackup")
+    if i < 0:
+        return []
+    depth, j = 0, i
+    while True:
+        depth += {"(": 1, ")": -1}.get(text[j], 0)
+        j += 1
+        if depth == 0:
+            break
+    out = []
+    for m in re.finditer(r'\(layer "([^"]+)"\s*\(type "([^"]+)"\)([^"]*?)\(thickness ([0-9.]+)',
+                         text[i:j]):
+        if m[2] in ("copper", "core", "prepreg"):
+            out.append((m[1], m[2], float(m[4])))
+    return out
 
 
 class Model:
@@ -967,7 +1080,7 @@ CLASSES = {
     ],
     "G-3": [
         ("tie", r"only its tie joins it to its plane", PRO, None, "a netlist fact of the placed board"),
-        ("plane", r"not poured on a plane layer", PRO, None, "any such pour breaks it"),
+        ("plane", r"not poured on an inner layer", PRO, None, "any such pour breaks it"),
     ],
     "G-4": [("near", r"NT2 within", PRO, None, "placement: holds on the board as placed")],
     "G-5": [
@@ -992,9 +1105,24 @@ CLASSES = {
          "any plane-net pour on the other plane layer breaks it"),
         ("region", r"each plane-net pour inside its domain's region", PRO, None,
          "any fill outside its domain breaks it"),
+        ("signal", r"no pour on L3 or L4", PRO, None,
+         "any pour on a signal layer inside the stack breaks it (ruling 123)"),
         ("poured", r"every plane net poured on its plane layer", REQ, lambda j: PLANE_NETS,
-         "S-7 \"L3 carries ...\" and S-6's L2 grounds: needs each plane's pour to exist (fix "
+         "S-7 \"L5 carries ...\" and S-6's L2 grounds: needs each plane's pour to exist (fix "
          "round 1, I-2)"),
+    ],
+    "S-1": [
+        ("layers", r"six copper layers", PRO, None, "a fact of the board file"),
+        ("nearest", r"each signal layer's nearest plane", PRO, None,
+         "a fact of the board file's stack-up"),
+    ],
+    "S-8": [("neck", r"every plane at least 2\.0 mm", PRO, None,
+             "a neck under the floor breaks it; later copper only narrows a plane")],
+    "N-17": [
+        ("none", r"no aggressor faces", PRO, None, "any facing aggressor breaks it"),
+        ("crossing", r"an aggressor only crosses", PRO, None, "a facing stretch longer than a crossing breaks it"),
+        ("logic", r"a logic node's dip", REQ, lambda j: frozenset(XTALK_LOGIC),
+         "a ratio of the node's facing copper to all its copper, which needs the whole node"),
     ],
     "X-6": [("clear", r"post-mount pads clear by", PRO, None,
              "any copper within 0.2 mm of a retention terminal breaks it")],
@@ -1387,6 +1515,11 @@ class Judge:
           self.g20, "G-20")
         A("S-7", "Plane nets poured on their own layer (S-6, S-7) and inside their own "
           "domain's region", self.s7, "S-7")
+        A("S-1", "Six copper layers in S-1's order, each signal layer next to its reference "
+          "plane", self.s1, "REF")
+        A("S-8", "Every plane's narrowest neck at least 2.0 mm", self.s8, "S-8")
+        A("N-17", "Crosstalk between the facing signal layers L3 and L4: the sensitive nets",
+          self.n17, "N-17")
         A("X-6", "BNC post-mount pads: every net and pour clear by 0.2 mm", self.x6)
         A("P-5", "U3/U4: U3's pin 7 bare; FB and NR short; capacitors and FB/NR parts at "
           "the pins", self.p5, "P-5")
@@ -1399,9 +1532,9 @@ class Judge:
           self.k35, "K-35")
         A("N-4", "J45: both NI_5V pins with symmetric copper, all twelve NI_GND pins used",
           self.n4, "N-4")
-        A("N-1", "+5V from D3 to its L3 plane at least 1.0 mm",
+        A("N-1", "+5V from D3 to its L5 plane at least 1.0 mm",
           lambda r: self.partial_width(r, "D3", "1", "+5V", 1.0), "N-1")
-        A("N-2", "-12V from D2 to its L3 plane at least 0.8 mm",
+        A("N-2", "-12V from D2 to its L5 plane at least 0.8 mm",
           lambda r: self.partial_width(r, "D2", "2", "-12V", 0.8), "N-1")
         A("N-10", "+5V: at most 83 squares from D3 to the farthest LED resistor",
           self.n10, "N-10")
@@ -1619,10 +1752,10 @@ class Judge:
             if both != [tie]:
                 join.append(f"{net}: parts joining it to {plane}: {both} (only {tie} may)")
             for zm in self.m.zones_meta:
-                if zm["net"] == net and set(zm["layers"]) & {"In1.Cu", "In2.Cu"}:
-                    flood.append(f"{net} poured on a plane layer: '{zm['name']}' {zm['layers']}")
+                if zm["net"] == net and set(zm["layers"]) & set(cbp.INNER_LAYERS):
+                    flood.append(f"{net} poured on an inner layer: '{zm['name']}' {zm['layers']}")
         r.clause("only its tie joins it to its plane", self.verdict(join), *join)
-        r.clause("not poured on a plane layer", self.verdict(flood), *flood)
+        r.clause("not poured on an inner layer", self.verdict(flood), *flood)
 
     def _near(self, r, a, b, limit, name):
         pa, pb = self.fp_xy(a), self.fp_xy(b)
@@ -1770,18 +1903,22 @@ class Judge:
         if not planes:
             return r.set(NA, "no plane net is on this board")
         isl = [i for i in self.m.islands if i.net in PLANE_NETS]
-        if not isl:
+        flood = [f"'{z['name']}' {z['net']} on {ln}" for z in self.m.zones_meta
+                 for ln in z["layers"] if ln in cbp.SIGNAL_INNER]
+        if not isl and not flood:
             return r.set(NA, "no plane net is poured yet")
+        r.clause("no pour on L3 or L4, any net's: they carry tracks only", self.verdict(flood),
+                 *flood)
         wrong = []
         for zm in self.m.zones_meta:
             n = zm["net"]
             if n not in PLANE_NETS:
                 continue
-            want = "In1.Cu" if n in grounds else "In2.Cu"
+            want = GND_LAYER if n in grounds else PWR_LAYER
             for ln in zm["layers"]:
-                if ln in ("In1.Cu", "In2.Cu") and ln != want:
+                if ln in cbp.INNER_LAYERS and ln != want:
                     wrong.append(f"'{zm['name']}' {n} on {ln}; S-6/S-7 put {n} on {want}")
-        r.clause("each plane net on its plane layer (grounds L2, rails L3)",
+        r.clause("each plane net on its plane layer (grounds L2, rails L5)",
                  self.verdict(wrong), *(wrong or [f"{len(isl)} plane-net pour islands"]))
         out = []
         for i in isl:
@@ -1790,11 +1927,11 @@ class Judge:
             if a > 0.01:
                 out.append(f"{i!r}: {a:.2f} mm2 outside the {dom} region")
         r.clause("each plane-net pour inside its domain's region", self.verdict(out), *out)
-        # S-7's own words, "L3 carries ...", and S-6's L2 grounds: every plane net on the
+        # S-7's own words, "L5 carries ...", and S-6's L2 grounds: every plane net on the
         # board has a fill on its plane layer, inside its domain's region (fix round 1, I-2)
         unpoured, poured = [], []
         for n in sorted(planes):
-            want = "In1.Cu" if n in grounds else "In2.Cu"
+            want = GND_LAYER if n in grounds else PWR_LAYER
             dom = cbp.SEED_DOMAIN[n]
             area = sum(overlap_mm2(i.poly, rect_poly(*rc)) for i in isl
                        if i.net == n and i.layer == want
@@ -1804,6 +1941,168 @@ class Judge:
         r.clause("every plane net poured on its plane layer, in its region",
                  self.verdict(unpoured), *(unpoured or [f"{len(poured)} plane nets poured"]
                                            + poured))
+
+    # -- S-1, S-8, N-17 ------------------------------------------------------------------
+    def s1(self, r):
+        """Ruling 124: the board file's copper layers are S-1's six, in order, and by its own
+        stack-up the plane each signal layer refers to (ADJACENT_PLANE) is the nearest."""
+        names = list(self.m.cu)
+        want = list(cbp.COPPER_LAYERS)
+        r.clause("six copper layers in S-1's order", self.verdict(names != want),
+                 f"{names}" + ("" if names == want else f"; S-1 asks for {want}"))
+        stack = stackup_of(self.m.path.read_text())
+        cu = [n for n, kind, _ in stack if kind == "copper"]
+        if cu != want:
+            return r.clause("each signal layer's nearest plane is its reference", FAIL,
+                            f"the board's stack-up lists {cu or 'no copper layer'}; S-1 and "
+                            f"S-3 ask for {want}")
+        z, at = 0.0, {}
+        for name, kind, t in stack:
+            at[name] = z                  # each layer's upper face
+            z += t
+        thick = {name: t for name, kind, t in stack}
+
+        def apart(a, b):
+            a, b = sorted((a, b), key=lambda n: at[n])
+            return at[b] - at[a] - thick[a]
+        bad, ok = [], []
+        for ln in want:
+            if ln in (GND_LAYER, PWR_LAYER):
+                continue
+            ref = ADJACENT_PLANE[ln]
+            other = PWR_LAYER if ref == GND_LAYER else GND_LAYER
+            line = (f"{ln}: {ref} at {apart(ln, ref):.3f} mm, {other} at "
+                    f"{apart(ln, other):.3f} mm")
+            (ok if apart(ln, ref) < apart(ln, other) else bad).append(line)
+        r.clause("each signal layer's nearest plane is its reference", self.verdict(bad),
+                 *(bad or ok))
+
+    def s8(self, r):
+        """Ruling 126: every plane net's pour on its plane layer is one piece, and stays one
+        when eroded by anything under NECK_FLOOR_MM (READINGS["S-8"])."""
+        grounds = {"AGND", "DGND", "NI_GND", "INTAN_GND"}
+        bad, ok = [], []
+        for n in sorted(PLANE_NETS):
+            ln = GND_LAYER if n in grounds else PWR_LAYER
+            isl = [i for i in self.m.islands if i.net == n and i.layer == ln]
+            big = [i for i in isl if i.area >= self.NECK_PIECE_MM2]
+            if not isl:
+                continue
+            w = self.neck(isl)
+            if len(big) > 1:
+                bad.append(f"{n} on {ln}: in {len(big)} pieces, {', '.join(map(repr, big))}")
+            elif w != ">12" and w < NECK_FLOOR_MM:
+                bad.append(f"{n} on {ln}: splits when eroded by {w} mm")
+            elif w == NECK_FLOOR_MM and self.neck(isl, [NECK_FLOOR_MM - NECK_TOL_MM]) != ">12":
+                bad.append(f"{n} on {ln}: splits when eroded by {NECK_FLOOR_MM - NECK_TOL_MM} mm")
+            else:
+                ok.append(f"{n} on {ln}: {w} mm")
+        if not bad and not ok:
+            return r.set(NA, "no plane net is poured yet")
+        r.clause("every plane at least 2.0 mm at its narrowest", self.verdict(bad), *(bad or ok))
+
+    def xtalk_victims(self):
+        """N-17's nets, from the contract and the generator's net classes: (nets nothing may
+        face, nets an aggressor may only cross)."""
+        import gen_breakout_pcb as gen
+        nets = self.contract["nets"]
+        analog = {n for n in nets if gen.net_class_of(n) == "ANALOG"}
+        inputs = {n for n, pins in nets.items() for ref, _num, fn, *_ in pins
+                  if ref in COMPARATOR_REFS and fn[:1] in ("+", "-")}
+        crossed = {n for n in analog if any(p[0] in CONNECTOR_REFS for p in nets[n])}
+        return (analog | inputs | set(FRAME_CLAMPS)) - crossed, crossed, analog
+
+    def facing(self, victims, quiet):
+        """The stretches where an aggressor's track faces a victim's across L3 and L4:
+        [(victim, aggressor, pF, mm, (x, y))], each stretch contiguous along the victim."""
+        a, b = cbp.SIGNAL_INNER
+        step = 0.05
+        raw = {}
+        for s in self.m.segs:
+            if s.layer not in (a, b) or s.net not in victims:
+                continue
+            near = [o for o in self.m.segs if o.layer == (b if s.layer == a else a)
+                    and o.net != s.net and o.net not in quiet and o.net not in victims[s.net]
+                    and bbox_hit(s.bbox, o.bbox, FACING_REACH_MM)]
+            if not near:
+                continue
+            n = max(1, math.ceil(s.length / step))
+            for k in range(n):
+                t = (k + 0.5) / n
+                x, y = s.x1 + t * (s.x2 - s.x1), s.y1 + t * (s.y2 - s.y1)
+                best = {}
+                for o in near:
+                    d, _ = seg_point_dist(x, y, o.x1, o.y1, o.x2, o.y2)
+                    c = facing_pf_per_mm(d, min(s.w, o.w))
+                    if c > best.get(o.net, 0.0):
+                        best[o.net] = c
+                for net, c in best.items():
+                    raw.setdefault((s.net, net), []).append((x, y, c * s.length / n, s.length / n))
+        out = []
+        for (vn, an), pts in sorted(raw.items()):
+            left = list(range(len(pts)))
+            while left:                   # join samples no farther apart than two steps
+                group, stack = [], [left.pop()]
+                while stack:
+                    i = stack.pop()
+                    group.append(i)
+                    hit = [j for j in left if math.hypot(pts[j][0] - pts[i][0],
+                                                         pts[j][1] - pts[i][1]) <= 2.1 * step]
+                    for j in hit:
+                        left.remove(j)
+                    stack += hit
+                at = pts[min(group)]
+                out.append((vn, an, sum(pts[i][2] for i in group),
+                            sum(pts[i][3] for i in group), (round(at[0], 2), round(at[1], 2))))
+        return out
+
+    def n17(self, r):
+        """Ruling 125: what the tracks on L3 and L4 may couple into the sensitive nets on the
+        other of the two (READINGS["N-17"]). Tracks only: S-7 allows no pour on either."""
+        none, crossed, analog = self.xtalk_victims()
+        quiet = QUIET_NETS | analog
+        node = {n: {n, *same} for n, (same, _, _) in XTALK_LOGIC.items()}
+        own = {m: v for v in node.values() for m in v}
+        victims = {n: own.get(n, {n}) for n in none | crossed | set(own)}
+        onin = sorted({s.net for s in self.m.segs if s.layer in cbp.SIGNAL_INNER})
+        if not onin:
+            return r.set(NA, "no track on L3 or L4 yet")
+        runs = self.facing(victims, quiet)
+
+        def line(v, a, pf, length, at):
+            return f"{a} faces {v} over {length:.2f} mm at {at}: {pf:.3f} pF"
+        bad = [line(*q) for q in runs if q[0] in none]
+        vs = sorted(set(onin) & none)
+        r.clause("no aggressor faces a high-impedance or internal analog net or a comparator "
+                 "input", self.verdict(bad),
+                 *(bad or [f"{len(vs)} such nets on L3 or L4: {short_list(vs)}"]))
+        bad = [line(*q) + f", over a 45 degree crossing's {CROSSING_PF:.3f} pF"
+               for q in runs if q[0] in crossed and q[2] > CROSSING_PF + 1e-3]
+        vs = sorted(set(onin) & crossed)
+        n = sum(1 for q in runs if q[0] in crossed)
+        r.clause("an aggressor only crosses a connector-side analog net", self.verdict(bad),
+                 *(bad or [f"{len(vs)} such nets on L3 or L4, {n} crossings: {short_list(vs)}"]))
+        bad, ok, part = [], [], []
+        for name, (_, margin, why) in XTALK_LOGIC.items():
+            segs = [s for s in self.m.segs if s.net in node[name]]
+            if not segs:
+                continue
+            c0 = sum(s.length * OWN_PF_PER_MM[s.layer] for s in segs)
+            mine = [q for q in runs if q[0] in node[name]]
+            cf = sum(q[2] for q in mine)
+            dv = AGGRESSOR_V * cf / (c0 + cf)
+            t = (f"{name}: {dv * 1000:.0f} mV of {margin * 1000:.0f} mV ({why}); {cf:.2f} pF "
+                 f"facing {len({q[1] for q in mine})} nets over "
+                 f"{sum(q[3] for q in mine):.1f} mm, {c0:.1f} pF of its own")
+            if dv > margin:
+                bad.append(t)
+            elif any(self.net_open(m) for m in node[name]):
+                part.append(t + "; not fully joined")
+            else:
+                ok.append(t)
+        if bad or ok or part:
+            r.clause("a logic node's dip stays inside its margin",
+                     FAIL if bad else NOT_CHECKED if part else PASS, *(bad or part or ok))
 
     # -- P-5, P-8, K-11 ------------------------------------------------------------------
     def short_net(self, net):
@@ -2132,9 +2431,9 @@ class Judge:
         r.clause("symmetric copper", self.verdict(asym), line)
 
     # -- N-1, N-2 ------------------------------------------------------------------------
-    def partial_width(self, r, ref, num, net, wmin, plane_layer="In2.Cu"):
+    def partial_width(self, r, ref, num, net, wmin, plane_layer=PWR_LAYER):
         """From the pad, walk tracks, vias and any pour of the net that is NOT on its plane
-        layer (S-7: L3), and stop at the first contact with its L3 pour."""
+        layer (S-7: L5), and stop at the first contact with its L5 pour."""
         if self.na_if(r, [net]):
             return
         g = self.m.graph(net)
@@ -2718,7 +3017,7 @@ class Judge:
                "vias": len(vias), "connections": conns, "routed_connections": routed,
                "vias_per_routed_connection": round(len(vias) / routed, 3) if routed > 0 else None}
         inner = {}
-        for ln in ("In1.Cu", "In2.Cu"):
+        for ln in cbp.INNER_LAYERS:
             ss = [s for s in m.segs if s.layer == ln and s.net not in PLANE_NETS and s.net in scope]
             inner[ln] = {"signal_length_mm": round(sum(s.length for s in ss), 1),
                          "signal_segments": len(ss),
@@ -2769,9 +3068,10 @@ class Judge:
     # R10 fix round 2: such pockets are accepted, and each is listed in Notes from R10).
     NECK_PIECE_MM2 = 5.0
 
-    def neck(self, islands):
+    def neck(self, islands, steps=None):
         """The narrowest neck of a pour's islands (READINGS["NECK"]): the first erosion width
-        at which the count of pieces of at least NECK_PIECE_MM2 rises."""
+        (of `steps`, else NECK's own) at which the count of pieces of at least NECK_PIECE_MM2
+        rises."""
         if not islands:
             return None
         poly = pcbnew.SHAPE_POLY_SET()
@@ -2782,8 +3082,8 @@ class Judge:
             return sum(1 for k in range(p.OutlineCount())
                        if p.Outline(k).Area() / 1e12 >= self.NECK_PIECE_MM2)
         base = sig(poly)
-        steps = [round(0.1 * k, 1) for k in range(1, 21)] + [2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6] \
-            + [7, 8, 9, 10, 11, 12]
+        steps = steps or ([round(0.1 * k, 1) for k in range(1, 21)]
+                          + [2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6] + [7, 8, 9, 10, 11, 12])
         for w in steps:
             d = pcbnew.SHAPE_POLY_SET(poly)
             d.Deflate(nm(w / 2), pcbnew.CORNER_STRATEGY_ROUND_ALL_CORNERS, MAXERR)
@@ -3159,7 +3459,8 @@ def kicad_happy(board_staged: Path, base_staged: Path | None, model: Model, work
     board had none until 2026-12-05, routing-brief.md §2) it falls back to F.Cu <-> B.Cu and maps every
     inner layer to F.Cu (analyze_pcb.py, _build_reference_layer_map and
     analyze_return_path_continuity). So a F.Cu track over a filled In1.Cu plane is judged
-    against B.Cu. The judge re-measures each such net against the adjacent plane
+    against B.Cu. With the six-layer stack-up block (ruling 122) it picks its own layers, and
+    none of this changes the exit code. The judge re-measures each such net against the adjacent plane
     (READINGS["REF"]) with the same 2 mm sampling and 0.5 mm radius, and reports the
     analyzer's figure only beside its own."""
     if not KICAD_HAPPY.exists():

@@ -50,7 +50,7 @@ def obstacles(pads=(), keepouts=(), holes=(), tracks=(), vias=()):
     return {"schema": "wl-sync-route-obstacles", "version": 1, "units": "mm",
             "board": "fixture", "placement_sha256": "0" * 64,
             "design": {k: board[k] for k in DESIGN_KEYS},
-            "layers": ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"],
+            "layers": ["F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "B.Cu"],
             "outline": {"outer": rect(20, 10, 40, 20), "holes": []},
             "pads": list(pads), "holes": list(holes), "keepouts": list(keepouts),
             "tracks": list(tracks), "vias": list(vias)}
@@ -155,7 +155,7 @@ def test_route_respects_clearance(rules):
 def test_route_takes_via_when_blocked(rules):
     a = pad("R1", "1", "SIG_A", 10.0, 10.0)
     b = pad("J1", "1", "SIG_A", 30.0, 10.0, w=1.7, h=1.7,
-            layers=("F.Cu", "In1.Cu", "In2.Cu", "B.Cu"), smd=False)
+            layers=("F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "B.Cu"), smd=False)
     hole = {"at": [30.0, 10.0], "diameter": 1.0, "plated": True, "net": "SIG_A"}
     wall = {"name": "wall", "layers": ["F.Cu"], "forbids": ["tracks", "vias", "pours"],
             "polygon": rect(20.0, 10.0, 1.0, 20.0)}
@@ -394,7 +394,7 @@ def test_via_avoid_moves_the_via(rules):
     from hardware.gen.route import rect_area
     a = pad("R1", "1", "SIG_A", 10.0, 10.0)
     b = pad("J1", "1", "SIG_A", 30.0, 10.0, w=1.7, h=1.7,
-            layers=("F.Cu", "In1.Cu", "In2.Cu", "B.Cu"), smd=False)
+            layers=("F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "B.Cu"), smd=False)
     hole = {"at": [30.0, 10.0], "diameter": 1.0, "plated": True, "net": "SIG_A"}
     wall = {"name": "wall", "layers": ["F.Cu"], "forbids": ["tracks", "vias", "pours"],
             "polygon": rect(20.0, 10.0, 1.0, 20.0)}
@@ -448,7 +448,7 @@ def test_n13_u11_fanout_exemption(rules):
 
 # ---- pad_vias (fab fix round 1, 2026-12-05) -------------------------------------------------
 def _round_pad(ref, num, net, at, r, n=32):
-    return Pad(ref, num, net, ("F.Cu", "In1.Cu", "In2.Cu", "B.Cu"), False, at,
+    return Pad(ref, num, net, ("F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "B.Cu"), False, at,
                tuple((at[0] + r * math.cos(2 * math.pi * k / n),
                       at[1] + r * math.sin(2 * math.pi * k / n)) for k in range(n)))
 

@@ -461,7 +461,7 @@ distributor evidence.
 
   **The breakout's placement is generated the same way (layout task L4, 2026-11-20).**
   `gen_breakout_pcb.py` writes `hardware/breakout/breakout.kicad_pcb`: the 430 × 240 mm
-  outline, four copper layers, the two isolation slots (2.0 mm under the SOIC-16
+  outline, four copper layers (six since 2026-12-12, rev B), the two isolation slots (2.0 mm under the SOIC-16
   optocouplers, 1.5 mm under `C162`, 2.5 mm elsewhere), all 567 netlist footprints placed with their nets, the barrier keep-outs
   as rule areas, and the CM5 IO Board's outline and two standoff holes. It also writes the
   net classes of `constraints.md` §4 into `breakout.kicad_pro`, and their minimum track
@@ -475,7 +475,7 @@ distributor evidence.
   region, no copper in a slot. The generator runs it on its own output and writes nothing
   if it fails; `tests/hardware/test_breakout_placement.py` runs it on the committed file,
   with no KiCad needed. `hardware/breakout/placement.md` records where things are and
-  which positions are judgment. `kicad_pcb.py` gained, for this board: four-layer output,
+  which positions are judgment. `kicad_pcb.py` gained, for this board: multilayer output (`stackup_block()`, four to eight layers),
   polygon cutouts and rule areas, `footprint_courtyard_bbox()`, and `Board.place()`
   keywords for a child sheet's path, DNP, board-only parts and horizontal reference text.
   It also now drops a legacy `fp_text reference` from a placed footprint — see the
