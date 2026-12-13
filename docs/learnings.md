@@ -183,3 +183,18 @@ nearly the same spot, 0.05 mm apart, which no drill can make.** The clearance mo
 of nets and says nothing here. Keep hole-to-hole distance as a rule of its own, for a net
 against itself too. The same round: a part with two pads of one number (a regulator and its
 tab) was looked up by number, so both pads' ways started on one pad and the other got none.
+
+## Count against a bound where it is spent (rev B, task 11n fix round 1, 2026-12-13)
+
+Stage 11's rip-up loop had a limit on rips, and its docstring said a run stops there. The
+limit was read only after an item failed. Two items that each succeed by ripping up the other
+never fail, so the loop never read it: a stub pair was still running after 5000 lays. Check a
+bound at the line that uses it up, and test it with the case that never fails.
+
+## A control that expects nothing must also be shown to see something (rev B, task 11n fix round 1, 2026-12-13)
+
+The N-13 test at `U11` laid a track on pad 14 and expected no DRC item. Its net was written in
+the test, and ruling 117 had moved that net to pin 12. DRC named the shorted track by the
+pad's net, the reader matched the written one, and the result was empty with or without the
+rule under test. Read nets from the placed pads, and for each "no violation" control remove
+the rule and assert that the violation appears.

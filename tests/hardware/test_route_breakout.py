@@ -2877,8 +2877,11 @@ def test_zone_fills_repeat_exactly(full):
 # ---- N-13 at U11 (task R12, the controller's ruling of 2026-11-29) -------------------------
 # KiCad's DRC on a copy of the committed board with four test tracks added (0.2 mm, F.Cu),
 # placed from U11's placed pads and courtyard (rev B, ruling 114). One is U11's fan-out: a
-# track of one of U11's own pad nets leaving its pad into the body (pad 14 east). The exemption
-# admits it, though it is 0.325 mm from the next pads against N-13's 0.6. Three are negative
+# track of pad 14's own net leaving its pad into the body (east). The exemption admits it,
+# though it is 0.325 mm from pad 15, a panel net's, against N-13's 0.6; with that rule taken
+# out of the .kicad_dru, DRC must flag it, or the control would see nothing. Its net is read
+# from the placed pad: written here it went stale when ruling 117 moved PD1_COMP_BUF to pad 12,
+# and DRC then named the track by the pad's net and the control matched nothing. Three are negative
 # controls, each of which DRC must still flag under N-13:
 # - another net's track 0.5 mm off U11.18's tip (EVT_D3_BUF has no pin on U11);
 # - a U11-net track that does not reach the courtyard, 0.15 mm outside it, beside U11.14's
@@ -2890,9 +2893,10 @@ def test_zone_fills_repeat_exactly(full):
 
 def u11_tracks(root: Path = REPO) -> dict:
     """{name: (net, a, b)}: the test tracks above, from U11's placed pads and courtyard."""
-    box = {}
+    box, nets = {}, {}
     for p in placement(root).obstacles["pads"]:
         if p["ref"] == "U11":
+            nets[p["num"]] = p["net"]
             xs = [q[0] for q in p["polygon"]]
             ys = [q[1] for q in p["polygon"]]
             box[p["num"]] = (min(xs), min(ys), max(xs), max(ys))
@@ -2903,8 +2907,10 @@ def u11_tracks(root: Path = REPO) -> dict:
         return round((box[n][1] + box[n][3]) / 2, 4)
     x14 = box["14"][2] - 0.25
     top = max(q[1] for q in cy if q[0] <= box["11"][0] + 1e-6 and q[1] < box["11"][1])
+    assert "EVT_D3_BUF" not in nets.values()
+    assert {"ACC_TRIG_TPC", "RHS_STIM_OUT_TPC"} <= set(nets.values())
     return {
-        "fan-14-east": ("PD1_COMP_BUF", (round(x14, 4), mid("14")),
+        "fan-14-east": (nets["14"], (round(x14, 4), mid("14")),
                         (round(x14 + 1.25, 4), mid("14"))),
         "other-net": ("EVT_D3_BUF", (round(box["18"][0] - 0.5, 4), round(mid("18") - 0.2, 4)),
                       (round(box["18"][0] - 0.5, 4), round(mid("18") + 0.2, 4))),
@@ -2927,10 +2933,19 @@ b.Save(sys.argv[1])
 """
 
 
-def u11_clearances(tmp: Path, tracks: dict) -> dict:
-    """{test track: [the rule of each clearance violation it is in]} from kicad-cli's DRC."""
+U11_FANOUT_RULE = re.compile(r'^\(rule "N-13 exemption, U11 pad fan-out"\n(?:[ \t]+.*\n)+', re.M)
+
+
+def u11_clearances(tmp: Path, tracks: dict, exempt: bool = True) -> dict:
+    """{test track: [the rule of each clearance violation it is in]} from kicad-cli's DRC;
+    with `exempt` False, with the fan-out's exemption taken out of the rules."""
     for f in ("breakout.kicad_pcb", "breakout.kicad_pro", "breakout.kicad_dru"):
         shutil.copy2(REPO / "hardware" / "breakout" / f, tmp / f)
+    if not exempt:
+        dru = tmp / "breakout.kicad_dru"
+        text, n = U11_FANOUT_RULE.subn("", dru.read_text())
+        assert n == 1 and "U11 pad fan-out" not in text and "U11 own pads" in text
+        dru.write_text(text)
     kicad(U11_ADD, str(tmp / "breakout.kicad_pcb"), json.dumps(tracks))
     out = tmp / "drc.json"
     subprocess.run([shutil.which("kicad-cli"), "pcb", "drc", "--format", "json",
@@ -2951,8 +2966,10 @@ def u11_clearances(tmp: Path, tracks: dict) -> dict:
 def test_n13_u11_fanout_exemption_admits_exactly_the_fanout(tmp_path):
     """N-13's U11 exemption, extended to the pads' fan-out (constraints.md N-13, [extended
     since the ruling, task R12, 2026-11-29]): DRC admits the fan-out track and flags each of
-    the three controls under N-13 (u11_tracks(), from U11's placed pads). In place, the
-    board's own fan-out tracks from U11's pads give no DRC item."""
+    the three controls under N-13 (u11_tracks(), from U11's placed pads). With the exemption
+    taken out, DRC flags the fan-out track too, so its clean result is the exemption's and not
+    a track the reader cannot see. In place, the board's own fan-out tracks from U11's pads
+    give no DRC item."""
     tracks = u11_tracks()
     got = u11_clearances(tmp_path, tracks)
     assert got["fan-14-east"] == [], got
@@ -2967,6 +2984,10 @@ def test_n13_u11_fanout_exemption_admits_exactly_the_fanout(tmp_path):
     assert own == [], own
     for k in ("other-net", "off-courtyard", "beside-pad-11"):
         assert got[k] and all(r.startswith("N-13 panel-side nets") for r in got[k]), (k, got)
+    bare = tmp_path / "bare"
+    bare.mkdir()
+    fan = u11_clearances(bare, {"fan-14-east": tracks["fan-14-east"]}, exempt=False)["fan-14-east"]
+    assert fan and all(r.startswith("N-13 panel-side nets") for r in fan), fan
 
 
 # ---- stage 11 (task R12): the remaining digital nets --------------------------------------

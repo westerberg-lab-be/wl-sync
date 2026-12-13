@@ -809,8 +809,10 @@ class Rips:
     (group()) did not close a pair's eight inputs: each order walled a different one of them.
 
     The price of meeting a net rises each time the same two meet (PathFinder's pair history,
-    negotiate.py's constants), so two nets do not trade one place for ever. A run stops at
-    RIPS_PER_ITEM times its items."""
+    negotiate.py's constants), which settles most trades. It does not bound them: two items
+    that each lay by ripping up the other would go on for ever, neither ever failing. So a run
+    rips up at most RIPS_PER_ITEM times its items, counted where the rip is made: rip()
+    refuses one past that, and the connection that asked for it fails."""
     GROUP = "rip"
     P_FAC, ENTRY, PAIR_STEP = 1.0, 10.0, 1.0      # negotiate.py's entry and pair_step
     RIPS_PER_ITEM = 6
@@ -818,7 +820,7 @@ class Rips:
     def __init__(self, ctx, joined, say=print):
         self.ctx, self.joined, self.say = ctx, joined, say
         self.fns, self.laid, self.marks, self.pair = {}, {}, {}, {}
-        self.now, self.queue, self.n = None, [], 0
+        self.now, self.queue, self.n, self.limit = None, [], 0, 0
 
     def lay(self, path):
         from hardware.gen.route.stage import RouteResult
@@ -849,7 +851,13 @@ class Rips:
         self.ctx.grid.remove_soft(self.GROUP, net, name)
         self.joined[net] = self.joined.get(net, set()) - self.marks.pop(name, set())
 
-    def rip(self, names, net):
+    def rip(self, names, net) -> bool:
+        """Rip `names` up for `net`, to be laid again; False, with nothing taken up, where that
+        would pass the run's bound."""
+        if self.n + len(names) > self.limit:
+            self.say(f"    {net}: not ripped up {sorted(names)}: past the run's bound, "
+                     f"{self.RIPS_PER_ITEM} an item", flush=True)
+            return False
         for name in names:
             self.lift(name)
             other = name.split(">")[0]
@@ -857,13 +865,14 @@ class Rips:
             self.queue.append(name)
             self.n += 1
         self.say(f"    {net}: ripped up {sorted(names)}", flush=True)
+        return True
 
     def run(self, items) -> list:
         """Lay `items` [(name, fn() -> bool)], and lay again what they rip up, of this run or
         an earlier one. The names that failed."""
         self.fns.update(items)
-        self.queue, start = [n for n, _ in items], self.n
-        fails, most = {}, self.RIPS_PER_ITEM * len(items) + 12
+        self.queue, fails = [n for n, _ in items], {}
+        self.limit = self.n + self.RIPS_PER_ITEM * len(items)
         while self.queue:
             name = self.queue.pop(0)
             net = name.split(">")[0]
@@ -880,7 +889,7 @@ class Rips:
                 fails.pop(name, None)
                 continue
             fails[name] = fails.get(name, 0) + 1
-            if fails[name] < GROUP_TRIES and self.n - start < most:
+            if fails[name] < GROUP_TRIES and self.n < self.limit:
                 self.lift(name)
                 self.ctx.failed.pop(net, None)
                 if failed:
@@ -1006,8 +1015,8 @@ def route(ctx) -> None:
             through = (find(kept, quick, rips.price(net))
                        or find(stage12_keep, quick, rips.price(net)))
             if through is not None:
-                rips.rip(rips.meets(through, lays), net)
-                path = find(kept, quick) or holds.give_way(net, lambda keep: find(keep, quick))
+                if rips.rip(rips.meets(through, lays), net):
+                    path = find(kept, quick) or holds.give_way(net, lambda keep: find(keep, quick))
             else:                              # nothing within the quick bound, through all
                 path = find(kept, [(pops, "only")])
         key = getattr(goals[0], "key", None) or type(goals[0]).__name__

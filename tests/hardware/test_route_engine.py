@@ -559,6 +559,67 @@ def test_hold_removed_puts_earlier_stages_pieces_in_the_grid_only(monkeypatch):
     assert hold_removed(ctx, say=lambda *a, **k: None) == 0
 
 
+# ---- stage 11's rip-up and reroute (Rips, ruling 133 (d)) ------------------------------------
+def _rips(wants, lays_max=1000):
+    """The real Rips over a stub grid. `wants` is {name: [(names to rip up, if laid)] per lay,
+    the last repeated}: each item, in its turn, rips those up and lays its one track. Returns
+    (rips, ctx, the order laid). Fails the test past `lays_max` lays: a loop with no end."""
+    from types import SimpleNamespace
+    from hardware.gen.route.search import Path as Run
+    from hardware.gen.route.stages.s11_remaining_digital import Rips
+    soft = set()
+    grid = SimpleNamespace(add_copper=lambda r, origin="", group=None, key=None: soft.add(key),
+                           remove_soft=lambda group, net, key: soft.discard(key))
+    ctx = SimpleNamespace(grid=grid, result=RouteResult(stage=11), failed={}, soft=soft)
+    rips, order = Rips(ctx, {}, say=lambda *a, **k: None), []
+
+    def item(name, y):
+        def fn():
+            net, turn = name.split(">")[0], order.count(name)
+            order.append(name)
+            assert len(order) <= lays_max, "the rip-up loop does not end"
+            want = [n for n in wants[name][min(turn, len(wants[name]) - 1)] if n in rips.laid]
+            if want and rips.rip(want, net) is False:
+                ctx.failed.setdefault(net, []).append("no way")
+                return False
+            rips.lay(Run(net, 0.2, (0.6, 0.3), [("F.Cu", 0.0, y), ("F.Cu", 5.0, y)], 5.0))
+            return True
+        return name, fn
+    return rips, ctx, order, [item(n, float(k)) for k, n in enumerate(wants)]
+
+
+def test_rips_two_items_that_displace_each_other_end():
+    """Two items that each lay only by ripping up the other, every time, and never fail of
+    themselves: the run ends at RIPS_PER_ITEM times its items, the item past it fails by name
+    and leaves no copper, and the other's stands. Before task 11n's fix round 1 the bound was
+    read only when an item failed, so this ran for ever."""
+    rips, ctx, order, items = _rips({"A>x": [["B>x"]], "B>x": [["A>x"]]})
+    bad = rips.run(items)
+    assert rips.n == rips.RIPS_PER_ITEM * 2 == 12
+    assert len(bad) == 1 and set(ctx.failed) == {bad[0].split(">")[0]}
+    (kept,) = {"A>x", "B>x"} - set(bad)
+    assert [t["net"] for t in ctx.result.tracks] == [kept.split(">")[0]]
+    assert set(rips.laid) == {kept} and ctx.soft == {kept}
+
+
+def test_rips_bound_is_each_runs_own_and_lets_a_trade_settle():
+    """A rip-up that settles is not cut short: B rips up A once, A is laid again beside it, and
+    nothing fails. The bound counts a run's own rips, not those of the runs before it; and a
+    rip-up of several at once that would pass it takes none of them up."""
+    rips, ctx, order, items = _rips({"A>x": [[]], "B>x": [["A>x"], []]})
+    assert rips.run(items) == [] and ctx.failed == {}
+    assert order == ["A>x", "B>x", "A>x"] and rips.n == 1
+    assert sorted(t["net"] for t in ctx.result.tracks) == ["A", "B"]
+    rips.n = 500                                             # earlier runs' rips
+    rips.fns.clear()
+    more = [(n.replace(">x", ">y"), fn) for n, fn in items]
+    assert rips.run(more[:1]) == [] and rips.limit == 500 + rips.RIPS_PER_ITEM
+    rips.n = rips.limit - 1
+    held = set(rips.laid)
+    assert len(held) >= 2 and not rips.rip(sorted(held)[:2], "C")
+    assert set(rips.laid) == held and rips.n == rips.limit - 1 and rips.queue == []
+
+
 def test_prune_dedup_retraced_spur(rules):
     """Rev B task 9 (fix round 1, I2): a join that retraced its own escape draws a segment
     twice; the copy is one segment, so the spur it leaves past the join reads as dangling
