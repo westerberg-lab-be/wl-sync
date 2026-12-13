@@ -3506,6 +3506,8 @@ NECK_PROBES = [
     ("DGND", (96.35, 161.3), "via (96.20, 162.25)", "+5V on In4.Cu"),
     ("+5V", (90.5, 164.0), "via (88.90, 163.95)", "DGND on In1.Cu"),
     ("+3V3", (170.95, 31.3), "via (170.95, 31.30)", "+3V3 on In4.Cu"),
+    # C77.2's: on the final copper it necks its own AGND, not C77.1's -12V (task 11n's look-ahead)
+    ("AGND", (237.75, 146.4), "via (237.75, 146.40)", "AGND on In1.Cu"),
 ]
 
 

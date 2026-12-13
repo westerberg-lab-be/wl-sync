@@ -49,7 +49,8 @@ COMPLETE = NETS
 # of any net, where it is the plane's own via that stood too far up a pocket). An edge a via came
 # to stand on is set between two 0.05 mm grid steps.
 NECK_KEEPS = [
-    # C77.2's AGND via at (237.75, 146.40) left C77.1's -12V via 1.31 mm (task 11n)
+    # C77.2's AGND via at (237.75, 146.40) left C77.1's -12V via 1.31 mm in task 11n's
+    # look-ahead; on the final copper, put back, it necks its own AGND contact (1.88 mm)
     (236.7, 145.3, 239.175, 147.5, "-12V"),
     # U14.19's DGND via at (141.60, 81.65) left C32.1's and U14.20's +3V3 vias 1.66 mm
     (141.0, 81.05, 142.2, 82.25, "+3V3"),

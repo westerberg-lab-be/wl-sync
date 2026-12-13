@@ -1586,6 +1586,34 @@ def test_k35_exception_is_u65_pin_9_only():
     assert 5.6 > j.k35_limit("U65", "9")
 
 
+def test_k35_unnamed_optocoupler_is_not_checked():
+    """K-35 names the ACSL-6400's supply pins and ruling 136 the ACSL-6420's. Any other
+    optocoupler in U65's place is NOT CHECKED, not judged on the ACSL-6420's pins 12/9; the
+    ACSL-6420 itself, with no capacitor, FAILs. A fake board: U65's two supply nets routed, no
+    capacitor in the contract."""
+    from types import SimpleNamespace
+    j = _judge_module()
+    rail, gnd = "ISO_5V", "INTAN_GND"
+
+    def judge(value):
+        fake = SimpleNamespace(
+            dom={"pins": {"U65": {"12": rail, "9": gnd}}}, optos=["U65"],
+            contract={"component_values": {"U65": value}}, present={rail, gnd},
+            m=SimpleNamespace(copper_nets={rail, gnd}, pad_by={}), verdict=j.Judge.verdict)
+        r = j.Result("K-35", "K-35", 2)
+        j.Judge.k35(fake, r)
+        return r.finish()
+
+    r = judge("ACSL-6430-00TE")
+    assert r.status == "NOT CHECKED" and len(r.clauses) == 1, r.clauses
+    name = r.clauses[0]["clause"]
+    assert name == "U65 (ACSL-6430-00TE) supply pins", name
+    key = [k for k, rx, *_ in j.CLASSES["K-35"] if re.search(rx, name)]
+    assert key == ["other-part"], key
+    r = judge("ACSL-6420-00TE")
+    assert r.status == "FAIL" and "U65 pins 12/9" in r.clauses[0]["evidence"][0], r.clauses
+
+
 # a plane of +5V from D3's via at (156.5, 25.3) to a via beside R122, `w` mm wide in the middle
 def n10_plane(w):
     return ("track('+5V', 'F.Cu', [pad_xy('D3', '1'), (156.5, 25.3)], 2.0); via('+5V', 156.5, 25.3);"

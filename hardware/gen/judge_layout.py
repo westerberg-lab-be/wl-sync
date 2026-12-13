@@ -1279,7 +1279,7 @@ CLASSES = {
     "K-35": [
         ("joined", r"a capacitor at each pin pair", REQ, lambda j: j.k35_nets(),
          "\"joined\": needs the bypass capacitors' supply and ground copper to exist"),
-        ("other-part", r"the ACSL-6420's supply pair", REQ, lambda j: j.k35_nets(),
+        ("other-part", r"the ACSL-6420's supply pair|U\d+ \(.*\) supply pins", REQ, lambda j: j.k35_nets(),
          "the same requirement, for the part whose pins K-35 does not name (ruling 136)"),
     ],
     "N-4": [
@@ -1488,8 +1488,9 @@ class Judge:
         for u in self.optos:
             if u not in pins:
                 continue
-            nums = (("10", "9", "15", "16")
-                    if self.contract["component_values"][u].startswith("ACSL-6400") else ("9", "12"))
+            val = self.contract["component_values"][u]
+            nums = (("10", "9", "15", "16") if val.startswith("ACSL-6400")
+                    else ("9", "12") if val.startswith("ACSL-6420") else ())
             out |= {pins[u][k] for k in nums if pins[u].get(k)}
         return frozenset(out)
 
@@ -2700,23 +2701,37 @@ class Judge:
     def k35(self, r):
         pins = self.dom["pins"]
         optos = self.optos
-        pairs = []
+        cv = self.contract["component_values"]
+        pairs, unknown = [], []
         for u in optos:
             if u not in pins:
                 continue
-            if self.contract["component_values"][u].startswith("ACSL-6400"):
+            if cv[u].startswith("ACSL-6400"):
                 pairs += [(u, "10", "9"), (u, "15", "16")]       # K-35's own pin list
-            else:
+            elif cv[u].startswith("ACSL-6420"):
                 pairs += [(u, "12", "9")]    # the ACSL-6420's one pair, VDD2/GND2 (ruling 136)
+            else:
+                unknown.append(u)            # a part no source gives supply pins for
+
+        def unnamed():
+            # K-35 and ruling 136 name two parts' pins; another optocoupler's are not guessed
+            for u in unknown:
+                r.clause(f"{u} ({cv[u]}) supply pins", NOT_CHECKED,
+                         "K-35 names the ACSL-6400's pins 10/15 against 9/16, and ruling 136 the "
+                         "ACSL-6420's 12/9; no source names this part's isolated supply pins")
         pairs = [(u, v, g) for u, v, g in pairs
                  if pins[u].get(v) in self.present and pins[u].get(g) in self.present]
         if not pairs:
             r.clauses = []
+            if unknown:
+                return unnamed()
             return r.set(NA, "the optocouplers' isolated supplies are not on this board")
         pairs = [(u, v, g) for u, v, g in pairs
                  if pins[u][v] in self.m.copper_nets and pins[u][g] in self.m.copper_nets]
         if not pairs:
             r.clauses = []
+            if unknown:
+                return unnamed()
             return r.set(NA, "the isolated supplies are not routed yet")
         caps = {}
         for ref, val in self.contract["component_values"].items():
@@ -2772,6 +2787,7 @@ class Judge:
             if bad or ok:
                 r.clause(f"{what} (both pads within {K35_MM} mm{exc}, joined)",
                          self.verdict(bad), *(bad or ok))
+        unnamed()
 
     def track_path(self, net, a, b):
         if net not in self.m.copper_nets:
