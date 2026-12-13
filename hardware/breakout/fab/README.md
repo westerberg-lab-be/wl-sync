@@ -496,18 +496,21 @@ is now sold under the TH number (the datasheet's note, below).
 
 **Not re-rated** (`[plus5v_budget]`, the arithmetic in full; ruling R1). At rev B's 26 lit
 optocoupler LEDs (design §4a item 11: 24 NI and 2 Intan; 25 through 249 Ω sunk by a '541, one,
-`R179`, 237 Ω sourced), each at its best-case maximum, the LEDs draw 367.2 mA (25 × 14.12 +
-14.80); rev A's logic and regulator share, 155 mA, and the TMR 1-0511's input, 120 mA, are
-carried as upper bounds (rev B only removes load from them). The rail's bound is **642 mA**
-(typical 431 mA). 1206L110THYR holds 1.10 A at 20 °C and 0.92 A at 40 °C, about 0.973 A at the
-chassis's 35 °C: **1.52×** the bound. Rev A's 615 mA was the same sum with its LEDs nearer
-typical; `tests/hardware/test_netlist.py` now reads the figures from the TOML. **`R179`
-stands at 237 Ω**: at the rail's bound the series drop is 0.446 V worst case, which gives it
-8.16 mA worst and 14.81 mA best, inside its 8-15 mA window (234.0-241.9 Ω). Two corners
-outside that method, reported and not designed to: at the SS14's 1 A data-sheet maximum (0.50
-V instead of the 450 mA estimate) `R179` gives 7.83 mA, and at 1206L110THYR's R 1max (0.210 Ω,
-up to an hour after reflow or a trip) 7.71 mA; both are under the 8 mA guardband and over the
-ACSL's 7 mA minimum.
+`R179`, 237 Ω sourced), each at its best-case maximum, the LEDs draw 367.2 mA (25 × 14.09 +
+14.81 = 367.15); rev A's logic and regulator share, 155 mA, and the TMR 1-0511's input, 120 mA,
+are carried as upper bounds (rev B only removes load from them). The rail's bound is **642
+mA**. Its typical, 431 mA, is an estimate: the LEDs' 277.6 mA (25 × 10.70 + 10.14) is derived,
+but the logic share's 70 mA is rev A's 392 mA typical less 30 LEDs at this method's 10.72 mA,
+and how rev A split its 392 mA is not recorded. F4's hold at the chassis's 35 °C interpolates
+the 1206L derating table's 23 °C (1.10 A) and 40 °C (0.92 A) columns: about 0.973 A, **1.52×**
+the bound. (The rating table gives the same 1.10 A at 20 °C, still air.) Rev A's 615 mA was the
+same sum with its LEDs nearer typical; `tests/hardware/test_netlist.py` now reads the figures
+from the TOML. **`R179` stands at 237 Ω**: at the rail's bound the series drop is 0.446 V worst
+case, which gives it 8.16 mA worst and 14.81 mA best, inside its 8-15 mA window (234.0-241.9
+Ω). Two corners outside that method, reported and not designed to: at the SS14's 1 A data-sheet
+maximum (0.50 V instead of the 450 mA estimate) `R179` gives 7.83 mA, and at 1206L110THYR's R
+1max (0.210 Ω, up to an hour after reflow or a trip) 7.71 mA; both are under the 8 mA guardband
+and over the ACSL's 7 mA minimum.
 
 What the circuit relies on in the fuse: a hold current that clears the rail's maximum at 35 °C;
 a voltage rating above +5 V; the 100 A fault current; its `R_min` (0.040 Ω), which sets the

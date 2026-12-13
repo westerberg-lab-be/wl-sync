@@ -325,8 +325,8 @@ def bom_cpl(parts: list[dict], pmap: list[dict], pos: list[dict], out: Path) -> 
     order = sorted(groups, key=lambda k: (_key(sorted(groups[k], key=_key)[0])))
 
     # JLCPCB's BOM: one line per LCSC part (fab fix round 1). Two schematic values can map
-    # to one part ("10.0k" and "10k", both C25804; U67 and U68's MCP23017s, told apart by
-    # their I2C address, both C47023): their lines are merged, the values joined by " / ".
+    # to one part (rev B: "10.0k" and "10k", both C25804; rev A also had U67 and U68's
+    # MCP23017s, both C47023): their lines are merged, the values joined by " / ".
     lines = {}                       # LCSC part -> [values, refs, footprint, MPN]
     sourcing = []
     for k in order:
@@ -334,7 +334,8 @@ def bom_cpl(parts: list[dict], pmap: list[dict], pos: list[dict], out: Path) -> 
         refs = sorted(groups[k], key=_key)
         r = pmap[i]
         if how == "jlc":
-            # an unmatched part (empty LCSC cell: C162, F4) keeps a line of its own
+            # an unmatched part (an empty LCSC cell; rev B: C54, C56, C57, C162, R47) keeps a
+            # line of its own
             line = lines.setdefault(r["LCSC Part #"] or k,
                                     [[], [], fp, "" if r["Value"] == "*" else jlc_mpn(r)])
             if line[2] != fp:
@@ -426,7 +427,7 @@ def pcbway(parts: list[dict], pmap: list[dict], pos: list[dict], types: dict[str
             raise FabError(f"{mpn}: one part on two footprints, {line[2]} and {fp}")
         if line[3].get("Substitutes") != r.get("Substitutes"):
             raise FabError(f"{mpn}: one part, Substitutes both Yes and No")
-        # a fix from wl-shook 22a401d (wl-pcbr a88a266): the first row's Spec became the
+        # a fix from wl-shook 22a401d (wl-pcbr e821ff0): the first row's Spec became the
         # line's Description and the other's was dropped silently
         if line[3].get("Spec", "") != r.get("Spec", ""):
             raise FabError(f"{mpn}: one part, two Specs: {line[3].get('Spec', '')!r} and "

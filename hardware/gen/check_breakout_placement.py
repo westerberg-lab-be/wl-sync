@@ -1167,8 +1167,15 @@ def run_checks(pcb_text: str, contract: dict,
             if d < R:
                 fails.append(f"6: {f.ref}'s courtyard is {d:.3f} mm from mounting hole "
                              f"{ref}'s centre, inside its {R} mm keep-out")
+        for dom in ("NI", "INTAN"):
+            if any(boxes_overlap(disc, r) for r in REGIONS[dom]):
+                fails.append(f"6: mounting hole {ref}'s keep-out is in the {dom} region")
+        if boxes_overlap(disc, IO_BOARD_OUTLINE):
+            fails.append(f"6: mounting hole {ref}'s keep-out is under the CM5 IO Board")
     # no reference text under a hole's washer either, the IO Board's standoffs included
-    # (ruling 143): the label pass keeps courtyards out of the disc, not text
+    # (ruling 143): the label pass keeps courtyards out of the disc, not text. Its own loop,
+    # after the per-hole one: H1 and H2 are under the IO Board by design, so the region and
+    # IO Board clauses above are the board's mounting holes' alone.
     texts = reference_texts(pcb_text)
     for ref, (hx, hy) in {**MOUNTING_HOLES, **IO_BOARD_HOLES}.items():
         for tref, box in texts.items():
@@ -1176,11 +1183,6 @@ def run_checks(pcb_text: str, contract: dict,
             if tref != ref and d < R:
                 fails.append(f"6: {tref}'s reference text is {d:.3f} mm from mounting hole "
                              f"{ref}'s centre, inside its {R} mm keep-out")
-        for dom in ("NI", "INTAN"):
-            if any(boxes_overlap(disc, r) for r in REGIONS[dom]):
-                fails.append(f"6: mounting hole {ref}'s keep-out is in the {dom} region")
-        if boxes_overlap(disc, IO_BOARD_OUTLINE):
-            fails.append(f"6: mounting hole {ref}'s keep-out is under the CM5 IO Board")
 
     # -- 8. repeated, ordered groups and input chains, in 2-D -------------------------------
     report["ordered_groups"] = {}

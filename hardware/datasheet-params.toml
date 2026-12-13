@@ -431,7 +431,9 @@ role = "F4 on rev B's BOMs, PCBWay's and JLCPCB's (design Sec.5, a rev-A BOM fix
 stock = "DigiKey 66,533, Active (checked 2026-12-13)"
 # The figures as hardware/breakout/fab/README.md Sec.5a transcribed them from this document,
 # set beside 1206L110-C's [polyfuse_1206l110]: equal on every figure the circuit uses.
-i_hold_a = 1.10                  # 20 C still air
+i_hold_a = 1.10                  # the rating table's, 20 C still air (README Sec.5a); the 35 C
+                                 # hold, [plus5v_budget], interpolates [polyfuse_1206l110]'s 23 C
+                                 # and 40 C derating columns (1.10, 0.92 A), 0.92 being this part's too
 i_trip_a = 2.20
 i_max_fault_a = 100.0
 r_min_ohm = 0.040
@@ -463,13 +465,16 @@ led_source_count = 1             # R179 237 R, sourced by U10/U72 (VCC - V_OH = 
 #   typ   = (5.00 - drop_typ - V_F typ 1.52 - V_OL max 0.44 (or 0.70)) / R
 # drop = SS14 at its 450 mA estimate (0.35 typ, 0.42 max) + rail_max_a x F4's R_min 0.040,
 # iterated to rail_max_a below: 0.376 typ, 0.446 max.
-led_max_ma_each = [14.12, 14.80]          # 249 R sunk, 237 R sourced
-led_max_ma = 367.2                        # 25 x 14.12 + 14.80, the sum test_netlist derives
-led_typ_ma = 277.6                        # 25 x 10.72 + 10.17
+led_max_ma_each = [14.09, 14.81]          # 249 R sunk, 237 R sourced
+led_max_ma = 367.2                        # 25 x 14.094 + 14.807 = 367.15, the sum test_netlist derives
+led_typ_ma = 277.6                        # 25 x 10.700 + 10.145 = 277.64
 # Everything else on +5V, carried from rev A as an upper bound: audit-handoff.md's split of
 # the 495 mA, "~340 mA LED supply" and "the ~155 mA logic/regulator branch" (LD1117 for +3V3,
 # the buffers, U69, pull-ups, status LED D42). Rev B only removes load from it (the two
-# MCP23017s on +3V3); it adds R238 (11 uA). Typical: rev A's 392 less 30 LEDs at 10.72 mA.
+# MCP23017s on +3V3); it adds R238 (11 uA). The typical is an ESTIMATE, not a derivation: rev
+# A's 392 mA typical rail less 30 lit LEDs at 10.72 mA each, the typical this method gives at
+# rev A's 0.495 A drop (0.370 V). How rev A's 392 was split between LEDs and logic is not
+# recorded, so this share is only as good as that assumption; the maximum (155) is sourced.
 logic_max_ma = 155.0
 logic_typ_ma = 70.3
 # The TMR 1-0511 making ISO_5V, F5's figures (63/91 mA out at 76 %): carried from rev A as an

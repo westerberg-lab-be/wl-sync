@@ -325,6 +325,25 @@ def test_committed_board_check_fails_a_reference_text_under_a_washer(committed_t
     assert any(f.startswith("6: C4's reference text") for f in fails), fails[:5]
 
 
+@pytest.mark.parametrize("where", ["NI", "INTAN", "IO"])
+def test_committed_board_check_fails_a_mounting_hole_in_a_region(committed_text, contract,
+                                                                 monkeypatch, where):
+    """Task 13 fix round 1: check 6's region and IO Board clauses run once per mounting hole
+    with that hole's own disc. (3f06336 had put the reference-text loop between them and the
+    per-hole loop, so they ran with H10's disc for every hole and missed a moved H3.) H3 moved
+    into the NI region, the Intan region, or under the CM5 IO Board, each fails by name; the
+    IO Board's own standoffs H1 and H2, under it by design, do not."""
+    r = (chk.REGIONS[where][0] if where != "IO" else chk.IO_BOARD_OUTLINE)
+    centre = ((r[0] + r[2]) / 2, (r[1] + r[3]) / 2)
+    monkeypatch.setitem(chk.MOUNTING_HOLES, "H3", centre)
+    fails, _ = chk.run_checks(committed_text, contract)
+    want = ("6: mounting hole H3's keep-out is under the CM5 IO Board" if where == "IO"
+            else f"6: mounting hole H3's keep-out is in the {where} region")
+    assert want in fails, [f for f in fails if f.startswith("6:")][:8]
+    assert not any(f.startswith(("6: mounting hole H1", "6: mounting hole H2")) for f in fails)
+    assert not any("keep-out is" in f and "H3" not in f for f in fails), fails[:8]
+
+
 def test_ignored_rules_finds_an_ignore_in_drc_and_erc():
     """The control for the test above: one DRC and one ERC "ignore" planted in the committed
     project are both found, and a "warning" is not."""

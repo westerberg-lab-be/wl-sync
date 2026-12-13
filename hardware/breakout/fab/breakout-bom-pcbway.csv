@@ -18,7 +18,7 @@ Line#,Qty,Designator,MPN,Manufacturer,Description,Package,Type,Substitutes
 17,2,"D29,D30",BAV199LT1G,onsemi,"Diode, BAV199",SOT-23,SMD,No
 18,6,"D40,D41,D42,D43,D47,D48",APT1608EC,Kingbright,"Diode, LED",LED_0603_1608Metric_Pad1.05x0.95mm_HandSolder,SMD,No
 19,3,"F1,F2,F3",1206L050/15YR,Littelfuse,"PTC resettable fuse, 1206L050/15YR",Fuse_1206_3216Metric_Pad1.42x1.75mm_HandSolder,SMD,No
-20,1,F4,1206L110THYR,Littelfuse,"PTC resettable fuse, 1206L110-C",Fuse_1206_3216Metric_Pad1.42x1.75mm_HandSolder,SMD,No
+20,1,F4,1206L110THYR,Littelfuse,"PTC resettable fuse, Littelfuse 1206L110THYR (the schematic Value 1206L110-C is its older number), 1206: 1.10 A hold, 2.20 A trip, 8 V max, 100 A fault",Fuse_1206_3216Metric_Pad1.42x1.75mm_HandSolder,SMD,No
 21,2,"FB1,FB2",GZ2012D601TF,Sunlord,"Ferrite bead, Ferrite bead, 600 ohm at 100 MHz, 0805, 500 mA rated or more",L_0805_2012Metric_Pad1.05x1.20mm_HandSolder,SMD,Yes
 22,1,J1,PRPC005SAAN-RC,Sullins Connector Solutions,"Connector, Male pin header, 1x05, 2.54 mm pitch, straight, through-hole, 0.64 mm square posts, 5.84 mm mating length, 3.05 mm tail, 2.5 mm insulator, gold flash (any maker's equal fits the 1.0 mm holes)",PinHeader_1x05_P2.54mm_Vertical,THT,Yes
 23,4,"J2,J3,J36,J45",3700-0121-01,MH Connectors,"Connector, CONSIGNED: supplied by the customer. MDR68 (SCSI-3) male, right angle, MH Connectors 3700-0121-01 rev 3.0",MDR68_Male_RightAngle,THT,No
