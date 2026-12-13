@@ -35411,7 +35411,7 @@
 		(descr "SOIC, 16 Pin (JEDEC MS-012, variation AC, https://www.jedec.org/document_search?search_api_views_fulltext=MS-012, https://www.analog.com/media/en/package-pcb-resources/package/pkg_pdf/soic_narrow-r/r_16.pdf)")
 		(tags "SOIC SO 16-pin-NSOP R-16 R-16-S D0016A M2B SO16 SOT109-1 751B SOIC_N narrow")
 		(property "Reference" "U60"
-			(at -5.4 0 0)
+			(at -8.6 1.5 0)
 			(layer "F.SilkS")
 			(uuid "d9faccf8-aa1c-59cb-b744-e969b17de12a")
 			(effects

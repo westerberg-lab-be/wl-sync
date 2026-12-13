@@ -584,6 +584,12 @@ ANCHOR_LABEL["U3"] = (round(_U3[0] - 4.2, 3), round(_U3[1] + 1.4, 3))
 for _u, _dx, _dy in (("U56", 9.0, 0.0), ("U57", 9.0, 4.7), ("U58", 9.0, 0.0),
                     ("U59", 9.0, -1.0), ("U61", 9.3, 3.0)):
     ANCHOR_LABEL[_u] = (NI_X + _dx, round(NI_OPTO_Y[_u] + _dy, 3))
+# Ruling 139: U60's text, which label_anchors() had put east of its body, stood 3.21 mm from
+# H10's centre, inside the washer's 3.5 mm and the keep-out's MOUNTING_KEEPOUT_R_MM. It stands
+# in the column ruling 108 gave the others' texts, 1.5 mm north of the body's middle: between
+# R156's courtyard and U10's, and its nearest corner 3.77 mm from H10's centre. Nothing else
+# moves.
+ANCHOR_LABEL["U60"] = (NI_X + 8.6, round(NI_OPTO_Y["U60"] - 1.5, 3))
 for _ref in [*LED_RESISTORS, *U11_PULLUPS]:
     ANCHOR_LABEL[_ref] = (ANCHORS[_ref][0], round(ANCHORS[_ref][1] - 0.78 - 0.8, 3))
 ANCHOR_LABEL["NT4"] = (ANCHORS["NT4"][0], round(ANCHORS["NT4"][1] - 1.85, 3))
