@@ -173,7 +173,8 @@ READINGS = {
             "ACSL-6400's pairs 10/9 and 15/16, its own capacitor on that rail and ground with "
             "each pad within 5 mm of its pin and joined to it (KiCad's own connectivity, by "
             "track or plane); the ACSL-6420 (U65) has one such pair, 12/9 (VDD2 and GND2, "
-            "AV02-0235EN Figure 12)",
+            "AV02-0235EN Figure 12). One named exception (ruling 138): U65 pin 9's pad may "
+            "stand 5.5 mm from it",
     "B-13-ALL": "routing-brief.md §4.1: \"every straddler pad is left from its outer end\": "
                 "no track end inside a straddler's pad nearer its barrier line than the "
                 "pad's centre",
@@ -356,7 +357,9 @@ READINGS_EXTENDED_SINCE_RULING["G-1"] += "; and by task 11m (ruling 122): six la
 READINGS_EXTENDED_BY.update({k: "task 11m" for k in ("S-7", "G-3", "N-1", "N-9", "REF")})
 _11O = "by task 11o (ruling 136): "
 READINGS_EXTENDED_SINCE_RULING["K-35"] = ("extended " + _11O + "U65's one supply pair is judged; the "
-                                          "sheet left it NOT CHECKED")
+                                          "sheet left it NOT CHECKED; and by ruling 138 (an "
+                                          "engineering ruling): U65 pin 9's pad may stand 5.5 mm "
+                                          "off, every other pin's 5 mm")
 READINGS_EXTENDED_SINCE_RULING["N-10"] += ("; and " + _11O + "a path through a pour can PASS on an "
                                            "upper bound; the sheet left it NOT CHECKED")
 READINGS_EXTENDED_BY["K-35"] = "task 11o"
@@ -1097,6 +1100,18 @@ GAP_MM = 5.0        # G-10 [judge's reading]: no gap wider than this inside the 
 AT_PINS_MM = 6.0    # P-5 [judge's reading]: "at the pins"
 AT_J19_MM = 10.0    # G-20 [judge's reading]: "R224 is placed at J19"
 K35_MM = 5.0        # K-35 [judge's reading]: "sits at each supply pin pair"
+# K-35's one named exception (ruling 138, an engineering ruling of 2026-12-13): U65 pin 9
+# (the ACSL-6420's GND2) is held to 5.5 mm, not 5.0; its capacitor C142 stands 5.30 mm from
+# it on rev B's placement. Every other optocoupler supply pin, U65 pin 12 included, stays at
+# K35_MM.
+K35_EXCEPTIONS = {("U65", "9"): 5.5}
+
+
+def k35_limit(ref: str, pin: str) -> float:
+    """How far K-35 lets a bypass pad stand from optocoupler pin `ref`.`pin`, in mm."""
+    return K35_EXCEPTIONS.get((ref, pin), K35_MM)
+
+
 CLEAR_MM = BAND_W   # K-4 [judge's reading]: "clear of INTAN_AO* and the INA105s"
 NEAR_TIE_MM = 10.0  # G-4, G-5, G-6 [judge's reading]
 N16_WEB_MM = 0.2    # N-16: via copper to any SMD pad (constraints.md; not a reading)
@@ -2724,13 +2739,15 @@ class Judge:
                 dr, dg = math.hypot(cr.x - pv.x, cr.y - pv.y), math.hypot(cg.x - pg.x, cg.y - pg.y)
                 cand.append((max(dr, dg), c, cr, cg, dr, dg))
             cand.sort(key=lambda t: t[0])
-            if not cand or cand[0][0] > K35_MM:
-                bad.append(f"{u} pins {v}/{gp} ({rail}/{gnd}): no capacitor with both pads "
-                           f"within {K35_MM} mm of the pins"
+            lv, lg = k35_limit(u, v), k35_limit(u, gp)
+            fits = [t for t in cand if t[4] <= lv and t[5] <= lg]
+            if not fits:
+                bad.append(f"{u} pins {v}/{gp} ({rail}/{gnd}): no capacitor with its pads "
+                           f"within {lv} / {lg} mm of the pins"
                            + (f" (nearest {cand[0][1]}: {cand[0][4]:.2f} / {cand[0][5]:.2f} mm)"
                               if cand else ""))
                 continue
-            _, c, cr, cg, dr, dg = cand[0]
+            _, c, cr, cg, dr, dg = fits[0]
             used.add(c)
             joined = []
             for cpad, ipad in ((cr, pv), (cg, pg)):
@@ -2738,13 +2755,22 @@ class Judge:
                 joined.append(cl is not None and ipad.obj.m_Uuid.AsString() in cl)
             line = (f"{u} pins {v}/{gp}: {c} at {dr:.2f} / {dg:.2f} mm, "
                     f"{'joined' if all(joined) else 'NOT joined'} to both pins")
+            over = [(p, d, lim) for p, d, lim in ((v, dr, lv), (gp, dg, lg)) if d > K35_MM]
+            if over:
+                line += "; " + ", ".join(f"pin {p} at {d:.2f} mm is within its named exception "
+                                         f"of {lim} mm (ruling 138)" for p, d, lim in over)
             (ok if all(joined) else bad).append(line)
         for key, what in (("named", "a capacitor at each pin pair"),
                           ("other", "the ACSL-6420's supply pair")):
             bad, ok = got[key]
+            exc = "".join(f", {u} pin {p} within {lim} mm (ruling 138)"
+                          for (u, p), lim in sorted(K35_EXCEPTIONS.items())
+                          if any(u == pu and p in (pv, pg) and
+                                 ("named" if (pv, pg) in (("10", "9"), ("15", "16")) else "other")
+                                 == key for pu, pv, pg in pairs))
             if bad or ok:
-                r.clause(f"{what} (both pads within {K35_MM} mm, joined)", self.verdict(bad),
-                         *(bad or ok))
+                r.clause(f"{what} (both pads within {K35_MM} mm{exc}, joined)",
+                         self.verdict(bad), *(bad or ok))
 
     def track_path(self, net, a, b):
         if net not in self.m.copper_nets:

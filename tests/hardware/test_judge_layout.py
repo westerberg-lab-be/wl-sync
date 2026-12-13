@@ -1494,23 +1494,52 @@ def test_s8_via_off_its_plane(tmp_path):
 
 def test_k35_judges_the_acsl_6420(tmp_path):
     """Ruling 136: U65, the ACSL-6420, has one isolated supply pair, VDD2 12 and GND2 9, judged
-    as the others are, in a clause of its own. On rev B's placement its capacitor C142 stands
-    2.25 mm from pin 12 and 5.30 mm from pin 9, over the 5 mm reading: FAIL, which waits for a
-    ruling. With C142 0.8 mm nearer pin 9 the same copper passes."""
+    as the others are, in a clause of its own. Ruling 138: pin 9 alone is held to 5.5 mm. On rev
+    B's placement C142 stands 2.25 mm from pin 12 and 5.30 mm from pin 9: PASS, naming the
+    exception. Moved straight away from pin 9 until it stands 5.6 mm off, the same copper
+    fails."""
+    j = _judge_module()
     nets = json.loads((REPO / "hardware/breakout/netlist-contract.json").read_text())["nets"]
     fn = {p: (n, f) for n, nodes in nets.items() for u, p, f, *_ in nodes if u == "U65"}
     assert fn["12"] == ("ISO_5V", "VDD2_12") and fn["9"] == ("INTAN_GND", "GND2_9"), fn
+    assert j.K35_EXCEPTIONS == {("U65", "9"): 5.5}
     pour = ("[via(n, *pad_xy(r, p)) for r, p, n in (('U65', '12', 'ISO_5V'), ('U65', '9', "
             "'INTAN_GND'), ('C142', '1', 'ISO_5V'), ('C142', '2', 'INTAN_GND'))];"
             "zone('INTAN_GND', 'In1.Cu', 110, 121.5, 240, 179);"
             "zone('ISO_5V', 'In4.Cu', 110, 121.5, 240, 179)")
-    near = "x, y = pad_xy('C142', '1'); move('C142', x - 0.8, y + 0.775);" + pour
-    boards = make_boards(tmp_path, [pour, near])
-    for code, want, dist in ((pour, "FAIL", "2.25 / 5.30 mm"), (near, "PASS", "joined to both")):
+    # C142 slides along the line from U65 pin 9 through its own pad 2 until that is 5.6 mm
+    far = ("cx, cy = pad_xy('C142', '2'); px, py = pad_xy('U65', '9');"
+           "d = ((cx - px) ** 2 + (cy - py) ** 2) ** 0.5; k = (5.6 - d) / d;"
+           "f = b.FindFootprintByReference('C142').GetPosition();"
+           "move('C142', pcbnew.ToMM(f.x) + (cx - px) * k, pcbnew.ToMM(f.y) + (cy - py) * k);"
+           + pour)
+    boards = make_boards(tmp_path, [pour, far])
+    for code, want, dist in ((pour, "PASS", "2.25 / 5.30 mm, joined to both pins; pin 9 at 5.30 mm"
+                              " is within its named exception of 5.5 mm (ruling 138)"),
+                             (far, "FAIL", "/ 5.60 mm)")):
         _, js, _ = run_judge(boards[code], "--skip-drc", json_out=tmp_path / f"{want}.json")
         c = clause(checks(js)["K-35"], "the ACSL-6420's supply pair")
         ev = " ".join(c["evidence"])
         assert c["status"] == want and "U65 pins 12/9" in ev and dist in ev, c
+        assert "U65 pin 9 within 5.5 mm (ruling 138)" in c["clause"], c
+
+
+def test_k35_exception_is_u65_pin_9_only():
+    """Ruling 138 names one pin. Every other supply pin of every optocoupler on the board, from
+    the contract, is held to 5.0 mm: a pad 5.3 mm off fails there, and passes only at U65 pin 9,
+    which fails at 5.6."""
+    j = _judge_module()
+    c = json.loads((REPO / "hardware/breakout/netlist-contract.json").read_text())
+    optos = sorted(u for u, v in c["component_values"].items() if v.startswith("ACSL-6"))
+    pins = {(u, p) for nodes in c["nets"].values() for u, p, *_ in nodes if u in optos}
+    supply = [(u, p) for u in optos for p in
+              (("10", "9", "15", "16") if c["component_values"][u].startswith("ACSL-6400")
+               else ("12", "9"))]
+    assert len(optos) == 7 and set(supply) <= pins and len(supply) == 26, (optos, supply)
+    for u, p in supply:
+        assert j.k35_limit(u, p) == (5.5 if (u, p) == ("U65", "9") else 5.0), (u, p)
+        assert (5.3 <= j.k35_limit(u, p)) == ((u, p) == ("U65", "9")), (u, p)
+    assert 5.6 > j.k35_limit("U65", "9")
 
 
 # a plane of +5V from D3's via at (156.5, 25.3) to a via beside R122, `w` mm wide in the middle

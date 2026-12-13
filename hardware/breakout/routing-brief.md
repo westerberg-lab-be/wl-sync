@@ -644,7 +644,8 @@ python3 hardware/gen/route_breakout.py build     # leaves the placement in build
 - `K-23`: a 2-gang block fitted and moved by hand is a matter of access, not of copper.
 
 Two more were waived until 2026-12-13 and are judged now (ruling 136). `K-35`: `U65`, an
-ACSL-6420, has one supply pair, pins 12 and 9, held to the others' 5 mm. `N-10`: a path from
+ACSL-6420, has one supply pair, pins 12 and 9, held to the others' 5 mm, but for pin 9's
+5.5 mm (ruling 138, K-35's one named exception: `C142` stands 5.30 mm off it). `N-10`: a path from
 `D3` through the `+5V` plane passes on an upper bound of its resistance.
 
 `--reference` matters once the routed board is on `main`: without it FIXED compares the
