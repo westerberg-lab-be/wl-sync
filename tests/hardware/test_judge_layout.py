@@ -20,7 +20,7 @@ Each runs the judge in a subprocess, as a person would.
 4. Region mode, and --allow-not-checked.
 
 Rev B (task 7 of docs/superpowers/plans/2026-12-07-breakout-rev-b.md, 2026-12-07). The
-committed board and route files stay rev A's until task 12, so "the board" here is no longer
+committed board and route files were rev A's until task 12, so "the board" here is no longer
 the committed board less its copper: it is rev B's placed board, built FRESH by the generator
 into a temporary directory, as tests/hardware/test_breakout_placement.py builds it (the
 netlist exported from the committed schematic, then `gen_breakout_pcb.py --net --out`). It
@@ -942,8 +942,8 @@ def test_judge_no_mux_out():
 
 def test_judge_rules_are_the_generators():
     """The judge grades against the rules the generator writes from today's sources, not the
-    committed files (rev A's until task 12): its .kicad_pro and .kicad_dru are byte for byte
-    the ones the generator wrote beside the placed board."""
+    committed files (equal to them since task 12, ruling 142): its .kicad_pro and .kicad_dru
+    are byte for byte the ones the generator wrote beside the placed board."""
     j = _judge_module()
     c = json.loads((HW / "netlist-contract.json").read_text())
     pro, dru = j.rules_texts(c)

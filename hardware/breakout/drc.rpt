@@ -1,108 +1,238 @@
 ** Drc report for breakout.kicad_pcb **
-** Created on 2026-12-05T14:36:03 **
-** Report includes: Errors, Warnings, Exclusions **
+** Created on 2026-12-13T09:13:38 **
+** Report includes: Errors, Warnings **
 
-** Found 24 DRC violations **
+** Found 22 DRC violations **
 [silk_edge_clearance]: Silkscreen clipped by board edge
     Rule: board setup constraints silk; warning
-    @(69.0000 mm, 102.3000 mm): Polygon on Edge.Cuts
-    @(67.9400 mm, 115.9400 mm): Segment of U57 on F.Silkscreen
+    @(117.3000 mm, 119.0000 mm): Polygon on Edge.Cuts
+    @(139.8650 mm, 118.9026 mm): Segment of C162 on F.Silkscreen
 [silk_edge_clearance]: Silkscreen clipped by board edge
     Rule: board setup constraints silk; warning
-    @(69.0000 mm, 102.3000 mm): Polygon on Edge.Cuts
-    @(72.0600 mm, 126.0600 mm): Segment of U57 on F.Silkscreen
+    @(117.3000 mm, 119.0000 mm): Polygon on Edge.Cuts
+    @(142.1350 mm, 118.9026 mm): Segment of C162 on F.Silkscreen
 [silk_edge_clearance]: Silkscreen clipped by board edge
     Rule: board setup constraints silk; warning
-    @(69.0000 mm, 102.3000 mm): Polygon on Edge.Cuts
-    @(67.9400 mm, 151.9400 mm): Segment of U61 on F.Silkscreen
+    @(74.0000 mm, 96.3000 mm): Polygon on Edge.Cuts
+    @(72.9400 mm, 121.9400 mm): Segment of U58 on F.Silkscreen
 [silk_edge_clearance]: Silkscreen clipped by board edge
     Rule: board setup constraints silk; warning
-    @(69.0000 mm, 102.3000 mm): Polygon on Edge.Cuts
-    @(72.0600 mm, 162.0600 mm): Segment of U61 on F.Silkscreen
+    @(74.0000 mm, 96.3000 mm): Polygon on Edge.Cuts
+    @(77.0600 mm, 132.0600 mm): Segment of U58 on F.Silkscreen
 [silk_edge_clearance]: Silkscreen clipped by board edge
     Rule: board setup constraints silk; warning
-    @(113.2500 mm, 164.0000 mm): Polygon on Edge.Cuts
-    @(150.6200 mm, 179.5800 mm): Segment of U2 on F.Silkscreen
+    @(74.0000 mm, 96.3000 mm): Polygon on Edge.Cuts
+    @(72.9400 mm, 157.9400 mm): Segment of U60 on F.Silkscreen
 [silk_edge_clearance]: Silkscreen clipped by board edge
     Rule: board setup constraints silk; warning
-    @(113.2500 mm, 164.0000 mm): Polygon on Edge.Cuts
-    @(162.0000 mm, 158.0400 mm): Segment of U2 on F.Silkscreen
+    @(74.0000 mm, 96.3000 mm): Polygon on Edge.Cuts
+    @(77.0600 mm, 168.0600 mm): Segment of U60 on F.Silkscreen
 [silk_edge_clearance]: Silkscreen clipped by board edge
     Rule: board setup constraints silk; warning
-    @(69.0000 mm, 102.3000 mm): Polygon on Edge.Cuts
-    @(67.9400 mm, 127.9400 mm): Segment of U58 on F.Silkscreen
+    @(74.0000 mm, 96.3000 mm): Polygon on Edge.Cuts
+    @(72.9400 mm, 97.9400 mm): Segment of U56 on F.Silkscreen
 [silk_edge_clearance]: Silkscreen clipped by board edge
     Rule: board setup constraints silk; warning
-    @(69.0000 mm, 102.3000 mm): Polygon on Edge.Cuts
-    @(72.0600 mm, 138.0600 mm): Segment of U58 on F.Silkscreen
+    @(74.0000 mm, 96.3000 mm): Polygon on Edge.Cuts
+    @(77.0600 mm, 108.0600 mm): Segment of U56 on F.Silkscreen
 [silk_edge_clearance]: Silkscreen clipped by board edge
     Rule: board setup constraints silk; warning
-    @(69.0000 mm, 102.3000 mm): Polygon on Edge.Cuts
-    @(57.5700 mm, 176.9650 mm): Segment of U62 on F.Silkscreen
+    @(74.0000 mm, 96.3000 mm): Polygon on Edge.Cuts
+    @(72.9400 mm, 133.9400 mm): Segment of U59 on F.Silkscreen
 [silk_edge_clearance]: Silkscreen clipped by board edge
     Rule: board setup constraints silk; warning
-    @(69.0000 mm, 102.3000 mm): Polygon on Edge.Cuts
-    @(77.2900 mm, 183.2850 mm): Segment of U62 on F.Silkscreen
+    @(74.0000 mm, 96.3000 mm): Polygon on Edge.Cuts
+    @(77.0600 mm, 144.0600 mm): Segment of U59 on F.Silkscreen
 [silk_edge_clearance]: Silkscreen clipped by board edge
     Rule: board setup constraints silk; warning
-    @(69.0000 mm, 102.3000 mm): Polygon on Edge.Cuts
-    @(67.9400 mm, 163.9400 mm): Segment of U60 on F.Silkscreen
+    @(117.3000 mm, 119.0000 mm): Polygon on Edge.Cuts
+    @(131.2600 mm, 129.7400 mm): Segment of U63 on F.Silkscreen
 [silk_edge_clearance]: Silkscreen clipped by board edge
     Rule: board setup constraints silk; warning
-    @(69.0000 mm, 102.3000 mm): Polygon on Edge.Cuts
-    @(72.0600 mm, 174.0600 mm): Segment of U60 on F.Silkscreen
+    @(117.3000 mm, 119.0000 mm): Polygon on Edge.Cuts
+    @(139.1200 mm, 112.5000 mm): Segment of U63 on F.Silkscreen
 [silk_edge_clearance]: Silkscreen clipped by board edge
     Rule: board setup constraints silk; warning
-    @(69.0000 mm, 102.3000 mm): Polygon on Edge.Cuts
-    @(67.9400 mm, 103.9400 mm): Segment of U56 on F.Silkscreen
+    @(117.3000 mm, 119.0000 mm): Polygon on Edge.Cuts
+    @(143.6200 mm, 134.5800 mm): Segment of U2 on F.Silkscreen
 [silk_edge_clearance]: Silkscreen clipped by board edge
     Rule: board setup constraints silk; warning
-    @(69.0000 mm, 102.3000 mm): Polygon on Edge.Cuts
-    @(72.0600 mm, 114.0600 mm): Segment of U56 on F.Silkscreen
+    @(117.3000 mm, 119.0000 mm): Polygon on Edge.Cuts
+    @(155.0000 mm, 113.0400 mm): Segment of U2 on F.Silkscreen
 [silk_edge_clearance]: Silkscreen clipped by board edge
     Rule: board setup constraints silk; warning
-    @(113.2500 mm, 164.0000 mm): Polygon on Edge.Cuts
-    @(138.2600 mm, 174.7400 mm): Segment of U63 on F.Silkscreen
+    @(74.0000 mm, 96.3000 mm): Polygon on Edge.Cuts
+    @(72.9400 mm, 145.9400 mm): Segment of U61 on F.Silkscreen
 [silk_edge_clearance]: Silkscreen clipped by board edge
     Rule: board setup constraints silk; warning
-    @(113.2500 mm, 164.0000 mm): Polygon on Edge.Cuts
-    @(146.1200 mm, 157.5000 mm): Segment of U63 on F.Silkscreen
+    @(74.0000 mm, 96.3000 mm): Polygon on Edge.Cuts
+    @(77.0600 mm, 156.0600 mm): Segment of U61 on F.Silkscreen
 [silk_edge_clearance]: Silkscreen clipped by board edge
     Rule: board setup constraints silk; warning
-    @(113.2500 mm, 164.0000 mm): Polygon on Edge.Cuts
-    @(146.8650 mm, 163.9026 mm): Segment of C162 on F.Silkscreen
+    @(117.3000 mm, 119.0000 mm): Polygon on Edge.Cuts
+    @(118.9400 mm, 122.0600 mm): Segment of U65 on F.Silkscreen
 [silk_edge_clearance]: Silkscreen clipped by board edge
     Rule: board setup constraints silk; warning
-    @(113.2500 mm, 164.0000 mm): Polygon on Edge.Cuts
-    @(149.1350 mm, 163.9026 mm): Segment of C162 on F.Silkscreen
+    @(117.3000 mm, 119.0000 mm): Polygon on Edge.Cuts
+    @(129.0600 mm, 117.9400 mm): Segment of U65 on F.Silkscreen
 [silk_edge_clearance]: Silkscreen clipped by board edge
     Rule: board setup constraints silk; warning
-    @(69.0000 mm, 102.3000 mm): Polygon on Edge.Cuts
-    @(67.9400 mm, 139.9400 mm): Segment of U59 on F.Silkscreen
+    @(33.3200 mm, 92.7500 mm): Polygon on Edge.Cuts
+    @(34.9650 mm, 106.4300 mm): Segment of U62 on F.Silkscreen
 [silk_edge_clearance]: Silkscreen clipped by board edge
     Rule: board setup constraints silk; warning
-    @(69.0000 mm, 102.3000 mm): Polygon on Edge.Cuts
-    @(72.0600 mm, 150.0600 mm): Segment of U59 on F.Silkscreen
+    @(33.3200 mm, 92.7500 mm): Polygon on Edge.Cuts
+    @(41.2850 mm, 86.7100 mm): Segment of U62 on F.Silkscreen
 [silk_edge_clearance]: Silkscreen clipped by board edge
     Rule: board setup constraints silk; warning
-    @(113.2500 mm, 164.0000 mm): Polygon on Edge.Cuts
-    @(114.4400 mm, 167.0600 mm): Segment of U64 on F.Silkscreen
+    @(74.0000 mm, 96.3000 mm): Polygon on Edge.Cuts
+    @(72.9400 mm, 109.9400 mm): Segment of U57 on F.Silkscreen
 [silk_edge_clearance]: Silkscreen clipped by board edge
     Rule: board setup constraints silk; warning
-    @(113.2500 mm, 164.0000 mm): Polygon on Edge.Cuts
-    @(124.5600 mm, 162.9400 mm): Segment of U64 on F.Silkscreen
-[silk_edge_clearance]: Silkscreen clipped by board edge
-    Rule: board setup constraints silk; warning
-    @(113.2500 mm, 164.0000 mm): Polygon on Edge.Cuts
-    @(125.9400 mm, 167.0600 mm): Segment of U65 on F.Silkscreen
-[silk_edge_clearance]: Silkscreen clipped by board edge
-    Rule: board setup constraints silk; warning
-    @(113.2500 mm, 164.0000 mm): Polygon on Edge.Cuts
-    @(136.0600 mm, 162.9400 mm): Segment of U65 on F.Silkscreen
+    @(74.0000 mm, 96.3000 mm): Polygon on Edge.Cuts
+    @(77.0600 mm, 120.0600 mm): Segment of U57 on F.Silkscreen
 
 ** Found 0 unconnected pads **
 
-** Found 0 Footprint errors **
+** Found 46 Footprint errors **
+[footprint_symbol_mismatch]: Footprint attributes don't match symbol: 'Exclude from bill of materials' settings differ
+    Local override; warning
+    @(166.0000 mm, 50.0000 mm): Footprint J56
+[footprint_symbol_mismatch]: Footprint attributes don't match symbol: 'Exclude from bill of materials' settings differ
+    Local override; warning
+    @(172.0000 mm, 37.5000 mm): Footprint NT1
+[footprint_symbol_mismatch]: Footprint attributes don't match symbol: 'Exclude from bill of materials' settings differ
+    Local override; warning
+    @(167.5000 mm, 41.5000 mm): Footprint NT2
+[footprint_symbol_mismatch]: Footprint attributes don't match symbol: 'Exclude from bill of materials' settings differ
+    Local override; warning
+    @(167.5000 mm, 44.5000 mm): Footprint NT3
+[footprint_symbol_mismatch]: Footprint attributes don't match symbol: 'Exclude from bill of materials' settings differ
+    Local override; warning
+    @(195.2500 mm, 30.0000 mm): Footprint TP1
+[footprint_symbol_mismatch]: Footprint attributes don't match symbol: 'Exclude from bill of materials' settings differ
+    Local override; warning
+    @(189.7500 mm, 31.0000 mm): Footprint TP2
+[footprint_symbol_mismatch]: Footprint attributes don't match symbol: 'Exclude from bill of materials' settings differ
+    Local override; warning
+    @(152.7500 mm, 30.7500 mm): Footprint TP3
+[footprint_symbol_mismatch]: Footprint attributes don't match symbol: 'Exclude from bill of materials' settings differ
+    Local override; warning
+    @(158.5000 mm, 41.0000 mm): Footprint TP4
+[footprint_symbol_mismatch]: Footprint attributes don't match symbol: 'Exclude from bill of materials' settings differ
+    Local override; warning
+    @(119.0000 mm, 143.0000 mm): Footprint TP5
+[footprint_symbol_mismatch]: Footprint attributes don't match symbol: 'Exclude from bill of materials' settings differ
+    Local override; warning
+    @(129.0000 mm, 143.0000 mm): Footprint TP6
+[footprint_symbol_mismatch]: Footprint attributes don't match symbol: 'Exclude from bill of materials' settings differ
+    Local override; warning
+    @(124.0000 mm, 143.0000 mm): Footprint TP7
+[footprint_symbol_mismatch]: Footprint attributes don't match symbol: 'Exclude from bill of materials' settings differ
+    Local override; warning
+    @(179.2500 mm, 35.0000 mm): Footprint TP8
+[footprint_symbol_mismatch]: Footprint attributes don't match symbol: 'Exclude from bill of materials' settings differ
+    Local override; warning
+    @(162.5000 mm, 41.0000 mm): Footprint TP9
+[footprint_symbol_mismatch]: Footprint attributes don't match symbol: 'Exclude from bill of materials' settings differ
+    Local override; warning
+    @(16.7500 mm, 165.5000 mm): Footprint TP10
+[footprint_symbol_mismatch]: Footprint attributes don't match symbol: 'Exclude from bill of materials' settings differ
+    Local override; warning
+    @(25.2500 mm, 165.5000 mm): Footprint TP11
+[footprint_symbol_mismatch]: Footprint attributes don't match symbol: 'Exclude from bill of materials' settings differ
+    Local override; warning
+    @(128.2500 mm, 133.5000 mm): Footprint TP12
+[footprint_symbol_mismatch]: Footprint attributes don't match symbol: 'Exclude from bill of materials' settings differ
+    Local override; warning
+    @(107.2500 mm, 81.7500 mm): Footprint TP13
+[footprint_symbol_mismatch]: Footprint attributes don't match symbol: 'Exclude from bill of materials' settings differ
+    Local override; warning
+    @(103.7500 mm, 157.0000 mm): Footprint TP14
+[footprint_symbol_mismatch]: Footprint attributes don't match symbol: 'Exclude from bill of materials' settings differ
+    Local override; warning
+    @(129.7500 mm, 155.7500 mm): Footprint TP15
+[footprint_symbol_field_mismatch]: Field 'Description' differs (PCB: '', Schematic: '8-bit buffer/line driver, 3-state outputs')
+    Local override; warning
+    @(88.0000 mm, 34.0000 mm): Footprint U5
+[footprint_symbol_field_mismatch]: Field 'Description' differs (PCB: '', Schematic: '8-bit buffer/line driver, 3-state outputs')
+    Local override; warning
+    @(107.0000 mm, 34.0000 mm): Footprint U6
+[footprint_symbol_field_mismatch]: Field 'Description' differs (PCB: '', Schematic: '8-bit buffer/line driver, 3-state outputs')
+    Local override; warning
+    @(126.0000 mm, 34.0000 mm): Footprint U7
+[footprint_symbol_field_mismatch]: Field 'Description' differs (PCB: '', Schematic: '8-bit buffer/line driver, 3-state outputs')
+    Local override; warning
+    @(88.0000 mm, 97.5000 mm): Footprint U8
+[footprint_symbol_field_mismatch]: Field 'Description' differs (PCB: '', Schematic: '8-bit buffer/line driver, 3-state outputs')
+    Local override; warning
+    @(89.0000 mm, 115.5000 mm): Footprint U9
+[footprint_symbol_field_mismatch]: Field 'Description' differs (PCB: '', Schematic: '8-bit buffer/line driver, 3-state outputs')
+    Local override; warning
+    @(89.0000 mm, 158.7500 mm): Footprint U10
+[footprint_symbol_field_mismatch]: Field 'Description' differs (PCB: '', Schematic: '8-bit buffer/line driver, 3-state outputs')
+    Local override; warning
+    @(141.5000 mm, 53.5000 mm): Footprint U11
+[footprint_symbol_field_mismatch]: Field 'Description' differs (PCB: '', Schematic: 'Quad 2-input OR gate')
+    Local override; warning
+    @(130.0000 mm, 105.5000 mm): Footprint U12
+[footprint_symbol_field_mismatch]: Field 'Description' differs (PCB: '', Schematic: 'Hex Schmitt-trigger inverter')
+    Local override; warning
+    @(110.0000 mm, 105.5000 mm): Footprint U13
+[footprint_symbol_field_mismatch]: Field 'Description' differs (PCB: '', Schematic: 'Dual retriggerable monostable multivibrator with reset')
+    Local override; warning
+    @(120.0000 mm, 105.5000 mm): Footprint U69
+[footprint_symbol_field_mismatch]: Field 'Description' differs (PCB: '', Schematic: '8-bit buffer/line driver, 3-state outputs')
+    Local override; warning
+    @(97.0000 mm, 97.5000 mm): Footprint U70
+[footprint_symbol_field_mismatch]: Field 'Description' differs (PCB: '', Schematic: '8-bit buffer/line driver, 3-state outputs')
+    Local override; warning
+    @(98.0000 mm, 115.5000 mm): Footprint U71
+[footprint_symbol_field_mismatch]: Field 'Description' differs (PCB: '', Schematic: '8-bit buffer/line driver, 3-state outputs')
+    Local override; warning
+    @(98.0000 mm, 158.7500 mm): Footprint U72
+[footprint_symbol_field_mismatch]: Field 'Description' differs (PCB: '', Schematic: '8-bit buffer/line driver, 3-state outputs')
+    Local override; warning
+    @(150.5000 mm, 53.5000 mm): Footprint U73
+[footprint_symbol_field_mismatch]: Field 'Description' differs (PCB: '', Schematic: '8-bit buffer/line driver, 3-state outputs')
+    Local override; warning
+    @(140.0000 mm, 84.0000 mm): Footprint U14
+[footprint_symbol_field_mismatch]: Field 'Description' differs (PCB: '', Schematic: '8-bit buffer/line driver, 3-state outputs')
+    Local override; warning
+    @(113.0000 mm, 84.0000 mm): Footprint U15
+[footprint_symbol_field_mismatch]: Field 'Description' differs (PCB: '', Schematic: '8-bit buffer/line driver, 3-state outputs')
+    Local override; warning
+    @(124.0000 mm, 84.0000 mm): Footprint U74
+[footprint_symbol_mismatch]: Footprint attributes don't match symbol: 'Exclude from bill of materials' settings differ
+    Local override; warning
+    @(187.2500 mm, 58.7500 mm): Footprint TP16
+[footprint_symbol_mismatch]: Footprint attributes don't match symbol: 'Exclude from bill of materials' settings differ
+    Local override; warning
+    @(185.2500 mm, 64.5000 mm): Footprint TP17
+[footprint_symbol_mismatch]: Footprint attributes don't match symbol: 'Exclude from bill of materials' settings differ
+    Local override; warning
+    @(190.7500 mm, 53.5000 mm): Footprint TP18
+[footprint_symbol_mismatch]: Footprint attributes don't match symbol: 'Exclude from bill of materials' settings differ
+    Local override; warning
+    @(189.2500 mm, 62.0000 mm): Footprint TP19
+[footprint_symbol_mismatch]: Footprint attributes don't match symbol: 'Exclude from bill of materials' settings differ
+    Local override; warning
+    @(182.5000 mm, 35.7500 mm): Footprint TP20
+[footprint_symbol_mismatch]: Footprint attributes don't match symbol: 'Exclude from bill of materials' settings differ
+    Local override; warning
+    @(189.2500 mm, 41.0000 mm): Footprint TP21
+[footprint_symbol_mismatch]: Footprint attributes don't match symbol: 'Exclude from bill of materials' settings differ
+    Local override; warning
+    @(192.5000 mm, 42.5000 mm): Footprint TP22
+[footprint_symbol_mismatch]: Footprint attributes don't match symbol: 'Exclude from bill of materials' settings differ
+    Local override; warning
+    @(189.7500 mm, 36.2500 mm): Footprint TP23
+[footprint_symbol_mismatch]: Footprint attributes don't match symbol: 'Exclude from bill of materials' settings differ
+    Local override; warning
+    @(139.0000 mm, 132.5000 mm): Footprint NT4
+[footprint_symbol_field_mismatch]: Field 'Description' differs (PCB: '', Schematic: '8-bit INVERTING buffer/line driver, 3-state outputs')
+    Local override; warning
+    @(124.0000 mm, 153.0000 mm): Footprint U75
 
 ** Ignored checks **
     - Footprint has no courtyard defined

@@ -6,9 +6,11 @@ each panel connector at its panel position; no part on the wrong side of a barri
 copper in a slot. A part on the wrong side of a barrier leaves the netlist, ERC and DRC all
 clean, so nothing else in this repository would say a word.
 
-Rev B (task 6 of `docs/superpowers/plans/2026-12-07-breakout-rev-b.md`, 2026-12-07). The
-committed `hardware/breakout/breakout.kicad_pcb` stays rev A's routed board until task 12, so
-the tests here judge a FRESH build: the module fixture exports the netlist from the committed
+Rev B (task 6 of `docs/superpowers/plans/2026-12-07-breakout-rev-b.md`, 2026-12-07). Since
+task 12 the committed `hardware/breakout/breakout.kicad_pcb` is rev B's routed board, and the
+tests under "the committed board" check it, and its rules files, without KiCad, so CI does
+too. The tests under "the placed board" judge a FRESH build: the module fixture exports the
+netlist from the committed
 schematic into pytest's temporary directory and runs the generator into it, as a person would
 (`gen_breakout_pcb.py --net <netlist> --out <dir>`). The generator refuses to write a board
 that fails `run_checks()`, so a placement that fails its check is an error here, not a skip.
@@ -206,6 +208,75 @@ def test_declarations_name_only_parts_that_exist(contract):
         assert set(table) <= parts, sorted(set(table) - parts)
     assert {r for r, _p in chk.FOREIGN_SEED_PADS} <= parts
     assert set(chk.EXPECTED_CROSSINGS) <= set(contract["nets"])
+
+
+# ---- the committed board and its rules files: no KiCad needed, so these run in CI --------
+# Rev B's task 12: hardware/breakout/breakout.kicad_pcb is rev B's routed board (the driver's
+# build, through stage 13), so CI checks its placement again without KiCad, as it checked rev
+# A's: the check reads the board file as text.
+@pytest.fixture(scope="module")
+def committed_text() -> str:
+    return (HW / "breakout.kicad_pcb").read_text()
+
+
+def test_committed_board_passes_the_placement_check(committed_text, contract):
+    fails, report = chk.run_checks(
+        committed_text, contract,
+        (HW / "breakout.kicad_pro").read_text(), (HW / "breakout.kicad_dru").read_text(),
+    )
+    assert fails == [], "\n".join(fails[:40])
+    assert report["placed"] == report["netlist_refs"] + len(chk.MECHANICAL)
+    assert report["pads_on_wrong_side"] == 0
+    assert report["pads_in_slots"] == 0
+    assert report["panel_connectors"] == len(chk.PANEL)
+    assert report["slots"] == 3
+    assert report["straddlers"] == len(chk.STRADDLERS)
+    assert report["routed_items"] > 0          # the routed board, not a placed one
+
+
+def test_committed_board_check_fails_a_part_moved_across_a_barrier(committed_text, contract):
+    """The control for the test above, on the same committed text: R123, an NI-side pull-up
+    (NI_5V), put in the DGND region."""
+    fails, _ = chk.run_checks(_move(committed_text, "R123", 140.0, 60.0), contract)
+    assert any(f.startswith("4:") and "R123" in f for f in fails), fails[:5]
+
+
+def test_committed_rules_files_are_the_generators(contract):
+    """The committed breakout.kicad_pro and .kicad_dru are what gen_breakout_pcb.rules_for
+    writes for the committed contract, which is what the layout judge stages its DRC with
+    (judge_layout.rules_texts). So kicad-cli run on hardware/breakout/ (the drc.rpt gate)
+    reads the rules the judge reads."""
+    import gen_breakout_pcb as gen
+    import judge_layout
+    committed = ((HW / "breakout.kicad_pro").read_text(), (HW / "breakout.kicad_dru").read_text())
+    assert gen.rules_for(contract) == committed
+    assert judge_layout.rules_texts(contract) == committed
+
+
+def test_project_file_switches_no_rule_off(contract):
+    """A project file can switch a DRC or ERC check off unnoticed (a lesson from another lab
+    repository; ruling 142): neither the committed project nor the judge's sets a severity to
+    "ignore", and check 7 fails one that does."""
+    import judge_layout
+    for text in ((HW / "breakout.kicad_pro").read_text(), judge_layout.rules_texts(contract)[0]):
+        assert chk.ignored_rules(json.loads(text)) == []
+
+
+def test_a_project_file_that_ignores_a_rule_fails(committed_text, contract):
+    pro = json.loads((HW / "breakout.kicad_pro").read_text())
+    dru = (HW / "breakout.kicad_dru").read_text()
+    for where in ("drc", "erc"):
+        bad = json.loads(json.dumps(pro))
+        if where == "drc":
+            bad["board"]["design_settings"]["rule_severities"] = {"clearance": "ignore",
+                                                                  "silk_overlap": "warning"}
+        else:
+            bad["erc"] = {"rule_severities": {"pin_not_connected": "ignore"}}
+        fails, _ = chk.run_checks(committed_text, contract, json.dumps(bad), dru)
+        assert [f for f in fails if f.startswith("7:")] == [
+            f"7: breakout.kicad_pro switches off {where}:"
+            f"{'clearance' if where == 'drc' else 'pin_not_connected'} (\"ignore\"); "
+            "set it to error or warning, or remove it (ruling 142)"], fails[:5]
 
 
 # ---- the placed board -------------------------------------------------------------------

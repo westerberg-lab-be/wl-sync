@@ -37,9 +37,9 @@ FOUR LAYERS.
 1. Gates. DRC with --severity-all and breakout's rules loaded: the board is staged in a
    temporary directory as `breakout.kicad_pcb` beside breakout.kicad_pro and
    breakout.kicad_dru as the generator writes them from today's sources (rules_texts(): the
-   committed files are rev A's until rev B's task 12, and a router's own copies are never
-   read), and copies of fp-lib-table and sym-lib-table, with `../lib` resolving to
-   hardware/lib, because kicad-cli loads rules and net classes only from files named after
+   committed files are the same since rev B's task 12, ruling 142, and a router's own
+   copies are never read), and copies of fp-lib-table and sym-lib-table, with `../lib`
+   resolving to hardware/lib, because kicad-cli loads rules and net classes only from files named after
    the board. That the rules were loaded is PROVED, not assumed: a second staged copy gets
    one 0.5 mm track on `P5_RAW`, which only the custom rule "N-1 INLET track width" can
    flag, and only when the project's net classes put `P5_RAW` in INLET. The DRC classes are
@@ -120,7 +120,8 @@ PENDING = "PENDING"   # partial mode only: a requirement whose nets are not all 
 # ---------------------------------------------------------------------------------------
 # B-21: the straddlers' own silk outlines cross their slots' board edge, two findings
 # each (routing-brief.md §5, §7). Rev A's twelve gave 24; rev B's eleven (U64 removed) give
-# 22 (ruling 90). Counted from the placement check's STRADDLERS, so it cannot drift from them.
+# 22 (ruling 90; the routed board gives the same, ruling 141). Counted from the placement
+# check's STRADDLERS, so it cannot drift from them.
 ACCEPTED_DRC = {"silk_edge_clearance": 2 * len(cbp.STRADDLERS)}
 SPLIT_X = cbp.SPLIT_X                                # the AGND/DGND split (B-1, ruling 74)
 INTAN_LINE_Y = cbp.INTAN_LINE_Y                      # the Intan island's back (ruling 77)
@@ -3660,8 +3661,9 @@ _RULES: dict = {}
 def rules_texts(contract: dict | None = None) -> tuple[str, str]:
     """(breakout.kicad_pro, breakout.kicad_dru) as the generator writes them for the
     contract (gen_breakout_pcb.rules_for; task 7, ruling 92). The judge never reads the
-    committed rules files, which are rev A's until rev B's task 12, nor any copy beside the
-    board it judges, which a router could have changed: the rules are today's sources'."""
+    committed rules files (equal to these since rev B's task 12, ruling 142), nor any copy
+    beside the board it judges, which a router could have changed: the rules are today's
+    sources'."""
     if contract is None:
         contract = json.loads(cbp.CONTRACT_PATH.read_text())
     k = json.dumps(contract, sort_keys=True)

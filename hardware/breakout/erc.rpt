@@ -1,13 +1,10 @@
-ERC report (2026-11-20T13:20:05, Encoding UTF8)
+ERC report (2026-12-13T09:14:31, Encoding UTF8)
 Report includes: Errors, Warnings
 
 ***** Sheet /
 [isolated_pin_label]: Label connected to only one pin
     ; warning
     @(10.16 mm, 317.50 mm): Global Label 'USB_VBUS_PI'
-[isolated_pin_label]: Label connected to only one pin
-    ; warning
-    @(60.96 mm, 80.01 mm): Global Label 'OPTO_INTAN_SPARE1_IN'
 [isolated_pin_label]: Label connected to only one pin
     ; warning
     @(119.38 mm, 77.47 mm): Global Label 'OPTO_INTAN_SPARE2_ISO'
@@ -22,7 +19,7 @@ Report includes: Errors, Warnings
 
 ***** Sheet /analog-ni/
 
-***** Sheet /mux-intan/
+***** Sheet /intan-analog/
 
 ***** Sheet /comparators/
 
@@ -32,7 +29,7 @@ Report includes: Errors, Warnings
 
 ***** Sheet /control-usb-i2c/
 
- ** ERC messages: 3  Errors 0  Warnings 3
+ ** ERC messages: 2  Errors 0  Warnings 2
 
  ** Ignored checks:
     - Global label only appears once in the schematic

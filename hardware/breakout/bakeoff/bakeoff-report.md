@@ -3,7 +3,8 @@
 Task R1c of `docs/superpowers/plans/2026-11-22-breakout-routing.md`, 2026-11-24. Our routing
 engine (task R1a) and Quilter routed the NI island of the breakout board, and the judge
 (`hardware/gen/judge_layout.py`) graded them. **The user's decision: our engine routes every
-stage, with Quilter's numbers as its targets.** The rest of this report is the evidence.
+stage, with Quilter's numbers as its targets.** Sections 1 to 7 are the evidence. Section 8
+is rev B's verdict (2026-12-13): our router's board is kept.
 
 Sources, cited below by short name:
 
@@ -220,3 +221,83 @@ never fails a stage. A judge miss always does.
 - `grade_all.py`: the blind grading. Its run-2 output is grading-run2.
 - `engine/`: our candidate's extract, stage, apply and `run.sh`.
 - `count_drc.py`: the counts behind sections 2 and 3.
+
+## 8. Rev B (2026-12-07 to 2026-12-13): the verdict
+
+Task 12 of `docs/superpowers/plans/2026-12-07-breakout-rev-b.md` picks the routed board.
+**Our router's board is kept.** No outside router's copper is in it: Quilter never routed
+rev B, and the three KiCadRoutingTools trials were not imported. The plan's rule (judge exit
+0, the fewest accepted DRC items, 0 unconnected; ours on a tie) had one candidate to apply
+to.
+
+Sources, cited below by short name. All are in the main checkout and git-ignored, or on a
+local branch that was never pushed:
+
+| Short name | Where |
+|---|---|
+| rev-B ledger | `.superpowers/sdd/2026-12-07-breakout-rev-b/progress.md` |
+| KRT-1 | `.superpowers/sdd/2026-12-07-breakout-rev-b/task-8-krt-report.md` (2026-12-07) |
+| KRT-2 | `.superpowers/sdd/2026-12-07-breakout-rev-b/task-11-krt-report.md` (2026-12-08) |
+| KRT-3 | `.superpowers/sdd/2026-12-07-breakout-rev-b/task-11-krt6-report.md` (2026-12-12); its route data and grades on the local branch `breakout-rev-b-krt6-wip`, 29f5616, under `hardware/breakout/bakeoff/krt6/` |
+| Task 12 report | `.superpowers/sdd/2026-12-07-breakout-rev-b/task-12-report.md`: the gates on our board |
+
+### 8.1 Quilter: dropped before it routed
+
+The plan made Quilter rev B's outside router (its Task 8). The package was built from the
+placed board at b6fbd70 and never uploaded. The user, 2026-12-07 (rev-B ledger): "Skip
+Quilter". Rev B has no Quilter candidate, and `bakeoff/revb/` was never made.
+
+### 8.2 KiCadRoutingTools: three trials, none imported
+
+The user asked for KiCadRoutingTools (github.com/drandyhaas/KiCadRoutingTools, v0.24.5,
+3235ba66e, run locally) on 2026-12-07 (rev-B ledger), and it became rev B's outside arm. It
+reads KiCad's `.kicad_pro` and `.kicad_dru`, which Quilter could not (section 1). Each
+trial was graded by the same judge.
+
+| | KRT-1 | KRT-2 | KRT-3, KRT alone (run gc) | KRT-3, hybrid (run va) |
+|---|---|---|---|---|
+| copper layers | 4 | 4 | 6, one new signal layer (F / GND / power / signal / GND / B) | the same |
+| what it routed | the whole placed board, `autoroute.py --keep-placement` | the 143 stage-11 nets, on our stages 02 to 10, locked | the same 143 | the same, with our K-33 legs laid first as fixed copper |
+| connected | 57 open by its own count; 88 unrouted by the judge; 161 unconnected by KiCad's DRC | 121 of 143 | **143 of 143** | 139 of 143 |
+| connected and breaking no rule | | | 118 | **139** |
+| KiCad DRC, outside the accepted silk | 1570 (1592 in all) | 3 | 1 (N-13: 0.583 mm against 0.6) | 0 |
+| judge | exit 1, 20 FAIL | partial, exit 1: DRC, N-16, K-33 | partial, exit 1: DRC, K-33 | partial, exit 1: K-33 (RWD_DLVR_BUF open) |
+| K-33 (equal legs at the buffer pairs) | FAIL | FAIL on all 18 routed BUF nets | FAIL on all 23 BUF nets | PASS on 22 of 23 |
+| plane necks against the 2.0 mm floor | its own two full-board pours, ignoring the split (S-7 FAIL) | +5V and DGND 4 to 1.5 mm; +3V3 7 to 1.7 mm | pass | pass |
+| later stages' pads walled off | | | 28 | 26 |
+| time | pass 1 alone 41 min | 2 h 35 min of runs | 35 min | 44 min |
+
+Why none was imported:
+- **It relaxed the rules to finish.** In KRT-1 it routed at its own 0.1 mm and rewrote the
+  project's `min_clearance` and `min_track_width` to that, below the 0.25 mm and 0.2 mm the
+  board is built on, so the judge's DRC-RULES control no longer held (KRT-1, "Judge"). It
+  has no model of K-33 (equal legs within one net), N-16 against its own net's pad, or
+  plane necks (KRT-2, "Rules KRT cannot express"). KRT-2 and KRT-3 ran it with
+  `--no-fix-drc-settings` and checked those rules afterwards.
+- **Its copper walls later stages.** On KRT-3's best runs, 28 (gc) and 26 (va) pads of
+  stages 12 and 13 had no way out, stage 12's way out of U11.19 was lost, and both crossed
+  the way held for the fan pair (KRT-3, "Is it worth importing").
+- **Our router did the same work whole.** Task 11 routed all 143 stage-11 nets on the stack
+  the user chose on 2026-12-12 (F / GND / signal / signal / power / B), and stages 12 and 13
+  on top (rev-B ledger, tasks 11k to 11o). KRT-3's stack is not that one.
+
+The controller's ruling R36 (rev-B ledger, 2026-12-13) closed the choice on this record.
+
+### 8.3 Our board
+
+`hardware/breakout/breakout.kicad_pcb`, built by `hardware/gen/route_breakout.py build`
+from the route files `routes/stage-02.json` to `stage-13.json` at 83a1a33. Rebuilt on
+2026-12-13, it is byte-identical to the committed file. The gates (Task 12 report):
+
+| | our board |
+|---|---|
+| judge, full (no partial mode), `--reference build/route/placed/breakout.kicad_pcb --allow-not-checked G-1,K-23` | **exit 0**: gates DRC-RULES, DRC, CONNECTIVITY, PLACEMENT PASS (NET-LISTS and REGION N/A); 35 checks PASS; G-1 and K-23 NOT CHECKED, waived (neither can be read from a board file) |
+| KiCad DRC (`drc.rpt`) | 22 violations, all `silk_edge_clearance`, two per straddler (the accepted set, rulings 90 and 141) |
+| unconnected | 0 (KiCad DRC; the driver's build: 0 over all 401 complete nets and the whole board) |
+| schematic parity | 46 warnings, 0 errors, the parts ruling 137 names |
+| vias; connections routed | 1483; 1515 of 1515 |
+| signal track against an octilinear MST | 19690.8 mm against 17130.0 mm, ratio 1.149 |
+| signal copper on the inner layers | In2.Cu 2224.2 mm, In3.Cu 1448.3 mm (the two signal layers); In1.Cu and In4.Cu 0 mm |
+
+Rev B therefore has one candidate. The plan's rule picks it. Its fallback on a tie (ours,
+because a route file rebuilds it) would pick it too.
