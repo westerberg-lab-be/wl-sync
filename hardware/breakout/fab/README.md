@@ -48,11 +48,12 @@ Put these on the PCBWay order (its notes field, or to the engineer who reviews t
    176) in the board's frame (y down), each a 1 mm copper dot in a 3 mm mask opening
    (`Fiducial_1mm_Mask3mm`), no net, off the BOM (ruling 82; rev B design §5). In PCBWay's
    centroid frame (§1a) they are at (5, 100), (420, 80) and (380, 4).
-8. **The MDR68s are consigned.** `J2`, `J3`, `J36` and `J45` are MH Connectors
-   3700-0121-01, which DigiKey and Mouser do not carry (`../breakout-bom-order.csv`). The
-   user has no quote from MH Connectors, so the lab buys the four and sends them to PCBWay
-   with the order; the BOM line says "CONSIGNED". Choose PCBWay's "Combo" (turnkey with some
-   parts consigned) if its form offers it.
+8. **PCBWay sources the MDR68s by MPN** (the user, 2026-12-13). `J2`, `J3`, `J36` and `J45`
+   are MH Connectors 3700-0121-01, 4 per board, with no substitute (BOM line 23). DigiKey and
+   Mouser do not carry it (`../breakout-bom-order.csv`; RS Components and Distrelec list it,
+   at search-result level only), so PCBWay may quote a lead time for it or ask for a source;
+   if it asks, the user can give PCBWay MH Connectors' contact.
+   PCBWay fits the four like the other through-hole parts (ruling 152).
 9. **`NI_5V` draws up to 283 mA through the MDR68's contacts, rated 0.5 A** (MH Connectors'
    drawing, not the 3 A distributors list; `datasheet-params.toml` `[mdr68]`; N-4; rev B adds
    `D48`'s 4.4 mA, task 2). That is 57 % of the rating: no action on the order, but an MDR68
@@ -88,7 +89,7 @@ history (`git log -- hardware/breakout/fab/README.md`).
 | Silkscreen | White | PCBWay: 0.15 mm least line, **0.8 mm least character height** (capabilities): the board's reference text is 0.8 mm |
 | Via treatment | Tented, **with `U3`'s four pad vias plugged** | §0 item 5 |
 | Quantity | **5 PCBs, 1 assembled** | the lab's standard |
-| Assembly | **Turnkey** (Combo, for the consigned MDR68s), top side, SMT and through-hole | §0 item 8 |
+| Assembly | **Turnkey**, top side, SMT and through-hole; PCBWay sources every part, the MDR68s included | §0 item 8 |
 
 Uploads: the Gerbers `breakout-gerber-jlc.zip` (nothing in it is JLCPCB's: the name is
 historical), the BOM `breakout-bom-pcbway.csv` and the centroid `breakout-cpl-pcbway.csv`.
@@ -114,8 +115,8 @@ historical), the BOM `breakout-bom-pcbway.csv` and the centroid `breakout-cpl-pc
   (read 2026-12-06) asks consigned and kitted orders for at least 50 pieces, and 30 over the
   quantity used, of each 0603-1206, SOT, SOD or MELF passive or diode, and 1-5 spare
   expensive parts; for turnkey it "will buy more for the same purpose". A 1-board quote is
-  therefore well above one board's worth of parts. For the consigned MDR68s, send 4 and ask
-  whether PCBWay wants a spare.
+  therefore well above one board's worth of parts. No part is consigned:
+  PCBWay sources the MDR68s too (§0 item 8).
 - **Assembly size**: PCBWay assembles boards up to **250 × 500 mm** (assembly capabilities);
   425 × 180 mm fits with 70 mm to spare on the short side, so rails along the long edges fit.
   The board carries three fiducials (§0 item 7).
@@ -463,8 +464,8 @@ no components (S-4):
 
 - **480 are surface-mount parts a fab places**: every line of the JLCPCB comparison BOM and
   CPL, and the SMD lines of PCBWay's.
-- **36 are through-hole or panel parts**: the 14 dual BNCs, the four MDR68s (consigned, §0
-  item 8), `J19` (DB37), the 13 2.54 mm headers, the reward button `J4`, the chassis stud
+- **36 are through-hole or panel parts**: the 14 dual BNCs, the four MDR68s (sourced by PCBWay,
+  §0 item 8), `J19` (DB37), the 13 2.54 mm headers, the reward button `J4`, the chassis stud
   `J56`, and the two through-hole DC/DC converters `U2` (IH1215D) and `U63` (TMR 1-0511).
   PCBWay fits all but `J4` and `J56` (§1a); on JLCPCB's side all 36 are hand-fit.
 - **12 are DNP** (D-2), none on either BOM: `U62`, `C135`, `C136`, `FB3`, `R120`, `R121`,
@@ -545,7 +546,7 @@ so does `datasheet-params.toml`; the post-reflow corner is the one above.
 
 - **Task 14**, rev B's pre-fab review, and the user's sign-off after it.
 - **The order notes of §0**, put to PCBWay: the stack-up questions (items 2-4), the plugged
-  vias under `U3` (item 5), the LEDs' cathode mark (item 6) and the consigned MDR68s (item 8).
+  vias under `U3` (item 5), the LEDs' cathode mark (item 6) and the MDR68s' source (item 8).
 - **The stock to watch** (§1a): `U3`'s DGNT reel (none at DigiKey; the DGNR reel is the same
   part), the SN74AHCT541PWRG3 (Last Time Buy), `R47`'s RT0603BRD0711KL, `J19`'s 35-piece
   stock.
