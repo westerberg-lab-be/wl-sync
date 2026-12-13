@@ -257,3 +257,6 @@ then crashed after 12 s: its plane helper runs `judge_layout.py` in KiCad's bund
 has no `tomllib`, and the judge imports the placement check. Before a module that
 `judge_layout.py` or `plane_necks.py` imports takes a new import or syntax, run
 `import judge_layout` once in KiCad's Python (`/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/Current/bin/python3`).
+The same read also broke 34 of `test_route_breakout.py`'s tests. They drive the generator on a
+copy of the tree that `make_tree()` lists file by file, and the TOML was not in that list. A
+new file the generator reads goes into `make_tree()` in the same commit.

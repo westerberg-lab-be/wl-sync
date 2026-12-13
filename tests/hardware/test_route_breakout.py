@@ -60,6 +60,8 @@ def make_tree(dst: Path, stages: bool = True) -> Path:
     ignore = shutil.ignore_patterns("__pycache__", "*.pyc")
     shutil.copytree(REPO / "hardware" / "gen", dst / "hardware" / "gen", ignore=ignore)
     shutil.copytree(REPO / "hardware" / "lib", dst / "hardware" / "lib", ignore=ignore)
+    # J19's depth from the board edge is read from [wurth_618037231421] (ruling 156, R38)
+    shutil.copy2(REPO / "hardware" / "datasheet-params.toml", dst / "hardware" / "datasheet-params.toml")
     (dst / "hardware" / "breakout").mkdir(parents=True)
     for f in BREAKOUT_FILES:
         shutil.copy2(REPO / "hardware" / "breakout" / f, dst / "hardware" / "breakout" / f)
