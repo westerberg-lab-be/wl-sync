@@ -128,6 +128,30 @@ print(json.dumps([[round(mm(t.GetPosition().x), 4), round(mm(t.GetPosition().y),
                   for t in b.GetTracks() if t.GetClass() == "PCB_VIA"]))
 '''
 
+# KiCad's unrouted-connection count of a board as it stands (no zones on a placed board), the
+# figure the driver prints for the whole board
+UNCONNECTED = r'''
+import sys, pcbnew
+b = pcbnew.LoadBoard(sys.argv[1])
+b.BuildConnectivity()
+print(b.GetConnectivity().GetUnconnectedCount(False))
+'''
+
+
+def placed_unconnected(tree: Path) -> int:
+    """The connections the tree's placed board needs, read from it by KiCad."""
+    return int(kicad(UNCONNECTED, str(tree / PLACED_PCB)))
+
+
+def placed_refs() -> set[str]:
+    """Every footprint the placed board should hold: the contract's parts and the
+    mechanical ones the generator adds (check_breakout_placement.MECHANICAL)."""
+    sys.path.insert(0, str(REPO / "hardware" / "gen"))
+    import check_breakout_placement as chk
+    c = json.loads((REPO / "hardware" / "breakout" / "netlist-contract.json").read_text())
+    return set(c["component_values"]) | set(chk.MECHANICAL)
+
+
 ADD_TRACK = r'''
 import sys, pcbnew
 F = pcbnew.FromMM
@@ -260,10 +284,12 @@ def tree(base, tmp_path):
 def test_build_with_no_stages_is_placement(base):
     tree, p = base
     assert p.returncode == 0, p.stdout + p.stderr
-    assert connectivity(p.stdout) == (0, 1791)
+    need = placed_unconnected(tree)
+    assert need > 0 and connectivity(p.stdout) == (0, need)
     built = json.loads(kicad(FOOTPRINTS, str(tree / BOARD_PCB)))
     placed = json.loads(kicad(FOOTPRINTS, str(tree / PLACED_PCB)))
-    assert len(built["footprints"]) == 577
+    refs = [f[0] for f in built["footprints"]]
+    assert len(refs) == len(set(refs)) and set(refs) == placed_refs()
     assert built["footprints"] == placed["footprints"]
     assert built["copper"] == [] and placed["copper"] == []
     routes = tree / "hardware" / "breakout" / "routes"
@@ -304,9 +330,10 @@ def test_replay_refuses_stale_placement(tree):
     stage = write_stage(tree, 1, tracks=[TRACK])
     gen = tree / "hardware" / "gen" / "gen_breakout_pcb.py"
     text = gen.read_text()
-    nudge = 'ANCHORS["J56"] = (165.0, 55.0, 0)'
-    assert nudge in text
-    gen.write_text(text.replace(nudge, 'ANCHORS["J56"] = (165.0, 55.05, 0)'))
+    m = re.search(r'^ANCHORS\["J56"\] = \(([\d.]+), ([\d.]+), (\d+)\)', text, re.M)
+    assert m, "J56's anchor is not a literal in the generator"
+    x, y, rot = m.groups()
+    gen.write_text(text.replace(m.group(0), f'ANCHORS["J56"] = ({x}, {float(y) + 0.05}, {rot})'))
     before = (tree / BOARD_PCB).read_bytes()
     p = drive(tree, "build")
     assert p.returncode == 1, p.stdout + p.stderr
@@ -380,30 +407,37 @@ fp.SetPosition(pcbnew.VECTOR2I(fp.GetPosition().x + F(0.5), fp.GetPosition().y))
 WANT = {"rectangle": ("copper drawings (0 -> 1)", "a gr_rect on B.Cu"),
         "text": ("copper drawings (0 -> 1)", "a gr_text on F.Cu"),
         "arc": ("tracks (0 -> 1)", "an arc track"),
-        "moved": ("footprints (577 -> 577)", "")}
+        "moved": ("footprints ({n} -> {n})", "")}     # n: the board's own count
 
 
 @pytest.mark.parametrize("edit", sorted(EDITS))
 def test_refuses_every_hand_edit(tree, edit):
     code = ("import sys, pcbnew\nF = pcbnew.FromMM\nb = pcbnew.LoadBoard(sys.argv[1])\n"
             + EDITS[edit] + "\nb.Save(sys.argv[1])\n")
+    n = len(json.loads(kicad(FOOTPRINTS, str(tree / BOARD_PCB)))["footprints"])
     kicad(code, str(tree / BOARD_PCB))
     before = (tree / BOARD_PCB).read_bytes()
     p = drive(tree, "build")
     assert p.returncode == 1, p.stdout + p.stderr
     assert "REFUSED: hand edits" in p.stdout and "Traceback" not in p.stdout + p.stderr
     for w in WANT[edit]:
-        assert w in p.stdout, p.stdout
+        assert w.format(n=n) in p.stdout, p.stdout
     assert (tree / BOARD_PCB).read_bytes() == before
 
 
 def test_route_file_roundtrip(tree):
-    write_stage(tree, 1, tracks=[TRACK])
+    """A route file's track is replayed exactly, and completes its net. The track joins
+    NET's two pads where the placed board has them (rev B moved D43; TRACK, rev A's L from
+    R195 to D43, now ends in open board). Its L crosses other nets' copper: nothing here
+    runs DRC, and KiCad's connectivity is per net."""
+    a, b = pad_centre(tree, "R195", "2"), pad_centre(tree, "D43", "2")
+    track = dict(TRACK, pts=[list(a), [a[0], b[1]], list(b)])
+    write_stage(tree, 1, tracks=[track])
     p = drive(tree, "build")
     assert p.returncode == 0, p.stdout + p.stderr
     got = json.loads(kicad(TRACKS, str(tree / BOARD_PCB)))
     want = [{"net": NET, "layer": "F.Cu", "width": 0.25, "pts": [a, b]}
-            for a, b in zip(TRACK["pts"], TRACK["pts"][1:])]
+            for a, b in zip(track["pts"], track["pts"][1:])]
     assert sorted(got, key=json.dumps) == sorted(want, key=json.dumps)
     routes = tree / "hardware/breakout/routes"
     assert (routes / "complete.nets").read_text() == NET + "\n"   # a track completes it
@@ -532,7 +566,7 @@ def test_a_net_with_fixed_copper_routes_onto_it(tree):
     probe(tree, fixed=[FIXED_TRACK])
     p = drive(tree, "route", "1")
     assert p.returncode == 0, p.stdout + p.stderr
-    assert connectivity(p.stdout) == (0, 1790)
+    assert connectivity(p.stdout) == (0, placed_unconnected(tree) - 1)   # NET's one
     got = json.loads(kicad(TRACKS, str(tree / BOARD_PCB)))
     assert {"net": NET, "layer": "F.Cu", "width": 0.25,
             "pts": [[118.0, 87.325], [118.0, 88.5]]} in got
@@ -551,7 +585,7 @@ def test_route_writes_a_stage_and_builds(tree):
     assert (d["stage"], d["name"], d["nets"]) == (1, "probe", [NET])
     assert (d["placement_sha256"], d["rules_sha256"]) == (place, rules)
     assert d["tracks"] and all(t["net"] == NET and t["layer"] == "F.Cu" for t in d["tracks"])
-    assert connectivity(p.stdout) == (0, 1790)
+    assert connectivity(p.stdout) == (0, placed_unconnected(tree) - 1)   # NET's one
     got = json.loads(kicad(TRACKS, str(tree / BOARD_PCB)))
     assert got and {t["net"] for t in got} == {NET}
     # and the stage file replays: a plain build gives the same board
@@ -570,7 +604,11 @@ from hardware.gen.route.stage import validate_obstacles
 board_io.extract(Path(sys.argv[2]), Path(sys.argv[3]))
 d = json.load(open(sys.argv[3]))
 validate_obstacles(d)
-print(json.dumps({"pads": len(d["pads"]), "holes": len(d["holes"]),
+import pcbnew
+b = pcbnew.LoadBoard(sys.argv[2])
+plated = sum(1 for f in b.GetFootprints() for p in f.Pads()
+             if p.GetAttribute() != pcbnew.PAD_ATTRIB_NPTH)
+print(json.dumps({"pads": len(d["pads"]), "board_pads": plated, "holes": len(d["holes"]),
                   "cutouts": len(d["outline"]["holes"]), "design": d["design"],
                   "keepouts": sorted({k["name"] for k in d["keepouts"]}),
                   "ties": sorted(p["ref"] for p in d["pads"] if p["num"] == "~shape"),
@@ -587,11 +625,17 @@ def test_extract_writes_the_obstacle_schema(base, tmp_path):
     assert d["sha"] == hashlib.sha256(placed.read_bytes()).hexdigest()
     assert d["design"] == {"min_copper_edge_clearance": 0.5, "min_hole_clearance": 0.25,
                            "min_hole_to_hole": 0.25}
-    assert d["cutouts"] == 2                                # the two slots
-    assert len(d["keepouts"]) == 17 and "mh_H3" in d["keepouts"]
-    assert d["mh"] == 8                                     # H3 to H10 (M-16)
+    sys.path.insert(0, str(REPO / "hardware" / "gen"))
+    import check_breakout_placement as chk
+    assert d["cutouts"] == len(chk.SLOTTED_LINES)           # a slot on each barrier line
+    slots = [k for k in d["keepouts"] if k.endswith("_slot_keepout")]
+    assert len(slots) == len(chk.SLOTTED_LINES), d["keepouts"]
+    assert set(d["keepouts"]) - set(slots) == ({name for name, _r, _t in chk.BANDS}
+                                               | {"agnd_dgnd_gap"}
+                                               | {f"mh_{h}" for h in chk.MOUNTING_HOLES})
+    assert d["mh"] == len(chk.MOUNTING_HOLES)               # M-16
     assert d["ties"] == ["NT1", "NT2", "NT3", "NT4"]        # the net ties' copper bars
-    assert d["pads"] > 2500
+    assert d["pads"] == d["board_pads"] > 0                 # every pad but the NPTH holes
 
 
 DGND_ZONE = {"net": "DGND", "layer": "In1.Cu", "name": "test_DGND",

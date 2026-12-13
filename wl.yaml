@@ -70,9 +70,9 @@ status:
     what its base controller takes, in a flat box off the rack
     (docs/superpowers/specs/2026-12-07-breakout-rev-b-design.md), on six
     copper layers; all 13 of its routing stages are committed there and
-    every net is connected (2026-12-13); the layout judge passes all but
-    one item, the distance of U65's bypass capacitor, which waits for a
-    ruling. On 2026-11-07 the strobe-capture
+    every net is connected (2026-12-13); the layout judge exits 0 with its
+    two waivers (G-1, K-23) and one named exception, U65's bypass capacitor
+    at 5.30 mm (ruling 138). On 2026-11-07 the strobe-capture
     program was fixed. It lost 1.5 ticks per strobe and could leave its program
     when its counter wrapped. The fix counts 2:1 on every path, which is proven
     by simulating the program's words but not yet on silicon. One clock

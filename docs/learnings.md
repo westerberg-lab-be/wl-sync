@@ -214,3 +214,21 @@ bound that can be proved, and the other fails by 0.3 mm. A waiver that says "the
 tell" should name what would let it, so someone builds that before the board is finished.
 A check on resistance that has only a lower bound can fail a board and never pass one; the
 flow on cells wholly inside the copper is the upper bound, and needs no library.
+
+## A filter for a region copy must grow with the checks it filters (rev B, task 11o, 2026-12-13)
+
+**Five of the judge's waiver tests had been failing on PLACEMENT, not on the waivers they test.**
+Their board is a region copy: every pad of an unlisted net is stripped. The judge sets aside
+the placement findings that stripping causes, but only for the sections that existed when the
+filter was written. Rev B added placement section 8, which reads the board's pad nets, and its
+79 findings on the stripped board made the gate fail. The tests still failed, but on the wrong
+thing. When a check that reads nets is added, find every mode that strips nets and give it a
+case, and a control that lists one of the stripped nets.
+
+## A probe written for one placement can touch parts on the next (rev B, task 11o, 2026-12-13)
+
+N-10's reach probe ran a stub from its via to `R122` down the LED resistors' column. On rev A
+that was open board. On rev B the stub passed through `R124`'s pad and clipped `R126`'s by
+0.01 mm, so the test expected 1 resistor reached and the judge found 2, with KiCad joining a
+third. Aim a probe at the pads read from the placed board, take the route round the parts
+beside them, and assert that KiCad joins no other pad.

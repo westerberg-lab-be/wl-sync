@@ -300,9 +300,9 @@ def rv_n1(w):   # the reviewer's n1 (j1-review/mutate.py), with the track width 
             "via('+5V', 147.0, 24.4); zone('+5V', 'In4.Cu', 140.0, 20.0, 148.0, 29.0)")
 
 
-# N-10's paths to R122 pad 1 (81.325, 107.5): up from D3 to a via, along B.Cu by y = 25.3,
-# down x = 106 between the IO Board's headers (J8 to J12 end at x 102.9, J7 starts at y
-# 92.6), along y = 89 and down x = 83 to a via beside R122, then a stub into its pad
+# N-10's paths to R122 pad 1: up from D3 to a via, along B.Cu by y = 25.3, down x = 106
+# between the IO Board's headers (J8 to J12 end at x 102.9, J7 starts at y 92.6), along y = 89
+# and down x = 83 to a via beside R122, then a stub into its pad
 N10_B = "[(106.0, 25.3), (106.0, 89.0), (83.0, 89.0), (83.0, 105.5)]"
 
 
@@ -318,7 +318,11 @@ def n10_tracks(w):
     return ("track('+5V', 'F.Cu', [pad_xy('D3', '1'), (156.5, 25.3)], 2.0);"
             "via('+5V', 156.5, 25.3);"
             f"track('+5V', 'B.Cu', [(156.5, 25.3)] + {N10_B}, {w}); via('+5V', 83.0, 105.5);"
-            "track('+5V', 'F.Cu', [(83.0, 105.5), (81.325, 105.5), pad_xy('R122', '1')], 0.5)")
+            # the stub runs down x = 83, east of the LED resistors' column, to R122 pad 1's row,
+            # and west into that pad alone (rev B's column has R126 and R124 between the via
+            # and R122, and rev A's stub, down the column, ran through both pads)
+            "x, y = pad_xy('R122', '1');"
+            "track('+5V', 'F.Cu', [(83.0, 105.5), (83.0, y), (x, y)], 0.5)")
 
 
 # B-13 in rev B: C162 pad 1 (141.0, 117.925) and U63 pad 1 (136.5, 114.92), both on the DGND
@@ -1033,6 +1037,31 @@ def test_waiver_base_is_clean(stripped):
     assert {g["id"]: g["status"] for g in out["gates"]}["DRC"] == "PASS"
 
 
+def test_region_copy_sets_aside_only_unlisted_groups(stripped, tmp_path):
+    """Ruling 140: on a region copy, a part of an ordered group (placement section 8) that
+    serves no pin, or a group that finds no link to the pins it drives, because the nets
+    joining them were stripped, is set aside, as a stripped pad is. List one of R5's joining
+    nets and one net of U56, and the same board fails PLACEMENT on R5 and on the buffer pairs'
+    link to the optocouplers, and on no other clamp part."""
+    _, board = stripped
+    c = json.loads((REPO / "hardware/breakout/netlist-contract.json").read_text())
+    pin_net = {(u, p): n for n, nodes in c["nets"].items() for u, p, *_ in nodes}
+    served = ("U5", "U6", "U7")
+    join = sorted({n for (u, _p), n in pin_net.items() if u == "R5"}
+                  & {n for (u, _p), n in pin_net.items() if u in served})
+    assert join, "R5 is no longer joined to U5 to U7 in the contract"
+    u56 = sorted(n for (u, _p), n in pin_net.items() if u == "U56")[0]
+    nets = tmp_path / "one.txt"
+    nets.write_text(join[0] + "\n" + u56 + "\n")
+    code, out, _ = run_judge(board, "--nets", str(nets), "--reference", str(BOARD),
+                             json_out=tmp_path / "one.json")
+    pl = {g["id"]: g for g in out["gates"]}["PLACEMENT"]
+    assert pl["status"] == "FAIL" and code == 1, pl
+    assert any(e.startswith("8: ") and " R5 serves 0 pins" in e for e in pl["evidence"]), pl
+    assert not any(" R6 serves 0 pins" in e for e in pl["evidence"]), pl
+    assert any(e.startswith("8: pair outputs to LED pins: no link found") for e in pl["evidence"]), pl
+
+
 def test_unnamed_not_checked_counts(stripped):
     run, board = stripped
     # FIXED against the board itself: NOT CHECKED. Naming another rule does not waive it.
@@ -1118,14 +1147,28 @@ def test_fixed_defaults_to_main(tmp_path):
 
 
 def test_reviewer_n10_reach_is_not_a_pass(judged):
-    """C-1: N-10 once passed with 1 of 30 LED resistors reached (rev A; rev B has 25). The unreached ones are now
-    NOT CHECKED, and the check as a whole cannot PASS."""
+    """C-1: N-10 once passed with 1 of 30 LED resistors reached (rev A). The unreached ones are now
+    NOT CHECKED, and the check as a whole cannot PASS. The probe's copper touches R122's pad
+    alone, and KiCad connects no other LED resistor to D3; the count of LED resistors is the
+    contract's (N-10's reading: a +5V resistor whose other net reaches an optocoupler's anode
+    on the DGND side)."""
+    j = _judge_module()
+    c = json.loads((REPO / "hardware/breakout/netlist-contract.json").read_text())
+    optos = {u for u, v in c["component_values"].items() if v.startswith("ACSL-")}
+    pin_net = {(u, p): n for n, nodes in c["nets"].items() for u, p, *_ in nodes}
+    anodes = {(u, p) for nodes in c["nets"].values() for u, p, fn, *_ in nodes
+              if u in optos and fn.startswith("ANODE") and j.cbp.STRADDLERS[u].get(p) == "DGND"}
+    leds = {r for r, p, *_ in c["nets"]["+5V"] if r.startswith("R") and any(
+        (u, q) in anodes for (rr, pp), n in pin_net.items() if rr == r and pp != p
+        for u, q, *_ in c["nets"][n])}
+    assert "R122" in leds and len(leds) > 1, leds
     _, js, stdout = judged[n10_tracks(3.0)]
     n10 = checks(js)["N-10"]
     assert clause(n10, "at most 83 squares")["status"] == "PASS"
     reach = clause(n10, "every LED resistor reached")
     assert reach["status"] == "NOT CHECKED"
-    assert "1 of 25 reached" in reach["evidence"][0]
+    assert f"1 of {len(leds)} reached" in reach["evidence"][0], reach
+    assert "KiCad does not connect them to D3 either" in reach["evidence"][1], reach
     assert n10["status"] == "NOT CHECKED"
     assert "[NOT CHECKED] every LED resistor reached" in stdout
 

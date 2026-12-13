@@ -3822,10 +3822,30 @@ def placement_gate(board: Path, contract: dict, nets_filter) -> Result:
             if m and pin_net.get((m.group(1), m.group(2))) not in nets_filter:
                 dropped += 1
                 continue
+            # section 8 (rev B, 1dad658): a part that serves no pin of its group because the
+            # nets that join it to the group were stripped, none of them listed (ruling 140)
+            m8 = re.match(r"^8: [^:]+: (\S+) serves 0 pins of \(([^)]*)\)", f)
+            if m8:
+                served = set(re.findall(r"'([^']+)'", m8.group(2)))
+                own = {n for (ref, _p), n in pin_net.items() if ref == m8.group(1)}
+                join = own & {n for (ref, _p), n in pin_net.items() if ref in served}
+                if join and not join & set(nets_filter):
+                    dropped += 1
+                    continue
+            # and a group whose link to the pins it drives found nothing, when no net of any
+            # part at either end is listed: every net the link could run on was stripped
+            m8 = re.match(r"^8: [^:]+: no link found \((\([^)]*\)) to (\([^)]*\))\)$", f)
+            if m8:
+                ends = set(re.findall(r"'([^']+)'", m8.group(1) + m8.group(2)))
+                nets = {n for (ref, _p), n in pin_net.items() if ref in ends}
+                if nets and not nets & set(nets_filter):
+                    dropped += 1
+                    continue
             keep.append(f)
         fails = keep
     extra = [f"{dropped} findings set aside: pads of unlisted nets that carry no net, "
-             "as a region copy should"] \
+             "as a region copy should, and ordered groups that serve no pin, or find no link, "
+             "because only such nets join them (ruling 140)"] \
         if nets_filter is not None else []
     r.set(FAIL if fails else PASS, *(fails[:40] or ["PASS"]), *extra,
           f"routed items: {report.get('routed_items')}")
