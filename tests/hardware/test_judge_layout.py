@@ -620,7 +620,7 @@ CASES = {
     # ruling 126: a plane necked to 1.8 mm by two notches against one necked to 2.6, a via on
     # each side, and a plane in two pieces
     "S-8/neck": ("S-8", "every plane feeds its contacts", necked(2.6), necked(1.8),
-                 "NI_GND on In1.Cu: via at (55.00, 150.00) is reached only through copper 1.79"),
+                 "NI_GND on In1.Cu: via (55.00, 150.00) is reached only through copper 1.79"),
     # at the floor: 2.0 mm holds, 1.96 does not, though NECK's 0.1 mm steps read both as 2.0
     "S-8/at-floor": ("S-8", "every plane feeds its contacts", necked(2.0), necked(1.96),
                      "is reached only through copper 1.9"),
@@ -630,9 +630,9 @@ CASES = {
     "S-8/strip": ("S-8", "every plane feeds its contacts", strip(2.6), strip(1.0),
                   "NI_GND on In1.Cu: no copper in it is 2.0 mm wide"),
     "S-8/finger": ("S-8", "every plane feeds its contacts", finger(False), finger(True),
-                   "via at (61.40, 150.00) is reached only through copper "),
+                   "via (61.40, 150.00) is reached only through copper "),
     "S-8/lobe": ("S-8", "every plane feeds its contacts", lobe(2.4), lobe(1.5),
-                 "via at (44.00, 150.00) is reached only through copper 1."),
+                 "via (44.00, 150.00) is reached only through copper 1."),
     # ruling 131: a listed pin is held to its own floor
     "S-8/listed": ("S-8", "every plane feeds its contacts", j45_field(), j45_field(0.25),
                    "J45.4 at (17.36, 171.09) is reached only through copper 0.63 mm wide, under "
@@ -645,7 +645,7 @@ CASES = {
                        "copper 0.73 mm wide; its listed 0.70 mm holds only near the pin"),
     # and the exclusion's own: a neck through a pad's thermal relief is a neck
     "S-8/relief": ("S-8", "every plane feeds its contacts", relieved(False), relieved(True),
-                   "+12V on In4.Cu: via at "),
+                   "+12V on In4.Cu: via ("),
     # N-17 (ruling 125), each victim class: an internal analog net and RWD_BTN on the other
     # signal layer 2 mm away, then crossing it; a comparator input the same; a connector-side
     # analog net crossed at 90 degrees, then run along for 3 mm; the witness's 100 mm node

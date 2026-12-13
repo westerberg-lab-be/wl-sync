@@ -2905,8 +2905,10 @@ def u11_tracks(root: Path = REPO) -> dict:
     return {
         "fan-14-east": (nets["14"], (round(x14, 4), mid("14")),
                         (round(x14 + 1.25, 4), mid("14"))),
-        "other-net": ("EVT_D3_BUF", (round(box["18"][0] - 0.5, 4), round(mid("18") - 0.2, 4)),
-                      (round(box["18"][0] - 0.5, 4), round(mid("18") + 0.2, 4))),
+        # 0.15 mm north of pad 18's middle (task 11o): centred, it came 0.115 mm from stage
+        # 12's DGND via at (137.10, 55.775), and DRC named the netclass rule beside N-13
+        "other-net": ("EVT_D3_BUF", (round(box["18"][0] - 0.5, 4), round(mid("18") - 0.35, 4)),
+                      (round(box["18"][0] - 0.5, 4), round(mid("18") + 0.05, 4))),
         "off-courtyard": ("ACC_TRIG_TPC", (round(cx0 - 0.15, 4), round(mid("14") - 0.1, 4)),
                           (round(cx0 - 0.15, 4), round(mid("14") + 0.2, 4))),
         "beside-pad-11": ("RHS_STIM_OUT_TPC", (round(box["11"][0] + 0.25, 4), round(top - 0.15, 4)),
