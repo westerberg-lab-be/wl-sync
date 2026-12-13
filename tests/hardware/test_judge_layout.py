@@ -733,7 +733,8 @@ CASES = {
     "N-1/reviewer-n1": ("N-1", "every track before the In4.Cu plane", rv_n1(1.0), rv_n1(0.4),
                         "0.40 mm track (156.50,24.40)-(147.00,24.40)"),
     "N-2/width": ("N-2", "every track before the In4.Cu plane", n2(0.8), n2(0.4), "0.40 mm track"),
-    "N-10/tracks": ("N-10", "at most 83 squares", n10_tracks(3.0), n10_tracks(1.0), "R122 pad 1: 168.9 squares"),
+    # 168.7: the F.Cu stub into R122 is 6.785 mm at 0.5 mm (rev A's down the column was 6.886)
+    "N-10/tracks": ("N-10", "at most 83 squares", n10_tracks(3.0), n10_tracks(1.0), "R122 pad 1: 168.7 squares"),
     "N-10/reviewer-n10": ("N-10", "at most 83 squares", rv_n10(21.3, 29.3), rv_n10(24.8, 25.8),
                           "proved over", "NOT CHECKED"),
     "B-13/reviewer-b13": ("B-13", "each trace leaves its pad from the outer end", rv_b13(117.6),

@@ -2742,8 +2742,9 @@ class Judge:
             lv, lg = k35_limit(u, v), k35_limit(u, gp)
             fits = [t for t in cand if t[4] <= lv and t[5] <= lg]
             if not fits:
-                bad.append(f"{u} pins {v}/{gp} ({rail}/{gnd}): no capacitor with its pads "
-                           f"within {lv} / {lg} mm of the pins"
+                bad.append(f"{u} pins {v}/{gp} ({rail}/{gnd}): no capacitor with "
+                           + (f"both pads within {lv} mm" if lv == lg
+                              else f"its pads within {lv} / {lg} mm") + " of the pins"
                            + (f" (nearest {cand[0][1]}: {cand[0][4]:.2f} / {cand[0][5]:.2f} mm)"
                               if cand else ""))
                 continue
