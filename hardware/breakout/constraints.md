@@ -544,7 +544,10 @@ front fans (ruling 84). 19 is the box builder's (DESIGN §4 item 3): `J19`'s she
    L4 gap with one ply of 7628 between two nearly bare layers; no copper thieving on an inner
    layer without approval, and none in a band or gap; the price of thin outer cores with a
    thick middle prepreg. **Still open:** the corner radius, the standoffs' material, whether
-   1.6 mm is stiff enough, and impedance control. As it stood before 2026-12-05: "Still
+   1.6 mm is stiff enough, and impedance control. **2026-12-13 [the user], ruling 154:** the
+   CM5 IO Board's standoffs at `H1` and `H2` are nylon, with nylon washers on both faces,
+   because copper runs under `H2`'s seat behind mask only. The board's own holes `H3` to
+   `H10` stay open. As it stood before 2026-12-05: "Still
    open: the corner radius, the stack-up (thickness, copper weight, dielectric, finish), the
    fab house and its minimum figures, the standoffs' material, whether 1.6 mm is stiff
    enough, and impedance control."
@@ -558,7 +561,9 @@ front fans (ruling 84). 19 is the box builder's (DESIGN §4 item 3): `J19`'s she
     edges faces the back panel are not in the sources. PE allows 45 mm of back-panel width
     for its port cutouts against a 160 mm board edge. Does the back-left corner hold it
     together with the back-face connector row of M-5, or does the plan's fallback to a Pi 5
-    apply? This is Step 1b's decision, and X-2, X-3 and M-17 wait on it.
+    apply? This is Step 1b's decision, and X-2, X-3 and M-17 wait on it. **Rev B, 2026-12-13
+    (ruling 154):** the two holes on this board, `H1` and `H2`, take nylon M2.5 standoffs
+    and nylon washers; metal is not allowed there.
 
     > **Answered in part, 2026-11-20.** `floorplan.md` §6 gives the orientation and the edge that
     > faces the back panel, and records the user's ruling: the CM5 IO Board rides above the

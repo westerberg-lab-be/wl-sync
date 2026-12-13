@@ -648,9 +648,9 @@ note = """Distributor listings say 3 A; the manufacturer drawing says 0.5 A. NI_
 through this connector at up to 283 mA, which is 57% of the real rating rather than the
 9% the distributor figure implies.
 
-The as-built footprint is WRONG: 0.5 mm drill against a required 0.85 mm (pins will not
-fit), 2 rows at 2.84 mm against a 4-row staggered arrangement at 1.905 mm, and no
-mounting holes at all."""
+Fixed by 2026-11-20 (rebuilt from MH's drawing, R46); confirmed 2026-12-13: 0.85 mm drills,
+and the pre-fab review checked all 68 pads on J2, J3, J36 and J45 against this table, with
+0 mismatches."""
 
 [bnc_sub_plate]
 # The insulating plate that carries every dual BNC through the panel (ruling R8,
@@ -1302,6 +1302,10 @@ mounting_holes_along_port_edge_mm = [11.00, 132.50]
 mounting_holes_from_port_edge_mm = [8.00, 77.00]
 mounting_hole_pattern_mm = [121.5, 69.0]   # derived: 132.50 - 11.00, 77.00 - 8.00
 mounting_screw = "M2.5"                    # from [cm5_io_case], not from this datasheet
+# On the breakout (rev B), the IO Board stands on the two holes H1 and H2. Ruling 154
+# (2026-12-13, the user): nylon standoffs and nylon washers on both faces, never metal,
+# because copper runs under H2's seat behind mask only.
+breakout_standoff_material = "nylon"       # H1, H2; ruling 154
 # The HAT's hole pattern, a separate set: 3.50 and 61.50 mm along the port edge, in rows
 # 3.50 and 52.50 mm from it (58 x 49 mm). The 40-pin header J8 lies along the 52.50 row.
 hat_holes_along_port_edge_mm = [3.50, 61.50]

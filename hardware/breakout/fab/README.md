@@ -60,6 +60,16 @@ Put these on the PCBWay order (its notes field, or to the engineer who reviews t
    from any other maker must carry the 0.5 A.
 10. **The external +5 V supply** must deliver 0.65 A: the +5 V rail's upper bound at rev B's 26
     lit optocoupler LEDs is 642 mA (`datasheet-params.toml` `[plus5v_budget]`, §5a).
+11. **Two hole-to-hole spacings PCBWay's CAM may query; both are accepted** (ruling 154). Each
+    is an unplated hole beside a via: 0.414 mm from `H2` (the IO Board standoff hole at
+    (149.0, 77.0)) to `CAM_FRAME_THR`'s via at (150.8, 77.65), and 0.435 mm from `J45`'s boss
+    hole at (63.465, 172.995) to `RHS_STIM_OUT_NI`'s via at (62.55, 171.25). Both are under
+    0.45 mm (`jlc-dfm.kicad_dru`'s pad hole to hole). If PCBWay asks, accept them as they are.
+12. **Assembly and build: nylon hardware at `H1` and `H2`** (ruling 154). The CM5 IO Board's two
+    M2.5 standoffs, and their washers on both faces, are nylon; metal is not allowed. At
+    `H2`, `CAM_FRAME_BEH` and `CAM_FRAME_THR` run 1.63 mm from the hole's centre on both faces,
+    under the standoff's seat, behind solder mask only. `H1` takes the same. The next
+    revision gives both holes a keep-out like `H3` to `H10`'s.
 
 ## 1. The JLCPCB comparison quote
 
@@ -548,7 +558,8 @@ so does `datasheet-params.toml`; the post-reflow corner is the one above.
 
 - **Task 14**, rev B's pre-fab review, and the user's sign-off after it.
 - **The order notes of §0**, put to PCBWay: the stack-up questions (items 2-4), the plugged
-  vias under `U3` (item 5), the LEDs' cathode mark (item 6) and the MDR68s' source (item 8).
+  vias under `U3` (item 5), the LEDs' cathode mark (item 6), the MDR68s' source (item 8),
+  the two hole-to-hole spacings (item 11) and nylon at `H1` and `H2` (item 12).
 - **The stock to watch** (§1a): `U3`'s DGNT reel (none at DigiKey; the DGNR reel is the same
   part), the SN74AHCT541PWRG3 (Last Time Buy), `R47`'s RT0603BRD0711KL, `J19`'s 35-piece
   stock.
@@ -556,4 +567,6 @@ so does `datasheet-params.toml`; the post-reflow corner is the one above.
 - **The panel drawings**, after the cable coupon test-fit; `J4`'s button (`PV6F240SS`) and
   `J56`'s stud are bought with the panel hardware (§1d).
 - **Open question 8's remainder**: corner radius, standoffs' material, stiffness,
-  impedance control.
+  impedance control. The IO Board's standoffs at `H1` and `H2` are decided: nylon, with nylon
+  washers (§0 item 12, ruling 154). Task 15, the enclosure, carries this into its hardware
+  list.
