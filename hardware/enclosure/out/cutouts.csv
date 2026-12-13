@@ -1,0 +1,172 @@
+face,kind,ref,u_mm,v_mm,shape,layer,note
+front,mdr68,J45,42.5,14.1685,mdr 26.66 7 28.965 2.75,CUT,opening 53.3 x 14.0 (R12) with a jacksocket hole at each fixing (R13)
+front,bnc_hole,J5A,108,32.6185,dhole 12.83 5.56 top,SUBPLATE_CUT,"port A, upper (R11)"
+front,bnc_hole,J5B,108,16.6185,dhole 12.83 5.56 bottom,SUBPLATE_CUT,"port B, lower (R11)"
+front,bnc_hole,J46A,133,32.6185,dhole 12.83 5.56 top,SUBPLATE_CUT,"port A, upper (R11)"
+front,bnc_hole,J46B,133,16.6185,dhole 12.83 5.56 bottom,SUBPLATE_CUT,"port B, lower (R11)"
+front,bnc_hole,J50A,151,32.6185,dhole 12.83 5.56 top,SUBPLATE_CUT,"port A, upper (R11)"
+front,bnc_hole,J50B,151,16.6185,dhole 12.83 5.56 bottom,SUBPLATE_CUT,"port B, lower (R11)"
+front,bnc_hole,J43A,169,32.6185,dhole 12.83 5.56 top,SUBPLATE_CUT,"port A, upper (R11)"
+front,bnc_hole,J43B,169,16.6185,dhole 12.83 5.56 bottom,SUBPLATE_CUT,"port B, lower (R11)"
+front,mdr68,J36,246.5,14.1685,mdr 26.66 7 28.965 2.75,CUT,opening 53.3 x 14.0 (R12) with a jacksocket hole at each fixing (R13)
+front,window,J5,108,24.6185,rect 21.4 37.4,CUT,sub-plate window (R8): 10.7 mm from each end port's axis
+front,window,J46+J50+J43,151,24.6185,rect 57.4 37.4,CUT,sub-plate window (R8): 10.7 mm from each end port's axis
+front,button,J4,88,59.6185,circle 16,CUT,"reward button, E-Switch PV6F240SS (R79), cutout +0.2/-0"
+front,button,PWR,116,59.6185,circle 16,CUT,"Pi power button, E-Switch PV2F240NNM01 (R79), cutout +0.2/-0"
+front,led_window,LEDL,85.5,13.6185,rect 17 8,CUT,clear insert bonded inside (R80)
+front,led_window,LEDR,199,13.6185,rect 22 8,CUT,clear insert bonded inside (R80)
+front,subplate,J5,95,5.9185,outline 25 43.4,SUBPLATE,"G-10, 3.0 in the window, 1.6 lip"
+front,plate_screw,J5,108,46.3185,circle 2.7,SUBPLATE_CUT,"M2.5 through the lip, tapped in the aluminium; STRAP POINT (R9), unfitted"
+front,subplate,J46+J50+J43,121,5.9185,outline 64.7 43.4,SUBPLATE,"G-10, 3.0 in the window, 1.6 lip"
+front,plate_screw,J46+J50+J43,130.3,46.3185,circle 2.7,SUBPLATE_CUT,"M2.5 through the lip, tapped in the aluminium; STRAP POINT (R9), unfitted"
+front,plate_screw,J46+J50+J43,151,46.3185,circle 2.7,SUBPLATE_CUT,"M2.5 through the lip, tapped in the aluminium"
+front,plate_screw,J46+J50+J43,171.7,46.3185,circle 2.7,SUBPLATE_CUT,"M2.5 through the lip, tapped in the aluminium"
+front,corner_screw,left,6.5,10.4,circle 3.4,CUT,M3 into a PEM nut on the side wall's end flange
+front,corner_screw,left,6.5,76.3185,circle 3.4,CUT,M3 into a PEM nut on the side wall's end flange
+front,corner_screw,right,434.5,10.4,circle 3.4,CUT,M3 into a PEM nut on the side wall's end flange
+front,corner_screw,right,434.5,76.3185,circle 3.4,CUT,M3 into a PEM nut on the side wall's end flange
+back,bnc_hole,J13A,423.5,32.6185,dhole 12.83 5.56 top,SUBPLATE_CUT,"port A, upper (R11)"
+back,bnc_hole,J13B,423.5,16.6185,dhole 12.83 5.56 bottom,SUBPLATE_CUT,"port B, lower (R11)"
+back,bnc_hole,J15A,405.5,32.6185,dhole 12.83 5.56 top,SUBPLATE_CUT,"port A, upper (R11)"
+back,bnc_hole,J15B,405.5,16.6185,dhole 12.83 5.56 bottom,SUBPLATE_CUT,"port B, lower (R11)"
+back,bnc_hole,J17A,387.5,32.6185,dhole 12.83 5.56 top,SUBPLATE_CUT,"port A, upper (R11)"
+back,bnc_hole,J17B,387.5,16.6185,dhole 12.83 5.56 bottom,SUBPLATE_CUT,"port B, lower (R11)"
+back,bnc_hole,J6A,369.5,32.6185,dhole 12.83 5.56 top,SUBPLATE_CUT,"port A, upper (R11)"
+back,bnc_hole,J6B,369.5,16.6185,dhole 12.83 5.56 bottom,SUBPLATE_CUT,"port B, lower (R11)"
+back,mdr68,J3,326,14.1685,mdr 26.66 7 28.965 2.75,CUT,opening 53.3 x 14.0 (R12) with a jacksocket hole at each fixing (R13)
+back,bnc_hole,J57A,248,32.6185,dhole 12.83 5.56 top,SUBPLATE_CUT,"port A, upper (R11)"
+back,bnc_hole,J57B,248,16.6185,dhole 12.83 5.56 bottom,SUBPLATE_CUT,"port B, lower (R11)"
+back,mdr68,J2,204.3,14.1685,mdr 26.66 7 28.965 2.75,CUT,opening 53.3 x 14.0 (R12) with a jacksocket hole at each fixing (R13)
+back,dsub37,J19,136.6,9.6185,j19 28.715 8.86 28.5 35 3.025 9.525,CUT,"shroud and both hex posts in one opening, nothing touching"
+back,j19_pocket,J19,136.6,15.8935,rect 70.32 13.55,POCKET_INNER,"inner face, 0.5 deep, for a 0.4 mm G-10 gasket"
+back,bnc_hole,J29A,89.5,32.6185,dhole 12.83 5.56 top,SUBPLATE_CUT,"port A, upper (R11)"
+back,bnc_hole,J29B,89.5,16.6185,dhole 12.83 5.56 bottom,SUBPLATE_CUT,"port B, lower (R11)"
+back,bnc_hole,J26A,71.5,32.6185,dhole 12.83 5.56 top,SUBPLATE_CUT,"port A, upper (R11)"
+back,bnc_hole,J26B,71.5,16.6185,dhole 12.83 5.56 bottom,SUBPLATE_CUT,"port B, lower (R11)"
+back,bnc_hole,J24A,53.5,32.6185,dhole 12.83 5.56 top,SUBPLATE_CUT,"port A, upper (R11)"
+back,bnc_hole,J24B,53.5,16.6185,dhole 12.83 5.56 bottom,SUBPLATE_CUT,"port B, lower (R11)"
+back,bnc_hole,J22A,35.5,32.6185,dhole 12.83 5.56 top,SUBPLATE_CUT,"port A, upper (R11)"
+back,bnc_hole,J22B,35.5,16.6185,dhole 12.83 5.56 bottom,SUBPLATE_CUT,"port B, lower (R11)"
+back,bnc_hole,J20A,17.5,32.6185,dhole 12.83 5.56 top,SUBPLATE_CUT,"port A, upper (R11)"
+back,bnc_hole,J20B,17.5,16.6185,dhole 12.83 5.56 bottom,SUBPLATE_CUT,"port B, lower (R11)"
+back,window,J13+J15+J17+J6,396.5,24.6185,rect 75.4 37.4,CUT,sub-plate window (R8): 10.7 mm from each end port's axis
+back,window,J57,248,24.6185,rect 21.4 37.4,CUT,sub-plate window (R8): 10.7 mm from each end port's axis
+back,window,J29+J26+J24+J22+J20,53.5,24.6185,rect 93.4 37.4,CUT,sub-plate window (R8): 10.7 mm from each end port's axis
+back,m12,M12,268.7,24.6185,circle 13.5,CUT,"Phoenix 1551833, x = 164.30 (R75)"
+back,m12_pin,M12,274.0033,29.9218,circle 1.2,CUT,anti-rotation pin at 45 degrees; radius UNSOURCED
+back,ground_post,POST,263,54.6185,ddhole 8.33 6.35,CUT,"Cinch 111-0104-001, CHASSIS_GND only (R85)"
+back,cm5_port,hdmi0,296,56.7185,rect 17 7.6,CUT,x = 137.00: 23.0 mm from the HDMI corner ([cm5_io_board])
+back,cm5_port,hdmi1,321,56.7185,rect 17 7.6,CUT,x = 112.00: 48.0 mm from the HDMI corner ([cm5_io_board])
+back,cm5_port,ethernet,347,60.6685,rect 18 15.5,CUT,x = 86.00: 74.0 mm from the HDMI corner ([cm5_io_board])
+back,cm5_port,usb3,366,61.7185,rect 16.5 17.6,CUT,x = 67.00: 93.0 mm from the HDMI corner ([cm5_io_board])
+back,cm5_port,usb_c_power,381,55.5685,rect 11 5.3,CUT,x = 52.00: 108.0 mm from the HDMI corner ([cm5_io_board])
+back,cm5_port,microsd,394.25,54.9185,rect 14 4,CUT,x = 38.75: 121.25 mm from the HDMI corner ([cm5_io_board])
+back,subplate,J13+J15+J17+J6,358.715,5.9185,outline 81.485 43.4,SUBPLATE,"G-10, 3.0 in the window, 1.6 lip"
+back,plate_screw,J13+J15+J17+J6,366.8,46.3185,circle 2.7,SUBPLATE_CUT,"M2.5 through the lip, tapped in the aluminium; STRAP POINT (R9), unfitted"
+back,plate_screw,J13+J15+J17+J6,396.5,46.3185,circle 2.7,SUBPLATE_CUT,"M2.5 through the lip, tapped in the aluminium"
+back,plate_screw,J13+J15+J17+J6,426.2,46.3185,circle 2.7,SUBPLATE_CUT,"M2.5 through the lip, tapped in the aluminium"
+back,subplate,J57,237.015,5.9185,outline 22.435 39.075,SUBPLATE,"G-10, 3.0 in the window, 1.6 lip"
+back,subplate,J29+J26+J24+J22+J20,0.8,5.9185,outline 99.8 43.4,SUBPLATE,"G-10, 3.0 in the window, 1.6 lip"
+back,plate_screw,J29+J26+J24+J22+J20,14.8,46.3185,circle 2.7,SUBPLATE_CUT,"M2.5 through the lip, tapped in the aluminium; STRAP POINT (R9), unfitted"
+back,plate_screw,J29+J26+J24+J22+J20,53.5,46.3185,circle 2.7,SUBPLATE_CUT,"M2.5 through the lip, tapped in the aluminium"
+back,plate_screw,J29+J26+J24+J22+J20,92.2,46.3185,circle 2.7,SUBPLATE_CUT,"M2.5 through the lip, tapped in the aluminium"
+back,bracket_screw,CM5BKT,350.8,46.8185,circle 3.4,CUT,M3 countersunk into the CM5 bracket's web
+back,bracket_screw,CM5BKT,327.8667,46.8185,circle 3.4,CUT,M3 countersunk into the CM5 bracket's web
+back,bracket_screw,CM5BKT,304.9333,46.8185,circle 3.4,CUT,M3 countersunk into the CM5 bracket's web
+back,bracket_screw,CM5BKT,282,46.8185,circle 3.4,CUT,M3 countersunk into the CM5 bracket's web
+back,corner_screw,left,434.5,52.2685,circle 3.4,CUT,M3 into a PEM nut on the side wall's end flange
+back,corner_screw,left,434.5,76.3185,circle 3.4,CUT,M3 into a PEM nut on the side wall's end flange
+back,corner_screw,right,6.5,52.2685,circle 3.4,CUT,M3 into a PEM nut on the side wall's end flange
+back,corner_screw,right,6.5,76.3185,circle 3.4,CUT,M3 into a PEM nut on the side wall's end flange
+lid,led_window,LEDL,84.5,5,rect 17 6,CUT,"clear insert over D42, D43, D48"
+lid,led_window,LEDR,201.5,5,rect 17 6,CUT,"clear insert over D40, D41, D47"
+lid,vent,L1,22,135,rect 4 70,CUT,exhaust over the CM5
+lid,vent,L2,30,135,rect 4 70,CUT,exhaust over the CM5
+lid,vent,L3,38,135,rect 4 70,CUT,exhaust over the CM5
+lid,vent,L4,46,135,rect 4 70,CUT,exhaust over the CM5
+lid,vent,L5,54,135,rect 4 70,CUT,exhaust over the CM5
+lid,vent,L6,62,135,rect 4 70,CUT,exhaust over the CM5
+lid,vent,L7,70,135,rect 4 70,CUT,exhaust over the CM5
+lid,vent,L8,78,135,rect 4 70,CUT,exhaust over the CM5
+lid,vent,L9,86,135,rect 4 70,CUT,exhaust over the CM5
+lid,vent,L10,94,135,rect 4 70,CUT,exhaust over the CM5
+lid,vent,L11,102,135,rect 4 70,CUT,exhaust over the CM5
+lid,vent,L12,110,135,rect 4 70,CUT,exhaust over the CM5
+lid,vent,L13,118,135,rect 4 70,CUT,exhaust over the CM5
+lid,vent,L14,126,135,rect 4 70,CUT,exhaust over the CM5
+lid,vent,L15,134,135,rect 4 70,CUT,exhaust over the CM5
+lid,vent,L16,142,135,rect 4 70,CUT,exhaust over the CM5
+lid,vent,L17,150,135,rect 4 70,CUT,exhaust over the CM5
+lid,lid_screw,LID,6.5,153,circle 3.4,CUT,M3 into a PEM nut on the side wall's top return
+lid,lid_screw,LID,6.5,90,circle 3.4,CUT,M3 into a PEM nut on the side wall's top return
+lid,lid_screw,LID,6.5,27,circle 3.4,CUT,M3 into a PEM nut on the side wall's top return
+lid,lid_screw,LID,434.5,153,circle 3.4,CUT,M3 into a PEM nut on the side wall's top return
+lid,lid_screw,LID,434.5,90,circle 3.4,CUT,M3 into a PEM nut on the side wall's top return
+lid,lid_screw,LID,434.5,27,circle 3.4,CUT,M3 into a PEM nut on the side wall's top return
+floor,floor_standoff,H10,92,14,circle 3.4,CUT,M3 countersunk from below into the metal standoff; chassis metal (ruling 81)
+floor,floor_standoff,H3,208,154,circle 3.4,CUT,M3 countersunk from below into the metal standoff; chassis metal (ruling 81)
+floor,floor_standoff,H4,427,154,circle 3.4,CUT,M3 countersunk from below into the metal standoff; chassis metal (ruling 81)
+floor,floor_standoff,H5,427,6,circle 3.4,CUT,M3 countersunk from below into the metal standoff; chassis metal (ruling 81)
+floor,floor_standoff,H6,308,88,circle 3.4,CUT,M3 countersunk from below into the metal standoff; chassis metal (ruling 81)
+floor,floor_standoff,H7,293,6,circle 3.4,CUT,M3 countersunk from below into the metal standoff; chassis metal (ruling 81)
+floor,floor_standoff,H8,113.5,30,circle 3.4,CUT,M3 countersunk from below into the metal standoff; chassis metal (ruling 81)
+floor,floor_standoff,H9,223,88,circle 3.4,CUT,M3 countersunk from below into the metal standoff; chassis metal (ruling 81)
+floor,floor_bond,J56,174,130,circle 3.4,CUT,"M3 countersunk from below into the metal standoff; the chassis bond, CHASSIS_GND (G-5)"
+floor,mount_nut,M1,28,150,circle 5.4,CUT,"M4 flush clinch nut, insulated mounting point"
+floor,mount_nut,M2,413,150,circle 5.4,CUT,"M4 flush clinch nut, insulated mounting point"
+floor,mount_nut,M3,28,30,circle 5.4,CUT,"M4 flush clinch nut, insulated mounting point"
+floor,mount_nut,M4,413,30,circle 5.4,CUT,"M4 flush clinch nut, insulated mounting point"
+left,vent,V1,24,43.9685,rect 4 62.7,CUT,exhaust
+left,vent,V2,32,43.9685,rect 4 62.7,CUT,exhaust
+left,vent,V3,40,43.9685,rect 4 62.7,CUT,exhaust
+left,vent,V4,48,43.9685,rect 4 62.7,CUT,exhaust
+left,vent,V5,56,43.9685,rect 4 62.7,CUT,exhaust
+left,vent,V6,64,43.9685,rect 4 62.7,CUT,exhaust
+left,vent,V7,72,43.9685,rect 4 62.7,CUT,exhaust
+left,vent,V8,80,43.9685,rect 4 62.7,CUT,exhaust
+left,vent,V9,88,43.9685,rect 4 62.7,CUT,exhaust
+left,vent,V10,96,43.9685,rect 4 62.7,CUT,exhaust
+left,vent,V11,104,43.9685,rect 4 62.7,CUT,exhaust
+left,vent,V12,112,43.9685,rect 4 62.7,CUT,exhaust
+left,vent,V13,120,43.9685,rect 4 62.7,CUT,exhaust
+left,vent,V14,128,43.9685,rect 4 62.7,CUT,exhaust
+left,vent,V15,136,43.9685,rect 4 62.7,CUT,exhaust
+left,vent,V16,144,43.9685,rect 4 62.7,CUT,exhaust
+left,vent,V17,152,43.9685,rect 4 62.7,CUT,exhaust
+right,vent,V1,156,43.9685,rect 4 62.7,CUT,intake
+right,vent,V2,148,43.9685,rect 4 62.7,CUT,intake
+right,vent,V3,140,43.9685,rect 4 62.7,CUT,intake
+right,vent,V4,132,43.9685,rect 4 62.7,CUT,intake
+right,vent,V5,124,43.9685,rect 4 62.7,CUT,intake
+right,vent,V6,116,43.9685,rect 4 62.7,CUT,intake
+right,vent,V7,108,43.9685,rect 4 62.7,CUT,intake
+right,vent,V8,100,43.9685,rect 4 62.7,CUT,intake
+right,vent,V9,92,43.9685,rect 4 62.7,CUT,intake
+right,vent,V10,84,43.9685,rect 4 62.7,CUT,intake
+right,vent,V11,76,43.9685,rect 4 62.7,CUT,intake
+right,vent,V12,68,43.9685,rect 4 62.7,CUT,intake
+right,vent,V13,60,43.9685,rect 4 62.7,CUT,intake
+right,vent,V14,52,43.9685,rect 4 62.7,CUT,intake
+right,vent,V15,44,43.9685,rect 4 62.7,CUT,intake
+right,vent,V16,36,43.9685,rect 4 62.7,CUT,intake
+right,vent,V17,28,43.9685,rect 4 62.7,CUT,intake
+cm5_bracket,outline_web,web,0,0,outline 141.5 7,BEND_PART,2.0 mm aluminium; bend line at the web's top
+cm5_bracket,outline_tab,tab,127.5,7,outline 12 14,BEND_PART,"tab, folded 90 deg inward"
+cm5_bracket,tab_hole,IO,133.5,15,circle 2.7,CUT,M2.5 nylon screw into a nylon spacer (IO Board port-edge hole)
+cm5_bracket,outline_tab,tab,6,7,outline 12 14,BEND_PART,"tab, folded 90 deg inward"
+cm5_bracket,tab_hole,IO,12,15,circle 2.7,CUT,M2.5 nylon screw into a nylon spacer (IO Board port-edge hole)
+cm5_bracket,web_nut,M3,66.7,3.5,circle 3.4,CUT,M3 PEM nut (or tap M3) for the panel's countersunk screw
+cm5_bracket,web_nut,M3,89.6333,3.5,circle 3.4,CUT,M3 PEM nut (or tap M3) for the panel's countersunk screw
+cm5_bracket,web_nut,M3,112.5667,3.5,circle 3.4,CUT,M3 PEM nut (or tap M3) for the panel's countersunk screw
+cm5_bracket,web_nut,M3,135.5,3.5,circle 3.4,CUT,M3 PEM nut (or tap M3) for the panel's countersunk screw
+cm5_bracket,web_relief,R,50.7,3,circle 3.4,CUT,relief for a sub-plate screw's tip
+cm5_bracket,web_relief,R,21,3,circle 3.4,CUT,relief for a sub-plate screw's tip
+mount_bracket,outline,plate,0,0,outline 491 186,CUT,3.0 mm aluminium
+mount_bracket,shoulder_hole,M1,53,153,circle 6.4,CUT,"M4 nylon shoulder washer, then the nylon spacer"
+mount_bracket,shoulder_hole,M2,438,153,circle 6.4,CUT,"M4 nylon shoulder washer, then the nylon spacer"
+mount_bracket,shoulder_hole,M3,53,33,circle 6.4,CUT,"M4 nylon shoulder washer, then the nylon spacer"
+mount_bracket,shoulder_hole,M4,438,33,circle 6.4,CUT,"M4 nylon shoulder washer, then the nylon spacer"
+mount_bracket,wall_slot,S,12.5,46.5,rect 5.5 12,CUT,slot for the site's screw (booth wall or rack side)
+mount_bracket,wall_slot,S,12.5,139.5,rect 5.5 12,CUT,slot for the site's screw (booth wall or rack side)
+mount_bracket,wall_slot,S,478.5,46.5,rect 5.5 12,CUT,slot for the site's screw (booth wall or rack side)
+mount_bracket,wall_slot,S,478.5,139.5,rect 5.5 12,CUT,slot for the site's screw (booth wall or rack side)

@@ -1,0 +1,63 @@
+qty,item,material,why
+1,"Tray: floor and both side walls, folded, with end flanges and top returns",3.0 mm aluminium,"this drawing (floor, left, right)"
+1,Lid,3.0 mm aluminium,lid.dxf
+1,"Front panel, machined",3.0 mm aluminium,front.dxf (D3)
+1,"Back panel, machined, with J19's gasket pocket",3.0 mm aluminium,back.dxf (D3)
+5,"BNC sub-plate, stepped (3.0 in the window, 1.6 lip)",G-10/FR-4,R8; one per window
+28,Amphenol 31-5652 BNC hex nut,as supplied,one per port (PE 6)
+10,"M2.5 screw, sub-plate lip to panel",steel,PE 6
+8,TE 786585-2 jacksocket (RAF 4500A-256-SS-20 fallback),stainless,R13; chassis furniture bought with the panel hardware (ruling 152)
+1,"J19 gasket, flange outline + pocket margin","G-10, 0.4 mm",keeps J19's flange off the panel (Open question 19)
+1,"Phoenix 1551833 M12 inlet, with its flat nut",as supplied,[m12_inlet]
+1,"Cinch 111-0104-001 ground post, with its nut",as supplied,ruling 85
+1,"Ring-lug wire, ground post to J56",,design section 4 item 3
+1,"E-Switch PV6F240SS reward button (J4), wired to J4's pads",as supplied,ruling 79
+1,"E-Switch PV2F240NNM01 Pi power button, wired to the IO Board's button input",as supplied,ruling 85
+4,"Clear LED window insert, front and lid",polycarbonate,ruling 80 (front); the lid's are this drawing's (ruling 80's cost-if-wrong)
+8,"M3 x 5.0 mm hex standoff, F-F, at H3, H4, H5, H6, H7, H8, H9, H10",metal (aluminium or brass),"ruling 81: chassis metal, unplated holes with a keep-out"
+1,"M3 x 5.0 mm hex standoff, F-F, at J56 (the chassis bond)",metal,"G-5, M-15: the one CHASSIS_GND bond, NT3 beside it"
+9,"M3 countersunk screw, floor to standoff",steel,from below
+9,"M3 pan screw and 7 mm washer, board to standoff",steel,ruling 81's 7 mm washer
+2,"Nylon M2.5 standoff, F-F, 42.7 mm, breakout to IO Board at H1, H2",NYLON,ruling 154: copper under H2's seat behind mask only; metal not allowed
+4,"Nylon M2.5 washer, both faces of the breakout at H1 and H2",NYLON,ruling 154
+4,"Nylon M2.5 screw at H1, H2 (below the breakout) and through the IO Board above them",NYLON,ruling 154
+1,"CM5 port-edge bracket, folded",2.0 mm aluminium,cm5_bracket.dxf
+4,"M3 countersunk screw, back panel to the bracket's web",steel,back.dxf
+2,"Nylon M2.5 spacer, 2.0 mm, bracket tab to IO Board",NYLON,the IO Board's mounting holes may be on its ground: not in the sources (floorplan 6.5)
+4,Nylon M2.5 screw and washer at the bracket's tabs,NYLON,as above
+8,"M3 screw, panel corner to end flange, with PEM nut",steel,
+6,"M3 screw, lid to top return, with PEM nut",steel,
+1,Mounting bracket,3.0 mm aluminium,mount_bracket.dxf; not used on a rack shelf
+4,M4 flush clinch nut in the floor,steel,insulated mounting point
+4,"Nylon M4 spacer, 5.0 mm, floor to bracket",NYLON,design section 4 item 3: the box reaches ground only through J56 and NT3
+4,Nylon M4 shoulder washer in the bracket,NYLON,as above
+4,"M4 screw, bracket to floor nut",steel,isolated from the bracket by the shoulder
+
+shell,ref,method,
+insulation,J13,"G-10 sub-plate in a window of the aluminium (R7, R8): bushing 10.7 mm from window metal, nuts 2.5 mm",
+insulation,J15,"G-10 sub-plate in a window of the aluminium (R7, R8): bushing 10.7 mm from window metal, nuts 2.5 mm",
+insulation,J17,"G-10 sub-plate in a window of the aluminium (R7, R8): bushing 10.7 mm from window metal, nuts 2.5 mm",
+insulation,J6,"G-10 sub-plate in a window of the aluminium (R7, R8): bushing 10.7 mm from window metal, nuts 2.5 mm",
+insulation,J3,"clearance: flange 0.30 mm behind the panel's inner face (MH); each jacksocket through a 5.5 hole (flange 4.75); the cable's backshell held 0.8-1.7 mm off the outer face (R12, R13). Gated on the coupon test-fit",
+insulation,J57,"G-10 sub-plate in a window of the aluminium (R7, R8): bushing 10.7 mm from window metal, nuts 2.5 mm",
+insulation,J2,"clearance: flange 0.30 mm behind the panel's inner face (MH); each jacksocket through a 5.5 hole (flange 4.75); the cable's backshell held 0.8-1.7 mm off the outer face (R12, R13). Gated on the coupon test-fit",
+insulation,J19,G-10 gasket 0.4 mm in a 0.5 mm pocket in the panel's inner face under the flange; shroud and hex posts in one opening with 0.5 mm all round; the panel does not clamp it (Open question 19),
+insulation,J29,"G-10 sub-plate in a window of the aluminium (R7, R8): bushing 10.7 mm from window metal, nuts 2.5 mm",
+insulation,J26,"G-10 sub-plate in a window of the aluminium (R7, R8): bushing 10.7 mm from window metal, nuts 2.5 mm",
+insulation,J24,"G-10 sub-plate in a window of the aluminium (R7, R8): bushing 10.7 mm from window metal, nuts 2.5 mm",
+insulation,J22,"G-10 sub-plate in a window of the aluminium (R7, R8): bushing 10.7 mm from window metal, nuts 2.5 mm",
+insulation,J20,"G-10 sub-plate in a window of the aluminium (R7, R8): bushing 10.7 mm from window metal, nuts 2.5 mm",
+insulation,J45,"clearance: flange 0.30 mm behind the panel's inner face (MH); each jacksocket through a 5.5 hole (flange 4.75); the cable's backshell held 0.8-1.7 mm off the outer face (R12, R13). Gated on the coupon test-fit",
+insulation,J5,"G-10 sub-plate in a window of the aluminium (R7, R8): bushing 10.7 mm from window metal, nuts 2.5 mm",
+insulation,J46,"G-10 sub-plate in a window of the aluminium (R7, R8): bushing 10.7 mm from window metal, nuts 2.5 mm",
+insulation,J50,"G-10 sub-plate in a window of the aluminium (R7, R8): bushing 10.7 mm from window metal, nuts 2.5 mm",
+insulation,J43,"G-10 sub-plate in a window of the aluminium (R7, R8): bushing 10.7 mm from window metal, nuts 2.5 mm",
+insulation,J36,"clearance: flange 0.30 mm behind the panel's inner face (MH); each jacksocket through a 5.5 hole (flange 4.75); the cable's backshell held 0.8-1.7 mm off the outer face (R12, R13). Gated on the coupon test-fit",
+insulation,CM5 hdmi0,"clearance: cutout 1.0 mm round the shell; the IO Board is held only by nylon (H1, H2 ruling 154; the bracket's tabs on nylon spacers)",
+insulation,CM5 hdmi1,"clearance: cutout 1.0 mm round the shell; the IO Board is held only by nylon (H1, H2 ruling 154; the bracket's tabs on nylon spacers)",
+insulation,CM5 ethernet,"clearance: cutout 1.0 mm round the shell; the IO Board is held only by nylon (H1, H2 ruling 154; the bracket's tabs on nylon spacers)",
+insulation,CM5 usb3,"clearance: cutout 1.0 mm round the shell; the IO Board is held only by nylon (H1, H2 ruling 154; the bracket's tabs on nylon spacers)",
+insulation,CM5 usb_c_power,"clearance: cutout 1.0 mm round the shell; the IO Board is held only by nylon (H1, H2 ruling 154; the bracket's tabs on nylon spacers)",
+insulation,CM5 microsd,"clearance: cutout 1.0 mm round the shell; the IO Board is held only by nylon (H1, H2 ruling 154; the bracket's tabs on nylon spacers)",
+insulation,M12,"BONDED on purpose: the shell bonds to the panel, chassis earth (ruling R1)",
+insulation,POST,"insulated body, nylon 6/6 ([binding_post_ground]); stud to J56 only by its ring-lug wire",

@@ -1753,3 +1753,35 @@ note = """Chosen 2026-12-07 for task 5 (ruling 85): the same 18 mm bezel, 16 mm 
 thread as J4's PV6F240SS, so the two front buttons share one panel cutout and one nut, in a
 smaller, unlit body that needs no LED supply. PV2F240SS-M01 and the other guessed spellings
 are not DigiKey part numbers; PV2F240NNM01 is the listed one."""
+
+[wurth_618037231421]
+# J19, the DB37 (rev B design section 3; fab/README.md section 1c), for the back panel's
+# opening (task 15, 2026-12-13). Every figure is printed on page 1 of Wurth's sheet, read
+# for this task from the copy below; none is scaled. Its views are a generic 9-way part, so
+# nothing may be scaled from them: the 37-way figures are the table's L, L1 and L2.
+part = "Wurth Elektronik 618037231421, WR-DSUB male angled PCB connector, with hex screw 4-40 UNC, 10.30 mm"
+document = "Wurth Elektronik datasheet 618037231421, revision 002.001, 2023-12-01, 8 pages"
+pages = "p.1: Dimensions (front, side and bottom views; Article Properties table) and Recommended Hole Pattern"
+retrieved = "2026-12-13"
+document_sha256 = "8c18acb3ad730f3f8c9d9ae540a9decb02c023ca41c9743738756fec7a5cd3ef"
+document_file = "618037231421.pdf, in prefab/datasheets/wurth-618037231421; not in this repository"
+flange_width_mm = 69.32             # L, Article Properties
+screw_spacing_mm = 63.5             # L1: the two hex screws' axes
+shroud_width_top_mm = 56.43         # L2: the D shroud across its wide (top) edge, front view
+flange_height_mm = 12.55            # side view, +/-0.3: seating plane to the flange's top
+shroud_top_above_seating_mm = 8.36  # front view, +/-0.2: seating plane to the shroud's top
+flange_thickness_mm = 0.45          # top view
+body_height_mm = 10.5               # side view, +/-0.2: the insulator body behind the flange
+hex_beyond_flange_mm = 4.8          # bottom view, +/-0.2: flange front face to the hex screws' ends
+shroud_beyond_flange_mm = 6.0       # bottom view, +/-0.2: flange front face to the shroud's end
+flange_front_to_near_row_mm = 10.22 # side view and hole pattern, +/-0.2; "EDGE OF PCB" is drawn here
+hex_thread = "4-40 UNC"
+shielding = "steel, nickel plated"  # p.2, Material Properties
+# NOT dimensioned on the sheet: the hex screws' axis height, their size across the flats or
+# corners, the shroud's lower edge, and the shroud's taper. gen_enclosure.py takes the axis
+# at the flange's mid-height and the hex at 5.50 mm across the corners, both UNSOURCED.
+feeds = []
+note = """The board edge is at the flange's FRONT face (hole pattern, "EDGE OF PCB"), and the back
+panel's inner face is at the board edge (M-9), so the flange meets the panel unless something
+keeps it off: the enclosure puts a G-10 gasket in a pocket in the panel's inner face, and the
+shroud and hex screws pass one opening with clearance (constraints Open question 19)."""
