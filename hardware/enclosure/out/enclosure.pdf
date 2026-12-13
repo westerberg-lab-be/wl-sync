@@ -12,7 +12,7 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 1190.5512 841.8898] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>
 endobj
 5 0 obj
-<< /Length 10037 >>
+<< /Length 10108 >>
 stream
 BT 0.0863 0.1255 0.1804 rg /F1 13 Tf 42.5197 807.874 Td (wl-sync rev B breakout enclosure: summary) Tj ET
 BT 0.0863 0.1255 0.1804 rg /F1 7.5 Tf 42.5197 779.5276 Td (Board 425.0 x 180.0 mm, 1.61848 mm thick, read from breakout.kicad_pcb.) Tj ET
@@ -22,84 +22,85 @@ BT 0.0863 0.1255 0.1804 rg /F1 7.5 Tf 42.5197 743.811 Td (Side gap 5.00 mm = win
 BT 0.0863 0.1255 0.1804 rg /F1 7.5 Tf 42.5197 731.9055 Td (Board top 6.618 mm above the floor's inner face \(standoff 5.0\); IO Board underside 42.70 above the board's top; stack top 70.70.) Tj ET
 BT 0.0863 0.1255 0.1804 rg /F1 7.5 Tf 42.5197 720 Td (Vents: 4264 mm2 left, 4264 mm2 right \(ruling 87 asks 1640\); lid 4760 mm2.) Tj ET
 BT 0.0863 0.1255 0.1804 rg /F1 7.5 Tf 42.5197 708.0945 Td (Clearances behind the back panel: M12 flange 10.45 below the CM5 bracket's web; post's wrench room 4.38 beside the web; post's nut 3.12 beside the IO Board; mounting points 14.56 from the nearest standoff.) Tj ET
-BT 0.0863 0.1255 0.1804 rg /F1 7.5 Tf 42.5197 696.189 Td () Tj ET
-BT 0.0863 0.1255 0.1804 rg /F1 7.5 Tf 42.5197 684.2835 Td (Tallest items above the board's top \(mm\):) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 672.378 Td (    70.70  CM5 IO Board assembly \(the 28 mm IO Case ceiling, no cooler\)) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 660.4724 Td (    59.90  tallest IO Board port) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 648.5669 Td (    59.00  front buttons' bezels) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 636.6614 Td (    51.88  ground post's nut) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 624.7559 Td (    33.70  BNC sub-plate windows) Tj ET
-BT 0.0863 0.1255 0.1804 rg /F1 7.5 Tf 42.5197 612.8504 Td () Tj ET
-BT 0.0863 0.1255 0.1804 rg /F1 7.5 Tf 42.5197 600.9449 Td (Narrowest aluminium webs between cuts \(mm\):) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 589.0394 Td (  front   2.58  mdr68 J45 / corner_screw left) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 577.1339 Td (  front   2.78  mdr68 J45 / led_window LEDL) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 565.2283 Td (  front   3.30  window J5 / led_window LEDL) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 553.3228 Td (  front   3.60  window J5 / window J46+J50+J43) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 541.4173 Td (  back    0.15  m12 M12 / m12_pin M12) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 529.5118 Td (  back    0.75  cm5_port usb_c_power / cm5_port microsd) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 517.6063 Td (  back    0.98  mdr68 J2 / dsub37 J19) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 505.7008 Td (  back    1.09  mdr68 J3 / window J13+J15+J17+J6) Tj ET
-BT 0.0863 0.1255 0.1804 rg /F1 7.5 Tf 42.5197 493.7953 Td () Tj ET
-BT 0.0863 0.1255 0.1804 rg /F1 7.5 Tf 42.5197 481.8898 Td (UNSOURCED constants \(README section 6\):) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 469.9843 Td (  SHEET_T = 3.0: tray \(floor and side walls\) and lid sheet, mm. No folded-aluminium drawing exists; ruling 87 took D3's 3.0 mm panel for the walls, kept here. A 2.0 mm sheet gives 2.0 mm more rack margin) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 458.0787 Td (  BEND_R_INNER = 3.0: inside bend radius of the tray's folds \(1 x sheet\), mm; the fabricator's tooling sets it) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 446.1732 Td (  SIDE_WEB = 3.0: aluminium web between a BNC window's outer end and the box's side, mm. Ruling 87, [engineering judgment]: no thinner than the panel) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 434.2677 Td (  FIT = 0.8: fit tolerance, board edge to box side, mm. Ruling 87, [engineering judgment]) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 422.3622 Td (  END_FLANGE_W = 10.0: inward end flange of each side wall, from the box's outer face, carrying the panels' corner screws \(PEM nuts\), mm) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 410.4567 Td (  RETURN_W = 10.0: inward top return of each side wall, from the box's outer face, carrying the lid's screws, mm) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 398.5512 Td (  LID_CLEARANCE = 2.0: air between the tallest item inside and the lid's underside, mm) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 386.6457 Td (  FIXING_HOLE = 3.4: clearance hole for the M3 screws that fix the panels and the lid, mm \(ISO 273 medium\)) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 374.7402 Td (  MIN_WEB = 1.0: least aluminium left between a fixing hole and any other feature when the generator places the fixings, mm) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 362.8346 Td (  SUBPLATE_LIP_W = 6.0: the G-10 sub-plate's lip beyond its window, on the panel's outer face, where room allows \(carry L80: lip width unsourced\), mm) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 350.9291 Td (  SUBPLATE_LIP_GAP = 1.0: least gap from a lip's edge to a neighbouring feature on the panel's outer face, mm) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 339.0236 Td (  SUBPLATE_LIP_SCREW_MIN = 5.0: least lip that takes an M2.5 fixing screw, mm) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 327.1181 Td (  SUBPLATE_SCREW_PITCH = 40.0: largest pitch of the M2.5 screws along a plate's top lip, mm) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 315.2126 Td (  SUBPLATE_SCREW_INSET = 8.0: end screws' distance in from the window's ends, mm) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 303.3071 Td (  SUBPLATE_SCREW_HOLE = 2.7: M2.5 clearance in the plate's lip; the aluminium under it is tapped M2.5 \(2.05 drill\), mm) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 291.4016 Td (  JACKSOCKET_HOLE = 5.5: panel hole at each MDR68 jacksocket, mm: panel-elevations.md section 8 \(R13\) gives 'about 5.3 to 5.5 mm for TE' \(it passes the 4.75 mm flange\)) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 279.4961 Td (  J19_CLEARANCE = 0.5: air round J19's shroud and hex posts in their opening, mm \(no room for more: J2's jacksocket and the rig-signal window are either side\)) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 267.5906 Td (  J19_HEX_ACROSS_CORNERS = 5.5: J19's 4-40 hex posts across the corners, mm: drawn, not dimensioned, on the Wurth sheet \(a 3/16 in hex is 5.50\)) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 255.685 Td (  J19_POCKET_DEPTH = 0.5: pocket milled in the back panel's inner face for J19's gasket, mm) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 243.7795 Td (  J19_POCKET_MARGIN = 0.5: the pocket beyond J19's flange, mm) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 231.874 Td (  J19_GASKET_T = 0.4: G-10 gasket between J19's flange and the pocket, mm) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 219.9685 Td (  M12_PIN_RADIUS = 7.5: radius of the 1.2 mm anti-rotation pin hole from the inlet's axis, mm. [m12_inlet] records the pin and its 45 degrees, not its radius: CONFIRM from Phoenix 1551833's drilling diagram before cutting) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 208.063 Td (  M12_BODY_DEPTH = unknown: the inlet's body behind the panel \(constraints M-13: not in the sources\). Not used: the drawing places nothing behind the inlet, and the board under it is the board's concern. Listed because carry L80 asks for it) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 196.1575 Td (  IO_PCB_T = 1.6: CM5 IO Board thickness, mm \([cm5_io_board]: not in the datasheet\)) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 184.252 Td (  CM5_PORT_CLEARANCE = 1.0: air round each IO Board port shell in its cutout, mm \(design section 4 item 2: no shell touches panel metal\)) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 172.3465 Td (  CM5_PORT_GEOMETRY = {'hdmi0': \(15.0, 5.6, 2.8\), 'hdmi1': \(15.0, 5.6, 2.8\), 'ethernet': \(16.0, 13.5, 6.75\), 'usb3': \(14.5, 15.6, 7.8\), 'usb_c_power': \(9.0, 3.3, 1.65\), 'microsd': \(12.0, 2.0, 1.0\)}: each port's \(width, height, centre above the IO Board's top face\), mm: typical for the family, NOT the CM5IO's. Measure on a board or read CM5IO's KiCad files) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 160.4409 Td (  CM5_BRACKET_T = 2.0: CM5 port-edge bracket sheet, mm) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 148.5354 Td (  CM5_BRACKET_WEB_H = 7.0: the bracket's web on the back panel's inner face, mm \(an M3 countersunk screw's head\)) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 136.6299 Td (  CM5_BRACKET_TAB_DEPTH = 14.0: the bracket's tabs under the IO Board, from the panel's inner face, mm) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 124.7244 Td (  CM5_BRACKET_TAB_W = 12.0: each tab's width, mm) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 112.8189 Td (  CM5_BRACKET_SCREWS = 4: M3 countersunk screws through the back panel into the web) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 100.9134 Td (  CM5_NYLON_SPACER_L = 2.0: nylon M2.5 spacer between each tab and the IO Board's underside, mm, clear of its connectors' tails) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 89.0079 Td (  VENT_W = 4.0: vent slot width, mm) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 77.1024 Td (  VENT_PITCH = 8.0: vent slot pitch, mm) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 65.1969 Td (  VENT_SPAN = \(20.0, 160.0\): the side walls' vent field along the depth \(y\), mm, clear of the end flanges) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 53.2913 Td (  VENT_ABOVE_BOARD = 3.0: vents' lower ends above the board's top surface, mm \(ruling 87: vents above the board\)) Tj ET
+BT 0.0863 0.1255 0.1804 rg /F1 7.5 Tf 42.5197 696.189 Td (J19's flange stands 0.32 mm proud of the board edge \(its near pin row on the board, Wurth's 10.22\); air left in its gasket pocket -0.22 mm \(NEGATIVE: the panel bears on the gasket\).) Tj ET
+BT 0.0863 0.1255 0.1804 rg /F1 7.5 Tf 42.5197 684.2835 Td () Tj ET
+BT 0.0863 0.1255 0.1804 rg /F1 7.5 Tf 42.5197 672.378 Td (Tallest items above the board's top \(mm\):) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 660.4724 Td (    70.70  CM5 IO Board assembly \(the 28 mm IO Case ceiling, no cooler\)) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 648.5669 Td (    59.90  tallest IO Board port) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 636.6614 Td (    59.00  front buttons' bezels) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 624.7559 Td (    51.88  ground post's nut) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 612.8504 Td (    33.70  BNC sub-plate windows) Tj ET
+BT 0.0863 0.1255 0.1804 rg /F1 7.5 Tf 42.5197 600.9449 Td () Tj ET
+BT 0.0863 0.1255 0.1804 rg /F1 7.5 Tf 42.5197 589.0394 Td (Narrowest aluminium webs between cuts \(mm\):) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 577.1339 Td (  front   2.58  mdr68 J45 / corner_screw left) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 565.2283 Td (  front   2.78  mdr68 J45 / led_window LEDL) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 553.3228 Td (  front   3.30  window J5 / led_window LEDL) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 541.4173 Td (  front   3.60  window J5 / window J46+J50+J43) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 529.5118 Td (  back    0.15  m12 M12 / m12_pin M12) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 517.6063 Td (  back    0.75  cm5_port usb_c_power / cm5_port microsd) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 505.7008 Td (  back    0.98  mdr68 J2 / dsub37 J19) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 493.7953 Td (  back    1.09  mdr68 J3 / window J13+J15+J17+J6) Tj ET
+BT 0.0863 0.1255 0.1804 rg /F1 7.5 Tf 42.5197 481.8898 Td () Tj ET
+BT 0.0863 0.1255 0.1804 rg /F1 7.5 Tf 42.5197 469.9843 Td (UNSOURCED constants \(README section 6\):) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 458.0787 Td (  SHEET_T = 3.0: tray \(floor and side walls\) and lid sheet, mm. No folded-aluminium drawing exists; ruling 87 took D3's 3.0 mm panel for the walls, kept here. A 2.0 mm sheet gives 2.0 mm more rack margin) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 446.1732 Td (  BEND_R_INNER = 3.0: inside bend radius of the tray's folds \(1 x sheet\), mm; the fabricator's tooling sets it) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 434.2677 Td (  SIDE_WEB = 3.0: aluminium web between a BNC window's outer end and the box's side, mm. Ruling 87, [engineering judgment]: no thinner than the panel) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 422.3622 Td (  FIT = 0.8: fit tolerance, board edge to box side, mm. Ruling 87, [engineering judgment]) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 410.4567 Td (  END_FLANGE_W = 10.0: inward end flange of each side wall, from the box's outer face, carrying the panels' corner screws \(PEM nuts\), mm) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 398.5512 Td (  RETURN_W = 10.0: inward top return of each side wall, from the box's outer face, carrying the lid's screws, mm) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 386.6457 Td (  LID_CLEARANCE = 2.0: air between the tallest item inside and the lid's underside, mm) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 374.7402 Td (  FIXING_HOLE = 3.4: clearance hole for the M3 screws that fix the panels and the lid, mm \(ISO 273 medium\)) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 362.8346 Td (  MIN_WEB = 1.0: least aluminium left between a fixing hole and any other feature when the generator places the fixings, mm) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 350.9291 Td (  SUBPLATE_LIP_W = 6.0: the G-10 sub-plate's lip beyond its window, on the panel's outer face, where room allows \(carry L80: lip width unsourced\), mm) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 339.0236 Td (  SUBPLATE_LIP_GAP = 1.0: least gap from a lip's edge to a neighbouring feature on the panel's outer face, mm) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 327.1181 Td (  SUBPLATE_LIP_SCREW_MIN = 5.0: least lip that takes an M2.5 fixing screw, mm) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 315.2126 Td (  SUBPLATE_SCREW_PITCH = 40.0: largest pitch of the M2.5 screws along a plate's top lip, mm) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 303.3071 Td (  SUBPLATE_SCREW_INSET = 8.0: end screws' distance in from the window's ends, mm) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 291.4016 Td (  SUBPLATE_SCREW_HOLE = 2.7: M2.5 clearance in the plate's lip; the aluminium under it is tapped M2.5 \(2.05 drill\), mm) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 279.4961 Td (  JACKSOCKET_HOLE = 5.5: panel hole at each MDR68 jacksocket, mm: panel-elevations.md section 8 \(R13\) gives 'about 5.3 to 5.5 mm for TE' \(it passes the 4.75 mm flange\)) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 267.5906 Td (  J19_CLEARANCE = 0.5: air round J19's shroud and hex posts in their opening, mm \(no room for more: J2's jacksocket and the rig-signal window are either side\)) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 255.685 Td (  J19_HEX_ACROSS_CORNERS = 5.5: J19's 4-40 hex posts across the corners, mm: drawn, not dimensioned, on the Wurth sheet \(a 3/16 in hex is 5.50\)) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 243.7795 Td (  J19_POCKET_DEPTH = 0.5: pocket milled in the back panel's inner face for J19's gasket, mm) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 231.874 Td (  J19_POCKET_MARGIN = 0.5: the pocket beyond J19's flange, mm) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 219.9685 Td (  J19_GASKET_T = 0.4: G-10 gasket between J19's flange and the pocket, mm) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 208.063 Td (  M12_PIN_RADIUS = 7.5: radius of the 1.2 mm anti-rotation pin hole from the inlet's axis, mm. [m12_inlet] records the pin and its 45 degrees, not its radius: CONFIRM from Phoenix 1551833's drilling diagram before cutting) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 196.1575 Td (  M12_BODY_DEPTH = unknown: the inlet's body behind the panel \(constraints M-13: not in the sources\). Not used: the drawing places nothing behind the inlet, and the board under it is the board's concern. Listed because carry L80 asks for it) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 184.252 Td (  IO_PCB_T = 1.6: CM5 IO Board thickness, mm \([cm5_io_board]: not in the datasheet\)) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 172.3465 Td (  CM5_PORT_CLEARANCE = 1.0: air round each IO Board port shell in its cutout, mm \(design section 4 item 2: no shell touches panel metal\)) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 160.4409 Td (  CM5_PORT_GEOMETRY = {'hdmi0': \(15.0, 5.6, 2.8\), 'hdmi1': \(15.0, 5.6, 2.8\), 'ethernet': \(16.0, 13.5, 6.75\), 'usb3': \(14.5, 15.6, 7.8\), 'usb_c_power': \(9.0, 3.3, 1.65\), 'microsd': \(12.0, 2.0, 1.0\)}: each port's \(width, height, centre above the IO Board's top face\), mm: typical for the family, NOT the CM5IO's. Measure on a board or read CM5IO's KiCad files) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 148.5354 Td (  CM5_BRACKET_T = 2.0: CM5 port-edge bracket sheet, mm) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 136.6299 Td (  CM5_BRACKET_WEB_H = 7.0: the bracket's web on the back panel's inner face, mm \(an M3 countersunk screw's head\)) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 124.7244 Td (  CM5_BRACKET_TAB_DEPTH = 14.0: the bracket's tabs under the IO Board, from the panel's inner face, mm) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 112.8189 Td (  CM5_BRACKET_TAB_W = 12.0: each tab's width, mm) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 100.9134 Td (  CM5_BRACKET_SCREWS = 4: M3 countersunk screws through the back panel into the web) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 89.0079 Td (  CM5_NYLON_SPACER_L = 2.0: nylon M2.5 spacer between each tab and the IO Board's underside, mm, clear of its connectors' tails) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 77.1024 Td (  VENT_W = 4.0: vent slot width, mm) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 65.1969 Td (  VENT_PITCH = 8.0: vent slot pitch, mm) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 53.2913 Td (  VENT_SPAN = \(20.0, 160.0\): the side walls' vent field along the depth \(y\), mm, clear of the end flanges) Tj ET
 endstream
 endobj
 6 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 1190.5512 841.8898] /Resources << /Font << /F1 3 0 R >> >> /Contents 7 0 R >>
 endobj
 7 0 obj
-<< /Length 2583 >>
+<< /Length 2764 >>
 stream
 BT 0.0863 0.1255 0.1804 rg /F1 13 Tf 42.5197 807.874 Td (wl-sync rev B breakout enclosure: summary \(continued\)) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 779.5276 Td (  VENT_BELOW_TOP = 4.0: vents' upper ends below the return's underside, mm) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 767.622 Td (  LID_VENT_INSET = 10.0: the lid's vent field inside the IO Board's outline, mm \(exhaust over the CM5, design section 4 item 4\)) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 755.7165 Td (  LID_LED_MARGIN = 3.0: lid LED window beyond the outer LEDs, mm) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 743.811 Td (  LID_LED_BACK = 5.0: lid LED window behind the LEDs' centres, mm) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 731.9055 Td (  LID_EDGE_WEB = 2.0: lid metal between an LED window and the front panel, mm) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 720 Td (  MOUNT_POINTS = \(\(20.0, 30.0\), \(405.0, 30.0\), \(20.0, 150.0\), \(405.0, 150.0\)\): the four insulated mounting points, board frame \(x, y\), mm: flush M4 clinch nuts in the floor, clear of every standoff) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 708.0945 Td (  MOUNT_NUT_HOLE = 5.4: floor hole for an M4 flush clinch nut, mm \(the nut maker's figure governs\)) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 696.189 Td (  MOUNT_SHOULDER_HOLE = 6.4: bracket hole for an M4 nylon shoulder washer's shoulder, mm \(the washer's figure governs\)) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 684.2835 Td (  MOUNT_SPACER_L = 5.0: nylon spacer between the floor and the bracket, mm) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 672.378 Td (  MOUNT_TAB_W = 25.0: the bracket's tabs beyond the box's sides, mm \(the bracket is not used on a rack shelf\)) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 660.4724 Td (  MOUNT_SLOT = \(5.5, 12.0\): the bracket tabs' slots \(width, length\), mm, for the site's own screws) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 648.5669 Td (  MOUNT_BRACKET_T = 3.0: the mounting bracket's plate, mm) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 636.6614 Td (  MDR68_AXIS_Z = 4.55: the MDR68 jackscrew axis above the board's top, mm: MH's drawing does not dimension it \(panel-elevations.md 8\); taken at the 9.10 mm body's mid-height) Tj ET
-BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 624.7559 Td (  J19_HEX_Z = 6.275: J19's hex-post axis above the board's top, mm: not dimensioned on the Wurth sheet \(its views are of a generic 9-way part\); taken at the flange's mid-height) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 779.5276 Td (  VENT_ABOVE_BOARD = 3.0: vents' lower ends above the board's top surface, mm \(ruling 87: vents above the board\)) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 767.622 Td (  VENT_BELOW_TOP = 4.0: vents' upper ends below the return's underside, mm) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 755.7165 Td (  LID_VENT_INSET = 10.0: the lid's vent field inside the IO Board's outline, mm \(exhaust over the CM5, design section 4 item 4\)) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 743.811 Td (  LID_LED_MARGIN = 3.0: lid LED window beyond the outer LEDs, mm) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 731.9055 Td (  LID_LED_BACK = 5.0: lid LED window behind the LEDs' centres, mm) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 720 Td (  LID_EDGE_WEB = 2.0: lid metal between an LED window and the front panel, mm) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 708.0945 Td (  MOUNT_POINTS = \(\(20.0, 30.0\), \(405.0, 30.0\), \(20.0, 150.0\), \(405.0, 150.0\)\): the four insulated mounting points, board frame \(x, y\), mm: flush M4 clinch nuts in the floor, clear of every standoff) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 696.189 Td (  MOUNT_NUT_HOLE = 5.4: floor hole for an M4 flush clinch nut, mm \(the nut maker's figure governs\)) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 684.2835 Td (  MOUNT_SHOULDER_HOLE = 6.4: bracket hole for an M4 nylon shoulder washer's shoulder, mm \(the washer's figure governs\)) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 672.378 Td (  MOUNT_SPACER_L = 5.0: nylon spacer between the floor and the bracket, mm) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 660.4724 Td (  MOUNT_TAB_W = 25.0: the bracket's tabs beyond the box's sides, mm \(the bracket is not used on a rack shelf\)) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 648.5669 Td (  MOUNT_SLOT = \(5.5, 12.0\): the bracket tabs' slots \(width, length\), mm, for the site's own screws) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 636.6614 Td (  MOUNT_BRACKET_T = 3.0: the mounting bracket's plate, mm) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 624.7559 Td (  MDR68_AXIS_Z = 4.55: the MDR68 jackscrew axis above the board's top, mm: MH's drawing does not dimension it \(panel-elevations.md 8\); taken at the 9.10 mm body's mid-height) Tj ET
+BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 612.8504 Td (  J19_HEX_Z = 6.275: J19's hex-post axis above the board's top, mm: not dimensioned on the Wurth sheet \(its views are of a generic 9-way part\); taken at the flange's mid-height) Tj ET
 endstream
 endobj
 8 0 obj
@@ -889,30 +890,30 @@ xref
 0000000191 00000 n 
 0000000288 00000 n 
 0000000425 00000 n 
-0000010515 00000 n 
-0000010652 00000 n 
-0000013287 00000 n 
-0000013424 00000 n 
-0000040683 00000 n 
-0000040822 00000 n 
-0000091725 00000 n 
-0000091864 00000 n 
-0000102996 00000 n 
-0000103135 00000 n 
-0000120628 00000 n 
-0000120767 00000 n 
-0000124163 00000 n 
-0000124302 00000 n 
-0000127704 00000 n 
-0000127843 00000 n 
-0000139309 00000 n 
-0000139448 00000 n 
-0000146365 00000 n 
-0000146504 00000 n 
-0000157031 00000 n 
-0000157170 00000 n 
+0000010586 00000 n 
+0000010723 00000 n 
+0000013539 00000 n 
+0000013676 00000 n 
+0000040935 00000 n 
+0000041074 00000 n 
+0000091977 00000 n 
+0000092116 00000 n 
+0000103248 00000 n 
+0000103387 00000 n 
+0000120880 00000 n 
+0000121019 00000 n 
+0000124415 00000 n 
+0000124554 00000 n 
+0000127956 00000 n 
+0000128095 00000 n 
+0000139561 00000 n 
+0000139700 00000 n 
+0000146617 00000 n 
+0000146756 00000 n 
+0000157283 00000 n 
+0000157422 00000 n 
 trailer
 << /Size 28 /Root 1 0 R >>
 startxref
-162438
+162690
 %%EOF

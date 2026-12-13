@@ -184,6 +184,11 @@ holds this list to it.
   jacksocket hole to the camera window 1.09 mm (PE 8's 1.05 mm); front `J5`'s
   window 3.3 mm from LED window L and 3.6 mm from the Intan window (carry L84),
   so their plates' end lips are 1 to 2 mm.
+- `J19`'s flange position is read from its near pin row on the board. On the
+  board at this commit it stands 0.32 mm proud of the board edge. The 0.5 mm
+  pocket then has 0.22 mm too little room for the 0.4 mm gasket, so the panel
+  bears on the gasket (the PDF's summary prints the figure). A move of `J19` to
+  Würth's 10.22 mm makes it flush; re-run the generator after it.
 - No fan is drawn. The board carries two fan headers, `J52` and `J53`, by the
   left wall (placement.md; design section 4 item 8), and the left wall is where
   rev A's exhaust fans went. A fan there must clear the IO Board, whose left edge

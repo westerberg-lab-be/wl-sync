@@ -780,6 +780,12 @@ def build(pcb_text: str | None = None, params: dict | None = None) -> dict:
                 worst.append((feature_gap(a_, b_), a_.kind + " " + a_.ref, b_.kind + " " + b_.ref))
         worst.sort()
         webs[name] = worst[:6]
+    j19_proud = 0.0
+    for c in conns:
+        if c.family == "dsub37":
+            rows = sorted(p[0].y for n, p in c.pads.items() if n.isdigit())
+            near = rows[0] if c.face == "back" else H - rows[-1]
+            j19_proud = max(j19_proud, wur["flange_front_to_near_row_mm"] - near)
     checks = {
         "rack_width_margin": 445.0 - outer_w,
         "rack_height_margin": 88.9 - outer_h,
@@ -795,6 +801,11 @@ def build(pcb_text: str | None = None, params: dict | None = None) -> dict:
         "post_beside_bracket_web": (POST_X - allot / 2) - web_x1,
         "post_nut_beside_io_board": (POST_X - post_nut) - corner,
         "io_underside": io_underside,
+        # J19's flange front face, from its near pin row on the board and Wurth's 10.22: how
+        # far it stands proud of the board edge into the back panel's datum (M-9), and the air
+        # left in the gasket's pocket (negative: the panel would bear on the gasket)
+        "j19_flange_proud": j19_proud,
+        "j19_pocket_air": J19_POCKET_DEPTH - J19_GASKET_T - j19_proud,
         "mount_point_to_standoff": min(math.hypot(mx - x, my - y) for (mx, my) in MOUNT_POINTS
                                        for (_, x, y, _) in floor_holes),
     }
@@ -1166,6 +1177,9 @@ def summary_lines(E: dict) -> list[str]:
         f"web; post's wrench room {c['post_beside_bracket_web']:.2f} beside the web; post's nut "
         f"{c['post_nut_beside_io_board']:.2f} beside the IO Board; mounting points {c['mount_point_to_standoff']:.2f} "
         "from the nearest standoff.",
+        f"J19's flange stands {c['j19_flange_proud']:.2f} mm proud of the board edge (its near pin row on the "
+        f"board, Wurth's 10.22); air left in its gasket pocket {c['j19_pocket_air']:.2f} mm"
+        + (" (NEGATIVE: the panel bears on the gasket)." if c['j19_pocket_air'] < 0 else "."),
         "",
         "Tallest items above the board's top (mm):",
     ]
