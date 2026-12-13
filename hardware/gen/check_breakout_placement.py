@@ -22,8 +22,9 @@ one):
 6. The keep-outs that guard the barriers exist as rule areas on every copper layer, and
    so does each mounting hole's, `mh_<ref>`, a circle of MOUNTING_KEEPOUT_R_MM that no
    courtyard enters, outside the NI and Intan islands and the IO Board's outline.
-7. The project file carries the net classes, so that DRC is run against them, and switches
-   no DRC or ERC check off (no rule severity "ignore", ruling 142).
+7. The project file carries the net classes, so that DRC is run against them. (That the
+   committed project switches no check off is tested on the file itself: `ignored_rules`,
+   ruling 142.)
 8. No two straight segments from an ORDERED_GROUP's parts to the pins they serve cross, nor
    two inputs' chains (INPUT_CHAINS: pin to each stage's part in turn), nor two of the
    pairs' event links (EVENT_LINKS: output pin to LED pin), so that the nets need not cross
@@ -1194,16 +1195,10 @@ def run_checks(pcb_text: str, contract: dict,
     if pro_text is not None:
         try:
             pro = json.loads(pro_text)
-        except ValueError:
-            pro = {}
-        try:
             classes = {c["name"] for c in pro["net_settings"]["classes"]}
             patterns = pro["net_settings"]["netclass_patterns"]
-        except (KeyError, TypeError):
+        except (KeyError, ValueError, TypeError):
             classes, patterns = set(), []
-        for off in ignored_rules(pro):
-            fails.append(f"7: breakout.kicad_pro switches off {off} (\"ignore\"); set it to "
-                         f"error or warning, or remove it (ruling 142)")
         if len(classes) < 2:
             fails.append("7: breakout.kicad_pro carries no net classes; re-run "
                          "gen_breakout_pcb.py (gen_breakout.py rewrites the project as a stub)")
@@ -1227,7 +1222,12 @@ def ignored_rules(pro) -> list[str]:
     (erc) rule severity set to "ignore", as "drc:<rule>" or "erc:<rule>". kicad-cli reads the
     project beside the board or schematic, so one such entry silences that check in every
     report without a word (ruling 142). KiCad's own defaults, which the project file does
-    not set, are not counted: kicad-cli lists them under "Ignored checks" in each report."""
+    not set, are not counted: kicad-cli lists them under "Ignored checks" in each report.
+
+    Not part of run_checks: a board saved by pcbnew rewrites the project with all of KiCad's
+    severities, its five default "ignore"s among them, and the generator and the driver must
+    still reach their own refusals on such a copy. The committed project is tested instead
+    (tests/hardware/test_breakout_placement.py)."""
     if not isinstance(pro, dict):
         return []
     board = pro.get("board") if isinstance(pro.get("board"), dict) else {}

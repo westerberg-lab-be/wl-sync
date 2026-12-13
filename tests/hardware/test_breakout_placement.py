@@ -255,28 +255,22 @@ def test_committed_rules_files_are_the_generators(contract):
 
 def test_project_file_switches_no_rule_off(contract):
     """A project file can switch a DRC or ERC check off unnoticed (a lesson from another lab
-    repository; ruling 142): neither the committed project nor the judge's sets a severity to
-    "ignore", and check 7 fails one that does."""
+    repository; ruling 142): neither the committed project, which kicad-cli reads for the
+    drc.rpt and erc.rpt gates, nor the judge's sets a severity to "ignore"."""
     import judge_layout
     for text in ((HW / "breakout.kicad_pro").read_text(), judge_layout.rules_texts(contract)[0]):
         assert chk.ignored_rules(json.loads(text)) == []
 
 
-def test_a_project_file_that_ignores_a_rule_fails(committed_text, contract):
+def test_ignored_rules_finds_an_ignore_in_drc_and_erc():
+    """The control for the test above: one DRC and one ERC "ignore" planted in the committed
+    project are both found, and a "warning" is not."""
     pro = json.loads((HW / "breakout.kicad_pro").read_text())
-    dru = (HW / "breakout.kicad_dru").read_text()
-    for where in ("drc", "erc"):
-        bad = json.loads(json.dumps(pro))
-        if where == "drc":
-            bad["board"]["design_settings"]["rule_severities"] = {"clearance": "ignore",
-                                                                  "silk_overlap": "warning"}
-        else:
-            bad["erc"] = {"rule_severities": {"pin_not_connected": "ignore"}}
-        fails, _ = chk.run_checks(committed_text, contract, json.dumps(bad), dru)
-        assert [f for f in fails if f.startswith("7:")] == [
-            f"7: breakout.kicad_pro switches off {where}:"
-            f"{'clearance' if where == 'drc' else 'pin_not_connected'} (\"ignore\"); "
-            "set it to error or warning, or remove it (ruling 142)"], fails[:5]
+    pro["board"]["design_settings"]["rule_severities"] = {"clearance": "ignore",
+                                                          "silk_overlap": "warning"}
+    pro["erc"] = {"rule_severities": {"pin_not_connected": "ignore", "wire_dangling": "error"}}
+    assert chk.ignored_rules(pro) == ["drc:clearance", "erc:pin_not_connected"]
+    assert chk.ignored_rules({}) == [] and chk.ignored_rules(None) == []
 
 
 # ---- the placed board -------------------------------------------------------------------
