@@ -1678,7 +1678,7 @@ def test_package_ground_current_fires_when_paralleling_is_removed(nodes, values,
 #       purpose of giving the fans their own fuse.
 #
 #   20. CAPACITY. A fuse must hold the rail's real maximum load at the real ambient, not
-#       at the datasheet's 23 C. `F4` protects +5 V, which carries 495 mA maximum after
+#       at the datasheet's 20-23 C. `F4` protects +5 V, which carries 495 mA maximum after
 #       finding F1 raised the optocoupler drive; a 1206L050 holds ~0.44 A derated. It
 #       trips in normal operation.
 #
@@ -1869,7 +1869,7 @@ def _check_fuse_capacity(nodes, values, params) -> None:
     """Finding M7. Each fuse's hold current, DERATED to the operating ambient, must cover
     the maximum load of the rail it protects.
 
-    PPTC hold current is characterised at 23 C and falls steeply -- a 1206L050 holds
+    PPTC hold current is characterised at 20-23 C and falls steeply -- a 1206L050 holds
     0.50 A at 23 C and 0.42 A at 40 C -- so checking against the headline number is
     checking against a condition the board never operates in.
     """
@@ -1908,7 +1908,8 @@ def _check_fuse_capacity(nodes, values, params) -> None:
             f"{ref} ({val}) on {rail}: holds {hold} mA derated, rail draws up to {mx} mA"
             for ref, val, rail, hold, mx in undersized
         )
-        + "\nFinding M7. PPTC hold current is characterised at 23 C and derates steeply, "
+        + "\nFinding M7. PPTC hold current is characterised at room temperature (20 C "
+        "still air on F4's 2022 1206L sheet; 23 C on the older sheets) and derates steeply, "
         "so a fuse chosen against the headline number is chosen against a condition the "
         "board never operates in."
     )
