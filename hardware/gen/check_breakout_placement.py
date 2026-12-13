@@ -78,7 +78,6 @@ import json
 import math
 import re
 import sys
-import tomllib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -323,8 +322,24 @@ FRONT_LEDS: dict[str, tuple[float, float, str]] = {
 #        of Wurth 618037231421's Recommended Hole Pattern, and not the stock footprint's 9.90;
 #        the shell holes are 1.42 mm in from it (2.84 between the rows, 1.42 from the far
 #        one), 11.64 from the edge, and pin 1's row 1.42 mm farther in.
-_WURTH_J19 = tomllib.loads((Path(__file__).resolve().parent.parent / "datasheet-params.toml")
-                           .read_text())["wurth_618037231421"]
+def _toml_numbers(section: str) -> dict[str, float]:
+    """`key = number` lines of one [section] of hardware/datasheet-params.toml. Not tomllib:
+    this module is imported by judge_layout.py under KiCad's Python 3.9, which has none."""
+    out: dict[str, float] = {}
+    inside = False
+    for line in (Path(__file__).resolve().parent.parent / "datasheet-params.toml").read_text().splitlines():
+        head = re.match(r"\s*\[([^\]]+)\]\s*(#.*)?$", line)
+        if head:
+            inside = head.group(1).strip() == section
+            continue
+        m = re.match(r"\s*([A-Za-z0-9_]+)\s*=\s*(-?[0-9][0-9.]*)\s*(#.*)?$", line) if inside else None
+        if m:
+            out[m.group(1)] = float(m.group(2))
+    assert out, f"datasheet-params.toml: no [{section}] numbers"
+    return out
+
+
+_WURTH_J19 = _toml_numbers("wurth_618037231421")
 BNC_PAD1_TO_BODY_FACE_MM = 14.45
 MDR_ROW1_TO_EDGE_MM = 5.10
 DSUB_SHELL_TO_EDGE_MM = round(_WURTH_J19["edge_of_pcb_to_near_row_mm"]

@@ -248,3 +248,12 @@ F4's hold at 35 °C was interpolated from rev A's 1206L110-C entry, whose older 
 40 °C, which gives 0.965 A rather than 0.973 A. The headline ratings were identical, so the
 test passed while grading the wrong document. Read the sheet for the part number on the BOM,
 not the schematic Value, and test the written figure against the table it came from.
+
+## The judge's imports run under KiCad's Python 3.9 (rev B, J19 move, 2026-12-13)
+
+`check_breakout_placement.py` gained `import tomllib` so that it could read J19's depth from the
+TOML. Its own check, the generator and pytest all passed under anaconda's Python 3.12. Stage 11
+then crashed after 12 s: its plane helper runs `judge_layout.py` in KiCad's bundled 3.9, which
+has no `tomllib`, and the judge imports the placement check. Before a module that
+`judge_layout.py` or `plane_necks.py` imports takes a new import or syntax, run
+`import judge_layout` once in KiCad's Python (`/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/Current/bin/python3`).
