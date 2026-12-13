@@ -168,7 +168,10 @@ ONE_OFF_SOURCING = {
 # 19 since 2026-10-18: J57, the task-PC line-out's dual BNC (line-out-and-pfi-copy.md).
 # 23 since 2026-11-20: C161, C162, L1 (U63's input filter) and R224 (ruling R2's DB37
 # shell position) -- layout task L1; see ONE_OFF_SOURCING above.
-SOURCED_ROW_COUNT = 23
+# 19 since rev B (task 13, 2026-12-13): rev B drops four dual BNC bodies, J37, J39 and J41
+# (Intan analog outputs 3-8, with the mux bank) and J48 (U64's Intan opto outs), design 3's
+# table, so 14 bodies and the five one-offs.
+SOURCED_ROW_COUNT = 19
 
 
 def _sourcing(row: dict[str, str]) -> tuple[str, str, str]:
@@ -249,8 +252,8 @@ def test_sourcing_check_fires_on_a_wholesale_re_export(raw_bom_rows):
         r for r in reexported
         if r["Footprint"] == BNC_DUAL_FOOTPRINT and _sourcing(r) != BNC_DUAL_SOURCING
     ]
-    # 18 bodies since 2026-10-18, when J57 (the task-PC line-out) joined the 17.
-    assert len(bnc_blanked) == 18, f"expected all 18 dual-BNC rows blanked, got {len(bnc_blanked)}"
+    # 18 bodies since 2026-10-18, when J57 (the task-PC line-out) joined the 17; 14 in rev B.
+    assert len(bnc_blanked) == 14, f"expected all 14 dual-BNC rows blanked, got {len(bnc_blanked)}"
 
     by_ref = {r["Reference"]: r for r in reexported}
     assert all(_sourcing(by_ref[ref]) != exp for ref, exp in ONE_OFF_SOURCING.items())

@@ -21,10 +21,13 @@ one):
    are where the constraints put them, at the widths they rule.
 6. The keep-outs that guard the barriers exist as rule areas on every copper layer, and
    so does each mounting hole's, `mh_<ref>`, a circle of MOUNTING_KEEPOUT_R_MM that no
-   courtyard enters, outside the NI and Intan islands and the IO Board's outline.
+   courtyard enters, outside the NI and Intan islands and the IO Board's outline. No
+   reference text enters that circle either, about any mounting hole or IO Board standoff
+   (rev B task 13, ruling 143): the label pass keeps courtyards out of a hole's disc but not
+   text, and U60's text once stood 3.21 mm from H10 (ruling 139).
 7. The project file carries the net classes, so that DRC is run against them. (That the
-   committed project switches no check off is tested on the file itself: `ignored_rules`,
-   ruling 142.)
+   committed project and rules file switch no check off is tested on the files themselves:
+   `ignored_rules` and `ignored_dru_rules`, rulings 142 and 143.)
 8. No two straight segments from an ORDERED_GROUP's parts to the pins they serve cross, nor
    two inputs' chains (INPUT_CHAINS: pin to each stage's part in turn), nor two of the
    pairs' event links (EVENT_LINKS: output pin to LED pin), so that the nets need not cross
@@ -352,6 +355,14 @@ MOUNTING_HOLE_DRILL_MM = 3.2   # M3 clearance, unplated and with no net (M-16)
 # least this far from the hole's centre.
 MOUNTING_KEEPOUT_R_MM = 3.6
 KEEPOUT_R_TOL_MM = 0.05   # how far beyond the radius an edge of the polygon may lie
+# A reference text's box, for check 6's text clause, from its font size: KiCad 10.0.5's
+# stroke font, measured with pcbnew on the committed rev B board (task 13): at 0.8 mm a text
+# is 1.462 mm tall, and 1.661 to 1.890 mm wide for two characters, 3.223 to 3.376 for four.
+# Width = REF_TEXT_W_PER_CHAR x font width x characters + REF_TEXT_W_PAD_MM, height =
+# REF_TEXT_H_PER_SIZE x font height: a box no smaller than any of those.
+REF_TEXT_W_PER_CHAR = 0.96
+REF_TEXT_W_PAD_MM = 0.4
+REF_TEXT_H_PER_SIZE = 1.83
 IO_BOARD_OUTLINE = (0.0, 0.0, 160.0, 90.0)   # the CM5 IO Board, User.Comments (§R.1, §6.3)
 # its two inboard standoff holes (floorplan §6.6, unchanged in §R.1)
 IO_BOARD_HOLES: dict[str, tuple[float, float]] = {"H1": (27.5, 77.0), "H2": (149.0, 77.0)}
@@ -612,6 +623,39 @@ def read_board(text: str) -> dict:
         elif tag in ("segment", "via", "arc"):
             routed += 1
     return {"footprints": footprints, "edges": edges, "zones": zones, "routed": routed}
+
+
+_REF_TEXT_RE = re.compile(r'^\(property\s+"Reference"\s+"([^"]*)"\s*\(at\s+([^)]*)\)')
+
+
+def reference_texts(text: str) -> dict[str, tuple[float, float, float, float]]:
+    """Each footprint's visible silkscreen reference text, as a box in board coordinates
+    (REF_TEXT_*: no smaller than KiCad draws it). A reference's `(at ...)` is the text's
+    centre relative to the footprint; its angle is the text's own on the board."""
+    out = {}
+    for child in _split_children(text.strip()):
+        if _child_tag(child) != "footprint":
+            continue
+        at = None
+        for k in _split_children(child):
+            t = _child_tag(k)
+            if t == "at" and at is None:
+                at = _child_at(k)
+            if t != "property":
+                continue
+            m = _REF_TEXT_RE.match(k)
+            if not m or "(hide yes)" in k or "SilkS" not in k:
+                continue
+            ref, loc = m.group(1), [float(v) for v in m.group(2).split()]
+            sm = _SIZE_RE.search(k)
+            h, w = (float(sm.group(1)), float(sm.group(2))) if sm else (1.0, 1.0)
+            x, y = place_point(at[0], at[1], at[2], loc[0], loc[1])
+            bw = REF_TEXT_W_PER_CHAR * w * len(ref) + REF_TEXT_W_PAD_MM
+            bh = REF_TEXT_H_PER_SIZE * h
+            if len(loc) > 2 and round(loc[2]) % 180 == 90:
+                bw, bh = bh, bw
+            out[ref] = (x - bw / 2, y - bh / 2, x + bw / 2, y + bh / 2)
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -1123,6 +1167,15 @@ def run_checks(pcb_text: str, contract: dict,
             if d < R:
                 fails.append(f"6: {f.ref}'s courtyard is {d:.3f} mm from mounting hole "
                              f"{ref}'s centre, inside its {R} mm keep-out")
+    # no reference text under a hole's washer either, the IO Board's standoffs included
+    # (ruling 143): the label pass keeps courtyards out of the disc, not text
+    texts = reference_texts(pcb_text)
+    for ref, (hx, hy) in {**MOUNTING_HOLES, **IO_BOARD_HOLES}.items():
+        for tref, box in texts.items():
+            d = dist_to_box(hx, hy, box)
+            if tref != ref and d < R:
+                fails.append(f"6: {tref}'s reference text is {d:.3f} mm from mounting hole "
+                             f"{ref}'s centre, inside its {R} mm keep-out")
         for dom in ("NI", "INTAN"):
             if any(boxes_overlap(disc, r) for r in REGIONS[dom]):
                 fails.append(f"6: mounting hole {ref}'s keep-out is in the {dom} region")
@@ -1237,6 +1290,22 @@ def ignored_rules(pro) -> list[str]:
     for where, sev in (("drc", ds.get("rule_severities")), ("erc", erc.get("rule_severities"))):
         if isinstance(sev, dict):
             out += [f"{where}:{rule}" for rule, v in sev.items() if v == "ignore"]
+    return sorted(out)
+
+
+def ignored_dru_rules(text: str | None) -> list[str]:
+    """The custom rules a .kicad_dru switches off: the name of every `(rule ...)` that sets
+    `(severity ignore)`. A rules file can silence a check as a project file can (ruling 142's
+    lesson, carried to the rules file by task 13, ruling 143): kicad-cli reads the
+    .kicad_dru beside the board, and an ignored custom rule reports nothing."""
+    body = "\n".join(ln for ln in (text or "").splitlines() if not ln.lstrip().startswith("#"))
+    out = []
+    for child in _split_children(f"(dru\n{body}\n)"):
+        if _child_tag(child) != "rule":
+            continue
+        if re.search(r"\(severity\s+ignore\s*\)", child):
+            m = re.match(r'\(rule\s+(?:"([^"]*)"|([^\s)]+))', child)
+            out.append((m.group(1) or m.group(2)) if m else child[:40])
     return sorted(out)
 
 

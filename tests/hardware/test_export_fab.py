@@ -1,4 +1,4 @@
-"""hardware/gen/export_fab.py: the breakout's JLCPCB fab and assembly outputs.
+"""hardware/gen/export_fab.py: the breakout's PCBWay and JLCPCB fab and assembly outputs.
 
 Two kinds of test. The first need no KiCad: the committed parts map and the committed
 outputs agree with the netlist contract (every part accounted for once, the BOM and the CPL
@@ -62,8 +62,9 @@ def test_bom_is_the_jlc_placed_parts_and_no_dnp():
     bom = {r for row in rows(FAB / "breakout-bom-jlc.csv") for r in refs(row["Designator"])}
     assert bom == placed
     assert not bom & dnp
-    # D-2: ten DNP footprints, U62 among them (B-22)
-    assert len(dnp) == 10 and "U62" in dnp
+    # D-2: twelve DNP footprints in rev B, U62 among them (B-22), and the IH1215D preload
+    # positions R258 and R259
+    assert len(dnp) == 12 and {"U62", "R258", "R259"} <= dnp
 
 
 def test_bom_header_is_jlcs():
@@ -81,7 +82,8 @@ def test_locked_ratings_are_not_substituted():
     assert by_ref["C161"]["MPN"] == "C3225X7R1H475K250AB"
     assert by_ref["C162"]["MPN"] == "C1808C221KGRACTU"
     assert by_ref["L1"]["MPN"] == "SDR0302-4R7ML"
-    assert by_ref["C162"]["LCSC Part #"] != by_ref["C57"]["LCSC Part #"]
+    assert by_ref["C162"]["MPN"] != by_ref["C57"]["MPN"]
+    assert by_ref["C57"]["Value"] == "220pF C0G"
 
 
 def test_parts_map_rows_are_well_formed():
@@ -116,19 +118,222 @@ def test_bom_has_one_line_per_lcsc_part():
 
 
 def test_parts_map_jlc_mpn_is_only_a_placed_substitute():
-    """`JLC MPN` (the part JLCPCB places in place of the design's MPN) is set on F4's row
-    alone, the user's decision of 2026-12-06, and only with an LCSC number."""
+    """`JLC MPN` (the part JLCPCB places in place of the design's MPN) is set on one row in
+    rev B: the SN74AHCT541's, whose PCBWay part (the PWRG3 reel) LCSC does not list; JLC
+    places the same part on the other reel (ruling 147). F4 no longer needs one: it is
+    1206L110THYR on both lists (ruling 145)."""
     subs = [r for r in rows(FAB / "jlc-parts.csv") if r["JLC MPN"]]
     assert [(r["MPN"], r["JLC MPN"], r["LCSC Part #"]) for r in subs] == [
-        ("1206L110-C", "1206L110THYR", "C126818")]
+        ("SN74AHCT541PWRG3", "SN74AHCT541PWR", "C50989")]
     assert all(r["Placement"] == "jlc" for r in subs)
 
 
-def test_f4_is_1206l110thyr_at_jlc_and_1206l110_c_at_pcbway():
+def test_f4_is_1206l110thyr_on_both_lists():
+    """Rev B design section 5 (the user's, 2026-12-07): F4 is 1206L110THYR, the part the
+    1206L110-C is now ordered as, at PCBWay too; not re-rated at 26 LEDs (ruling 145,
+    datasheet-params.toml [plus5v_budget])."""
     jlc = {r: row for row in rows(FAB / "breakout-bom-jlc.csv") for r in refs(row["Designator"])}
     assert jlc["F4"]["LCSC Part #"] == "C126818" and "1206L110THYR" in jlc["F4"]["Comment"]
     way = {r: row for row in rows(FAB / "breakout-bom-pcbway.csv") for r in refs(row["Designator"])}
-    assert (way["F4"]["MPN"], way["F4"]["Manufacturer"]) == ("1206L110-C", "Littelfuse")
+    assert (way["F4"]["MPN"], way["F4"]["Manufacturer"]) == ("1206L110THYR", "Littelfuse")
+    assert "1206L110-C" not in {r["MPN"] for r in rows(FAB / "breakout-bom-pcbway.csv")}
+
+
+# ---- rev B's lines (task 13) -----------------------------------------------------------------
+# Each part the rev B design (sections 3, 4a and 5) or a task's carry names, by reference:
+# (MPN, Manufacturer) on PCBWay's turnkey BOM, the order.
+REVB_LINES = {
+    "U3": ("TPS7A4901DGNT", "Texas Instruments"),           # packaging twin (design 5)
+    "U5": ("SN74LVC541APWT", "Texas Instruments"),          # packaging twin
+    "U8": ("SN74AHCT541PWRG3", "Texas Instruments"),        # packaging twin
+    "D4": ("BAT54SLT1G", "onsemi"),                         # BAT54S -> BAT54SLT1G
+    "D49": ("BAT54SLT1G", "onsemi"),                        # the reward witness clamp (L124)
+    "F4": ("1206L110THYR", "Littelfuse"),                   # not re-rated (ruling 145)
+    "C54": ("GRM1885C1H122JA01D", "Murata"),                # C0G 5 % (ECO item 3)
+    "C55": ("GRM1885C1H102JA01D", "Murata"),
+    "C56": ("GRM1885C1H152JA01D", "Murata"),
+    "C57": ("GRM1885C1H221JA01D", "Murata"),
+    "R63": ("RT0603BRD0719K6L", "YAGEO"),                   # 19.6k 0.1 % (ECO item 2)
+    "R47": ("RT0603BRD0711KL", "YAGEO"),                    # 11.0k 0.1 % (ECO item 4c)
+    "D29": ("BAV199LT1G", "onsemi"),                        # ECO item 7
+    "D30": ("BAV199LT1G", "onsemi"),
+    "J19": ("618037231421", "Wurth Elektronik"),            # design 3 (the user, 2026-12-07)
+    "U4": ("ADP7182AUJZ-R7", "Analog Devices"),             # TPS7A3001's replacement (4a.3)
+    "U75": ("SN74AHCT540PWR", "Texas Instruments"),         # L71
+    "D40": ("APT1608EC", "Kingbright"),                     # the LED (R12, L45)
+    "R179": ("0603WAF2370T5E", "UNI-ROYAL"),                # 237 R (L71)
+    "R264": ("0603WAF1000T5E", "UNI-ROYAL"),                # 100 R (L124)
+    "R265": ("WR06X1502FTL", "Walsin"),                     # 15k 1 % (L124)
+    "R239": ("RC0603FR-0747KL", "YAGEO"),                   # 47k 1 % (L54)
+    "R3": ("0603WAF1153T5E", "UNI-ROYAL"),                  # 115k (L54)
+    "R4": ("0603WAF1302T5E", "UNI-ROYAL"),                  # 13.0k (L54)
+}
+# Rev A parts rev B removes (design 3.2): no line may order them.
+GONE_MPNS = ("ADG1206", "MUX506", "MCP23017", "KT-0603R", "TPS7A3001", "L717SDC37")
+
+
+def revb_line_faults(bom: list[dict]) -> list[str]:
+    """What is wrong with a PCBWay BOM against rev B's lines (test_bom_revb_lines)."""
+    faults = []
+    by_ref = {x: r for r in bom for x in refs(r["Designator"])}
+    for ref, want in REVB_LINES.items():
+        got = (by_ref[ref]["MPN"], by_ref[ref]["Manufacturer"]) if ref in by_ref else None
+        if got != want:
+            faults.append(f"{ref}: {got}, not {want}")
+    for r in bom:
+        if r["MPN"].startswith(GONE_MPNS):
+            faults.append(f"{r['Designator']}: {r['MPN']} is a part rev B removed")
+        if r["Substitutes"] not in ("Yes", "No"):
+            faults.append(f"{r['Designator']}: Substitutes {r['Substitutes']!r}")
+    acsl = sorted((x for x, r in by_ref.items() if r["MPN"].startswith("ACSL-6400")), key=ef._key)
+    if acsl != [f"U{n}" for n in range(56, 62)]:
+        faults.append(f"ACSL-6400 on {acsl}, not U56-U61")
+    # the twins name the other reel, so a buyer may take either (ruling 147)
+    for ref, other in (("U3", "TPS7A4901DGNR"), ("U5", "SN74LVC541APWR"),
+                       ("U8", "SN74AHCT541PWR")):
+        if ref in by_ref and other not in by_ref[ref]["Description"]:
+            faults.append(f"{ref}: its Description does not name {other}")
+    # the C0G parts allow a substitute, but only a C0G one
+    for ref in ("C54", "C55", "C56", "C57"):
+        r = by_ref.get(ref, {})
+        if not (r.get("Substitutes") == "Yes" and "C0G" in r.get("Description", "")
+                and "5%" in r.get("Description", "")):
+            faults.append(f"{ref}: not a C0G 5 % line with substitutes")
+    return faults
+
+
+def test_bom_revb_lines():
+    """Task 13's lines: every rev B part the design or a carry names is on PCBWay's BOM by its
+    MPN; no line orders a part rev B removed; ACSL-6400 is on U56-U61 only, not U64 (gone in
+    rev B, design 3.2; ruling 146); every line has its Substitutes cell."""
+    bom = rows(FAB / "breakout-bom-pcbway.csv")
+    assert revb_line_faults(bom) == []
+    assert "U64" not in {x for r in bom for x in refs(r["Designator"])}
+
+
+def test_bom_revb_lines_fails_on_rev_a_lines():
+    """The control for the test above, on the committed BOM: F4 put back to rev A's
+    1206L110-C, a MCP23017 line added, U64 given an ACSL-6400 and one Substitutes cell
+    blanked are each caught."""
+    bom = rows(FAB / "breakout-bom-pcbway.csv")
+    f4 = next(i for i, r in enumerate(bom) if "F4" in refs(r["Designator"]))
+    acsl = next(i for i, r in enumerate(bom) if r["MPN"] == "ACSL-6400-00TE")
+    bad = [dict(r) for r in bom]
+    bad[f4]["MPN"] = "1206L110-C"
+    bad[acsl]["Designator"] += ",U64"
+    bad[0]["Substitutes"] = ""
+    bad.append(dict(bom[-1], Designator="U67", MPN="MCP23017-E/SO", Manufacturer="Microchip"))
+    faults = revb_line_faults(bad)
+    assert any(f.startswith("F4:") for f in faults)
+    assert any("MCP23017" in f for f in faults)
+    assert any(f.startswith("ACSL-6400 on") for f in faults)
+    assert any("Substitutes ''" in f for f in faults)
+
+
+def test_parts_map_led_row_is_apt1608ec():
+    """R12 (L51) and L45: the LED row is Kingbright APT1608EC, pin 1 the cathode
+    (datasheet-params.toml [apt1608ec]), for every LED on the board, with its LCSC part."""
+    led = [r for r in rows(FAB / "jlc-parts.csv") if r["Value"] == "LED"]
+    assert len(led) == 1
+    r = led[0]
+    assert (r["Manufacturer"], r["MPN"], r["LCSC Part #"], r["Rotation check"]) == (
+        "Kingbright", "APT1608EC", "C5554143", "yes")
+    assert "cathode" in r["Note"].lower()
+    src = {x: row for row in rows(FAB / "breakout-sourcing-jlc.csv") for x in refs(row["Designators"])}
+    leds = sorted((x for x, row in src.items() if row["Value"] == "LED"), key=ef._key)
+    assert leds == ["D40", "D41", "D42", "D43", "D47", "D48"]
+    assert {src[x]["MPN"] for x in leds} == {"APT1608EC"}
+    cpl = {row["Designator"] for row in rows(FAB / "breakout-cpl-jlc.csv")}
+    assert set(leds) <= cpl
+
+
+def test_parts_map_gives_one_spec_per_mpn():
+    """Two map rows on one MPN give the same Spec (the export refuses otherwise; task 13 found
+    0603WAF1002T5E on the "10.0k" and "10k" rows with two)."""
+    specs: dict = {}
+    for r in rows(FAB / "jlc-parts.csv"):
+        if r["MPN"]:
+            specs.setdefault((r["MPN"], r["Manufacturer"]), set()).add(r["Spec"])
+    assert {k: v for k, v in specs.items() if len(v) > 1} == {}
+
+
+def test_pcbway_refuses_one_mpn_with_two_specs(tmp_path):
+    """A fix from wl-shook 22a401d, carried through wl-pcbr: the first row's Spec used to
+    become the line's Description and the other's was dropped without a word."""
+    parts = [{"Reference": "R1", "Value": "10.0k", "Footprint": "L:R_0603_1608Metric", "DNP": ""},
+             {"Reference": "R2", "Value": "10k", "Footprint": "L:R_0603_1608Metric", "DNP": ""}]
+    pos = [{"Ref": r, "PosX": "1", "PosY": "2", "Side": "top", "Rot": "0"} for r in ("R1", "R2")]
+    row = {"Footprint": "R_0603*", "Placement": "jlc", "MPN": "0603WAF1002T5E",
+           "Manufacturer": "UNI-ROYAL", "Note": "", "PCBWay": "", "Substitutes": "Yes"}
+    pmap = [dict(row, Value="10.0k", Spec="10.0k ohm, 1%"), dict(row, Value="10k", Spec="10k ohm, 1%")]
+    with pytest.raises(ef.FabError, match="two Specs"):
+        ef.pcbway(parts, pmap, pos, {"R1": "SMD", "R2": "SMD"}, tmp_path)
+    pmap[1]["Spec"] = "10.0k ohm, 1%"
+    got = ef.pcbway(parts, pmap, pos, {"R1": "SMD", "R2": "SMD"}, tmp_path)
+    assert got["pcbway_lines"] == 1 and got["pcbway_parts"] == 2
+
+
+def test_read_map_refuses_pending_and_pcbway_reads_no_mpn_as_none(tmp_path):
+    """Fixes from wl-shook fe8cb53, carried through wl-pcbr 087101a and ca60f10: a PENDING
+    marker stops the run; "NO MPN" is no MPN on PCBWay's line, flagged, never ordered."""
+    head = "Value,Footprint,LCSC Part #,Library,Manufacturer,MPN,JLC MPN,Placement,Rotation check,Note,Substitutes,Spec,PCBWay\n"
+    m = tmp_path / "map.csv"
+    m.write_text(head + "10k,R_0603*,,,,PENDING,,jlc,,,No,,\n")
+    with pytest.raises(ef.FabError, match="PENDING"):
+        ef.read_map(m)
+    m.write_text(head + "10k,R_0603*,,,,NO MPN,,jlc,,why,No,,\n")
+    pmap = ef.read_map(m)
+    part = [{"Reference": "R1", "Value": "10k", "Footprint": "L:R_0603_1608Metric", "DNP": ""}]
+    pos = [{"Ref": "R1", "PosX": "1", "PosY": "2", "Side": "top", "Rot": "0"}]
+    got = ef.pcbway(part, pmap, pos, {"R1": "SMD"}, tmp_path)
+    line = rows(tmp_path / "breakout-bom-pcbway.csv")[0]
+    assert got["pcbway_no_mpn"] == ["R1"] and line["MPN"] == ""
+    assert line["Description"].startswith("NO MPN")
+
+
+def test_kinds_name_jumpers_and_trimmers():
+    """A fix from wl-shook 0f58962, carried through wl-pcbr 2512e60."""
+    assert (ef.KINDS["JP"], ef.KINDS["RV"]) == ("Jumper", "Trimmer")
+
+
+# ---- the six copper layers and the centroid's origin (task 13) --------------------------------
+BOARD = ROOT / "hardware" / "breakout" / "breakout.kicad_pcb"
+
+
+def test_every_copper_layer_of_the_board_has_a_gerber():
+    """Rev B is six copper layers (the user, 2026-12-12): every copper layer the committed
+    board declares is plotted, to its own file, and is in the committed file set."""
+    have = ef.copper_layers(BOARD.read_text())
+    assert have == ["F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "B.Cu"]
+    assert sorted(have) == sorted(ef.COPPER) and set(have) <= set(ef.LAYERS)
+    for layer in have:
+        f = f"gerber/breakout-{ef.GERBERS[layer]}"
+        assert f in ef.expected_files() and (FAB / f).is_file(), f
+    ef.check_copper(BOARD.read_text())
+
+
+def test_check_copper_refuses_a_layer_without_a_gerber():
+    """The control: the committed board with In4.Cu taken off what is plotted, and the
+    committed board with a seventh copper layer, are both refused."""
+    text = BOARD.read_text()
+    more = text.replace('\t\t(2 "B.Cu" signal)\n', '\t\t(12 "In5.Cu" signal)\n\t\t(2 "B.Cu" signal)\n', 1)
+    assert more != text
+    with pytest.raises(ef.FabError, match="In5.Cu"):
+        ef.check_copper(more)
+    fewer = text.replace('\t\t(10 "In4.Cu" power)\n', "", 1)
+    assert fewer != text
+    with pytest.raises(ef.FabError, match="copper layers"):
+        ef.check_copper(fewer)
+
+
+def test_pcbway_centroid_is_from_the_lower_left_corner():
+    """PCBWay measures the centroid from the board's lower-left corner, x right and y up
+    (ruling 144). The committed board's outline is (0, 0) to (425, 180) in KiCad's frame, y
+    down, so its lower-left is (0, 180); every PCBWay centroid lies on the board."""
+    assert ef.outline_lower_left(BOARD.read_text()) == (0.0, 180.0)
+    for r in rows(FAB / "breakout-cpl-pcbway.csv"):
+        x, y = float(r["Mid X"][:-2]), float(r["Mid Y"][:-2])
+        assert 0 <= x <= 425 and 0 <= y <= 180, r
 
 
 # ---- PCBWay ---------------------------------------------------------------------------------
@@ -157,7 +362,8 @@ def test_pcbway_bom_is_every_fitted_part_and_no_dnp_or_no_part():
     way = [r for row in rows(FAB / "breakout-bom-pcbway.csv") for r in refs(row["Designator"])]
     assert len(way) == len(set(way))
     assert set(way) == fitted - {"J56", "J4"} and not set(way) & off
-    assert len(off) == 21 and len(way) == 544
+    # rev B: 12 DNP and 27 bare pads or net ties (TP1-TP23, NT1-NT4)
+    assert len(off) == 39 and len(way) == 514
 
 
 def test_j56_and_j4_are_off_the_turnkey_order_and_hand_fit_at_jlc():
@@ -178,7 +384,7 @@ def test_j56_and_j4_are_off_the_turnkey_order_and_hand_fit_at_jlc():
 
 
 HEADERS = {"J1", "J7", "J8", "J9", "J10", "J11", "J12", "J18", "J28", "J30", "J32",
-           "J52", "J53", "J54", "J55"}
+           "J52", "J53"}
 
 
 def test_the_generic_headers_have_a_matching_mpn_and_substitutes_yes():
@@ -198,21 +404,21 @@ def test_the_generic_headers_have_a_matching_mpn_and_substitutes_yes():
     assert {x for x, r in way.items() if not r["MPN"]} == set()
 
 
-def test_j19_is_the_amphenol_1b_part():
-    """J19 is Amphenol L717SDC37P1BCH4F: footprint code 1B, the European 10.3 mm backset with
-    2.84 mm rows (Amphenol "SD / E7 Right Angle Board Mount Connectors", E7/F, pages 2-3),
-    never 1A, whose rows are 2.54 mm. No substitutes; hand-fit at JLCPCB, as before."""
+def test_j19_is_the_wurth_part():
+    """J19 is Wurth 618037231421 (rev B design 3, the user's of 2026-12-07: stocked, where
+    Amphenol L717SDC37P1BCH4F is stocked nowhere), whose flange front face is 10.22 +/-0.2 mm
+    against the footprint's 10.30 (fab/README.md 1c). No substitutes; hand-fit at JLCPCB."""
     way = {x: r for r in rows(FAB / "breakout-bom-pcbway.csv") for x in refs(r["Designator"])}
     j19 = way["J19"]
     assert (j19["MPN"], j19["Manufacturer"], j19["Substitutes"], j19["Type"]) == (
-        "L717SDC37P1BCH4F", "Amphenol ICC", "No", "THT")
-    assert "SD / E7" in j19["Description"] and "618037231421" in j19["Description"]
+        "618037231421", "Wurth Elektronik", "No", "THT")
+    assert "2.84 mm rows" in j19["Description"] and "4-40" in j19["Description"]
     src = {r: row for row in rows(FAB / "breakout-sourcing-jlc.csv")
            for r in refs(row["Designators"])}
     assert src["J19"]["Placement"] == "hand-fit"
     jlc = {r for row in rows(FAB / "breakout-bom-jlc.csv") for r in refs(row["Designator"])}
     assert "J19" not in jlc
-    assert "P1ACH4F" not in (FAB / "breakout-bom-pcbway.csv").read_text()
+    assert "L717SDC37" not in (FAB / "breakout-bom-pcbway.csv").read_text()
 
 
 def test_pcbway_substitutes_rule():
@@ -222,7 +428,8 @@ def test_pcbway_substitutes_rule():
     bom = rows(FAB / "breakout-bom-pcbway.csv")
     by_ref = {x: r for r in bom for x in refs(r["Designator"])}
     locked = {"C161", "C162", "L1"}
-    precision = {x for x, r in by_ref.items() if r["MPN"] == "RT0603BRD0710KL"}
+    # rev B: nine 10.0k, six 19.6k and one 11.0k, all 0.1 % thin film
+    precision = {x for x, r in by_ref.items() if r["MPN"].startswith("RT0603BRD")}
     assert len(precision) == 16
     for x, r in by_ref.items():
         kind = re.match(r"[A-Z]+", x).group(0)
@@ -233,10 +440,11 @@ def test_pcbway_substitutes_rule():
         if r["Substitutes"] == "Yes":
             assert r["MPN"] and r["Description"] and "NO MPN" not in r["Description"]
     # the parts a rule or ruling names, by name
-    for x in ("C162", "C161", "L1", "F4", "F1", "U38", "U56", "U65", "J2", "J5", "U2",
-              "U63", "J19", "D4", "D40"):
+    for x in ("C162", "C161", "L1", "F4", "F1", "U3", "U4", "U56", "U65", "J2", "J5", "U2",
+              "U63", "J19", "D4", "D29", "D40", "R47", "R63"):
         assert by_ref[x]["Substitutes"] == "No", x
     assert "C0G" in by_ref["C48"]["Description"] and "X7R" in by_ref["C1"]["Description"]
+    assert all("C0G" in by_ref[x]["Description"] for x in ("C54", "C55", "C56", "C57"))
 
 
 def test_parts_map_substitutes_need_a_spec():
@@ -286,14 +494,18 @@ def test_pcbway_one_line_per_mpn_and_every_missing_mpn_flagged():
 
 def test_pcbway_cpl_is_its_smd_parts_where_the_jlc_cpl_has_them():
     """PCBWay's centroid lists the surface-mount parts only (its file requirements); each is
-    where JLCPCB's CPL puts it (one position file feeds both)."""
+    where JLCPCB's CPL puts it (one position file feeds both), measured from the board's
+    lower-left corner, (0, 180) in KiCad's frame, where JLCPCB's keeps KiCad's own origin
+    (ruling 144): the same x, and y 180 mm more."""
     bom = rows(FAB / "breakout-bom-pcbway.csv")
     smd = {x for r in bom if r["Type"] == "SMD" for x in refs(r["Designator"])}
     cpl = rows(FAB / "breakout-cpl-pcbway.csv")
     assert [r["Designator"] for r in cpl] == sorted(smd, key=ef._key)
     jlc = {r["Designator"]: r for r in rows(FAB / "breakout-cpl-jlc.csv")}
     for r in cpl:
-        assert r == jlc[r["Designator"]]
+        j = jlc[r["Designator"]]
+        assert (r["Layer"], r["Rotation"], r["Mid X"]) == (j["Layer"], j["Rotation"], j["Mid X"])
+        assert abs(float(r["Mid Y"][:-2]) - float(j["Mid Y"][:-2]) - 180.0) < 1e-6
 
 
 def test_footprint_types_reads_the_attribute_then_the_pads():
@@ -389,8 +601,11 @@ def test_export_writes_the_expected_files(fresh):
     out, summary = fresh
     have = sorted(str(p.relative_to(out)) for p in out.rglob("*") if p.is_file())
     assert have == ef.expected_files()
-    gerbers = [f for f in ef.GERBER_FILES if f.endswith((".gtl", ".g1", ".g2", ".gbl"))]
-    assert len(gerbers) == 4, "four copper layers"
+    gerbers = [f for f in ef.GERBER_FILES
+               if f.endswith((".gtl", ".g1", ".g2", ".g3", ".g4", ".gbl"))]
+    assert len(gerbers) == 6, "six copper layers"
+    for f in gerbers:
+        assert "FileFunction,Copper" in (out / "gerber" / f).read_text()[:2000], f
     assert summary["placed"] == len(rows(out / "breakout-cpl-jlc.csv"))
 
 

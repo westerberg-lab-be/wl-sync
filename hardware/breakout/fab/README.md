@@ -1,138 +1,136 @@
-# Breakout board: fabrication and assembly, quoted at JLCPCB and PCBWay
+# Breakout board, rev B: fabrication and assembly, ordered from PCBWay
 
-Plan Task 15, Step 3 (fab outputs), prepared 2026-12-05 on the user's decisions of that
-day: **1.6 mm, 1 oz copper on all four layers, ENIG** (`constraints.md` S-3, Open
-question 8). The panel drawings (Steps 1 and 2) wait for the cable coupon test-fit.
+Rev B (plan `docs/superpowers/plans/2026-12-07-breakout-rev-b.md`, Task 13, 2026-12-13): the
+board of the rev B design (`docs/superpowers/specs/2026-12-07-breakout-rev-b-design.md`, the
+user's of 2026-12-07), **six copper layers since 2026-12-12** (`../constraints.md` S-3, ruling
+122), 425 × 180 mm, routed and gated at `afbce45`.
 
-The user's decisions of 2026-12-06: **quote both JLCPCB (§1) and PCBWay (§1a), then
-compare**; **5 boards** (at both fabs 5 bare boards with 1 of them assembled, or 2 at JLCPCB if its form
-requires: §1, §1a); **black solder mask**; silkscreen text stays at 0.8 mm (§4 item 15);
-`J19`'s two 0.12 mm silk lines are accepted (§4 item 16); for the JLCPCB BOM only, `F4`
-becomes Littelfuse 1206L110THYR (C126818) after a datasheet check (§5a), while the PCBWay
-list keeps the design's 1206L110-C; and no fabricator's mark: the back carries the lab's
-branding instead (§4a).
+**The order is PCBWay's: 5 boards, 1 of them assembled, turnkey** (the lab's standing rule,
+and the user's order plan for rev B). PCBWay buys every part by its MPN from
+`breakout-bom-pcbway.csv` (§1a). JLCPCB's files (§1, §5) are kept as a **comparison set
+only**, not an alternative order.
 
-Later that day, for the PCBWay list: **let PCBWay pick the generic 2.54 mm headers**, each
-now carrying a named part with substitutes allowed, under a Substitutes rule for the whole
-BOM (§1b); **find `J19`'s DB37 now** (Amphenol L717SDC37P1BCH4F, from Amphenol's own drawing: §1c); **the reward button `J4` is E-Switch `PV6F240SS`**, panel-mounted (§1d);
-and **take `J56`, the chassis stud, off the turnkey order** (§1a).
+**Nothing here signs the board off, and nothing has been ordered.** Task 14 is rev B's
+pre-fab review. Uploading, quoting and ordering are the user's.
 
-**PCBWay is the lab's fab house** (the user's standing rule, recorded 2026-12-06: PCB orders go
-to PCBWay, 5 boards with 1 assembled). The order is §1a's. JLCPCB's files (§1) stay as a
-comparison quote only, not an alternative order.
+## 0. Rev B: what the order must say
 
-**Nothing here signs the board off, and nothing has been ordered.** The user's one look
-before fab is `../fab-look.md`; uploading, quoting and ordering are the user's.
+Put these on the PCBWay order (its notes field, or to the engineer who reviews the files):
 
-## 1. The quote form
+1. **The stack: PCBWay's published 6-layer, 1.6 mm, 1 oz / 1 oz build, its no. 2** (for inner
+   copper between 40 and 60 %; rev B's four inner layers average about 47 %), §3: F.Cu (L1) /
+   7628 / In1.Cu (L2, the ground plane) / core 0.43 / In2.Cu (L3, signal) / 7628 / In3.Cu (L4,
+   signal) / core 0.43 / In4.Cu (L5, the power plane) / 7628 / B.Cu (L6). 1.55 mm laminated,
+   1.65 mm finished, ±10 %. Every copper layer is 1 oz.
+2. **Keep the published pressed gap between L3 and L4** (one ply of 7628, 0.161 mm as
+   published, about 0.13 mm pressed between two nearly bare layers). The routing's
+   coupling figures (N-17) rest on it. L3 and L4 are nearly bare between two nearly solid
+   planes, so ask whether one ply of 7628 fills them, and what the pressed gap will be (S-3
+   question a).
+3. **No copper thieving on any inner layer** without the lab's approval, and never inside an
+   isolation band, slot keep-out or gap (S-3 question b; `../constraints.md` §3, G-9).
+4. **Ask the price of a build with thin outer cores and a thick middle prepreg.** If it costs
+   the same, it would cut N-17's coupling (S-3 question c). Do not change the build without
+   the lab's answer.
+5. **Plug the vias in `U3`'s thermal pad.** `U3` (TPS7A4901, HVSSOP-8) has four 0.30 mm vias
+   in its exposed pad, at (136.6, 138.0), (137.4, 138.0), (136.6, 139.0) and (137.4, 139.0)
+   (rev B design §5; fab-look A1). The board is tented on both sides and sets no plugging, so
+   the order must ask for these four to be plugged (filled) under the pad, so solder is not
+   drawn down them; PCBWay's capabilities name plugged vias for 0.20 to 0.40 mm holes. `U4` is
+   no longer an HVSSOP: rev B's `U4` is the ADP7182 in TSOT-23-5, which has no thermal pad
+   (ruling 148), so nothing is plugged under it.
+6. **Orient the LEDs by the cathode mark.** The six LEDs (`D40`-`D43`, `D47`, `D48`) are
+   Kingbright APT1608EC, 0603: **pin 1 is the cathode** (Kingbright DSAD0924 Rev V.18A;
+   `datasheet-params.toml` `[apt1608ec]`), and the footprint's pad 1 is the cathode's. Ask the
+   assembler to place each by its cathode mark against pad 1, not by the centroid's rotation
+   alone.
+7. **Fiducials.** Three global fiducials, `FID1` (5, 80), `FID2` (420, 100) and `FID3` (380,
+   176) in the board's frame (y down), each a 1 mm copper dot in a 3 mm mask opening
+   (`Fiducial_1mm_Mask3mm`), no net, off the BOM (ruling 82; rev B design §5). In PCBWay's
+   centroid frame (§1a) they are at (5, 100), (420, 80) and (380, 4).
+8. **The MDR68s are consigned.** `J2`, `J3`, `J36` and `J45` are MH Connectors
+   3700-0121-01, which DigiKey and Mouser do not carry (`../breakout-bom-order.csv`). The
+   user has no quote from MH Connectors, so the lab buys the four and sends them to PCBWay
+   with the order; the BOM line says "CONSIGNED". Choose PCBWay's "Combo" (turnkey with some
+   parts consigned) if its form offers it.
+9. **`NI_5V` draws up to 283 mA through the MDR68's contacts, rated 0.5 A** (MH Connectors'
+   drawing, not the 3 A distributors list; `datasheet-params.toml` `[mdr68]`; N-4; rev B adds
+   `D48`'s 4.4 mA, task 2). That is 57 % of the rating: no action on the order, but an MDR68
+   from any other maker must carry the 0.5 A.
+10. **The external +5 V supply** must deliver 0.65 A: the +5 V rail's upper bound at rev B's 26
+    lit optocoupler LEDs is 642 mA (`datasheet-params.toml` `[plus5v_budget]`, §5a).
 
-Settings on JLCPCB's PCB quote form. Each is a selection on the form, not an order note.
+## 1. The JLCPCB comparison quote
+
+Rev A was quoted at JLCPCB on 2026-12-05 as a 4-layer board; this section is kept for the
+comparison and is **not an order**. For rev B the form's settings are the same as PCBWay's
+(§1a) where both offer them: **6 layers**, 425 × 180 mm, 1.6 mm, 1 oz outer and inner, ENIG,
+black mask, white silkscreen, 5 boards with 1 assembled (2 if JLCPCB's form requires it),
+tented vias. JLCPCB's own 6-layer stack-up was not fetched for rev B: its default is not
+PCBWay's no. 2, so a JLCPCB quote prices a different build. The PCB upload is
+`breakout-gerber-jlc.zip`; the assembly upload `breakout-bom-jlc.csv` and
+`breakout-cpl-jlc.csv`, whose positions are in KiCad's own frame (JLCPCB reads it). Rev A's
+settings table, the JLCPCB mark and the "confirm production file" notes are in this file's
+history (`git log -- hardware/breakout/fab/README.md`).
+
+## 1a. The PCBWay order
 
 | Setting | Value | |
 |---|---|---|
-| Base material | FR-4 | |
-| Layers | 4 | |
-| Dimensions | 430 × 240 mm | read from the Gerbers |
-| PCB thickness | 1.6 mm | |
-| Outer copper weight | 1 oz | the default |
-| **Inner copper weight** | **1 oz** | **change from the default 0.5 oz.** JLCPCB: inner layers "0.5oz (default), 1oz, 2oz", "availability depends on total layers and overall thickness" ([copper weight](https://jlcpcb.com/help/article/jlcpcb-copper-weight), read 2026-12-05). Every inner-layer current figure in this repository rests on it (S-3). |
-| Specify stack-up | JLC041611-7628 | JLCPCB's default ("No requirement") for 4 layers, 1.6 mm, 1 oz / 1 oz; the board file carries this build (§3) |
-| Surface finish | ENIG | |
-| Via covering | Tented | the board's own setting (`tenting front back`); see fab-look A1 for the `U3`/`U4` pad vias |
-| Solder mask colour | **Black** | the user's decision (2026-12-06); its 0.13 mm mask bridge is met (§4, item 14) |
-| Silkscreen | White | the form's colour for black mask |
-| Board outline tolerance | regular (±0.2 mm) | copper stays 0.50 mm or more from each slot's edge (§4, item 12) |
-| Quantity | **5** | the user's decision (2026-12-06): 5 bare boards, JLCPCB's least (the user's figure; the page below states no bare-board minimum) |
-| PCB assembly | **Standard**, top side, **PCBA quantity 1** (2 if the form requires it) | the user's decision (2026-12-06): 1 of the 5 assembled, as at PCBWay (§1a). JLCPCB may require 2: its [prototype assembly page](https://jlcpcb.com/solutions/pcb-prototype-assembly) (read 2026-12-06) lists "Standard PCBA 2–80,000 pcs" and "Prototype orders start at 2 boards" (its price table's Standard column reads "50 – 80,000 boards"). **The quote form decides; if its least is 2, quote JLCPCB at 2.** 504 SMD parts; nothing on the bottom |
-| Edge rails / fiducials | see §5 | the board has neither; Standard assembly asks for both |
-| Material | leave the form's default | this build, `JLC041611-7628`, is not offered with Shengyi TG170 (the stack-up record's `unsupportedPlateBrandTagList`, `sources/`); choosing that material changes the build |
-| Mark on PCB | **None** (the default) | the user's decision (2026-12-06): the lab's branding on the back (§4a) replaces it. JLCPCB's [mark help page](https://jlcpcb.com/help/article/how-to-mark-on-pcb) (updated 2026-05-22, read 2026-12-05): "No mark will be added on the PCB by default", and "Order Number is not available since May 2026". The option now offered is a 2D barcode and/or serial number (QR or Data Matrix, 5 × 5, 8 × 8 or 10 × 10 mm, or a number alone), free. Its position: unspecified, it goes in an empty area (and may not print if there is none); specified, the board must carry a solid silkscreen square of the code's size (2 × 10 mm for a number alone), which this board does not. The page says not to add `JLCJLCJLCJLC` to the silkscreen (the board has none) |
-| Confirm production file | **Yes** (recommended) | after payment JLCPCB's engineers turn the Gerbers into production files, and the order waits until they are approved ([confirm the production file](https://jlcpcb.com/help/article/how-to-confirm-the-production-file), read 2026-12-05; JLCPCB recommends it for high-value boards). It shows JLCPCB's handling of the open DFM items (§6) and of the rails and fiducials it adds (§5) before anything is made |
-
-The assembly upload is `breakout-bom-jlc.csv` and `breakout-cpl-jlc.csv`; the PCB upload is
-`breakout-gerber-jlc.zip`.
-
-**Assembly size.** Standard PCBA takes a single board from 70 × 70 to 460 × 500 mm
-([assembly capabilities](https://jlcpcb.com/capabilities/pcb-assembly-capabilities), read
-2026-12-05), so 430 × 240 mm fits with the 430 mm side on the 460 mm axis. JLCPCB's pages
-have disagreed on this limit (the controller's note of 2026-12-05): **confirm it on the
-quote tool**, which states what it accepts once the Gerbers are uploaded. Rails added along
-the two long edges make it 430 × 250 mm or so, still inside.
-
-## 1a. The PCBWay quote
-
-The same board, for the comparison. PCBWay quotes assembly by hand: its engineers review the
-files and send the price, which the kicad-happy PCBWay notes put at **1 to 2 business days**
-(PCBWay's own assembly pages give no figure, read 2026-12-06), against JLCPCB's instant
-price. Labels below are what to set; the form's own wording may differ.
-
-| Setting | Value | |
-|---|---|---|
-| Layers | 4 | |
-| Dimensions | 430 × 240 mm | read from the Gerbers; inside PCBWay's 560 × 1150 mm multilayer limit ([capabilities](https://www.pcbway.com/capabilities.html), read 2026-12-06) |
+| Layers | **6** | the board's six copper layers, each with its Gerber (§2) |
+| Dimensions | 425 × 180 mm | read from the Gerbers; inside PCBWay's 560 × 1150 mm multilayer limit ([capabilities](https://www.pcbway.com/capabilities.html), read 2026-12-06) |
 | Material | FR-4 | |
-| Thickness | 1.6 mm | |
-| Outer / inner copper | 1 oz / 1 oz | PCBWay lists 4-layer inner copper from 1 oz (35 µm) up, so 1 oz is its least, not a change (capabilities). The board's stack-up block holds JLCPCB's build (§3); PCBWay builds its own, and nothing on the board is impedance-controlled |
+| Thickness | 1.6 mm | the build's 1.65 mm finished, ±10 % (§3) |
+| Outer / inner copper | 1 oz / 1 oz | |
+| Stack-up | **PCBWay's 6-layer 1.6 mm 1 oz / 1 oz no. 2** | §3 and §0 items 1-4 |
 | Surface finish | Immersion gold (ENIG) | |
-| Solder mask | **Black** | PCBWay's black mask dam: 4.5 mil (0.114 mm); the board's least pad gap is 0.15 |
-| Silkscreen | White | PCBWay: 0.15 mm least line, **0.8 mm least character height** (capabilities): the board's 0.8 mm text meets PCBWay's published figure |
-| Via treatment | Tented | the board's own setting; PCBWay's capabilities page names plugged vias only (0.20 to 0.40 mm holes, 70 % fill): ask, or let its review choose |
-| Quantity | **5 PCBs, 1 assembled** | the user's decision (2026-12-06); **the user confirmed PCBWay's quote form accepts 1 assembled.** PCBWay's own pages disagree on its least assembly quantity: its help centre, [What's the min quantity of assembly?](https://www.pcbway.com/helpcenter/pcb_assembly_ordering/What_s_the_min_quantity_of_assembly_.html) (updated 12/05/2020), says "Assembly MOQ is 1 piece"; its [assembly capabilities](https://www.pcbway.com/assembly-capabilities.html) say "Our minimum is as low as 5 pieces" (both read 2026-12-06); the form, which accepts 1, decides |
-| Assembly | **Turnkey**, top side, SMT and through-hole | PCBWay sources every part by its MPN (`breakout-bom-pcbway.csv`); it offers "Surface Mount (SMT), Thru-Hole (THT) and hybrid" ([assembly capabilities](https://www.pcbway.com/assembly-capabilities.html), read 2026-12-06) |
+| Solder mask | **Black** | the user's decision for rev A (2026-12-06), carried; PCBWay's black mask dam is 4.5 mil (0.114 mm) |
+| Silkscreen | White | PCBWay: 0.15 mm least line, **0.8 mm least character height** (capabilities): the board's reference text is 0.8 mm |
+| Via treatment | Tented, **with `U3`'s four pad vias plugged** | §0 item 5 |
+| Quantity | **5 PCBs, 1 assembled** | the lab's standard |
+| Assembly | **Turnkey** (Combo, for the consigned MDR68s), top side, SMT and through-hole | §0 item 8 |
 
-Uploads: the Gerbers `breakout-gerber-jlc.zip` (the same files: nothing in them is
-JLCPCB's), the BOM `breakout-bom-pcbway.csv` and the centroid `breakout-cpl-pcbway.csv`.
+Uploads: the Gerbers `breakout-gerber-jlc.zip` (nothing in it is JLCPCB's: the name is
+historical), the BOM `breakout-bom-pcbway.csv` and the centroid `breakout-cpl-pcbway.csv`.
 
-- **Parts quantities on a 1-board order.** PCBWay's [assembly FAQ](https://www.pcbway.com/assembly-faq.html)
-  (read 2026-12-06) asks, under its overage question for consigned and kitted orders, for at
-  least 50 pieces, and 30 over the quantity used, of each resistor, capacitor or diode in
-  0603, 0805, 1206, SOT, SOD or MELF packages, and 100 pieces, and 50 over, in 0201 or 0402;
-  and "a small number of excess (1-5 pieces based on the total quantity of assemblies)" of
-  expensive parts "such as IC, BGA, QFP, Connectors". For turnkey orders it says "we will
-  buy more for the same purpose". Either way, buying every passive line at 50 or more and
-  1-5 spare ICs and connectors raises a 1-board quote well above one board's worth of parts;
-  the unused parts can be shipped back with the boards or kept for the next order (same FAQ).
 - **The BOM**: Line#, Qty, Designator, MPN, Manufacturer, Description, Package, Type
-  (SMD/THT), PCBWay's turnkey columns (its [assembly file requirements](https://www.pcbway.com/assembly-file-requirements.html):
-  "Manufacturers Part Number" and manufacturer for turnkey), and **Substitutes**, Yes or No
-  on every line (§1b). 72 lines, **544 parts**: the 504 JLCPCB would place and 40 of the 42
-  fitted by hand there (§5), connectors and the two through-hole converters included; the
-  10 DNP and 11 no-part references are left off, and so are `J56` and `J4`. Every part keeps the
-  design's MPN: `F4` is 1206L110-C here, `C162` KEMET C1808C221KGRACTU.
-- **`J56`, the chassis earth stud, is off the turnkey order** (the user, 2026-12-06). It is
-  chassis hardware, an M3 screw or stud and a solder lug or ring terminal chosen at panel
-  machining (`breakout-bom-order.csv`:59, `procurement-check.md`:139-142), not a board part
-  PCBWay could buy. It is in neither PCBWay file; the centroid never held it (it is
-  through-hole). JLCPCB's side is unchanged: the sourcing CSV still lists it hand-fit. In the
-  parts map, its row's `PCBWay` cell is "off".
-- **`J4`, the reward button, is off the turnkey order too** (the user, 2026-12-06): it is
-  E-Switch `PV6F240SS`, panel-mounted and wired to `J4`'s pads, chassis furniture like
-  `J56` (§1d). Its parts-map row carries the MPN and `PCBWay` "off".
-- **Every line has an MPN.** The 15 generic headers flagged until 2026-12-06 now carry parts
-  (§1b), and `J19` is Amphenol L717SDC37P1BCH4F (§1c), Substitutes No: check its stock at
-  quote.
-- **Where the MPNs come from.** The schematic's symbols carry no MPN or manufacturer field
-  (Reference, Value, Footprint, Datasheet, and a Description on a few), so the BOM is built
-  from `jlc-parts.csv`'s Manufacturer and MPN, the same source the JLCPCB list is matched
-  from. Its locked parts are `breakout-bom-order.csv`'s order codes; its commodity parts
-  (resistors, ceramics, the LEDs, SS14, BAT54S, the bead) are the makers' parts JLCPCB's
-  matches name; the headers' parts were chosen for this list (§1b). Which of them PCBWay
-  may replace is the Substitutes column's to say, not its buyer's.
-- **The centroid**: Designator, Mid X, Mid Y (mm), Layer, Rotation, for the **504 SMD
-  parts only**: PCBWay's page asks the centroid to list "only surface mounting parts".
-  Positions and rotations are JLCPCB's CPL's, unchanged (one position file feeds both).
-- **Assembly size**: PCBWay assembles boards up to **250 × 500 mm** (assembly
-  capabilities). 430 × 240 mm fits with 10 mm to spare on the short side, so rails along the
-  two long edges would take it to the limit or past it. The board has no rails or fiducials
-  (§5): ask PCBWay whether it needs them and how it would hold a board this size.
-- **`F4`'s part number**: Littelfuse's current 1206L datasheet says the "–C" of older part
-  numbers "should be omitted when placing new orders"; the device is now 1206L110TH (§5a). If
-  PCBWay's buyer cannot find 1206L110-C it will offer that one.
+  (SMD/THT), Substitutes. **78 lines, 514 parts**: the 480 surface-mount parts and 34 of the 36
+  through-hole and panel parts (connectors, the two through-hole converters `U2` and `U63`).
+  The 12 DNP references and the 27 with no part (`TP1`-`TP23`, `NT1`-`NT4`) are left off, and
+  so are `J56` (the chassis stud) and `J4` (the panel-mounted reward button, §1d): chassis
+  hardware, the user's decision of 2026-12-06. Every line has an MPN and a Substitutes cell
+  (§1b).
+- **The centroid**: Designator, Mid X, Mid Y (mm), Layer, Rotation, for the **480 SMD parts
+  only** (PCBWay asks the centroid to list "only surface mounting parts", its
+  [assembly file requirements](https://www.pcbway.com/assembly-file-requirements.html)). **Its
+  origin is the board's lower-left corner, x right and y up** (ruling 144): PCBWay's centroid
+  help says "The board's origin is defined as the (0, 0) value" and "Even the reverse side of
+  the board uses the lower left corner as the origin's reference point" (as wl-shook's
+  exporter quotes it). The board's outline is (0, 0) to (425, 180) in KiCad's frame, y down, so
+  a part at KiCad (x, y) is at (x, 180 - y) here. The Gerbers keep KiCad's frame: the
+  committed board sets no drill/place origin, and the board is not changed for its exports.
+  Rotations are KiCad's, unchanged.
+- **Parts quantities on a 1-board order.** PCBWay's [assembly FAQ](https://www.pcbway.com/assembly-faq.html)
+  (read 2026-12-06) asks consigned and kitted orders for at least 50 pieces, and 30 over the
+  quantity used, of each 0603-1206, SOT, SOD or MELF passive or diode, and 1-5 spare
+  expensive parts; for turnkey it "will buy more for the same purpose". A 1-board quote is
+  therefore well above one board's worth of parts. For the consigned MDR68s, send 4 and ask
+  whether PCBWay wants a spare.
+- **Assembly size**: PCBWay assembles boards up to **250 × 500 mm** (assembly capabilities);
+  425 × 180 mm fits with 70 mm to spare on the short side, so rails along the long edges fit.
+  The board carries three fiducials (§0 item 7).
+- **Stock to watch at quote** (DigiKey and element14, 2026-12-13): `TPS7A4901DGNT` (`U3`) had
+  **none at DigiKey** (26-week lead) while the DGNR reel, the same part, was stocked at Farnell
+  and Newark (3,670): the line's Description names both, so PCBWay's buyer may take either.
+  `SN74AHCT541PWRG3` is **Last Time Buy** at DigiKey (916). `RT0603BRD0711KL` (`R47`) had none
+  at DigiKey and 4,780 at Newark. `GRM1885C1H221JA01D` (`C57`) is Not For New Designs at
+  DigiKey (47,920 in stock); its line allows a C0G substitute. `618037231421` (`J19`): 35 at
+  Newark and 35 at Farnell. Everything else checked was stocked in thousands.
 
 ## 1b. PCBWay: the Substitutes column, and the generic headers
 
 The user's decision of 2026-12-06: let PCBWay pick the generic 2.54 mm headers, give each
-a common, well-stocked part, and add a Substitutes column to the PCBWay BOM.
+a common, well-stocked part, and add a Substitutes column to the PCBWay BOM. Rev B keeps it.
 
 **What PCBWay's pages say** (read 2026-12-06). Its help page [Will you recommend
 substitutes when you quote?](https://www.pcbway.com/helpcenter/pcb_assembly_ordering/Will_you_recommend_substitutes_when_you_quote_.html)
@@ -147,30 +145,32 @@ needed for exact pricing and stock, and nothing else read here does. A third hel
 answers "Yes, you can", given capacitance, package, voltage and temperature coefficient (or
 resistance, package and tolerance). Every line keeps an MPN regardless.
 
+
 **The rule.** A line is **Yes** when all three hold: it is a generic header or a generic
 passive (a resistor, a ceramic capacitor, the ferrite bead); no rule, ruling or locked order
 code names that part, or a rating its specification does not state; and its Description
 states what a substitute must meet (value, tolerance, voltage, dielectric, package; for the
 headers, rows, pitch, posts and lengths). Everything else is **No**: every IC and the two
-converters; every diode and LED (the decision names headers and passives, and nothing else
-is opened up); both fuse lines (`F4` rests on §5a's datasheet check); the locked passives
-`C161`, `C162` (2 kV across the Intan barrier) and `L1`; the sixteen 0.1 % thin-film
-resistors (`breakout-bom-order.csv`:75: "confirm tolerance grade at order time"); the
-MDR68s, the BNCs and the DB37 `J19` (its footprint code decides the fit, §1c). Where the sources ask a dielectric
-the spec says so ("X7R required, not X5R"; "C0G required" for the TIA's 22 pF), since that
-is the substitution a buyer would otherwise make. The parts map holds the decision per row
-(`Substitutes`, `Spec`); the exporter refuses a fitted part with neither Yes nor No, and a
-Yes with no Spec.
+converters; every diode and LED; both fuse lines (`F4` rests on §5a's datasheet check); the
+locked passives `C161`, `C162` (2 kV across the Intan barrier) and `L1`; the sixteen 0.1 %
+thin-film resistors (nine 10.0k, six 19.6k and `R47`'s 11.0k); the MDR68s, the BNCs and the
+DB37 `J19` (§1c). Where the sources ask a dielectric the spec says so ("X7R required, not
+X5R"; "C0G required" for the TIA's 22 pF and, in rev B, for `C54`-`C57`, the microphone
+filter, C0G 5 % by the rev B design §5), since that is the substitution a buyer would
+otherwise make. The packaging twins (`U3`; `U5`-`U7` and `U14`; `U8`-`U11`, `U15` and `U70`-`U74`) are No, and their
+Descriptions name the other reel of the same part, which a buyer may take (ruling 147). The
+parts map holds the decision per row (`Substitutes`, `Spec`); the exporter refuses a fitted
+part with neither Yes nor No, a Yes with no Spec, and one MPN given two Specs.
 
-**How the 72 lines came out: 39 Yes (377 parts), 33 No (167 parts).**
+**How the 78 lines came out: 43 Yes (365 parts), 35 No (149 parts).**
 
 | | Lines |
 |---|---|
-| Yes | the twelve ceramic capacitor lines (1-12); the bead (20); the six header lines (21, 24, 25, 26, 28, 29); every 1 % resistor line (31-39, 41-51) |
-| No | `C161`, `C162` (13, 14); `SS14`, `BAT54S`, the LEDs (15-17); the polyfuses (18, 19); MDR68s (22); BNCs (23); `J19` (27); `L1` (30); the 0.1 % resistors (40); every IC and both converters (52-72) |
+| Yes | the ceramic capacitor lines (1-12), the C0G microphone capacitors among them (7-10); the bead (21); the six header lines (22, 25, 26, 27, 29, 30); every 1 % resistor line (32-41, 44, 45, 47-58) |
+| No | `C161`, `C162` (13, 14); `SS14`, BAT54SLT1G, BAV199LT1G, the LEDs (15-18); the polyfuses (19, 20); MDR68s (23); BNCs (24); `J19` (28); `L1` (31); the 0.1 % resistors (42, 43, 46); every IC and both converters (59-78) |
 
-**The headers.** There are 15 references on 6 footprints, not 12: `J1`, `J7`, `J8`-`J12`,
-`J18`, `J28`, `J30`, `J32`, `J52`-`J55`. The documents name no part for any of them
+**The headers.** Rev B has 13 references on 6 footprints: `J1`, `J7`, `J8`-`J12`,
+`J18`, `J28`, `J30`, `J32`, `J52`, `J53` (rev A's `J54` and `J55` are not in rev B). The documents name no part for any of them
 (`breakout-bom-order.csv` gives each as GENERIC or PLACEHOLDER), and `procurement-check.md`:60
 names Sullins PRPC as the family it checked. Each is the Sullins PRPC part of its footprint's
 size; PRPC + positions per row + S (one row) or D (two rows) + AAN-RC, gold flash on
@@ -189,7 +189,7 @@ quantity 1.
 | `J8`-`J12` | `PinHeader_1x02_P2.54mm_Vertical` | PRPC002SAAN-RC | 2 positions, 1 row, straight, THT | "CONN HEADER VERT 2POS 2.54MM", 114,424 in stock, $0.10 |
 | `J18` | `PinHeader_1x04_P2.54mm_Vertical` | PRPC004SAAN-RC | 4 positions, 1 row, straight, THT; the internal USB lead lands here | "CONN HEADER VERT 4POS 2.54MM", 4,074 in stock, $0.10 |
 | `J28`, `J30`, `J32` | `PinHeader_2x03_P2.54mm_Vertical` | PRPC003DAAN-RC | 6 positions, 2 rows at 2.54 mm, straight, THT; standard 0.64 mm posts for the 2-gang shorting block each takes (not on this order: `procurement-check.md`:314, 403) | "CONN HEADER VERT 6POS 2.54MM", 57,205 in stock, $0.12 |
-| `J52`-`J55` | `PinHeader_1x03_P2.54mm_Vertical` | PRPC003SAAN-RC | 3 positions, 1 row, straight, THT; a 3- or 4-pin PC fan plug seats on it (spec §9.5, M-18); `procurement-check.md`:60 checked this very part (0 in stock then, 2026-08-15) | "CONN HEADER VERT 3POS 2.54MM", 50,682 in stock, $0.10 |
+| `J52`, `J53` | `PinHeader_1x03_P2.54mm_Vertical` | PRPC003SAAN-RC | 3 positions, 1 row, straight, THT; a 3- or 4-pin PC fan plug seats on it (spec §9.5, M-18); `procurement-check.md`:60 checked this very part (0 in stock then, 2026-08-15) | "CONN HEADER VERT 3POS 2.54MM", 50,682 in stock, $0.10 |
 
 Sources: DigiKey's product pages, reached by MPN
 (`digikey.com/en/products/result?keywords=<MPN>`; `PRPC020DAAN-RC` is
@@ -199,29 +199,23 @@ and Sullins' drawings as DigiKey links them,
 and [11636](https://drawings-pdf.s3.amazonaws.com/11636.pdf). With Substitutes Yes, PCBWay
 may fit any maker's equal; the Spec says what equal means.
 
-## 1c. `J19`, the DB37: Amphenol L717SDC37P1BCH4F
+## 1c. `J19`, the DB37: Würth 618037231421
 
-The user's decisions of 2026-12-06: find the part now, and put it on the list only if it
-matches the footprint exactly (within about 0.05 mm). **It is Amphenol `L717SDC37P1BCH4F`**,
-read from Amphenol's own drawing, which the user supplied: "SD / E7 Right Angle Board Mount
-Connectors" (Amphenol IT & Communication Products, document E7/F), pages 2-3. Its ordering
-code is L717 SD C 37 P [footprint] CH 4F, and the footprint code decides the fit:
+**Rev B: `J19` is Würth Elektronik `618037231421`** (rev B design §3, the user's of
+2026-12-07): it is stocked, where the Amphenol `L717SDC37P1BCH4F` chosen for rev A on
+2026-12-06 is stocked nowhere. Würth's datasheet ([618037231421](https://www.we-online.com/catalog/datasheet/618037231421.pdf),
+rev 002.001, 2023-12-01), as read for rev A (the table below): WR-DSUB male, angled, hex
+screws 4-40 UNC, its flange's front face **10.22 ±0.2 mm** from the near row against the
+footprint's 10.30 (−0.08, inside Würth's own tolerance), 2.84 mm rows, 2.77 mm pitch, 63.5 mm
+between its Ø3.2 harpoon holes on the mid-row line, flange 69.32 mm. Its pattern puts "EDGE OF
+PCB" at 10.22, flush with the flange front; its recommended pin hole is Ø1.09, and the
+footprint's 1.0 mm still takes its 0.64 mm square tail (0.91 mm across corners). It is on the
+PCBWay BOM with **Substitutes No**, and hand-fit on JLCPCB's side. Stock on 2026-12-13: 35 at
+Newark, 35 at Farnell. The board's footprint is unchanged (KiCad's stock DSUB-37, described
+below).
 
-- **1B**: European footprint, 10.3 mm (0.406") backset, **2.84 mm (0.112") rows**. This one.
-- **1A**: European footprint, 10.3 mm backset, **2.54 mm** rows: **rejected on that drawing.**
-  It is the part DigiKey stocks (`L717SDC37P1ACH4F`, below), and its rows do not fit the
-  footprint's 2.84 mm.
-- **A4**: MIL footprint, 8.08 mm backset: rejected.
-
-`L717SDC37P1BCH4F` matches the footprint on the 10.3 mm backset (the footprint's flange front
-face, below), the 2.84 mm rows, B = 63.50 mm between Ø3.2 mounting holes, pin pitch F =
-2.77 mm and Ø1 pin holes; CH gives the grounding tabs and board locks, and 4F the front 4-40
-screwlocks that mate the card's female 4-40 jack-screws. It is on the PCBWay BOM and in
-`jlc-parts.csv` with **Substitutes No**, the drawing cited on its line; JLCPCB's side is
-unchanged (hand-fit). **Check its stock at quote; the fallback is Würth 618037231421**, whose
-flange front face is 0.08 mm short of the footprint's, inside Würth's own ±0.2 mm (below).
-
-The search that led here, kept for the record:
+Rev A's choice and the search behind it, kept for the record (it is where the Würth's figures
+were read):
 
 **What it must mate with.** ACCES I/O's [USB-AO16-16A manual](https://accesio.com/MANUALS/USB-AO16-16A.pdf)
 (the one the design cites; the -8A shares its connector, SPEC §3.2 note): "Analog outputs on
@@ -305,88 +299,86 @@ momentary, 200 mA 48 VDC, screw terminals; DigiKey 182 in stock, $18.83;
 
 | File | What |
 |---|---|
-| `gerber/breakout-F_Cu.gtl`, `-In1_Cu.g1`, `-In2_Cu.g2`, `-B_Cu.gbl` | copper, L1 to L4 (S-1) |
+| `gerber/breakout-F_Cu.gtl`, `-In1_Cu.g1`, `-In2_Cu.g2`, `-In3_Cu.g3`, `-In4_Cu.g4`, `-B_Cu.gbl` | copper, L1 to L6 (S-1, S-3): F.Cu, the ground plane, two signal layers, the power plane, B.Cu |
 | `gerber/breakout-F_Paste.gtp`, `-B_Paste.gbp` | paste (the bottom is empty) |
 | `gerber/breakout-F_Silkscreen.gto`, `-B_Silkscreen.gbo` | silkscreen, mask subtracted |
 | `gerber/breakout-F_Mask.gts`, `-B_Mask.gbs` | solder mask |
-| `gerber/breakout-Edge_Cuts.gm1` | the outline and the two isolation slots (B-5) |
+| `gerber/breakout-Edge_Cuts.gm1` | the outline and the isolation slots (B-5) |
 | `gerber/breakout-job.gbrjob` | the Gerber job file (it carries the stack-up) |
-| `gerber/breakout-PTH.drl`, `-NPTH.drl` | Excellon, mm: plated holes, and unplated (`H1` to `H10`, the MDR68 bosses) |
+| `gerber/breakout-PTH.drl`, `-NPTH.drl` | Excellon, mm: plated holes, and unplated (the mounting holes, the IO Board standoffs, the MDR68 bosses) |
 | `gerber/breakout-PTH-drl_map.gbr`, `-NPTH-drl_map.gbr` | the drill maps |
-| `breakout-gerber-jlc.zip` | the 16 files above, for the upload |
-| `breakout-pos.csv` | KiCad's position file, every placed footprint, mm |
-| `breakout-bom-jlc.csv` | JLCPCB's BOM: Comment, Designator, Footprint, LCSC Part # |
-| `breakout-cpl-jlc.csv` | JLCPCB's CPL: Designator, Mid X, Mid Y, Layer, Rotation; only the BOM's parts |
+| `breakout-gerber-jlc.zip` | the 18 files above (13 Gerbers, the job file, 2 drill files, 2 maps), for the upload to either fab |
+| `breakout-pos.csv` | KiCad's position file, every placed footprint, mm, KiCad's frame |
+| `breakout-bom-pcbway.csv` | **the order's BOM**: Line#, Qty, Designator, MPN, Manufacturer, Description, Package, Type, Substitutes (§1a, §1b) |
+| `breakout-cpl-pcbway.csv` | **the order's centroid**: the BOM's SMD parts, mm, from the board's lower-left corner (§1a) |
+| `breakout-bom-jlc.csv` | JLCPCB's BOM, comparison only: Comment, Designator, Footprint, LCSC Part # |
+| `breakout-cpl-jlc.csv` | JLCPCB's CPL, comparison only: Designator, Mid X, Mid Y, Layer, Rotation, KiCad's frame |
 | `breakout-sourcing-jlc.csv` | every part of the schematic, who places it and why |
-| `breakout-bom-pcbway.csv` | PCBWay's turnkey BOM: Line#, Qty, Designator, MPN, Manufacturer, Description, Package, Type, Substitutes (§1a, §1b) |
-| `breakout-cpl-pcbway.csv` | PCBWay's centroid: the BOM's SMD parts, mm (§1a) |
-| `jlc-parts.csv` | the hand-kept map from each part to its maker's part, LCSC number and placement (input); its `JLC MPN` column names the part JLCPCB places when it is not the design's (`F4` only); `Substitutes`, `Spec` and `PCBWay` serve the PCBWay list alone (§1b; `PCBWay` "off" on `J56`'s row, §1a) |
-| `sources/jlc-stackup-4L-1.6mm-1oz-1oz-2026-12-05.json` | JLCPCB's stack-up data, as fetched (§3) |
+| `jlc-parts.csv` | the hand-kept map from each part to its maker's part, LCSC number and placement (input); `JLC MPN` names the part JLCPCB places when it is not the design's (rev B: the SN74AHCT541's other reel); `Substitutes`, `Spec` and `PCBWay` serve the PCBWay list alone (§1b; `PCBWay` "off" on `J56`'s and `J4`'s rows) |
+| `jlc-dfm.kicad_dru` | rev A's DRC rules at JLCPCB's figures (§4); not re-run for rev B |
+| `sources/pcbway-stackup-6L-1.6mm-1oz-1oz-2026-12-12.json` | PCBWay's published 6-layer builds, transcribed (§3) |
+| `sources/jlc-stackup-4L-1.6mm-1oz-1oz-2026-12-05.json` | rev A's JLCPCB stack-up data, as fetched |
 
-All but `jlc-parts.csv` and the stack-up record are written by one command, from the committed board and schematic:
+All but `jlc-parts.csv`, `jlc-dfm.kicad_dru` and `sources/` are written by one command, from
+the committed board and schematic:
 
 ```bash
 python3 hardware/gen/export_fab.py
 ```
 
-It needs `kicad-cli` (KiCad 10.0.5) and nothing else. The Gerbers follow JLCPCB's KiCad
-guide ([Gerber and drill files in KiCad 8](https://jlcpcb.com/help/article/how-to-generate-gerber-and-drill-files-in-kicad-8),
-read 2026-12-05): the inner layers included, Protel extensions, mask subtracted from
-silkscreen, Excellon in mm with decimal zeros and absolute origin, alternate drill mode,
-PTH and NPTH apart, a map. **One departure:** the guide asks to check zone fills before
-plotting. This never refills: the fills are the routing driver's, and a refill rewrites
-them (fab-look A4). The tools' write-time stamps are fixed, so the same board gives the
-same bytes, and `tests/hardware/test_export_fab.py` fails when a committed output no longer
-matches the board or the schematic. **That test needs `kicad-cli`, and is skipped where it is
-missing, CI included**: stale fab files are caught only on a machine with KiCad 10.0.5, so
-run the suite there after any change to the board. A KiCad upgrade fails it by design (the
-version is in every file's header); regenerate then. The tests that read only the committed
-files (the BOM's lines, the parts map, the plated holes' spacing) run everywhere. The BOM and CPL follow JLCPCB's
-[KiCad BOM and centroid guide](https://jlcpcb.com/help/article/how-to-generate-the-bom-and-centroid-file-from-kicad)
-(column names as above, mm).
+It needs `kicad-cli` (KiCad 10.0.5) and nothing else. **It refuses a board whose copper
+layers are not the six it plots** (`check_copper()`): rev B's In3 and In4 once had no Gerber.
+The Gerbers follow JLCPCB's KiCad guide ([Gerber and drill files in KiCad 8](https://jlcpcb.com/help/article/how-to-generate-gerber-and-drill-files-in-kicad-8),
+read 2026-12-05), which PCBWay's upload accepts as well: every copper layer, Protel
+extensions, mask subtracted from silkscreen, Excellon in mm with decimal zeros and absolute
+origin, alternate drill mode, PTH and NPTH apart, a map. **One departure:** the guide asks to
+check zone fills before plotting. This never refills: the fills are the routing driver's, and
+a refill rewrites them (fab-look A4). The tools' write-time stamps are fixed, so the same
+board gives the same bytes, and `tests/hardware/test_export_fab.py` fails when a committed
+output no longer matches the board or the schematic. **That test needs `kicad-cli`, and is
+skipped where it is missing, CI included**: stale fab files are caught only on a machine with
+KiCad 10.0.5, so run the suite there after any change to the board. A KiCad upgrade fails it by
+design (the version is in every file's header); regenerate then. The tests that read only the
+committed files (the BOM's lines, the parts map, the plated holes' spacing, each copper
+layer's Gerber) run everywhere.
 
 The board itself is rebuilt by `hardware/gen/route_breakout.py build` (`../routing-brief.md`
 §1); rebuild before exporting if the generator or a route file changed.
 
 ## 3. The stack-up
 
-JLCPCB's build `JLC041611-7628`, which its stack-up choice offers as "No requirement" (the
-default) for 4 layers, 1.6 mm, 1 oz outer and 1 oz inner. Figures from JLCPCB's
-impedance-template service, the data behind its impedance calculator and stack-up picker
-(`POST https://cart.jlcpcb.com/api/overseas-shop-cart/v1/shoppingCart/getImpedanceTemplateSettings`
-with `{"stencilLayer":4,"stencilPly":1.6,"cuprumThickness":1,"insideCuprumThickness":1}`),
-fetched 2026-12-05, kept in `sources/`:
+PCBWay's published 6-layer, 1.6 mm build for finished 1 oz outer and 1 oz inner copper, its
+**no. 2**, the one for inner layers of 40 to 60 % copper ([multi-layer laminated
+structure](https://www.pcbway.com/multi-layer-laminated-structure.html), read 2026-12-12;
+transcribed in `sources/`; `../constraints.md` S-3, ruling 122). The board file carries it
+(`gen_breakout_pcb.py`, `STACKUP`).
 
 | Layer | Material | mm |
 |---|---|---|
-| F.Cu (L1) | copper, 1 oz | 0.035 |
-| | prepreg 7628 × 1 | 0.203 |
-| In1.Cu (L2) | copper, 1 oz | **0.030** |
-| | core, "1.1mm 1/1OZ with copper" | 1.03 |
-| In2.Cu (L3) | copper, 1 oz | **0.030** |
-| | prepreg 7628 × 1 | 0.203 |
-| B.Cu (L4) | copper, 1 oz | 0.035 |
-| | pressed thickness | 1.566 |
+| F.Cu (L1) | copper, 0.5 oz base plated to 1 oz | 0.035 |
+| | prepreg 7628, RC 46 %, Dk 4.74 | 0.1785 pressed (0.196 raw) |
+| In1.Cu (L2), ground | copper, 1 oz | 0.035 |
+| | core, Dk 4.6 | 0.43 |
+| In2.Cu (L3), signal | copper, 1 oz | 0.035 |
+| | prepreg 7628, RC 46 %, Dk 4.74 | **0.161** pressed as published (0.196 raw); about 0.127 against two bare faces (S-3) |
+| In3.Cu (L4), signal | copper, 1 oz | 0.035 |
+| | core, Dk 4.6 | 0.43 |
+| In4.Cu (L5), power | copper, 1 oz | 0.035 |
+| | prepreg 7628, RC 46 %, Dk 4.74 | 0.1785 pressed (0.196 raw) |
+| B.Cu (L6) | copper, 0.5 oz base plated to 1 oz | 0.035 |
+| | after lamination / finished | 1.55 / 1.65, ±10 % |
 
-The 1 oz build is not the 0.5 oz one: the same query with 0.5 oz inner gives
-`JLC04161H-7628`, prepreg 0.2104 and core 1.065 with 0.0152 mm inner copper. The board file
-carries the 1 oz figures (`gen_breakout_pcb.py`, `STACKUP`), with ENIG as its finish. The
-help page that names these structures
-([standard laminated structures](https://jlcpcb.com/help/article/multi-layer-pcb-standard-laminated-structures))
-gives them as images only; its copper table gives 1 oz inner as 1.2 mil finished, which is
-the 0.030 mm above. ε_r 4.4 is JLCPCB's figure for 7628
-([capabilities](https://jlcpcb.com/capabilities/pcb-capabilities)). **The core's 4.4 is
-assumed**: JLCPCB publishes no ε_r for the core (its capabilities page lists the prepregs
-only; its impedance-calculator guide gives only the mask's figures), and a third-party table
-of JLCPCB materials uses 4.6. It matters only for impedance, and nothing is
-impedance-controlled.
+Inner copper is 35 µm, so `../constraints.md` §4's inner-layer widths stand as written (rev
+A's 30 µm JLCPCB figures do not apply). Nothing is impedance-controlled. The questions for the
+order are §0 items 2-4.
 
-**Inner copper is 0.030 mm finished, not 35 µm.** The inner-layer widths in
-`constraints.md` §4 were computed at 35 µm; S-3 gives them again at 30 µm. The one inner
-power track, `FAN_RTN`'s 1.0 mm In2.Cu hop, still clears N-3's 0.91 mm (0.78 mm at 35 µm);
-N-10's 41 mΩ is about 71 squares of plane, not 83.
+## 4. DFM against JLCPCB's published capabilities (rev A's board)
 
-## 4. DFM against JLCPCB's published capabilities
+**This section was measured on rev A's board (4 layers, 430 × 240 mm) on 2026-12-05 and has
+not been re-measured for rev B.** Rev B's DFM check against PCBWay's figures is Task 14's
+pre-fab review. The table is kept because its method (pcbnew measurements, DRC at the fab's
+figures as rules, `jlc-dfm.kicad_dru`) is the one to repeat, and its rulings (the 0.8 mm text,
+the same-net gaps) were the user's.
 
 JLCPCB's figures are from [PCB capabilities](https://jlcpcb.com/capabilities/pcb-capabilities)
 unless another page is named, read 2026-12-05. The board's figures were measured on the
@@ -454,61 +446,73 @@ no components (S-4):
   via on the committed board.
 - **Size**: 0.2 mm per art unit, so 133.9 × 29.5 mm, items 4.4 mm across. Its thinnest
   strokes (the italic "lab"'s hairlines, away from their tapered tips) are 0.19 mm and its
-  narrowest gaps (the notches where two italic strokes meet) 0.17 mm, over both fabs'
-  0.15 mm; the open circle's ring is 0.75 mm. Only the tips of tapers and the very corners of
-  notches are finer, as in any type; a simulation at 0.15 mm resolution changes nothing
-  bigger than 0.04 mm².
+  narrowest gaps (the notches where two italic strokes meet) 0.17 mm, over PCBWay's 0.15 mm
+  least line; the open circle's ring is 0.75 mm.
 - **The caption** `wl-sync breakout`, lower case like the wordmark, KiCad's stroke font,
   2.5 mm, 0.375 mm stroke, one clear space under the lockup, its left edge on the
   wordmark's.
-- **Where**: board x 284.8 to 418.7, y 71.5 to 101.0 (the art), mirrored so it reads from
-  the back; 71 mm from the back panel's edge and more than 130 mm from the front's, 11 mm in
-  from the right side. BRAND.md's clear space (one item diameter, 4.4 mm, all round) and the caption
-  hold no pad, via, hole, slot or mounting-hole keep-out: a search of the routed board's back
-  found this the one place for a box that size. B.Cu tracks run under it, under the mask.
+- **Where (rev B, task 6)**: the art box is board x 278.1 to 412.0, y 104.0 to 133.5
+  (`LOCKUP_AT`), mirrored so it reads from the back, in the AGND region between the back
+  analog section and the NI buffer bank, clear of `H6` and `FID2`; its clear space and the
+  caption are reserved before parts are placed (`gen_breakout_pcb.py`, `lockup_reserve()`).
 - **Render**: `kicad-cli pcb render --side bottom` (the fab-prep report gives the path).
 
-## 5. Assembly: the BOM, the CPL and what JLCPCB does not place
+## 5. Assembly: who places what
 
-`breakout-sourcing-jlc.csv` lists all 567 parts of the schematic. Of them:
+`breakout-sourcing-jlc.csv` lists all 555 parts of rev B's schematic. Of them:
 
-- **504 are placed by JLCPCB** (the BOM and the CPL): 61 BOM lines, one per LCSC part (JLCPCB's format).
-- **42 are fitted by hand**: the 18 dual BNCs, the four MDR68s, `J19` (DB37), the
-  2.54 mm headers, the reward button `J4`, the chassis stud `J56`, and the two
-  through-hole DC/DC converters `U2` (IH1215D) and `U63` (TMR 1-0511), which JLCPCB lists
-  with no stock. Buy them separately; the panel connectors go on once the panels are
-  drawn (M-2).
-- **10 are DNP** (D-2): `U62`, `C135`, `C136`, `FB3`, `R170`, `R120`, `R121`, `R196`,
-  `R197`, `R224`. None is in the BOM or the CPL.
-- **11 have no part**: `TP1` to `TP7` are bare plated pads, `NT1` to `NT4` net ties.
+- **480 are surface-mount parts a fab places**: every line of the JLCPCB comparison BOM and
+  CPL, and the SMD lines of PCBWay's.
+- **36 are through-hole or panel parts**: the 14 dual BNCs, the four MDR68s (consigned, §0
+  item 8), `J19` (DB37), the 13 2.54 mm headers, the reward button `J4`, the chassis stud
+  `J56`, and the two through-hole DC/DC converters `U2` (IH1215D) and `U63` (TMR 1-0511).
+  PCBWay fits all but `J4` and `J56` (§1a); on JLCPCB's side all 36 are hand-fit.
+- **12 are DNP** (D-2), none on either BOM: `U62`, `C135`, `C136`, `FB3`, `R120`, `R121`,
+  `R170`, `R196`, `R197`, `R224`, and `R258`/`R259` (the IH1215D preload positions, 2010).
+- **27 have no part**: `TP1` to `TP7` are bare plated pads, `TP8` to `TP23` bare SMD pads
+  (rev B's probe points), `NT1` to `NT4` net ties.
 
-The 61 BOM lines, by JLCPCB's library on 2026-12-05: 21 Basic (309 parts), 2 Extended
-"preferred" (3), 37 Extended (191) and 1 unmatched (1). (`F4` moved from unmatched to
-Extended on 2026-12-06, §5a.) Two schematic values that map to one
-part share its line, the values joined by " / ": "10.0k / 10k" (C25804) and `U67`/`U68`'s
-MCP23017s, told apart by their I2C address (C47023). The sourcing CSV keeps one line per
-value, with each line's reason. In short:
+**The JLCPCB comparison BOM**: 67 lines by LCSC part (JLCPCB's library, jlcsearch,
+2026-12-13): 19 Basic (275 parts), 1 Extended "preferred" (2), 42 Extended (198) and 5
+unmatched (5): `C54`, `C56`, `C57` (Murata C0G parts LCSC does not list), `C162` (KEMET
+C1808C221KGRACTU, 2 kV, never an ordinary 220 pF) and `R47` (RT0603BRD0711KL). JLCPCB places
+SN74AHCT541PWR (C50989) where PCBWay buys the PWRG3 reel, LCSC listing no PWRG3 (ruling 147).
+Two schematic values that map to one part share its line: "10.0k / 10k" (C25804). The
+sourcing CSV keeps one line per value, with each line's reason.
 
-- **Matched and in stock**: every line but the five below.
-- **Matched, no stock at JLCPCB on 2026-12-05** (pre-order, global sourcing or consign):
-  `U38`-`U52` ADG1206YRUZ-REEL7 (C578998, eight a board), `C161` C3225X7R1H475K250AB
-  (C2183952), `L1` SDR0302-4R7ML (C2041976).
-- **Not matched** (the LCSC cell is empty, so JLCPCB's tool shows it unmatched): `C162`
-  (KEMET C1808C221KGRACTU, 2 kV across the Intan barrier: not in JLCPCB's library; never
-  an ordinary 220 pF).
-- **`F4`**: Littelfuse **1206L110THYR, C126818** (Extended), in place of the design's
-  1206L110-C, at JLCPCB only (§5a). JLCPCB's search data gave no stock figure for it on
-  2026-12-06: confirm on the quote tool.
-- **Not the cheapest part, on purpose**: the 10 µF and 1 µF ceramics are X7R because the
-  sources ask X7R; JLCPCB's Basic parts at those values are X5R.
+**Rotation.** Both centroids carry KiCad's rotation unchanged. The parts map marks "yes" under
+"Rotation check" each family whose rotation or polarity an assembler should confirm: SOT-23
+(the 37 BAT54SLT1G and two BAV199LT1G), SOT-223 (`U1`), TSOT-23-5 (`U4`), SMA (`D1`-`D3`,
+`D44`), the SOIC parts, the TSSOP-20 buffers, MSOP-10 (`U55`), HVSSOP-8 (`U3`), and the six
+LEDs, whose cathode is pin 1 (§0 item 6).
 
-### 5a. `F4`: 1206L110THYR against 1206L110-C
+### 5a. `F4`: 1206L110THYR, and the +5 V budget at 26 LEDs
 
-`F4` is the +5 V input polyfuse (finding M7, `hardware/README.md`, "Main input fusing"; `hardware/datasheet-params.toml` `[polyfuse_1206l110]`). The circuit relies on: a hold current
-that clears the rail's 495 mA maximum at the chassis's 35 °C (1.10 A at 20 °C, about 0.97 A
-at 35 °C, a 1.97× margin); a voltage rating above +5 V (6 Vdc); the 100 A fault current; its
-`R_min`, which sets the series drop feeding the optocoupler LEDs (finding F1's budget, 0.040 Ω,
-about 0.02 V at 0.495 A); the 1206 body on the stock 1206 fuse footprint.
+`F4` is the +5 V input polyfuse (finding M7, `hardware/README.md`, "Main input fusing";
+`hardware/datasheet-params.toml` `[polyfuse_1206l110]`, `[polyfuse_1206l110thyr]`). **Rev B
+orders Littelfuse 1206L110THYR on both lists** (rev B design §5, the rev-A BOM fixes the user
+approved on 2026-12-07; ruling 145): the PCBWay list kept 1206L110-C until then, and the part
+is now sold under the TH number (the datasheet's note, below).
+
+**Not re-rated** (`[plus5v_budget]`, the arithmetic in full; ruling R1). At rev B's 26 lit
+optocoupler LEDs (design §4a item 11: 24 NI and 2 Intan; 25 through 249 Ω sunk by a '541, one,
+`R179`, 237 Ω sourced), each at its best-case maximum, the LEDs draw 367.2 mA (25 × 14.12 +
+14.80); rev A's logic and regulator share, 155 mA, and the TMR 1-0511's input, 120 mA, are
+carried as upper bounds (rev B only removes load from them). The rail's bound is **642 mA**
+(typical 431 mA). 1206L110THYR holds 1.10 A at 20 °C and 0.92 A at 40 °C, about 0.973 A at the
+chassis's 35 °C: **1.52×** the bound. Rev A's 615 mA was the same sum with its LEDs nearer
+typical; `tests/hardware/test_netlist.py` now reads the figures from the TOML. **`R179`
+stands at 237 Ω**: at the rail's bound the series drop is 0.446 V worst case, which gives it
+8.16 mA worst and 14.81 mA best, inside its 8-15 mA window (234.0-241.9 Ω). Two corners
+outside that method, reported and not designed to: at the SS14's 1 A data-sheet maximum (0.50
+V instead of the 450 mA estimate) `R179` gives 7.83 mA, and at 1206L110THYR's R 1max (0.210 Ω,
+up to an hour after reflow or a trip) 7.71 mA; both are under the 8 mA guardband and over the
+ACSL's 7 mA minimum.
+
+What the circuit relies on in the fuse: a hold current that clears the rail's maximum at 35 °C;
+a voltage rating above +5 V; the 100 A fault current; its `R_min` (0.040 Ω), which sets the
+series drop feeding the optocoupler LEDs; the 1206 body on the stock 1206 fuse footprint. Rev
+A's comparison, which put 1206L110THYR on the JLCPCB list on 2026-12-06:
 
 | | 1206L110-C | 1206L110THYR |
 |---|---|---|
@@ -527,38 +531,23 @@ about 0.02 V at 0.495 A); the 1206 body on the stock 1206 fuse footprint.
 
 The 2017 datasheet's note on 1206L110TH: "Some older references to these devices may include
 "–C" in the Part Number. The "–C" should be omitted when placing new orders for the
-device." **They match on everything the circuit relies on**, so C126818 is on the JLCPCB BOM
-for `F4`. What differs is no worse for this circuit: 8 V covers +5 V with more room; tripping
+device." **They match on everything the circuit relies on**, so it is `F4` on both lists (C126818
+at JLCPCB). What differs is no worse for this circuit: 8 V covers +5 V with more room; tripping
 faster at 8 A is the fuse's job; the thinner body sits on the same pads, and nothing is under
 or over it. One figure moves the wrong way and is noted, not relied on: R 1max, the most
-resistance after a trip or reflow, is 0.210 Ω, not 0.180, which at 0.495 A is 0.104 V
-against 0.089 V. F1's LED budget uses `R_min`, and so does `datasheet-params.toml`; on the
-worst post-reflow figure the 249 Ω LEDs lose about a further 0.06 mA (0.015 V / 249 Ω) to the
-old part's worst case.
-
-**Rotation.** The CPL carries KiCad's rotation unchanged; no offset was applied. Check
-these families in JLCPCB's placement preview before confirming, since offsets are known
-for them: SOT-23 (the 38 BAT54S), SOT-223 (`U1`), SMA (`D1`-`D3`, `D44`), the SOIC-8, -14,
--16 and -28W parts, the TSSOP-20 and -28 parts, MSOP-10 (`U55`), HVSSOP-8 (`U3`, `U4`), and
-the four LEDs' polarity. The sourcing CSV marks each such line "yes" under "Rotation check".
-
-**Edge rails and fiducials.** Standard PCBA lists both as "Necessary"
-([assembly capabilities](https://jlcpcb.com/capabilities/pcb-assembly-capabilities)); the
-board has neither. Ask JLCPCB to add rails with fiducials (on the quote form if it offers
-the choice, otherwise at its engineering review). Adding fiducials to the board itself is a
-copper change and was not made.
+resistance after a trip or reflow, is 0.210 Ω, not 0.180. F1's LED budget uses `R_min`, and
+so does `datasheet-params.toml`; the post-reflow corner is the one above.
 
 ## 6. What still waits
 
-- **The user's sign-off**, after the one look at `../fab-look.md`.
-- **The panel drawings** (Task 15 Steps 1 and 2), after the cable coupon test-fit.
-- **The two quotes** (§1, §1a), and the comparison. PCBWay's needs `J19`'s stock checked
-  (Amphenol L717SDC37P1BCH4F; fallback Würth 618037231421, §1c) and an answer on rails for its 250 mm assembly limit. `J4`'s button
-  (`PV6F240SS`) is bought with the panel hardware (§1d).
-- **The parts JLCPCB does not stock or place** (§5): `C162`, the five no-stock lines'
-  supply, `F4`'s stock (C126818, unconfirmed), the two converters and every connector.
-- **DFM** (§4): the same-net gaps under 0.25 mm (item 22). JLCPCB's own review, with
-  "Confirm production file", will say whether it accepts them. The 0.8 mm text and `J19`'s
-  two 0.12 mm lines were accepted by the user on 2026-12-06 (items 15, 16).
+- **Task 14**, rev B's pre-fab review, and the user's sign-off after it.
+- **The order notes of §0**, put to PCBWay: the stack-up questions (items 2-4), the plugged
+  vias under `U3` (item 5), the LEDs' cathode mark (item 6) and the consigned MDR68s (item 8).
+- **The stock to watch** (§1a): `U3`'s DGNT reel (none at DigiKey; the DGNR reel is the same
+  part), the SN74AHCT541PWRG3 (Last Time Buy), `R47`'s RT0603BRD0711KL, `J19`'s 35-piece
+  stock.
+- **Rev B's DFM against PCBWay's figures** (§4 is rev A's).
+- **The panel drawings**, after the cable coupon test-fit; `J4`'s button (`PV6F240SS`) and
+  `J56`'s stud are bought with the panel hardware (§1d).
 - **Open question 8's remainder**: corner radius, standoffs' material, stiffness,
   impedance control.

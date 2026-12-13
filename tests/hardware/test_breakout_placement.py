@@ -262,6 +262,69 @@ def test_project_file_switches_no_rule_off(contract):
         assert chk.ignored_rules(json.loads(text)) == []
 
 
+def test_rules_file_switches_no_rule_off(contract):
+    """Ruling 143 (task 13), ruling 142's lesson carried to the rules file: neither the
+    committed breakout.kicad_dru, which kicad-cli reads beside the board, nor the judge's
+    sets a custom rule's severity to "ignore"."""
+    import judge_layout
+    committed = (HW / "breakout.kicad_dru").read_text()
+    assert committed.count("(rule ") > 10          # it read the rules, not an empty file
+    for text in (committed, judge_layout.rules_texts(contract)[1]):
+        assert chk.ignored_dru_rules(text) == []
+
+
+def test_ignored_dru_rules_finds_an_ignored_rule():
+    """The control for the test above: a "(severity ignore)" planted in one rule of the
+    committed rules file is found by that rule's name, and "(severity warning)" is not."""
+    text = (HW / "breakout.kicad_dru").read_text()
+    names = re.findall(r'\(rule "([^"]+)"', text)
+    a, b = names[1], names[2]
+    planted = text.replace(f'(rule "{a}"', f'(rule "{a}"\n\t(severity ignore)', 1)
+    planted = planted.replace(f'(rule "{b}"', f'(rule "{b}"\n\t(severity warning)', 1)
+    assert chk.ignored_dru_rules(planted) == [a]
+    assert chk.ignored_dru_rules("") == [] and chk.ignored_dru_rules(None) == []
+
+
+def test_committed_board_check_fails_a_reference_text_under_a_washer(committed_text, contract):
+    """Ruling 143 (task 13; ruling 139's U60): check 6 refuses a reference text inside a
+    mounting hole's MOUNTING_KEEPOUT_R_MM. On the committed board the nearest text is C4's,
+    3.62 mm from H3 by the check's own box; U60's, moved back to where label_anchors() had put
+    it (3.21 mm from H10, ruling 139), fails, and so does C4's brought 0.1 mm nearer H3."""
+    texts = chk.reference_texts(committed_text)
+    near = min((chk.dist_to_box(hx, hy, box), r, h)
+               for h, (hx, hy) in {**chk.MOUNTING_HOLES, **chk.IO_BOARD_HOLES}.items()
+               for r, box in texts.items() if r != h)
+    assert near[1:] == ("C4", "H3") and chk.MOUNTING_KEEPOUT_R_MM < near[0] < 3.7, near
+
+    def moved_text(text, ref, dx, dy):
+        i = text.index(f'(property "Reference" "{ref}"')
+        m = re.compile(r'\(at (-?[\d.]+) (-?[\d.]+)').search(text, i)
+        x, y = float(m.group(1)) + dx, float(m.group(2)) + dy
+        return text[:m.start()] + f"(at {x:g} {y:g}" + text[m.end():]
+
+    # U60 is turned 180 degrees: its local -x is the board's +x. Rev B's U60 text stands at
+    # (83.6, 161.5); label_anchors()'s spot was east of the body, nearer H10 (84, 166).
+    bad = moved_text(committed_text, "U60", 0.0, -1.1)
+    fails, _ = chk.run_checks(bad, contract)
+    assert any(f.startswith("6: U60's reference text") and "H10" in f for f in fails), fails[:5]
+    # C4's text 0.1 mm nearer H3: the board's step toward the hole, turned into the
+    # footprint's own frame (a reference's (at) is local)
+    hx, hy = chk.MOUNTING_HOLES["H3"]
+    box = texts["C4"]
+    cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+    k = 0.1 / math.hypot(cx - hx, cy - hy)
+    rot = next(f.rot for f in chk.read_board(committed_text)["footprints"] if f.ref == "C4")
+    ux = chk.place_point(0.0, 0.0, rot, 1.0, 0.0)
+    uy = chk.place_point(0.0, 0.0, rot, 0.0, 1.0)
+    bx, by = (hx - cx) * k, (hy - cy) * k
+    lx, ly = bx * ux[0] + by * ux[1], bx * uy[0] + by * uy[1]
+    moved = moved_text(committed_text, "C4", lx, ly)
+    nbox = chk.reference_texts(moved)["C4"]
+    assert chk.dist_to_box(hx, hy, nbox) < chk.MOUNTING_KEEPOUT_R_MM
+    fails, _ = chk.run_checks(moved, contract)
+    assert any(f.startswith("6: C4's reference text") for f in fails), fails[:5]
+
+
 def test_ignored_rules_finds_an_ignore_in_drc_and_erc():
     """The control for the test above: one DRC and one ERC "ignore" planted in the committed
     project are both found, and a "warning" is not."""

@@ -14,11 +14,11 @@
       "Revision": "rev?"
     },
     "Size": {
-      "X": 430.15,
-      "Y": 240.15
+      "X": 425.15,
+      "Y": 180.15
     },
-    "LayerNumber": 4,
-    "BoardThickness": 1.5965,
+    "LayerNumber": 6,
+    "BoardThickness": 1.6185,
     "Finish": "ENIG"
   },
   "DesignRules": [
@@ -27,7 +27,7 @@
       "PadToPad": 0.2,
       "PadToTrack": 0.2,
       "TrackToTrack": 0.2,
-      "MinLineWidth": 0.15
+      "MinLineWidth": 0.2
     },
     {
       "Layers": "Inner",
@@ -56,8 +56,18 @@
       "FilePolarity": "Positive"
     },
     {
+      "Path": "breakout-In3_Cu.g3",
+      "FileFunction": "Copper,L4,Inr",
+      "FilePolarity": "Positive"
+    },
+    {
+      "Path": "breakout-In4_Cu.g4",
+      "FileFunction": "Copper,L5,Inr",
+      "FilePolarity": "Positive"
+    },
+    {
       "Path": "breakout-B_Cu.gbl",
-      "FileFunction": "Copper,L4,Bot",
+      "FileFunction": "Copper,L6,Bot",
       "FilePolarity": "Positive"
     },
     {
@@ -117,34 +127,58 @@
     },
     {
       "Type": "Dielectric",
-      "Thickness": 0.203,
-      "Material": "FR4 7628 (JLC041611-7628)",
+      "Thickness": 0.1785,
+      "Material": "FR4 7628 RC46% (PCBWay 6L no. 2)",
       "Name": "F.Cu/In1.Cu",
       "Notes": "Type: dielectric layer 1 (from F.Cu to In1.Cu)"
     },
     {
       "Type": "Copper",
-      "Thickness": 0.03,
+      "Thickness": 0.035,
       "Name": "In1.Cu"
     },
     {
       "Type": "Dielectric",
-      "Thickness": 1.03,
-      "Material": "FR4 core (JLC041611-7628)",
+      "Thickness": 0.43,
+      "Material": "FR4 core (PCBWay 6L no. 2)",
       "Name": "In1.Cu/In2.Cu",
       "Notes": "Type: dielectric layer 2 (from In1.Cu to In2.Cu)"
     },
     {
       "Type": "Copper",
-      "Thickness": 0.03,
+      "Thickness": 0.035,
       "Name": "In2.Cu"
     },
     {
       "Type": "Dielectric",
-      "Thickness": 0.203,
-      "Material": "FR4 7628 (JLC041611-7628)",
-      "Name": "In2.Cu/B.Cu",
-      "Notes": "Type: dielectric layer 3 (from In2.Cu to B.Cu)"
+      "Thickness": 0.161,
+      "Material": "FR4 7628 RC46% (PCBWay 6L no. 2)",
+      "Name": "In2.Cu/In3.Cu",
+      "Notes": "Type: dielectric layer 3 (from In2.Cu to In3.Cu)"
+    },
+    {
+      "Type": "Copper",
+      "Thickness": 0.035,
+      "Name": "In3.Cu"
+    },
+    {
+      "Type": "Dielectric",
+      "Thickness": 0.43,
+      "Material": "FR4 core (PCBWay 6L no. 2)",
+      "Name": "In3.Cu/In4.Cu",
+      "Notes": "Type: dielectric layer 4 (from In3.Cu to In4.Cu)"
+    },
+    {
+      "Type": "Copper",
+      "Thickness": 0.035,
+      "Name": "In4.Cu"
+    },
+    {
+      "Type": "Dielectric",
+      "Thickness": 0.1785,
+      "Material": "FR4 7628 RC46% (PCBWay 6L no. 2)",
+      "Name": "In4.Cu/B.Cu",
+      "Notes": "Type: dielectric layer 5 (from In4.Cu to B.Cu)"
     },
     {
       "Type": "Copper",

@@ -351,12 +351,17 @@ tools:
     forked_from:
       package: wl-pcbr
       at: wl_pcbr/export_fab.py
-      commit: a88a266f17c85bcf0c2093bf02b5d75b0812e01c
+      commit: b0f0358299b1ce3a0d82fba6322158a0babc8257
     what: >-
       Fabrication and assembly outputs from a routed board and its schematic,
-      through kicad-cli: Gerbers, drill files and position file, JLCPCB's BOM
-      and CPL by LCSC number, and PCBWay's turnkey BOM by MPN with a
-      Substitutes column it refuses to leave blank. Ported into wl-shook.
+      through kicad-cli: Gerbers for every copper layer the board declares
+      (six here, and it refuses a board with a layer it would not plot),
+      drill files and position file, JLCPCB's BOM and CPL by LCSC number, and
+      PCBWay's turnkey BOM by MPN with a Substitutes column it refuses to
+      leave blank, one Spec per MPN, and its centroid from the board's
+      lower-left corner. Reconciled with wl-pcbr's copy at b0f0358 (its
+      PENDING, NO MPN, Jumper/Trimmer and two-Specs fixes carried; its
+      footprint_layers not, since nothing here reads it). Ported into wl-shook.
 
   - name: piosim
     at: tests/piosim.py

@@ -422,6 +422,89 @@ revision, the one that was actually retrievable (Littelfuse's own asset URL retu
 2006 document's 1206L050/15 row says 0.750 -- a real discrepancy in a value nothing here
 depends on. Re-read both rows against one revision before fab."""
 
+[polyfuse_1206l110thyr]
+part = "1206L110THYR"
+document = "Littelfuse 1206L series datasheet, revised 03/22/17"
+retrieved = "2026-12-06"
+url = "https://jlcpcb.com/partdetail/Littelfuse-1206L110THYR/C126818"
+role = "F4 on rev B's BOMs, PCBWay's and JLCPCB's (design Sec.5, a rev-A BOM fix; task 13)"
+stock = "DigiKey 66,533, Active (checked 2026-12-13)"
+# The figures as hardware/breakout/fab/README.md Sec.5a transcribed them from this document,
+# set beside 1206L110-C's [polyfuse_1206l110]: equal on every figure the circuit uses.
+i_hold_a = 1.10                  # 20 C still air
+i_trip_a = 2.20
+i_max_fault_a = 100.0
+r_min_ohm = 0.040
+r_1max_ohm = 0.210               # one hour after a trip or reflow (1206L110-C: 0.180)
+v_max_v = 8.0                    # 1206L110-C: 6.0
+time_to_trip_s = 0.10            # at 8.00 A (1206L110-C: 0.30)
+thickness_mm = [0.30, 0.60]      # "TH", thin profile; same 1206 length and width
+i_hold_40c_a = 0.92              # README Sec.5a; the rest of the derating is not transcribed
+feeds = ["M7", "F1"]
+note = """Only the 40 C point of this part's hold derating was transcribed (Sec.5a); it equals
+[polyfuse_1206l110]'s, whose table test_netlist.py interpolates. The datasheet's own note: "Some older references to these devices may include "-C" in
+the Part Number. The "-C" should be omitted when placing new orders for the device." The
+schematic Value stays 1206L110-C (test_netlist.py prices it by [polyfuse_1206l110], whose
+R_min and hold table are this part's); the BOMs order 1206L110THYR. Its R_1max is the one
+figure that moves the wrong way: see [plus5v_budget]."""
+
+[plus5v_budget]
+# Rev B (task 13, the controller's ruling R1, 2026-12-07; design Sec.3.2 and Sec.4a item 11):
+# the +5 V rail's load at 26 lit optocoupler LEDs, F4's rating against it, and R179's window.
+# Rev A's figures were 392 / 495 mA on the board and 475 / 615 mA with the TMR (M7, F5;
+# test_netlist.py RAIL_LOAD_MA until now), at 30 LEDs. tests/hardware/test_netlist.py reads
+# rail_typ_ma, rail_max_ma and rail_max_a from here.
+led_lit_count = 26               # 24 NI (U56-U61) + 2 Intan (U65 pins 6 and 8); design 4a.11
+led_sink_count = 25              # 249 R from +5V, cathode sunk by a '541 (V_OL 0.44 V)
+led_source_count = 1             # R179 237 R, sourced by U10/U72 (VCC - V_OH = 0.70 V)
+# Per LED, from [acsl_6xx0], [sn74ahct541], [ss14], [polyfuse_1206l110]; the same formulas as
+# test_netlist.py _led_current_bounds_ma, supply 5.0 V +-2 %, resistors +-1 %:
+#   max   = (5.10 - drop_typ - V_F min 1.25 - 0) / (R x 0.99)
+#   typ   = (5.00 - drop_typ - V_F typ 1.52 - V_OL max 0.44 (or 0.70)) / R
+# drop = SS14 at its 450 mA estimate (0.35 typ, 0.42 max) + rail_max_a x F4's R_min 0.040,
+# iterated to rail_max_a below: 0.376 typ, 0.446 max.
+led_max_ma_each = [14.12, 14.80]          # 249 R sunk, 237 R sourced
+led_max_ma = 367.2                        # 25 x 14.12 + 14.80, the sum test_netlist derives
+led_typ_ma = 277.6                        # 25 x 10.72 + 10.17
+# Everything else on +5V, carried from rev A as an upper bound: audit-handoff.md's split of
+# the 495 mA, "~340 mA LED supply" and "the ~155 mA logic/regulator branch" (LD1117 for +3V3,
+# the buffers, U69, pull-ups, status LED D42). Rev B only removes load from it (the two
+# MCP23017s on +3V3); it adds R238 (11 uA). Typical: rev A's 392 less 30 LEDs at 10.72 mA.
+logic_max_ma = 155.0
+logic_typ_ma = 70.3
+# The TMR 1-0511 making ISO_5V, F5's figures (63/91 mA out at 76 %): carried from rev A as an
+# upper bound; rev B's ISO_5V loses U64's VDD2 side and gains D47's 4.4 mA.
+tmr_input_typ_ma = 83.0
+tmr_input_max_ma = 120.0
+rail_typ_ma = 430.9                       # 277.6 + 70.3 + 83.0
+rail_max_ma = 642.2                       # 367.2 + 155.0 + 120.0
+rail_max_a = 0.643                        # the current the series drop is evaluated at
+# F4 (1206L110THYR, [polyfuse_1206l110thyr]): hold at FUSE_AMBIENT_C 35 C, interpolated
+# between 23 C (1.10 A) and 40 C (0.92 A): 1.10 - 12/17 x 0.18 = 0.973 A.
+f4_hold_35c_a = 0.973
+f4_margin = 1.52                          # 0.973 / 0.6422
+f4_rerated = false
+# R179 (U65's sourced stim LED, task 4): 8 mA guardbanded floor to 15 mA absolute maximum.
+#   worst = (4.90 - 0.446 - 1.80 - 0.70) / (237 x 1.01) = 8.16 mA
+#   best  = (5.10 - 0.376 - 1.25) / (237 x 0.99)        = 14.81 mA
+#   window: 3.474 / (0.015 x 0.99) = 234.0 R  to  1.954 / (0.008 x 1.01) = 241.9 R
+r179_window_ohm = [234.0, 241.9]          # 237 R stands; task 4's 235-242 R at 0.495 A
+r179_worst_ma = 8.16
+# Two corners outside the method above, reported and not designed to (task 13 report):
+#   - SS14 at its 1.0 A data-sheet maximum, 0.50 V, in place of the 450 mA estimate:
+#     R179 7.83 mA (under 8, over the 7.0 mA I_FH minimum); the 249 R LEDs 8.49 mA.
+#   - F4 at 1206L110THYR's R_1max 0.210 ohm, up to an hour after reflow or a trip:
+#     R179 7.71 mA; the 249 R LEDs keep 8.4 mA or more.
+r179_worst_ss14_1a_bound_ma = 7.83
+r179_worst_post_reflow_ma = 7.71
+feeds = ["M7", "F1", "F5"]
+note = """F4 is NOT re-rated: at 26 LEDs the rail's maximum is 642 mA, and 1206L110THYR holds
+0.973 A at 35 C, 1.52x. The figure is an upper bound: every LED at its best-case maximum
+at once, and the rev-A logic and TMR shares, which rev B only shrinks. Rev A's 615 mA was
+the same sum with its LEDs nearer their typical current; at its 30 LEDs this method gives
+about 699 mA. The external supply's +5 V requirement follows: 0.65 A, with the +-2 %
+tolerance finding F1 made load-bearing."""
+
 # ---------------------------------------------------------------------------
 # Sensors and instruments
 # ---------------------------------------------------------------------------
@@ -1145,6 +1228,30 @@ note = """Confirms M5's clamp analysis. Digital inputs behind 100 ohm draw 186 m
 What the rating does NOT cover is the unpowered case: with the board off, a 12 V fault
 charges the dead +5 V rail through the clamp toward 11.6 V, past the AHCT541's 7 V VCC
 absolute maximum. The diode survives; the logic does not."""
+
+[bat54slt1g]
+part = "BAT54SLT1G"
+document = "onsemi BAT54SL data sheet, BAT54SLT1/D, May 2021, Rev. 18"
+retrieved = "2026-12-13"
+document_sha256 = "208eb390b50b8887a5938d23598f5e37aa8804a9e4e5ccc30df1ec6f8032e7e3"
+role = "the BAT54S positions (rev B BOMs, task 13): BAT54S,215 had no stock (prefab stock report)"
+stock = "DigiKey 4,283,444, Active (checked 2026-12-13)"
+pinout = "1 anode, 2 cathode, 3 cathode/anode (p.1, SOT-23 case 318 style 11): BAT54S's"
+i_f_dc_max_ma = 200.0            # p.1, Maximum Ratings
+i_fsm_10ms_ma = 600.0            # p.1, tp < 10 ms
+v_r_max_v = 30.0                 # p.1
+note = """Ratings as [bat54s]'s (200 mA, 600 mA surge, 30 V), so M5's clamp analysis stands."""
+
+[bav199lt1g]
+part = "BAV199LT1G"
+document = "onsemi BAV199L data sheet, BAV199LT1/D, September 2026, Rev. 13"
+role = "D29, D30 (design Sec.5, the ECO's 7): low-leakage clamps on the photodiode TIA nodes"
+stock = "DigiKey 514,643, Active (checked 2026-12-13); BAV199-7-F had 151"
+pinout = "1 anode, 2 cathode, 3 cathode/anode (p.1, SOT-23 case 318 style 11): BAT54S's"
+i_r_max_na = 5.0                 # p.2, VR = 70 V, 25 C
+c_d_max_pf = 2.0                 # p.2, VR = 0 V, 1 MHz
+i_f_max_ma = 215.0               # p.1
+v_r_max_v = 70.0                 # p.1
 
 # ---------------------------------------------------------------------------
 # Sync module carriers (mechanical only -- floorplan task L3, plan Task 14 Step 1b)

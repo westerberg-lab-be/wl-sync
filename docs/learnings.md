@@ -232,3 +232,11 @@ that was open board. On rev B the stub passed through `R124`'s pad and clipped `
 0.01 mm, so the test expected 1 resistor reached and the judge found 2, with KiCad joining a
 third. Aim a probe at the pads read from the placed board, take the route round the parts
 beside them, and assert that KiCad joins no other pad.
+
+## An exporter's layer list goes stale when the board gains layers (rev B, task 13, 2026-12-13)
+
+The board went from four copper layers to six on 2026-12-12. The fab exporter still plotted a
+fixed list of four, and its test asserted "four copper layers", so it would have sent PCBWay a
+six-layer board with In3 and In4 missing, and every check would have passed. A list of what to
+plot is a copy of the board's layer table. Read the board's layers and refuse any copper layer
+you do not plot, and keep a control that adds a seventh layer and expects a refusal.

@@ -1060,8 +1060,11 @@ def params() -> dict:
 #
 # Derived from datasheet-params.toml at call time rather than written as literals here --
 # see `_rail_series_drop_v()`.
-LED_RAIL_RATED_CURRENT_A = 0.495  # +5V worst-case rail load, parametric-audit.md M7's own
-# "392 / 495 mA" figure -- the current the series drop is evaluated AT.
+# +5V worst-case rail load -- the current the series drop is evaluated AT. Rev A's was
+# parametric-audit.md M7's "392 / 495 mA" on-board figure; rev B's (task 13, ruling R1) is
+# the whole rail at 26 lit LEDs, the TMR's input included, from datasheet-params.toml
+# [plus5v_budget], where its arithmetic is.
+LED_RAIL_RATED_CURRENT_A = tomllib.loads(PARAMS.read_text())["plus5v_budget"]["rail_max_a"]
 
 # The external +5V supply's tolerance. F1 makes this LOAD-BEARING rather than incidental:
 # at a +-5% supply the LED tolerance spread is 1.95:1 against a 2.14:1 window, which fits
@@ -1704,13 +1707,15 @@ FUSE_AMBIENT_C = 35.0
 # `_check_fuse_capacity` guards that every fused rail has an entry, and separately
 # cross-checks the +5 V figure against the LED current DERIVED from the netlist, so the
 # half of it that moves when someone edits a resistor cannot silently go stale.
+_PLUS5V = tomllib.loads(PARAMS.read_text())["plus5v_budget"]
 RAIL_LOAD_MA = {
-    # +5V: 392/495 mA of on-board load (M7), PLUS the input current of finding F5's
-    # TMR 1-0511, which moved the ISO_5V branch onto this rail from ISO_P12. At 76%
-    # efficiency its 63/91 mA output costs 83/120 mA in -- so the rail total is 475/615 mA.
-    # That is the whole cost side of F5's trade, and it lands on the rail M7 had just
-    # fused: F4's 1206L110 holds ~973 mA derated, so 615 mA still clears by 1.58x.
-    "+5V": (475.0, 615.0),
+    # +5V: rev A's was 392/495 mA of on-board load (M7), PLUS the input current of finding
+    # F5's TMR 1-0511, which moved the ISO_5V branch onto this rail from ISO_P12 (at 76%
+    # efficiency its 63/91 mA output costs 83/120 mA in): 475/615 mA. Rev B's (task 13,
+    # ruling R1) is the same sum at 26 lit LEDs, each at its best-case maximum, written out
+    # in datasheet-params.toml [plus5v_budget]: 431/642 mA. F4's 1206L110 holds ~973 mA
+    # derated, so 642 mA clears by 1.52x.
+    "+5V": (_PLUS5V["rail_typ_ma"], _PLUS5V["rail_max_ma"]),
     "+12V": (97.0, 121.0),
     "-12V": (54.0, 66.0),
     "FAN_12V": (240.0, 240.0),
