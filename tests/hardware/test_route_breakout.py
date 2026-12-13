@@ -782,16 +782,13 @@ def plan_through(root: Path = REPO) -> int:
 def stage_waiver(stage: int) -> str:
     """The plan's Step 1 waiver W for the board built through `stage` (stage N is
     routing-brief §3 step N: R3 is stage 2, R4 stage 3, ..., R12 stage 11): G-1 for R3 to
-    R8, G-1,K-23 for R9 to R12 (R2 fix round 2). R13 (stages 12 and 13) completes every net
-    and runs the judge with routing-brief §7's own list: G-1, K-23, K-35 (U65's supply pins,
-    whose nets are complete from stage 12) and N-10 (+5V through a pour). A probe stage
-    (99) above the last plan stage takes the last stage's."""
+    R8, G-1,K-23 from R9 on (R2 fix round 2), R13 (stages 12 and 13) included: routing-brief
+    §7's own list, less K-35 and N-10, which the judge measures from ruling 136 on. A probe
+    stage (99) above the last plan stage takes the last stage's."""
     if 2 <= stage <= 7:
         return "G-1"
-    if 8 <= stage <= 11:
+    if stage >= 8:
         return "G-1,K-23"
-    if stage >= 12:
-        return "G-1,K-23,K-35,N-10"
     raise ValueError(f"stage {stage}: no Step 1 waiver")
 
 
@@ -889,15 +886,11 @@ def check_stage_02(root: Path, tmp: Path, waive: str) -> None:
     for net, ps in plane.items():
         layer = "In1.Cu" if net in GROUNDS else "In4.Cu"
         assert [(p["zone"], p["layer"]) for p in ps] == [(mine[net], layer)], ps
-        assert ps[0]["islands"] == 1, ps[0]
         if plan_through(root) < 12:
+            assert ps[0]["islands"] == 1, ps[0]
             assert ps[0]["neck_mm"] == ">12" or ps[0]["neck_mm"] >= 2.0, ps[0]
-        else:
-            # from stage 12, the controller's neck ruling (task R13): forced necks down to
-            # 1.4 mm, each allowed by stage 12's neck_faults (checked once, below)
-            assert ps[0]["neck_mm"] == ">12" or ps[0]["neck_mm"] > 1.4, ps[0]
-    if plan_through(root) >= 12:
-        assert plane_faults(root) == []
+        # from stage 12 a via may stand on a scrap of fill of its own (ruling 134) and dead
+        # copper may hang on a thinner neck (R29); S-8 above judges both, contact by contact
     # and no piece of plane deleted unseen: with island removal off, still one piece of
     # 5 mm2 or more (the NECK reading's piece) per plane
     raw = plane_pieces(root, "never")
@@ -3171,11 +3164,10 @@ def check_stage_11(root: Path, tmp: Path, waive: str) -> dict:
     pours = {p["net"]: p for p in js["metrics"]["pours"]
              if (p["net"], p["layer"]) in (("+5V", "In4.Cu"), ("+3V3", "In4.Cu"),
                                            ("DGND", "In1.Cu"))}
-    # from stage 12, the controller's neck ruling (task R13): stage 12's forced necks, each
-    # allowed by its neck_faults (test_stage_12_rails_fan's plane_faults)
-    floor = 2.0 if built_through(root) < 12 else 1.4
-    for net, p in pours.items():
-        assert p["islands"] == 1 and (p["neck_mm"] == ">12" or p["neck_mm"] > floor), p
+    # (from stage 12 the planes are judged by S-8 alone, above: ruling 134)
+    if built_through(root) < 12:
+        for net, p in pours.items():
+            assert p["islands"] == 1 and (p["neck_mm"] == ">12" or p["neck_mm"] > 2.0), p
     return {"checks": checks, "k33": checks["K-33"]}
 
 
@@ -3349,59 +3341,23 @@ def fan_crossings(route_files) -> list:
     return out
 
 
-def board_pads(root: Path) -> list:
-    """The engine's pads of `root`'s placed board (placement()), for their nets and boxes."""
+_S8: dict = {}
+
+
+def plane_s8(root: Path, extra=()) -> tuple:
+    """(status, evidence, refused): the judge's S-8 on `root`'s placed board with every
+    committed route file of `root` applied, and the RouteResults of `extra`; once per tree per
+    session without `extra`. What stage 12's plane_check runs, on the committed copper."""
     sys.path.insert(0, str(REPO))
-    from hardware.gen.route.grid import Grid
-    from hardware.gen.route.rules import Rules
-    pl = placement(root)
-    obs = pl.obstacles
-    outer = obs["outline"]["outer"]
-    g = Grid((min(q[0] for q in outer), min(q[1] for q in outer),
-              max(q[0] for q in outer), max(q[1] for q in outer)),
-             rules=Rules.load(pl.dir))
-    g.add_obstacles(obs)
-    return list(g.pads)
-
-
-_NECKS: dict = {}
-
-
-def plane_measure(root: Path) -> dict:
-    """plane_necks on `root`'s placed board (placement()) with every committed route file of
-    `root` applied, over stage 12's NECK_SPECS; once per tree per session."""
+    from hardware.gen.route import plane_necks
     key = Path(root).resolve()
-    if key not in _NECKS:
-        sys.path.insert(0, str(REPO))
-        from hardware.gen.route import plane_necks
-        mod = stage_module(12, root)
+    if extra or key not in _S8:
         files = sorted((root / "hardware" / "breakout" / "routes").glob("stage-*.json"))
-        _NECKS[key] = plane_necks.measure(mod._placed(placed_ctx(root)), files,
-                                          mod.NECK_SPECS)
-    return _NECKS[key]
-
-
-def route_vias(root: Path) -> list:
-    """[(net, (x, y))] of every via in `root`'s committed route files."""
-    mod = stage_module(12, root)
-    return mod.board_vias([json.loads(f.read_text()) for f in
-                           sorted((root / "hardware" / "breakout" / "routes")
-                                  .glob("stage-*.json"))])
-
-
-def plane_faults(root: Path, got: dict | None = None) -> list:
-    """Stage 12's plane ruling on `root`'s committed copper (or on the measure `got`): every
-    piece split off at NECK_FLOOR or less that the ruling does not allow (judge_splits, as
-    stage 12's plane_check runs it), and every second island, as (spec, width, box, why)."""
-    mod = stage_module(12, root)
-    got = plane_measure(root) if got is None else got
-    pads, vias = board_pads(root), route_vias(root)
-    bad = []
-    for spec, v in got.items():
-        bad += [(spec, w, pc["box"], why)
-                for w, pc, why, _ in mod.judge_splits(spec, v["splits"], pads, vias) if why]
-        bad += [(spec, 0.0, i, ["a second island"]) for i in v["islands"][1:]]
-    return bad
+        got = plane_necks.s8(placement(root).board, files + list(extra))
+        if extra:
+            return got
+        _S8[key] = got
+    return _S8[key]
 
 
 def check_stage_12(root: Path, tmp: Path, waive: str) -> dict:
@@ -3426,7 +3382,11 @@ def check_stage_12(root: Path, tmp: Path, waive: str) -> dict:
     def q(v):                     # as the route file holds a point (the driver's rounding)
         return (round(v[0], 4), round(v[1], 4))
     fixed_vias = {q(f["via"]["at"]) for f in route["fixed"] if "via" in f}
-    held_vias = ({q(v) for _, _, _, v in s10.PROTECT_WAYS.values()}
+    # (STIM_TRIG_INTAN_LEDA's two in PROTECT_WAYS are stage 11's, which completed that net)
+    mine = set(STAGE_12_COMPLETE)
+    assert {n for n, *_ in s10.PROTECT_WAYS.values()} - mine == {"STIM_TRIG_INTAN_LEDA"}
+    assert "STIM_TRIG_INTAN_LEDA" in json.loads((routes / "stage-11.json").read_text())["complete"]
+    held_vias = ({q(v) for n, _, _, v in s10.PROTECT_WAYS.values() if n in mine}
                  | {q(v) for _, vs in fan_way.FAN_WAY.values() for v in vs})
     assert held_vias <= fixed_vias, sorted(held_vias - fixed_vias)
     for net, (tracks, _) in fan_way.FAN_WAY.items():
@@ -3440,7 +3400,7 @@ def check_stage_12(root: Path, tmp: Path, waive: str) -> dict:
         need = 0.8 if t["net"] in FAN else 0.4 if t["net"] in RAIL_NETS else 0.2
         assert t["width"] >= need - 1e-9, t
     # no via of the stage's own in stage 9's NO_VIA or its NECK_KEEPS (but the plane's own)
-    boxes = list(s9.NO_VIA) + [b[:4] for b in mod.NECK_KEEPS]
+    boxes = list(s9.NO_VIA) + list(mod.NECK_KEEPS)
     assert not [(v["net"], v["at"], b) for v in route["vias"] for b in boxes
                 if b[0] <= v["at"][0] <= b[2] and b[1] <= v["at"][1] <= b[3]
                 and not (len(b) > 4 and b[4] == v["net"])]
@@ -3465,18 +3425,19 @@ def check_stage_12(root: Path, tmp: Path, waive: str) -> dict:
     assert conn["status"] == "PASS", conn
     checks = {c["id"]: c for c in js["checks"]}
     assert checks["G-3"]["status"] == "PASS", checks["G-3"]
-    # the planes: one island each; no neck at or under the forced floor (1.4 mm) anywhere, and
-    # every piece that splits off at 2.0 mm or less allowed by the rulings: the three of Notes
-    # from R10 (-12V at C114.2, AGND and +12V at C99.2), each at its ruled width or wider, and
-    # this stage's FORCED_NECKS (the controller's neck ruling, task R13), each at its measured
-    # width or wider; no DGND piece among them at the star or holding a DGND pad or via (G-8)
-    # (stage 12's neck_faults, as its plane_check runs it)
-    for p in js["metrics"]["pours"]:
-        if p["net"] in PLANE_NETS and p["layer"].startswith("In"):
-            assert p["islands"] == 1, p
-            assert p["neck_mm"] == ">12" or p["neck_mm"] > mod.NECK_FORCED, p
-    faults = plane_faults(root)
-    assert faults == [], faults
+    # N-10: every LED resistor on +5V within its 83 squares of D3, on an upper bound (ruling 136)
+    assert checks["N-10"]["status"] == "PASS", checks["N-10"]
+    # the planes (S-8): every contact through 2.0 mm, but ruling 131's 13 connector pins, each
+    # in use and at its own floor; every via off its plane joined by a track to a contact that
+    # passes (ruling 134); no plane in two pieces. This stage forces no neck (ruling 135)
+    assert checks["S-8"]["status"] == "PASS", checks["S-8"]
+    sys.path.insert(0, str(REPO / "hardware" / "gen"))
+    import judge_layout as jl
+    ev = checks["S-8"]["clauses"][0]["evidence"]
+    assert not [e for e in ev if e.startswith("STALE")], ev
+    for c, n, ln, own, *_ in jl.S8_LISTED:
+        assert [e for e in ev if e.startswith(f"{n} on {ln}: {c} at") and "(ruling 131)" in e], c
+    assert len([e for e in ev if "; listed at" in e]) == len(jl.S8_LISTED) == 13
     return {"checks": checks, "cross": cross}
 
 
@@ -3491,136 +3452,58 @@ def test_stage_12_rails_fan(tmp_path):
     check_stage_12(REPO, tmp_path, stage_waiver(built_through()))
 
 
-def _first(got: dict, spec: str, inside: tuple) -> tuple:
-    """(width, piece): the first split of `spec` whose piece lies in `inside`."""
-    for sp in got[spec]["splits"]:
-        for pc in sp["pieces"]:
-            b = pc["box"]
-            if inside[0] <= b[0] and b[2] <= inside[2] and inside[1] <= b[1] and b[3] <= inside[3]:
-                return sp["width"], pc
-    raise AssertionError(f"no piece of {spec} in {inside}")
+# Vias that were in the planes' way until NECK_KEEPS (task 11o): (net, at), the contact each
+# one takes under 2.0 mm, its net and layer
+NECK_PROBES = [
+    ("DGND", (141.6, 81.65), "via (142.15, 80.20)", "+3V3 on In4.Cu"),
+    ("DGND", (95.35, 100.05), "via (95.20, 101.00)", "+5V on In4.Cu"),
+    ("DGND", (96.35, 161.3), "via (96.20, 162.25)", "+5V on In4.Cu"),
+    ("+5V", (90.5, 164.0), "via (88.90, 163.95)", "DGND on In1.Cu"),
+    ("+3V3", (170.95, 31.3), "via (170.95, 31.30)", "+3V3 on In4.Cu"),
+]
 
 
-def test_stage_12_neck_ruling_holds_the_ruled_widths():
-    """The plane ruling's exceptions are no wider than the rulings (final review, Important 3
-    and Minor 2). On the committed board each of R10's three accepted necks splits off at its
-    ruled width (-12V 1.9 at C114.2, AGND and +12V 1.7 at C99.2) with every join in its box,
-    and each forced neck at its measured width. The negative controls, on the board's own
-    pieces: each R10 piece re-judged 0.2 mm narrower, the +12V source piece with a second join
-    away from C99.2, a canyon piece of DGND 0.1 mm under its measured width, and that DGND
-    piece holding a DGND via, or a DGND pad, are each refused."""
-    if built_through() < 12:
-        pytest.skip("stage 12 is not built")
-    mod = stage_module(12, REPO)
-    got = plane_measure(REPO)
-    pads = board_pads(REPO)
-    for spec, ((neck, ruled, holds),) in mod.ACCEPTED_NECKS.items():
-        w, pc = _first(got, spec, holds)
-        assert w == ruled and pc["joins"], (spec, w, pc)
-        assert all(neck[0] <= q[0] <= neck[2] and neck[1] <= q[1] <= neck[3]
-                   for q in pc["joins"]), (spec, pc["joins"])
-        assert mod.neck_faults(spec, w, pc, pads) == []
-        narrower = round(w - 0.2, 1)
-        assert f"an R10 neck ruled at {ruled} mm, now under {narrower} mm" in \
-            mod.neck_faults(spec, narrower, pc, pads), spec
-    w, pc = _first(got, "+12V:In2.Cu", mod.ACCEPTED_NECKS["+12V:In2.Cu"][0][2])
-    second = dict(pc, joins=pc["joins"] + [[190.0, 100.0]])
-    assert "not in FORCED_NECKS" in mod.neck_faults("+12V:In2.Cu", w, second, pads)
-    for spec, boxes in mod.FORCED_NECKS.items():
-        for box, measured in boxes:
-            w, pc = _first(got, spec, box)
-            assert w == measured, (spec, box, w)
-    box, measured = mod.FORCED_NECKS["DGND:In1.Cu"][0]
-    w, pc = _first(got, "DGND:In1.Cu", box)
-    assert mod.neck_faults("DGND:In1.Cu", w, pc, pads, route_vias(REPO)) == []
-    assert f"a forced neck measured at {measured} mm, now under 1.5 mm" in \
-        mod.neck_faults("DGND:In1.Cu", 1.5, pc, pads)
-    cx, cy = (pc["box"][0] + pc["box"][2]) / 2, (pc["box"][1] + pc["box"][3]) / 2
-    why = mod.neck_faults("DGND:In1.Cu", w, pc, pads, [("DGND", (cx, cy))])
-    assert any("a DGND piece holding via" in y for y in why), why
-    pad = SimpleNamespace(key="TP99.1", net="DGND", at=(cx, cy), bbox=(cx, cy, cx, cy))
-    why = mod.neck_faults("DGND:In1.Cu", w, pc, list(pads) + [pad])
-    assert any("a DGND piece holding TP99.1" in y for y in why), why
-
-
-def test_stage_12_neck_ruling_needs_an_r10_piece_to_list_again():
-    """A piece with no joins (plane_necks did not see where it split off) is accepted as an
-    R10 piece only as that piece listed again: inside a piece of its NET:LAYER found by its
-    joins at a narrower step, and the one piece of its step there; never by its box alone
-    (the final fix re-review's N1: +12V's box is the whole +12V region). On the board each
-    R10 piece's wider listings are accepted, and the pieces at 2.5 mm are logged as not
-    judged (N2). The negative controls, joinless pieces at 1.8 mm added to the board's own
-    measure, each refused as not in FORCED_NECKS: a -12V piece in the C114.2 strip (no -12V
-    piece is found before 1.9 mm), a +12V piece inside +12V's ruled box but outside the
-    source piece found at 1.7 mm, and a +12V piece inside that source piece beside its own
-    listing at 1.8 mm (two pieces there: neither is accepted)."""
-    if built_through() < 12:
-        pytest.skip("stage 12 is not built")
-    mod = stage_module(12, REPO)
-    got = plane_measure(REPO)
-    pads, vias = board_pads(REPO), route_vias(REPO)
-    for spec, ((neck, ruled, holds),) in mod.ACCEPTED_NECKS.items():
-        got_spec = mod.judge_splits(spec, got[spec]["splits"], pads, vias)
-        mine = [(w, pc, decided) for w, pc, why, decided in got_spec
-                if w <= mod.NECK_FLOOR and not pc["joins"]
-                and mod._inside_box(pc["box"], holds)]
-        assert mine, spec
-        assert all(d == f"accepted: an R10 neck ruled at {ruled} mm" for _, _, d in mine), mine
-        assert all(d == "not judged: over 2.0 mm" for w, _, _, d in got_spec if w > 2.0)
-    # a joinless piece judged alone is not accepted, wherever it lies
-    _, pc = _first(got, "+12V:In2.Cu", mod.ACCEPTED_NECKS["+12V:In2.Cu"][0][2])
-    alone = dict(pc, joins=[])
-    assert "not in FORCED_NECKS" in mod.neck_faults("+12V:In2.Cu", 1.8, alone, pads, vias)
-
-    def with_piece(spec, box):
-        g = copy.deepcopy(got)
-        sp = [s for s in g[spec]["splits"] if s["width"] == 1.8]
-        if not sp:
-            sp = [{"width": 1.8, "pieces": []}]
-            g[spec]["splits"] = sorted(g[spec]["splits"] + sp, key=lambda s: s["width"])
-        sp[0]["pieces"].append({"mm2": 11.6, "box": box, "necks": [], "joins": []})
-        return [f for f in plane_faults(REPO, g) if f[0] == spec]
-
-    assert plane_faults(REPO, got) == []
-    strip = [180.0, 144.0, 190.0, 148.0]
-    assert mod._inside_box(strip, mod.ACCEPTED_NECKS["-12V:In2.Cu"][0][2])
-    assert with_piece("-12V:In2.Cu", strip) == [("-12V:In2.Cu", 1.8, strip,
-                                                 ["not in FORCED_NECKS"])]
-    corner = [172.0, 160.0, 175.0, 163.2]
-    assert mod._inside_box(corner, mod.ACCEPTED_NECKS["+12V:In2.Cu"][0][2])
-    assert not mod._inside_box(corner, pc["box"])
-    assert with_piece("+12V:In2.Cu", corner) == [("+12V:In2.Cu", 1.8, corner,
-                                                  ["not in FORCED_NECKS"])]
-    front = [177.84, 150.96, 182.7, 158.74]
-    assert mod._inside_box(front, pc["box"])
-    faults = with_piece("+12V:In2.Cu", front)
-    assert ("+12V:In2.Cu", 1.8, front, ["not in FORCED_NECKS"]) in faults, faults
-    assert {(f[1], tuple(f[3])) for f in faults} == {(1.8, ("not in FORCED_NECKS",))}, faults
-
-
-def test_stage_12_neck_ruling_sees_a_narrower_r10_neck():
-    """The negative control on copper: a via of another net laid at (202.1, 152.6), beside
-    C99.2's south site, narrows U44's AGND neck from 1.7 to under 1.5 mm, its join still in the
-    ruled box; plane_faults refuses it as an R10 neck under its ruled width."""
+@pytest.mark.parametrize("net, at, contact, plane", NECK_PROBES, ids=lambda v: str(v))
+def test_stage_12_neck_keeps_are_needed(net, at, contact, plane):
+    """The negative control for the planes, on the committed copper: one via put back where
+    NECK_KEEPS holds it out, and S-8 refuses the contact behind it. Each stands in a box of
+    NECK_KEEPS."""
     if built_through() < 12:
         pytest.skip("stage 12 is not built")
     sys.path.insert(0, str(REPO))
-    from hardware.gen.route import plane_necks
     from hardware.gen.route.stage import RouteResult
     mod = stage_module(12, REPO)
-    probe = RouteResult(stage=99, name="narrow")
-    probe.add_via("EVT_D5_PI", [202.1, 152.6], 0.6, 0.3)
-    files = sorted((REPO / "hardware" / "breakout" / "routes").glob("stage-*.json"))
-    got = plane_necks.measure(mod._placed(placed_ctx()), files + [probe], mod.NECK_SPECS)
-    w, pc = _first(got, "AGND:In1.Cu", mod.ACCEPTED_NECKS["AGND:In1.Cu"][0][2])
-    assert w == 1.5 and pc["joins"], (w, pc)
-    faults = [f for f in plane_faults(REPO, got) if f[0] == "AGND:In1.Cu"]
-    assert faults and all(why == [f"an R10 neck ruled at 1.7 mm, now under {fw} mm"]
-                          for _, fw, _, why in faults), faults
+    assert [b for b in mod.NECK_KEEPS if b[0] <= at[0] <= b[2] and b[1] <= at[1] <= b[3]
+            and b[4] != net], at
+    assert plane_s8(REPO)[0] == "PASS" and plane_s8(REPO)[2] == []
+    probe = RouteResult(stage=99, name="neck")
+    probe.add_via(net, list(at), 0.6, 0.3)
+    status, _, bad = plane_s8(REPO, [probe])
+    assert status == "FAIL", bad
+    hit = [b for b in bad if b.startswith(f"{plane}: {contact} is reached only through copper 1.")]
+    assert hit, bad
+
+
+def test_stage_12_cut_via_is_refused():
+    """The negative control for ruling 134 on the board: a +5V via ringed by another net's, with
+    no track, is cut off from its plane and S-8 refuses it by name."""
+    if built_through() < 12:
+        pytest.skip("stage 12 is not built")
+    sys.path.insert(0, str(REPO))
+    from hardware.gen.route.stage import RouteResult
+    probe = RouteResult(stage=99, name="ring")
+    x, y = 42.8, 74.8                              # open plane (the ring control of stage 11)
+    probe.add_via("+5V", [x, y], 0.6, 0.3)
+    for k in range(8):
+        probe.add_via("EVT_D5_PI", [round(x + 1.05 * math.cos(k * math.pi / 4), 4),
+                                    round(y + 1.05 * math.sin(k * math.pi / 4), 4)], 0.6, 0.3)
+    status, _, bad = plane_s8(REPO, [probe])
+    assert status == "FAIL"
+    assert [b for b in bad if "via (42.80, 74.80) is cut off from the plane, and no track" in b], bad
 
 
 # ---- stage 13 (task R13): silkscreen and the final checks --------------------------------
-FINAL_WAIVER = "G-1,K-23,K-35,N-10"          # routing-brief §7: what the board cannot settle
+FINAL_WAIVER = "G-1,K-23"                    # routing-brief §7: what the board cannot settle
 PORT_LABELS = {"J5B RWD WITNESS", "J17B CAM FRAME EYE", "J6B CAM FRAME BEH"}  # J5B: task 6b, ruling R15
 M3_HOLES = {"H3": (165.5, 12.0), "H4": (212.5, 16.5), "H5": (425.0, 41.5), "H6": (83.0, 125.5),
             "H7": (287.0, 120.0), "H8": (100.0, 220.5), "H9": (300.0, 223.5),
@@ -3656,7 +3539,7 @@ def silk(root: Path) -> dict:
 
 def final_judge(root: Path, tmp: Path) -> tuple[int, dict, str]:
     """The judge as routing-brief §7 runs it on the routed board: no --complete-nets, against
-    the unrouted placement, waiving only §7's four."""
+    the unrouted placement, waiving only §7's two."""
     ref = placement_reference()
     out = tmp / "judge-final.json"
     p = subprocess.run([str(KICAD_PY), str(JUDGE), str(root / BOARD_PCB), "--reference",
@@ -3692,11 +3575,10 @@ def check_stage_13(root: Path, tmp: Path) -> dict:
     sys.path.insert(0, str(REPO / "hardware" / "gen"))
     import judge_layout as jl
     # DUE: every check of the judge that the routed board can settle, and the settled
-    # clauses of the four it cannot (FIXED is judged against the placement, below)
+    # clauses of the two it cannot (FIXED is judged against the placement, below)
     waived = set(FINAL_WAIVER.split(","))
     want = sorted([c for c in jl.CLASSES if c not in waived | {"FIXED"}]
-                  + ["G-1/pads", "G-1/overlap", "G-1/holes", "K-23/length", "K-23/vias",
-                     "K-35/joined", "N-10/reached"])
+                  + ["G-1/pads", "G-1/overlap", "G-1/holes", "K-23/length", "K-23/vias"])
     assert sorted(mod.DUE) == want
     route = json.loads((routes / "stage-13.json").read_text())
     assert sorted(route["due"]) == want and route["complete"] == []
@@ -3734,7 +3616,7 @@ def check_stage_13(root: Path, tmp: Path) -> dict:
     assert code == 0, pout[-8000:]
     assert set(want) <= set(pjs["due"]), sorted(set(want) - set(pjs["due"]))
     assert due_faults(pjs, want) == [], due_faults(pjs, want)
-    # DRC: nothing but the 24 accepted silk_edge_clearance, and the schematic parity of
+    # DRC: nothing but the 22 accepted silk_edge_clearance, and the schematic parity of
     # placement.md §9: 30 warnings and no error
     # (in place: the project, its rules, library tables and schematic are beside the board;
     # kicad-cli writes only the report)
@@ -3746,7 +3628,7 @@ def check_stage_13(root: Path, tmp: Path) -> dict:
     kinds = {}
     for v in d["violations"]:
         kinds[v["type"]] = kinds.get(v["type"], 0) + 1
-    assert kinds == {"silk_edge_clearance": 24}, kinds
+    assert kinds == {"silk_edge_clearance": 2 * len(jl.cbp.STRADDLERS)} == {"silk_edge_clearance": 22}, kinds
     assert not d.get("unconnected_items"), len(d["unconnected_items"])
     par = d.get("schematic_parity", [])
     assert len(par) == 30 and all(v["severity"] == "warning" for v in par), \
@@ -3775,7 +3657,7 @@ def test_stage_13_final(tmp_path):
     """Task R13, routing-brief §3 step 13 and §7 items 1 to 6: the silkscreen (M-20's three
     port labels; no reference text under a washer; R70 and R71 each labelled at its own part),
     and the routed board as a whole. The judge without --complete-nets, against the unrouted
-    placement, exits 0 waiving only §7's four (G-1, K-23, K-35, N-10): DRC 0 and the 24
+    placement, exits 0 waiving only §7's two (G-1, K-23): DRC 0 and the 22
     silk_edge_clearance, connectivity 0, placement PASS, FIXED PASS, and every DUE item of
     stage 13 PASS; the judge in partial mode, the run that reads due.txt, exits 0 with the
     same waiver and every DUE item PASS; DRC with schematic parity gives 30 warnings and no

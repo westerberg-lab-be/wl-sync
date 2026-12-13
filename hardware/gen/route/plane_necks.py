@@ -19,7 +19,8 @@ again there.
 
 A stage calls it through `measure()` (the engine's Python, which has no pcbnew), with its
 route result written beside the earlier stages' route files. With --fills (`fills()`, task R13)
-OUT.json holds each NET:LAYER's fill instead: its islands as rings of [x, y], mm.
+OUT.json holds each NET:LAYER's fill instead: its islands as rings of [x, y], mm. With --s8
+(`s8()`, task 11o) it holds the judge's own S-8 on the whole board: its status and evidence.
 """
 from __future__ import annotations
 
@@ -192,17 +193,38 @@ def fills_of(b, specs) -> dict:
     return out
 
 
+def s8_of(b, placed: Path) -> dict:
+    """The judge's S-8 (judge_layout.Judge.s8) on board `b`, saved beside `placed`'s project and
+    rules, which its zones fill by: {"status", "lines": all it says, "bad": what it refuses}."""
+    import shutil
+    import judge_layout as jl
+    from hardware.gen.route.board_io import save
+    with tempfile.TemporaryDirectory() as tmp:
+        for f in Path(placed).parent.glob(Path(placed).stem + ".kicad_*"):
+            if f.suffix in (".kicad_pro", ".kicad_dru"):
+                shutil.copy2(f, tmp)
+        board = Path(tmp) / Path(placed).name
+        save(b, board)
+        j = jl.Judge.__new__(jl.Judge)
+        j.m, j.complete = jl.Model(board), None
+        r = jl.Result("S-8", "", 2)
+        j.s8(r)
+        c = r.clauses[0]
+    return {"status": c["status"], "lines": c["evidence"], "bad": j.s8_refused}
+
+
 def main(argv: list[str]) -> int:
     sys.path.insert(0, str(ROOT / "hardware" / "gen"))
     import judge_layout as jl
     assert jl.Judge.NECK_PIECE_MM2 == NECK_PIECE_MM2 and jl.MAXERR == MAXERR_NM, \
         "plane_necks no longer measures as the judge does"
     from hardware.gen.route.board_io import _load, apply_to
-    want_fills = argv[0] == "--fills"
-    placed, out, specs, *routes = argv[1:] if want_fills else argv
+    mode = argv[0] if argv[0].startswith("--") else None
+    placed, out, specs, *routes = argv[1:] if mode else argv
     b = _load(Path(placed))
     apply_to(b, [Path(f) for f in routes])
-    got = fills_of(b, specs.split(",")) if want_fills else necks_of(b, specs.split(","))
+    got = (s8_of(b, Path(placed)) if mode == "--s8" else
+           fills_of(b, specs.split(",")) if mode == "--fills" else necks_of(b, specs.split(",")))
     Path(out).write_text(json.dumps(got, indent=1) + "\n")
     return 0
 
@@ -216,6 +238,13 @@ def measure(placed: Path, route_files: list, specs: list) -> dict:
 def fills(placed: Path, route_files: list, specs: list) -> dict:
     """fills_of() on the placed board with the route files applied (main(), --fills)."""
     return _run(placed, route_files, specs, ["--fills"])
+
+
+def s8(placed: Path, route_files: list) -> tuple:
+    """(status, every line of evidence, the lines it refuses): the judge's S-8 on the placed
+    board with the route files applied (main(), --s8)."""
+    got = _run(placed, route_files, ["-"], ["--s8"])
+    return got["status"], got["lines"], got["bad"]
 
 
 def _run(placed: Path, route_files: list, specs: list, flags: list) -> dict:
