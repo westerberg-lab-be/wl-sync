@@ -92,7 +92,7 @@ kicad-cli pcb drc --severity-all -o hardware/breakout/drc.rpt hardware/breakout/
 | Class | Count | |
 |---|---|---|
 | `unconnected_items` | 499 reported | **a cap, not a count.** The board has 1791 unrouted connections; see below. Routing takes it to 0. |
-| `silk_edge_clearance` | 24 | two on each of the twelve straddlers, their own outlines over their slots. B-21 accepts these and they stay. |
+| `silk_edge_clearance` | 22 | two on each of rev B's eleven straddlers (ruling 90; rev A had twelve), their own outlines over their slots. B-21 accepts these and they stay. |
 | every other class | 0 | and must stay 0 |
 
 The placement check prints `PASS` and `routed items (tracks, vias): 0`.
@@ -410,8 +410,8 @@ for it (Open question 9).
 - Run `gen_breakout_pcb.py` into `hardware/breakout/`, or edit copper in pcbnew. The
   generator writes only to the build directory, copper comes only from `routes/`, and the
   board is rebuilt with `hardware/gen/route_breakout.py` (§1).
-- Accept a new DRC class as "expected". The only accepted violations are the 24
-  `silk_edge_clearance`.
+- Accept a new DRC class as "expected". The only accepted violations are the 22
+  `silk_edge_clearance` (24 in rev A).
 
 ## 6. Open items the router should know
 
@@ -459,7 +459,7 @@ holes").
   hop in its named area (Notes from R12). Rev B: no hop; the pair's way is found before stage
   11 and held in `hardware/gen/route/fan_way.py` (ruling 127).
 - *DRC's exit code* (Task 14 Step 4). Settled by the judge's DRC gate: the classes against the
-  accepted 24 `silk_edge_clearance`, nothing else (§7, "The automatic judge"); `kicad-cli`'s
+  accepted `silk_edge_clearance` (24 in rev A, 22 in rev B), nothing else (§7, "The automatic judge"); `kicad-cli`'s
   own exit code is not used.
 - *The parts placed by rule.* The routing tasks nudged nine of them, each by the nudge
   protocol and recorded in `placement.md` §7 (R6: `C14`, `C15`, `C20`, `C21`, `R1`; R9: `R64`,
@@ -469,7 +469,8 @@ holes").
   location with what it feeds, except G-8's path to `NT1` (2.0 mm) and the main +5V path at
   `U1`/`D3` (N-3's inner width at twice 615 mA, 1.04 mm; it is above 2.0 on the routed
   board). The routed board's narrowest: DGND 1.6, +3V3 1.8, +5V 1.7, and R10's accepted
-  1.7 to 1.9 on +12V, -12V and AGND (`fab-look.md` §5, §6).
+  1.7 to 1.9 on +12V, -12V and AGND (`fab-look.md` §5, §6). Rev B: every contact but ruling
+  131's 13 connector pins has 2.0 mm, and no neck is listed (ruling 135).
 - *The corner under `U11`/`U73`* (task R13). `R113.1`, `C154.2` and `C27.2` could not all
   reach their planes past stage 11's copper. A width exception for `R113.1` (S-5/N-6, the
   user's decision of 2026-12-03) was made and then dropped: stage 11 negotiates the corner
@@ -499,7 +500,7 @@ run over `AGND` to `J1` (§7 there; M-13); the MDR68 openings and jacksockets (�
 
 1. `python3 hardware/gen/check_breakout_placement.py` prints `PASS`. It still checks
    every pad's net, every connector's position, every part's region and the slots.
-2. DRC with `--severity-all`: **0 `unconnected_items`, 24 `silk_edge_clearance`, 0 of
+2. DRC with `--severity-all`: **0 `unconnected_items`, 22 `silk_edge_clearance`, 0 of
    every other class.** Confirm the 0 with the connectivity count of §1, which must
    print 0 as well. Run it with `--schematic-parity` as well: 30 warnings and no
    error is what the unrouted board gives (`placement.md` §9).
@@ -515,9 +516,9 @@ run over `AGND` to `J1` (§7 there; M-13); the MDR68 openings and jacksockets (�
    *Since the judge (task J1) and the routed board (task R13, 2026-12-03):* the judge checks
    and passes G-10, K-2, G-3, G-16 to G-20, P-5, P-8, N-1 and N-2 (the two widths) and N-4
    (the pin rule), and G-1's plane, pad and hole clauses. Still for the user's one look:
-   G-1's mounting hardware (NOT CHECKED: the board cannot show it), N-10's 83 squares (NOT
-   CHECKED: the judge has only a bound through a pour), and G-8 (no judge check; stage 3's
-   test measures `NT1`'s narrowest join, 2.0 mm). `fab-look.md` lists the rest.
+   G-1's mounting hardware (NOT CHECKED: the board cannot show it) and G-8 (no judge check; stage 3's
+   test measures `NT1`'s narrowest join, 2.0 mm). N-10's 83 squares are the judge's since
+   ruling 136 (2026-12-13). `fab-look.md` lists the rest.
 6. V-4, the plan's Task 15 Step 4: render top and bottom, and confirm the slots are
    unbroken, no copper crosses them, and the barcode is away from the analog region.
 7. Record in `placement.md` anything you moved, and commit `drc.rpt`.
@@ -552,7 +553,7 @@ person, once, before fab. Run it with KiCad's own Python, from the repository ro
 - **Layer 1, gates:** DRC with `--severity-all`, on a copy staged as `breakout.kicad_pcb`
   beside this directory's project, rules and library tables (a board under any other name
   is checked without them), with a control track that only `N-1 INLET track width` can
-  flag, to prove the rules loaded; the classes against the accepted 24
+  flag, to prove the rules loaded; the classes against the accepted 22
   `silk_edge_clearance`; the connectivity count of §1 after filling every zone; the
   placement check; and, with `--nets`/`--region`, every track, via and pour inside the
   region and on a listed net.
@@ -567,7 +568,7 @@ person, once, before fab. Run it with KiCad's own Python, from the repository ro
   routed, never a pass.
   `NOT CHECKED` means a clause the board cannot settle (G-1's mounting hardware, K-23's hand
   access), or a figure the judge has only as a bound that does not decide it (N-10 through a
-  pour); it is printed with its reason. A list of the rules no check holds is printed too.
+  pour, where its upper bound is over 83 or there is none: ruling 136); it is printed with its reason. A list of the rules no check holds is printed too.
 - **FIXED** compares the panel connectors, straddlers, `NT1`, `J1`, Edge.Cuts and rule
   areas with `--reference`, else `--baseline`, else this board as committed on `main`; when
   the reference is the board itself it says so and reports `NOT CHECKED`.
@@ -605,7 +606,7 @@ clauses, is printed with its key and its class:
 
 CONNECTIVITY counts the complete nets' unrouted connections (the whole board's count is
 printed beside it); DRC sets aside an `unconnected_items` entry only when every item in it
-is on a net that is not complete, and every other class keeps the accepted 24
+is on a net that is not complete, and every other class keeps the accepted 22
 `silk_edge_clearance` (DRC lists at most 499 `unconnected_items`, so the CONNECTIVITY count
 is the complete one); the NET-LISTS gate fails copper on a net in neither list. A SHORT
 ratio on a net whose pads are not all joined is a lower bound: over 1.5 it FAILs, under it
@@ -628,22 +629,23 @@ every waived ID with its reason. On the committed, unrouted board it exits 1 on 
 (`unconnected_items`), connectivity (1791), and G-1 and FIXED `NOT CHECKED`.
 
 **On a fully routed board**, run it against the unrouted placement it was routed from, and
-waive the four checks that the board can never settle:
+waive the two checks that the board can never settle:
 
 ```bash
-git show 96a7d50:hardware/breakout/breakout.kicad_pcb > /tmp/breakout-placement.kicad_pcb
+python3 hardware/gen/route_breakout.py build     # leaves the placement in build/route/placed/
 /Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/Current/bin/python3 \
     hardware/gen/judge_layout.py hardware/breakout/breakout.kicad_pcb \
-    --reference /tmp/breakout-placement.kicad_pcb \
-    --allow-not-checked G-1,K-23,K-35,N-10 --json /tmp/judge.json
+    --reference build/route/placed/breakout.kicad_pcb \
+    --allow-not-checked G-1,K-23 --json /tmp/judge.json
 ```
 
 - `G-1`: whether a screw or standoff joins two pours is a property of hardware that is not
   on the board.
 - `K-23`: a 2-gang block fitted and moved by hand is a matter of access, not of copper.
-- `K-35`: `U65` is an ACSL-6420, whose supply pins K-35 does not name.
-- `N-10`: with `+5V` a plane on the power layer, every path from `D3` crosses a pour, whose resistance the
-  judge bounds only from below, so it can fail the 83 squares but never pass them.
+
+Two more were waived until 2026-12-13 and are judged now (ruling 136). `K-35`: `U65`, an
+ACSL-6420, has one supply pair, pins 12 and 9, held to the others' 5 mm. `N-10`: a path from
+`D3` through the `+5V` plane passes on an upper bound of its resistance.
 
 `--reference` matters once the routed board is on `main`: without it FIXED compares the
 board with itself and reports `NOT CHECKED`. Waive nothing else without reading why it is

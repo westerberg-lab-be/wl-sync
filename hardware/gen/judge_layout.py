@@ -81,6 +81,7 @@ docs/superpowers/plans/2026-11-22-breakout-routing-rulings.md.
 from __future__ import annotations
 
 import argparse
+import collections
 import heapq
 import json
 import math
@@ -171,7 +172,8 @@ READINGS = {
     "K-35": "\"a 100 nF bypass sits at each optocoupler supply pin pair\": for each "
             "ACSL-6400's pairs 10/9 and 15/16, its own capacitor on that rail and ground with "
             "each pad within 5 mm of its pin and joined to it (KiCad's own connectivity, by "
-            "track or plane)",
+            "track or plane); the ACSL-6420 (U65) has one such pair, 12/9 (VDD2 and GND2, "
+            "AV02-0235EN Figure 12)",
     "B-13-ALL": "routing-brief.md §4.1: \"every straddler pad is left from its outer end\": "
                 "no track end inside a straddler's pad nearer its barrier line than the "
                 "pad's centre",
@@ -214,7 +216,10 @@ READINGS = {
             "crossing of a pour, a LOWER bound: the larger of ln(d/0.3 mm)/pi (an unbounded "
             "sheet) and the integral of dt/L(t) over the pour's cross-sections. A path over "
             "83 on that bound FAILs; a track-only path at most 83 PASSes (a single path is an "
-            "upper bound); a path through a pour at most 83 is NOT CHECKED",
+            "upper bound); a path through a pour at most 83 is then taken at an UPPER bound "
+            "for each crossing from via to via (a flow on 1 mm cells wholly inside the copper, "
+            "which dissipates no less than the real one, and 1 square a via at most), and "
+            "PASSes at 83 or less on that; otherwise it is NOT CHECKED",
     "B-13": "\"shortest trace\": a track-only path no longer than the pads' straight "
             "distance plus 2.0 mm; \"from the outer end\": every track end inside "
             "C162 pads 1 and 2 and U63 pads 2 and 4 no nearer the Intan line "
@@ -261,7 +266,10 @@ READINGS = {
            "S8_LISTED (ruling 131, the controller's R30), and each holds only near its pin: copper "
            "that wide must join the pin to the plane's full-width copper within 4.0 mm of its "
            "centre, or 7.0 for J45.12, .13 and .15 (ruling 132); an entry whose pin or net or layer is "
-           "not the board's FAILs, and one whose pin now has 2.0 mm is called stale. Judged on the plane nets' pours on their "
+           "not the board's FAILs, and one whose pin now has 2.0 mm is called stale. A via its "
+           "plane's fill does not touch, or touches only as a scrap of its own, is no contact if "
+           "the net's tracks join it to a contact that passes; it is listed with the nearest, and "
+           "FAILs if there is none (ruling 134, the controller's R31). Judged on the plane nets' pours on their "
            "plane layers (S-6, S-7); outer-layer areas are not planes",
     "N-17": "\"facing\": a victim's track on L3 or L4 and an aggressor's on the other, within "
             f"{0.75:g} mm centre to centre in plan for two 0.25 mm tracks, and farther by the "
@@ -346,6 +354,12 @@ READINGS_EXTENDED_SINCE_RULING.update({
 })
 READINGS_EXTENDED_SINCE_RULING["G-1"] += "; and by task 11m (ruling 122): six layers, not four"
 READINGS_EXTENDED_BY.update({k: "task 11m" for k in ("S-7", "G-3", "N-1", "N-9", "REF")})
+_11O = "by task 11o (ruling 136): "
+READINGS_EXTENDED_SINCE_RULING["K-35"] = ("extended " + _11O + "U65's one supply pair is judged; the "
+                                          "sheet left it NOT CHECKED")
+READINGS_EXTENDED_SINCE_RULING["N-10"] += ("; and " + _11O + "a path through a pour can PASS on an "
+                                           "upper bound; the sheet left it NOT CHECKED")
+READINGS_EXTENDED_BY["K-35"] = "task 11o"
 # Two readings are new since the sheet (S-8: ruling 126; N-17: ruling 125). They are not in
 # ACCEPTED_READINGS: the user has not been asked.
 SHORT_RATIO = 1.5
@@ -822,6 +836,11 @@ def _arc_points(t):
 # costs the straight distance between the two contacts (or, for squares, the sheet
 # estimate of READINGS["N-10"]).
 # ---------------------------------------------------------------------------------------
+def via_name(x, y) -> str:
+    """A via as S-8 names a contact: by where it stands."""
+    return f"via ({x:.2f}, {y:.2f})"
+
+
 class NetGraph:
     def __init__(self, model: Model, net: str):
         self.net = net
@@ -859,18 +878,26 @@ class NetGraph:
             edge(a, b, s.length, s.w, "track")
             ends.append((a, s.layer, s.x1, s.y1, s.w))
             ends.append((b, s.layer, s.x2, s.y2, s.w))
-        # T-junctions: an end that lands on another piece's middle
+        # T-junctions: an end that lands on another piece's middle. One that lands on another's
+        # end, not at the same point (stage 7's crossings meet 0.15 mm apart), is joined too, but
+        # is kept apart in `touch`: shortest(touch=True) follows it, the length checks do not.
+        self.touch = {}
         for n, ln, x, y, w in ends:
             for s in segs:
                 if s.layer != ln:
                     continue
                 d, t = seg_point_dist(x, y, s.x1, s.y1, s.x2, s.y2)
-                if d <= max(w, s.w) / 2 and 1e-6 < t < 1 - 1e-6:
-                    a = self.key[("e", s.layer, round(s.x1, 4), round(s.y1, 4))]
-                    b = self.key[("e", s.layer, round(s.x2, 4), round(s.y2, 4))]
-                    if n not in (a, b):
-                        edge(n, a, t * s.length, s.w, "track")
-                        edge(n, b, (1 - t) * s.length, s.w, "track")
+                a = self.key[("e", s.layer, round(s.x1, 4), round(s.y1, 4))]
+                b = self.key[("e", s.layer, round(s.x2, 4), round(s.y2, 4))]
+                if d > max(w, s.w) / 2 or n in (a, b):
+                    continue
+                if 1e-6 < t < 1 - 1e-6:
+                    edge(n, a, t * s.length, s.w, "track")
+                    edge(n, b, (1 - t) * s.length, s.w, "track")
+                else:
+                    m = a if t < 0.5 else b
+                    self.touch.setdefault(n, []).append((m, d, min(w, s.w), "track"))
+                    self.touch.setdefault(m, []).append((n, d, min(w, s.w), "track"))
         self.via_nodes = []
         for i, v in enumerate(vias):
             vn = node(("v", i), v.x, v.y, v.r)
@@ -920,7 +947,8 @@ class NetGraph:
     def pad(self, ref, num):
         return self.pad_node.get((ref, num))
 
-    def shortest(self, sources, targets=None, use_zones=True, weight="length", hop=None):
+    def shortest(self, sources, targets=None, use_zones=True, weight="length", hop=None,
+                 touch=False):
         """Dijkstra. Returns (dist, parent) where parent[n] = (prev, kind, width).
         `hop(island, u, v, d)` replaces the cost of crossing a pour (squares only)."""
         dist = {}
@@ -941,7 +969,7 @@ class NetGraph:
                 remaining.discard(u)
                 if not remaining:
                     break
-            for v, L, w, kind in self.adj[u]:
+            for v, L, w, kind in self.adj[u] + (self.touch.get(u, []) if touch else []):
                 c = L if weight == "length" else (L / w if w else 0.0)
                 nd = d + c
                 if nd < dist.get(v, float("inf")):
@@ -1236,8 +1264,8 @@ CLASSES = {
     "K-35": [
         ("joined", r"a capacitor at each pin pair", REQ, lambda j: j.k35_nets(),
          "\"joined\": needs the bypass capacitors' supply and ground copper to exist"),
-        ("other-part", r"U\d+ \(.*\) supply pair", REQ, lambda j: j.k35_nets(),
-         "the same requirement, for a part whose pins K-35 does not name"),
+        ("other-part", r"the ACSL-6420's supply pair", REQ, lambda j: j.k35_nets(),
+         "the same requirement, for the part whose pins K-35 does not name (ruling 136)"),
     ],
     "N-4": [
         ("gnd-pins", r"all twelve NI_GND pins used", REQ, _nets("NI_GND"), "needs copper on every pin"),
@@ -1335,6 +1363,71 @@ def check_class(rid) -> str:
 def clause_keys(rid) -> list[str]:
     """The DUE keys of a check's clauses, "G-1/overlap" and so on."""
     return [f"{rid}/{k}" for k in dict.fromkeys(s[0] for s in CLASSES.get(rid, []))]
+
+
+SHEET_REACH = 8        # sheet_bound(): cells each side of the path its corridor keeps
+SHEET_END = 1.0        # sheet_bound(): squares from a via's barrel to its 1 mm cell, at most
+
+
+def sheet_network(cells, a, b):
+    """The resistance, in squares, between cells a and b of the network with one square between
+    each two neighbours of `cells` (i, j), within SHEET_REACH cells of one path from a to b
+    that prefers wide copper; None if no path joins them."""
+    def near(c):
+        i, j = c
+        return (i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)
+    deep, ring = {}, [c for c in cells if any(n not in cells for n in near(c))]
+    for d in range(1, SHEET_REACH + 1):              # cells to the edge, capped
+        deep.update(dict.fromkeys(ring, d))
+        ring = list({n for c in ring for n in near(c) if n in cells and n not in deep})
+    dist, parent, pq = {a: 0.0}, {}, [(0.0, a)]
+    while pq:
+        d, c = heapq.heappop(pq)
+        if c == b:
+            break
+        if d > dist[c]:
+            continue
+        for n in near(c):
+            if n in cells:
+                e = d + 1 / deep.get(n, SHEET_REACH)
+                if e < dist.get(n, math.inf):
+                    dist[n], parent[n] = e, c
+                    heapq.heappush(pq, (e, n))
+    if b not in dist:
+        return None
+    path = [b]
+    while path[-1] != a:
+        path.append(parent[path[-1]])
+    R = SHEET_REACH
+    keep = {(i + di, j + dj) for i, j in path for di in range(-R, R + 1)
+            for dj in range(-R, R + 1)} & cells
+    seen, stack = {a}, [a]                           # the part joined to a, b in it
+    while stack:
+        for n in near(stack.pop()):
+            if n in keep and n not in seen:
+                seen.add(n)
+                stack.append(n)
+    order = sorted(seen - {b})                       # b is ground
+    idx = {c: k for k, c in enumerate(order)}
+    adj = [[idx[n] for n in near(c) if n in idx] for c in order]
+    deg = [sum(n in seen for n in near(c)) for c in order]
+    # conjugate gradients, scaled by the diagonal, for 1 A in at a
+    x = [0.0] * len(order)
+    r = [0.0] * len(order)
+    r[idx[a]] = 1.0
+    z = [v / d for v, d in zip(r, deg)]
+    p, rz = z[:], sum(u * v for u, v in zip(r, z))
+    for _ in range(20 * len(order)):
+        q = [d * v - sum([p[n] for n in ns]) for d, v, ns in zip(deg, p, adj)]
+        al = rz / sum(u * v for u, v in zip(p, q))
+        x = [u + al * v for u, v in zip(x, p)]
+        r = [u - al * v for u, v in zip(r, q)]
+        if max(map(abs, r)) < 1e-9:
+            return x[idx[a]]
+        z = [v / d for v, d in zip(r, deg)]
+        rz, old = sum(u * v for u, v in zip(r, z)), rz
+        p = [u + rz / old * v for u, v in zip(z, p)]
+    return None
 
 
 class Judge:
@@ -2070,8 +2163,8 @@ class Judge:
             c.obj.TransformShapeToPolygon(near, lid, nm(0.01), MAXERR, pcbnew.ERROR_INSIDE)
             c.obj.TransformShapeToPolygon(ring, lid, nm((gap if pad else 0.0) + 0.02), MAXERR,
                                           pcbnew.ERROR_INSIDE)
-            out.append((f"{c.ref}.{c.num or '(unnumbered)'}" if pad else "via", (c.x, c.y),
-                        near, ring))
+            out.append((f"{c.ref}.{c.num or '(unnumbered)'}" if pad else via_name(c.x, c.y),
+                        (c.x, c.y), near, ring))
         return out
 
     def plane_reach(self, net, ln, listed=None):
@@ -2169,6 +2262,9 @@ class Judge:
 
         def box(b):
             return f"({b[0]:.1f},{b[1]:.1f})-({b[2]:.1f},{b[3]:.1f})"
+
+        def place(name, x, y):
+            return name if name.startswith("via (") else f"{name} at ({x:.2f}, {y:.2f})"
         for n in sorted(PLANE_NETS):
             ln = GND_LAYER if n in grounds else PWR_LAYER
             got = self.plane_reach(n, ln, {c: e[:2] for (c, n2, l2), e in listed.items()
@@ -2182,10 +2278,13 @@ class Judge:
                 faults.append(f"{n} on {ln}: in {len(big)} pieces, {', '.join(map(repr, big))}")
             if not got["wide"]:
                 faults.append(f"{n} on {ln}: no copper in it is {NECK_FLOOR_MM} mm wide")
-            held = []
+            held, passed, apart = [], list(got["fed"]), []
             for name, (x, y), w, near in got["cut"]:
+                if not w and name.startswith("via ("):
+                    apart.append((name, (x, y)))      # on a scrap of fill of its own
+                    continue
                 own, reach, why, feeds = listed.get((name, n, ln), (None,) * 4)
-                line = (f"{n} on {ln}: {name} at ({x:.2f}, {y:.2f}) is " + (
+                line = (f"{n} on {ln}: {place(name, x, y)} is " + (
                     f"reached only through copper {w:.2f} mm wide" if w else
                     "cut off from the plane"))
                 if own is None:
@@ -2197,15 +2296,29 @@ class Judge:
                                   f"no copper that wide joins it to the plane within {reach:.1f} "
                                   "mm (ruling 132)")
                 else:
-                    held.append(line + f"; listed at {own:.2f} mm (ruling 131): {why}; feeds {feeds}")
+                    held.append(line + f"; listed at {own:.2f} mm (ruling 131): {why}; feeds "
+                                f"{feeds}")
+                    passed.append(name)
+            # a via its plane's fill does not touch is a layer change on a track, if that track
+            # joins it to a contact that passes (ruling 134, the controller's R31)
+            apart += [(name, at) for name, at, _ in got["off"] if name.startswith("via (")]
+            joined = self.joined_contacts(n, apart, passed)
+            for name, _at in sorted(apart):
+                to = joined.get(name)
+                if to is None:
+                    faults.append(f"{n} on {ln}: {name} is cut off from the plane, and no track "
+                                  "joins it to a contact that passes (ruling 134)")
+                else:
+                    held.append(f"{n} on {ln}: {name} is no contact: the plane does not touch it, "
+                                f"and {to[1]:.2f} mm of track joins it to {to[0]} (ruling 134)")
             bad += faults
             if not faults:
                 ok.append(f"{n} on {ln}: {len(got['fed'])} contacts, each reached through "
                           f"{NECK_FLOOR_MM} mm or more"
                           + (f", and {len(held)} listed" if held else ""))
             ok += held
-            notes += [f"STALE: {c} ({n} on {ln}, listed at {w:.2f} mm, ruling 131) is reached "
-                      f"through {NECK_FLOOR_MM} mm here" for (c, n2, l2), (w, *_) in
+            notes += [f"STALE: {c} ({n} on {ln}, listed at {e[0]:.2f} mm, ruling 131) is "
+                      f"reached through {NECK_FLOOR_MM} mm here" for (c, n2, l2), e in
                       listed.items() if (n2, l2) == (n, ln) and c in got["fed"]]
             thin = got["thin"]
             if thin:
@@ -2216,20 +2329,40 @@ class Judge:
                 notes.append(f"{n} on {ln}: {len(got['loose'])} wide piece(s) held by thin "
                              "copper: " + ", ".join(f"{a:.1f} mm2 in {box(b)}"
                                                     for a, b in got["loose"][:4]))
-            if got["off"]:
-                notes.append(f"{n} on {ln}: not joined by the pour: " + short_list(sorted(
-                    f"{name} ({x:.2f}, {y:.2f})" for name, (x, y), _ in got["off"])))
+            pads = sorted(place(name, *at) for name, at, _ in got["off"]
+                          if not name.startswith("via ("))
+            if pads:
+                notes.append(f"{n} on {ln}: not joined by the pour: " + short_list(pads))
         if not bad and not ok:
             return r.set(NA, "no plane net is poured yet")
         # an entry must name a pin of the board, on its net, and that net's plane layer
-        for c, n, ln in listed:
+        for c, n, ln, *_ in S8_LISTED:
             p = self.m.pad_by.get(tuple(c.split(".")))
             on = p.net if p else "no such pad"
             if on != n or ln != (GND_LAYER if n in grounds else PWR_LAYER):
                 bad.append(f"S8_LISTED has {c} as {n} on {ln}: the pad is on {on or 'no net'}, and "
                            f"{n}'s plane on {GND_LAYER if n in grounds else PWR_LAYER}")
+        self.s8_refused = bad          # for stage 12's own check (plane_necks.s8)
         r.clause("every plane feeds its contacts through at least 2.0 mm", self.verdict(bad),
                  *(bad + ok + notes))
+
+    def joined_contacts(self, net, vias, passed) -> dict:
+        """{via name: (contact, mm of track)}: for each of `vias` [(name, (x, y))], the nearest
+        of the `passed` contacts (names) that the net's tracks join it to, over any layers and
+        through pads and other vias, but through no pour."""
+        if not vias or not passed:
+            return {}
+        g = self.m.graph(net)
+        at = {via_name(*g.xy[k]): k for k in g.via_nodes}
+        goal = {at.get(c, g.pad(*c.split(".", 1)) if "." in c else None): c for c in passed}
+        goal.pop(None, None)
+        out = {}
+        for name, _ in vias:
+            dist, _p = g.shortest([at[name]], None, use_zones=False, touch=True)
+            near = min(((d, goal[k]) for k, d in dist.items() if k in goal), default=None)
+            if near:
+                out[name] = (near[1], near[0])
+        return out
 
     def xtalk_victims(self):
         """N-17's nets, from the contract and the generator's net classes: (nets nothing may
@@ -2558,10 +2691,8 @@ class Judge:
                 continue
             if self.contract["component_values"][u].startswith("ACSL-6400"):
                 pairs += [(u, "10", "9"), (u, "15", "16")]       # K-35's own pin list
-            elif {pins[u].get("9"), pins[u].get("12")} <= self.m.copper_nets & self.present:
-                r.clause(f"{u} ({self.contract['component_values'][u]}) supply pair", NOT_CHECKED,
-                         "K-35 names the ACSL-6400's pins 10/15 against 9/16; this part's "
-                         "isolated supply pins differ and no source pairs them")
+            else:
+                pairs += [(u, "12", "9")]    # the ACSL-6420's one pair, VDD2/GND2 (ruling 136)
         pairs = [(u, v, g) for u, v, g in pairs
                  if pins[u].get(v) in self.present and pins[u].get(g) in self.present]
         if not pairs:
@@ -2576,9 +2707,10 @@ class Judge:
         for ref, val in self.contract["component_values"].items():
             if ref.startswith("C") and ref in pins and len(pins[ref]) == 2:
                 caps[ref] = pins[ref]
-        bad, ok = [], []
         used = set()
+        got = {"named": ([], []), "other": ([], [])}       # (bad, ok) of each clause
         for u, v, gp in pairs:
+            bad, ok = got["named" if (v, gp) in (("10", "9"), ("15", "16")) else "other"]
             rail, gnd = pins[u][v], pins[u][gp]
             pv, pg = self.m.pad_by.get((u, v)), self.m.pad_by.get((u, gp))
             cand = []
@@ -2607,8 +2739,12 @@ class Judge:
             line = (f"{u} pins {v}/{gp}: {c} at {dr:.2f} / {dg:.2f} mm, "
                     f"{'joined' if all(joined) else 'NOT joined'} to both pins")
             (ok if all(joined) else bad).append(line)
-        r.clause(f"a capacitor at each pin pair (both pads within {K35_MM} mm, joined)",
-                 self.verdict(bad), *(bad or ok))
+        for key, what in (("named", "a capacitor at each pin pair"),
+                          ("other", "the ACSL-6420's supply pair")):
+            bad, ok = got[key]
+            if bad or ok:
+                r.clause(f"{what} (both pads within {K35_MM} mm, joined)", self.verdict(bad),
+                         *(bad or ok))
 
     def track_path(self, net, a, b):
         if net not in self.m.copper_nets:
@@ -2786,6 +2922,53 @@ class Judge:
                 total += dt / L
         return total
 
+    def sheet_bound(self, isl, p, q):
+        """An UPPER bound, in squares, on the resistance of a pour island between the vias at p
+        and q, or None. Thomson's principle: no conserving flow dissipates less than the real
+        one. The flow is a resistor network's on 1 mm cells wholly inside the copper (a square
+        between neighbours, which is at least what the flow it stands for dissipates), kept to
+        a corridor of SHEET_REACH cells each side of one path, so it only leaves copper out;
+        plus, at each end, the flow that takes a via's 0.3 mm barrel to its whole cell
+        (SHEET_END: the worst place, the cell's corner, is 0.81 square). Their norms add.
+        Cells may start anywhere, so a few starts round p are tried."""
+        edges = self.island_edges(isl)
+        for ox, oy in ((0.5, 0.5), (0.2, 0.5), (0.8, 0.5), (0.5, 0.2), (0.5, 0.8),
+                       (0.2, 0.2), (0.8, 0.8), (0.2, 0.8), (0.8, 0.2)):
+            x0, y0 = p[0] - ox, p[1] - oy
+            a = (0, 0)
+            b = (math.floor(q[0] - x0), math.floor(q[1] - y0))
+            cells = self.clean_cells(edges, x0, y0)
+            if a in cells and b in cells:
+                net = 0.0 if a == b else sheet_network(cells, a, b)
+                if net is not None:
+                    return (math.sqrt(net) + 2 * math.sqrt(SHEET_END)) ** 2
+        return None
+
+    @staticmethod
+    def clean_cells(edges, x0, y0) -> set:
+        """The 1 mm cells (i, j) at (x0 + i, y0 + j) that lie wholly inside the outline."""
+        cut, rows = set(), collections.defaultdict(list)
+        for (x1, y1), (x2, y2) in edges:
+            x1, x2, y1, y2 = x1 - x0, x2 - x0, y1 - y0, y2 - y0
+            if x1 > x2:
+                x1, y1, x2, y2 = x2, y2, x1, y1
+            for i in range(math.floor(x1 - 1e-6), math.floor(x2 + 1e-6) + 1):
+                f, g = ((max(0.0, min(1.0, (c - x1) / (x2 - x1))) if x2 > x1 else t)
+                        for c, t in ((i, 0.0), (i + 1, 1.0)))
+                lo, hi = sorted((y1 + f * (y2 - y1), y1 + g * (y2 - y1)))
+                cut.update((i, j) for j in range(math.floor(lo - 1e-6),
+                                                 math.floor(hi + 1e-6) + 1))
+            lo, hi = sorted((y1, y2))
+            for j in range(math.ceil(lo - 0.5), math.floor(hi - 0.5) + 1):
+                if (y1 > j + 0.5) != (y2 > j + 0.5):
+                    rows[j].append(x1 + (j + 0.5 - y1) / (y2 - y1) * (x2 - x1))
+        out = set()
+        for j, xs in rows.items():
+            xs.sort()
+            for a, b in zip(xs[::2], xs[1::2]):
+                out.update((i, j) for i in range(math.ceil(a - 0.5), math.floor(b - 0.5) + 1))
+        return out - cut
+
     def kicad_cluster(self, pad):
         try:
             items = self.m.board.GetConnectivity().GetConnectedItems(pad.obj)
@@ -2852,10 +3035,11 @@ class Judge:
         reached = sorted(((dist[n], tnodes[n], n) for n in tnodes if n in dist),
                          key=lambda t: -t[0])
         unreached = sorted(f"{a}.{b}" for n, (a, b) in tnodes.items() if n not in dist)
-        lines, over, via_pour = [], [], []
+        lines, over, via_pour, held = [], [], [], []
+        vias = set(g.via_nodes)
         for sq, (ref, pin), n in reached:
             path = g.path(parent, n)
-            pours = [g.islands[zi] for _, _, kind, zi in path if kind == "pour"]
+            pours = [(u, v, g.islands[zi]) for u, v, kind, zi in path if kind == "pour"]
             track = sum(math.hypot(g.xy[u][0] - g.xy[v][0], g.xy[u][1] - g.xy[v][1]) / w
                         for u, v, kind, w in path if kind == "track" and w)
             line = (f"{ref} pad {pin}: {sq:.1f} squares ({track:.1f} in tracks"
@@ -2864,7 +3048,17 @@ class Judge:
             if sq > 83.0:
                 over.append(line)
             elif pours:
-                via_pour.append(line)
+                # the same path, each crossing at its upper bound
+                ups = [self.sheet_bound(isl, g.xy[u], g.xy[v])
+                       if u in vias and v in vias else None for u, v, isl in pours]
+                top = None if None in ups else track + sum(ups)
+                if top is None or top > 83.0:
+                    via_pour.append(line + ("; no upper bound found" if top is None else
+                                            f"; at most {top:.1f}"))
+                else:
+                    held.append((top, f"{ref} pad {pin}: at most {top:.1f} squares ({track:.1f} "
+                                 f"in tracks, {top - track:.1f} through {len(pours)} pour "
+                                 f"crossing(s)), at least {sq:.1f}"))
             lines.append(line)
         if over:
             r.clause("at most 83 squares to each reached LED resistor", FAIL, *over[:6],
@@ -2872,7 +3066,12 @@ class Judge:
         elif via_pour:
             r.clause("at most 83 squares to each reached LED resistor", NOT_CHECKED,
                      *via_pour[:4], "these paths cross a pour, whose resistance the judge "
-                     "bounds only from below; under 83 on a lower bound is not a pass")
+                     "could not bound at 83 from above; under 83 on a lower bound is not a pass")
+        elif held:
+            r.clause("at most 83 squares to each reached LED resistor", PASS,
+                     *[f"farthest: {t}" for _, t in sorted(held, reverse=True)[:1]],
+                     f"{len(held)} path(s) through a pour, each crossing at its upper bound "
+                     "(ruling 136)")
         elif reached:
             r.clause("at most 83 squares to each reached LED resistor", PASS,
                      f"farthest: {lines[0]}", "track-only paths, an upper bound on resistance")

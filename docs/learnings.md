@@ -198,3 +198,19 @@ the test, and ruling 117 had moved that net to pin 12. DRC named the shorted tra
 pad's net, the reader matched the written one, and the result was empty with or without the
 rule under test. Read nets from the placed pads, and for each "no violation" control remove
 the rule and assert that the violation appears.
+
+## Find a neck by taking vias away, then hold one box (rev B, task 11o, 2026-12-13)
+
+**All eight plane necks of the look-ahead came from a freely placed via, and none needed an
+exception.** Delete each via near a neck in turn, refill, and measure again: the one that
+matters shows at once. Keep it out of a box and plan again, and do it for all the necks
+together at the end: the first box tried at `U72` moved the via 0.6 mm and made a worse neck
+in the other plane. Only then ask for an exception.
+
+## "NOT CHECKED" hides both answers (rev B, task 11o, 2026-12-13)
+
+Two checks had been waived since rev A as unsettled. Measured at last, one passes with a
+bound that can be proved, and the other fails by 0.3 mm. A waiver that says "the judge cannot
+tell" should name what would let it, so someone builds that before the board is finished.
+A check on resistance that has only a lower bound can fail a board and never pass one; the
+flow on cells wholly inside the copper is the upper bound, and needs no library.

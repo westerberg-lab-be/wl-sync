@@ -1350,7 +1350,8 @@ def test_readings_accepted(judged):
     assert set(j.READINGS_EXTENDED_SINCE_RULING) == {"G-1", "FIXED", "K-4", "G-10", "B-13",
                                                      "B-18", "N-10", "P-5",
                                                      # task 11m, six layers (rulings 122-124)
-                                                     "S-7", "G-3", "N-1", "N-9", "REF"}
+                                                     "S-7", "G-3", "N-1", "N-9", "REF",
+                                                     "K-35"}          # task 11o (ruling 136)
     assert set(j.READINGS_EXTENDED_BY) == set(j.READINGS_EXTENDED_SINCE_RULING)
     fixed = checks(js)["FIXED"]
     assert "task R0" in fixed["reading_extended_since_ruling"]
@@ -1454,6 +1455,98 @@ def test_s8_entry_on_the_wrong_net_or_layer_fails(s8_boards, change, fault):
     status, ev = s8_evidence(json.loads(out.read_text()))
     assert status == "FAIL" and fault in ev, ev
     assert re.search(r"J45\.4 at \([^)]*\) is reached only through copper 0\.73 mm wide( \||$)", ev), ev
+
+
+# Ruling 134 (the controller's R31): a plane of NI_GND with a via in it, and a via 10 mm off it
+OFF_VIA = necked(10) + ";via('NI_GND', 70, 150)"
+OFF_TRACK = ";track('NI_GND', 'F.Cu', [(70, 150), ({}, 150)], 0.4)"
+SCRAP = ";zone('NI_GND', 'In1.Cu', 69, 149, 71, 151)"         # 4 mm2 of fill of its own
+
+
+def test_s8_via_off_its_plane(tmp_path):
+    """A via its plane's fill does not touch is no contact where a track joins it to one that
+    passes, and is listed with it; so is one on a scrap of fill of its own, and one whose track
+    only overlaps the other's end. Controls: with no track it fails; joined only to a contact
+    that itself fails S-8 (the lobe's via, on a 1.0 mm neck) it fails as well; and a second
+    piece of 5 mm2 or more is a split plane, whatever joins it."""
+    bad_lobe = lobe(1.0) + ";via('NI_GND', 70, 150)" + OFF_TRACK.format(44)
+    codes = {"track": OFF_VIA + OFF_TRACK.format(55), "scrap": OFF_VIA + SCRAP + OFF_TRACK.format(55),
+             "touch": OFF_VIA + OFF_TRACK.format(60)
+             + ";track('NI_GND', 'F.Cu', [(59.85, 150), (55, 150)], 0.4)",
+             "none": OFF_VIA, "short": OFF_VIA + OFF_TRACK.format(60), "lobe": bad_lobe,
+             "piece": OFF_VIA + ";zone('NI_GND', 'In1.Cu', 66, 146, 74, 154)" + OFF_TRACK.format(55)}
+    boards = make_boards(tmp_path, list(codes.values()))
+    got = {}
+    for n, c in codes.items():
+        _, js, _ = run_judge(boards[c], "--skip-drc", json_out=tmp_path / f"{n}.json")
+        got[n] = s8_evidence(js)
+    for n in ("track", "scrap", "touch"):
+        assert got[n][0] == "PASS", (n, got[n])
+        assert re.search(r"via \(70\.00, 150\.00\) is no contact: .* joins it to via "
+                         r"\(55\.00, 150\.00\) \(ruling 134\)", got[n][1]), got[n]
+    for n in ("none", "short", "lobe"):
+        assert got[n][0] == "FAIL", (n, got[n])
+        assert ("via (70.00, 150.00) is cut off from the plane, and no track joins it to a "
+                "contact that passes") in got[n][1], got[n]
+    assert "via (44.00, 150.00) is reached only through copper 0.99" in got["lobe"][1], got["lobe"]
+    assert got["piece"][0] == "FAIL" and "in 2 pieces" in got["piece"][1], got["piece"]
+
+
+def test_k35_judges_the_acsl_6420(tmp_path):
+    """Ruling 136: U65, the ACSL-6420, has one isolated supply pair, VDD2 12 and GND2 9, judged
+    as the others are, in a clause of its own. On rev B's placement its capacitor C142 stands
+    2.25 mm from pin 12 and 5.30 mm from pin 9, over the 5 mm reading: FAIL, which waits for a
+    ruling. With C142 0.8 mm nearer pin 9 the same copper passes."""
+    nets = json.loads((REPO / "hardware/breakout/netlist-contract.json").read_text())["nets"]
+    fn = {p: (n, f) for n, nodes in nets.items() for u, p, f, *_ in nodes if u == "U65"}
+    assert fn["12"] == ("ISO_5V", "VDD2_12") and fn["9"] == ("INTAN_GND", "GND2_9"), fn
+    pour = ("[via(n, *pad_xy(r, p)) for r, p, n in (('U65', '12', 'ISO_5V'), ('U65', '9', "
+            "'INTAN_GND'), ('C142', '1', 'ISO_5V'), ('C142', '2', 'INTAN_GND'))];"
+            "zone('INTAN_GND', 'In1.Cu', 110, 121.5, 240, 179);"
+            "zone('ISO_5V', 'In4.Cu', 110, 121.5, 240, 179)")
+    near = "x, y = pad_xy('C142', '1'); move('C142', x - 0.8, y + 0.775);" + pour
+    boards = make_boards(tmp_path, [pour, near])
+    for code, want, dist in ((pour, "FAIL", "2.25 / 5.30 mm"), (near, "PASS", "joined to both")):
+        _, js, _ = run_judge(boards[code], "--skip-drc", json_out=tmp_path / f"{want}.json")
+        c = clause(checks(js)["K-35"], "the ACSL-6420's supply pair")
+        ev = " ".join(c["evidence"])
+        assert c["status"] == want and "U65 pins 12/9" in ev and dist in ev, c
+
+
+# a plane of +5V from D3's via at (156.5, 25.3) to a via beside R122, `w` mm wide in the middle
+def n10_plane(w):
+    return ("track('+5V', 'F.Cu', [pad_xy('D3', '1'), (156.5, 25.3)], 2.0); via('+5V', 156.5, 25.3);"
+            f"zonepoly('+5V', 'In4.Cu', [(75, 15), (165, 15), (165, 60), (90, 60), (90, 85),"
+            f" (95, 85), (95, 110), (75, 110), (75, 85), ({90 - w}, 85), ({90 - w}, 60), (75, 60)]);"
+            "via('+5V', 83.0, 105.5);"
+            "track('+5V', 'F.Cu', [(83.0, 105.5), (81.325, 105.5), pad_xy('R122', '1')], 0.5)")
+
+
+def test_n10_upper_bound(judged, tmp_path):
+    """Ruling 136: a path through the +5V plane passes N-10 on an upper bound. On copper: a wide
+    plane passes; the same plane with a 25 mm stretch 0.6 mm wide does not (no 1 mm cell fits it,
+    so no bound is found), and neither does B.Cu's strip, entered by a track and not a via. In
+    the arithmetic: a bar one cell wide is its length in squares, a slab at least its length over
+    its width, and cells that do not meet give no bound."""
+    j = _judge_module()
+    boards = make_boards(tmp_path, [n10_plane(8.0), n10_plane(0.6)])
+    for w, want in ((8.0, "PASS"), (0.6, "NOT CHECKED")):
+        _, js, _ = run_judge(boards[n10_plane(w)], "--skip-drc", json_out=tmp_path / f"n{w}.json")
+        c = clause(checks(js)["N-10"], "at most 83 squares")
+        assert c["status"] == want, (w, c)
+        if want == "PASS":
+            top, low = map(float, re.search(r"at most ([\d.]+) squares.*at least ([\d.]+)",
+                                            c["evidence"][0]).groups())
+            assert 10 < low < top <= 83, c
+    c = clause(checks(judged[rv_n10(21.3, 29.3)][1])["N-10"], "at most 83 squares")
+    assert c["status"] == "NOT CHECKED" and "no upper bound found" in " ".join(c["evidence"]), c
+    bar = {(i, 0) for i in range(31)}
+    assert abs(j.sheet_network(bar, (0, 0), (30, 0)) - 30) < 1e-6
+    slab = {(i, k) for i in range(41) for k in range(5)}
+    assert 40 / 5 < j.sheet_network(slab, (0, 2), (40, 2)) < 40 / 5 + 1.5
+    assert j.sheet_network(bar - {(15, 0)}, (0, 0), (30, 0)) is None
+    box = [((0, 0), (10.2, 0)), ((10.2, 0), (10.2, 4)), ((10.2, 4), (0, 4)), ((0, 4), (0, 0))]
+    assert j.Judge.clean_cells(box, 0.1, 0.1) == {(i, k) for i in range(10) for k in range(3)}
 
 
 # (victim's width, aggressor's width, distance between centre lines), mm
