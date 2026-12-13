@@ -3505,9 +3505,13 @@ def test_stage_12_cut_via_is_refused():
 # ---- stage 13 (task R13): silkscreen and the final checks --------------------------------
 FINAL_WAIVER = "G-1,K-23"                    # routing-brief §7: what the board cannot settle
 PORT_LABELS = {"J5B RWD WITNESS", "J17B CAM FRAME EYE", "J6B CAM FRAME BEH"}  # J5B: task 6b, ruling R15
-M3_HOLES = {"H3": (165.5, 12.0), "H4": (212.5, 16.5), "H5": (425.0, 41.5), "H6": (83.0, 125.5),
-            "H7": (287.0, 120.0), "H8": (100.0, 220.5), "H9": (300.0, 223.5),
-            "H10": (425.0, 225.0)}
+# The schematic parity warnings of rev B's board, placed or routed (placement.md §9, ruling
+# 137): the parts whose library footprint is "exclude from BOM", and the ICs whose footprint
+# has no Description. Rev A had 30, without TP8 to TP23.
+PARITY = {("footprint_symbol_mismatch", "warning"):
+          sorted(["J56", "NT1", "NT2", "NT3", "NT4"] + [f"TP{n}" for n in range(1, 24)]),
+          ("footprint_symbol_field_mismatch", "warning"):
+          sorted([f"U{n}" for n in (*range(5, 16), *range(69, 76))])}
 WASHER_R = 3.6                               # an M3 washer's 3.5 mm radius and a margin
 
 SILK = r"""
@@ -3591,8 +3595,10 @@ def check_stage_13(root: Path, tmp: Path) -> dict:
     # R71's each nearer its own part than the other (Notes from R9)
     bad = []
     for ref, d in s["refs"].items():
-        for h, c in M3_HOLES.items():
-            if ref != h and _box_gap([c[0], c[1], c[0], c[1]], d["text"]) < WASHER_R:
+        for h in jl.cbp.MOUNTING_HOLES:              # where they stand on this board
+            x0, y0, x1, y1 = s["refs"][h]["crtyd"]
+            c = ((x0 + x1) / 2, (y0 + y1) / 2)
+            if ref != h and _box_gap([*c, *c], d["text"]) < WASHER_R:
                 bad.append((ref, h))
     assert not bad, bad
     for a, b in (("R70", "R71"), ("R71", "R70")):
@@ -3617,7 +3623,7 @@ def check_stage_13(root: Path, tmp: Path) -> dict:
     assert set(want) <= set(pjs["due"]), sorted(set(want) - set(pjs["due"]))
     assert due_faults(pjs, want) == [], due_faults(pjs, want)
     # DRC: nothing but the 22 accepted silk_edge_clearance, and the schematic parity of
-    # placement.md §9: 30 warnings and no error
+    # placement.md §9: PARITY's 46 warnings, by part, and no error
     # (in place: the project, its rules, library tables and schematic are beside the board;
     # kicad-cli writes only the report)
     rpt = tmp / "drc.json"
@@ -3630,9 +3636,11 @@ def check_stage_13(root: Path, tmp: Path) -> dict:
         kinds[v["type"]] = kinds.get(v["type"], 0) + 1
     assert kinds == {"silk_edge_clearance": 2 * len(jl.cbp.STRADDLERS)} == {"silk_edge_clearance": 22}, kinds
     assert not d.get("unconnected_items"), len(d["unconnected_items"])
-    par = d.get("schematic_parity", [])
-    assert len(par) == 30 and all(v["severity"] == "warning" for v in par), \
-        sorted({(v["type"], v["severity"]) for v in par})
+    par = {}
+    for v in d.get("schematic_parity", []):
+        ref = v["items"][0]["description"].split()[-1]
+        par.setdefault((v["type"], v["severity"]), []).append(ref)
+    assert {k: sorted(v) for k, v in par.items()} == PARITY, par
     return {"checks": checks, "gates": gates}
 
 
@@ -3660,8 +3668,8 @@ def test_stage_13_final(tmp_path):
     placement, exits 0 waiving only §7's two (G-1, K-23): DRC 0 and the 22
     silk_edge_clearance, connectivity 0, placement PASS, FIXED PASS, and every DUE item of
     stage 13 PASS; the judge in partial mode, the run that reads due.txt, exits 0 with the
-    same waiver and every DUE item PASS; DRC with schematic parity gives 30 warnings and no
-    error."""
+    same waiver and every DUE item PASS; DRC with schematic parity gives PARITY's 46 warnings
+    and no error."""
     if built_through() < 13:
         pytest.fail(f"the board is built through stage {built_through()}, not 13")
     check_stage_13(REPO, tmp_path)

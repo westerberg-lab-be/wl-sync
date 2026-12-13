@@ -502,8 +502,8 @@ run over `AGND` to `J1` (§7 there; M-13); the MDR68 openings and jacksockets (�
    every pad's net, every connector's position, every part's region and the slots.
 2. DRC with `--severity-all`: **0 `unconnected_items`, 22 `silk_edge_clearance`, 0 of
    every other class.** Confirm the 0 with the connectivity count of §1, which must
-   print 0 as well. Run it with `--schematic-parity` as well: 30 warnings and no
-   error is what the unrouted board gives (`placement.md` §9).
+   print 0 as well. Run it with `--schematic-parity` as well: 46 warnings and no
+   error (30 in rev A) is what the unrouted board gives (`placement.md` §9).
 3. `python3 hardware/gen/check_footprint_geometry.py hardware/breakout/breakout.net`.
 4. The Python suite: `python -m pytest -q`.
    `tests/hardware/test_breakout_placement.py` runs the placement check on the committed

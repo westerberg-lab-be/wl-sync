@@ -1011,7 +1011,8 @@ The 24 warnings stay when the board is routed. Nothing else here should.
 With `--schematic-parity` there are 30 warnings and no error: 18 ICs whose footprint has
 no Description field, and 12 stock footprints (net ties, test points, the earth stud) that
 the library marks "exclude from BOM" while the schematic lists them. No net, reference,
-value, footprint or DNP flag differs.
+value, footprint or DNP flag differs. Rev B has 46: its sixteen new test points, `TP8` to
+`TP23`, are the same stock footprint (ruling 137, 2026-12-13).
 
 ## 10. Open, for the person who routes
 
