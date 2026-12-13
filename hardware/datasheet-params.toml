@@ -406,7 +406,9 @@ feeds = ["M7", "F1"]
 note = """F4's replacement (+5 V), per M7. The +5 V rail carries 392 mA typ / 495 mA max
 after finding F1 raised the optocoupler drive, and 1206L050's ~0.44 A derated hold does
 not cover it. Interpolating the table above gives ~0.97 A at 35 C -- 1.97x the rail's
-maximum.
+maximum. (Task 13, 2026-12-13: the 2022 1206L sheet, [polyfuse_1206l110thyr], has no 23 C
+column; its columns either side of 35 C are 20 and 40 C, giving 0.965 A. This section and
+its 23 C table are kept as the rev A record; F4 is now priced by that one.)
 
 V_max IS 6 Vdc, NOT 15. This part has no elevated-voltage variant, so it suits the +5 V
 rail and NOTHING ELSE on this board. Do not reuse it on +12 V/-12 V; see
@@ -424,31 +426,38 @@ depends on. Re-read both rows against one revision before fab."""
 
 [polyfuse_1206l110thyr]
 part = "1206L110THYR"
-document = "Littelfuse 1206L series datasheet, revised 03/22/17"
-retrieved = "2026-12-06"
-url = "https://jlcpcb.com/partdetail/Littelfuse-1206L110THYR/C126818"
+document = "Littelfuse 1206L series datasheet"
+revised = "GD. 06/21/22"         # every page's footer; (c) 2022 Littelfuse, Inc.
+retrieved = "2026-12-13"
+# Farnell's copy: littelfuse.com refuses scripted downloads. The user approved fetching it.
+url = "https://www.farnell.com/datasheets/3767642.pdf"
+document_sha256 = "6d41bdcf6bdf7e4519a7716a281df8b6b2e389cbaa2bfa096ee9d57684ea5a8c"
+document_file = ".superpowers/sdd/2026-11-22-breakout-routing/prefab/datasheets/littelfuse-1206l/1206L_littelfuse_2022_farnell-3767642.pdf; not in this repository"
 role = "F4 on rev B's BOMs, PCBWay's and JLCPCB's (design Sec.5, a rev-A BOM fix; task 13)"
 stock = "DigiKey 66,533, Active (checked 2026-12-13)"
-# The figures as hardware/breakout/fab/README.md Sec.5a transcribed them from this document,
-# set beside 1206L110-C's [polyfuse_1206l110]: equal on every figure the circuit uses.
-i_hold_a = 1.10                  # the rating table's, 20 C still air (README Sec.5a); the 35 C
-                                 # hold, [plus5v_budget], interpolates [polyfuse_1206l110]'s 23 C
-                                 # and 40 C derating columns (1.10, 0.92 A), 0.92 being this part's too
-i_trip_a = 2.20
+# The rating table's row is "1206L110TH1"; the ordering table maps 1206L110TH to
+# 1206L110THYR (reel, 4000). Set beside 1206L110-C's [polyfuse_1206l110], an older sheet.
+i_hold_a = 1.10                  # "in 20C still air", the table's own definition
+i_trip_a = 2.20                  # likewise in 20 C still air
 i_max_fault_a = 100.0
-r_min_ohm = 0.040
-r_1max_ohm = 0.210               # one hour after a trip or reflow (1206L110-C: 0.180)
+p_d_typ_w = 0.8
+r_min_ohm = 0.040                # initial, un-soldered
+r_1max_ohm = 0.210               # at 20 C, one hour after a trip or reflow (1206L110-C: 0.180)
 v_max_v = 8.0                    # 1206L110-C: 6.0
 time_to_trip_s = 0.10            # at 8.00 A (1206L110-C: 0.30)
+time_to_trip_test_a = 8.0
+temp_range_c = [-40.0, 85.0]
 thickness_mm = [0.30, 0.60]      # "TH", thin profile; same 1206 length and width
-i_hold_40c_a = 0.92              # README Sec.5a; the rest of the derating is not transcribed
+# The "Temperature Rerating" table's 1206L110TH row. Its columns are -40, -20, 0, 20, 40,
+# 50, 60, 70 and 85 C: there is no 23 C column (the older 1206L110-C sheet has one). 35 C
+# lies between 20 and 40 C: 1.10 - 0.18 x 15/20 = 0.965 A ([plus5v_budget]).
+i_hold_vs_ambient_a = { "-40" = 1.64, "-20" = 1.46, "0" = 1.30, "20" = 1.10, "40" = 0.92, "50" = 0.83, "60" = 0.80, "70" = 0.65, "85" = 0.52 }
 feeds = ["M7", "F1"]
-note = """Only the 40 C point of this part's hold derating was transcribed (Sec.5a); it equals
-[polyfuse_1206l110]'s, whose table test_netlist.py interpolates. The datasheet's own note: "Some older references to these devices may include "-C" in
-the Part Number. The "-C" should be omitted when placing new orders for the device." The
-schematic Value stays 1206L110-C (test_netlist.py prices it by [polyfuse_1206l110], whose
-R_min and hold table are this part's); the BOMs order 1206L110THYR. Its R_1max is the one
-figure that moves the wrong way: see [plus5v_budget]."""
+note = """The datasheet's own note 1: "Some older references to these devices may include
+"-C" in the Part Number. The "-C" should be omitted when placing new orders for the
+device." The schematic Value stays 1206L110-C; test_netlist.py's POLYFUSE_PARAMS prices it
+by this section, the part the BOMs order (1206L110THYR), since task 13's check against the
+2022 sheet. Its R_1max is the one figure that moves the wrong way: see [plus5v_budget]."""
 
 [plus5v_budget]
 # Rev B (task 13, the controller's ruling R1, 2026-12-07; design Sec.3.2 and Sec.4a item 11):
@@ -484,10 +493,12 @@ tmr_input_max_ma = 120.0
 rail_typ_ma = 430.9                       # 277.6 + 70.3 + 83.0
 rail_max_ma = 642.2                       # 367.2 + 155.0 + 120.0
 rail_max_a = 0.643                        # the current the series drop is evaluated at
-# F4 (1206L110THYR, [polyfuse_1206l110thyr]): hold at FUSE_AMBIENT_C 35 C, interpolated
-# between 23 C (1.10 A) and 40 C (0.92 A): 1.10 - 12/17 x 0.18 = 0.973 A.
-f4_hold_35c_a = 0.973
-f4_margin = 1.52                          # 0.973 / 0.6422
+# F4 (1206L110THYR, [polyfuse_1206l110thyr], the 2022 sheet): hold at FUSE_AMBIENT_C 35 C,
+# interpolated between its 20 C (1.10 A) and 40 C (0.92 A) columns: 1.10 - 0.18 x 15/20 =
+# 0.965 A. (Task 13 first used the older 1206L110-C sheet's 23 C column: 0.973 A, 1.52x.)
+# test_netlist.py checks f4_hold_35c_a against its own interpolation of that table.
+f4_hold_35c_a = 0.965
+f4_margin = 1.50                          # 0.965 / 0.64215
 f4_rerated = false
 # R179 (U65's sourced stim LED, task 4): 8 mA guardbanded floor to 15 mA absolute maximum.
 #   worst = (4.90 - 0.446 - 1.80 - 0.70) / (237 x 1.01) = 8.16 mA
@@ -504,7 +515,7 @@ r179_worst_ss14_1a_bound_ma = 7.83
 r179_worst_post_reflow_ma = 7.71
 feeds = ["M7", "F1", "F5"]
 note = """F4 is NOT re-rated: at 26 LEDs the rail's maximum is 642 mA, and 1206L110THYR holds
-0.973 A at 35 C, 1.52x. The figure is an upper bound: every LED at its best-case maximum
+0.965 A at 35 C, 1.50x. The figure is an upper bound: every LED at its best-case maximum
 at once, and the rev-A logic and TMR shares, which rev B only shrinks. Rev A's 615 mA was
 the same sum with its LEDs nearer their typical current; at its 30 LEDs this method gives
 about 699 mA. The external supply's +5 V requirement follows: 0.65 A, with the +-2 %

@@ -240,3 +240,11 @@ fixed list of four, and its test asserted "four copper layers", so it would have
 six-layer board with In3 and In4 missing, and every check would have passed. A list of what to
 plot is a copy of the board's layer table. Read the board's layers and refuse any copper layer
 you do not plot, and keep a control that adds a seventh layer and expects a refusal.
+
+## A part's figures come from the sheet for the part you order (rev B, task 13, 2026-12-13)
+
+F4's hold at 35 °C was interpolated from rev A's 1206L110-C entry, whose older sheet has a
+23 °C derating column. The BOMs order 1206L110THYR, and its 2022 sheet has columns at 20 and
+40 °C, which gives 0.965 A rather than 0.973 A. The headline ratings were identical, so the
+test passed while grading the wrong document. Read the sheet for the part number on the BOM,
+not the schematic Value, and test the written figure against the table it came from.

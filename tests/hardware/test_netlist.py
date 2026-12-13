@@ -1177,7 +1177,7 @@ def _rail_series_drop_v(params: dict, nodes=None, values=None) -> dict[str, tupl
                 n_diodes * diode["v_f_estimated_at_450ma_max_v"] + fuse_drop)
 
     # Fallback figures, used only when the caller supplies no netlist: today's F4 plus D3.
-    fallback_fuse = LED_RAIL_RATED_CURRENT_A * params["polyfuse_1206l110"]["r_min_ohm"]
+    fallback_fuse = LED_RAIL_RATED_CURRENT_A * params["polyfuse_1206l110thyr"]["r_min_ohm"]
     out = {
         "+5V": (diode["v_f_estimated_at_450ma_typ_v"] + fallback_fuse,
                 diode["v_f_estimated_at_450ma_max_v"] + fallback_fuse),
@@ -1691,7 +1691,10 @@ def test_package_ground_current_fires_when_paralleling_is_removed(nodes, values,
 # whatever part the previous value happened to be.
 POLYFUSE_PARAMS = {
     "1206L050/15YR": "polyfuse_1206l050",
-    "1206L110-C": "polyfuse_1206l110",
+    # F4's schematic Value; the BOMs order 1206L110THYR, the same device's current number,
+    # so it is priced by that part's own (2022) sheet (task 13). [polyfuse_1206l110] stays
+    # as rev A's record.
+    "1206L110-C": "polyfuse_1206l110thyr",
 }
 
 # Ambient inside the sealed 2U chassis, in C. Spec §9.4 budgets 10-15 W of thermal load
@@ -1713,8 +1716,8 @@ RAIL_LOAD_MA = {
     # F5's TMR 1-0511, which moved the ISO_5V branch onto this rail from ISO_P12 (at 76%
     # efficiency its 63/91 mA output costs 83/120 mA in): 475/615 mA. Rev B's (task 13,
     # ruling R1) is the same sum at 26 lit LEDs, each at its best-case maximum, written out
-    # in datasheet-params.toml [plus5v_budget]: 431/642 mA. F4's 1206L110 holds ~973 mA
-    # derated, so 642 mA clears by 1.52x.
+    # in datasheet-params.toml [plus5v_budget]: 431/642 mA. F4's 1206L110THYR holds ~965 mA
+    # derated (its 2022 sheet, 20 and 40 C columns), so 642 mA clears by 1.50x.
     "+5V": (_PLUS5V["rail_typ_ma"], _PLUS5V["rail_max_ma"]),
     "+12V": (97.0, 121.0),
     "-12V": (54.0, 66.0),
@@ -1913,6 +1916,18 @@ def _check_fuse_capacity(nodes, values, params) -> None:
 
 def test_fuse_capacity(nodes, values, params):
     _check_fuse_capacity(nodes, values, params)
+
+
+def test_plus5v_budget_f4_hold_matches_the_derating_table(nodes, values, params):
+    """[plus5v_budget]'s written F4 hold and margin re-derive: the hold is this file's own
+    interpolation of F4's derating table at FUSE_AMBIENT_C, and the margin is that hold over
+    the rail's maximum. Written after the hold was first taken from the wrong sheet's 23 C
+    column (task 13)."""
+    budget = params["plus5v_budget"]
+    section = POLYFUSE_PARAMS[values["F4"]]
+    hold_a = _fuse_hold_at(params, section, FUSE_AMBIENT_C)
+    assert budget["f4_hold_35c_a"] == pytest.approx(hold_a, abs=5e-4), (section, hold_a)
+    assert budget["f4_margin"] == pytest.approx(hold_a / (budget["rail_max_ma"] / 1000), abs=5e-3)
 
 
 def test_fuse_capacity_fires_on_undersized_fuse(nodes, values, params):

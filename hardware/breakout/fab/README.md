@@ -503,26 +503,28 @@ are carried as upper bounds (rev B only removes load from them). The rail's boun
 mA**. Its typical, 431 mA, is an estimate: the LEDs' 277.6 mA (25 × 10.70 + 10.14) is derived,
 but the logic share's 70 mA is rev A's 392 mA typical less 30 LEDs at this method's 10.72 mA,
 and how rev A split its 392 mA is not recorded. F4's hold at the chassis's 35 °C interpolates
-the 1206L derating table's 23 °C (1.10 A) and 40 °C (0.92 A) columns: about 0.973 A, **1.52×**
-the bound. (The rating table gives the same 1.10 A at 20 °C, still air.) Rev A's 615 mA was the
-same sum with its LEDs nearer typical; `tests/hardware/test_netlist.py` now reads the figures
-from the TOML. **`R179` stands at 237 Ω**: at the rail's bound the series drop is 0.446 V worst
-case, which gives it 8.16 mA worst and 14.81 mA best, inside its 8-15 mA window (234.0-241.9
-Ω). Two corners outside that method, reported and not designed to: at the SS14's 1 A data-sheet
-maximum (0.50 V instead of the 450 mA estimate) `R179` gives 7.83 mA, and at 1206L110THYR's R
-1max (0.210 Ω, up to an hour after reflow or a trip) 7.71 mA; both are under the 8 mA guardband
-and over the ACSL's 7 mA minimum.
+the 2022 sheet's derating row for 1206L110TH between its 20 °C (1.10 A, the rating's own "20°C
+still air") and 40 °C (0.92 A) columns: 1.10 − 0.18 × 15/20 = **0.965 A, 1.50×** the bound.
+(That sheet has no 23 °C column; the older 1206L110-C sheet's 23 °C column gave 0.973 A,
+1.52×.) Rev A's 615 mA was the same sum with its LEDs nearer typical;
+`tests/hardware/test_netlist.py` now reads the figures from the TOML. **`R179` stands at 237
+Ω**: at the rail's bound the series drop is 0.446 V worst case, which gives it 8.16 mA worst
+and 14.81 mA best, inside its 8-15 mA window (234.0-241.9 Ω). Two corners outside that method,
+reported and not designed to: at the SS14's 1 A data-sheet maximum (0.50 V instead of the 450
+mA estimate) `R179` gives 7.83 mA, and at 1206L110THYR's R 1max (0.210 Ω, up to an hour after
+reflow or a trip) 7.71 mA; both are under the 8 mA guardband and over the ACSL's 7 mA minimum.
 
 What the circuit relies on in the fuse: a hold current that clears the rail's maximum at 35 °C;
 a voltage rating above +5 V; the 100 A fault current; its `R_min` (0.040 Ω), which sets the
 series drop feeding the optocoupler LEDs; the 1206 body on the stock 1206 fuse footprint. Rev
-A's comparison, which put 1206L110THYR on the JLCPCB list on 2026-12-06:
+A's comparison, which put 1206L110THYR on the JLCPCB list on 2026-12-06; the 1206L110THYR
+column was re-read on 2026-12-13 against the 2022 sheet, which gives the same figures:
 
 | | 1206L110-C | 1206L110THYR |
 |---|---|---|
-| Source | Littelfuse 1206L series, Electronics Designers Guide, ©2006 ([farnell.com/datasheets/48531.pdf](https://www.farnell.com/datasheets/48531.pdf), the copy `datasheet-params.toml` cites) | Littelfuse 1206L series datasheet, revised 03/22/17, the copy JLCPCB links from C126818's page ([jlcpcb.com/partdetail/Littelfuse-1206L110THYR/C126818](https://jlcpcb.com/partdetail/Littelfuse-1206L110THYR/C126818), read 2026-12-06) |
+| Source | Littelfuse 1206L series, Electronics Designers Guide, ©2006 ([farnell.com/datasheets/48531.pdf](https://www.farnell.com/datasheets/48531.pdf), the copy `datasheet-params.toml` cites) | Littelfuse 1206L series datasheet, "Revised: GD. 06/21/22" ([farnell.com/datasheets/3767642.pdf](https://www.farnell.com/datasheets/3767642.pdf), read 2026-12-13; littelfuse.com refuses scripted downloads). Rev A read the 03/22/17 revision JLCPCB links from C126818's page |
 | Hold current, 20 °C still air | 1.10 A | 1.10 A |
-| Hold, 40 °C (35 °C interpolated) | 0.92 A (0.97) | 0.92 A (0.97) |
+| Hold, 40 °C (35 °C interpolated) | 0.92 A (0.97, from 23 °C) | 0.92 A (0.965, from 20 °C: no 23 °C column) |
 | Trip current | 2.20 A | 2.20 A |
 | V max | 6 Vdc | **8 Vdc** |
 | I max (fault, at V max) | 100 A | 100 A |
@@ -533,7 +535,7 @@ A's comparison, which put 1206L110THYR on the JLCPCB list on 2026-12-06:
 | Marking | H | H |
 | Package | 1206: 3.0-3.4 × 1.5-1.8 mm, 0.75-1.00 mm thick | 1206: the dimension table gives length and width once for the series, 3.00-3.40 × 1.50-1.80 mm; **0.30-0.60 mm thick** ("TH", thin profile) |
 
-The 2017 datasheet's note on 1206L110TH: "Some older references to these devices may include
+The datasheet's note 1 (2022 sheet): "Some older references to these devices may include
 "–C" in the Part Number. The "–C" should be omitted when placing new orders for the
 device." **They match on everything the circuit relies on**, so it is `F4` on both lists (C126818
 at JLCPCB). What differs is no worse for this circuit: 8 V covers +5 V with more room; tripping
