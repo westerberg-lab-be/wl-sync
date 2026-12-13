@@ -105,12 +105,13 @@ insertion/withdrawal and jackscrew torque, and MH drawing rev 3.0 dimensions the
 from __future__ import annotations
 
 import math
+import re
 import sys
 import tomllib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from kicad_pcb import _find_balanced, _split_children, _child_tag  # noqa: E402
+from kicad_pcb import _find_balanced, _split_children, _child_tag, extract_footprint  # noqa: E402
 
 OUT_DIR = Path(__file__).resolve().parent.parent / "lib" / "wl-sync.pretty"
 PARAMS_PATH = Path(__file__).resolve().parent.parent / "datasheet-params.toml"
@@ -653,6 +654,56 @@ def build_bnc_dual() -> str:
     )
 
 
+# ---------------------------------------------------------------------------
+# 5. J19's DB37: KiCad's stock footprint with Wurth's contact holes (ruling 156, R38)
+# ---------------------------------------------------------------------------
+# Not drawn here: copied from KiCad's own Connector_Dsub.pretty, with the 37 contact drills
+# changed and nothing else (pads, harpoon holes, courtyard, silk, fab and 3D model as stock).
+# Wurth Elektronik 618037231421's Recommended Hole Pattern asks for 1.09 mm holes for its
+# 0.64 mm square tails; the stock footprint has 1.0. The user chose 1.1 mm in the stock 1.6 mm
+# pads (R38, 2026-12-13). Where the part stands on the board is the placement's business
+# (gen_breakout_pcb.panel_anchor, the drawing's EDGE OF PCB line), not this footprint's.
+DSUB37_STOCK = ("DSUB-37_Pins_Horizontal_P2.77x2.84mm_EdgePinOffset9.90mm_Housed_"
+                "MountingHolesOffset11.32mm")
+
+
+def dsub37_modname() -> str:
+    return f"{DSUB37_STOCK}_Drill{_fmt(_params()['wurth_618037231421']['board_pin_drill_mm'])}mm"
+
+
+def build_dsub37() -> str:
+    w = _params()["wurth_618037231421"]
+    drill, mod = w["board_pin_drill_mm"], dsub37_modname()
+    text = extract_footprint("Connector_Dsub", DSUB37_STOCK)
+    head = f'(footprint "{DSUB37_STOCK}"'
+    assert text.startswith(head), text[:80]
+    text = f'(footprint "{mod}"' + text[len(head):]
+    value = f'(property "Value" "{DSUB37_STOCK}"'
+    assert text.count(value) == 1
+    text = text.replace(value, f'(property "Value" "{mod}"')
+    descr = text[text.index('(descr "') + len('(descr "'):]
+    descr = descr[:descr.index('")')]
+    assert text.count(f'(descr "{descr}")') == 1
+    text = text.replace(
+        f'(descr "{descr}")',
+        f'(descr "J19, Wurth Elektronik 618037231421 (ruling 156, R38): KiCad\'s stock '
+        f'{DSUB37_STOCK} with its 37 contact drills {_fmt(drill)} mm (the stock has 1.0; Wurth '
+        f'recommends {_fmt(w["recommended_pin_hole_mm"])} for its {_fmt(w["tail_square_mm"])} mm '
+        f'square tails) in the stock 1.6 mm pads; the two {_fmt(w["harpoon_hole_mm"])} mm '
+        f'harpoon holes, courtyard, graphics and 3D model as stock. Stock: {descr}")')
+    n = 0
+
+    def drill_of(m):
+        nonlocal n
+        n += 1
+        return m.group(1) + f"(drill {_fmt(drill)})"
+    text = re.sub(r'(\(pad "\d+" thru_hole (?:rect|circle)\s*\(at [^)]*\)\s*'
+                  r'\(size 1\.6 1\.6\)\s*)\(drill 1\)', drill_of, text)
+    assert n == 37, n
+    assert text.count("(drill 3.2)") == 2 and "(drill 1)" not in text
+    return text.rstrip("\n") + "\n"
+
+
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     parts = [
@@ -660,6 +711,7 @@ def main() -> None:
         ("MiniXLR_TA4M_Panel.kicad_mod", build_minixlr(4, "MiniXLR_TA4M_Panel", "TB4M"), 4),
         ("MiniXLR_TA5M_Panel.kicad_mod", build_minixlr(5, "MiniXLR_TA5M_Panel", "TB5M"), 5),
         ("BNC_Dual_RA_Isolated.kicad_mod", build_bnc_dual(), 4),
+        (f"{dsub37_modname()}.kicad_mod", build_dsub37(), 39),     # 37 contacts and 2 SH
     ]
     for filename, text, n_pads in parts:
         modname = filename[: -len(".kicad_mod")]

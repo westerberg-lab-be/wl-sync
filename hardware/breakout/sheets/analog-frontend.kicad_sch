@@ -2510,7 +2510,7 @@
 			(at 22.352 412.75 0)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Footprint" "Connector_Dsub:DSUB-37_Pins_Horizontal_P2.77x2.84mm_EdgePinOffset9.90mm_Housed_MountingHolesOffset11.32mm"
+		(property "Footprint" "wl-sync:DSUB-37_Pins_Horizontal_P2.77x2.84mm_EdgePinOffset9.90mm_Housed_MountingHolesOffset11.32mm_Drill1.1mm"
 			(at 20.32 410.21 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)

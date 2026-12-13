@@ -133,7 +133,10 @@ BNC_ORIGIN_TO_FACE = chk.BNC_PAD1_TO_BODY_FACE_MM   # pad 1 to the body's front 
 MDR_ORIGIN_TO_CENTRE = 20.955  # the footprint's x = 0 (contacts 34 and 68) to the middle of
                                # the 34-wide mating row: 16.5 x 1.27
 DSUB_ORIGIN_TO_CENTRE = 24.93  # pin 1 to the midpoint of the shell holes: (-6.82 + 56.68) / 2
-DSUB_ORIGIN_TO_EDGE = 12.74    # pin 1's row to the PCB edge: 1.42 + 11.32 (the stock footprint)
+# pin 1's row to the PCB edge: 1.42 + 11.64 = 13.06, by Wurth 618037231421's EDGE OF PCB line
+# (ruling 156, R38; the check's constants read datasheet-params.toml). It was the stock
+# footprint's 1.42 + 11.32 = 12.74 until 2026-12-13: J19 stands 0.32 mm farther in.
+DSUB_ORIGIN_TO_EDGE = round(chk.DSUB_SHELL_TO_EDGE_MM + chk.DSUB_SHELL_TO_ROW1_MM, 3)
 # Depth per family, from the manufacturers' drawings: the check's constants, where the
 # reasoning is. The MDR68's y = 0 is the PCB edge by its drawing; the BNC's body face is
 # put on the edge, which is inferred from its drawing.

@@ -516,6 +516,64 @@ def verify_bnc_dual(params: dict) -> str:
 # ---------------------------------------------------------------------------
 # Self-tests -- every assertion above needs one proving it fires.
 # ---------------------------------------------------------------------------
+DSUB37_LIB = "wl-sync"
+DSUB37_STOCK = ("DSUB-37_Pins_Horizontal_P2.77x2.84mm_EdgePinOffset9.90mm_Housed_"
+                "MountingHolesOffset11.32mm")
+
+
+def verify_dsub37(params: dict, footprints: dict[str, str]) -> str:
+    """J19 (Wurth 618037231421, ruling 156, the user's R38 of 2026-12-13): the project copy
+    of KiCad's stock DB37 must hold the drill datasheet-params.toml records for its 37
+    contacts, no smaller than Wurth's recommended hole, in the stock 1.6 mm pads, and keep
+    its two 3.2 mm harpoon holes and its pad positions exactly as the stock part has them;
+    and the netlist must place that copy, not the stock part with its 1.0 mm holes."""
+    w = params["wurth_618037231421"]
+    drill = w["board_pin_drill_mm"]
+    mod = f"{DSUB37_STOCK}_Drill{drill:g}mm"
+    placed = sorted(r for r, fp in footprints.items() if "DSUB-37" in fp)
+    check(placed and all(footprints[r] == f"{DSUB37_LIB}:{mod}" for r in placed),
+          f"DB37: the netlist places {[footprints[r] for r in placed]}, not {DSUB37_LIB}:{mod}")
+    check(drill >= w["recommended_pin_hole_mm"],
+          f"DB37: the board's drill {drill} is under Wurth's recommended "
+          f"{w['recommended_pin_hole_mm']}")
+    ours = footprint_pad_geometry(DSUB37_LIB, mod)
+    stock = footprint_pad_geometry("Connector_Dsub", DSUB37_STOCK)
+    contacts = [p for p in ours if p.number.isdigit()]
+    harpoons = [p for p in ours if p.number == "SH"]
+    check(sorted(int(p.number) for p in contacts) == list(range(1, 38)),
+          f"DB37: contacts {sorted(p.number for p in contacts)}, expected 1 to 37")
+    bad = [p for p in contacts if not (_approx(p.drill, drill, 1e-6)
+                                       and _approx(p.w, 1.6, 1e-6) and _approx(p.h, 1.6, 1e-6))]
+    check(not bad, f"DB37: contact holes not {drill} mm in 1.6 mm pads: {bad[:3]}")
+    check(len(harpoons) == 2 and all(_approx(p.drill, w["harpoon_hole_mm"], 1e-6)
+                                     for p in harpoons),
+          f"DB37: harpoon holes {harpoons}, expected two of {w['harpoon_hole_mm']} mm")
+    check(sorted((p.number, p.x, p.y) for p in ours) == sorted((p.number, p.x, p.y) for p in stock),
+          "DB37: a pad has moved from the stock footprint's position")
+    return (f"DB37 (Wurth 618037231421, ruling 156): {DSUB37_LIB}:{mod} on {', '.join(placed)}, "
+            f"37 contacts at {drill:g} mm in 1.6 mm pads (Wurth recommends "
+            f"{w['recommended_pin_hole_mm']:g}), 2 harpoon holes {w['harpoon_hole_mm']:g} mm, "
+            f"pad positions as KiCad's stock part.")
+
+
+def self_test_dsub37_drill(params: dict, footprints: dict[str, str]) -> str:
+    """Restore the stock 1.0 mm hole on one contact and confirm verify_dsub37() rejects it."""
+    import kicad_pcb
+
+    mod = f"{DSUB37_STOCK}_Drill{params['wurth_618037231421']['board_pin_drill_mm']:g}mm"
+    key = f"{DSUB37_LIB}:{mod}"
+    good = extract_footprint(DSUB37_LIB, mod)
+    kicad_pcb._FOOTPRINT_CACHE[key] = _corrupt_pad(good, "20", "drill", "1")
+    try:
+        verify_dsub37(params, footprints)
+    except CheckFailure as e:
+        check("contact holes not" in str(e), f"self-test 'dsub37 drill': wrong failure: {e}")
+        return str(e)
+    finally:
+        kicad_pcb._FOOTPRINT_CACHE[key] = good
+    raise CheckFailure("self-test 'dsub37 drill' did NOT raise -- the drill assertion is vacuous")
+
+
 def _corrupt_pad(text: str, pad_number: str, field: str, new: str) -> str:
     """Rewrite one field of one numbered pad in a footprint's raw text."""
     start = text.find(f'(pad "{pad_number}"')
@@ -663,6 +721,7 @@ def main() -> int:
             verify_no_perpendicular_axis_panel_connectors(footprints),
             verify_mdr68(params),
             verify_bnc_dual(params),
+            verify_dsub37(params, footprints),
         ]
         controls = [
             self_test_retired_footprint(footprints),
@@ -671,6 +730,7 @@ def main() -> int:
             self_test_mdr68_row_count(params),
             self_test_bnc_shells_commoned(params),
             self_test_bnc_body_envelope(params),
+            self_test_dsub37_drill(params, footprints),
         ]
     except CheckFailure as e:
         print(f"FAIL: {e}", file=sys.stderr)

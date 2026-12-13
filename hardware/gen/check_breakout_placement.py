@@ -78,6 +78,7 @@ import json
 import math
 import re
 import sys
+import tomllib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -317,11 +318,19 @@ FRONT_LEDS: dict[str, tuple[float, float, str]] = {
 #        is the drawing's datum (MH 3700-0121-01 rev 3.0, "PCB Layout (B)"); contact 1 is
 #        in the row farthest in. Contacts 1 and 34 are the ends of the upper mating row,
 #        and with the edge up contact 1 is at the right.
-#   DB37: the two shell holes are 63.5 mm apart and 11.32 mm from the PCB edge (the stock
-#        footprint's own name and description); pin 1's row is 1.42 mm farther in.
+#   DB37: the two shell holes are 63.5 mm apart. Ruling 156 (R38, the user's of 2026-12-13):
+#        the near contact row (20-37) is 10.22 mm from the PCB edge, the "EDGE OF PCB" line
+#        of Wurth 618037231421's Recommended Hole Pattern, and not the stock footprint's 9.90;
+#        the shell holes are 1.42 mm in from it (2.84 between the rows, 1.42 from the far
+#        one), 11.64 from the edge, and pin 1's row 1.42 mm farther in.
+_WURTH_J19 = tomllib.loads((Path(__file__).resolve().parent.parent / "datasheet-params.toml")
+                           .read_text())["wurth_618037231421"]
 BNC_PAD1_TO_BODY_FACE_MM = 14.45
 MDR_ROW1_TO_EDGE_MM = 5.10
-DSUB_SHELL_TO_EDGE_MM = 11.32
+DSUB_SHELL_TO_EDGE_MM = round(_WURTH_J19["edge_of_pcb_to_near_row_mm"]
+                              + _WURTH_J19["row_spacing_mm"]
+                              - _WURTH_J19["harpoon_to_far_row_mm"], 3)
+DSUB_SHELL_TO_ROW1_MM = _WURTH_J19["harpoon_to_far_row_mm"]
 # Depth, per family, from the manufacturers' drawings (the user, 2026-11-20: "Per family
 # from the sources"; ruling R46: drawings in place of samples). Recorded with their sha256
 # in hardware/datasheet-params.toml, [mdr68] and [bnc_dual_isolated].
@@ -333,7 +342,8 @@ DSUB_SHELL_TO_EDGE_MM = 11.32
 #        seating plane, so the board cannot project past it, and the part is a rear-mount
 #        bulkhead part whose panel seats on that face. So the face is put ON the board
 #        edge. [engineering judgment], inferred from the drawing rather than stated by it.
-#   DB37: where the stock footprint puts it, flange at the edge.
+#   DB37: where Wurth's hole pattern puts the board edge, flush with the flange's front face
+#        (ruling 156); until then where the stock footprint put it, 0.32 mm farther out.
 #
 # Until 2026-11-20 both the BNC and the MDR68 were placed by guesswork (first with a
 # "face" on the edge that was the jack's tip and a mis-read datum, then 3.4 mm beyond it).

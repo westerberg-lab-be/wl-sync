@@ -331,9 +331,11 @@ FOOTPRINT_BNC = BNC_DUAL_FOOTPRINT  # FINDING F6, 2026-08-15.
 # and check_footprint_geometry.py for the assertions that keep the four signal pads
 # independent -- which is what the ten separately-routed per-connector shields depend on.
 FOOTPRINT_DSUB37 = (
-    "Connector_Dsub:DSUB-37_Pins_Horizontal_P2.77x2.84mm_EdgePinOffset9.90mm_Housed_"
-    "MountingHolesOffset11.32mm"
-)  # real, current, stock KiCad DSUB-37 male ("Pins", matching the symbol's own "board
+    "wl-sync:DSUB-37_Pins_Horizontal_P2.77x2.84mm_EdgePinOffset9.90mm_Housed_"
+    "MountingHolesOffset11.32mm_Drill1.1mm"
+)  # ruling 156 (R38, 2026-12-13): KiCad's stock footprint below with its 37 contact drills
+# 1.1 mm for the Wurth 618037231421 (gen_wl_sync_footprints.build_dsub37). Until then: the
+# real, current, stock KiCad DSUB-37 male ("Pins", matching the symbol's own "board
 # carries MALE" per hardware/README.md), Housed (panel-lockable) -- like every connector in
 # this project not yet locked to a specific ordered MPN, the exact manufacturer part is a
 # layout-stage/procurement decision this schematic-capture task does not make (see

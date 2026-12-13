@@ -1775,6 +1775,17 @@ body_height_mm = 10.5               # side view, +/-0.2: the insulator body behi
 hex_beyond_flange_mm = 4.8          # bottom view, +/-0.2: flange front face to the hex screws' ends
 shroud_beyond_flange_mm = 6.0       # bottom view, +/-0.2: flange front face to the shroud's end
 flange_front_to_near_row_mm = 10.22 # side view and hole pattern, +/-0.2; "EDGE OF PCB" is drawn here
+# Recommended Hole Pattern (general tolerance +/-0.05), read 2026-12-13 for ruling 156 (R38):
+edge_of_pcb_to_near_row_mm = 10.22  # the "EDGE OF PCB" line to the row nearer it (contacts 20-37)
+row_spacing_mm = 2.84               # between the two contact rows
+harpoon_to_far_row_mm = 1.42        # the harpoons' centre line from the row with contact 1
+harpoon_hole_mm = 3.2               # "Harpoons are dedicated to mechanical retention only"
+recommended_pin_hole_mm = 1.09      # for the contact tails, square 0.64 +/-0.15 (side view)
+tail_square_mm = 0.64
+# The board's own choice, not the sheet's (ruling 156, the user's R38 of 2026-12-13): the 37
+# contact drills are 1.1 mm, over the recommended 1.09, in 1.6 mm pads (ring 0.25); the two
+# harpoon holes stay the stock footprint's 3.2 mm plated, as drawn.
+board_pin_drill_mm = 1.1
 hex_thread = "4-40 UNC"
 shielding = "steel, nickel plated"  # p.2, Material Properties
 # NOT dimensioned on the sheet: the hex screws' axis height, their size across the flats or
