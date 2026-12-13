@@ -35,7 +35,7 @@
 "J15","Dual panel BNC: Behavior camera sync/barcode out 2 (BNC) | Behavior camera sync/barcode out 3 (BNC)","wl-sync:BNC_Dual_RA_Isolated","031-6575","Amphenol RF","1"
 "J17","Dual panel BNC: Behavior camera sync/barcode out 4 (BNC) | Eye/ohDPI camera frame time in (BNC)","wl-sync:BNC_Dual_RA_Isolated","031-6575","Amphenol RF","1"
 "J18","Internal USB-A (sync-module port -> Task 12 USB-I2C bridge)","Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical","","",""
-"J19","ACCES I/O USB-AO16-8A mating DB37 -- six eye channels (spec Sec.3.2)","Connector_Dsub:DSUB-37_Pins_Horizontal_P2.77x2.84mm_EdgePinOffset9.90mm_Housed_MountingHolesOffset11.32mm","","",""
+"J19","ACCES I/O USB-AO16-8A mating DB37 -- six eye channels (spec Sec.3.2)","wl-sync:DSUB-37_Pins_Horizontal_P2.77x2.84mm_EdgePinOffset9.90mm_Housed_MountingHolesOffset11.32mm_Drill1.1mm","","",""
 "J20","Dual panel BNC: Photodiode 1 (passive, coax, photovoltaic mode) | Photodiode 2 (passive, coax, photovoltaic mode)","wl-sync:BNC_Dual_RA_Isolated","031-6575","Amphenol RF","1"
 "J22","Dual panel BNC: Microphone (battery-powered, in booth) | Ambient light sensor (battery-powered, in booth)","wl-sync:BNC_Dual_RA_Isolated","031-6575","Amphenol RF","1"
 "J24","Dual panel BNC: Accelerometer motion energy (battery-powered custom device) | Joystick X (battery-powered, in booth)","wl-sync:BNC_Dual_RA_Isolated","031-6575","Amphenol RF","1"

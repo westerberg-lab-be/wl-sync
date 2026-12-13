@@ -1,6 +1,6 @@
 ** Drc report for breakout.kicad_pcb **
-** Created on 2026-12-13T09:13:38 **
-** Report includes: Errors, Warnings **
+** Created on 2026-12-13T20:59:09 **
+** Report includes: Errors, Warnings, Exclusions **
 
 ** Found 22 DRC violations **
 [silk_edge_clearance]: Silkscreen clipped by board edge

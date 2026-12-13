@@ -12,7 +12,7 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 1190.5512 841.8898] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>
 endobj
 5 0 obj
-<< /Length 10108 >>
+<< /Length 10063 >>
 stream
 BT 0.0863 0.1255 0.1804 rg /F1 13 Tf 42.5197 807.874 Td (wl-sync rev B breakout enclosure: summary) Tj ET
 BT 0.0863 0.1255 0.1804 rg /F1 7.5 Tf 42.5197 779.5276 Td (Board 425.0 x 180.0 mm, 1.61848 mm thick, read from breakout.kicad_pcb.) Tj ET
@@ -22,7 +22,7 @@ BT 0.0863 0.1255 0.1804 rg /F1 7.5 Tf 42.5197 743.811 Td (Side gap 5.00 mm = win
 BT 0.0863 0.1255 0.1804 rg /F1 7.5 Tf 42.5197 731.9055 Td (Board top 6.618 mm above the floor's inner face \(standoff 5.0\); IO Board underside 42.70 above the board's top; stack top 70.70.) Tj ET
 BT 0.0863 0.1255 0.1804 rg /F1 7.5 Tf 42.5197 720 Td (Vents: 4264 mm2 left, 4264 mm2 right \(ruling 87 asks 1640\); lid 4760 mm2.) Tj ET
 BT 0.0863 0.1255 0.1804 rg /F1 7.5 Tf 42.5197 708.0945 Td (Clearances behind the back panel: M12 flange 10.45 below the CM5 bracket's web; post's wrench room 4.38 beside the web; post's nut 3.12 beside the IO Board; mounting points 14.56 from the nearest standoff.) Tj ET
-BT 0.0863 0.1255 0.1804 rg /F1 7.5 Tf 42.5197 696.189 Td (J19's flange stands 0.32 mm proud of the board edge \(its near pin row on the board, Wurth's 10.22\); air left in its gasket pocket -0.22 mm \(NEGATIVE: the panel bears on the gasket\).) Tj ET
+BT 0.0863 0.1255 0.1804 rg /F1 7.5 Tf 42.5197 696.189 Td (J19's flange stands 0.00 mm proud of the board edge \(its near pin row on the board, Wurth's 10.22\); air left in its gasket pocket 0.10 mm.) Tj ET
 BT 0.0863 0.1255 0.1804 rg /F1 7.5 Tf 42.5197 684.2835 Td () Tj ET
 BT 0.0863 0.1255 0.1804 rg /F1 7.5 Tf 42.5197 672.378 Td (Tallest items above the board's top \(mm\):) Tj ET
 BT 0.3333 0.3765 0.4353 rg /F1 7.5 Tf 42.5197 660.4724 Td (    70.70  CM5 IO Board assembly \(the 28 mm IO Case ceiling, no cooler\)) Tj ET
@@ -890,30 +890,30 @@ xref
 0000000191 00000 n 
 0000000288 00000 n 
 0000000425 00000 n 
-0000010586 00000 n 
-0000010723 00000 n 
-0000013539 00000 n 
-0000013676 00000 n 
-0000040935 00000 n 
-0000041074 00000 n 
-0000091977 00000 n 
-0000092116 00000 n 
-0000103248 00000 n 
-0000103387 00000 n 
-0000120880 00000 n 
-0000121019 00000 n 
-0000124415 00000 n 
-0000124554 00000 n 
-0000127956 00000 n 
-0000128095 00000 n 
-0000139561 00000 n 
-0000139700 00000 n 
-0000146617 00000 n 
-0000146756 00000 n 
-0000157283 00000 n 
-0000157422 00000 n 
+0000010541 00000 n 
+0000010678 00000 n 
+0000013494 00000 n 
+0000013631 00000 n 
+0000040890 00000 n 
+0000041029 00000 n 
+0000091932 00000 n 
+0000092071 00000 n 
+0000103203 00000 n 
+0000103342 00000 n 
+0000120835 00000 n 
+0000120974 00000 n 
+0000124370 00000 n 
+0000124509 00000 n 
+0000127911 00000 n 
+0000128050 00000 n 
+0000139516 00000 n 
+0000139655 00000 n 
+0000146572 00000 n 
+0000146711 00000 n 
+0000157238 00000 n 
+0000157377 00000 n 
 trailer
 << /Size 28 /Root 1 0 R >>
 startxref
-162690
+162645
 %%EOF

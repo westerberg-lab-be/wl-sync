@@ -219,11 +219,19 @@ rev 002.001, 2023-12-01), as read for rev A (the table below): WR-DSUB male, ang
 screws 4-40 UNC, its flange's front face **10.22 ±0.2 mm** from the near row against the
 footprint's 10.30 (−0.08, inside Würth's own tolerance), 2.84 mm rows, 2.77 mm pitch, 63.5 mm
 between its Ø3.2 harpoon holes on the mid-row line, flange 69.32 mm. Its pattern puts "EDGE OF
-PCB" at 10.22, flush with the flange front; its recommended pin hole is Ø1.09, and the
-footprint's 1.0 mm still takes its 0.64 mm square tail (0.91 mm across corners). It is on the
+PCB" at 10.22, flush with the flange front; its recommended pin hole is Ø1.09. It is on the
 PCBWay BOM with **Substitutes No**, and hand-fit on JLCPCB's side. Stock on 2026-12-13: 35 at
-Newark, 35 at Farnell. The board's footprint is unchanged (KiCad's stock DSUB-37, described
-below).
+Newark, 35 at Farnell.
+
+**The board follows Würth's pattern (ruling 156, the user's R38 of 2026-12-13).** `J19` stands
+0.32 mm farther in than KiCad's stock footprint put it. Its near row (contacts 20 to 37) is
+**10.22 mm** from the board edge, on Würth's "EDGE OF PCB" line, so the flange's front face
+is flush with the edge and no longer 0.12 to 0.52 mm proud into the back panel. Its 37
+contact holes are **Ø1.1** (Würth recommends 1.09) in the stock 1.6 mm pads, a 0.25 mm
+ring. The two harpoon holes stay Ø3.2 plated. The footprint is
+`wl-sync:DSUB-37_Pins_Horizontal_P2.77x2.84mm_EdgePinOffset9.90mm_Housed_MountingHolesOffset11.32mm_Drill1.1mm`,
+KiCad's stock part with those 37 drills changed and nothing else. The description below is
+of the stock footprint, as read for rev A.
 
 Rev A's choice and the search behind it, kept for the record (it is where the Würth's figures
 were read):
@@ -238,7 +246,9 @@ jack-screws, and the board's `J19` is a DB37 **male** ("Pins", as the footprint 
 wanted: DB37 male, standard density, right angle, board-mount through-hole, with 4-40 UNC
 female threads (inserts or jack-screws) for the cable's screws.
 
-**What the footprint is** (read from `breakout.kicad_pcb`): KiCad's
+**What the footprint was** (read from `breakout.kicad_pcb` before ruling 156; since then
+the rows are 0.32 mm farther in, at 10.22, 11.64 and 13.06 mm, J19 is at (321.33, 13.06),
+and the contact holes are 1.1 mm): KiCad's
 `DSUB-37_Pins_Horizontal_P2.77x2.84mm_EdgePinOffset9.90mm_Housed_MountingHolesOffset11.32mm`,
 at (322.93, 12.74), rotated 180°. Contacts 1-19 and 20-37 at 2.77 mm, rows **2.84 mm** apart,
 1.0 mm holes; the two `SH` holes 3.2 mm (4.0 mm pads), 63.5 mm apart, on the line midway
