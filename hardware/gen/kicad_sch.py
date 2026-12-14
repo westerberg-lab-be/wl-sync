@@ -52,6 +52,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -376,6 +377,37 @@ class Sch:
         n = self.ref_counters.get(prefix, 0) + 1
         self.ref_counters[prefix] = n
         return f"{prefix}{n}"
+
+    def burn_refs(self, counts: dict[str, int]) -> None:
+        """Consume `counts[p]` refs of each prefix `p` without placing anything.
+
+        A removed part still owns its number: removed refs are not reused and every
+        survivor keeps its ref (rev B three-sided plan, Global Constraints, "Refdes").
+        Calling this where the part used to be minted keeps every later `next_ref` on the
+        same value it had before the removal."""
+        for prefix, n in counts.items():
+            assert n >= 0, (prefix, n)
+            for _ in range(n):
+                self.next_ref(prefix)
+
+    @contextmanager
+    def ref_window(self, start: dict[str, int]):
+        """Within the block, `next_ref(p)` for each prefix in `start` counts from
+        `start[p]` (so the first ref is `start[p] + 1`); on exit those prefixes' counters
+        are restored to what they were on entry, so the surrounding generator's refs do not
+        move. New parts take explicit out-of-band refs this way without disturbing a
+        sheet's pinned counters."""
+        saved = {p: self.ref_counters.get(p) for p in start}
+        try:
+            for p, n in start.items():
+                self.ref_counters[p] = n
+            yield self
+        finally:
+            for p, old in saved.items():
+                if old is None:
+                    self.ref_counters.pop(p, None)
+                else:
+                    self.ref_counters[p] = old
 
     def ensure_lib_symbol(self, libname: str, symname: str) -> str:
         """Register libname:symname in lib_symbols (once). Returns the full lib id."""

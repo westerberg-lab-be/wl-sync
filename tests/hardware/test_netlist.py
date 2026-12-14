@@ -284,7 +284,7 @@ def test_intan_gets_exactly_two_analog_outputs_fires_on_missing_output(all_nets)
 ALL_16_SOURCES = [
     "A_EYE_LX", "A_EYE_LY", "A_EYE_RX", "A_EYE_RY", "A_EYE_LP", "A_EYE_RP",
     "A_PD1", "A_PD2", "A_AMB", "A_ACC", "A_JOY_X", "A_JOY_Y", "A_MIC",
-    "A_MISC1", "A_MISC2", "A_MISC3",
+    "A_MIC2", "A_MISC2", "A_MISC3",   # rev B three-sided, Task 2: A_MIC2 took MISC1's place
 ]
 assert len(ALL_16_SOURCES) == 16
 
@@ -373,7 +373,10 @@ def test_no_5v_reaches_sync_module_gpio_fires_on_direct_short(nodes):
 
 # --- 7: every comparator pull-up on +3V3, never +5V. ------------------------------------
 
-COMPARATOR_OUTPUTS = ["PD1_COMP", "PD2_COMP", "ACC_TRIG"]
+# Rev B three-sided, Task 2: PD1_COMP and PD2_COMP lose their comparators (and pull-ups) here; plan
+# Task 5 drives them from the fiber receivers and gives them pull-ups chosen for the fail-safe
+# level. Until then only ACC_TRIG has a comparator, so only it is checked here.
+COMPARATOR_OUTPUTS = ["ACC_TRIG"]
 
 
 def _check_comparator_pullups_on_3v3_never_5v(nodes: dict[str, list[Node]]) -> None:
@@ -394,11 +397,11 @@ def test_comparator_pullups_on_3v3_never_5v(nodes):
 
 
 def test_comparator_pullups_on_3v3_never_5v_fires_on_5v_pullup(nodes):
-    r_ref = next(iter(_bridging_resistor_refs(nodes, "+3V3", "PD2_COMP")))
+    r_ref = next(iter(_bridging_resistor_refs(nodes, "+3V3", "ACC_TRIG")))
     stray = next(n for n in nodes["+3V3"] if n[0] == r_ref)
     corrupted = dict(nodes)
     corrupted["+5V"] = list(nodes.get("+5V", [])) + [stray]
-    with pytest.raises(AssertionError, match="PD2_COMP"):
+    with pytest.raises(AssertionError, match="ACC_TRIG"):
         _check_comparator_pullups_on_3v3_never_5v(corrupted)
 
 
@@ -1711,6 +1714,7 @@ FUSE_AMBIENT_C = 35.0
 # cross-checks the +5 V figure against the LED current DERIVED from the netlist, so the
 # half of it that moves when someone edits a resistor cannot silently go stale.
 _PLUS5V = tomllib.loads(PARAMS.read_text())["plus5v_budget"]
+_PM12V = tomllib.loads(PARAMS.read_text())["pm12v_budget"]
 RAIL_LOAD_MA = {
     # +5V: rev A's was 392/495 mA of on-board load (M7), PLUS the input current of finding
     # F5's TMR 1-0511, which moved the ISO_5V branch onto this rail from ISO_P12 (at 76%
@@ -1719,8 +1723,11 @@ RAIL_LOAD_MA = {
     # in datasheet-params.toml [plus5v_budget]: 431/642 mA. F4's 1206L110THYR holds ~965 mA
     # derated (its 2022 sheet, 20 and 40 C columns), so 642 mA clears by 1.50x.
     "+5V": (_PLUS5V["rail_typ_ma"], _PLUS5V["rail_max_ma"]),
-    "+12V": (97.0, 121.0),
-    "-12V": (54.0, 66.0),
+    # Rev B three-sided, Task 2: derived, not declared. M7's hand-declared 97/121 and 54/66 mA
+    # are replaced by [pm12v_budget], which test_pm12v_budget_within_fuses re-derives from the
+    # netlist's part counts.
+    "+12V": (_PM12V["p12_typ_ma"], _PM12V["p12_max_ma"]),
+    "-12V": (_PM12V["n12_typ_ma"], _PM12V["n12_max_ma"]),
     "FAN_12V": (240.0, 240.0),
 }
 
@@ -2254,104 +2261,11 @@ def _parse_farads(value: str) -> float | None:
         return None
 
 
-def _check_tia_output_within_convention(nodes, values, params) -> None:
-    """Finding F3. Full-scale photocurrent through the feedback resistor must not demand
-    an output voltage the system cannot carry."""
-    fds = params["fds100"]
-    i_photo = (DISPLAY_IRRADIANCE_W_PER_CM2 * fds["active_area_mm2"] / 100.0
-               * fds["responsivity_at_550nm_a_per_w"])
-    stages = _tia_stages(nodes, values)
-    assert stages, "no transimpedance stage found at all -- this check would pass vacuously"
-    saturated = []
-    for r_ref, _c_ref, out_net in stages:
-        r_f = _parse_ohms(values[r_ref])
-        v_out = i_photo * r_f
-        if v_out > ANALOG_CONVENTION_V:
-            saturated.append((out_net, r_ref, r_f, v_out))
-    assert not saturated, (
-        f"{len(saturated)} transimpedance stage(s) demand more output swing than this "
-        f"board's +/-{ANALOG_CONVENTION_V} V analog convention allows at full-scale light "
-        f"({i_photo * 1e6:.1f} uA from a {fds['active_area_mm2']} mm2 FDS100 at "
-        f"{fds['responsivity_at_550nm_a_per_w']} A/W):\n  "
-        + "\n  ".join(
-            f"{net}: {r}={ohms / 1e3:.0f}k demands {v:.1f} V"
-            for net, r, ohms, v in saturated
-        )
-        + "\nFinding F3. The stage clips long before full scale, so the brightest part of "
-        "every flip is flat -- and the edge it exists to time is the part that survives, "
-        "which is why this is not merely a scaling error."
-    )
-
-
-def test_tia_output_within_convention(nodes, values, params):
-    _check_tia_output_within_convention(nodes, values, params)
-
-
-def test_tia_output_within_convention_fires_on_oversized_feedback(nodes, values, params):
-    """The defect verbatim: a 1 Mohm feedback resistor, demanding ~11 V."""
-    stages = _tia_stages(nodes, values)
-    corrupted = dict(values) | {stages[0][0]: "1M"}
-    with pytest.raises(AssertionError, match=r"demands 1[01]\.\d V"):
-        _check_tia_output_within_convention(nodes, corrupted, params)
-
-
-def _check_tia_compensation(nodes, values, params) -> None:
-    """Finding M1. The feedback capacitor must be large enough to keep the loop stable at
-    the input capacitance this stage actually sees.
-
-    The stability criterion for a transimpedance amplifier is
-    C_f >= sqrt(C_in / (2*pi*R_f*GBW)); below it the loop peaks and rings, which lands
-    directly on the edge these channels exist to time. Evaluated at the WORST-CASE C_in
-    rather than a typical one, because the photodiode runs at zero bias where its own
-    capacitance is unpublished and at maximum.
-    """
-    gbw = params["opax197"]["gbw_mhz"] * 1e6
-    stages = _tia_stages(nodes, values)
-    assert stages, "no transimpedance stage found at all -- this check would pass vacuously"
-    bad = []
-    for r_ref, c_ref, out_net in stages:
-        r_f, c_f = _parse_ohms(values[r_ref]), _parse_farads(values[c_ref])
-        assert c_f, f"{c_ref}: unparseable capacitance {values[c_ref]!r}"
-        c_min = (TIA_C_IN_WORST_F / (2 * 3.141592653589793 * r_f * gbw)) ** 0.5
-        f_3db = 1.0 / (2 * 3.141592653589793 * r_f * c_f)
-        if c_f < c_min:
-            bad.append(("under-compensated", out_net, c_ref, c_f, c_min, f_3db))
-        elif f_3db < TIA_SIGNAL_BW_HZ:
-            bad.append(("over-compensated", out_net, c_ref, c_f, c_min, f_3db))
-    assert not bad, (
-        "transimpedance compensation is outside the usable window:\n  "
-        + "\n  ".join(
-            f"{net}: {c}={cf * 1e12:.1f}pF {kind} -- needs >= {cmin * 1e12:.1f}pF for "
-            f"stability at {TIA_C_IN_WORST_F * 1e12:.0f}pF of input capacitance, and must "
-            f"keep -3 dB above {TIA_SIGNAL_BW_HZ / 1e3:.0f}kHz (this gives {f3 / 1e3:.1f}kHz)"
-            for kind, net, c, cf, cmin, f3 in bad
-        )
-        + "\nFinding M1. The photodiode is run at ZERO bias -- the no-power-in-the-booth "
-        "constraint -- where its junction capacitance is at maximum and Thorlabs publish "
-        "nothing at all. Compensation has to be robust across the estimated range, not "
-        "fitted to a point in it."
-    )
-
-
-def test_tia_compensation(nodes, values, params):
-    _check_tia_compensation(nodes, values, params)
-
-
-def test_tia_compensation_fires_on_under_compensation(nodes, values, params):
-    """The defect verbatim: 3.3 pF, optimal for a 1 Mohm stage at a typical input
-    capacitance and too small for the real one."""
-    stages = _tia_stages(nodes, values)
-    corrupted = dict(values) | {stages[0][1]: "3.3pF"}
-    with pytest.raises(AssertionError, match=r"under-compensated"):
-        _check_tia_compensation(nodes, corrupted, params)
-
-
-def test_tia_compensation_fires_on_over_compensation(nodes, values, params):
-    """The other bound: enough capacitance to kill the bandwidth the channel needs."""
-    stages = _tia_stages(nodes, values)
-    corrupted = dict(values) | {stages[0][1]: "10nF"}
-    with pytest.raises(AssertionError, match=r"over-compensated"):
-        _check_tia_compensation(nodes, corrupted, params)
+# Findings F3 (TIA output swing) and M1 (TIA compensation) had checks here. The photodiode TIAs are
+# gone (rev B three-sided, Task 2; AMD2 goal 5): the hub amplifies in the booth and a DAC drives
+# A_PD1 and A_PD2. Both checks asserted "a transimpedance stage exists" and so would fail
+# vacuously; `test_pd_tia_and_comparators_removed` below asserts the opposite, with a control that
+# puts a TIA back (using `_tia_stages`).
 
 
 # --- 24: the Intan amplifiers must tap a BUFFERED node (M2). --------------------------
@@ -3135,8 +3049,13 @@ def _check_test_points(nodes, values) -> None:
     comparators = {r for n in dac_outs for r, *_ in nodes[n] if values.get(r) == "LM339"}
     comp_outs = {n for n, nl in nodes.items()
                  if any(r in comparators and t == "open_collector" for r, _p, _pf, t in nl)}
-    assert len(dac_outs) == 4 and len(comp_outs) == 4, (dac_outs, comp_outs)
-    missing = sorted((REV_B_TEST_POINT_NETS | dac_outs | comp_outs) - tp_nets)
+    # Rev B three-sided, Task 2: VOUTA/B/D drive nothing (their nets are lone no-connects, which
+    # need no probe), and the comparator outputs left are ACC_TRIG's. TP20/TP21 stay on PD1_COMP
+    # and PD2_COMP so a bring-up probe sees what plan Task 5's receivers drive.
+    dac_outs = {n for n in dac_outs if not n.startswith("unconnected-")}
+    comp_outs = {n for n in comp_outs if not n.startswith("unconnected-")}
+    assert dac_outs == {"ACC_TRIG_THR"} and comp_outs == {"ACC_TRIG"}, (dac_outs, comp_outs)
+    missing = sorted((REV_B_TEST_POINT_NETS | dac_outs | comp_outs | {"PD1_COMP", "PD2_COMP"}) - tp_nets)
     assert not missing, f"no test point on {missing} (design §4a item 6)"
 
 
@@ -3145,9 +3064,9 @@ def test_test_points(nodes, values):
 
 
 def test_test_points_fire_on_a_missing_point(nodes, values):
-    corrupted = {k: [n for n in v if not (n[0].startswith("TP") and k == "PD1_COMP_THR")]
+    corrupted = {k: [n for n in v if not (n[0].startswith("TP") and k == "ACC_TRIG_THR")]
                  for k, v in nodes.items()}
-    with pytest.raises(AssertionError, match=r"PD1_COMP_THR"):
+    with pytest.raises(AssertionError, match=r"ACC_TRIG_THR"):
         _check_test_points(corrupted, values)
 
 
@@ -3189,16 +3108,15 @@ def test_u4_is_not_tps7a3001(nodes, values):
 # ===========================================================================
 
 EYE_CHANNELS = ("LX", "LY", "RX", "RY", "LP", "RP")
-SHIELD_LEG_PLAIN_BNC = ("A_AMB", "A_ACC", "A_JOY_X", "A_JOY_Y")
-SHIELD_LEG_MISC = ("A_MISC1", "A_MISC2", "A_MISC3")
-SHIELD_LEG_REFS = {f"R{n}" for n in range(225, 238)}  # R225-R237, the ECO's allocation
+SHIELD_LEG_MISC = ("A_MISC2", "A_MISC3")
+SHIELD_LEG_REFS = {f"R{n}" for n in range(225, 231)}  # R225-R230, the six eye channels
+# Rev B three-sided, Task 2: R231-R237 (the BNC-fed channels' legs) left with the coax side.
 
 
 def _shield_leg_specs() -> list[tuple[str, str, str]]:
-    """(channel, shield net, -In net) for the 13 INA105 channels."""
-    specs = [(f"A_EYE_{c}", "ACCESIO_AGND", f"A_EYE_{c}_INN") for c in EYE_CHANNELS]
-    specs += [(ch, f"{ch}_SHLD", f"{ch}_SHLD_IN") for ch in SHIELD_LEG_PLAIN_BNC + SHIELD_LEG_MISC]
-    return specs
+    """(channel, shield net, -In net) for the six INA105 channels that still have a cable
+    shield: the ACCESIO eyes. MISC2/MISC3's shield leg is AO_GND_TPC, with no 1k."""
+    return [(f"A_EYE_{c}", "ACCESIO_AGND", f"A_EYE_{c}_INN") for c in EYE_CHANNELS]
 
 
 def _pin_is_on(nodes, net: str, ref: str, pin: str) -> bool:
@@ -3206,11 +3124,11 @@ def _pin_is_on(nodes, net: str, ref: str, pin: str) -> bool:
 
 
 def _check_shield_legs(nodes, values) -> None:
-    """Each of the 13 INA105 channels reaches its -In pin through one 1k in the shield leg.
-    SPICE (REPORT.md §2.2): 1k in the signal leg only gave 34 dB CMRR; 1k in both legs
-    gives 86 dB. The MISC channels divide the shield leg too, so their -In pin sits one
-    divider further on; the new net there is the divider's input, which carries the
-    header's pin 2 and the shield-leg divider's upper resistor."""
+    """Each of the six ACCESIO INA105 channels reaches its -In pin through one 1k in the
+    shield leg. SPICE (REPORT.md 2.2): 1k in the signal leg only gave 34 dB CMRR; 1k in both
+    legs gives 86 dB. The seven BNC-fed channels' legs (R231-R237) are gone with the coax
+    side; MISC2 and MISC3 divide AO_GND_TPC straight through the header's pin 2 and the
+    shield-leg divider's upper resistor, and the INA105's -In pin is never on that raw net."""
     legs = []
     for ch, shield, inn in _shield_leg_specs():
         assert inn in nodes, f"{ch}: no net {inn!r} -- the shield leg is not cut"
@@ -3219,24 +3137,25 @@ def _check_shield_legs(nodes, values) -> None:
         (r,) = rs
         assert values[r] == "1k", f"{ch}: shield-leg resistor {r} is {values[r]!r}, not 1k"
         legs.append(r)
-        if ch in SHIELD_LEG_MISC:
-            hdr = [x for x in nodes[inn] if x[0].startswith("J") and x[1] == "2"]
-            assert hdr, f"{ch}: header pin 2 is not on {inn} -- the divider would bypass the leg"
-            hi = _bridging_resistor_refs(nodes, inn, f"{ch}_SHLD_MID")
-            assert len(hi) == 1, f"{ch}: divider's upper resistor is not on {inn}: {sorted(hi)}"
-            # The -In pin is reached through the header from SHLD_DIV, never from the raw shield.
-            assert not any(values.get(x[0]) == "INA105KU" and x[1] == "2" for x in nodes[shield]), (
-                f"{ch}: the INA105's -In pin is on the raw shield net {shield}"
-            )
-        else:
-            ina = [x for x in nodes[inn] if values.get(x[0]) == "INA105KU" and x[1] == "2"]
-            assert len(ina) == 1, f"{ch}: the INA105's -In pin (2) is not on {inn}"
-            assert not any(values.get(x[0]) == "INA105KU" and x[1] == "2" for x in nodes[shield]), (
-                f"{ch}: the INA105's -In pin is still on {shield}, bypassing the 1k"
-            )
-    assert len(set(legs)) == 13 and set(legs) == SHIELD_LEG_REFS, (
-        f"the 13 shield-leg resistors should be R225-R237, found {sorted(legs)}"
+        ina = [x for x in nodes[inn] if values.get(x[0]) == "INA105KU" and x[1] == "2"]
+        assert len(ina) == 1, f"{ch}: the INA105's -In pin (2) is not on {inn}"
+        assert not any(values.get(x[0]) == "INA105KU" and x[1] == "2" for x in nodes[shield]), (
+            f"{ch}: the INA105's -In pin is still on {shield}, bypassing the 1k"
+        )
+    assert len(set(legs)) == 6 and set(legs) == SHIELD_LEG_REFS, (
+        f"the 6 shield-leg resistors should be R225-R230, found {sorted(legs)}"
     )
+    gone = sorted(f"R{n}" for n in range(231, 238) if f"R{n}" in values)
+    assert not gone, f"shield-leg resistors of the removed coax side survive: {gone}"
+    for ch in SHIELD_LEG_MISC:
+        assert any(_pin_is_on(nodes, "AO_GND_TPC", j, "2") for j in {x[0] for x in nodes[f"{ch}_SHLD_DIV"] if x[0].startswith("J")}), (
+            f"{ch}: header pin 2 is not on AO_GND_TPC -- the divider would bypass the leg"
+        )
+        hi = _bridging_resistor_refs(nodes, "AO_GND_TPC", f"{ch}_SHLD_MID")
+        assert len(hi) == 1, f"{ch}: divider's upper resistor is not on AO_GND_TPC: {sorted(hi)}"
+        assert not any(values.get(x[0]) == "INA105KU" and x[1] == "2" for x in nodes["AO_GND_TPC"]), (
+            f"{ch}: the INA105's -In pin is on the raw AO_GND_TPC net"
+        )
 
 
 def test_shield_legs(nodes, values):
@@ -3245,10 +3164,10 @@ def test_shield_legs(nodes, values):
 
 def test_shield_legs_fire_when_minus_in_returns_to_the_shield(nodes, values):
     corrupted = dict(nodes)
-    inn = [x for x in nodes["A_AMB_SHLD_IN"] if values.get(x[0]) == "INA105KU"]
-    corrupted["A_AMB_SHLD_IN"] = [x for x in nodes["A_AMB_SHLD_IN"] if x not in inn]
-    corrupted["A_AMB_SHLD"] = list(nodes["A_AMB_SHLD"]) + inn
-    with pytest.raises(AssertionError, match=r"A_AMB: .*(-In pin|bypassing)"):
+    inn = [x for x in nodes["A_EYE_LX_INN"] if values.get(x[0]) == "INA105KU"]
+    corrupted["A_EYE_LX_INN"] = [x for x in nodes["A_EYE_LX_INN"] if x not in inn]
+    corrupted["ACCESIO_AGND"] = list(nodes["ACCESIO_AGND"]) + inn
+    with pytest.raises(AssertionError, match=r"A_EYE_LX: .*(-In pin|bypassing)"):
         _check_shield_legs(corrupted, values)
 
 
@@ -3258,20 +3177,25 @@ def test_shield_legs_fire_on_a_missing_leg(nodes, values):
         _check_shield_legs(nodes, corrupted)
 
 
+def test_shield_legs_fire_when_a_coax_leg_returns(nodes, values):
+    corrupted = dict(values) | {"R232": "1k"}
+    with pytest.raises(AssertionError, match=r"R232"):
+        _check_shield_legs(nodes, corrupted)
+
+
 def test_shield_legs_fire_when_a_misc_divider_skips_the_leg(nodes, values):
     corrupted = dict(nodes)
-    hdr = [x for x in nodes["A_MISC2_SHLD_IN"] if x[0].startswith("J") and x[1] == "2"]
-    corrupted["A_MISC2_SHLD_IN"] = [x for x in nodes["A_MISC2_SHLD_IN"] if x not in hdr]
-    corrupted["A_MISC2_SHLD"] = list(nodes["A_MISC2_SHLD"]) + hdr
+    hdr = [x for x in nodes["AO_GND_TPC"] if x[:2] == ("J30", "2")]
+    corrupted["AO_GND_TPC"] = [x for x in nodes["AO_GND_TPC"] if x not in hdr]
+    corrupted["A_MISC2_SHLD_DIV"] = list(nodes["A_MISC2_SHLD_DIV"]) + hdr
     with pytest.raises(AssertionError, match=r"A_MISC2: header pin 2"):
         _check_shield_legs(corrupted, values)
 
 
 MISC_DIVIDER_LOWER_LEGS = {
-    "R63": ("A_MISC1_MID", "signal"), "R65": ("A_MISC1_SHLD_MID", "shield"),
     "R69": ("A_MISC2_MID", "signal"), "R71": ("A_MISC2_SHLD_MID", "shield"),
     "R75": ("A_MISC3_MID", "signal"), "R77": ("A_MISC3_SHLD_MID", "shield"),
-}
+}  # R63 and R65 (MISC1's) left with MISC1
 
 
 def _check_misc_dividers_19k6(nodes, values) -> None:
@@ -3288,19 +3212,19 @@ def test_misc_dividers_19k6(nodes, values):
 
 
 def test_misc_dividers_fire_on_the_rev_a_value(nodes, values):
-    corrupted = dict(values) | {"R65": "10.0k 0.1%"}
-    with pytest.raises(AssertionError, match=r"R65 .*19\.6k"):
+    corrupted = dict(values) | {"R71": "10.0k 0.1%"}
+    with pytest.raises(AssertionError, match=r"R71 .*19\.6k"):
         _check_misc_dividers_19k6(nodes, corrupted)
 
 
 def _check_mic_polarity(nodes, values) -> None:
-    """A_MIC is non-inverting: the signal (clamp) side drives the + node, the shield side
-    the - node. Rev A had them swapped, giving -0.909 (REPORT.md §2.3, SPICE)."""
-    assert _net_of_pin(nodes, "R44", "1") == {"A_MIC_CLAMP"}
+    """A_MIC is non-inverting: the signal (the DAC net since rev B three-sided Task 2, the clamp
+    node before) drives the + node, AGND (the shield before) the - node. Rev A had them swapped, giving -0.909 (REPORT.md §2.3, SPICE)."""
+    assert _net_of_pin(nodes, "R44", "1") == {"A_MIC_DAC"}
     assert _net_of_pin(nodes, "R44", "2") == {"A_MIC_DAP"}, (
         f"R44 pad 2 is on {sorted(_net_of_pin(nodes, 'R44', '2'))}, not A_MIC_DAP"
     )
-    assert _net_of_pin(nodes, "R46", "1") == {"A_MIC_SHLD"}
+    assert _net_of_pin(nodes, "R46", "1") == {"AGND"}
     assert _net_of_pin(nodes, "R46", "2") == {"A_MIC_DAN"}, (
         f"R46 pad 2 is on {sorted(_net_of_pin(nodes, 'R46', '2'))}, not A_MIC_DAN"
     )
@@ -3383,27 +3307,6 @@ def test_u69_powerup_fires_when_pin_14_leaves_ground(nodes, values):
     corrupted["U69_CEXT"] = p14
     with pytest.raises(AssertionError, match=r"U69 pin 14"):
         _check_u69_powerup(corrupted, values)
-
-
-def _check_d29_d30_bav199(nodes, values) -> None:
-    """The photodiode clamps are BAV199 (<= 5 nA leakage, 2 pF), not BAT54S (<= 2 uA,
-    ~10 pF), on the 180k TIA summing node (REPORT.md §2.4). Same SOT-23 pinout: pin 1 on
-    -12V, pin 2 on +12V, pin 3 the clamped node."""
-    for ref, node in (("D29", "A_PD1_CLAMP"), ("D30", "A_PD2_CLAMP")):
-        assert values[ref] == "BAV199", f"{ref} is {values[ref]!r}, not BAV199"
-        assert _net_of_pin(nodes, ref, "1") == {"-12V"}
-        assert _net_of_pin(nodes, ref, "2") == {"+12V"}
-        assert _net_of_pin(nodes, ref, "3") == {node}
-
-
-def test_d29_d30_bav199(nodes, values):
-    _check_d29_d30_bav199(nodes, values)
-
-
-def test_d29_d30_bav199_fires_on_the_bat54s(nodes, values):
-    corrupted = dict(values) | {"D30": "BAT54S"}
-    with pytest.raises(AssertionError, match=r"D30 is"):
-        _check_d29_d30_bav199(nodes, corrupted)
 
 
 def _check_chassis_single_tie(nodes, values) -> None:
@@ -3691,3 +3594,607 @@ def test_reward_witness_fires_on_the_wrong_pull_up(nodes, values):
     (pu,) = _bridging_resistor_refs(nodes, _witness_clamp(nodes), "+3V3")
     with pytest.raises(AssertionError, match=r"not 15k"):
         _check_reward_witness(nodes, dict(values) | {pu: "47k"})
+
+
+# ===========================================================================
+# REV B THREE-SIDED, TASK 2 (2026-12-13): the analog channels onto DAC inputs, mic 1 at 20 kHz,
+# mic 2 on AI13, MISC1 and the coax side removed (plan docs/superpowers/plans/
+# 2026-12-13-breakout-rev-b-three-sided.md, Task 2; AMD1 goals 1-3, AMD2 goals 2, 3, 5).
+# ===========================================================================
+
+FROZEN_REFS = Path(__file__).parent / "data" / "contract-refs-e7f0248.json"
+MIC_NAMES = ("A_MIC", "A_MIC2")
+DAC_STAGES = ("A_MIC", "A_MIC2", "A_ACC", "A_JOY_X", "A_JOY_Y", "A_PD1", "A_PD2", "A_AMB")
+DAC_NETS = tuple(f"{n}_DAC" for n in DAC_STAGES)
+
+# What ERC may report until plan Tasks 4 and 5 land. The only entries are named here, so a
+# new finding of any class fails `test_erc_findings_are_the_named_transitional_ones` instead
+# of being absorbed. Task 4 creates the booth-fiber sheet whose DACs drive the eight labels.
+ERC_BASELINE_WARNINGS = {
+    ("isolated_pin_label", "USB_VBUS_PI"), ("isolated_pin_label", "OPTO_INTAN_SPARE2_ISO"),
+}
+TASK_4_DAC_LABELS = {("isolated_pin_label", n) for n in DAC_NETS}
+# Task 5 drives these from the fiber receivers; until then they have every consumer and no
+# driver and no pull-up. (ERC does not report them: the consumers' pins are passive or inputs
+# with no driver check on a net with a test point; the netlist test below is what sees it.)
+TASK_5_DRIVERLESS_NETS = ("PD1_COMP", "PD2_COMP")
+
+
+# --- mic 1 at 20 kHz, mic 2 identical ----------------------------------------------------
+
+
+def _mic_resistor(nodes, a: str, b: str) -> str:
+    rs = _bridging_resistor_refs(nodes, a, b)
+    assert len(rs) == 1, f"expected one resistor between {a} and {b}, found {sorted(rs)}"
+    return next(iter(rs))
+
+
+def _check_mic1_values(values) -> None:
+    for r in ("R48", "R49"):
+        assert values[r] == "7.32k 0.1%", f"{r} is {values[r]!r}, not 7.32k 0.1% (20 kHz section 1)"
+    for r in ("R50", "R51"):
+        assert values[r] == "14.0k 0.1%", f"{r} is {values[r]!r}, not 14.0k 0.1% (20 kHz section 2)"
+    for c, want in (("C54", "1.2nF"), ("C55", "1.0nF"), ("C56", "1.5nF"), ("C57", "220pF")):
+        assert values[c] == f"{want} C0G", f"{c} is {values[c]!r}, not {want} C0G"
+
+
+def test_mic1_values(values):
+    _check_mic1_values(values)
+
+
+def test_mic1_values_fires_on_12k1(values):
+    """Rev A / rev B's 12 kHz resistors back on section 1."""
+    corrupted = dict(values) | {"R48": "12.1k", "R49": "12.1k"}
+    with pytest.raises(AssertionError, match=r"R48 is '12\.1k'"):
+        _check_mic1_values(corrupted)
+
+
+def _check_mic_chain(nodes, values, name: str) -> None:
+    """One OPA4197 per mic: a 0.1 % difference receiver (three 10.0k, one 11.0k) with its +
+    leg on `{name}_DAC` and its - leg on AGND; two Sallen-Key sections, 7.32k/7.32k with
+    1.2nF/1.0nF and 14.0k/14.0k with 1.5nF/220pF C0G; the fourth unit tied off; output `name`."""
+    dac, dap, dan, da, s1 = f"{name}_DAC", f"{name}_DAP", f"{name}_DAN", f"{name}_DA", f"{name}_S1"
+    quads = {r for r, *_ in nodes[name] if values.get(r) == "OPA4197IDR"}
+    assert len(quads) == 1, f"{name}: expected one OPA4197 on the output net, found {sorted(quads)}"
+    (u,) = quads
+    r_plus = _mic_resistor(nodes, dac, dap)      # + leg: DAC -> + node
+    r_minus = _mic_resistor(nodes, "AGND", dan)  # - leg: AGND -> - node
+    r_fb = _mic_resistor(nodes, dan, da)
+    r_gnd = _mic_resistor(nodes, dap, "AGND")
+    assert [values[r] for r in (r_plus, r_minus, r_fb)] == ["10.0k 0.1%"] * 3, (
+        f"{name}: difference receiver's three 10.0k are {[values[r] for r in (r_plus, r_minus, r_fb)]}"
+    )
+    assert values[r_gnd] == "11.0k 0.1%", f"{name}: {r_gnd} is {values[r_gnd]!r}, not 11.0k 0.1%"
+    # section 1 (DA -> SKN -> SKP) and section 2 (S1 -> SKN -> SKP)
+    sec1 = [_mic_resistor(nodes, da, f"{name}_S1_SKN"), _mic_resistor(nodes, f"{name}_S1_SKN", f"{name}_S1_SKP")]
+    sec2 = [_mic_resistor(nodes, s1, f"{name}_SKN"), _mic_resistor(nodes, f"{name}_SKN", f"{name}_SKP")]
+    assert [values[r] for r in sec1] == ["7.32k 0.1%"] * 2, f"{name}: section 1 resistors {[values[r] for r in sec1]}"
+    assert [values[r] for r in sec2] == ["14.0k 0.1%"] * 2, f"{name}: section 2 resistors {[values[r] for r in sec2]}"
+
+    def cap_on(net):
+        cs = {r for r, *_ in nodes[net] if r.startswith("C")}
+        assert len(cs) == 1, f"{net}: expected one capacitor, found {sorted(cs)}"
+        return values[next(iter(cs))]
+
+    assert (cap_on(f"{name}_S1_SKN"), cap_on(f"{name}_S1_SKP")) == ("1.2nF C0G", "1.0nF C0G"), f"{name}: section 1 capacitors"
+    assert (cap_on(f"{name}_SKN"), cap_on(f"{name}_SKP")) == ("1.5nF C0G", "220pF C0G"), f"{name}: section 2 capacitors"
+    # fourth unit (pins 12, 13, 14) tied off: + on AGND, - and output on a private net
+    assert _pin_is_on(nodes, "AGND", u, "12"), f"{name}: unit 4's + input (pin 12) is not on AGND"
+    spare = {p for r, p, *_ in nodes.get(f"{name}_SPARE_FB", []) if r == u}
+    assert spare == {"13", "14"}, f"{name}: unit 4's - and output are {sorted(spare)}, not tied together on their own net"
+    assert {p for r, p, *_ in nodes[name] if r == u} == {"8", "9"}, f"{name}: the output net is not unit 3's output and feedback"
+
+
+def test_mic2_chain(nodes, values):
+    _check_mic_chain(nodes, values, "A_MIC2")
+    _check_mic_chain(nodes, values, "A_MIC")
+
+
+def test_mic2_chain_fires_on_a_12k_resistor(nodes, values):
+    corrupted = dict(values) | {"R271": "12.1k"}
+    with pytest.raises(AssertionError, match=r"A_MIC2: section 1 resistors"):
+        _check_mic_chain(nodes, corrupted, "A_MIC2")
+
+
+def test_mic2_chain_fires_when_the_minus_leg_leaves_agnd(nodes, values):
+    """The - leg's resistor moved onto the DAC net: the receiver would subtract the signal from itself."""
+    moved = [x for x in nodes["AGND"] if x[:2] == ("R268", "1")]
+    corrupted = dict(nodes)
+    corrupted["AGND"] = [x for x in nodes["AGND"] if x not in moved]
+    corrupted["A_MIC2_DAC"] = list(nodes["A_MIC2_DAC"]) + moved
+    with pytest.raises(AssertionError, match=r"expected one resistor between AGND and A_MIC2_DAN"):
+        _check_mic_chain(corrupted, values, "A_MIC2")
+
+
+def _check_mic2_on_ai13(nodes, values) -> None:
+    """J36 pin 26 (AI13) is on A_MIC2_NI, which reaches A_MIC2 through one 100 ohm and one
+    follower (U34, R91): the buffer and resistor that served A_MISC1."""
+    assert _net_of_pin(nodes, "J36", "26") == {"A_MIC2_NI"}, (
+        f"J36 pin 26 is on {sorted(_net_of_pin(nodes, 'J36', '26'))}, not A_MIC2_NI"
+    )
+    r = _bridging_resistor_refs(nodes, "A_MIC2_NI", "A_MIC2_NI_BUF")
+    assert r == {"R91"} and values["R91"] == "100", f"A_MIC2_NI's series resistor is {sorted(r)}"
+    drivers = [x for x in nodes["A_MIC2_NI_BUF"] if x[0].startswith("U")]
+    assert {(x[0], x[1]) for x in drivers} == {("U34", "6"), ("U34", "7")}, f"follower pins {drivers}"
+    assert _pin_is_on(nodes, "A_MIC2", "U34", "5"), "U34's + input is not on A_MIC2"
+    assert not any("MISC1" in n for n in nodes), "a net naming MISC1 survives"
+
+
+def test_mic2_on_ai13(nodes, values):
+    _check_mic2_on_ai13(nodes, values)
+
+
+def test_mic2_on_ai13_fires_on_misc1(nodes, values):
+    """AI13 back on A_MISC1_NI."""
+    corrupted = dict(nodes)
+    pin = [x for x in nodes["A_MIC2_NI"] if x[:2] == ("J36", "26")]
+    corrupted["A_MIC2_NI"] = [x for x in nodes["A_MIC2_NI"] if x not in pin]
+    corrupted["A_MISC1_NI"] = pin
+    with pytest.raises(AssertionError, match=r"J36 pin 26 is on \['A_MISC1_NI'\]"):
+        _check_mic2_on_ai13(corrupted, values)
+
+
+def _check_mic2_not_to_task_pc(nodes) -> None:
+    for net, nl in nodes.items():
+        if net.startswith("A_MIC2"):
+            assert not any(x[0] == "J2" for x in nl), f"{net} reaches J2 (the task-PC connector): {nl}"
+    assert not any(n.startswith("A_MIC2_TPC") for n in nodes), "a task-PC copy of mic 2 exists"
+    pin25 = [net for net, nl in nodes.items() if any(x[:2] == ("J2", "25") for x in nl)]
+    assert len(pin25) == 1 and pin25[0].startswith("unconnected-") and len(nodes[pin25[0]]) == 1, (
+        f"J2 pin 25 (AI6, MISC1's old input) should be a lone no-connect, found {pin25}"
+    )
+
+
+def test_mic2_not_to_task_pc(nodes):
+    _check_mic2_not_to_task_pc(nodes)
+
+
+def test_mic2_not_to_task_pc_fires_on_a_copy(nodes):
+    corrupted = dict(nodes)
+    pin = [x for x in nodes[next(n for n, nl in nodes.items() if any(x[:2] == ("J2", "25") for x in nl))]]
+    corrupted["A_MIC2_TPC"] = pin
+    with pytest.raises(AssertionError, match=r"A_MIC2"):
+        _check_mic2_not_to_task_pc(corrupted)
+
+
+# --- the eight DAC inputs ----------------------------------------------------------------
+
+
+def _stage_input_pin(nodes, values, stage: str) -> tuple[str, str]:
+    """The one pin of the stage's own input part: the + leg's resistor (mics), the INA105's +
+    pin (ACC, JOY_X, JOY_Y, AMB) or the 1.6k reconstruction resistor (PD1, PD2)."""
+    if stage in MIC_NAMES:
+        r = _mic_resistor(nodes, f"{stage}_DAC", f"{stage}_DAP")
+        pin = next(p for r2, p, *_ in nodes[f"{stage}_DAC"] if r2 == r)
+        return r, pin
+    if stage in ("A_PD1", "A_PD2"):
+        r = _mic_resistor(nodes, f"{stage}_DAC", stage)
+        assert values[r] == "1.6k", f"{stage}: reconstruction resistor {r} is {values[r]!r}"
+        return r, next(p for r2, p, *_ in nodes[f"{stage}_DAC"] if r2 == r)
+    ina = next(r for r, p, *_ in nodes[stage] if values.get(r) == "INA105KU" and p == "6")
+    assert _pin_is_on(nodes, "AGND", ina, "2"), f"{stage}: the INA105's - input is not AGND"
+    return ina, "3"
+
+
+def _check_dac_inputs_are_the_only_inputs(nodes, values) -> None:
+    for stage in DAC_STAGES:
+        net = f"{stage}_DAC"
+        assert net in nodes, f"missing {net}"
+        want = _stage_input_pin(nodes, values, stage)
+        found = {(r, p) for r, p, *_ in nodes[net]}
+        assert found == {want}, f"{net}: expected only {want} (the stage's own input), found {sorted(found)}"
+
+
+def test_dac_inputs_are_the_only_inputs(nodes, values):
+    _check_dac_inputs_are_the_only_inputs(nodes, values)
+
+
+def test_dac_inputs_are_the_only_inputs_fires_on_a_second_pin(nodes, values):
+    corrupted = dict(nodes)
+    corrupted["A_PD1_DAC"] = list(nodes["A_PD1_DAC"]) + [("TP9001", "1", "", "passive")]
+    with pytest.raises(AssertionError, match=r"A_PD1_DAC: expected only"):
+        _check_dac_inputs_are_the_only_inputs(corrupted, values)
+
+
+# AMD2 section 4: no cable reaches these inputs, so no protection for one.
+COAX_SIDE_REFS = ("J20", "J22", "J24", "J26", "J28", "J29", "J57")
+
+
+def _check_no_coax_protection(nodes, values) -> None:
+    for ref in ("J20", "J22", "J24", "J26"):
+        assert ref not in values, f"{ref} (a booth BNC body) is still on the board"
+    for stage in DAC_STAGES + ("A_MISC2", "A_MISC3"):
+        for suffix in ("_RAW", "_CLAMP", "_SHLD", "_SHLD_IN"):
+            assert f"{stage}{suffix}" not in nodes, f"{stage}{suffix} survives the coax side"
+    for net in list(DAC_NETS) + ["AO_R_BNC", "AO_L_BNC"]:
+        for r, p, *_ in nodes[net]:
+            v = values.get(r, "")
+            assert not v.startswith(("BAT54S", "BAV199")) and v != "1k", (
+                f"{net}: {r} ({v!r}) is a clamp or a 1k series part on a DAC-fed or line-out node"
+            )
+    assert not any(n.endswith("_SHLD") or n.endswith("_SHLD_IN") for n in nodes), (
+        f"shield nets survive: {sorted(n for n in nodes if n.endswith(('_SHLD', '_SHLD_IN')))}"
+    )
+
+
+def test_no_coax_protection_on_dac_fed_channels(nodes, values):
+    _check_no_coax_protection(nodes, values)
+
+
+def test_no_coax_protection_on_dac_fed_channels_fires_when_a_clamp_returns(nodes, values):
+    """One BAT54S put back on A_ACC_DAC."""
+    corrupted = dict(nodes)
+    corrupted["A_ACC_DAC"] = list(nodes["A_ACC_DAC"]) + [("D9001", "3", "", "passive")]
+    with pytest.raises(AssertionError, match=r"D9001 \('BAT54S'\)"):
+        _check_no_coax_protection(corrupted, dict(values) | {"D9001": "BAT54S"})
+
+
+def test_no_coax_protection_on_dac_fed_channels_fires_when_a_shield_net_returns(nodes, values):
+    corrupted = dict(nodes)
+    corrupted["A_JOY_X_SHLD"] = [("R9002", "1", "", "passive"), ("R9002", "2", "", "passive")]
+    with pytest.raises(AssertionError, match=r"A_JOY_X_SHLD survives"):
+        _check_no_coax_protection(corrupted, values)
+
+
+def test_no_coax_protection_on_dac_fed_channels_fires_when_a_body_returns(nodes, values):
+    with pytest.raises(AssertionError, match=r"J22 \(a booth BNC body\)"):
+        _check_no_coax_protection(nodes, dict(values) | {"J22": "Dual panel BNC"})
+
+
+# --- the removed photodiode TIAs and comparators ------------------------------------------
+
+PD_TIA_REMOVED_REFS = (
+    "U22", "R34", "R35", "R36", "R37", "R38", "R40", "C48", "C50", "D29", "D30", "R196", "R197", "J20",
+    "R111", "R112", "R113", "R114", "R115", "R116", "TP16", "TP17",
+)
+# ACC_TRIG, U54 section 3 and U55 VOUTC, unchanged since e7f0248.
+ACC_TRIG_NODES = {
+    "ACC_TRIG": {("J7", "22"), ("R118", "1"), ("R119", "2"), ("TP22", "1"), ("U11", "4"), ("U54", "13")},
+    "ACC_TRIG_FB": {("R117", "2"), ("R118", "2"), ("U54", "11")},
+    "ACC_TRIG_THR": {("TP18", "1"), ("U54", "10"), ("U55", "8")},
+}
+
+
+def _lone_no_connect(nodes, ref: str, pin: str) -> bool:
+    nets = [n for n, nl in nodes.items() if any(x[:2] == (ref, pin) for x in nl)]
+    return len(nets) == 1 and nets[0].startswith("unconnected-") and len(nodes[nets[0]]) == 1
+
+
+def _check_pd_tia_and_comparators_removed(nodes, values) -> None:
+    present = sorted(r for r in PD_TIA_REMOVED_REFS if r in values)
+    assert not present, f"parts of the photodiode TIAs and comparators survive: {present}"
+    assert not _tia_stages(nodes, values), f"a transimpedance stage survives: {_tia_stages(nodes, values)}"
+    assert not any(v.startswith("OPA2197") for v in values.values()), "an OPA2197 survives"
+    # U54 sections 1 (pins 4, 5, 2) and 2 (pins 6, 7, 1) are tied off: + on AGND, - on +3V3, OUT a lone no-connect.
+    for minus, plus, out in (("4", "5", "2"), ("6", "7", "1")):
+        assert _pin_is_on(nodes, "+3V3", "U54", minus) and _pin_is_on(nodes, "AGND", "U54", plus), (
+            f"U54 pins {minus}/{plus} are not tied off to +3V3/AGND"
+        )
+        assert _lone_no_connect(nodes, "U54", out), f"U54 pin {out} drives something"
+    # U55 VOUTA (pin 6) and VOUTB (pin 7) drive nothing
+    for pin in ("6", "7"):
+        assert _lone_no_connect(nodes, "U55", pin), f"U55 pin {pin} drives something"
+    for net, pins in ACC_TRIG_NODES.items():
+        assert {(r, p) for r, p, *_ in nodes[net]} == pins, f"{net} changed: {sorted((r, p) for r, p, *_ in nodes[net])}"
+
+
+def test_pd_tia_and_comparators_removed(nodes, values):
+    _check_pd_tia_and_comparators_removed(nodes, values)
+
+
+def test_pd_tia_and_comparators_removed_fires_on_a_returning_op_amp(nodes, values):
+    with pytest.raises(AssertionError, match=r"U22"):
+        _check_pd_tia_and_comparators_removed(nodes, dict(values) | {"U22": "OPA2197IDR"})
+
+
+def test_pd_tia_and_comparators_removed_fires_on_a_returning_tia(nodes, values):
+    """A feedback R and C across an op-amp output: what _tia_stages() reads as a TIA."""
+    corrupted = dict(nodes)
+    corrupted["A_PD1_FB_OUT"] = [("U9001", "1", "", "output"), ("R9001", "1", "", "passive"), ("C9001", "1", "", "passive")]
+    corrupted["A_PD1_FB_IN"] = [("U9001", "2", "", "input"), ("R9001", "2", "", "passive"), ("C9001", "2", "", "passive")]
+    vals = dict(values) | {"R9001": "180k", "C9001": "22pF", "U9001": "OPA2197IDR"}
+    with pytest.raises(AssertionError, match=r"(OPA2197|transimpedance)"):
+        _check_pd_tia_and_comparators_removed(corrupted, vals)
+
+
+def test_pd_tia_and_comparators_removed_fires_when_acc_trig_loses_its_pull_up(nodes, values):
+    corrupted = dict(nodes)
+    corrupted["ACC_TRIG"] = [x for x in nodes["ACC_TRIG"] if x[0] != "R119"]
+    with pytest.raises(AssertionError, match=r"ACC_TRIG changed"):
+        _check_pd_tia_and_comparators_removed(corrupted, values)
+
+
+def test_pd_comp_nets_keep_consumers_and_have_no_driver(nodes, values):
+    """PD1_COMP and PD2_COMP keep every consumer; their drivers are absent until plan Task 5.
+    This test names the allow-list `TASK_5_DRIVERLESS_NETS`: when Task 5 adds the receivers it
+    must change here, deliberately."""
+    consumers = {
+        "PD1_COMP": {("J7", "38"), ("TP20", "1"), ("U11", "2"), ("U11", "8"), ("U14", "3"), ("U73", "2")},
+        "PD2_COMP": {("J7", "40"), ("TP21", "1"), ("U11", "3"), ("U11", "9"), ("U73", "3")},
+    }
+    for net in TASK_5_DRIVERLESS_NETS:
+        assert {(r, p) for r, p, *_ in nodes[net]} == consumers[net], f"{net}: consumers changed"
+        assert not [x for x in nodes[net] if x[3] in ("open_collector", "output", "tri_state", "power_out")], (
+            f"{net} has a driver: plan Task 5 adds those"
+        )
+        assert not any(x[0].startswith("R") for x in nodes[net]), f"{net} has a resistor (a pull-up) on it"
+
+
+def test_pd_comp_nets_fire_when_a_comparator_returns(nodes, values):
+    corrupted = dict(nodes)
+    corrupted["PD1_COMP"] = list(nodes["PD1_COMP"]) + [("U54", "2", "", "open_collector")]
+    with pytest.raises(AssertionError, match=r"consumers changed"):
+        test_pd_comp_nets_keep_consumers_and_have_no_driver(corrupted, values)
+
+
+# --- MISC1 removed ---------------------------------------------------------------------
+
+MISC1_REMOVED_REFS = (
+    "R60", "R61", "R62", "R63", "R64", "R65", "R100", "R120", "R121", "R190", "R235", "D36", "J28", "U28",
+    "TP19", "TP23",
+)
+
+
+def _check_misc1_removed(nodes, values) -> None:
+    assert not any("MISC1" in n for n in nodes), f"nets naming MISC1: {sorted(n for n in nodes if 'MISC1' in n)}"
+    present = sorted(r for r in MISC1_REMOVED_REFS if r in values)
+    assert not present, f"MISC1's parts survive: {present}"
+    assert _lone_no_connect(nodes, "U54", "14"), "U54's fourth section drives something"
+    assert _lone_no_connect(nodes, "U55", "9"), "U55 VOUTD drives something"
+    assert _pin_is_on(nodes, "+3V3", "U54", "8") and _pin_is_on(nodes, "AGND", "U54", "9"), "U54's fourth section is not tied off"
+
+
+def test_misc1_removed(nodes, values):
+    _check_misc1_removed(nodes, values)
+
+
+def test_misc1_removed_fires_on_a_net_name(nodes, values):
+    corrupted = dict(nodes)
+    corrupted["A_MISC1_COMP"] = nodes["A_MIC2_NI"]
+    with pytest.raises(AssertionError, match=r"nets naming MISC1"):
+        _check_misc1_removed(corrupted, values)
+
+
+def test_misc1_removed_fires_on_a_returning_part(nodes, values):
+    with pytest.raises(AssertionError, match=r"MISC1's parts survive: \['R100'\]"):
+        _check_misc1_removed(nodes, dict(values) | {"R100": "100"})
+
+
+# --- the audio taps are internal (AMD2 goal 3) ------------------------------------------
+
+
+def _check_audio_taps_internal(nodes, values) -> None:
+    """MISC2's receiver (U29) takes AO 1 (right) and MISC3's (U30) takes AO 0 (left), each
+    against AO_GND_TPC; the BNC bodies J29 and J57 are gone; the /1//2 headers J30 and J32 stay."""
+    for ref in ("J29", "J57"):
+        assert ref not in values, f"{ref} is still on the board"
+    for hdr in ("J30", "J32"):
+        assert hdr in values and values[hdr].startswith("Misc analog input"), f"{hdr} (the /1//2 header) is missing"
+    taps = {
+        "A_MISC2": ("AO_R_BNC", "R222", "J30", "R68", "U29", "AO_R_TPC", "21"),   # AO 1 = MDR68 pin 21
+        "A_MISC3": ("AO_L_BNC", "R221", "J32", "R74", "U30", "AO_L_TPC", "22"),   # AO 0 = pin 22
+    }
+    for stage, (net, series, hdr, divider, ina, raw, pin) in taps.items():
+        assert {(r, p) for r, p, *_ in nodes[net]} == {(series, "2"), (hdr, "1"), (divider, "1")}, (
+            f"{net}: expected {series}, {hdr} pin 1 and {divider} only, found {nodes[net]}"
+        )
+        assert {(r, p) for r, p, *_ in nodes[raw]} == {("J2", pin), (series, "1")}, f"{raw} is not AO on J2 pin {pin} and {series}"
+        assert _pin_is_on(nodes, "AO_GND_TPC", hdr, "2"), f"{stage}: the shield leg ({hdr} pin 2) is not on AO_GND_TPC"
+        assert _pin_is_on(nodes, f"{stage}_DIV", hdr, "3") and _pin_is_on(nodes, f"{stage}_DIV", ina, "3"), (
+            f"{stage}: {ina}'s + input is not on the header's common"
+        )
+    assert {(r, p) for r, p, *_ in nodes["AO_GND_TPC"]} >= {("J2", "54"), ("J2", "55")}
+    keep = {
+        "A_MISC2_NI": {("J36", "58"), ("R92", "2")}, "A_MISC3_NI": {("J36", "23"), ("R93", "2")},
+        "A_MISC2_TPC": {("J2", "57"), ("R101", "2")}, "A_MISC3_TPC": {("J2", "34"), ("R102", "2")},
+    }
+    for net, pins in keep.items():
+        assert {(r, p) for r, p, *_ in nodes[net]} == pins, f"{net} changed: {nodes[net]}"
+
+
+def test_audio_taps_internal(nodes, values):
+    _check_audio_taps_internal(nodes, values)
+
+
+def test_audio_taps_internal_fires_on_swapped_channels(nodes, values):
+    """Left and right swapped at the receivers: R68 onto the left tap, R74 onto the right."""
+    corrupted = dict(nodes)
+    r68 = [x for x in nodes["AO_R_BNC"] if x[:2] == ("R68", "1")]
+    r74 = [x for x in nodes["AO_L_BNC"] if x[:2] == ("R74", "1")]
+    corrupted["AO_R_BNC"] = [x for x in nodes["AO_R_BNC"] if x not in r68] + r74
+    corrupted["AO_L_BNC"] = [x for x in nodes["AO_L_BNC"] if x not in r74] + r68
+    with pytest.raises(AssertionError, match=r"AO_R_BNC: expected"):
+        _check_audio_taps_internal(corrupted, values)
+
+
+def test_audio_taps_internal_fires_when_the_body_returns(nodes, values):
+    with pytest.raises(AssertionError, match=r"J57 is still on the board"):
+        _check_audio_taps_internal(nodes, dict(values) | {"J57": "Dual panel BNC"})
+
+
+# --- the ref delta ------------------------------------------------------------------------
+
+# The refs rev B three-sided Task 2 removes from e7f0248's 555 (the frozen map): the coax side of
+# the DAC-fed channels and the taps (4 + 1 BNC bodies, 15 resistors, 10 clamps), the photodiode
+# TIAs and their op-amp's decouplers, MISC1 and its sections, J57, and the test points and
+# resistors of the removed comparator channels.
+REVB3_REMOVED = {
+    "C46", "C47", "C48", "C50", "C66", "C67",
+    "D29", "D30", "D31", "D32", "D33", "D34", "D35", "D36", "D37", "D38",
+    "J20", "J22", "J24", "J26", "J28", "J29", "J57",
+    "R34", "R35", "R36", "R37", "R38", "R40", "R42", "R43", "R52", "R53", "R54", "R55", "R56", "R57",
+    "R58", "R59", "R60", "R61", "R62", "R63", "R64", "R65", "R66", "R67", "R72", "R73", "R100",
+    "R111", "R112", "R113", "R114", "R115", "R116", "R120", "R121", "R190", "R196", "R197",
+    "R231", "R232", "R233", "R234", "R235", "R236", "R237",
+    "TP16", "TP17", "TP19", "TP23", "U22", "U28",
+}
+REVB3_NEW_FLOOR = {"R": 266, "C": 165, "D": 50, "U": 77, "J": 58}
+REVB3_CHANGED = {"R48", "R49", "R50", "R51"}
+
+
+def _check_revb3_ref_delta(contract_values: dict[str, str]) -> None:
+    frozen = json.loads(FROZEN_REFS.read_text())
+    assert len(frozen) == 555, f"the frozen map has {len(frozen)} refs, not 555"
+    removed = set(frozen) - set(contract_values)
+    assert removed == REVB3_REMOVED, (
+        f"removed refs differ: unexpected {sorted(removed - REVB3_REMOVED)}, missing {sorted(REVB3_REMOVED - removed)}"
+    )
+    added = set(contract_values) - set(frozen)
+    for ref in added:
+        prefix, n = re.fullmatch(r"([A-Z]+)(\d+)", ref).groups()
+        assert prefix in REVB3_NEW_FLOOR and int(n) >= REVB3_NEW_FLOOR[prefix], (
+            f"{ref} is new but below the out-of-band floor {REVB3_NEW_FLOOR.get(prefix)} (removed refs are not reused)"
+        )
+    changed = {r for r in set(frozen) & set(contract_values) if frozen[r] != contract_values[r]}
+    assert changed == REVB3_CHANGED, f"values changed on {sorted(changed)}, expected only {sorted(REVB3_CHANGED)}"
+    assert len(added) == 15, f"expected mic 2's 15 new parts (R266-R273, C165-C170, U77), found {sorted(added)}"
+
+
+def test_revb3_ref_delta(values):
+    _check_revb3_ref_delta(values)
+
+
+def test_revb3_ref_delta_fires_on_a_renumbered_survivor(values):
+    """A survivor renumbered: R91 moved to R9001."""
+    corrupted = {k: v for k, v in values.items() if k != "R91"} | {"R9001": values["R91"]}
+    with pytest.raises(AssertionError, match=r"removed refs differ"):
+        _check_revb3_ref_delta(corrupted)
+
+
+def test_revb3_ref_delta_fires_on_a_changed_value(values):
+    with pytest.raises(AssertionError, match=r"values changed on \['R47', 'R48', 'R49', 'R50', 'R51'\]"):
+        _check_revb3_ref_delta(dict(values) | {"R47": "12.0k 0.1%"})
+
+
+def test_revb3_ref_delta_fires_on_a_reused_ref(values):
+    """A new part taking a removed ref's number (R42, which the 1k of mic 1's coax side held)."""
+    with pytest.raises(AssertionError, match=r"removed refs differ"):
+        _check_revb3_ref_delta(dict(values) | {"R42": "1k"})
+
+
+# --- the +-12 V budget --------------------------------------------------------------------
+
+
+def _pm12v_loads(nodes, values, params) -> dict[str, float]:
+    """Worst-case and typical current on each of +12V and -12V, derived from the netlist's part
+    counts and the per-part figures in [pm12v_budget]. See that section's comments for every
+    figure's source."""
+    b = params["pm12v_budget"]
+    ih = params["ih_series"]
+
+    def count(net: str, value: str) -> int:
+        return len({r for r, *_ in nodes[net] if values.get(r) == value})
+
+    out = {}
+    for rail, sign in (("+12V", "p12"), ("-12V", "n12")):
+        n_ina = count(rail, "INA105KU")
+        n_97, n_92 = count(rail, "OPA4197IDR"), count(rail, "OPA4192IDR")
+        n_lm = count(rail, "LM339")
+        # loaded outputs: every INA105, 3 per OPA4197 package, one per buffered NI or task-PC net
+        bufs = len([n for n in nodes if n.endswith("_NI_BUF") or n.endswith("_TPC_BUF")])
+        outputs = n_ina + 3 * n_97 + bufs
+        amps = b["amps_per_quad"] * (n_97 + n_92)
+        mx = (n_ina * b["ina105_iq_max_ma"] + amps * b["opa4197_iq_max_ma_per_amp"] + n_lm * b["lm339_icc_max_ma"]
+              + outputs * b["signal_load_ma_per_output"] + b["rail_v_max_v"] / b["led_resistor_kohm"] / 0.99)
+        ty = (n_ina * b["ina105_iq_typ_ma"] + amps * b["opa4197_iq_typ_ma_per_amp"] + n_lm * b["lm339_icc_typ_ma"]
+              + 12.0 / b["led_resistor_kohm"])
+        if rail == "+12V":
+            p_out = 2 * b["iso_rail_v_max_v"] * b["iso_rail_load_ma"] / 1000
+            mx += ih["no_load_input_current_ma"] + p_out / (ih["efficiency_pct"] / 100 * b["u2_v_in_min_v"]) * 1000
+            p_typ = 2 * ih["v_out_v"] * b["iso_board_load_ma_per_rail"] / 1000
+            ty += ih["no_load_input_current_ma"] + p_typ / (ih["efficiency_pct"] / 100 * ih["v_in_nom_v"]) * 1000
+        out[f"{sign}_max_ma"], out[f"{sign}_typ_ma"] = mx, ty
+    return out
+
+
+def _check_pm12v_budget_within_fuses(nodes, values, params) -> dict[str, float]:
+    b = params["pm12v_budget"]
+    loads = _pm12v_loads(nodes, values, params)
+    for key, got in loads.items():
+        assert b[key] == pytest.approx(got, abs=0.06), f"[pm12v_budget] {key} = {b[key]} but the netlist gives {got:.2f}"
+    hold_a = _fuse_hold_at(params, "polyfuse_1206l050", b["fuse_ambient_c"])
+    assert FUSE_AMBIENT_C == b["fuse_ambient_c"]
+    assert b["f2_f3_hold_35c_a"] == pytest.approx(hold_a, abs=5e-4)
+    assert values["F2"] == values["F3"] == "1206L050/15YR"
+    for fuse, key in (("F2", "p12_max_ma"), ("F3", "n12_max_ma")):
+        margin = hold_a * 1000 / loads[key]
+        assert margin >= b["margin_floor"], (
+            f"{fuse} holds {hold_a * 1000:.0f} mA at {FUSE_AMBIENT_C} C against {loads[key]:.0f} mA: "
+            f"{margin:.2f}x, under the {b['margin_floor']}x floor"
+        )
+    assert b["f2_margin"] == pytest.approx(hold_a * 1000 / loads["p12_max_ma"], abs=0.01)
+    assert b["f3_margin"] == pytest.approx(hold_a * 1000 / loads["n12_max_ma"], abs=0.01)
+    # the isolated side's own load stays under the preload bound the budget assumes
+    assert b["iso_board_load_ma_per_rail"] <= b["iso_rail_load_ma"]
+    return loads
+
+
+def test_pm12v_budget_within_fuses(nodes, values, params):
+    _check_pm12v_budget_within_fuses(nodes, values, params)
+
+
+def test_pm12v_budget_within_fuses_fires_on_added_op_amps(nodes, values, params):
+    """Ten more INA105s on each rail: the table goes stale and the margin falls."""
+    extra = [(f"U9{i:03d}", "7", "", "power_in") for i in range(10)]
+    extra_n = [(f"U9{i:03d}", "4", "", "power_in") for i in range(10)]
+    corrupted = dict(nodes)
+    corrupted["+12V"] = list(nodes["+12V"]) + extra
+    corrupted["-12V"] = list(nodes["-12V"]) + extra_n
+    vals = dict(values) | {f"U9{i:03d}": "INA105KU" for i in range(10)}
+    with pytest.raises(AssertionError, match=r"\[pm12v_budget\] p12_max_ma"):
+        _check_pm12v_budget_within_fuses(corrupted, vals, params)
+
+
+def test_pm12v_budget_within_fuses_fires_when_the_margin_falls(nodes, values, params):
+    """The budget's own numbers kept in step but a 0.25 A (derated) fuse in F2: under the floor."""
+    corrupted = copy_params = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
+    corrupted["polyfuse_1206l050"]["i_hold_vs_ambient_a"] = {"-40": 0.25, "85": 0.25}
+    corrupted["pm12v_budget"]["f2_f3_hold_35c_a"] = 0.25
+    with pytest.raises(AssertionError, match=r"under the 1\.5x floor"):
+        _check_pm12v_budget_within_fuses(nodes, values, corrupted)
+
+
+# --- ERC: only the named transitional findings ------------------------------------------------
+
+ERC_REPORT = Path(__file__).parents[2] / "hardware" / "breakout" / "erc.rpt"
+
+
+def _erc_findings(text: str) -> tuple[list[str], set[tuple[str, str]]]:
+    """(severities, {(rule, global label)}) for every finding in an ERC report."""
+    findings, severities = set(), []
+    for m in re.finditer(r"\[(\w+)\]: [^\n]*\n\s*; (\w+)\n\s*@[^\n]*?(?:Global Label '([^']+)')?\n", text):
+        findings.add((m.group(1), m.group(3) or ""))
+        severities.append(m.group(2))
+    return severities, findings
+
+
+def _check_erc_findings(text: str) -> None:
+    severities, findings = _erc_findings(text)
+    assert "error" not in severities, "ERC reports an error"
+    allowed = ERC_BASELINE_WARNINGS | TASK_4_DAC_LABELS
+    assert findings <= allowed, (
+        f"ERC findings beyond the baseline and Task 4's eight DAC labels: {sorted(findings - allowed)}"
+    )
+    assert len(severities) == len(findings), "an ERC finding is reported twice"
+
+
+def test_erc_findings_are_the_named_transitional_ones():
+    """After this task ERC reports no error, the two baseline warnings and one isolated-label
+    warning for each of the eight `<src>_DAC` labels that plan Task 4's DACs will drive. Any
+    other finding fails here; nothing is silenced by class."""
+    text = ERC_REPORT.read_text()
+    _check_erc_findings(text)
+    _sev, found = _erc_findings(text)
+    assert found == ERC_BASELINE_WARNINGS | TASK_4_DAC_LABELS, "a named finding is missing (Task 4 landed? update the list)"
+
+
+def test_erc_findings_fire_on_an_unnamed_warning():
+    text = ERC_REPORT.read_text() + "[unconnected_wire_endpoint]: x\n    ; warning\n    @(1 mm, 2 mm): Wire\n"
+    with pytest.raises(AssertionError, match=r"beyond the baseline"):
+        _check_erc_findings(text)
+
+
+def test_erc_findings_fire_on_an_error():
+    text = ERC_REPORT.read_text() + "[pin_not_driven]: x\n    ; error\n    @(1 mm, 2 mm): Pin 1\n"
+    with pytest.raises(AssertionError, match=r"ERC reports an error"):
+        _check_erc_findings(text)

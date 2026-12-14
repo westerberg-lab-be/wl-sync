@@ -243,7 +243,10 @@ NON_ISO_NETS = [
 RAIL_BYPASS_EXPECTED = {
     # Rev B (2026-12-07): -8 on each of +12V/AGND and -12V/AGND -- the 8 ADG1206 muxes
     # (mux-intan, Task 10c) and their decouplers left with the mux bank (design §3.2).
-    ("+12V", "AGND"): 27,          # C1 (10uF), C2 (100nF) -- entry bulk+small, brief Step
+    # Rev B three-sided, Task 2 (2026-12-13): -1 on each of +12V/AGND and -12V/AGND: U22 (the PD
+    # TIA) and U28 (MISC1's INA105) and their decouplers left, mic 2's OPA4197 U77 and its pair
+    # (C165/C166) arrived: -2 + 1 on each rail.
+    ("+12V", "AGND"): 26,          # C1 (10uF), C2 (100nF) -- entry bulk+small, brief Step
                                    # 1; +15 from analog-frontend.kicad_sch's own 15 op-amp
                                    # packages (Task 10a); +7 from analog-ni.kicad_sch's own
                                    # 7 quad-buffer packages (Task 10b); +8 from
@@ -253,7 +256,7 @@ RAIL_BYPASS_EXPECTED = {
                                    # decouplers now sit here -- see the -12V/AGND entry);
                                    # +1 (C159) from that same sheet's SECOND LM339, U76,
                                    # the frame-time input pair (2026-08-16)
-    ("-12V", "AGND"): 24,  # rev B: 32 -> 24, see +12V/AGND          # C3, C4 -- ditto, -12V rail; +15 (Task 10a) +7 (Task
+    ("-12V", "AGND"): 23,  # rev B: 32 -> 24, see +12V/AGND; three-sided Task 2: 24 -> 23          # C3, C4 -- ditto, -12V rail; +15 (Task 10a) +7 (Task
                                    # 10b) +8 (Task 10c), same reasoning as +12V/AGND above.
                                    # NOTHING from comparators.kicad_sch (Task 10d): that
                                    # sheet's own LM339 originally ran on +-12V, which was a

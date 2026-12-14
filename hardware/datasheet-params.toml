@@ -251,6 +251,18 @@ i_k_input_current_ma = -50.0
 v_ivr_low = "(V-) - 0.1"         # input voltage range, B-version spec
 v_ivr_high = "(V+) - 2.0"
 output_type = "open collector, emitters common to V-"
+# Unused sections (rev B three-sided, Task 2, 2026-12-13): the PD1, PD2 and MISC1 sections of U54.
+# SLCS006Z contains no unused-comparator paragraph (the whole document was searched for
+# "unused", "not used" and "floating": the only hits are the two NC pins, Table 5-1, PDF p.4,
+# "leave floating or GND"). The tie-off is derived from two facts it does give: the output is an
+# open collector (7.1 Overview and 7.3 Feature Description, PDF p.19; Table 5-1 p.4), so an
+# unconnected output sinks and dissipates nothing; and the input range is (V-) - 0.1 to (V+) - 2.0 V
+# with absolute maximum inputs -0.3 to 36 V (6.5 Recommended Operating Conditions, PDF p.6; 6.2
+# Absolute Maximum Ratings, PDF p.5). '+' goes to AGND (the part's own V-, inside the range) and '-'
+# to +3V3 (3.3 V, inside the range), so the output is defined (low, transistor on) and no input
+# floats; the output carries a no-connect. The same arrangement U76's two spare sections use.
+unused_section_tieoff = "IN+ to V- (AGND), IN- to +3V3, OUT unconnected; no unused-comparator guidance in SLCS006Z"
+unused_section_pages = ["PDF p.4 (Table 5-1)", "PDF p.5 (6.2)", "PDF p.6 (6.5)", "PDF p.19 (7.1, 7.3)"]
 output_short_to_gnd = "unlimited duration"
 output_short_to_vcc = "can cause destruction"
 t_j_range_lm339x_c = [0.0, 70.0]
@@ -520,6 +532,108 @@ at once, and the rev-A logic and TMR shares, which rev B only shrinks. Rev A's 6
 the same sum with its LEDs nearer their typical current; at its 30 LEDs this method gives
 about 699 mA. The external supply's +5 V requirement follows: 0.65 A, with the +-2 %
 tolerance finding F1 made load-bearing."""
+
+[yageo_rt0603_precision]
+# Rev B three-sided, Task 2 (2026-12-13): the two new microphone-filter values, in the thin-film
+# family [R47]'s RT0603BRD0711KL comes from. Stock checked at DigiKey on 2026-12-13 through the
+# Product Information API (credentials from the environment). The Yageo datasheet is NOT in the
+# prefab folder and was not downloaded (no download without the user's per-file yes), so the
+# document's page is not cited: the figures below are DigiKey's parametric record of the part, not
+# the datasheet's own table. Needs the user's yes to read the datasheet and cite its page.
+series = "RT0603 (thin film, 0603)"
+mpn_7k32 = "RT0603BRD077K32L"
+mpn_14k = "RT0603BRD0714KL"
+manufacturer = "Yageo"
+tolerance_pct = 0.1              # DigiKey: +-0.1 %
+tcr_ppm_per_c = 25.0             # DigiKey: +-25 ppm/C
+package = "0603 (1608 Metric)"
+stock_digikey_7k32 = 11066       # checked 2026-12-13, Active, YAG1734CT-ND cut tape
+stock_digikey_14k = 6482         # checked 2026-12-13, Active, YAG1531CT-ND cut tape
+quantity_per_board = 4           # R48 R49 R270 R271 (7.32k), R50 R51 R272 R273 (14.0k): four each
+datasheet_url = "https://yageogroup.com/content/datasheet/asset/file/PYU-RT_1-TO-0-01_ROHS_L"
+datasheet_page = "not read"
+feeds = ["AMD1 goal 1"]
+
+[pm12v_budget]
+# Rev B three-sided, Task 2 (2026-12-13; AMD2 section 8): the +12 V and -12 V rails' load
+# against F2 and F3 ([polyfuse_1206l050]). There was no derived figure before. test_netlist.py's
+# RAIL_LOAD_MA carried hand-declared 97/121 mA (+12 V) and 54/66 mA (-12 V) from finding M7,
+# not tied to the netlist; this section replaces them, and tests/hardware/test_netlist.py
+# test_pm12v_budget_within_fuses re-derives every count below from the netlist, so a part added
+# on either rail fails the margin test instead of leaving this table stale. Task 6 adds the
+# DACs' share (their datasheets are not in the prefab folder yet).
+#
+# The rails: +12V is the external supply through F2 and D1 (SS14); -12V through F3 and D2.
+# F1 (the fan feed) is a separate branch off P12_RAW and is not on +12V.
+#
+fuse_ambient_c = 35.0            # test_netlist.py FUSE_AMBIENT_C: the sealed chassis, pessimistic
+#
+# Per-part currents are each rail's own current, at the maximum over temperature where the
+# datasheet gives one, in mA:
+ina105_iq_max_ma = 2.0           # [ina105] i_q_max_ma; TI SBOS145B p.6 (PDF), IQ +-2 mA max, +-1.5 typ
+ina105_iq_typ_ma = 1.5
+opa4197_iq_max_ma_per_amp = 1.5  # TI SBOS737C p.8 (PDF): IQ 1 typ, 1.3 max at 25 C, 1.5 max -40..125 C
+opa4197_iq_typ_ma_per_amp = 1.0
+opa4192_iq_max_ma_per_amp = 1.5  # TI OPA4192 datasheet p.9 (PDF): IQ 1 typ, 1.2 max at 25 C, 1.5 max -40..125 C
+opa4192_iq_typ_ma_per_amp = 1.0
+lm339_icc_max_ma = 2.5           # [lm339], TI SLCS006Z p.1 and p.11 (PDF): four comparators, V+ 5..36 V, 1 typ, 2.5 max.
+                                 # +12V only: V- is AGND (see [lm339]). A package's ICC does not depend on how many
+                                 # of its sections are used, so U54's three freed sections (rev B three-sided Task 2)
+                                 # take nothing off the rail; only U76's removal (plan Task 5) would.
+lm339_icc_typ_ma = 1.0
+amps_per_quad = 4                # every OPA4197/OPA4192 amplifier draws IQ, tied off or not
+# Signal-output load, both rails, per loaded output: [engineering judgment], a bound, not a datasheet
+# figure. 5 V peak into 10 kohm. No output on these rails sees a DC load under 10 kohm: the mics' DA
+# stage 20 k (R45 + R46), the INA105 outputs a 10 k comparator series resistor and high-impedance
+# buffers, the buffers a 100 ohm into the NI. Counted on BOTH rails (a signal swings both ways).
+# Loaded outputs: 12 INA105, 3 per OPA4197 package (difference receiver and two Sallen-Key
+# sections; the fourth unit is an unloaded follower), and one per *_NI_BUF / *_TPC_BUF net.
+signal_load_ma_per_output = 0.5
+# D40 and D41, the rail-good LEDs, each through 2.2 kohm (R192, R193): V_rail / R, with the rail at
+# its maximum and the resistor at -1 %, LED drop taken as 0 V (a bound). Typical: 12.0 V / 2.2 k.
+rail_v_max_v = 13.2              # 12 V +10 %, the same tolerance [ih_series] gives its input
+led_resistor_kohm = 2.2
+led_max_ma = 6.06
+led_typ_ma = 5.45
+# U2, the IH1215D, makes the Intan side's +-15 V from +12 V ([ih_series]). The only isolated loads
+# are two INA105s, two linear regulators and their dividers (about 6 mA a rail: INA105 2 x 2.0 max,
+# TPS7A4901 IGND 0.8 mA at 100 mA out (TI TPS7A4901 datasheet, PDF p.6), ADP7182 IGND 150 uA max at 10 mA (ADI ADP7182 datasheet, PDF p.4),
+# dividers about 0.1 mA, outputs 2 x 0.5), but R258/R259 ([ih1215d_preload]) may be fitted at the
+# bench to bring each rail to 25 % of rating, so the budget takes the larger, 16.5 mA a rail.
+# Input current = no-load input current + output power / (efficiency x input voltage), which counts
+# the no-load loss twice and is therefore an upper bound.
+iso_board_load_ma_per_rail = 6.1
+iso_rail_load_ma = 16.5          # [ih1215d_preload] min_load_for_cross_regulation_ma
+iso_rail_v_max_v = 15.45         # [ih_series] 15 V +3 % set point
+u2_v_in_min_v = 10.8             # [ih_series] 12 V -10 %
+u2_in_max_ma = 77.6              # 20 + 2 x 15.45 x 16.5 / (0.82 x 10.8)
+u2_in_typ_ma = 38.6              # 20 + 2 x 15 x 6.1 / (0.82 x 12)
+# Totals (F2 sees p12, F3 sees n12), reproduced by test_pm12v_budget_within_fuses:
+#   +12V max = 12 x 2.0 + 36 amps x 1.5 + 2 x 2.5 + 42 x 0.5 + 6.06 + 77.6   = 187.6 mA
+#   -12V max = 12 x 2.0 + 36 amps x 1.5 +             42 x 0.5 + 6.06         = 105.1 mA
+p12_typ_ma = 100.1
+p12_max_ma = 187.6
+n12_typ_ma = 59.5
+n12_max_ma = 105.1
+f2_f3_hold_35c_a = 0.4435        # [polyfuse_1206l050] i_hold_vs_ambient_a, interpolated 23 C 0.50 and 40 C 0.42 at 35 C
+f2_margin = 2.36                 # 0.4435 / 0.1876
+f3_margin = 4.22                 # 0.4435 / 0.1051
+margin_floor = 1.5               # AMD2 section 8's floor for any added load
+# What changed against e7f0248 (the contract before Task 2): removed U22 (OPA2197, 2 amplifiers,
+# 3.0 mA a rail), U28 (INA105, 2.0 mA), their 2 + 1 outputs' signal loads and MISC1's task-PC
+# buffer output; added U77 (OPA4197, 4 amplifiers, 6.0 mA). Net +1.0 mA of quiescent current and
+# +0.5 mA of signal load on each rail.
+feeds = ["M7", "F2", "F3"]
+note = """The +12 V rail is 1.55 times the load M7 declared (121 mA), and -12 V 1.59 times (66 mA).
+M7's figures were typical-leaning and tied to no count; these are the worst case of every
+count in the netlist at its datasheet maximum. F2 (and F3) hold 0.4435 A at 35 C, so +12 V keeps
+a 2.36x margin and -12 V 4.22x, over AMD2's 1.5x floor. Headroom for Task 6's DACs at the 1.5x
+floor: 0.4435 / 1.5 - 0.1876 = 108 mA on +12 V, 190 mA on -12 V.
+
+The largest single term is U2's input current (77.6 mA), which exists only if R258/R259 are
+fitted to their 25 %-of-rating bound; without them it is about 38 mA. Taking U2 at the part's
+full 2 W rating (226 mA in) would leave only 1.32x on +12 V, which the isolated load cannot
+reach: two INA105s and two regulators draw about 6 mA a rail."""
 
 # ---------------------------------------------------------------------------
 # Sensors and instruments

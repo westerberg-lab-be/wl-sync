@@ -203,20 +203,26 @@ NOTE_DY = GRID(5.08)
 ALL_16_NETS = [
     "A_EYE_LX", "A_EYE_LY", "A_EYE_RX", "A_EYE_RY", "A_EYE_LP", "A_EYE_RP",
     "A_PD1", "A_PD2", "A_AMB", "A_ACC", "A_JOY_X", "A_JOY_Y", "A_MIC",
-    "A_MISC1", "A_MISC2", "A_MISC3",
+    "A_MIC2", "A_MISC2", "A_MISC3",
 ]
+# REV B THREE-SIDED, TASK 2: AI13 (J36 pin 26) carried A_MISC1 and now carries A_MIC2,
+# through the same buffer (U34) and 100 ohm (R91) that served it. The name changes, the
+# pin does not (MDR0_AI_PIN[13] = 26).
 assert len(ALL_16_NETS) == 16
 assert len(set(ALL_16_NETS)) == 16
 
 # The 9 of 16 that additionally reach the task PC (Task 10 Step 3's own literal list) --
 # deliberately NOT "fixed" to include pupil/photodiode/ambient/accelerometer/mic, per this
 # task's own explicit instruction to preserve that asymmetry.
+# REV B THREE-SIDED, TASK 2: MISC1 is removed, so its task-PC slot (AI6, J2 pin 25) is
+# None: the buffer unit is tied off (U36 unit 3) and the 100 ohm's ref (R100) is burned.
+# Mic 2 does NOT go to the task PC: mic 1 does not either (module docstring).
 TPC_CHANNEL_NAMES = [
     "A_EYE_LX", "A_EYE_LY", "A_EYE_RX", "A_EYE_RY",
-    "A_JOY_X", "A_JOY_Y", "A_MISC1", "A_MISC2", "A_MISC3",
+    "A_JOY_X", "A_JOY_Y", None, "A_MISC2", "A_MISC3",
 ]
 assert len(TPC_CHANNEL_NAMES) == 9
-assert all(n in ALL_16_NETS for n in TPC_CHANNEL_NAMES)
+assert all(n is None or n in ALL_16_NETS for n in TPC_CHANNEL_NAMES)
 
 # AI-channel-number assignment (this sheet's own declared choice -- see module docstring).
 NI_CHANNELS = list(zip(ALL_16_NETS, range(16)))
@@ -260,8 +266,8 @@ def lbl(sch, x, y, pins, pin_num, net):
     sch.label(net, px, py)
 
 
-def two_pin(sch, libname, symname, ref_prefix, value, x, y, net1, net2, footprint=""):
-    ref = sch.next_ref(ref_prefix)
+def two_pin(sch, libname, symname, ref_prefix, value, x, y, net1, net2, footprint="", ref=None):
+    ref = ref or sch.next_ref(ref_prefix)
     pins = sch.place(libname, symname, ref, value, x, y, footprint=footprint)
     lbl(sch, x, y, pins, "1", net1)
     lbl(sch, x, y, pins, "2", net2)
@@ -277,7 +283,7 @@ def decouple(sch, x, y, rail):
 # ---------------------------------------------------------------------------
 
 
-def buffer_bank(sch, x_buf, x_r, y0, channel_names, suffix, spare_tag):
+def buffer_bank(sch, x_buf, x_r, y0, channels, suffix, spare_tag, r_refs=None):
     """One bank of unity-gain buffer channels, 4 real op-amp units per OPA4192-value quad
     IC package, `ceil(len(channel_names)/4)` packages total. Each real channel: source net
     (`channel_names[i]`) -> op-amp `"+"` (unity-gain follower -- `"-"` shorted directly to
@@ -289,8 +295,15 @@ def buffer_bank(sch, x_buf, x_r, y0, channel_names, suffix, spare_tag):
     coincide with any real channel row (checked directly against this sheet's own
     coordinate-collision self-test, not merely reasoned about).
 
+    `channels` holds a source net per position, or None for a tied-off unit: the position
+    keeps its place in the package and still consumes its `next_ref("R")` (the 100 ohm's
+    ref is burned, not reused), so every later resistor keeps its number. `r_refs`, when
+    given, is one explicit ref per position (None entries mint normally): new parts on this
+    sheet take out-of-band refs this way, as other sheets' generators do.
+
     Returns the list of IC references placed, in package order.
     """
+    channel_names = channels
     ic_refs = []
     n = len(channel_names)
     n_ics = -(-n // 4)  # ceil division
@@ -305,12 +318,24 @@ def buffer_bank(sch, x_buf, x_r, y0, channel_names, suffix, spare_tag):
                 "Amplifier_Operational", "OPA4197xD", ref, "OPA4192IDR", x_buf, y,
                 unit=unit, footprint=FOOTPRINT_SOIC14,
             )
+            if name is None:
+                # Tied-off unit, exactly like a spare: "+" to AGND, "-" to its own OUT.
+                # Its 100 ohm is not placed but its ref is consumed.
+                sch.burn_refs({"R": 1})
+                spare_net = f"{spare_tag}_SPARE{4 * k + i}_FB"
+                lbl(sch, x_buf, y, pins, roles["plus"], "AGND")
+                lbl(sch, x_buf, y, pins, roles["minus"], spare_net)
+                lbl(sch, x_buf, y, pins, roles["out"], spare_net)
+                continue
             final_net = f"{name}{suffix}"
             buf_net = f"{final_net}_BUF"
             lbl(sch, x_buf, y, pins, roles["plus"], name)
             lbl(sch, x_buf, y, pins, roles["minus"], buf_net)
             lbl(sch, x_buf, y, pins, roles["out"], buf_net)
-            two_pin(sch, "Device", "R", "R", "100", x_r, y, buf_net, final_net, footprint=FOOTPRINT_R)
+            two_pin(
+                sch, "Device", "R", "R", "100", x_r, y, buf_net, final_net, footprint=FOOTPRINT_R,
+                ref=(r_refs[4 * k + i] if r_refs else None),
+            )
         for i in range(len(group), 4):
             unit = i + 1
             y = GRID(y0 + (4 * k + i) * ROW_DY)
@@ -429,7 +454,8 @@ def build() -> tuple[Sch, dict]:
         "    physically distinct from the task PC's own Connector 0 on",
         "    taskpc-digital.kicad_sch). Task 11 places the recording NI's Connector 1",
         "    (digital) separately.",
-        "(b) 9 of 16 (A_EYE_LX/LY/RX/RY, A_JOY_X/Y, A_MISC1-3 -- NOT pupil, photodiode,",
+        "(b) 8 of 16 (A_EYE_LX/LY/RX/RY, A_JOY_X/Y, A_MISC2-3; MISC1's unit is tied off, rev B",
+        "    three-sided -- NOT pupil, photodiode,",
         "    ambient, accelerometer or mic: that asymmetry is deliberate, spec's own",
         "    design, not 'fixed' here), to the task PC's Connector 0 -- Task 8 already",
         "    placed that connector and its own 9 global labels (A_EYE_LX_TPC etc.); this",

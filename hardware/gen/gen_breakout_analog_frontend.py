@@ -246,6 +246,19 @@ A_EYE_{LX,LY,RX,RY,LP,RP}_INN and A_{AMB,ACC,JOY_X,JOY_Y}_SHLD_IN, A_MISC{1,2,3}
 MISC lower dividers 19.6k, the mic's R44/R46 swapped and R47 11.0k, C0G mic capacitors, and
 BAV199 for D29/D30.
 
+REV B THREE-SIDED, TASK 2 (2026-12-13; AMD1 goals 1-3, AMD2 goals 2, 3 and 5). The coax side is gone.
+Eight stages are driven by on-board DAC outputs (the booth-fiber sheet, plan Task 4) through the
+global labels A_MIC_DAC, A_MIC2_DAC, A_ACC_DAC, A_JOY_X_DAC, A_JOY_Y_DAC, A_PD1_DAC, A_PD2_DAC and
+A_AMB_DAC: the mics' difference receivers take the label on the + leg (R44, R266) and AGND on the -
+leg; the four INA105s take it on + and AGND on -; the photodiode stages keep the 1.6k/6.8nF RC as
+the DAC's reconstruction filter. Removed with them: every BNC body (J20, J22, J24, J26, J29, with
+J28 and J57's ports), the 1k series parts, BAT54S/BAV199 clamps, 10 ohm shell bonds and shield
+legs, the photodiode TIAs and U22, and MISC1 with U28. Mic 1's Sallen-Key resistors move to 7.32k
+and 14.0k (0.1 %) for the PI's 20 kHz; mic 2 is the same chain in MISC1's place (refs from R266,
+C165, D50, U77, in `sch.ref_window`). MISC2 and MISC3 are the internal line-out taps: their signal
+legs take AO_R_BNC / AO_L_BNC (after R222 / R221) and their shield legs AO_GND_TPC. Every removed
+part's ref is burned (`sch.burn_refs`), so every surviving ref keeps its number.
+
 Consumes (Task 7, already committed on power.kicad_sch, same global-label names): `+12V`,
 `-12V`, `AGND`. Produces (this task's own net contract, spec Sec.3.2's "16 sources" table):
 `A_EYE_LX`, `A_EYE_LY`, `A_EYE_RX`, `A_EYE_RY`, `A_EYE_LP`, `A_EYE_RP`, `A_PD1`, `A_PD2`,
@@ -295,7 +308,6 @@ from kicad_sch import (
     pin_pos,
     write_project_stub,
 )
-from bnc_dual import BNC_DUAL_FOOTPRINT, DualBncAllocator  # noqa: E402
 
 OUT = Path(__file__).resolve().parent.parent / "breakout" / "sheets"
 BREAKOUT_ROOT_SCH = OUT.parent / "breakout.kicad_sch"
@@ -319,17 +331,6 @@ FOOTPRINT_HDR2X03 = "Connector_PinHeader_2.54mm:PinHeader_2x03_P2.54mm_Vertical"
 # (Conn_02x03_Top_Bottom -> Conn_02x03_Odd_Even) and pin assignment changed, to match this
 # footprint's own real pad geometry (fix round 3 confirmed it column-paired, not
 # row-paired -- see _atten_leg_pair()'s own docstring for the full derivation).
-FOOTPRINT_BNC = BNC_DUAL_FOOTPRINT  # FINDING F6, 2026-08-15.
-# Was Connector_Coaxial:BNC_PanelMountable_Vertical, whose connector axis is PERPENDICULAR
-# to the PCB -- a 9.65 mm barrel hole straight through the board. On a 430 x 240 mm board
-# lying flat in a 2U chassis those BNCs point at the lid, not at the panels all 31 are
-# supposed to emerge from. It also cost ~5,650 mm2 of pad and ~2,270 mm2 of removed copper
-# on EVERY layer, punched through a mixed-signal board carrying five ground domains.
-#
-# Now a right-angle DUAL jack with independently isolated shells (Amphenol RF 031-6575),
-# two ports per body. See hardware/gen/bnc_dual.py for the pairing and why no refdes moved,
-# and check_footprint_geometry.py for the assertions that keep the four signal pads
-# independent -- which is what the ten separately-routed per-connector shields depend on.
 FOOTPRINT_DSUB37 = (
     "wl-sync:DSUB-37_Pins_Horizontal_P2.77x2.84mm_EdgePinOffset9.90mm_Housed_"
     "MountingHolesOffset11.32mm_Drill1.1mm"
@@ -395,37 +396,14 @@ X_DIV_SHLD = GRID(99)     # MISC only: mirrored /1//2 divider resistors (SHIELD 
 X_DIFFAMP_MISC = GRID(118)
 
 # ---------------------------------------------------------------------------
-# TIA feedback -- FINDINGS F3 and M1, 2026-08-16. Was Rf=1M / Cf=3.3pF.
-#
-# F3, THE GAIN. 1M demanded 11 V out. An FDS100 is 13 mm2 at 0.30 A/W, so a display flip
-# patch at ~0.29 mW/cm2 delivers ~11.3 uA -- and 11.3 uA x 1M is 11.3 V, twice this
-# board's +-5 V analog convention and past both NI's and Intan's input range. The stage
-# clipped long before full scale. That matters more than a scaling error sounds: the
-# flat part is the bright part, and the EDGE these channels exist to time is what
-# survives, so the defect would have looked like "it works" on a scope. 180k puts peak
-# white near 2.0 V, which also lands inside the DAC's own 0-2.048 V span after finding D1.
-#
-# M1, THE COMPENSATION. 3.3pF was fitted for 1M against an assumed 300-500 pF of input
-# capacitance. Two things were wrong with that. Thorlabs publish the FDS100's capacitance
-# only at 20 V bias (24 pF); this design is forced into ZERO bias by the
-# no-power-in-the-booth constraint, where it is at maximum and unpublished -- estimated
-# 130-380 pF. With 3-5 m of coax on top, total input capacitance reaches 440-900 pF.
-#
-# 22pF at 180k is DELIBERATE OVER-COMPENSATION, not a fit. Stability needs
-# Cf >= sqrt(Cin / (2*pi*Rf*GBW)) = 8.9pF at 900pF; 22pF is stable to 5.5nF of input
-# capacitance, about 50 m of coax. It costs bandwidth -- -3 dB at 40 kHz -- which is still
-# four times the ~10 kHz these channels need. The stage stops depending on cable length
-# and on a diode capacitance nobody can look up.
-TIA_RF = "180k"   # E24, 1%
-TIA_CF = "22pF"
-# Out-of-band refdes for the two DNP gain-trim positions (finding F3) -- this sheet's own
-# R counter is pinned and its range fully spent, so an ordinary next_ref("R") would
-# collide with a sibling sheet that seeded past it.
-TIA_TRIM_REFS = {"A_PD1": "R196", "A_PD2": "R197"}
-
-X_TIA = GRID(90)          # photodiode TIA op-amp unit
-X_RF = GRID(90)           # Rf/Cf feedback, offset above/below the TIA
-RF_DY = GRID(8.89)
+# REV B THREE-SIDED, TASK 2 (2026-12-13): the photodiode TIAs are gone (AMD2 goal 5). The
+# hub amplifies the photodiodes inside the booth and the board's DAC outputs A_PD1_DAC and
+# A_PD2_DAC arrive here; R39/C49 and R41/C51 stay as the DAC's reconstruction filter
+# (1.6k/6.8nF, 14.6 kHz), so the A_PD1 and A_PD2 nets, and everything downstream of them,
+# are unchanged. Removed with them: U22 (OPA2197) and its two decoupling capacitors, Rf
+# (R38, R40), Cf (C48, C50), the DNP trim positions (R196, R197), the 1k series parts
+# (R34, R36), the 10 ohm shell bonds (R35, R37), the BAV199 clamps (D29, D30) and J20.
+# ---------------------------------------------------------------------------
 X_AAR = GRID(112)         # anti-alias RC low-pass
 X_AAC = GRID(128)
 
@@ -472,10 +450,9 @@ EYE_SHIELD_LEG = {  # channel -> (refdes, -In net). The shield net is ACCESIO_AG
     "A_EYE_RX": ("R227", "A_EYE_RX_INN"), "A_EYE_RY": ("R228", "A_EYE_RY_INN"),
     "A_EYE_LP": ("R229", "A_EYE_LP_INN"), "A_EYE_RP": ("R230", "A_EYE_RP_INN"),
 }
-BNC_SHIELD_LEG = {  # channel -> refdes. Shield net {name}_SHLD, -In net {name}_SHLD_IN.
-    "A_AMB": "R231", "A_ACC": "R232", "A_JOY_X": "R233", "A_JOY_Y": "R234",
-    "A_MISC1": "R235", "A_MISC2": "R236", "A_MISC3": "R237",
-}
+# REV B THREE-SIDED, TASK 2: R231-R237, the shield legs of the seven BNC-fed INA105
+# channels, are gone with the coax side (BNC_SHIELD_LEG is removed). The eye channels'
+# R225-R230 stay: the ACCESIO cable is still copper.
 X_SHIELD_LEG = GRID(55)   # beside the series 1k (X_R1K) and the shell bond (X_SHELLR)
 # MISC divider lower legs. 19.6k, not 10.0k, once the shield 1k is in: the divider then
 # comes out at /2 (SPICE 0.4997, 0.474-0.519 over tolerance), where rev A's 10.0k gave
@@ -489,9 +466,31 @@ DIVIDER_LOWER_VALUE = "19.6k 0.1%"
 # gain of 2 for an overall 1.000.
 MIC_R47_VALUE = "11.0k 0.1%"
 MIC_CAP_SUFFIX = " C0G"
-# D29/D30 (row 7): BAV199 on the 180k TIA summing node. <= 5 nA, ~2 pF, against the
-# BAT54S's <= 2 uA and ~10 pF. Same SOT-23 pinout, so the BAT54S symbol is reused.
-TIA_CLAMP_PART = "BAV199"
+# REV B THREE-SIDED, TASK 2 (AMD1 goal 1): the PI wants the microphone to 20 kHz. The two
+# Sallen-Key sections' resistors move from 12.1k/23.2k to 7.32k/14.0k, 0.1 % thin film,
+# with the four C0G capacitors unchanged (1.2nF/1.0nF and 1.5nF/220pF). See mic_channel().
+MIC_SK1_R = "7.32k 0.1%"
+MIC_SK2_R = "14.0k 0.1%"
+# Mic 2 is MISC1's row, on the refs MISC1 freed the use of (they are never reused): the
+# window starts every counter at the board-wide maximum at e7f0248 (R265, C164, D49, U76).
+MIC2_REF_WINDOW = {"R": 265, "C": 164, "D": 49, "U": 76}
+# What misc_channel("A_MISC1") consumed at e7f0248, burned in its place so every ref after
+# it holds: the BNC port (J27) and its /1//2 header (J28), the 1k and 10 ohm (R60, R61),
+# the two divider pairs (R62-R65), the clamp (D36), U28 and its two decouplers (C-refs
+# are minted in sequence, so burning two keeps every later C where it was).
+MISC1_BURN = {"J": 2, "R": 6, "D": 1, "U": 1, "C": 2}
+# One BNC front end consumed one J (the port), two R (1k, 10 ohm) and one D (the clamp).
+BNC_FRONT_END_BURN = {"J": 1, "R": 2, "D": 1}
+# The eight DAC input nets Task 4 drives (the DAC sheet does not exist yet).
+DAC_INPUT_NETS = (
+    "A_MIC_DAC", "A_MIC2_DAC", "A_ACC_DAC", "A_JOY_X_DAC", "A_JOY_Y_DAC",
+    "A_PD1_DAC", "A_PD2_DAC", "A_AMB_DAC",
+)
+# The line-out taps that MISC2 (right, AO 1) and MISC3 (left, AO 0) now receive, after
+# R222 and R221 (taskpc-digital). The nets keep their _BNC names: the J57 body is gone,
+# but renaming nets belongs to the placement and routing tasks (net classes, rules).
+MISC_TAP = {"A_MISC2": "AO_R_BNC", "A_MISC3": "AO_L_BNC"}
+AO_GND_NET = "AO_GND_TPC"
 
 X_NOTE1, Y_NOTE1 = GRID(240), GRID(20)
 X_NOTE2, Y_NOTE2 = GRID(240), GRID(90)
@@ -520,21 +519,23 @@ ACCESIO_SPARE_PINS = tuple(str(n) for n in range(26, 36)) + ("36", "37")  # DAC6
 # simply absent on the -8A card. Plus A_IN0/A_IN1 (36/37, the ACCES card's own auxiliary
 # inputs -- not part of this task's 16-source contract). All 12 marked no_connect.
 
-PLAIN_BNC_MAP = [  # (contract net, description)
-    ("A_AMB", "Ambient light sensor (battery-powered, in booth)"),
-    ("A_ACC", "Accelerometer motion energy (battery-powered custom device)"),
-    ("A_JOY_X", "Joystick X (battery-powered, in booth)"),
-    ("A_JOY_Y", "Joystick Y (battery-powered, in booth)"),
+PLAIN_BNC_MAP = [  # (contract net, description) -- now DAC-fed, kept under the old name
+    ("A_AMB", "Ambient light level (hub, via the DAC)"),
+    ("A_ACC", "Accelerometer motion energy (hub, via the DAC)"),
+    ("A_JOY_X", "Joystick X (hub, via the DAC)"),
+    ("A_JOY_Y", "Joystick Y (hub, via the DAC)"),
 ]
-MISC_MAP = [
-    ("A_MISC1", "Misc analog input 1 (panel BNC, /1//2 selectable)"),
+MISC_MAP = [  # MISC1 is removed; MISC2/3 are the internal line-out taps (AMD2 goal 3)
+    # The description text is the headers' Value (J30, J32). It keeps its rev A wording on
+    # purpose: a surviving ref keeps its value (plan Task 2, test_revb3_ref_delta), and the
+    # BOMs key on it. The line-out role is in the on-sheet notes.
     ("A_MISC2", "Misc analog input 2 (panel BNC, /1//2 selectable)"),
     ("A_MISC3", "Misc analog input 3 (panel BNC, /1//2 selectable)"),
 ]
 
 CONTRACT_NETS_PRODUCED = (
     [net for _, net, _ in ACCESIO_MAP]
-    + ["A_PD1", "A_PD2", "A_MIC"]
+    + ["A_PD1", "A_PD2", "A_MIC", "A_MIC2"]
     + [net for net, _ in PLAIN_BNC_MAP]
     + [net for net, _ in MISC_MAP]
 )
@@ -601,40 +602,14 @@ def bidirectional_clamp(sch, x, y, net_signal, net_hi, net_lo, value="BAT54S"):
     return ref
 
 
-def bnc_front_end(sch, x, y, name, desc, clamp_part="BAT54S"):
-    """The stage common to all 10 BNC-sourced channels: isolated BNC -> 1k series -> BAT54S
-    clamp to +-12V. Returns (clamp_net, shield_net) for the caller's own back-half to
-    consume -- clamp_net is the post-series-resistor node (BOTH the diode clamp's COM and
-    whatever comes next's own signal input); shield_net is the connector's OWN shell pin,
-    directly (no series element) -- the "senses centre against shield AT THE CONNECTOR"
-    requirement (spec Sec.5.6), not some already-processed version of it.
-
-    shield_net additionally gets its own 10R bond to AGND here (spec Sec.5.6: "The shield
-    ties to AGND through ~10 Ohm, providing the return and a DC reference") -- placed as a
-    THIRD, independent label on the same net (BNC shell pin, resistor's own far end, and
-    -- wired by the caller -- the receiving amplifier's reference input all share this one
-    label), not as a two_pin() bridging the connector itself (the connector's shell pin IS
-    already on shield_net directly; the 10R sits in a PARALLEL branch to AGND, not in series
-    between the connector and the amplifier).
-    """
-    ref, centre, shell = DualBncAllocator.for_sheet(sch).place_port(
-        sch, desc, x, y, footprint=FOOTPRINT_BNC
-    )
-    raw_net = f"{name}_RAW"
-    clamp_net = f"{name}_CLAMP"
-    shield_net = f"{name}_SHLD"
-    sch.label(raw_net, *pin_pos(x, y, centre))      # coax centre conductor
-    sch.label(shield_net, *pin_pos(x, y, shell))    # this port's OWN shell -- the 031-6575
-    # isolates each shell from its neighbour (not from the panel, corrected 2026-11-20:
-    # the insulating sub-plates do that), which is what lets these
-    # ten channels keep a separately-routed shield each (finding F6 / bnc_dual.py).
-    two_pin(sch, "Device", "R", "R", "1k", x + X_R1K, y, raw_net, clamp_net, footprint=FOOTPRINT_R)
-    two_pin(
-        sch, "Device", "R", "R", "10", x + X_SHELLR, y + SHELLR_DY, shield_net, "AGND",
-        footprint=FOOTPRINT_R,
-    )
-    bidirectional_clamp(sch, x + X_CLAMP, y, clamp_net, "+12V", "-12V", value=clamp_part)
-    return clamp_net, shield_net
+def burn_bnc_front_end(sch):
+    """Consume what one BNC front end used to mint (the port's J, the 1k and the 10 ohm
+    shell bond, the clamp) so every later ref on the sheet keeps its number. Rev B three-
+    sided, Task 2: no cable reaches these channels any more (AMD2 goal 2), so the coax
+    side -- isolated BNC, 1k series, BAT54S clamp to +-12V, 10 ohm shell bond -- is gone.
+    The 1k and the clamp protected a cable input; a DAC output on the same board needs
+    neither (AMD2 section 4: the builder keeps only what a DAC output needs)."""
+    sch.burn_refs(BNC_FRONT_END_BURN)
 
 
 def diffamp_ina105(sch, x, y, plus_net, minus_net, out_net):
@@ -678,9 +653,12 @@ def _shield_leg(sch, y, ref, shield_net, inn_net):
 
 
 def plain_bnc_channel(sch, y, name, desc):
-    clamp_net, shield_net = bnc_front_end(sch, X_SRC, y, name, desc)
-    inn_net = _shield_leg(sch, y, BNC_SHIELD_LEG[name], shield_net, f"{name}_SHLD_IN")
-    diffamp_ina105(sch, X_DIFFAMP, y, clamp_net, inn_net, name)
+    """ACC, JOY_X, JOY_Y and AMB (rev B three-sided, Task 2): one INA105 whose + input is
+    the stage's DAC net `{name}_DAC` and whose - input is AGND. The BNC, 1k, clamp, 10 ohm
+    shell bond and the shield leg (R231-R234) are removed. `{name}_DAC` is driven by the
+    booth-fiber sheet (Task 4)."""
+    burn_bnc_front_end(sch)
+    diffamp_ina105(sch, X_DIFFAMP, y, f"{name}_DAC", "AGND", name)
 
 
 def _atten_divider(sch, x_div, y, raw_net, tag):
@@ -808,13 +786,14 @@ def misc_channel(sch, y, name, desc):
     fix round 1 left open, that the two legs' own separately-settable jumpers could still
     be left in disagreeing positions by an assembly or field-reconfiguration mistake.
     """
-    clamp_net, shield_net = bnc_front_end(sch, X_SRC, y, name, desc)
-    # Rev B: the shield leg's 1k sits ahead of the divider, so the header's pin 2 and the
-    # shield-leg divider's upper resistor take SHLD_IN, mirroring R60/R66/R72 on the
-    # signal side. The 10R shell bond stays on the raw shield net.
-    shld_in = _shield_leg(sch, y, BNC_SHIELD_LEG[name], shield_net, f"{name}_SHLD_IN")
+    # REV B THREE-SIDED, TASK 2 (AMD2 goal 3): MISC2 and MISC3 are the internal line-out
+    # taps. The BNC side (J29, R66/R72, D37/D38, R67/R73, R236/R237) is gone; the signal leg
+    # takes the AO net after the 100 ohm (R222 for MISC2 = AO 1, right; R221 for MISC3 = AO
+    # 0, left) and the shield leg takes AO_GND_TPC. The dividers, the /1//2 header and the
+    # INA105 are unchanged.
+    burn_bnc_front_end(sch)
     sig_div, shld_div = _atten_leg_pair(
-        sch, X_DIV, X_DIV_SHLD, y, X_JUMPER, y + JUMPER_DY, clamp_net, shld_in, name, desc,
+        sch, X_DIV, X_DIV_SHLD, y, X_JUMPER, y + JUMPER_DY, MISC_TAP[name], AO_GND_NET, name, desc,
     )
     diffamp_ina105(sch, X_DIFFAMP_MISC, y, sig_div, shld_div, name)
 
@@ -887,54 +866,29 @@ def accesio_channel(sch, y, name, desc):
     diffamp_ina105(sch, X_DIFFAMP, y, clamp_net, inn_net, name)
 
 
-def _tia_channel(sch, y, x_tia, unit_pins, minus_pin, plus_pin, out_pin, name, clamp_net, shield_net):
-    """One photodiode's own TIA stage, using one unit of an already-placed dual op-amp.
-    "-" (minus_pin) = summing junction = clamp_net (photodiode cathode, via the common 1k
-    series + BAT54S clamp every channel gets); "+" (plus_pin) = shield_net, NOT AGND -- see
-    module docstring, topology 2, for why. Rf=1M/Cf=3.3pF feedback, then a single-pole
-    passive RC anti-alias low-pass (1.6k/6.8nF, fc ~14.6kHz) whose own R/C midpoint IS the
-    contract net `name` -- no separate output-labelling step needed.
-    """
-    lbl(sch, x_tia, y, unit_pins, minus_pin, clamp_net)
-    lbl(sch, x_tia, y, unit_pins, plus_pin, shield_net)
-    raw_net = f"{name}_RAWOUT"
-    lbl(sch, x_tia, y, unit_pins, out_pin, raw_net)
-    two_pin(sch, "Device", "R", "R", TIA_RF, X_RF, y - RF_DY, raw_net, clamp_net, footprint=FOOTPRINT_R)
-    two_pin(sch, "Device", "C", "C", TIA_CF, X_RF, y + RF_DY, raw_net, clamp_net, footprint=FOOTPRINT_C_SMALL)
-    # DNP TRIM POSITION in parallel with Rf -- finding F3. Gain is set by an estimate of
-    # display irradiance, not by a measurement, so bring-up needs a way to move it; a
-    # second resistor in parallel with Rf does that with ONE component and no rework.
-    # Deliberately a pad rather than a jumper: this is a summing junction at 180k, where a
-    # mechanical contact would be a leakage and noise liability. Unpopulated by default,
-    # so it contributes nothing until someone chooses a value.
-    two_pin(sch, "Device", "R", "R", "DNP", X_RF, y - 2 * RF_DY, raw_net, clamp_net,
-            footprint=FOOTPRINT_R, dnp=True, ref=TIA_TRIM_REFS[name])
-    two_pin(sch, "Device", "R", "R", "1.6k", X_AAR, y, raw_net, name, footprint=FOOTPRINT_R)
+def _pd_reconstruction_filter(sch, y, name):
+    """One photodiode channel's DAC reconstruction filter, the surviving half of its old
+    anti-alias stage: `{name}_DAC` -> 1.6k (R39/R41) -> `name`, then 6.8nF (C49/C51) to
+    AGND. 14.6 kHz, unchanged. The ref counters step over the TIA's Rf and Cf (R38/R40,
+    C48/C50), which are removed, so R39/C49 and R41/C51 hold their numbers."""
+    sch.burn_refs({"R": 1, "C": 1})
+    two_pin(sch, "Device", "R", "R", "1.6k", X_AAR, y, f"{name}_DAC", name, footprint=FOOTPRINT_R)
     two_pin(sch, "Device", "C", "C", "6.8nF", X_AAC, y, name, "AGND", footprint=FOOTPRINT_C_SMALL)
 
 
 def photodiode_channels(sch, y_pd1, y_pd2):
-    """Both photodiode channels share ONE OPA2197xD (dual): unit 1 -> PD1's TIA, unit 2 ->
-    PD2's TIA, unit 3 -> the package's own shared power pins (+-12V) plus decoupling. See
-    module docstring, topology 2, for the full TIA derivation (Rf/Cf sizing, why "+" is
-    shield-referenced not AGND-referenced).
-    """
-    clamp1, shield1 = bnc_front_end(sch, X_SRC, y_pd1, "A_PD1", "Photodiode 1 (passive, coax, photovoltaic mode)", clamp_part=TIA_CLAMP_PART)
-    clamp2, shield2 = bnc_front_end(sch, X_SRC, y_pd2, "A_PD2", "Photodiode 2 (passive, coax, photovoltaic mode)", clamp_part=TIA_CLAMP_PART)
+    """A_PD1 and A_PD2 (rev B three-sided, Task 2; AMD2 goal 5): the TIAs are gone. The hub
+    amplifies the photodiodes in the booth and the DAC drives `A_PD1_DAC`/`A_PD2_DAC`,
+    through the surviving RC (R39/C49, R41/C51) into the existing A_PD1/A_PD2 nets.
 
-    ref = sch.next_ref("U")
-    y_pwr = (y_pd1 + y_pd2) / 2
-    pins1 = sch.place("Amplifier_Operational", "OPA2197xD", ref, "OPA2197IDR", X_TIA, y_pd1, unit=1, footprint=FOOTPRINT_SOIC8)
-    pins2 = sch.place("Amplifier_Operational", "OPA2197xD", ref, "OPA2197IDR", X_TIA, y_pd2, unit=2, footprint=FOOTPRINT_SOIC8)
-    pinsp = sch.place("Amplifier_Operational", "OPA2197xD", ref, "OPA2197IDR", X_TIA, y_pwr, unit=3, footprint=FOOTPRINT_SOIC8)
-    lbl(sch, X_TIA, y_pwr, pinsp, "4", "-12V")
-    lbl(sch, X_TIA, y_pwr, pinsp, "8", "+12V")
-    decouple(sch, X_TIA - DECOUPLE_DX, y_pwr - DECOUPLE_DY, "+12V")
-    decouple(sch, X_TIA - DECOUPLE_DX, y_pwr + DECOUPLE_DY, "-12V")
-
-    _tia_channel(sch, y_pd1, X_TIA, pins1, "2", "3", "1", "A_PD1", clamp1, shield1)
-    _tia_channel(sch, y_pd2, X_TIA, pins2, "6", "5", "7", "A_PD2", clamp2, shield2)
-    return ref
+    Removed: J20, R34-R38, R40, C48, C50, D29, D30, R196, R197, U22 and U22's two
+    decoupling capacitors. Burned here, in the order the parts were minted, so that every
+    survivor keeps its ref."""
+    burn_bnc_front_end(sch)
+    burn_bnc_front_end(sch)
+    sch.burn_refs({"U": 1, "C": 2})  # U22 and its +12V/-12V decouplers
+    _pd_reconstruction_filter(sch, y_pd1, "A_PD1")
+    _pd_reconstruction_filter(sch, y_pd2, "A_PD2")
 
 
 def _sallen_key_unity(sch, x, y, x_r, unit_pins, plus_pin, minus_pin, out_pin, in_net, out_net, ra, rb, ca, cb):
@@ -958,28 +912,35 @@ def _sallen_key_unity(sch, x, y, x_r, unit_pins, plus_pin, minus_pin, out_pin, i
     lbl(sch, x, y, unit_pins, minus_pin, out_net)  # unity-gain follower feedback
 
 
-def mic_channel(sch, y, name, desc):
-    """A_MIC: difference receive (discrete 4R network, unit 1 of a quad) + two cascaded
-    Sallen-Key sections (units 2, 3) = 4th-order ~12kHz Butterworth low-pass, all on ONE
-    OPA4197xD -- "two Sallen-Key sections on the buffer already present" (spec Sec.6.4). See
-    module docstring, topology 3, for the full derivation (why INA105 can't fill this role,
-    why reusing one quad package rather than adding a filter-specific part is "no new part
-    types").
+def mic_channel(sch, y, name, desc, burn_front_end=True):
+    """A_MIC / A_MIC2: difference receive (discrete 4R network, unit 1 of a quad) + two
+    cascaded Sallen-Key sections (units 2, 3) = 4th-order 20 kHz Butterworth low-pass, all
+    on ONE OPA4197xD -- "two Sallen-Key sections on the buffer already present" (spec
+    Sec.6.4). See module docstring, topology 3, for why INA105 can't fill this role.
 
-    4th-order Butterworth cascade Q values (standard 2-biquad table): Q1=0.5412 (section 1,
-    lower Q), Q2=1.3066 (section 2, higher Q). Equal-R Sallen-Key design method: with
-    R1=R2=R, Q = 0.5*sqrt(C1/C2), so C1 = 4*Q^2*C2; choosing a convenient C2 and solving
-    R = 1/(2*pi*f0*sqrt(C1*C2)) for f0=12kHz:
-      Section 1: C2=1.0nF, C1=4*0.5412^2*1.0nF=1.172nF -> nearest standard 1.2nF;
-                 R = 1/(2*pi*12000*sqrt(1.2nF*1.0nF)) = 12.1k (E96).
-                 Actual: Q=0.5*sqrt(1.2/1.0)=0.548, f0=12.0kHz.
-      Section 2: C2=220pF, C1=4*1.3066^2*220pF=1502pF -> nearest standard 1.5nF;
-                 R = 1/(2*pi*12000*sqrt(1.5nF*220pF)) = 23.2k (E96).
-                 Actual: Q=0.5*sqrt(1500/220)=1.306, f0=11.9kHz.
-    Both sections landing within ~1% of the target f0/Q using standard-value parts is the
-    expected/normal outcome of this design method, not a fudge.
+    REV B THREE-SIDED, TASK 2. The input is the stage's DAC net `{name}_DAC` on the +
+    leg (R44 and its twin); the - leg (R46) goes to AGND. The coax side (BNC, 1k, BAT54S,
+    10 ohm shell bond) is gone. Both mics share this function: mic 2 is placed by build()
+    inside `sch.ref_window(MIC2_REF_WINDOW)`, in MISC1's row.
+
+    20 kHz (AMD1 goal 1, the PI's figure). Equal-R Sallen-Key, Q = 0.5*sqrt(C1/C2) and
+    f0 = 1/(2*pi*R*sqrt(C1*C2)), keeping the capacitors and re-solving R for f0 ~ 20 kHz:
+      Section 1: C1 = 1.2nF, C2 = 1.0nF  ->  Q = 0.548;  R = 7.32k gives f0 = 19.85 kHz.
+      Section 2: C1 = 1.5nF, C2 = 220pF  ->  Q = 1.306;  R = 14.0k gives f0 = 19.8  kHz.
+    Both sections' Q stay at the Butterworth targets (0.5412, 1.3066) within 1.2 %. The
+    cascade, evaluated numerically, is f-3dB = 19.93 kHz, 0.34 dB down at 15 kHz, with
+    0.053 dB of passband peaking (at 9.4 kHz). The OPA4197 (10 MHz GBW, 20 V/us slew) has
+    the margin: GBW is 500 x f0, and a 10 V peak at 20 kHz needs 1.26 V/us, 6 % of the
+    slew rate. The resistors are 0.1 % thin film.
+
+    GAIN. The 1k series resistor that sat ahead of the + leg is gone with the coax side, so
+    the + leg's divider is 11.0k / (10.0k + 11.0k) = 0.5238, not exactly 1/2, and the stage
+    gain is 2 x 0.5238 = 1.048 (+0.40 dB) against rev A's 1.000. R47 keeps its value by
+    the brief; the factor is a fixed constant the DAC's codes absorb (module docstring).
     """
-    clamp_net, shield_net = bnc_front_end(sch, X_SRC, y, name, desc)
+    if burn_front_end:
+        burn_bnc_front_end(sch)
+    dac_net = f"{name}_DAC"
 
     ref = sch.next_ref("U")
     pins1 = sch.place("Amplifier_Operational", "OPA4197xD", ref, "OPA4197IDR", X_MIC_DA, y, unit=1, footprint=FOOTPRINT_SOIC14)
@@ -1002,11 +963,13 @@ def mic_channel(sch, y, name, desc):
     # REV B (Task 3, ECO row 4): the signal (clamp) side drives the "+" node (DAP) and the
     # shield side the "-" node (DAN). Rev A had them the other way round, which made A_MIC
     # -0.909 x the microphone (SPICE, phase +177 deg at 200 Hz); every other channel is
-    # non-inverting. R44 and R46 keep their refs and swap only the far pad's net; R47 is
-    # 11.0k so the + leg's divider (1k + 10.0k + 11.0k) is exactly 1/2.
-    two_pin(sch, "Device", "R", "R", "10.0k 0.1%", X_MIC_DA_R, y - GRID(6.35), clamp_net, node_plus, footprint=FOOTPRINT_R)
+    # non-inverting. R44 and R46 keep their refs and swap only the far pad's net. Rev B
+    # three-sided: R44's far pad is the DAC net and R46's is AGND (the - leg of a difference
+    # receiver with nothing to reject); R47 stays 11.0k, so the gain is now 1.048 -- see the
+    # docstring, GAIN.
+    two_pin(sch, "Device", "R", "R", "10.0k 0.1%", X_MIC_DA_R, y - GRID(6.35), dac_net, node_plus, footprint=FOOTPRINT_R)
     two_pin(sch, "Device", "R", "R", "10.0k 0.1%", X_MIC_DA_R, y - GRID(19.05), node_minus, da_out, footprint=FOOTPRINT_R)
-    two_pin(sch, "Device", "R", "R", "10.0k 0.1%", X_MIC_DA_R, y + GRID(6.35), shield_net, node_minus, footprint=FOOTPRINT_R)
+    two_pin(sch, "Device", "R", "R", "10.0k 0.1%", X_MIC_DA_R, y + GRID(6.35), "AGND", node_minus, footprint=FOOTPRINT_R)
     two_pin(sch, "Device", "R", "R", MIC_R47_VALUE, X_MIC_DA_R, y + GRID(19.05), node_plus, "AGND", footprint=FOOTPRINT_R)
     lbl(sch, X_MIC_DA, y, pins1, "2", node_minus)
     lbl(sch, X_MIC_DA, y, pins1, "3", node_plus)
@@ -1014,8 +977,8 @@ def mic_channel(sch, y, name, desc):
 
     # -- Sallen-Key sections 1 and 2 --
     sk1_out = f"{name}_S1"
-    _sallen_key_unity(sch, X_MIC_SK1, y, X_MIC_SK1_R, pins2, "5", "6", "7", da_out, sk1_out, "12.1k", "12.1k", "1.2nF" + MIC_CAP_SUFFIX, "1.0nF" + MIC_CAP_SUFFIX)
-    _sallen_key_unity(sch, X_MIC_SK2, y, X_MIC_SK2_R, pins3, "10", "9", "8", sk1_out, name, "23.2k", "23.2k", "1.5nF" + MIC_CAP_SUFFIX, "220pF" + MIC_CAP_SUFFIX)
+    _sallen_key_unity(sch, X_MIC_SK1, y, X_MIC_SK1_R, pins2, "5", "6", "7", da_out, sk1_out, MIC_SK1_R, MIC_SK1_R, "1.2nF" + MIC_CAP_SUFFIX, "1.0nF" + MIC_CAP_SUFFIX)
+    _sallen_key_unity(sch, X_MIC_SK2, y, X_MIC_SK2_R, pins3, "10", "9", "8", sk1_out, name, MIC_SK2_R, MIC_SK2_R, "1.5nF" + MIC_CAP_SUFFIX, "220pF" + MIC_CAP_SUFFIX)
 
     # -- Spare 4th channel: safely tied off (unity-gain follower, "+" defined to AGND) --
     spare_fb = f"{name}_SPARE_FB"
@@ -1062,10 +1025,21 @@ def build() -> tuple[Sch, dict]:
         accesio_channel(sch, Y0 + i * ROW_DY, name, desc)
 
     photodiode_channels(sch, Y0 + 6 * ROW_DY, Y0 + 7 * ROW_DY)
-    mic_channel(sch, Y0 + 8 * ROW_DY, "A_MIC", "Microphone (battery-powered, in booth)")
+    mic_channel(sch, Y0 + 8 * ROW_DY, "A_MIC", "Microphone 1 (hub, via the DAC)")
 
     for i, (name, desc) in enumerate(PLAIN_BNC_MAP):
         plain_bnc_channel(sch, Y0 + (9 + i) * ROW_DY, name, desc)
+
+    # Mic 2 takes MISC1's place in the contract (its NI channel, its comparator-free slot).
+    # Its parts take refs from R266, C165, D50 and U77 up inside the window (the counters are
+    # restored on exit), and what MISC1 would have consumed is burned right after, so MISC2
+    # and MISC3 keep every ref they had. MISC2 and MISC3 move up into rows 13 and 14 and mic 2
+    # sits in row 15: in MISC1's own row (13) the mic's decoupling pair (which sits half a
+    # row above its row) lands on row 12's INA105 decouplers, label for label, and joins +12V
+    # to AGND. Row 15 has nothing above it that reaches that far.
+    with sch.ref_window(MIC2_REF_WINDOW):
+        mic_channel(sch, Y0 + 15 * ROW_DY, "A_MIC2", "Microphone 2 (hub, via the DAC)", burn_front_end=False)
+    sch.burn_refs(MISC1_BURN)
 
     for i, (name, desc) in enumerate(MISC_MAP):
         misc_channel(sch, Y0 + (13 + i) * ROW_DY, name, desc)
@@ -1121,38 +1095,41 @@ def build() -> tuple[Sch, dict]:
         sch.text(line, X_NOTE2, Y_NOTE2 + (13 + line_idx) * NOTE_DY)
 
     for line_idx, line in enumerate([
-        "Photodiodes (A_PD1/A_PD2, spec Sec.6.3.1): PASSIVE, so the input stage is a",
-        "transimpedance amplifier, not a difference amp. Photodiode lives at the remote",
-        "sensor (not on this board, like the mic/accelerometer/joystick) -- cathode on",
-        "the coax centre (TIA summing junction, op-amp '-'), anode on the shield.",
-        "Non-inverting input ('+') is referenced to the LOCAL SHIELD, not AGND: feedback",
-        "forces the summing junction to track '+', so both photodiode terminals sit at",
-        "the shield's own local potential at every instant -- true photovoltaic (zero-",
-        "bias) operation survives a shield disturbance instead of that disturbance",
-        "appearing as a real bias voltage across the diode.",
-        "One OPA2197xD (dual, TI OPA197 family, CMOS input, ~10MHz GBW) covers both",
-        "channels. Rf=1M/Cf=3.3pF (Cf sized for 6m coax, ~600pF, via",
-        "Cf=sqrt(Cin/(2*pi*Rf*GBW)); closed-loop BW ~51.5kHz, comfortably above the",
-        "~10kHz these channels need -- spec's own 3-5m/300-500pF worked example lands",
-        "~57kHz the same way). Single-pole passive RC anti-alias low-pass follows",
-        "(1.6k/6.8nF, fc~14.6kHz) -- 'a low-pass that doubles as anti-aliasing'.",
+        "Photodiodes (A_PD1/A_PD2), REV B THREE-SIDED (AMD2 goal 5): the TIAs, U22 and the",
+        "coax side are gone. The hub amplifies both photodiodes in the booth and the board's",
+        "DAC drives A_PD1_DAC / A_PD2_DAC, which reach A_PD1 / A_PD2 through the surviving",
+        "1.6k/6.8nF low-pass (R39/C49, R41/C51, fc 14.6 kHz), now the DAC's reconstruction",
+        "filter. A_PD1/A_PD2 and everything downstream of them are unchanged.",
+        "",
+        "Every *_DAC net on this sheet is driven by the booth-fiber sheet (plan Task 4).",
+        "The eight inputs: A_MIC_DAC, A_MIC2_DAC, A_ACC_DAC, A_JOY_X_DAC, A_JOY_Y_DAC,",
+        "A_PD1_DAC, A_PD2_DAC, A_AMB_DAC. Each is the only input to its stage, AGND-referenced.",
+        "No clamp, series 1k or shield leg: no cable reaches these inputs.",
+        "",
+        "The six ACCESIO eye channels keep their 1k, BAT54S clamp and shield leg: that cable",
+        "is still copper, from a separately-earthed PC.",
     ]):
         sch.text(line, X_NOTE3, Y_NOTE3 + line_idx * NOTE_DY)
 
     for line_idx, line in enumerate([
-        "Microphone (A_MIC, spec Sec.6.4): NI X-series has no anti-alias filter and the",
-        "mic is the only broadband source. Cutoff is set by INTAN, not NI -- Intan",
-        "samples at 30kHz (Nyquist 15kHz), tighter than NI's 20kHz at a 40kHz scan; a",
-        "2nd-order section is only ~4dB down at 15kHz, hence 4th order: two Sallen-Key",
-        "sections 'on the buffer already present'. One OPA4197xD (quad) provides: unit 1",
-        "= discrete 4-resistor (10.0k 0.1%) unity-gain difference receiver (INA105 can't",
-        "fill this role -- its internal network can't be reconfigured into a filter);",
-        "units 2/3 = two cascaded unity-gain Sallen-Key low-pass sections, 4th-order",
-        "Butterworth at ~12kHz (Q1=0.5412/Q2=1.3066, standard cascade table; equal-R",
-        "design method -- see mic_channel()'s own docstring for the full component-value",
-        "derivation); unit 4 = spare, tied off ('+' to AGND, unity-gain follower).",
+        "Microphones (A_MIC, A_MIC2): the DAC drives the difference receiver's + leg (R44 and",
+        "its twin), the - leg (R46) is AGND. Two Sallen-Key sections follow, 4th-order",
+        "Butterworth at the PI's 20 kHz (AMD1 goal 1): 7.32k/7.32k with 1.2nF/1.0nF C0G",
+        "(Q 0.548) and 14.0k/14.0k with 1.5nF/220pF C0G (Q 1.306), 0.1 % thin film.",
+        "f-3dB 19.9 kHz, passband peaking 0.05 dB, on the OPA4197 (10 MHz, 20 V/us).",
+        "Gain 1.048: R47 (11.0k) was sized for a 1k series resistor that is gone.",
+        "Unit 4 of each quad is tied off. Mic 2 records at AI13 (J36 pin 26), not at the task PC.",
     ]):
         sch.text(line, X_NOTE4, Y_NOTE4 + line_idx * NOTE_DY)
+
+    for line_idx, line in enumerate([
+        "REV B THREE-SIDED: MISC1 is removed (mic 2 takes its row and its NI channel). MISC2",
+        "and MISC3 are now the internal line-out taps (AMD2 goal 3): MISC2 receives AO 1",
+        "(right, after R222) and MISC3 AO 0 (left, after R221), each against AO_GND_TPC. Their",
+        "BNC side is gone. The /1//2 headers J30 and J32 and the INA105s are unchanged.",
+        "",
+    ]):
+        sch.text(line, X_NOTE5, Y_NOTE5 - 6 * NOTE_DY + line_idx * NOTE_DY)
 
     for line_idx, line in enumerate([
         "Misc 1-3 (A_MISC1-3, spec Sec.6.1): board-wide analog convention is +-5V; misc",

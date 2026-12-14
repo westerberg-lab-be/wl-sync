@@ -214,10 +214,9 @@ DECLARED_HOME: dict[str, tuple[str, str]] = {
     "U55": ("AGND", "G-12: VSS is AGND although VDD is +3V3"),
     "C120": ("AGND", "G-12: directly across U55's VDD and VSS"),
     "C9": ("DGND", "P-3: at U2's primary pins, +12V to DGND"),
-    "R112": ("AGND", "K-26: hysteresis network at the comparator pins"),
-    "R115": ("AGND", "K-26"),
-    "R118": ("AGND", "K-26"),
-    "R120": ("AGND", "K-26 (DNP fourth channel)"),
+    # Rev B three-sided, Task 2: R112 and R115 (PD1/PD2 hysteresis) and R120 (the DNP fourth
+    # channel's) are removed with their comparator sections.
+    "R118": ("AGND", "K-26: hysteresis network at the comparator pins"),
     "R213": ("AGND", "K-26; G-13: U76's passives at U76"),
     "R214": ("AGND", "K-26"),
     "R218": ("AGND", "K-26; G-13"),
@@ -229,7 +228,7 @@ DECLARED_HOME: dict[str, tuple[str, str]] = {
     # Ruling 86: the test points on the comparator outputs touch nets that cross the split,
     # so the derivation gives them no home. AGND, beside the comparators, where the nets start.
     **{tp: ("AGND", "ruling 86; K-25, G-11: on a comparator output, beside the comparator")
-       for tp in ("TP20", "TP21", "TP22", "TP23")},
+       for tp in ("TP20", "TP21", "TP22")},  # TP23 left with A_MISC1_COMP
 }
 # A seed-net pad that is, by a named constraint, in another domain's region.
 FOREIGN_SEED_PADS: dict[tuple[str, str], str] = {
@@ -243,7 +242,6 @@ TIE_ON_SPLIT = "NT1"  # G-1, G-2
 EXPECTED_CROSSINGS: dict[str, str] = {
     **{n: "G-11: comparator output, LM339 on AGND, loads on DGND"
        for n in ("PD1_COMP", "PD2_COMP", "ACC_TRIG", "CAM_FRAME_EYE", "CAM_FRAME_BEH")},
-    "A_MISC1_COMP": "G-11 as amended 2026-11-20: the DNP fourth comparator channel (D-2)",
     "I2C_SCL": "G-11: to U55", "I2C_SDA": "G-11: to U55",
     "CAM_FRAME_EYE_CLAMP": "G-11: frame-time input into U76",
     "CAM_FRAME_BEH_CLAMP": "G-11: frame-time input into U76",

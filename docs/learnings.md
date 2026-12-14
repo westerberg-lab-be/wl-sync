@@ -260,3 +260,22 @@ has no `tomllib`, and the judge imports the placement check. Before a module tha
 The same read also broke 34 of `test_route_breakout.py`'s tests. They drive the generator on a
 copy of the tree that `make_tree()` lists file by file, and the TOML was not in that list. A
 new file the generator reads goes into `make_tree()` in the same commit.
+
+## Two quads one row apart collide at their decouplers (rev B three-sided, task 2, 2026-12-13)
+
+Mic 2 was to take MISC1's row, 13. A mic's OPA4197 puts its power unit and decoupling pair half a
+row above its row, at the same x as the INA105 decouplers of the row above. Row 12's INA105 had
+its decoupler's AGND pin at (80.01, 293.37), and mic 2's +12V decoupler pin landed on it:
+`+12V` and `AGND` merged under one name, and ERC said nothing, because a label on a pin is a
+legal net. The netlist showed `R46` on `+12V`. After any change that moves a block on a sheet,
+scan the rendered labels for one coordinate with two net names
+(`check_breakout_analog_ni_netlist._check_no_coordinate_collisions` does it for its sheet), and
+diff every surviving pin's net against the previous contract: the diff was 42 lines, all intended.
+
+## A checker that already fails hides everything after it (rev B three-sided, task 2, 2026-12-13)
+
+`check_taskpc_digital_netlist.py` had failed on every netlist since ruling 117 (9ebabac) permuted
+the '541 channels and its "same local channel position" assertion went stale. It stops at its
+first failure, so the Connector 0 and line-out checks, which this task edits, were never reached.
+Run each checker against the baseline netlist before editing it, and expect a failure there to
+be someone else's until proven otherwise.

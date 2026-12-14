@@ -26,6 +26,14 @@ front end is the ONLY DGND-referenced circuitry on this otherwise all-AGND sheet
 account, including the margins and what the software must do with the edges, in
 hardware/breakout/frame-time-inputs.md.
 
+REV B THREE-SIDED, TASK 2 (2026-12-13): three of the four sections are gone. A_PD1 -> PD1_COMP
+and A_PD2 -> PD2_COMP left with the photodiode TIAs (the hub holds those comparators now, AMD2
+goal 5) and A_MISC1 -> A_MISC1_COMP with MISC1; ACC_TRIG, U55's VOUTC and TP18/TP22 stay. The
+three freed LM339 sections are placed and tied off ('+' AGND, '-' +3V3, OUT a no-connect), the
+DAC's VOUTA, VOUTB and VOUTD drive nothing, and R111-R116, R120, R121, R190, TP16, TP17, TP19
+and TP23 are gone. PD1_COMP and PD2_COMP keep every consumer, TP20 and TP21 included, and lose
+their driver and pull-up: plan Task 5 drives them from the fiber receivers.
+
 WHY A DAC AND NOT TRIMPOTS: the accelerometer threshold defines how much movement counts as
 movement and gates task progression -- a behavioural parameter, and a task-gating parameter
 that isn't recorded is a reproducibility hazard (spec Sec.6.5). An I2C-set voltage is a
@@ -375,39 +383,22 @@ MCP4728_PIN_VSS = "10"
 # ---------------------------------------------------------------------------
 CHANNELS = [
     # (unit, source_net,  out_net,        dac_pin,           populated)
-    (1, "A_PD1", "PD1_COMP", MCP4728_PIN_VOUTA, True),
-    (2, "A_PD2", "PD2_COMP", MCP4728_PIN_VOUTB, True),
+    #
+    # REV B THREE-SIDED, TASK 2: the other three rows are gone. Units 1 and 2 were
+    # A_PD1 -> PD1_COMP and A_PD2 -> PD2_COMP (the hub holds the photodiode comparators now,
+    # AMD2 goal 5; plan Task 5 drives PD1_COMP/PD2_COMP from fiber receivers), and unit 4
+    # was the DNP A_MISC1 -> A_MISC1_COMP (MISC1 is removed, AMD1 goal 3). ACC_TRIG, the
+    # threshold DAC's VOUTC (U55) and its test points stay: A_ACC still needs them.
     (3, "A_ACC", "ACC_TRIG", MCP4728_PIN_VOUTC, True),
-    (4, "A_MISC1", "A_MISC1_COMP", MCP4728_PIN_VOUTD, False),
 ]
-assert len(CHANNELS) == 4
-assert len({c[0] for c in CHANNELS}) == 4
-assert len({c[2] for c in CHANNELS}) == 4
+assert len(CHANNELS) == 1
+# The three freed LM339 sections, placed and tied off (see place_freed_sections()).
+FREED_UNITS = (1, 2, 4)
+# The refs the removed channels consumed ahead of ACC's: R111-R116 (PD1, PD2: series 10k,
+# 1M feedback, 2.2k pull-up each). ACC keeps R117-R119.
+FREED_BEFORE_ACC_BURN = {"R": 6}
 
-# Channel 4's own series resistor -- see comparator_channel()'s own docstring for the
-# electrical reason it exists despite the channel being otherwise DNP: A_MISC1 is a live,
-# permanently-wired +-5V net (analog-frontend.kicad_sch's own INA105 output, also fanned
-# out to U34/U36 and every ADG1206 mux's own S14), and with V- = AGND (the second
-# destroy-hardware fix, above) its negative half is outside the LM339's own input range --
-# an unprotected direct wire clamps it at V- - 0.7V (the input protection diode's own
-# forward drop) on every assembled board, every time, regardless of this channel's own
-# populate state. 10k, matching R111/R114/R117 on channels 1-3, limits that fault to
-# ~0.43mA (5V/10k less the clamp's own ~0.3V) rather than leaving it a bare wire.
-#
-# ref="R190" is deliberately NOT sch.next_ref("R") -- see two_pin()'s own docstring for
-# why an auto-minted ref here would renumber every resistor on opto-ni.kicad_sch and
-# opto-intan.kicad_sch (both seed their own "R" counter from this sheet's own committed
-# maximum, R121, via find_max_refs(COMPARATORS_SCH)). R190 sits above the whole board's
-# prior "R" range (189, control-usb-i2c.kicad_sch's own I2C pull-ups) on purpose, so it
-# cannot collide with anything, and gen_breakout_opto_ni.py/gen_breakout_opto_intan.py/
-# gen_breakout_control_usb_i2c.py each pin their own inherited "R" seed to its pre-R190
-# value (121/170/187) rather than re-deriving it from this file's own text, so none of
-# their already-committed resistors renumbers either. Confirmed empirically (this task's
-# own diff against the prior commit): R190 is the only refdes anywhere on the board that
-# is new or renumbered.
-CHANNEL4_SERIES_REF = "R190"
-
-COMP_ROW_Y = {unit: GRID(Y0 + (unit - 1) * ROW_DY) for unit, *_ in CHANNELS}
+COMP_ROW_Y = {unit: GRID(Y0 + (unit - 1) * ROW_DY) for unit in (1, 2, 3, 4)}
 Y_DAC = GRID(Y0 + 4 * ROW_DY)
 Y_PWR = GRID(Y0 + 5 * ROW_DY)
 
@@ -531,17 +522,20 @@ def two_pin(sch, libname, symname, ref_prefix, value, x, y, net1, net2, footprin
 # drill (power.kicad_sch's FOOTPRINT_TESTPOINT_SMD is the same string). Refs are pinned:
 # TP8-TP15 are power.kicad_sch's, TP16-TP23 these, in CHANNELS order, thresholds first.
 FOOTPRINT_TESTPOINT_SMD = "TestPoint:TestPoint_Pad_D2.0mm"
-TP_THR_REFS = {1: "TP16", 2: "TP17", 3: "TP18", 4: "TP19"}
-TP_OUT_REFS = {1: "TP20", 2: "TP21", 3: "TP22", 4: "TP23"}
+TP_THR_REFS = {3: "TP18"}   # TP16, TP17, TP19 left with PD1, PD2 and MISC1's thresholds
+TP_OUT_REFS = {3: "TP22"}   # TP23 left with A_MISC1_COMP; TP20/TP21 stay on PD1_COMP/PD2_COMP
+# TP20 and TP21 are the PD1_COMP / PD2_COMP probe points. Those nets keep every consumer;
+# plan Task 5 drives them from the fiber receivers. The pads are out-of-band here.
+PD_COMP_TEST_POINTS = (("TP20", "PD1_COMP", 1), ("TP21", "PD2_COMP", 2))
 X_TP_OUT = GRID(150)  # own columns, right of X_PULLUP's resistors and left of the notes
 X_TP_THR = GRID(165)
 
 
 def place_test_points(sch, thr_nets) -> list[str]:
-    """A test point on each comparator's threshold (the MCP4728 output it compares
-    against) and on each comparator's output, at that channel's own row. The DNP fourth
-    channel gets both too: its threshold is a live DAC output, and its output pad is where
-    a bring-up probe confirms the pull-up is really absent."""
+    """A test point on the ACC threshold (the MCP4728 output it compares against) and on
+    ACC_TRIG, at that channel's own row, plus TP20 and TP21 on PD1_COMP and PD2_COMP at the
+    rows of the freed sections. The two PD pads stay so a bring-up probe can see what the
+    fiber receivers drive onto those nets (plan Task 5)."""
     placed = []
     for unit, _src, out_net, _dac_pin, _pop in CHANNELS:
         y = COMP_ROW_Y[unit]
@@ -549,7 +543,42 @@ def place_test_points(sch, thr_nets) -> list[str]:
             pins = sch.place("Connector", "TestPoint", ref, net, x, y, footprint=FOOTPRINT_TESTPOINT_SMD)
             sch.label(net, *pin_pos(x, y, pins["1"]))
             placed.append(ref)
+    for ref, net, unit in PD_COMP_TEST_POINTS:
+        y = COMP_ROW_Y[unit]
+        pins = sch.place("Connector", "TestPoint", ref, net, X_TP_OUT, y, footprint=FOOTPRINT_TESTPOINT_SMD)
+        sch.label(net, *pin_pos(X_TP_OUT, y, pins["1"]))
+        placed.append(ref)
     return placed
+
+
+def place_freed_sections(sch, cpins):
+    """Tie off the three LM339 sections the removed channels used (rev B three-sided, Task 2).
+
+    An LM339 input must never float, and an unplaced unit is an ERC `missing_unit` warning
+    on this board's checked baseline, so the units are placed and wired exactly as the
+    frame-time package's unused sections are (place_frame_time_inputs()):
+      '+' to AGND (this part's own V-, 0 V), '-' to +3V3, so '+' sits below '-' and the
+      output transistor is ON, and the OUT pin carries a no-connect: it sinks nothing and
+      dissipates nothing (open collector, no pull-up).
+    Both inputs are inside the input range, 0 to V+ - 2.0 V = 10.0 V at V+ = +12V (TI
+    SLCS006Z recommended operating conditions, `[lm339]` in datasheet-params.toml): AGND is
+    0 V and +3V3 is 3.3 V.
+
+    TI's datasheet (SLCS006Z) carries no unused-comparator paragraph. What it does say is
+    the output is open collector (7.1 Overview, PDF p.19, with Table 5-1's pin descriptions, p.4) and the
+    input range above; an input at a defined level inside that range and an unconnected
+    output follow from those, and are the arrangement U76's spare sections already use.
+
+    The MCP4728's VOUTA, VOUTB and VOUTD drive nothing now (their comparators are gone);
+    place_dac() puts a no-connect on each.
+    """
+    for unit in FREED_UNITS:
+        minus_pin, plus_pin, out_pin = LM339_UNIT_PINS[unit]
+        y = COMP_ROW_Y[unit]
+        lbl(sch, X_COMP, y, cpins[unit], plus_pin, "AGND")
+        lbl(sch, X_COMP, y, cpins[unit], minus_pin, "+3V3")
+        px, py = pin_pos(X_COMP, y, cpins[unit][out_pin])
+        sch.no_connect(px, py)
 
 
 def decouple(sch, x, y, rail, gnd):
@@ -844,16 +873,22 @@ def build() -> tuple[Sch, dict]:
     thr_nets = {unit: f"{out_net}_THR" for unit, _src, out_net, _dac_pin, _pop in CHANNELS}
     for unit, _src, _out_net, dac_pin, _pop in CHANNELS:
         lbl(sch, X_COMP, Y_DAC, dpins, dac_pin, thr_nets[unit])
+    # VOUTA, VOUTB and VOUTD drove the PD1, PD2 and MISC1 thresholds, which are gone. The
+    # outputs stay unconnected (no_connect), not tied to anything.
+    for dac_pin in (MCP4728_PIN_VOUTA, MCP4728_PIN_VOUTB, MCP4728_PIN_VOUTD):
+        px, py = pin_pos(X_COMP, Y_DAC, dpins[dac_pin])
+        sch.no_connect(px, py)
     lbl(sch, X_COMP, Y_DAC, dpins, MCP4728_PIN_VSS, "AGND")
     decouple(sch, X_COMP - DECOUPLE_DX, Y_DAC, "+3V3", "AGND")
 
-    # --- Four channels ---
+    # --- ACC_TRIG (the one remaining channel) and the three tied-off sections ---
+    sch.burn_refs(FREED_BEFORE_ACC_BURN)  # R111-R116 belonged to the PD1 and PD2 channels
+    place_freed_sections(sch, cpins)
     for unit, source_net, out_net, _dac_pin, populated in CHANNELS:
         minus_pin, plus_pin, out_pin = LM339_UNIT_PINS[unit]
         r_pu, r_fb, r_ser = comparator_channel(
             sch, COMP_ROW_Y[unit], cpins[unit], minus_pin, plus_pin, out_pin,
             source_net, out_net, thr_nets[unit], populated,
-            series_ref=CHANNEL4_SERIES_REF if unit == 4 else None,
         )
         refs["pullups"].append(r_pu)
         refs["feedbacks"].append(r_fb)

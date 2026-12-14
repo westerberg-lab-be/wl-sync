@@ -99,20 +99,28 @@ ANALOG_NI_SHEETFILE = "sheets/analog-ni.kicad_sch"  # exactly as breakout.kicad_
 ALL_16_NETS = [
     "A_EYE_LX", "A_EYE_LY", "A_EYE_RX", "A_EYE_RY", "A_EYE_LP", "A_EYE_RP",
     "A_PD1", "A_PD2", "A_AMB", "A_ACC", "A_JOY_X", "A_JOY_Y", "A_MIC",
-    "A_MISC1", "A_MISC2", "A_MISC3",
+    "A_MIC2", "A_MISC2", "A_MISC3",
 ]
 assert len(ALL_16_NETS) == 16
 NI_CHANNELS = list(zip(ALL_16_NETS, range(16)))
+# REV B THREE-SIDED, TASK 2: AI13 (recording-NI Connector 0 pin 26) carries A_MIC2 where it
+# carried A_MISC1, through the same buffer (U34 unit 2) and 100 ohm (R91).
+MIC2_AI = 13
+assert ALL_16_NETS[MIC2_AI] == "A_MIC2"
 
+# MISC1's task-PC slot (AI6, J2 pin 25) is gone: the buffer unit is tied off and R100 is not
+# placed. The other eight keep their slots.
 TPC_CHANNEL_NAMES = [
     "A_EYE_LX", "A_EYE_LY", "A_EYE_RX", "A_EYE_RY",
-    "A_JOY_X", "A_JOY_Y", "A_MISC1", "A_MISC2", "A_MISC3",
+    "A_JOY_X", "A_JOY_Y", "A_MISC2", "A_MISC3",
 ]
-assert len(TPC_CHANNEL_NAMES) == 9
+assert len(TPC_CHANNEL_NAMES) == 8
 NOT_TO_TPC = [n for n in ALL_16_NETS if n not in TPC_CHANNEL_NAMES]
 assert sorted(NOT_TO_TPC) == sorted(
-    ["A_EYE_LP", "A_EYE_RP", "A_PD1", "A_PD2", "A_AMB", "A_ACC", "A_MIC"]
+    ["A_EYE_LP", "A_EYE_RP", "A_PD1", "A_PD2", "A_AMB", "A_ACC", "A_MIC", "A_MIC2"]
 ), "the task-PC bank must NOT gain pupil/photodiode/ambient/accelerometer/mic channels"
+TPC_TIED_OFF_SPARE_NET = "TPC_SPARE6_FB"   # U36 unit 3, where A_MISC1's buffer was
+REMOVED_MISC1_RESISTOR = "R100"
 
 # Recording NI Connector 0's own AI0-AI15 physical pins -- NI's X Series User Manual
 # (370784K-01), Figure A-5 (same figure Task 8 already used), cross-checked directly against
@@ -273,7 +281,7 @@ def _check_aisense(nets: dict[str, list[Node]], conn_ref: str) -> str:
 
 
 def _check_9_tpc_channels(nets: dict[str, list[Node]], values: dict[str, str], ni_conn_ref: str) -> str:
-    """The 9 task-PC channels reach the CORRECT PRE-EXISTING labels Task 8 already placed
+    """The 8 task-PC channels reach the CORRECT PRE-EXISTING labels Task 8 already placed
     on taskpc-digital.kicad_sch, through this sheet's own genuine buffer + 100R series --
     and land on Task 8's own single, shared connector reference (proving they are all
     driving the SAME real connector, not 9 different stray nets)."""
@@ -292,7 +300,7 @@ def _check_9_tpc_channels(nets: dict[str, list[Node]], values: dict[str, str], n
         check(
             cref == tpc_conn_ref,
             f"{final_net}: lands on connector {cref}, but other TPC channels land on "
-            f"{tpc_conn_ref} -- all 9 must reach the SAME physical task-PC Connector 0",
+            f"{tpc_conn_ref} -- all 8 must reach the SAME physical task-PC Connector 0",
         )
     check(
         tpc_conn_ref != ni_conn_ref,
@@ -301,7 +309,7 @@ def _check_9_tpc_channels(nets: dict[str, list[Node]], values: dict[str, str], n
         f"physically distinct MDR68 connectors on two different sheets",
     )
     return (
-        f"All 9 task-PC channels ({TPC_CHANNEL_NAMES}) drive Task 8's own pre-existing "
+        f"All 8 task-PC channels ({TPC_CHANNEL_NAMES}) drive Task 8's own pre-existing "
         f"labels through a genuine {BUFFER_VALUE} buffer + {SERIES_R_VALUE} ohm series "
         f"resistor, all landing on the SAME real task-PC connector ({tpc_conn_ref}), "
         f"distinct from the recording-NI connector ({ni_conn_ref})."
@@ -309,8 +317,8 @@ def _check_9_tpc_channels(nets: dict[str, list[Node]], values: dict[str, str], n
 
 
 def _check_asymmetry_preserved(nets: dict[str, list[Node]]) -> str:
-    """The 7 channels that must NOT reach the task PC (pupil x2, photodiode x2, ambient,
-    accelerometer, mic -- spec's own deliberate asymmetry, this task's own explicit
+    """The 8 channels that must NOT reach the task PC (pupil x2, photodiode x2, ambient,
+    accelerometer, mic x2 -- spec's own deliberate asymmetry, this task's own explicit
     instruction not to 'fix') genuinely do not have a _TPC net driven by this sheet at all."""
     for name in NOT_TO_TPC:
         final_net = f"{name}_TPC"
@@ -325,6 +333,35 @@ def _check_asymmetry_preserved(nets: dict[str, list[Node]]) -> str:
     )
 
 
+def _check_misc1_removed(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
+    """Rev B three-sided, Task 2 (AMD1 goal 3): MISC1 is gone from this sheet's contract.
+    No net names it, R100 (its task-PC 100 ohm) is not placed, and its task-PC buffer unit is
+    tied off on a private spare net with '+' on AGND."""
+    named = sorted(n for n in nets if "MISC1" in n)
+    check(not named, f"nets naming MISC1 survive: {named}")
+    check(REMOVED_MISC1_RESISTOR not in values, f"{REMOVED_MISC1_RESISTOR} (A_MISC1's task-PC 100 ohm) is still placed")
+    check(TPC_TIED_OFF_SPARE_NET in nets, f"the tied-off unit's net {TPC_TIED_OFF_SPARE_NET!r} is missing")
+    ref = next(iter({n.ref for n in nets[TPC_TIED_OFF_SPARE_NET]}))
+    check(ref == "U36", f"{TPC_TIED_OFF_SPARE_NET} should be on U36's unit 3, found {ref}")
+    check(
+        any(n.ref == ref and n.pin == "10" for n in nets["AGND"]),
+        f"U36 unit 3 ('+' pin 10) is not tied to AGND",
+    )
+    return "MISC1 is gone: no net names it, R100 is not placed, U36 unit 3 is tied off ('+' on AGND)."
+
+
+def _check_mic2_on_ai13(nets: dict[str, list[Node]], values: dict[str, str], ni_conn_ref: str) -> str:
+    """Mic 2 records on AI13: J36 pin 26 is on A_MIC2_NI, which reaches A_MIC2 through one
+    100 ohm (R91) and one follower (U34). Mic 2 does NOT reach the task PC (A_MIC2_TPC absent)."""
+    pin = MDR0_AI_PIN[MIC2_AI]
+    check(
+        any(n.ref == ni_conn_ref and n.pin == pin for n in nets.get("A_MIC2_NI", [])),
+        f"{ni_conn_ref} pin {pin} (AI{MIC2_AI}) is not on A_MIC2_NI",
+    )
+    check("A_MIC2_TPC" not in nets, "A_MIC2_TPC exists: mic 2 must not reach the task PC (nor does mic 1)")
+    return f"A_MIC2 records on AI{MIC2_AI} ({ni_conn_ref} pin {pin}) through U34's follower and a 100 ohm, and not at the task PC."
+
+
 def _check_buffer_ic_count(values: dict[str, str]) -> str:
     ic_refs = {ref for ref, v in values.items() if v == BUFFER_VALUE}
     check(
@@ -337,15 +374,16 @@ def _check_buffer_ic_count(values: dict[str, str]) -> str:
 
 
 def _check_spare_tieoff(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
-    """The task-PC bank's 3rd (partial) quad package has 3 unused units (9 channels = 2 full
-    packages + 1 with only 1 of 4 used) -- each must be safely tied off: '+' to AGND (never
+    """The task-PC bank has 4 tied-off units: the 3 unused units of its 3rd (partial) package
+    (9 positions = 2 full packages + 1 with only 1 of 4 used) and, since rev B three-sided
+    Task 2, the unit of MISC1's removed position (TPC_SPARE6_FB). Each must be safely tied off: '+' to AGND (never
     floating), '-'/OUT shorted together on a PRIVATE, uniquely-named net (never shared across
     spares, which would short two independent op-amp outputs together)."""
     spare_nets = sorted(n for n in nets if re.fullmatch(r"TPC_SPARE\d+_FB", n))
     check(
-        len(spare_nets) == 3,
-        f"expected exactly 3 TPC spare tie-off nets (9 channels = 2 full quad packages + 1 "
-        f"partial, 3 unused units), found {len(spare_nets)}: {spare_nets}",
+        len(spare_nets) == 4 and TPC_TIED_OFF_SPARE_NET in spare_nets,
+        f"expected exactly 4 TPC spare tie-off nets (the 3 unused units of the partial package "
+        f"and MISC1's removed unit, {TPC_TIED_OFF_SPARE_NET}), found {len(spare_nets)}: {spare_nets}",
     )
     for net in spare_nets:
         nodes = nets[net]
@@ -367,7 +405,7 @@ def _check_spare_tieoff(nets: dict[str, list[Node]], values: dict[str, str]) -> 
             f"{net}: {ref}'s own '+' input (pin {plus_pin}) is not tied to AGND -- a spare "
             f"buffer unit left with a floating, undefined input",
         )
-    return "All 3 spare task-PC buffer units safely tied off ('+' to AGND, '-'/OUT shorted on their own private net)."
+    return "All 4 spare task-PC buffer units safely tied off ('+' to AGND, '-'/OUT shorted on their own private net)."
 
 
 _GLOBAL_LABEL_RE = re.compile(r'\(global_label "([^"]+)"\s*\(shape \w+\)\s*\(at ([\-0-9.]+) ([\-0-9.]+)')
@@ -406,6 +444,8 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str]) -> list[str]:
     summary.append(msg)
     summary.append(_check_aisense(nets, ni_conn_ref))
     summary.append(_check_9_tpc_channels(nets, values, ni_conn_ref))
+    summary.append(_check_misc1_removed(nets, values))
+    summary.append(_check_mic2_on_ai13(nets, values, ni_conn_ref))
     summary.append(_check_asymmetry_preserved(nets))
     summary.append(_check_buffer_ic_count(values))
     summary.append(_check_spare_tieoff(nets, values))
@@ -500,7 +540,7 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str]) -> 
 
     # (7) A spare task-PC buffer unit's own '+' input left floating (AGND tie removed).
     no_tieoff = copy.deepcopy(good_nets)
-    spare_net = next(n for n in good_nets if re.fullmatch(r"TPC_SPARE\d+_FB", n))
+    spare_net = next(n for n in good_nets if re.fullmatch(r"TPC_SPARE\d+_FB", n) and n != TPC_TIED_OFF_SPARE_NET)
     spare_ref = next(n.ref for n in good_nets[spare_net])
     spare_unit = _unit_for_pin(next(n.pin for n in good_nets[spare_net] if n.ref == spare_ref))
     plus_pin = QUAD_UNIT[spare_unit]["plus"]
@@ -520,6 +560,30 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str]) -> 
     value_drift[extra_ref] = BUFFER_VALUE
     msg = _assert_fails(good_nets, value_drift, "expected exactly 7", f"{extra_ref} (an unrelated resistor) Value relabelled to {BUFFER_VALUE}, simulating a miscounted package")
     results.append(f"Buffer package count drifted from 7 (stray relabelled component): caught -- {msg}")
+
+    # (9) Rev B three-sided, Task 2: AI13 back on MISC1 (A_MIC2_NI renamed A_MISC1_NI).
+    renamed = copy.deepcopy(good_nets)
+    renamed["A_MISC1_NI"] = renamed.pop("A_MIC2_NI")
+    msg = _assert_fails(renamed, good_values, "A_MIC2_NI", "AI13's net renamed back to A_MISC1_NI")
+    results.append(f"AI13 back on MISC1 (A_MISC1_NI): caught -- {msg}")
+
+    # (10) MISC1's task-PC 100 ohm placed again (R100).
+    r100 = dict(good_values)
+    r100["R100"] = "100"
+    msg = _assert_fails(good_nets, r100, "R100", "R100 returns")
+    results.append(f"R100 (MISC1's task-PC 100 ohm) placed again: caught -- {msg}")
+
+    # (11) Mic 2 given a task-PC copy.
+    mic2_tpc = copy.deepcopy(good_nets)
+    mic2_tpc["A_MIC2_TPC"] = [Node("R998", "2", None, "passive"), Node("J996", "1", None, "passive")]
+    msg = _assert_fails(mic2_tpc, good_values, "A_MIC2_TPC", "A_MIC2 given a _TPC net")
+    results.append(f"Mic 2 leaking to the task PC (A_MIC2_TPC): caught -- {msg}")
+
+    # (12) The tied-off MISC1 unit's '+' input left floating (AGND tie removed).
+    floating = copy.deepcopy(good_nets)
+    floating["AGND"] = [n for n in good_nets["AGND"] if not (n.ref == "U36" and n.pin == "10")]
+    msg = _assert_fails(floating, good_values, "is not tied to AGND", "U36 unit 3 ('+' pin 10) tie to AGND removed")
+    results.append(f"MISC1's tied-off buffer unit left with a floating input: caught -- {msg}")
 
     return results
 

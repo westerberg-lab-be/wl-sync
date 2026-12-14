@@ -161,17 +161,31 @@ MCP4728_PIN_VSS = "10"
 # (PD1_COMP/PD2_COMP/ACC_TRIG, already referenced by pi-interface.kicad_sch and
 # taskpc-digital.kicad_sch); A_MISC1_COMP is this sheet's own choice for the unpopulated
 # 4th, since the brief names no contract net for it.
+# REV B THREE-SIDED, TASK 2: one channel is left. A_PD1 -> PD1_COMP and A_PD2 -> PD2_COMP left
+# with the photodiode TIAs (AMD2 goal 5: the hub holds the photodiode comparators; plan Task 5
+# drives PD1_COMP/PD2_COMP from fiber receivers) and A_MISC1 -> A_MISC1_COMP left with MISC1
+# (AMD1 goal 3). ACC_TRIG, the DAC's VOUTC and TP18/TP22 stay: A_ACC still needs them.
 CHANNELS = [
-    (1, "A_PD1", "PD1_COMP", MCP4728_PIN_VOUTA, True),
-    (2, "A_PD2", "PD2_COMP", MCP4728_PIN_VOUTB, True),
     (3, "A_ACC", "ACC_TRIG", MCP4728_PIN_VOUTC, True),
-    (4, "A_MISC1", "A_MISC1_COMP", MCP4728_PIN_VOUTD, False),
 ]
-assert len(CHANNELS) == 4
-assert len({c[0] for c in CHANNELS}) == 4
-assert len({c[2] for c in CHANNELS}) == 4
-CONTRACT_OUTPUT_NETS = ["PD1_COMP", "PD2_COMP", "ACC_TRIG"]  # this task's own literal
-# "Produces" list -- A_MISC1_COMP is NOT in this list (see module docstring, risk 5).
+assert len(CHANNELS) == 1
+CONTRACT_OUTPUT_NETS = ["ACC_TRIG"]
+# The three LM339 sections the removed channels used are placed and tied off, and the DAC's
+# VOUTA, VOUTB and VOUTD drive nothing.
+FREED_UNITS = (1, 2, 4)
+FREED_DAC_PINS = {"VOUTA": MCP4728_PIN_VOUTA, "VOUTB": MCP4728_PIN_VOUTB, "VOUTD": MCP4728_PIN_VOUTD}
+# Refs the removed channels held, all of them absent: R111-R116 (PD1, PD2: series, feedback,
+# pull-up), R120, R121 and R190 (MISC1's feedback, pull-up and series), the test points on the
+# removed thresholds (TP16, TP17, TP19) and on A_MISC1_COMP (TP23).
+REMOVED_REFS = ("R111", "R112", "R113", "R114", "R115", "R116", "R120", "R121", "R190",
+                "TP16", "TP17", "TP19", "TP23")
+# PD1_COMP and PD2_COMP keep every consumer and lose their driver here (plan Task 5 adds the
+# fiber receivers). The consumers, from the baseline netlist (J7 = GPIO20/21; U11, U14, U73 =
+# the task-PC and optocoupler buffers; TP20/TP21 the probe pads):
+PD_COMP_CONSUMERS = {
+    "PD1_COMP": {("J7", "38"), ("TP20", "1"), ("U11", "2"), ("U11", "8"), ("U14", "3"), ("U73", "2")},
+    "PD2_COMP": {("J7", "40"), ("TP21", "1"), ("U11", "3"), ("U11", "9"), ("U73", "3")},
+}
 
 # FINDING M4, 2026-08-16 -- the OUTPUT pull-up fell 10k -> 2.2k. These outputs drive
 # five loads each (~100 pF), and 10k into 100 pF is a 2.2 us rise (10-90% = 2.2*R*C) from
@@ -253,8 +267,8 @@ def _ref_owning_net(nets: dict[str, list[Node]], candidates: list[str], net: str
 
 
 def _lm339_ref(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
-    """The DAC-thresholded quad -- the package whose sections sit on PD1_COMP."""
-    return _ref_owning_net(nets, _lm339_refs(values), "PD1_COMP", "DAC-thresholded quad")
+    """The DAC-thresholded quad -- the package whose one live section's '-' input is on ACC_TRIG_THR."""
+    return _ref_owning_net(nets, _lm339_refs(values), "ACC_TRIG_THR", "DAC-thresholded quad")
 
 
 def _frame_lm339_ref(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
@@ -304,7 +318,7 @@ def parse_dnp_refs(text: str) -> set[str]:
 
 
 def _check_outputs_originate_at_comparator(nets: dict[str, list[Node]], lm_ref: str) -> str:
-    """Every one of PD1_COMP/PD2_COMP/ACC_TRIG exists and has exactly one open_collector
+    """ACC_TRIG exists and has exactly one open_collector
     pin belonging to the LM339, at that channel's own real physical OUT pin (not merely
     present as a label with only a downstream LOAD pin, the state these nets were in
     before this sheet existed -- see module docstring, risk 1)."""
@@ -326,14 +340,14 @@ def _check_outputs_originate_at_comparator(nets: dict[str, list[Node]], lm_ref: 
             f"Table 5-1) -- a permuted channel-to-pin assignment",
         )
     return (
-        f"All 3 contract nets ({CONTRACT_OUTPUT_NETS}) originate at {lm_ref}'s own "
+        f"The live contract net ({CONTRACT_OUTPUT_NETS}) originates at {lm_ref}'s own "
         f"open_collector output pin, each at its own real physical OUT pin."
     )
 
 
 def _check_pullups_on_3v3_never_5v(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
-    """THE destroy-hardware constraint (module docstring, risk 2): every one of the 4
-    pull-ups (all 3 populated ones AND the 4th, DNP one) bridges +3V3<->out_net, and
+    """THE destroy-hardware constraint (module docstring, risk 2): the remaining pull-up
+    (ACC_TRIG's; the PD1/PD2/MISC1 ones are gone, rev B three-sided Task 2) bridges +3V3<->out_net, and
     NONE has any pin on +5V. Checked at the pin/reference level, not merely "a net named
     +3V3 exists somewhere on this sheet"."""
     check("+3V3" in nets, "missing net: '+3V3'")
@@ -353,14 +367,14 @@ def _check_pullups_on_3v3_never_5v(nets: dict[str, list[Node]], values: dict[str
             f"pull-up would destroy it the first time this line goes idle-high.",
         )
     return (
-        f"All 4 pull-ups (channels {[c[0] for c in CHANNELS]}) bridge +3V3<->their own "
+        f"The pull-up of the live channel ({[c[0] for c in CHANNELS]}) bridges +3V3<->their own "
         f"output net, value {PULLUP_VALUE!r}, and none has any pin on +5V."
     )
 
 
 def _check_hysteresis_feedback(nets: dict[str, list[Node]], values: dict[str, str], dnp_refs: set[str]) -> str:
-    """Hysteresis feedback (1M) exists on EVERY one of the 4 channels (module docstring,
-    risk 3) -- bridging out_net to the '+'-node network, a real, separate f"{out_net}_FB"
+    """Hysteresis feedback (1M) exists on EVERY live channel (ACC_TRIG only, since rev B
+    three-sided Task 2; module docstring, risk 3) -- bridging out_net to the '+'-node network, a real, separate f"{out_net}_FB"
     node reached from the analog source through its own 10k series resistor, on EVERY
     channel INCLUDING the 4th: A_MISC1 is a live net permanently wired to that channel's
     own '+' input regardless of populate state, so it gets a real, POPULATED series
@@ -390,8 +404,8 @@ def _check_hysteresis_feedback(nets: dict[str, list[Node]], values: dict[str, st
             f"see module docstring risk 8)",
         )
     return (
-        f"Hysteresis feedback ({FEEDBACK_VALUE!r}) present on all 4 channels "
-        f"({[c[0] for c in CHANNELS]}); every one of the 4 also confirmed on its own "
+        f"Hysteresis feedback ({FEEDBACK_VALUE!r}) present on the live channel "
+        f"({[c[0] for c in CHANNELS]}), also confirmed on its own "
         f"POPULATED {SERIES_VALUE!r} series resistor."
     )
 
@@ -432,71 +446,82 @@ def _check_dac_drives_inverting_inputs(nets: dict[str, list[Node]], values: dict
             f"{nets[thr_net]}",
         )
     return (
-        f"All 4 channels' own '-' inputs are driven by {dac_ref}'s own expected VOUT pin "
-        f"(no permutation), each thr_net carrying exactly the 3 expected nodes (rev B "
-        f"adds one test point)."
+        f"The live channel's own '-' input is driven by {dac_ref}'s own expected VOUT pin "
+        f"(VOUTC), its thr_net carrying exactly the 3 expected nodes (rev B adds one test point)."
     )
 
 
-def _check_fourth_channel_dnp(nets: dict[str, list[Node]], values: dict[str, str], dnp_refs: set[str], lm_ref: str) -> str:
-    """The 4th (A_MISC1) channel is PRESENT (a real, wired LM339 section) but its own
-    pull-up and hysteresis-feedback resistors are DNP -- 'a populate option, not a
-    respin' (module docstring, risk 5). '+' and '-' are real, permanent, never-floating
-    connections (checked here too): only the two OUTPUT-side passives are DNP -- the
-    series resistor (R190, module docstring risk 8) is populated exactly like channels
-    1-3's own, checked separately by _check_hysteresis_feedback."""
-    unit, source_net, out_net, dac_pin, populated = CHANNELS[3]
-    check(not populated, "internal inconsistency: CHANNELS[3] must be the unpopulated channel")
-    minus_pin, plus_pin, _out_pin = LM339_UNIT_PINS[unit]
-    fb_net = f"{out_net}_FB"
-
-    check(
-        any(n.ref == lm_ref and n.pin == plus_pin for n in nets.get(fb_net, [])),
-        f"4th channel: {lm_ref} pin {plus_pin} ('+') not found on {fb_net!r} -- the 4th "
-        f"channel's own '+' input must be a real, permanent wire to the FB node R190 "
-        f"(populated) reaches from {source_net!r}, never DNP, never floating, regardless "
-        f"of the pull-up/feedback resistors' own DNP state",
-    )
-    thr_net = f"{out_net}_THR"
-    check(
-        any(n.ref == lm_ref and n.pin == minus_pin for n in nets.get(thr_net, [])),
-        f"4th channel: {lm_ref} pin {minus_pin} ('-') not found on {thr_net!r}",
-    )
-
-    r_pu = _find_bridging_resistor(nets, "+3V3", out_net)
-    r_fb = _find_bridging_resistor(nets, out_net, fb_net)
-    check(
-        r_pu in dnp_refs,
-        f"4th channel pull-up {r_pu}: expected DNP (unpopulated -- a populate option, "
-        f"not a respin), but the exported netlist does not mark it DNP",
-    )
-    check(
-        r_fb in dnp_refs,
-        f"4th channel hysteresis feedback {r_fb}: expected DNP (unpopulated), but the "
-        f"exported netlist does not mark it DNP",
-    )
-
-    for unit2, _src2, out_net2, _dac2, populated2 in CHANNELS:
-        if not populated2:
-            continue
-        r_pu2 = _find_bridging_resistor(nets, "+3V3", out_net2)
-        r_fb2 = _find_bridging_resistor(nets, out_net2, f"{out_net2}_FB")
+def _check_freed_sections_tied_off(nets: dict[str, list[Node]], values: dict[str, str], dnp_refs: set[str], lm_ref: str, dac_ref: str) -> str:
+    """Rev B three-sided, Task 2. The three LM339 sections the removed channels used (units
+    1, 2 and 4: PD1, PD2, MISC1) are placed and tied off as the frame-time package's unused
+    sections are: '+' on AGND, '-' on +3V3 (both inside the part's input range), the output
+    on a lone no-connect. The DAC's VOUTA, VOUTB and VOUTD each sit alone on a no-connect.
+    No resistor of the removed channels (R111-R116, R120, R121, R190) and none of the test
+    points on the removed thresholds (TP16, TP17, TP19, TP23) is placed; TP20 and TP21 stay."""
+    for unit in FREED_UNITS:
+        minus_pin, plus_pin, out_pin = LM339_UNIT_PINS[unit]
         check(
-            r_pu2 not in dnp_refs,
-            f"channel {unit2}'s own pull-up {r_pu2}: unexpectedly marked DNP -- this is "
-            f"one of the 3 REAL, populated channels, not the 4th 'populate option' one",
+            any(n.ref == lm_ref and n.pin == plus_pin for n in nets.get("AGND", [])),
+            f"freed section {unit}: {lm_ref} pin {plus_pin} ('+') is not tied to AGND -- an LM339 "
+            f"input must never float",
         )
         check(
-            r_fb2 not in dnp_refs,
-            f"channel {unit2}'s own hysteresis feedback {r_fb2}: unexpectedly marked "
-            f"DNP -- this is one of the 3 REAL, populated channels",
+            any(n.ref == lm_ref and n.pin == minus_pin for n in nets.get("+3V3", [])),
+            f"freed section {unit}: {lm_ref} pin {minus_pin} ('-') is not tied to +3V3 -- an LM339 "
+            f"input must never float",
         )
+        out_nets = [name for name, nl in nets.items() if any(n.ref == lm_ref and n.pin == out_pin for n in nl)]
+        check(
+            len(out_nets) == 1 and out_nets[0].startswith("unconnected-") and len(nets[out_nets[0]]) == 1,
+            f"freed section {unit}: {lm_ref} pin {out_pin} (OUT) should be a lone no-connect, found {out_nets}",
+        )
+    for label, pin in FREED_DAC_PINS.items():
+        dac_nets = [name for name, nl in nets.items() if any(n.ref == dac_ref and n.pin == pin for n in nl)]
+        check(
+            len(dac_nets) == 1 and dac_nets[0].startswith("unconnected-") and len(nets[dac_nets[0]]) == 1,
+            f"{dac_ref} {label} (pin {pin}) should drive nothing (a lone no-connect), found {dac_nets}",
+        )
+    present = sorted(r for r in REMOVED_REFS if r in values)
+    check(not present, f"parts of the removed channels survive: {present}")
+    check("TP20" in values and "TP21" in values, "TP20/TP21 (the PD1_COMP/PD2_COMP probe pads) must stay")
+    leftovers = sorted(n for n in nets if re.match(r"(PD1_COMP|PD2_COMP|A_MISC1_COMP)_(FB|THR)$|A_MISC1_COMP", n))
+    check(not leftovers, f"nets of the removed channels survive: {leftovers}")
     return (
-        f"4th channel (A_MISC1 -> {out_net}) present -- {lm_ref}'s own '+'/'-' pins "
-        f"real and permanently wired -- with its own pull-up ({r_pu}) and hysteresis "
-        f"feedback ({r_fb}) correctly marked DNP, and none of the 3 populated channels' "
-        f"own resistors incorrectly marked DNP."
+        f"Freed sections (units {list(FREED_UNITS)}) tied off ('+' AGND, '-' +3V3, OUT lone no-connect); "
+        f"{dac_ref} VOUTA/VOUTB/VOUTD drive nothing; the removed channels' resistors and test points are gone."
     )
+
+
+def _check_pd_comp_driverless(nets: dict[str, list[Node]], values: dict[str, str], lm_ref: str) -> str:
+    """PD1_COMP and PD2_COMP keep every consumer and lose their driver (plan Task 5 adds the
+    fiber receivers): exactly the baseline consumers, no LM339 pin of this package, no
+    resistor (the pull-ups R113/R116 left with the comparators), no open-collector or
+    push-pull driver pin of any part."""
+    for net, consumers in PD_COMP_CONSUMERS.items():
+        check(net in nets, f"missing net: {net!r} (it keeps every consumer)")
+        found = {(n.ref, n.pin) for n in nets[net]}
+        check(found == consumers, f"{net}: expected exactly the consumers {sorted(consumers)}, found {sorted(found)}")
+        check(
+            not any(n.ref == lm_ref for n in nets[net]),
+            f"{net}: still has a pin of {lm_ref} -- its comparator section is removed",
+        )
+        check(
+            not any(n.ref.startswith("R") for n in nets[net]),
+            f"{net}: has a resistor on it -- the pull-up left with the comparator; Task 5's receivers set the idle level",
+        )
+        drivers = [n for n in nets[net] if n.pintype in ("open_collector", "output", "tri_state", "power_out")]
+        check(not drivers, f"{net}: has a driver pin {drivers} -- Task 5 adds the drivers, not Task 2")
+    return "PD1_COMP and PD2_COMP keep their exact consumers and have no driver and no pull-up (plan Task 5 drives them)."
+
+
+def _check_acc_channel_populated(nets: dict[str, list[Node]], values: dict[str, str], dnp_refs: set[str]) -> str:
+    """The one live channel's own pull-up and feedback are populated (not DNP)."""
+    for unit, _src, out_net, _dac, _pop in CHANNELS:
+        r_pu = _find_bridging_resistor(nets, "+3V3", out_net)
+        r_fb = _find_bridging_resistor(nets, out_net, f"{out_net}_FB")
+        check(r_pu not in dnp_refs, f"channel {unit}'s own pull-up {r_pu}: unexpectedly marked DNP")
+        check(r_fb not in dnp_refs, f"channel {unit}'s own hysteresis feedback {r_fb}: unexpectedly marked DNP")
+    return "ACC_TRIG's pull-up and hysteresis feedback are populated."
 
 
 def _check_lm339_pin_completeness(nets: dict[str, list[Node]], lm_ref: str) -> str:
@@ -749,7 +774,9 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str], dnp_refs: set[st
     summary.append(_check_pullups_on_3v3_never_5v(nets, values))
     summary.append(_check_hysteresis_feedback(nets, values, dnp_refs))
     summary.append(_check_dac_drives_inverting_inputs(nets, values, lm_ref, dac_ref))
-    summary.append(_check_fourth_channel_dnp(nets, values, dnp_refs, lm_ref))
+    summary.append(_check_freed_sections_tied_off(nets, values, dnp_refs, lm_ref, dac_ref))
+    summary.append(_check_pd_comp_driverless(nets, values, lm_ref))
+    summary.append(_check_acc_channel_populated(nets, values, dnp_refs))
     summary.append(_check_lm339_pin_completeness(nets, lm_ref))
     # The SAME supply-pin assertions on the frame-time package. V+ on +12V is what buys the
     # input common-mode headroom for a 5.0 V strobe high (on +5V the ceiling is 3.0-3.5 V and
@@ -808,94 +835,94 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str], goo
     dac_ref = _mcp4728_ref(good_values)
 
     # (1) THE central negative control this task's own brief explicitly asks for: a
-    # pull-up ALSO wired to +5V -- the destroy-hardware defect. Simulated by ADDING a
-    # stray +5V node for the SAME reference while LEAVING its own genuine +3V3 node in
-    # place (rather than moving it), so this specifically exercises the "must NOT also
-    # be on +5V" assertion -- same technique check_breakout_mux_intan_netlist.py's own
-    # "REF pin re-referenced to AGND" negative control uses, and for the same reason: a
-    # coordinate collision or a stray second label call (this project's own recurring
-    # defect class, every prior sheet's own task-10a-report.md precedent) would ADD a
-    # node, not silently move one.
+    # pull-up ALSO wired to +5V -- the destroy-hardware defect. ADDS a stray +5V node for
+    # the SAME reference while LEAVING its own genuine +3V3 node in place, so this
+    # specifically exercises the "must NOT also be on +5V" assertion (a stray second label
+    # call adds a node, it does not silently move one). The one live channel's pull-up.
     also_5v = copy.deepcopy(good_nets)
-    r_pu2 = _find_bridging_resistor(good_nets, "+3V3", "PD2_COMP")
-    stray_node = next(n for n in good_nets["+3V3"] if n.ref == r_pu2)
+    r_pu = _find_bridging_resistor(good_nets, "+3V3", "ACC_TRIG")
+    stray_node = next(n for n in good_nets["+3V3"] if n.ref == r_pu)
     also_5v.setdefault("+5V", []).append(stray_node)
-    msg = _assert_fails(also_5v, good_values, good_dnp, "also has a pin on +5V", f"{r_pu2} (PD2_COMP's own pull-up) also wired to +5V")
-    results.append(f"Pull-up also wired to +5V (the destroy-hardware defect, PD2_COMP's own {r_pu2}): caught -- {msg}")
+    msg = _assert_fails(also_5v, good_values, good_dnp, "also has a pin on +5V", f"{r_pu} (ACC_TRIG's own pull-up) also wired to +5V")
+    results.append(f"Pull-up also wired to +5V (the destroy-hardware defect, ACC_TRIG's own {r_pu}): caught -- {msg}")
 
-    # (2) A comparator output silently missing its own real driver (simulating a channel
-    # whose OWN open_collector pin got dropped/mislabeled): ACC_TRIG's own LM339 node
-    # removed.
+    # (2) A comparator output silently missing its own real driver: ACC_TRIG's own LM339
+    # node removed.
     no_driver = copy.deepcopy(good_nets)
     victim_node = next(n for n in good_nets["ACC_TRIG"] if n.ref == lm_ref)
     no_driver["ACC_TRIG"] = [n for n in no_driver["ACC_TRIG"] if n != victim_node]
     msg = _assert_fails(no_driver, good_values, good_dnp, "expected exactly 1 open_collector pin", f"ACC_TRIG's own {lm_ref} driver pin removed")
     results.append(f"Comparator output with no real driver (ACC_TRIG, {lm_ref}'s own pin removed): caught -- {msg}")
 
-    # (3) Hysteresis feedback removed from one channel (PD1_COMP's own 1M resistor's
-    # node on PD1_COMP_FB deleted, simulating a dropped/misrouted feedback resistor).
+    # (3) Hysteresis feedback removed from ACC_TRIG.
     no_hyst = copy.deepcopy(good_nets)
-    r_fb1 = _find_bridging_resistor(good_nets, "PD1_COMP", "PD1_COMP_FB")
-    no_hyst["PD1_COMP_FB"] = [n for n in no_hyst["PD1_COMP_FB"] if n.ref != r_fb1]
-    msg = _assert_fails(no_hyst, good_values, good_dnp, "expected exactly 1 resistor bridging", f"PD1_COMP's own hysteresis feedback ({r_fb1}) dropped")
-    results.append(f"Hysteresis feedback resistor dropped (PD1_COMP, {r_fb1}): caught -- {msg}")
+    r_fb1 = _find_bridging_resistor(good_nets, "ACC_TRIG", "ACC_TRIG_FB")
+    no_hyst["ACC_TRIG_FB"] = [n for n in no_hyst["ACC_TRIG_FB"] if n.ref != r_fb1]
+    msg = _assert_fails(no_hyst, good_values, good_dnp, "expected exactly 1 resistor bridging", f"ACC_TRIG's own hysteresis feedback ({r_fb1}) dropped")
+    results.append(f"Hysteresis feedback resistor dropped (ACC_TRIG, {r_fb1}): caught -- {msg}")
 
-    # (4) DAC channel permutation: VOUTA and VOUTB swapped between PD1_COMP_THR and
-    # PD2_COMP_THR (the DAC's own nodes only -- the comparators' own '-' pins stay put),
-    # simulating a generator edit that assigns the wrong VOUT pin to a channel.
+    # (4) ACC_TRIG's threshold loses the DAC's VOUTC: moved onto a freed output's pin, i.e.
+    # the permutation the old VOUTA/VOUTB swap control caught.
     swapped_dac = copy.deepcopy(good_nets)
-    a_idx = next(i for i, n in enumerate(swapped_dac["PD1_COMP_THR"]) if n.ref == dac_ref)
-    b_idx = next(i for i, n in enumerate(swapped_dac["PD2_COMP_THR"]) if n.ref == dac_ref)
-    swapped_dac["PD1_COMP_THR"][a_idx], swapped_dac["PD2_COMP_THR"][b_idx] = (
-        swapped_dac["PD2_COMP_THR"][b_idx], swapped_dac["PD1_COMP_THR"][a_idx],
-    )
-    msg = _assert_fails(swapped_dac, good_values, good_dnp, "a permuted DAC-channel-to-comparator assignment", f"{dac_ref}'s own VOUTA/VOUTB swapped between PD1_COMP_THR/PD2_COMP_THR")
-    results.append(f"DAC channel permutation (VOUTA/VOUTB swapped, PD1/PD2 thresholds): caught -- {msg}")
+    dac_node = next(n for n in good_nets["ACC_TRIG_THR"] if n.ref == dac_ref)
+    swapped_dac["ACC_TRIG_THR"] = [n for n in swapped_dac["ACC_TRIG_THR"] if n != dac_node]
+    msg = _assert_fails(swapped_dac, good_values, good_dnp, "a permuted DAC-channel-to-comparator assignment", f"{dac_ref}'s VOUTC dropped from ACC_TRIG_THR")
+    results.append(f"ACC_TRIG's threshold no longer driven by VOUTC: caught -- {msg}")
 
-    # (5) 4th channel's own pull-up silently un-marked DNP (simulating an edit that
-    # accidentally stuffs an "unpopulated" part without updating its own generator call).
-    unmarked = set(good_dnp)
-    r_pu4 = _find_bridging_resistor(good_nets, "+3V3", "A_MISC1_COMP")
-    unmarked.discard(r_pu4)
-    msg = _assert_fails(good_nets, good_values, unmarked, "expected DNP (unpopulated", f"4th channel's own pull-up ({r_pu4}) silently un-marked DNP")
-    results.append(f"4th channel pull-up silently un-marked DNP ({r_pu4}): caught -- {msg}")
-
-    # (6) THE OTHER half of risk 5: a REAL channel's own resistor accidentally marked
-    # DNP (simulating a copy-paste/generator-edit mistake that disables a channel
-    # nobody asked to disable).
+    # (5) THE other half: the live channel's own resistor accidentally marked DNP.
     over_marked = set(good_dnp)
-    r_pu1 = _find_bridging_resistor(good_nets, "+3V3", "PD1_COMP")
+    r_pu1 = _find_bridging_resistor(good_nets, "+3V3", "ACC_TRIG")
     over_marked.add(r_pu1)
-    msg = _assert_fails(good_nets, good_values, over_marked, "unexpectedly marked DNP", f"PD1_COMP's own real pull-up ({r_pu1}) accidentally marked DNP")
-    results.append(f"Real channel's own pull-up accidentally marked DNP (PD1_COMP, {r_pu1}): caught -- {msg}")
+    msg = _assert_fails(good_nets, good_values, over_marked, "unexpectedly marked DNP", f"ACC_TRIG's own real pull-up ({r_pu1}) accidentally marked DNP")
+    results.append(f"Live channel's own pull-up accidentally marked DNP (ACC_TRIG, {r_pu1}): caught -- {msg}")
 
-    # (7) 4th channel's own '+' input floating (its own wire to the FB node R190 reaches,
-    # A_MISC1_COMP_FB, dropped -- R190 itself staying in place doesn't save '+' from
-    # floating if the LM339's own pin 9 label is what's missing).
-    floating_plus = copy.deepcopy(good_nets)
-    _minus4, plus4, _out4 = LM339_UNIT_PINS[4]
-    floating_plus["A_MISC1_COMP_FB"] = [
-        n for n in floating_plus["A_MISC1_COMP_FB"] if not (n.ref == lm_ref and n.pin == plus4)
-    ]
-    msg = _assert_fails(floating_plus, good_values, good_dnp, "not found on", f"4th channel's own '+' input ({lm_ref} pin {plus4}) dropped from A_MISC1_COMP_FB")
-    results.append(f"4th channel '+' input disconnected from its own FB node (a real floating-input hazard, {lm_ref} pin {plus4}): caught -- {msg}")
+    # (6) Rev B three-sided, Task 2: a freed section's '+' input left floating (AGND tie removed).
+    for unit in FREED_UNITS:
+        _m, plus_pin, _o = LM339_UNIT_PINS[unit]
+        floating = copy.deepcopy(good_nets)
+        floating["AGND"] = [n for n in good_nets["AGND"] if not (n.ref == lm_ref and n.pin == plus_pin)]
+        msg = _assert_fails(floating, good_values, good_dnp, "an LM339 input must never float", f"freed section {unit}: {lm_ref} pin {plus_pin} off AGND")
+        results.append(f"Freed LM339 section {unit}'s '+' input left floating ({lm_ref} pin {plus_pin}): caught -- {msg}")
 
-    # (7b) THE central negative control THIS task's own fix specifically needs: the 4th
-    # channel's own series resistor (R190) silently marked DNP -- the exact regression
-    # that would leave A_MISC1 a bare wire into the LM339's input protection diode again,
-    # despite the channel otherwise looking untouched (R190 still placed, still wired,
-    # just no longer stuffed).
-    r_ser4 = _find_bridging_resistor(good_nets, "A_MISC1", "A_MISC1_COMP_FB")
-    series4_dnp = set(good_dnp) | {r_ser4}
-    msg = _assert_fails(good_nets, good_values, series4_dnp, "unexpectedly marked DNP", f"4th channel's own series resistor ({r_ser4}) silently marked DNP")
-    results.append(f"4th channel series resistor silently marked DNP ({r_ser4}, the exact regression this fix guards against): caught -- {msg}")
+    # (7) PD1_COMP's comparator section put back: an open-collector LM339 pin on PD1_COMP.
+    driven = copy.deepcopy(good_nets)
+    driven["PD1_COMP"] = driven["PD1_COMP"] + [Node(lm_ref, "2", "OUT", "open_collector")]
+    msg = _assert_fails(driven, good_values, good_dnp, "should be a lone no-connect", f"{lm_ref} pin 2 back on PD1_COMP")
+    results.append(f"PD1_COMP's LM339 section put back (its output no longer a lone no-connect): caught -- {msg}")
+    try:
+        _check_pd_comp_driverless(driven, good_values, lm_ref)
+    except CheckFailure as e:
+        check("PD1_COMP: expected exactly the consumers" in str(e), f"driverless check fired with the wrong message: {e}")
+        results.append(f"PD1_COMP given a driver pin (checked directly): caught -- {e}")
+    else:
+        raise CheckFailure("_check_pd_comp_driverless did NOT raise on a driven PD1_COMP -- passing vacuously")
 
-    # (8) Series/pull-up/feedback resistor value drift (10k -> 1k on PD2's own series R).
+    # (7b) PD2_COMP loses a consumer (U11 pin 9): the net must keep every consumer.
+    lost = copy.deepcopy(good_nets)
+    lost["PD2_COMP"] = [n for n in lost["PD2_COMP"] if not (n.ref == "U11" and n.pin == "9")]
+    msg = _assert_fails(lost, good_values, good_dnp, "PD2_COMP: expected exactly the consumers", "U11 pin 9 dropped from PD2_COMP")
+    results.append(f"PD2_COMP losing a consumer (U11 pin 9): caught -- {msg}")
+
+    # (7c) A removed channel's part returns (the PD1 pull-up, R113; and TP16; and R190).
+    for ref, val in (("R113", "2.2k"), ("TP16", "PD1_COMP_THR"), ("R190", "10k")):
+        back = dict(good_values)
+        back[ref] = val
+        msg = _assert_fails(good_nets, back, good_dnp, "parts of the removed channels survive", f"{ref} placed again")
+        results.append(f"Removed part {ref} placed again: caught -- {msg}")
+
+    # (7d) VOUTA given a load again.
+    loaded = copy.deepcopy(good_nets)
+    loaded["PD1_COMP_THR"] = [Node(dac_ref, MCP4728_PIN_VOUTA, "VOUTA", "output"), Node(lm_ref, "4", "IN2-", "input")]
+    loaded = {k: [n for n in v if not (n.ref == dac_ref and n.pin == MCP4728_PIN_VOUTA) or k == "PD1_COMP_THR"] for k, v in loaded.items()}
+    msg = _assert_fails(loaded, good_values, good_dnp, "VOUTA", f"{dac_ref} VOUTA wired to PD1_COMP_THR again")
+    results.append(f"{dac_ref} VOUTA wired to a threshold again: caught -- {msg}")
+
+    # (8) Series resistor value drift (10k -> 1k on ACC's own series R).
     drifted = dict(good_values)
-    r_ser2 = _find_bridging_resistor(good_nets, "A_PD2", "PD2_COMP_FB")
+    r_ser2 = _find_bridging_resistor(good_nets, "A_ACC", "ACC_TRIG_FB")
     drifted[r_ser2] = "1k"
-    msg = _assert_fails(good_nets, drifted, good_dnp, "expected Value", f"{r_ser2} (PD2's own hysteresis series resistor) value drift 10k->1k")
-    results.append(f"Hysteresis series resistor value drift (10k -> 1k, PD2, {r_ser2}): caught -- {msg}")
+    msg = _assert_fails(good_nets, drifted, good_dnp, "expected Value", f"{r_ser2} (ACC's own hysteresis series resistor) value drift 10k->1k")
+    results.append(f"Hysteresis series resistor value drift (10k -> 1k, ACC, {r_ser2}): caught -- {msg}")
 
     # (9) THE OTHER destroy-hardware defect on this sheet, and the one that was actually
     # committed: the LM339's own V- MOVED from AGND back to -12V. Simulated as a real

@@ -102,9 +102,9 @@ TASKPC_SHEETFILE = "sheets/taskpc-digital.kicad_sch"  # exactly as breakout.kica
 ANALOG_CONTRACT_NETS = (
     [f"A_EYE_{s}_TPC" for s in ("LX", "LY", "RX", "RY")]
     + ["A_JOY_X_TPC", "A_JOY_Y_TPC"]
-    + [f"A_MISC{n}_TPC" for n in (1, 2, 3)]
+    + [f"A_MISC{n}_TPC" for n in (2, 3)]   # A_MISC1_TPC is gone with MISC1 (rev B three-sided, Task 2)
 )
-assert len(ANALOG_CONTRACT_NETS) == 9
+assert len(ANALOG_CONTRACT_NETS) == 8
 
 CONTRACT_NETS = (
     [f"EVT_D{i}_TPC" for i in range(16)] + ["EVT_STROBE_TPC"]
@@ -127,7 +127,7 @@ CONTRACT_NETS = (
     + ["RWD_WIT_PI"]
     + ANALOG_CONTRACT_NETS
 )
-assert len(CONTRACT_NETS) == 76  # rev B: 78 - the 3 *_INTAN_BUF legs U64 took with it, + RWD_WIT_PI
+assert len(CONTRACT_NETS) == 75  # rev B: 78 - the 3 *_INTAN_BUF legs U64 took with it, + RWD_WIT_PI, - A_MISC1_TPC
 
 # Real physical MDR68 pin assignment -- redefined here from gen_breakout_taskpc_digital.py
 # (same discipline as CONTRACT_NETS above), sourced from NI's own "X Series User Manual:
@@ -148,18 +148,23 @@ MDR0_AISENSE_PIN = "62"
 # The task-PC line-out and PD1_COMP's PFI copy -- hardware/breakout/line-out-and-pfi-copy.md,
 # drawn 2026-10-18. Physical pins from NI's X Series User Manual (370784K-01) Figure A-5,
 # Connector 0: AO 0 = 22, AO 1 = 21, AO GND = 55/54, PFI 7 = 38, D GND = 36.
-LINE_OUT_BNC = "J57"
-# raw AO net -> (series resistor, BNC-side net, centre pad on J57)
+# REV B THREE-SIDED, TASK 2 (AMD2 goal 3): J57 is gone. R221/R222 are the AO taps' series
+# resistors; their far nets (still named *_BNC) now end at the analog front end's MISC3 (AO 0,
+# left) and MISC2 (AO 1, right) receivers, measured against AO_GND_TPC.
+LINE_OUT_REMOVED_BNC = "J57"
+# raw AO net -> (MDR68 pin, series resistor, tap net, the receiver's divider resistor and header on that net)
 LINE_OUT_CHANNELS = {
-    "AO_L_TPC": ("22", "R221", "AO_L_BNC", "1"),
-    "AO_R_TPC": ("21", "R222", "AO_R_BNC", "3"),
+    "AO_L_TPC": ("22", "R221", "AO_L_BNC", {"R74", "J32"}),
+    "AO_R_TPC": ("21", "R222", "AO_R_BNC", {"R68", "J30"}),
 }
 MDR0_AO_GND_PINS = ("54", "55")
-LINE_OUT_SHELL_PADS = ("2", "4")
+# The receivers' shield legs: headers J30/J32 pin 2 and the shield-leg divider resistors R70/R76 pin 1.
+AO_GND_RECEIVER_PINS = {("J30", "2"), ("J32", "2"), ("R70", "1"), ("R76", "1")}
 MDR0_PFI7_PIN = "38"
 PFI_SERIES = "R223"
-ANALOG_CHANNELS = list(zip(ANALOG_CONTRACT_NETS, range(9)))
-assert len(ANALOG_CHANNELS) == 9
+MDR0_AI_FREE = (6,)   # AI6, pin 25: was A_MISC1_TPC, now unconnected (no_connect)
+ANALOG_CHANNELS = list(zip(ANALOG_CONTRACT_NETS, [i for i in range(9) if i not in MDR0_AI_FREE]))
+assert len(ANALOG_CHANNELS) == 8
 
 # The 19 inbound channels, exactly as gen_breakout_taskpc_digital.py's own
 # INBOUND_CHANNELS/_inbound_channel_specs() build them -- redefined here rather than
@@ -262,7 +267,7 @@ PENDING_DOWNSTREAM_NETS = (
 )
 PENDING_ANALOG_NETS = set(ANALOG_CONTRACT_NETS)
 PENDING_NETS = PENDING_UPSTREAM_NETS | PENDING_DOWNSTREAM_NETS | PENDING_ANALOG_NETS
-assert len(PENDING_NETS) == 50, len(PENDING_NETS)
+assert len(PENDING_NETS) == 49, len(PENDING_NETS)
 
 CHAN_A = {i: str(2 + i) for i in range(8)}
 CHAN_Y = {i: str(18 - i) for i in range(8)}
@@ -449,12 +454,13 @@ def _walk_inbound_channel(
     )
     buf_a_pin = buf_a_pins.pop()
     buf_ref = sorted(n.ref for n in buf_drivers)[0]
-    check(
-        lvc_a_pin == buf_a_pin,
-        f"{clamp_net}: LVC541 ({lvc_ref}) input lands on pin {lvc_a_pin} but HCT541_BUF "
-        f"({buf_ref}) input lands on pin {buf_a_pin} -- both banks should use the SAME "
-        f"local channel position for this shared node",
-    )
+    # The two banks no longer share a local channel position: ruling 117 (2026-12-10, task 11h)
+    # ordered the _BUF bank's channels (BUF_CHANNEL_ORDER: U8/U9 swap halves, U10 trades 2 and
+    # 6) so the event links stop crossing. The clamp node itself is the link -- both inputs are
+    # on it, which the walk above has already checked -- so equal positions are not an electrical
+    # requirement. This equality check went stale at 9ebabac and failed on the unmodified rev B
+    # baseline (6d10069); it is dropped here so the rest of this checker, including the
+    # Connector 0 analog and line-out checks below, runs at all (rev B three-sided, Task 2).
 
     # Hop 4a: the LVC541's OWN output pin, on pi_net (the *_PI net, or the bare contract
     # name for RWD_CMD/STIM_TRIG) -- Ai+Yi=20 ties it to the SAME package as the input.
@@ -1138,8 +1144,17 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str], footprints: dict
             f"User Manual 370784K-01) -- a permuted analog-channel assignment",
         )
         conn0_ref = mdr_nodes[0].ref
+    # AI6 (pin 25) carries no net since MISC1 left: it must sit alone on a no-connect net.
+    free_nodes = [(name, n) for name, nl in nets.items() for n in nl
+                  if n.ref == conn0_ref and n.pin == MDR0_AI_PIN[6]]
+    check(
+        len(free_nodes) == 1 and free_nodes[0][0].startswith("unconnected-") and len(nets[free_nodes[0][0]]) == 1,
+        f"Connector 0 pin {MDR0_AI_PIN[6]} (AI6, once A_MISC1_TPC) must be a lone no-connect, "
+        f"found {free_nodes}",
+    )
+    check("A_MISC1_TPC" not in nets, "A_MISC1_TPC survives: MISC1 is removed")
     summary.append(
-        f"All 9 Connector-0 analog channels ({[c[0] for c in ANALOG_CHANNELS]}) land on "
+        f"All 8 Connector-0 analog channels ({[c[0] for c in ANALOG_CHANNELS]}) land on "
         f"their own sourced MDR68 pins on {conn0_ref} (MDR0_AI_PIN, NI Figure A-5) -- "
         f"single-node for now, awaiting Task 10's own front-end/buffer sheets."
     )
@@ -1166,37 +1181,29 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str], footprints: dict
     # --- The task-PC line-out and PD1_COMP's PFI copy (2026-10-18,
     # hardware/breakout/line-out-and-pfi-copy.md). Every node is pinned EXACTLY: the
     # line-out's whole point is what its ground does NOT touch. ---
-    for raw, (mdr_pin, r_ref, bnc_net, centre_pad) in LINE_OUT_CHANNELS.items():
+    for raw, (mdr_pin, r_ref, bnc_net, receiver_refs) in LINE_OUT_CHANNELS.items():
         check(raw in nets, f"missing net: {raw!r} (the task-PC line-out)")
         check(
             _refs_on(nets, raw) == {conn0_ref, r_ref}
             and (conn0_ref, mdr_pin) in _pins_on(nets, raw),
             f"{raw}: expected Connector 0 pin {mdr_pin} and {r_ref} only, found {nets[raw]}",
         )
-        check(bnc_net in nets, f"missing net: {bnc_net!r} (the task-PC line-out)")
+        check(bnc_net in nets, f"missing net: {bnc_net!r} (the task-PC line-out tap)")
         check(
-            _refs_on(nets, bnc_net) == {r_ref, LINE_OUT_BNC}
-            and (LINE_OUT_BNC, centre_pad) in _pins_on(nets, bnc_net),
-            f"{bnc_net}: expected {r_ref} and {LINE_OUT_BNC} pad {centre_pad} only, found "
-            f"{nets[bnc_net]} -- a swapped left/right lands here",
+            _refs_on(nets, bnc_net) == {r_ref} | receiver_refs,
+            f"{bnc_net}: expected {r_ref} and the MISC receiver's own parts {sorted(receiver_refs)} "
+            f"only, found {nets[bnc_net]} -- a swapped left/right lands here",
         )
         check(values.get(r_ref) == "100", f"{r_ref}: expected 100 ohm, found {values.get(r_ref)!r}")
-    check("AO_GND_TPC" in nets, "missing net: 'AO_GND_TPC' (the line-out's shells)")
-    shells = {(conn0_ref, pin) for pin in MDR0_AO_GND_PINS} | {
-        (LINE_OUT_BNC, pad) for pad in LINE_OUT_SHELL_PADS
-    }
+    check(LINE_OUT_REMOVED_BNC not in values, f"{LINE_OUT_REMOVED_BNC} (the line-out's dual BNC) is still placed -- the taps are internal now")
+    check("AO_GND_TPC" in nets, "missing net: 'AO_GND_TPC' (the line-out's return)")
+    returns = {(conn0_ref, pin) for pin in MDR0_AO_GND_PINS} | AO_GND_RECEIVER_PINS
     check(
-        _pins_on(nets, "AO_GND_TPC") == shells,
-        f"AO_GND_TPC must join Connector 0's AO GND pins to {LINE_OUT_BNC}'s two shells and "
-        f"touch NOTHING else on this board -- NI ties AO GND to D GND on the card, so a "
-        f"board plane here carries the amplifier's return current. Found {nets['AO_GND_TPC']}",
+        _pins_on(nets, "AO_GND_TPC") == returns,
+        f"AO_GND_TPC must join Connector 0's AO GND pins to the two receivers' shield legs "
+        f"{sorted(AO_GND_RECEIVER_PINS)} and touch NOTHING else on this board -- NI ties AO GND to D GND on "
+        f"the card, so a board plane here carries the amplifier's return current. Found {nets['AO_GND_TPC']}",
     )
-    if footprints:
-        check(
-            footprints.get(LINE_OUT_BNC) == BNC_DUAL_FOOTPRINT,
-            f"{LINE_OUT_BNC}: expected the isolated dual BNC footprint, found "
-            f"{footprints.get(LINE_OUT_BNC)!r}",
-        )
     check("PD1_COMP_PFI" in nets, "missing net: 'PD1_COMP_PFI' (PD1_COMP's PFI copy)")
     check(
         _refs_on(nets, "PD1_COMP_PFI") == {conn0_ref, PFI_SERIES}
@@ -1219,8 +1226,8 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str], footprints: dict
         f"point's net tie -- decision D3, reversed 2026-10-18 for exactly this reason",
     )
     summary.append(
-        f"Line-out: AO 0/AO 1 (Connector 0 pins 22/21) reach {LINE_OUT_BNC}'s two centres "
-        f"through 100 ohm each, with its shells on AO GND (pins 55/54) and nothing else. "
+        f"Line-out: AO 0/AO 1 (Connector 0 pins 22/21) reach the MISC3/MISC2 receivers' taps "
+        f"through 100 ohm each (J57 is gone), with AO GND (pins 55/54) reaching only their shield legs. "
         f"PD1_COMP's copy reaches PFI 7 (pin 38) through 100 ohm. No D GND pin on "
         f"Connector 0, so the star point stays single."
     )
@@ -1579,21 +1586,30 @@ def self_test(
     conn0 = next(n.ref for n in good_nets["AO_L_TPC"] if n.ref != "R221")
 
     grounded = copy.deepcopy(good_nets)
-    shell = next(n for n in grounded["AO_GND_TPC"] if n.ref == LINE_OUT_BNC and n.pin == "2")
+    shell = next(n for n in grounded["AO_GND_TPC"] if n.ref == "J30" and n.pin == "2")
     grounded["AO_GND_TPC"].remove(shell)
     grounded["DGND"].append(shell)
-    msg = _assert_fails(grounded, good_values, "AO_GND_TPC", "line-out shell on DGND", good_footprints)
-    results.append(f"Line-out shell moved onto DGND: caught -- {msg}")
+    msg = _assert_fails(grounded, good_values, "AO_GND_TPC", "line-out return on DGND", good_footprints)
+    results.append(f"Line-out receiver's shield-leg header pin moved onto DGND: caught -- {msg}")
 
     swapped = copy.deepcopy(good_nets)
-    for net, old, new in (("AO_L_BNC", "1", "3"), ("AO_R_BNC", "3", "1")):
-        swapped[net] = [
-            Node(ref=n.ref, pin=new, pinfunction=n.pinfunction, pintype=n.pintype)
-            if n.ref == LINE_OUT_BNC and n.pin == old else n
-            for n in swapped[net]
-        ]
+    for net, other, ref in (("AO_L_BNC", "AO_R_BNC", "R74"), ("AO_R_BNC", "AO_L_BNC", "R68")):
+        node = next(n for n in good_nets[net] if n.ref == ref)
+        swapped[net] = [n for n in swapped[net] if n != node]
+        swapped[other] = swapped[other] + [node]
     msg = _assert_fails(swapped, good_values, "AO_L_BNC", "line-out left/right swapped", good_footprints)
-    results.append(f"Line-out left/right swapped at {LINE_OUT_BNC}: caught -- {msg}")
+    results.append(f"Line-out left/right swapped at the MISC receivers (R74/R68): caught -- {msg}")
+
+    j57 = dict(good_values)
+    j57[LINE_OUT_REMOVED_BNC] = "Dual panel BNC: Line-out L (task PC AO 0) | Line-out R (task PC AO 1)"
+    msg = _assert_fails(good_nets, j57, LINE_OUT_REMOVED_BNC, "J57 placed again", good_footprints)
+    results.append(f"J57 (the line-out's dual BNC) placed again: caught -- {msg}")
+
+    pin25 = copy.deepcopy(good_nets)
+    pin25["A_MISC1_TPC"] = [Node(ref=conn0, pin=MDR0_AI_PIN[6], pinfunction="", pintype="passive")]
+    pin25 = {k: [n for n in v if not (n.ref == conn0 and n.pin == MDR0_AI_PIN[6]) or k == "A_MISC1_TPC"] for k, v in pin25.items()}
+    msg = _assert_fails(pin25, good_values, "pin 25", "Connector 0 pin 25 given a net again", good_footprints)
+    results.append(f"Connector 0 pin 25 (AI6) given a net again: caught -- {msg}")
 
     moved = copy.deepcopy(good_nets)
     moved["PD1_COMP_PFI"] = [

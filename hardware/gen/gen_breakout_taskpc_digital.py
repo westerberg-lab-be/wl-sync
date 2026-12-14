@@ -204,12 +204,15 @@ TASKPC_DIGITAL_SHEETFILE = "sheets/taskpc-digital.kicad_sch"  # exactly as break
 # own domain marker (the buffered copy landing at the task-PC-facing MDR68 pin, same
 # convention EVT_D0_TPC etc. already establish for digital).
 # ---------------------------------------------------------------------------
+# REV B THREE-SIDED, TASK 2: A_MISC1_TPC is gone with MISC1 (AMD1 goal 3). Its pin, AI6 =
+# MDR68 pin 25, now carries no net and gets a no-connect marker; AI7 and AI8 keep their
+# pins (the AI channel numbers below skip 6 rather than renumber).
 ANALOG_CONTRACT_NETS = (
     [f"A_EYE_{s}_TPC" for s in ("LX", "LY", "RX", "RY")]
     + ["A_JOY_X_TPC", "A_JOY_Y_TPC"]
-    + [f"A_MISC{n}_TPC" for n in (1, 2, 3)]
+    + [f"A_MISC{n}_TPC" for n in (2, 3)]
 )
-assert len(ANALOG_CONTRACT_NETS) == 9
+assert len(ANALOG_CONTRACT_NETS) == 8
 
 CONTRACT_NETS = (
     [f"EVT_D{i}_TPC" for i in range(16)] + ["EVT_STROBE_TPC"]
@@ -238,7 +241,7 @@ CONTRACT_NETS = (
     + ["RWD_WIT_PI"]
     + ANALOG_CONTRACT_NETS
 )
-assert len(CONTRACT_NETS) == 16 + 1 + 16 + 1 + 16 + 1 + 6 + 4 + 4 + 1 + 1 + 1 + 9 == 77
+assert len(CONTRACT_NETS) == 16 + 1 + 16 + 1 + 16 + 1 + 6 + 4 + 4 + 1 + 1 + 1 + 8 == 76
 
 # ---------------------------------------------------------------------------
 # Real physical MDR68 pin assignment, SOURCED (fix round 1; task-8-report.md's own "Fix
@@ -297,8 +300,9 @@ MDR0_LINE_OUT_AND_PFI_PINS = {
 # The 9 task-PC analog channels in the fixed order they consume MDR0_AI_PIN's AI0..AI8
 # (this sheet's own arbitrary channel-number assignment, declared here once rather than
 # implied positionally) -- (contract net name, AI channel number).
-ANALOG_CHANNELS = list(zip(ANALOG_CONTRACT_NETS, range(9)))
-assert len(ANALOG_CHANNELS) == 9
+MDR0_AI_FREE = (6,)   # AI6, pin 25: was A_MISC1_TPC; unconnected, no_connect
+ANALOG_CHANNELS = list(zip(ANALOG_CONTRACT_NETS, [i for i in range(9) if i not in MDR0_AI_FREE]))
+assert len(ANALOG_CHANNELS) == 8
 
 # ---------------------------------------------------------------------------
 # Footprints -- picked from the part actually being ordered (same discipline
@@ -1082,8 +1086,7 @@ COMPARATOR_OPTO_LEGS = [
 # 29th buffer-driven LED by moving RHS_STIM_OUT's LED onto a buffered leg (see
 # RHS_STIM_OUT_BUF_LEGS). 29 LEDs x 2 + 8 others = 66 channels = 9 packages, with 6
 # spare -- which is also what finding F4 needs when the camera triggers are respread.
-# The line-out's out-of-band parts: (raw AO net, BNC-side net, series R, J57 unit).
-LINE_OUT_BNC = "J57"
+# The line-out taps' out-of-band parts: (raw AO net, tap net, series R, former J57 unit).
 LINE_OUT_CHANNELS = (
     ("AO_L_TPC", "AO_L_BNC", "R221", 1),
     ("AO_R_TPC", "AO_R_BNC", "R222", 2),
@@ -1178,7 +1181,7 @@ def _place_connector0(sch, refs):
             sch.no_connect(x, y)
 
     for line_idx, line in enumerate([
-        "Connector 0 (analog + AISENSE): 9 task-PC analog channels + AISENSE wired here",
+        "Connector 0 (analog + AISENSE): 8 task-PC analog channels + AISENSE wired here",
         "(fix round 1, finding 3); Task 10 drives these SAME contract net names from its",
         "own front-end/buffer outputs (plan.md Task 10 Step 3) -- no buffer/series-R/",
         "clamp circuitry lives on THIS sheet, only the labelled connection point does.",
@@ -1187,7 +1190,7 @@ def _place_connector0(sch, refs):
         "generator's own MDR0_AI_PIN/MDR0_AISENSE_PIN and task-8-report.md \"Fix round 1\".",
         "AI0=pin68=A_EYE_LX_TPC  AI1=pin33=A_EYE_LY_TPC  AI2=pin65=A_EYE_RX_TPC",
         "AI3=pin30=A_EYE_RY_TPC  AI4=pin28=A_JOY_X_TPC   AI5=pin60=A_JOY_Y_TPC",
-        "AI6=pin25=A_MISC1_TPC  AI7=pin57=A_MISC2_TPC  AI8=pin34=A_MISC3_TPC",
+        "AI6=pin25=free (MISC1 removed, no_connect)  AI7=pin57=A_MISC2_TPC  AI8=pin34=A_MISC3_TPC",
         "AISENSE=pin62 -> AGND (NRSE reference -- spec Decision 5; the easiest wire on",
         "this board to omit by accident, so check_taskpc_digital_netlist.py asserts it).",
         "Line-out and PFI copy (2026-10-18): AO0=pin22=AO_L_TPC  AO1=pin21=AO_R_TPC",
@@ -1856,15 +1859,18 @@ def _place_reward_or(sch, refs):
 
 
 def _place_line_out_and_pfi(sch, refs):
-    """The task-PC line-out and PD1_COMP's PFI copy -- hardware/breakout/line-out-and-pfi-copy.md,
-    approved and drawn 2026-10-18 for wl-xcon (XC-327), spec Sec.12 item 11.
+    """The task-PC line-out taps and PD1_COMP's PFI copy -- hardware/breakout/line-out-and-
+    pfi-copy.md, approved and drawn 2026-10-18 for wl-xcon (XC-327), spec Sec.12 item 11.
 
-    LINE-OUT: AO 0 / AO 1 -> 100 ohm each -> one isolated dual BNC (J57), back face. Its
-    two shells are on AO_GND_TPC and NOTHING ELSE: NI connects AO GND to D GND on the
-    card, so the amplifier's ground meets the card's whatever this board does; what the
-    board controls is whether that return current crosses its own planes, and with
-    isolated shells it never does. No clamp diodes, which would join the card's AO
-    domain to this board's AGND through the rails.
+    LINE-OUT TAPS (rev B three-sided, Task 2; AMD2 goal 3): AO 0 / AO 1 -> 100 ohm each ->
+    the AO_L_BNC / AO_R_BNC nets. They used to end at J57's two BNC jacks. J57 is gone: the
+    nets now end at the analog front end's MISC3 (AO 0, left, after R221) and MISC2 (AO 1,
+    right, after R222) receivers, which measure them against AO_GND_TPC. The net names keep
+    their `_BNC` suffix: renaming a net is a placement and routing matter (net classes,
+    rules), not a schematic one. AO_GND_TPC stays its own net, now J2's pins 54/55 and the two
+    receivers' shield legs; NI connects AO GND to D GND on the card, and nothing here joins it
+    to a board plane. No clamp diodes, which would join the card's AO domain to this board's
+    AGND through the rails.
 
     PFI COPY: PD1_COMP_PFI_BUF (pi-interface's level shifter, channel 1) -> 100 ohm ->
     PD1_COMP_PFI, Connector 0 pin 38 = PFI 7. PFI 7 because PFI 12-15 are the default
@@ -1872,35 +1878,25 @@ def _place_line_out_and_pfi(sch, refs):
     resistor sits on this sheet, beside the connector, for the same reason the
     frame-time inputs' protection does (frame-time-inputs.md Sec.9).
 
-    REFDES OUT OF BAND (J57, R221-R223), above the board-wide maxima J56/R220, and this
-    is called last in build() -- exactly as _place_parallel_legs() is, so no counter on
-    this sheet or any sibling moves. J57 is placed directly rather than through
-    DualBncAllocator, whose take() mints a next_ref("J"); both of its units carry one
-    combined Value, because two Values on one body fail annotation (bnc_dual.py).
+    REFDES OUT OF BAND (R221-R223), above the board-wide maximum R220, and this is called
+    last in build() -- exactly as _place_parallel_legs() is, so no counter on this sheet or
+    any sibling moves.
     """
     for (raw, bnc_net, r_ref, _), y in zip(LINE_OUT_CHANNELS, Y_LINEOUT):
         two_pin(sch, "Device", "R", "R", "100", X_LINEOUT_R, y, raw, bnc_net,
                 footprint=FOOTPRINT_R, ref=r_ref)
-    value = "Dual panel BNC: Line-out L (task PC AO 0) | Line-out R (task PC AO 1)"
-    for (_, bnc_net, _, unit), y in zip(LINE_OUT_CHANNELS, Y_LINEOUT):
-        pins = sch.place(BNC_DUAL_LIB, BNC_DUAL_SYM, LINE_OUT_BNC, value, X_LINEOUT_BNC, y,
-                         unit=unit, footprint=BNC_DUAL_FOOTPRINT)
-        centre, shell = ("1", "2") if unit == 1 else ("3", "4")
-        sch.label(bnc_net, *pin_pos(X_LINEOUT_BNC, y, pins[centre]))
-        sch.label("AO_GND_TPC", *pin_pos(X_LINEOUT_BNC, y, pins[shell]))
-    sch.values[LINE_OUT_BNC] = value
     two_pin(sch, "Device", "R", "R", "100", X_LINEOUT_R, Y_PFI_R, "PD1_COMP_PFI_BUF",
             "PD1_COMP_PFI", footprint=FOOTPRINT_R, ref=PFI_SERIES_REF)
-    refs["line_out_bnc"] = LINE_OUT_BNC
     refs["line_out_r"] = [c[2] for c in LINE_OUT_CHANNELS]
     refs["pfi_r"] = PFI_SERIES_REF
     for line_idx, line in enumerate([
-        "Task-PC line-out and PD1_COMP's PFI copy (2026-10-18) -- see",
-        "hardware/breakout/line-out-and-pfi-copy.md. J57's shells are on AO_GND_TPC ONLY:",
-        "NI ties AO GND to D GND on the card, so no board plane may carry the amplifier's",
-        "return. PD1_COMP_PFI_BUF comes from pi-interface's SN74LVC541A channel 1 (3.3 V",
-        "out against the card's 2.2 V V_IH); PFI 7, not PFI 12-15, the default counter",
-        "outputs. Place R221-R223 beside Connector 0 in layout. Refdes out of band.",
+        "Task-PC line-out taps and PD1_COMP's PFI copy -- see",
+        "hardware/breakout/line-out-and-pfi-copy.md. Rev B three-sided: J57 is gone. R221/R222",
+        "feed AO_L_BNC / AO_R_BNC, which the analog front end's MISC3 / MISC2 receivers take",
+        "against AO_GND_TPC (J2 pins 54/55). NI ties AO GND to D GND on the card, so no board",
+        "plane may carry the return. PD1_COMP_PFI_BUF comes from pi-interface's SN74LVC541A",
+        "channel 1 (3.3 V out against the card's 2.2 V V_IH); PFI 7, not PFI 12-15, the",
+        "default counter outputs. Place R221-R223 beside Connector 0. Refdes out of band.",
     ]):
         sch.text(line, X_NOTE7, Y_NOTE7 + line_idx * NOTE_DY)
 
