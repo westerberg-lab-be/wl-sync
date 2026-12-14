@@ -73,7 +73,7 @@ The PI wants every crossing of the booth wall on fiber except the Intan and Neur
 
 **Anti-goals**
 - A dose from any fault the board controls. That covers board off, power-up, a dead LED driver, a pulled fiber, and ambient light into an open port (SURVEY §3.6). A cap or always-fitted cable is the user's practice; the board side's coding is "light = dose".
-- A link loss that leaves a stale analog value on the NI, instead of 0 V plus a flag.
+- A link loss that leaves a stale analog value on the NI, instead of the −5.0 V sentinel (goal 2).
 - Copper crossing the booth wall from the booth side of this box, other than Intan and Neuropixels, which do not pass through it.
 
 ## 3. The booth side after this amendment
@@ -129,7 +129,7 @@ The PI wants every crossing of the booth wall on fiber except the Intan and Neur
 
 ## 7. What is left to the builder
 
-- The exact DAC (5 channels, ±5 V-capable into the existing stages, or with a level stage), the audio ADC, the USB-UART, the microcontroller's support parts, and their places on the sheets.
+- The exact DAC (8 channels, bipolar, reaching the −5.0 V sentinel, into the existing stages, or with a level stage), the audio ADC, the USB-UART, the microcontroller's support parts, and their places on the sheets.
 - Whether J29's freed ports are dropped or kept as spare analog inputs.
 - The order of the fiber ports along the booth side.
 
