@@ -157,3 +157,5 @@
 "R311","470","Resistor_SMD:R_0603_1608Metric","RC0603FR-07470RL","Yageo","1"
 "R312","200","Resistor_SMD:R_0603_1608Metric","RC0603FR-07200RL","Yageo","1"
 "R313","4.7k","Resistor_SMD:R_0603_1608Metric","RC0603FR-074K7L","Yageo","1"
+"R314","18k","Resistor_SMD:R_0603_1608Metric","RC0603FR-0718KL","Yageo","1"
+"R315,R316","10k","Resistor_SMD:R_0603_1608Metric","RC0603FR-0710KL","Yageo","2"

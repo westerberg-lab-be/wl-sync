@@ -182,7 +182,9 @@ ONE_OFF_SOURCING = {
 # U90 (74HCT123D) and U91 (OPA192). The gate's and the clamp's passives are generic.
 # 41 since Task 4 fix round 3 (2026-12-16): R304, R310 and R311 move to their own locked 1 % rows
 # (the stack-ups assume 1 %), and the clamp's new R312 and R313 are locked 1 % parts.
-SOURCED_ROW_COUNT = 41
+# 43 since Task 4 fix round 4 (2026-12-16): R314 (DAC_MISO's pull-up, 18k) and R315/R316 (the
+# SYNC pull-ups, 10k) on locked 1 % rows; their sizing assumes 1 %.
+SOURCED_ROW_COUNT = 43
 
 
 def _sourcing(row: dict[str, str]) -> tuple[str, str, str]:

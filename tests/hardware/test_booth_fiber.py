@@ -790,6 +790,27 @@ def _check_acc_trig_defined_at_sentinel(nets, values, params, *, members=None) -
                         f"the clamp loop's phase margin is {pm_deg:.1f} deg (under {a['pm_min_deg']:g}) in {m} at "
                         f"{i_d * 1e6:g} uA, n VT {nvt * 1e3:g} mV, {c * 1e9:.2f} nF")
                     pms.append(pm_deg)
+    # Fix round 4: the 45 deg criterion holds from D50 at pm_currents_a's floor (10 uA) up. Below
+    # it the loop need only be stable, and is: a positive margin in every member. And there the
+    # clamp supplies less than the floor current, so with it gone entirely the node would sit
+    # no lower than the level less that current across R312 and R117 || R118; whatever the loop
+    # does at such currents, U91 reaches the node only through D50 (it can only source) and R312.
+    pm_low = []
+    for m in fam:
+        for i_d in a["pm_currents_low_a"]:
+            for nvt in a["diode_nvt_v"]:
+                for c in (c_nom * (1 - c_tol), c_nom * (1 + c_tol)):
+                    pm_deg = acm.phase_margin(a=m, rd=nvt / i_d, riso=riso_ohm * (1 - riso_tol), c_node=c,
+                                              r_node=r_node, c_d=a["bav199_cd_max_pf"] * 1e-12, c_x=c_x)
+                    assert pm_deg > a["pm_low_min_deg"], (
+                        f"the clamp loop is unstable ({pm_deg:.1f} deg) in {m} at {i_d * 1e6:g} uA, under the criterion's floor")
+                    pm_low.append(pm_deg)
+    i_floor = min(a["pm_currents_a"])
+    r118_max = _ohms(values[r118]) * (1 + _tol(values[r118]))
+    n_unclamped = lvl_lo - i_floor * (riso_max + r117_max * r118_max / (r117_max + r118_max))
+    assert n_unclamped >= a["requirement_v"], (
+        f"below {i_floor * 1e6:g} uA, where the 45 deg criterion is not applied, the node with no clamp at all "
+        f"could sit at {n_unclamped:.3f} V, under {a['requirement_v']} V")
     optimism = {m: acm.table3_optimism(m, a["table3_rows"]) for m in fam}
     conservative = [m for m, o in optimism.items() if o <= a["calibrated_optimism_max_deg"]]
     assert conservative, "no member of the family is as conservative as TI's own Table 3: the family is not anchored"
@@ -816,7 +837,7 @@ def _check_acc_trig_defined_at_sentinel(nets, values, params, *, members=None) -
     i_ma = (v_src - abs(lvl_lo)) / r117_min * 1e3
     assert i_ma < bav["vf_max_mv_rows"][0][0], f"the clamp current {i_ma:.2f} mA is past the BAV199's first VF row"
     return {"lvl": (lvl_lo, lvl_hi), "n_ss": n_ss, "shift_mv": shift_mv, "hyst_mv": hyst_mv,
-            "pm_min": min(pms), "n_min": min(s["n_min"] for s in sims), "n_end": min(s["n_end"] for s in sims),
+            "pm_min": min(pms), "pm_low_min": min(pm_low), "n_unclamped": n_unclamped, "n_min": min(s["n_min"] for s in sims), "n_end": min(s["n_end"] for s in sims),
             "conservative": len(conservative), "i_ma": i_ma}
 
 
@@ -842,6 +863,23 @@ def test_acc_trig_defined_at_sentinel(nets, values, params):
     assert r["n_min"] == pytest.approx(a["transient_min_v"], abs=5e-4)
     assert r["pm_min"] == pytest.approx(a["pm_min_result_deg"], abs=0.1)
     assert r["shift_mv"] == pytest.approx(a["leak_shift_mv"], abs=0.01)
+    assert r["pm_low_min"] == pytest.approx(a["pm_low_result_deg"], abs=0.1)
+    assert r["n_unclamped"] == pytest.approx(a["unclamped_floor_v"], abs=5e-4)
+
+
+def test_acc_trig_fires_on_a_criterion_floor_too_high(nets, values, params):
+    """Scoping the 45 deg criterion to 20 uA and up: with the clamp gone below that, the node could
+    sit near -0.26 V, so the scope no longer covers what is left out."""
+    a = dict(params["acc_clamp"]) | {"pm_currents_a": [20e-6, 100e-6, 0.5e-3, 1e-3]}
+    with pytest.raises(AssertionError, match=r"below 20 uA, .* could sit at -0\.26"):
+        _check_acc_trig_defined_at_sentinel(nets, values, dict(params) | {"acc_clamp": a})
+
+
+def test_phase_margin_refuses_a_crossing_outside_the_band():
+    """Fix round 4: a loop already under unity at 1 Hz used to read 90 deg."""
+    m = acm.Amp(10e6, 15e6, math.inf, 1000.0)
+    with pytest.raises(acm.OutOfBand, match=r"below the band"):
+        acm.phase_margin(a=m, rd=1e15, riso=200.0, c_node=6.8e-9, r_node=9.9e3)
 
 
 def test_acc_trig_fires_without_the_clamp(nets, values, params):
@@ -999,12 +1037,91 @@ def test_mcu_takes_no_pi_gpio_fires_on_a_j7_pin(nets, values):
         _check_mcu_takes_no_pi_gpio(bad, values)
 
 
+def _pullup(nets, pm, values, line: str, what: str) -> tuple[str, float, float]:
+    ups = _bridge(nets, pm, line, "+3V3_FIB")
+    assert len(ups) == 1, f"{line} has {len(ups) or 'no'} pull-up to +3V3_FIB {ups}: {what}"
+    (r,) = ups
+    return r, _ohms(values[r]), _tol(values[r])
+
+
+def _check_miso_pullup(nets, values, params, line: str) -> dict:
+    """Fix round 4 (ruling 159 (o)): DAC_MISO's pull-up to the DACs' IOVDD (+3V3_FIB), read from
+    the netlist. (1) It loads SDO within the 0.2 mA its VOL is specified at (SLASEH2A p.11), at
+    the rail's top. (2) An undriven line (a DAC in its POR delay, or not driving) holds over the
+    RP2350's VIH with GPIO16's pad pull-down on (it is on from reset, p.713) at its 36 kohm and
+    every pin's leakage sunk, at the rail's bottom. (3) The line charges to VIH, pull-down on or
+    off, before DEV-PWDWN (bit 5) of the first reply is sampled: a reply frame always follows the
+    read-command frame to the same DAC, so 24 + 18.5 SCLK periods at the read SCLK."""
+    h, rp = params["hub_dac"], params["rp2350"]
+    pm = _pinmap(nets)
+    ref, r, tol = _pullup(nets, pm, values, line, "an SDO that is not driving reads the pad pull-down's zeros")
+    v_lo, v_hi = h["iovdd_window_v"]
+    vih = rp["vih_min_v"]
+    i_sink = (v_hi - h["sdo_vol_max_v"]) / (r * (1 - tol)) * 1e3
+    assert i_sink <= h["sdo_iol_spec_ma"], (
+        f"{ref} ({values[ref]}) loads SDO with {i_sink:.3f} mA when it drives low, past the "
+        f"{h['sdo_iol_spec_ma']} mA its VOL is specified at")
+    r_max = r * (1 + tol)
+    rpd = rp["rpd_kohm"][0] * 1e3
+    i_leak = (rp["i_in_leak_max_ua"] + 2 * h["sdo_hiz_leak_ua"]) * 1e-6
+    r_th = r_max * rpd / (r_max + rpd)
+    v_off = v_lo - i_leak * r_max                                   # pad pull-down off
+    v_on = v_lo * rpd / (r_max + rpd) - i_leak * r_th               # pad pull-down on, at its minimum
+    assert v_on >= vih, (
+        f"with GPIO16's pull-down on, an undriven {line} sits at {v_on:.3f} V through {ref} ({values[ref]}), "
+        f"under the RP2350's VIH {vih} V: it would read zeros")
+    c = (2 * h["dac_out_pin_pf"] + h["mcu_pad_pf"] + h["trace_pf"]) * 1e-12
+    t_off = r_max * c * math.log(v_off / (v_off - vih))
+    t_on = r_th * c * math.log(v_on / (v_on - vih))
+    t_avail = (24 + (23 - h["miso_reply_bit"]) + 0.5) / (h["f_sclk_read_max_mhz"] * 1e6)
+    assert max(t_off, t_on) <= t_avail, (
+        f"an undriven {line} takes {max(t_off, t_on) * 1e6:.2f} us to reach VIH through {ref} ({values[ref]}), "
+        f"past the {t_avail * 1e6:.3f} us before DEV-PWDWN is sampled")
+    return {"ref": ref, "i_sink_ma": i_sink, "v_on": v_on, "v_off": v_off, "t_on_us": t_on * 1e6,
+            "t_off_us": t_off * 1e6, "t_avail_us": t_avail * 1e6}
+
+
+def _check_dac_sync_pullups(nets, values, params) -> dict[str, float]:
+    """Fix round 4 (ruling 159 (o)): through MCU reset, RUN low, BOOTSEL and an SWD halt the
+    RP2350's pads are inputs with the pull-down on (p.713), and SDO-EN resets to 1 (SLASEH2A
+    p.36), so two SYNCs pulled low would put both SDOs on DAC_MISO. Each SYNC has its own pull-up
+    to the DACs' IOVDD that holds it over the DAC's VIH (0.7 x IOVDD, p.11) plus a margin against
+    the pad's 36 kohm and the pins' leakage, at both ends of +3V3_FIB; and the MCU still drives
+    it under the DAC's VIL. Returns each SYNC's lowest held level."""
+    h, rp = params["hub_dac"], params["rp2350"]
+    pm = _pinmap(nets)
+    rpd = rp["rpd_kohm"][0] * 1e3
+    i_leak = (h["dac_input_leak_ua"] + rp["i_in_leak_max_ua"]) * 1e-6
+    out = {}
+    for u in _refs(values, DAC_VALUE):
+        sync = pm[u]["12"]
+        ref, r, tol = _pullup(nets, pm, values, sync, "the RP2350's reset pull-down holds this SYNC low")
+        r_max = r * (1 + tol)
+        r_th = r_max * rpd / (r_max + rpd)
+        lows = []
+        for v in params["hub_dac"]["iovdd_window_v"]:
+            held = v * rpd / (r_max + rpd) - i_leak * r_th
+            need = h["dac_vih_frac"] * v + h["cs_margin_v"]
+            assert held >= need, (
+                f"{ref} ({values[ref]}) holds {sync} at {held:.3f} V against the RP2350's {rpd / 1e3:g} kohm pull-down, "
+                f"under the DAC's VIH {h['dac_vih_frac'] * v:.3f} V plus {h['cs_margin_v']} V")
+            lows.append(held - h["dac_vih_frac"] * v)
+        assert rp["vol_max_v"] <= h["dac_vil_frac"] * h["iovdd_window_v"][0], f"the MCU cannot drive {sync} under the DAC's VIL"
+        out[sync] = min(lows)
+    assert len(out) == 2, f"expected two SYNCs, found {sorted(out)}"
+    assert h["syncs_never_both_low"], "ruling 159 (o) no longer forbids both SYNCs low at once"
+    return out
+
+
 def _check_dac_readback(nets, values, params) -> float:
     """Fix round 3 (ruling 159 (o)): every DAC's SDO reaches the MCU's SPI0 RX, so the firmware
     can see a POR that has powered the channels down behind a valid-looking link. The SDOs share
     one line only because each DAC has its own SYNC and SDO is Hi-Z while SYNC is high
-    (SLASEH2A p.31). Returns the longest a POR can leave the channels at 0 V before the gate
-    selects the reference: the readback period plus the heartbeat one-shot's longest pulse."""
+    (SLASEH2A p.31). Fix round 4: the line has a pull-up (`_check_miso_pullup`), and the bound
+    counts the POR's 1 ms delay (p.30), inside which a reply may pass whatever it holds. Returns
+    the longest a POR can leave the channels at 0 V before the gate selects the reference: the
+    POR delay, plus the readback period N (start of one verification to the end of the next),
+    plus the heartbeat one-shot's longest pulse."""
     h = params["hub_dac"]
     pm = _pinmap(nets)
     mcu = _one(values, MCU_VALUE)
@@ -1017,24 +1134,26 @@ def _check_dac_readback(nets, values, params) -> float:
     members = {(r, p) for r, p, _f in nets[line]}
     mcu_pins = [(r, p) for r, p, f in nets[line] if r == mcu and f == gpio]
     assert mcu_pins, f"{line} does not reach the MCU's {gpio} (SPI0 RX)"
-    others = members - {(u, h["sdo_pin"]) for u in dacs} - set(mcu_pins)
+    ups = set(_bridge(nets, pm, line, "+3V3_FIB"))
+    others = members - {(u, h["sdo_pin"]) for u in dacs} - set(mcu_pins) - {(r, p) for r, p in members if r in ups}
     assert not others, f"{line} also reaches {sorted(others)}"
     syncs = [pm[u]["12"] for u in dacs]
     assert len(set(syncs)) == len(dacs), f"the DACs share SYNC {syncs}: their SDOs would drive {line} together"
     for s in syncs:
         assert any(r == mcu for r, _p, _f in nets[s]), f"SYNC {s} is not an MCU pin"
     assert h["sdo_hiz_while_sync_high"], "SDO is not Hi-Z while SYNC is high: a shared line would contend"
+    _check_miso_pullup(nets, values, params, line)
     t_w_max = max(hi for _lo, hi in _check_oneshot_timeout(nets, values, params).values())
-    latency = h["readback_period_ms"] + t_w_max
+    latency = h["t_por_delay_ms"] + h["readback_period_ms"] + t_w_max
     limit = params["sentinel_gate"]["t_w_limit_ms"]
     assert latency <= limit, (
-        f"a POR can leave the channels at 0 V for {latency:.2f} ms (readback every {h['readback_period_ms']} ms "
-        f"plus the heartbeat one-shot's {t_w_max:.2f} ms), past the gate's {limit} ms")
+        f"a POR can leave the channels at 0 V for {latency:.2f} ms (its {h['t_por_delay_ms']} ms delay, readback "
+        f"every {h['readback_period_ms']} ms, and the heartbeat one-shot's {t_w_max:.2f} ms), past the gate's {limit} ms")
     return latency
 
 
 def test_dac_readback(nets, values, params):
-    assert _check_dac_readback(nets, values, params) == pytest.approx(4.08, abs=0.01)
+    assert _check_dac_readback(nets, values, params) == pytest.approx(4.58, abs=0.01)
 
 
 def test_dac_readback_fires_on_an_open_sdo(nets, values, params):
@@ -1058,11 +1177,116 @@ def test_dac_readback_fires_on_a_shared_sync(nets, values, params):
         _check_dac_readback(bad, values, params)
 
 
-def test_dac_readback_fires_on_a_slow_check(nets, values, params):
-    """Every 2 ms: 2 + 3.08 ms, past the gate's 5 ms."""
-    h = dict(params["hub_dac"]) | {"readback_period_ms": 2.0}
-    with pytest.raises(AssertionError, match=r"past the gate's 5.0 ms"):
+def test_dac_readback_fires_on_round_3s_period(nets, values, params):
+    """Every 1 ms (fix round 3): 1 ms POR delay + 1 + 3.08 ms = 5.08 ms, past the gate's 5 ms."""
+    h = dict(params["hub_dac"]) | {"readback_period_ms": 1.0}
+    with pytest.raises(AssertionError, match=r"for 5\.08 ms .* past the gate's 5.0 ms"):
         _check_dac_readback(nets, values, dict(params) | {"hub_dac": h})
+
+
+def test_dac_readback_fires_without_the_miso_pullup(nets, values, params):
+    bad = {n: [x for x in nodes if x[0] != "R314"] for n, nodes in nets.items()}
+    with pytest.raises(AssertionError, match=r"DAC_MISO has no pull-up to \+3V3_FIB"):
+        _check_dac_readback(bad, values, params)
+
+
+def test_miso_pullup(nets, values, params):
+    r = _check_miso_pullup(nets, values, params, "DAC_MISO")
+    assert r["ref"] == "R314"
+    assert r["i_sink_ma"] == pytest.approx(0.166, abs=0.001)
+    assert r["v_on"] == pytest.approx(2.089, abs=0.001)
+    assert max(r["t_on_us"], r["t_off_us"]) < r["t_avail_us"]
+
+
+def test_miso_pullup_fires_when_too_strong(nets, values, params):
+    """4.7k: 0.63 mA into SDO, past the 0.2 mA its VOL is specified at."""
+    with pytest.raises(AssertionError, match=r"loads SDO with 0\.6\d\d mA"):
+        _check_miso_pullup(nets, dict(values) | {"R314": "4.7k"}, params, "DAC_MISO")
+
+
+def test_miso_pullup_fires_when_too_weak(nets, values, params):
+    """100k against the pad's 36k pull-down: an undriven line sits at 0.72 V."""
+    with pytest.raises(AssertionError, match=r"under the RP2350's VIH"):
+        _check_miso_pullup(nets, dict(values) | {"R314": "100k"}, params, "DAC_MISO")
+
+
+def test_miso_pullup_fires_on_a_heavy_line(nets, values, params):
+    """100 pF of trace: the line no longer reaches VIH before DEV-PWDWN is sampled."""
+    h = dict(params["hub_dac"]) | {"trace_pf": 100.0}
+    with pytest.raises(AssertionError, match=r"before DEV-PWDWN is sampled"):
+        _check_miso_pullup(nets, values, dict(params) | {"hub_dac": h}, "DAC_MISO")
+
+
+def test_dac_sync_pullups(nets, values, params):
+    r = _check_dac_sync_pullups(nets, values, params)
+    assert set(r) == {"DAC_CS0", "DAC_CS1"}
+    assert min(r.values()) == pytest.approx(0.238, abs=0.001)
+
+
+def test_dac_sync_pullups_fire_without_one(nets, values, params):
+    bad = {n: [x for x in nodes if x[0] != "R316"] for n, nodes in nets.items()}
+    with pytest.raises(AssertionError, match=r"DAC_CS1 has no pull-up"):
+        _check_dac_sync_pullups(bad, values, params)
+
+
+def test_dac_sync_pullups_fire_when_too_weak(nets, values, params):
+    """22k against the RP2350's 36 kohm minimum: 1.96 V, under the DAC's 2.26 V VIH."""
+    with pytest.raises(AssertionError, match=r"holds DAC_CS0 at 1\.9\d\d V .* under the DAC's VIH"):
+        _check_dac_sync_pullups(nets, dict(values) | {"R315": "22k"}, params)
+
+
+def test_dac_sync_pullups_fire_inside_the_margin(nets, values, params):
+    """12k: over VIH, but by less than the 0.2 V margin."""
+    with pytest.raises(AssertionError, match=r"plus 0.2 V"):
+        _check_dac_sync_pullups(nets, dict(values) | {"R316": "12k"}, params)
+
+
+# What a valid reply is (ruling 159 (o), fix round 4; SLASEH2A Table 8-3 p.31).
+def _reply_ok(prev_addr: int, frame: int, h: dict) -> bool:
+    """The firmware's rule: the reply's bits 23-16 echo the previous frame's read command (RW 1,
+    bit 22 as sent, A[5:0]), and its data equals the expected word under the mask."""
+    expect = {a: (m, e) for a, m, e in h["reply_expect"]}
+    echo = frame >> 16
+    if (echo >> 7) & 1 != h["reply_echo_rw"] or (echo >> 6) & 1 != h["reply_echo_bit22"] or echo & 0x3F != prev_addr:
+        return False
+    mask, want = expect[prev_addr]
+    return frame & 0xFFFF & mask == want
+
+
+def _reply_ok_round_3(prev_addr: int, frame: int, h: dict) -> bool:
+    """Fix round 3's rule, for the control: DEV-PWDWN, REF-PWDWN, DACPWDWN[3:0] and TEMP-ALM read 0."""
+    bits = {0x03: 1 << 5, 0x04: 1 << 14, 0x09: 0xF, 0x02: 1}
+    return frame & bits[prev_addr] == 0
+
+
+def _check_reply_rule(rule, h: dict) -> int:
+    """The rule accepts every register's expected reply; rejects every pattern an undriven line
+    can make (monotone: charging through a pull-up, discharging through a pull-down, at any bit,
+    including all zeros and all ones); and rejects the reset values a POR leaves behind."""
+    reset = {0x03: 0x0AA4, 0x04: 0x4000, 0x09: 0xFFFF}
+    n = 0
+    for addr, mask, want in h["reply_expect"]:
+        echo = (h["reply_echo_rw"] << 7) | (h["reply_echo_bit22"] << 6) | addr
+        assert rule(addr, (echo << 16) | want, h), f"the rule refuses register {addr:02X}h's expected reply"
+        for k in range(25):
+            for frame in ((1 << (24 - k)) - 1, ((1 << k) - 1) << (24 - k)):   # 0^k 1^(24-k), 1^k 0^(24-k)
+                assert not rule(addr, frame, h), f"the rule accepts {frame:06X}h, an undriven line, for register {addr:02X}h"
+                n += 1
+        if addr in reset:
+            assert not rule(addr, (echo << 16) | reset[addr], h), f"the rule accepts register {addr:02X}h's POR value"
+    return n
+
+
+def test_reply_rule_rejects_an_undriven_line(params):
+    assert _check_reply_rule(_reply_ok, params["hub_dac"]) == 5 * 25 * 2
+
+
+def test_reply_rule_fires_on_round_3s_rule(params):
+    """Round 3 read STATUS, SPICONFIG, GENCONFIG and DACPWDWN (not DEVICEID) and checked bits for 0."""
+    h = dict(params["hub_dac"])
+    h["reply_expect"] = [row for row in h["reply_expect"] if row[0] != 0x01]
+    with pytest.raises(AssertionError, match=r"accepts 000000h, an undriven line, for register 02h"):
+        _check_reply_rule(_reply_ok_round_3, h)
 
 
 def _rewire_pin(nets, ref: str, pin: str, new: str, old: str) -> dict:

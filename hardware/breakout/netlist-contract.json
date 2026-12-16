@@ -526,6 +526,9 @@
     "R311": "470",
     "R312": "200",
     "R313": "4.7k",
+    "R314": "18k",
+    "R315": "10k",
+    "R316": "10k",
     "SW1": "B3U-1000P",
     "TP1": "+12V",
     "TP2": "-12V",
@@ -682,6 +685,9 @@
       ["R284", "2", "", "passive"],
       ["R285", "2", "", "passive"],
       ["R303", "2", "", "passive"],
+      ["R314", "2", "", "passive"],
+      ["R315", "2", "", "passive"],
+      ["R316", "2", "", "passive"],
       ["U78", "1", "IOVDD_1", "power_in"],
       ["U78", "11", "IOVDD_11", "passive"],
       ["U78", "20", "IOVDD_20", "passive"],
@@ -2107,10 +2113,12 @@
       ["U81", "26", "REFIO_26", "passive"]
     ],
     "DAC_CS0": [
+      ["R315", "1", "", "passive"],
       ["U78", "28", "GPIO17_28", "bidirectional"],
       ["U80", "12", "~{SYNC}_12", "input"]
     ],
     "DAC_CS1": [
+      ["R316", "1", "", "passive"],
       ["U78", "32", "GPIO20_32", "bidirectional"],
       ["U81", "12", "~{SYNC}_12", "input"]
     ],
@@ -2126,6 +2134,7 @@
       ["U81", "13", "~{LDAC}_13", "input"]
     ],
     "DAC_MISO": [
+      ["R314", "1", "", "passive"],
       ["U78", "27", "GPIO16_27", "bidirectional"],
       ["U80", "9", "SDO_9", "tri_state"],
       ["U81", "9", "SDO_9", "tri_state"]

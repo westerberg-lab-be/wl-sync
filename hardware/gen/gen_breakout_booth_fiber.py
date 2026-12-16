@@ -339,6 +339,11 @@ def _mcu(sch: Sch, refs: dict) -> None:
           GRID(254.0), GRID(330.2))
 
 
+# Fix round 4 (ruling 159 (o)): explicit refs, past comparators.kicad_sch's out-of-band R310-R313.
+DAC_MISO_PULLUP = ("R314", "18k")
+DAC_CS_PULLUPS = (("R315", "10k"), ("R316", "10k"))
+
+
 def _dacs(sch: Sch, refs: dict) -> None:
     refs["dac"] = []
     for i, srcs in DAC_CHANNELS.items():
@@ -357,7 +362,8 @@ def _dacs(sch: Sch, refs: dict) -> None:
         # SDO (fix round 3, ruling 159 (o)): both DACs on DAC_MISO, SPI0 RX. Separate SYNCs, and
         # SDO is Hi-Z while SYNC is high (SLASEH2A p.31, 8.5.1; tSDOZ <= 20 ns, p.15), so the two
         # never drive at once; SDO-EN is 1 from reset (p.36), so a DAC the POR has reset still
-        # answers, and its SPICONFIG and DACPWDWN read back at their reset values.
+        # answers, and its SPICONFIG and DACPWDWN read back at their reset values. Fix round 4:
+        # DAC_MISO has its own pull-up and each SYNC its own (DAC_MISO_PULLUP, DAC_CS_PULLUPS).
         lbl(sch, x, y, pins, "9", "DAC_MISO")
         for (ch, (out, ccomp, sensep, sensen)), src in zip(DAC_CH_PINS.items(), srcs):
             lbl(sch, x, y, pins, out, f"{src}_DACO")      # to the gate's SxA (fix round 2)
@@ -376,6 +382,16 @@ def _dacs(sch: Sch, refs: dict) -> None:
     refs["dac_bulk"] = [C(sch, row, "10uF", "+12V", AGND, FP_C_BULK),
                         C(sch, row, "10uF", AGND, "-12V", FP_C_BULK)]
     refs["dac_pullups"] = [R(sch, row, "10k", "DAC_RST_N", P3), R(sch, row, "10k", "DAC_FAULT", P3)]
+    # Fix round 4 (ruling 159 (o); [hub_dac] miso_pullup_*, cs_pullup_*), out of band after R313:
+    # DAC_MISO's pull-up, so an SDO that is not driving (a DAC in its POR delay, or unpowered)
+    # reads all ones, DEV-PWDWN = 1, even against the RP2350 pad's reset pull-down; and a pull-up
+    # on each SYNC, so through MCU reset, RUN low, BOOTSEL and an SWD halt (pads reset to input
+    # with the pull-down on, RP2350 datasheet p.713) both SYNCs read high: no SDO drives the
+    # shared line and no stray frame is clocked in.
+    ref, value = DAC_MISO_PULLUP
+    refs["dac_miso_pullup"] = R(sch, row, value, "DAC_MISO", P3, ref=ref)
+    refs["dac_cs_pullups"] = [R(sch, row, value, f"DAC_CS{i}", P3, ref=ref)
+                              for i, (ref, value) in enumerate(DAC_CS_PULLUPS)]
     notes(sch, ['Hub DACs (U80, U81, DAC81404, +-5 V range, internal reference). Remote sense at the',
           'part: SENSEPx on OUTx, SENSENx on AGND. Each output reaches its <src>_DAC through the',
           'sentinel gate (U88, U89); the MCU also writes -5.0 V on link loss (ruling 159 (a), (r)).'],

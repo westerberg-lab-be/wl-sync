@@ -11,10 +11,12 @@ bracketed by a family of models, not fitted to one, and every check runs over th
 HOW FAR IT IS TRUSTED. TI's Table 3 (SBOS620E p.27) gives TI's own calculated phase margin for
 eight isolation-resistor / capacitive-load pairs. `table3_optimism()` runs each family member
 through those same eight circuits and returns, per member, the most that member's phase margin
-exceeds TI's. The criterion a circuit must meet is then 45 degrees plus that optimism, so a
-member that flatters the OPA192 is charged for it. A linear model cannot reproduce the OPA192's
-patented output stage at 1 nF (it is pessimistic there), which is the direction that only
-makes the check harder.
+exceeds TI's. The test's rule (test_acc_trig_defined_at_sentinel, fix round 4): every member
+must give at least 45 degrees, flat, at every operating point; and the family is accepted only
+if at least one member is no more than 2 degrees more optimistic than Table 3 anywhere
+([acc_clamp] calibrated_optimism_max_deg), so the family cannot consist only of models that
+flatter the OPA192. A linear model cannot reproduce the OPA192's patented output stage at 1 nF
+(it is pessimistic there), which is the direction that only makes the check harder.
 
 THE TIME DOMAIN. `simulate()` integrates the step to the sentinel: an integrator for the first
 pole limited to the slew rate (and, for small errors, by GBW times the error), the second pole,
@@ -45,7 +47,7 @@ def family(m: dict) -> list[Amp]:
             for fp2 in m["model_fp2_hz"] for fz in m["model_fz_zo_hz"] for ro in m["model_ro_ohm"]]
 
 
-def _freqs(lo: float = 1e3, hi: float = 1e9, per_decade: int = 200) -> list[float]:
+def _freqs(lo: float = 1.0, hi: float = 1e9, per_decade: int = 200) -> list[float]:
     n = int(round(math.log10(hi / lo) * per_decade))
     return [lo * 10 ** (k / per_decade) for k in range(n + 1)]
 
@@ -72,17 +74,27 @@ def loop_gain(f: float, a: Amp, *, rd: float, riso: float, c_node: float, r_node
     return av * zl / (zo + zd + zl)
 
 
+class OutOfBand(ValueError):
+    """The loop gain's unity crossing is not inside FREQS, so no phase margin can be read."""
+
+
 def phase_margin(**kw) -> float:
-    """The smallest phase margin at any 0 dB crossing of the loop gain (degrees); 90 if the
-    gain never falls through unity in the band."""
+    """The smallest phase margin at any 0 dB crossing of the loop gain (degrees), over FREQS
+    (1 Hz to 1 GHz). Raises OutOfBand if the gain is already under unity at the band's foot (a
+    crossing below 1 Hz) or never falls through unity in the band (fix round 4: it returned 90
+    degrees for both, which would have passed a loop it had not looked at)."""
     prev = None
     pms = []
     for f in FREQS:
         t = loop_gain(f, **kw)
+        if prev is None and abs(t) < 1:
+            raise OutOfBand(f"the loop gain is {abs(t):.3g} at {f:g} Hz: its crossing is below the band")
         if prev is not None and abs(prev) >= 1 > abs(t):
             pms.append(180 + math.degrees(cmath.phase(t)))
         prev = t
-    return min(pms) if pms else 90.0
+    if not pms:
+        raise OutOfBand(f"the loop gain never falls through unity below {FREQS[-1]:g} Hz")
+    return min(pms)
 
 
 def table3_optimism(a: Amp, rows: list[list[float]]) -> float:

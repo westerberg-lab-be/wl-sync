@@ -204,6 +204,12 @@ PASSIVES: dict[str, tuple[str, set[str]]] = {
     "R308": ("47k", {"+5V_FIB", "LINK_VALID"}),           # the AND's pull-up
     "R309": ("100k", {"MCU_HEARTBEAT", "DGND"}),          # heartbeat low from reset until verified (159 (o))
     "C209": ("10uF", {"AADC_VREF", "AGND"}),
+    # Fix round 4 (ruling 159 (o)): DAC_MISO's pull-up (an undriven SDO reads all ones, even
+    # against the RP2350's 36k pad pull-down) and the SYNC pull-ups (both SYNCs high while the
+    # MCU's pads are reset). Sized in tests/hardware/test_booth_fiber.py, [hub_dac].
+    "R314": ("18k", {"DAC_MISO", "+3V3_FIB"}),
+    "R315": ("10k", {"DAC_CS0", "+3V3_FIB"}),
+    "R316": ("10k", {"DAC_CS1", "+3V3_FIB"}),
 }
 
 # Decoupling: (rail, ground) -> the refs on this sheet across it, by value.

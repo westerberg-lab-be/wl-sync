@@ -4267,6 +4267,7 @@ REVB3_ADDED = (
     | {f"U{n}" for n in range(78, 87)} | {"J60", "L2", "Q1", "Q2", "Y1", "SW1"} | {"D50"}
     | {f"R{n}" for n in range(304, 312)} | {f"C{n}" for n in range(215, 226)} | {f"U{n}" for n in range(87, 92)}
     | {"D51", "D52"} | {"R312", "R313", "D53"}
+    | {"R314", "R315", "R316"}       # fix round 4: DAC_MISO's and the two SYNCs' pull-ups (ruling 159 (o))
 )
 REVB3_CHANGED = {"R47", "R48", "R49", "R50", "R51", "R221", "R222"}
 
@@ -4287,7 +4288,7 @@ def _check_revb3_ref_delta(contract_values: dict[str, str]) -> None:
     changed = {r for r in set(frozen) & set(contract_values) if frozen[r] != contract_values[r]}
     assert changed == REVB3_CHANGED, f"values changed on {sorted(changed)}, expected only {sorted(REVB3_CHANGED)}"
     assert added == REVB3_ADDED, f"new refs differ: unexpected {sorted(added - REVB3_ADDED)}, missing {sorted(REVB3_ADDED - added)}"
-    assert len(added) == 23 + 83 + 1 + 26 + 3
+    assert len(added) == 23 + 83 + 1 + 26 + 3 + 3
 
 
 def test_revb3_ref_delta(values):

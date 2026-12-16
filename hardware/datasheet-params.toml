@@ -1446,7 +1446,7 @@ role = "D50 (rev B three-sided Task 4 fix round 2, ruling 159 (p)): ACC_TRIG_FB'
 stock = "DigiKey 514,643, Active (checked 2026-12-13); BAV199-7-F had 151"
 pinout = "1 anode, 2 cathode, 3 cathode/anode (p.1, SOT-23 case 318 style 11): BAT54S's"
 i_r_max_na = 5.0                 # p.2, VR = 70 V, 25 C
-i_r_max_150c_na = 80.0           # p.2, VR = 70 V, TJ = 150 C: bounds 0..50 C at the clamp's <= 18 V
+i_r_max_150c_na = 80.0           # p.2, VR = 70 V, TJ = 150 C: bounds 0..50 C at the clamp's <= 6 V reverse (5.95 V: node +5.05 V, U91 -0.9 V)
 vf_max_mv_rows = [[1.0, 900.0], [10.0, 1000.0], [50.0, 1100.0], [150.0, 1250.0]]   # p.2, [IF mA, VF max mV]
 c_d_max_pf = 2.0                 # p.2, VR = 0 V, 1 MHz
 i_f_max_ma = 215.0               # p.1
@@ -2175,7 +2175,8 @@ ft_unpowered_max_v = 3.63
 i_in_leak_max_ua = 1.0
 vil_max_v = 0.8                  # Table 1683, IOVDD = 3.3 V
 vih_min_v = 2.0
-vol_max_v = 0.4                  # Table 1683, at the selected drive (4 mA default)
+vol_max_v = 0.5                  # Table 1683 p.1336, IOVDD = 3.3 V, at the selected drive (2 to 12 mA; fix round 4: was 0.4, the 2.5 V row)
+rpd_kohm = [36.0, 113.0]         # Table 1683 p.1337, IOVDD = 3.3 V: the pads' pull-down (on from reset, PDE, p.713)
 # Pin functions (datasheet p.541, Table 677): GPIO4/5 are I2C0 SDA/SCL; GPIO16-19 SPI0
 # RX/CSn/SCK/TX; GPIO13 CLOCK GPOUT0; every GPIO0-29 reaches PIO0-2.
 i2c_role = "target (DW_apb_i2c slave mode, p.905; IC_SAR p.915)"
@@ -2259,11 +2260,64 @@ sdo_en_reset = 1                 # p.36, SPICONFIG bit 2 resets to 1: a reset DA
 # resets to 1), GENCONFIG 04h 4000h (REF-PWDWN, bit 14, resets to 1), DACPWDWN 09h FFFFh (bits
 # 3-0 reset to 1). DACRANGE (0Ah) and the DAC data registers (10h-13h) are write-only, so the
 # range cannot be read back; a POR is seen in the three above, and the firmware then rewrites all.
-readback_registers = ["SPICONFIG 03h", "GENCONFIG 04h", "DACPWDWN 09h", "STATUS 02h"]
-readback_period_ms = 1.0         # [engineering judgment], ruling 159 (o): N
-# A POR is caught within readback_period_ms; the heartbeat then stops, and the gate selects the
-# reference when the heartbeat one-shot times out ([link_gate] tw_max_ms, 3.08 ms): <= 4.08 ms
-# of 0 V in all, under the 5 ms the gate is allowed.
+readback_registers = ["DEVICEID 01h", "STATUS 02h", "SPICONFIG 03h", "GENCONFIG 04h", "DACPWDWN 09h"]
+# Fix round 4: what a valid reply is (ruling 159 (o)). Every reply frame (Table 8-3, p.31) must
+# echo the previous frame's command in bits 23-16 (RW = 1, bit 22 = 0 as sent, A[5:0]), and its
+# data must equal the expected word under the mask: [address, mask, expected]. DEVICEID: bits
+# 15-2 are 0298h (p.35), VERSIONID (bits 1-0) "subject to change", so masked. STATUS: reserved
+# bits 15-3 and CRC-ALM, TEMP-ALM all 0; DAC-BUSY (bit 1) masked. SPICONFIG: the word written,
+# with the reserved bits at their fixed values (bits 8-6 read 2h, p.36): 0A84h is the reset
+# 0AA4h with DEV-PWDWN cleared (TEMPALM-EN 1, CRCALM-EN 1, SDO-EN 1, FSDO 0, CRC-EN 0).
+# GENCONFIG: 0000h (REF-PWDWN 0). DACPWDWN: FFF0h (bits 15-4 reserved, read FFFh, p.38).
+# The round 3 rule tested only DEV-PWDWN, REF-PWDWN, DACPWDWN[3:0] and TEMP-ALM for 0, which an
+# all-zero reply (a DAC in its POR delay, the pad pull-down) passes. With the echo, no monotone
+# pattern can pass (an undriven line charging or discharging through any resistor): every
+# expected echo byte is 1, 0, then an address with a 1 in it.
+reply_echo_rw = 1
+reply_echo_bit22 = 0
+reply_expect = [[0x01, 0xFFFC, 0x0A60], [0x02, 0xFFFD, 0x0000], [0x03, 0xFFFF, 0x0A84],
+                [0x04, 0xFFFF, 0x0000], [0x09, 0xFFFF, 0xFFF0]]
+# Readback period N: the longest from the start of one verification to the end of the next.
+# Fix round 4: 0.5 ms (was 1 ms). A POR's 1 ms delay (p.30: "communication with the device is
+# valid only after a 1 ms POR delay") means a verification that starts inside it may pass on
+# whatever the DAC returns; the first that starts after it fails (SPICONFIG reads 0AA4h), and
+# ends no later than t_por + N after the POR; the heartbeat makes no rising edge after a failed
+# verification, and the one-shot selects the reference tW max later. Worst case of 0 V:
+# t_por + N + tW max = 1.0 + 0.5 + 3.08 = 4.58 ms, under the gate's 5 ms (it was 1 + 1 + 3.08
+# = 5.08 ms with N = 1 ms).
+readback_period_ms = 0.5         # [engineering judgment], ruling 159 (o): N
+t_por_delay_ms = 1.0             # p.30, 8.3.5
+# DAC_MISO's pull-up (fix round 4): R314 to +3V3_FIB (the DACs' IOVDD). It must (1) load SDO
+# within its specified 0.2 mA (VOL 0.4 V max, VOH IOVDD - 0.2 V, p.11) at +3V3_FIB's top;
+# (2) hold an undriven line over the RP2350's VIH (2.0 V at IOVDD 3.3 V, Table 1683 p.1336)
+# even with GPIO16's pad pull-down on (PDE resets to 1, PADS_BANK0 GPIO16 p.713; [rp2350]
+# rpd_kohm) and every pin's leakage sunk; (3) charge the line to VIH, with or without
+# the pad pull-down, before DEV-PWDWN (bit 5) of the first reply is sampled: a reply frame is
+# always preceded by the read-command frame to the same DAC, so at least 24 + 18.5 SCLK periods
+# (2.125 us at 20 MHz) pass after the line was last driven. At 1 %, (1) needs >= 15.0k and
+# (2) <= 20.1k nominal; 18k meets all three.
+sdo_iol_spec_ma = 0.2            # p.11, the load at which VOL and VOH are specified
+sdo_vol_max_v = 0.4              # p.11
+dac_vih_frac = 0.7               # p.11, x IOVDD
+dac_vil_frac = 0.3               # p.11, x IOVDD
+dac_input_leak_ua = 2.0          # p.11, digital input current
+sdo_hiz_leak_ua = 2.0            # [engineering judgment]: not specified; the input current is used
+dac_out_pin_pf = 5.0             # p.11, output pin capacitance
+mcu_pad_pf = 10.0                # [engineering judgment]: the RP2350 datasheet gives none
+trace_pf = 20.0                  # [engineering judgment]: about 150 mm of 0.2 mm trace over a plane
+iovdd_window_v = [3.235, 3.365]  # +3V3_FIB: LD1117#33 Table 6 p.12, 0 to 800 mA, -40..125 C
+miso_reply_bit = 5               # DEV-PWDWN, SPICONFIG bit 5: the 19th bit out
+# The SYNC pull-ups (fix round 4): R315, R316 to +3V3_FIB. Through MCU reset, RUN low, BOOTSEL
+# and an SWD halt the pads are inputs with the pull-down on (p.713), so without them both SYNCs
+# read low, and SDO-EN resets to 1 (p.36): both SDOs would drive DAC_MISO, with different frames
+# in their shift registers. Each must hold its SYNC at VIH (0.7 x IOVDD) plus a margin against
+# the pad's 36 kohm and the pins' leakage, at either end of +3V3_FIB's window.
+cs_margin_v = 0.2                # [engineering judgment]: noise allowance on a line held by a divider
+syncs_never_both_low = true      # ruling 159 (o), fix round 4: a firmware rule, with the pull-ups for reset
+# Results (test_dac_readback, test_dac_sync_pullups): R314 18k loads SDO with at most 0.166 mA;
+# an undriven line holds 2.089 V with the pad pull-down on (89 mV over VIH) and 3.14 V with it
+# off; it reaches VIH in 0.74 us (pull-down off) or 1.52 us (on), inside 2.125 us. R315/R316 10k
+# hold each SYNC at 2.503 V at the least against the pull-down, 238 mV over VIH.
 clear_code = "midscale, 0 V in bipolar ranges (p.29)"
 sequencing = "There is no sequencing requirement for the power supplies (p.43)"
 # Channel map (ruling 159 (c)): U80 A-D = A_MIC, A_MIC2, A_ACC, A_JOY_X; U81 A-D = A_JOY_Y,
@@ -2516,6 +2570,17 @@ pm_min_deg = 45.0                # the criterion, in every member and at every o
 # 1 mA (the recovery's peak), rd = n VT / I with n VT from the BAV199's maximum VF rows
 # (100 mV/decade from 1 to 10 mA: 43.4 mV) and [engineering judgment] 26 mV for a sharper part.
 pm_currents_a = [10e-6, 100e-6, 0.5e-3, 1e-3]
+# Fix round 4: the 45 deg claim is scoped to D50 at >= 10 uA. Below it the margin falls (worst
+# member: 53 deg at 3 uA, 37 at 1 uA, 24 at 0.1 uA), but stays positive, so the loop is stable;
+# and the clamp is then supplying under 10 uA, so with it removed entirely the node would sit no
+# lower than the level less 10 uA x (R312 + R117 || R118), unclamped_floor_v, above -0.25 V. U91
+# reaches the node only through D50, which can only source, and R312 into C223 (a 117 kHz pole).
+# acc_clamp_model.phase_margin now sweeps 1 Hz to 1 GHz and raises if the crossing is outside
+# (it swept from 1 kHz and returned 90 deg when the gain was already under unity there).
+pm_currents_low_a = [3e-6, 1e-6, 0.3e-6, 0.1e-6, 0.03e-6]
+pm_low_min_deg = 0.0             # below the floor only stability is required
+pm_low_result_deg = 24.2
+unclamped_floor_v = -0.1622
 diode_nvt_v = [0.026, 0.0434]
 diode_vf_1ma_v = [0.6, 0.9]      # paired with diode_nvt_v: [engineering judgment], and the p.2 maximum
 t_end_us = 30.0                  # the step's simulated span; the tail's last 5 us must be flat
@@ -2562,7 +2627,9 @@ feeds = ["ruling 159 (p)", "Task 6"]
 #   R303 HUB_RX pull-up    3.5 / 7.45   [hfbr_2412tz] pullup_i_max_ma; typical at 50 % low
 #   R283, R285 pull-ups    0.0 / 0.7    3.465 V / 10 k each, only while RUN or FAULT is held low
 #   R309 heartbeat         0.02 / 0.04  [sentinel_gate] p3v3_fib_added_* (fix round 2)
-#   total                 25.1 / 76.4   (25.12 / 76.44 with the gate)
+#   R314 DAC_MISO pull-up  0.0 / 0.19   3.365 V / 17.82 k, only while an SDO drives low (fix round 4)
+#   R315, R316 SYNC pull-ups 0.0 / 0.34 3.365 V / 9.9 k, one SYNC low at a time (ruling 159 (o))
+#   total                 25.1 / 76.4   (25.12 / 76.44 with the gate; 25.12 / 76.97 with fix round 4's pull-ups)
 # +5V_FIB:
 #   U79 LD1117S33         30.1 / 86.4   the +3V3_FIB total plus [ld1117_fib] iq_typ_ma / iq_max_ma
 #   U80, U81 DVDD         16.0 / 16.0   [hub_dac] didd_max_ma x 2 ([engineering judgment] typical = maximum, ruling 159 (c))
@@ -2573,11 +2640,12 @@ feeds = ["ruling 159 (p)", "Task 6"]
 #   U86 HFBR-2412TZ        6.2 / 10.0   [hfbr_2412tz] iccl_typ_ma, iccl_max_ma
 #   U90 and the AND        0.14 / 0.56  [sentinel_gate] p5v_fib_added_* (fix round 2), and the
 #                                       +3V3_FIB line's 0.02 / 0.04 through U79
-#   total                214.4 / 300.6  (214.56 / 303.19 with the gate and the AC2010)
+#   total                214.4 / 300.6  (214.56 / 303.19 with the gate and the AC2010; 214.56 / 303.72
+#                                       with fix round 4's pull-ups through U79)
 p3v3_fib_typ_ma = 25.12
-p3v3_fib_max_ma = 76.44
+p3v3_fib_max_ma = 76.97
 p5v_fib_typ_ma = 214.56
-p5v_fib_max_ma = 303.19
+p5v_fib_max_ma = 303.72
 feeds = ["Task 6"]
 
 [ni_x_ai]
