@@ -131,7 +131,7 @@
 "R283-R285,R296-R298,R304","10k","Resistor_SMD:R_0603_1608Metric","","",""
 "R286,R288,R291,R293","100k 0.1%","Resistor_SMD:R_0603_1608Metric","RT0603BRD07100KL","Yageo","4"
 "R287,R289,R292,R294","13.3k 0.1%","Resistor_SMD:R_0603_1608Metric","RT0603BRD0713K3L","Yageo","4"
-"R299,R301","43","Resistor_SMD:R_2010_5025Metric","RT2010FKE0743RL","Yageo","2"
+"R299,R301","43","Resistor_SMD:R_2010_5025Metric","AC2010FK-0743RL","Yageo","2"
 "R300,R302,R307,R309,R310","100k","Resistor_SMD:R_0603_1608Metric","","",""
 "R303,R311","470","Resistor_SMD:R_0603_1608Metric","","",""
 "SW1","B3U-1000P","Button_Switch_SMD:SW_SPST_B3U-1000P","B3U-1000P","Omron","1"

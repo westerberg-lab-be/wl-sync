@@ -2013,20 +2013,58 @@ drive_formula = "R1 = (VCC - VF) / IF"   # p.15, 5-Mbaud Logic Link Design
 # 60 mA, -40..85 C), +5V_FIB at its minimum, R at +1 %. tests/hardware/test_booth_fiber.py
 # derives i_min from the netlist's R and these figures and asserts it >= if_guaranteed_ma.
 r_drive_ohms = 43.0
-r_drive_part = "Yageo RT2010FKE0743RL, 43 ohm 1 % 1/2 W 2010 thin film (Yageo RT pp.5-6)"
-r_drive_stock = "RT2010FKE0743RL: DigiKey 0, Newark none (2026-12-16). In stock with the same value, tolerance and 2010 body: Yageo AC2010FK-0743RL (thick film, 3/4 W per DigiKey's listing; its datasheet not read), DigiKey 7,571."
+r_drive_part = "Yageo AC2010FK-0743RL, 43 ohm 1 % 3/4 W 2010 thick film ([yageo_ac2010]; fix round 2 cont., replacing RT2010FKE0743RL, which no distributor stocks)"
+r_drive_stock = "AC2010FK-0743RL: DigiKey 7,571 (2026-12-16). RT2010FKE0743RL, the part first named: DigiKey 0, Newark none."
 supply_v = [4.75, 5.25]          # [engineering judgment]: +5V_FIB taken at +-5 % (Task 6 derives the real window)
 r_tol = 0.01
+# Since fix round 2 (cont.) the resistor is thick film, +-100 ppm/C ([yageo_ac2010]); the test adds
+# its TCR over [yageo_ac2010] tcr_span_c to r_tol. The results below include it.
 if_guaranteed_ma = 60.0          # p.14 note a and pp.21-22: the IF at which PT and OPB minimums are given
 if_typ_ma = 76.7                 # (5.00 - 1.70) / 43
-if_max_ma = 88.6                 # (5.25 - 1.48) / (43 x 0.99), under the 100 mA absolute maximum
-if_min_ma = 61.2                 # (4.75 - 2.09) / (43 x 1.01)
+if_max_ma = 89.6                 # (5.25 - 1.48) / (43 x 0.979), under the 100 mA absolute maximum
+if_min_ma = 60.6                 # (4.75 - 2.09) / (43 x 1.021): 1 % and 100 ppm/C x 110 C
 # VF max is given at 60 mA only. [engineering judgment] the typical slope (1.70 V at 60 mA, 1.84 V
-# at 100 mA, p.20) adds about 4 mV at 61.2 mA, which moves i_min to 61.1 mA: still >= 60 mA.
-r_drive_dissipation_max_w = 0.334    # 88.6 mA^2 x 42.57 ohm; RT2010 is 1/2 W at 70 C (Yageo RT pp.5-6)
+# at 100 mA, p.20) adds about 4 mV at 60.6 mA, which moves i_min to 60.5 mA: still >= 60 mA.
+r_drive_dissipation_max_w = 0.338    # 89.6 mA^2 x 42.10 ohm, against [yageo_ac2010]'s 0.618 W at 85 C
 opb_at_if_min_db = 8.0           # p.14: OPB62.5 >= 8.0 dB at IF = 60 mA, which i_min now meets
 feeds = ["AMD2 goal 1", "Task 5", "Task 6", "Task 18"]
 stock = "DigiKey 3028, Newark 3430 (2026-12-16)"
+
+[yageo_ac2010]
+part = "Yageo AC2010FK-0743RL: R299, R301, the HFBR-1414TZ drive resistors (ruling 159 (h))"
+document = "Yageo, Chip Resistor Surface Mount, AC series 0201 to 2512, Product specification V.11, 2023-11-17, 13 pp."
+document_file = "yageo-ac2010/AC_datasheet.pdf"
+document_sha256 = "dc6648aefe53a86640b032859cd1f6c2ad1e32b74cf0f795b41a0c3a654ed70c"
+document_url = "https://yageogroup.com/content/datasheet/asset/file/PYU-AC_51_ROHS_L"
+# The part number (p.2): AC | 2010 size | F +-1 % | K embossed taping reel | - TCR "base on spec" |
+# 07 "7 inch dia. Reel & Standard power" | 43R 43 ohm (XXRX rule, 10 to 97.6 ohm) | L default code.
+# Standard power is 3/4 W; the double-power code would be 7W (1.25 W, its own outline, p.4 Fig. 8_2).
+tolerance = 0.01                 # p.2, F
+rated_power_w = 0.75             # p.7 Table 2 AC2010 standard power row; p.9 "rated power at 70 C ... AC2010=3/4W"
+derating_knee_c = 70.0           # p.9 Fig. 10: 100 % to 70 C ambient,
+derating_zero_c = 155.0          #   falling linearly to 0 at 155 C
+terminal_full_power_c = 125.0    # p.9 Fig. 11: 100 % to a terminal temperature of 125 C
+max_working_v = 200.0            # p.7 Table 2; the rated voltage sqrt(P x R) is 5.68 V at 43 ohm (p.9)
+tcr_ppm_per_c = 100.0            # p.7 Table 2: 0.5 %, 1 %, 10 ohm < R <= 10 Mohm, +-100 ppm/C
+operating_range_c = [-55.0, 155.0]   # p.7, p.9
+# [engineering judgment] the element's excursion from the 25 C reference: the datasheet gives no
+# self-heating figure. 85 C board ambient (the range [hub_dac] uses) plus about 50 C at 0.34 W
+# in a 2010 body: 135 C, 110 C over 25 C. 1.1 % on top of the 1 % tolerance, either sign.
+tcr_span_c = 110.0
+board_ambient_max_c = 85.0       # [engineering judgment], as [hub_dac] temp_excursion_c (25 to 85 C)
+# Results (tests/hardware/test_booth_fiber.py test_hub_and_speaker_links): rated 0.618 W at 85 C
+# ambient against 0.338 W, 1.83x; the loading reaches the rating only at 116.7 C ambient. The
+# resistor sees at most 3.77 V, under both 5.68 V and 200 V.
+rated_at_board_max_w = 0.618
+# Body (p.4 Table 1, AC2010): L 5.00 +-0.10, W 2.50 +-0.15, H 0.55 +-0.10, top termination I1
+# 0.55 +-0.15, bottom termination I2 0.55 +-0.20 mm. The recommended land is the RC series' ("Chip
+# resistors mounting", p.9), a sheet not on hand; check_footprint_geometry.py instead checks the
+# board's R_2010_5025Metric pads against these dimensions at every tolerance corner.
+body_l_mm = [4.90, 5.10]
+body_w_mm = [2.35, 2.65]
+bottom_term_mm = [0.35, 0.75]
+feeds = ["ruling 159 (h)", "Task 6"]
+stock = "DigiKey 7,571 (2026-12-16)"
 
 [hfbr_2412tz]
 part = "Broadcom HFBR-2412TZ, 5 MBd TTL fiber-optic receiver, threaded ST port, plastic (T option)"
@@ -2439,16 +2477,17 @@ feeds = ["ruling 159 (p)", "Task 6"]
 #   U79 LD1117S33         30.1 / 86.4   the +3V3_FIB total plus [ld1117_fib] iq_typ_ma / iq_max_ma
 #   U80, U81 DVDD         16.0 / 16.0   [hub_dac] didd_max_ma x 2 ([engineering judgment] typical = maximum, ruling 159 (c))
 #   U82 PCM1808 VCC        8.6 / 11.0   [audio_adc] icc_typ_ma, icc_max_ma
-#   U84, U85 HFBR-1414TZ 153.5 / 177.2  [hfbr_1414tz] if_typ_ma, if_max_ma x 2, lit continuously
+#   U84, U85 HFBR-1414TZ 153.5 / 179.2  [hfbr_1414tz] if_typ_ma, if_max_ma x 2, lit continuously
 #                                       (a UART line idles high, and high lights the LED)
+#                                       (177.2 before fix round 2 cont.: the AC2010's TCR, +2.0)
 #   U86 HFBR-2412TZ        6.2 / 10.0   [hfbr_2412tz] iccl_typ_ma, iccl_max_ma
 #   U90 and the AND        0.14 / 0.56  [sentinel_gate] p5v_fib_added_* (fix round 2), and the
 #                                       +3V3_FIB line's 0.02 / 0.04 through U79
-#   total                214.4 / 300.6  (214.56 / 301.19 with the gate)
+#   total                214.4 / 300.6  (214.56 / 303.19 with the gate and the AC2010)
 p3v3_fib_typ_ma = 25.12
 p3v3_fib_max_ma = 76.44
 p5v_fib_typ_ma = 214.56
-p5v_fib_max_ma = 301.19
+p5v_fib_max_ma = 303.19
 feeds = ["Task 6"]
 
 [ni_x_ai]

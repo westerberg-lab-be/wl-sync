@@ -952,8 +952,11 @@ def _check_hub_and_speaker_links(nets, values, params) -> None:
         (a,) = anode
         (rd,) = _bridge(nets, pm, a, "+5V_FIB")
         # The LED current from the netlist's resistor and the datasheet's VF range (AV02-0176EN
-        # p.20), +5V_FIB's window and R's tolerance: not the TOML's own results.
-        r_ohm, tol = _ohms(values[rd]), tx["r_tol"]
+        # p.20), +5V_FIB's window and R's tolerance plus its TCR over the element's excursion
+        # ([yageo_ac2010], fix round 2 cont.): not the TOML's own results.
+        ac = params["yageo_ac2010"]
+        r_ohm = _ohms(values[rd])
+        tol = tx["r_tol"] + ac["tcr_ppm_per_c"] * 1e-6 * ac["tcr_span_c"]
         lo, hi = tx["supply_v"]
         i_max = (hi - tx["vf_min_v"]) / (r_ohm * (1 - tol)) * 1e3
         i_min = (lo - tx["vf_max_v"]) / (r_ohm * (1 + tol)) * 1e3
@@ -962,7 +965,15 @@ def _check_hub_and_speaker_links(nets, values, params) -> None:
             f"{tx['if_guaranteed_ma']:g} mA at which the output power and OPB are guaranteed")
         assert i_max < tx["if_dc_abs_max_ma"], f"{u}: up to {i_max:.1f} mA, over the {tx['if_dc_abs_max_ma']:g} mA absolute maximum"
         p_w = (i_max / 1e3) ** 2 * r_ohm * (1 - tol)
-        assert p_w <= tx["r_drive_dissipation_max_w"] + 5e-4 and p_w < 0.5, f"{rd}: {p_w:.3f} W"
+        assert p_w <= tx["r_drive_dissipation_max_w"] + 5e-4, f"{rd}: {p_w:.3f} W, over [hfbr_1414tz]'s figure"
+        # The AC2010's rating at the board's hottest ambient, from p.9 Fig. 10's straight line.
+        t_amb = ac["board_ambient_max_c"]
+        frac = min(1.0, (ac["derating_zero_c"] - t_amb) / (ac["derating_zero_c"] - ac["derating_knee_c"]))
+        rated = ac["rated_power_w"] * frac
+        assert round(rated, 3) == ac["rated_at_board_max_w"], "[yageo_ac2010] rated_at_board_max_w is stale"
+        assert p_w < rated, f"{rd}: {p_w:.3f} W, over the AC2010's {rated:.3f} W at {t_amb:g} C ambient"
+        v_r = i_max / 1e3 * r_ohm * (1 - tol)
+        assert v_r < min(ac["max_working_v"], (ac["rated_power_w"] * r_ohm) ** 0.5), f"{rd}: {v_r:.2f} V"
         i_typ = (5.0 - tx["vf_typ_v"]) / r_ohm * 1e3
         assert (round(i_typ, 1), round(i_max, 1), round(i_min, 1)) == (tx["if_typ_ma"], tx["if_max_ma"], tx["if_min_ma"]), (
             "[hfbr_1414tz]'s currents are stale against the netlist")
@@ -985,13 +996,28 @@ def test_hub_and_speaker_links(nets, values, params):
 
 
 def test_hub_and_speaker_links_fire_at_56_ohms(nets, values, params):
-    """The original 56 ohm: 47.0 mA at the worst corner, under the guaranteed 60 mA."""
+    """The original 56 ohm: 46.5 mA at the worst corner (1 % and the AC2010's TCR), under the
+    guaranteed 60 mA."""
     pm = _pinmap(nets)
     drives = [r for r in values if r.startswith("R") and "+5V_FIB" in pm.get(r, {}).values()
               and any(n.endswith("_A") and values.get(n[:-2]) == "HFBR-1414TZ" for n in pm[r].values())]
     assert len(drives) == 2
-    with pytest.raises(AssertionError, match=r"47\.0 mA at the worst corner"):
+    with pytest.raises(AssertionError, match=r"46\.5 mA at the worst corner"):
         _check_hub_and_speaker_links(nets, dict(values) | {d: "56" for d in drives}, params)
+
+
+def test_hub_and_speaker_links_fire_on_a_hot_board(nets, values, params):
+    """At 125 C ambient the AC2010's rating is 0.265 W (p.9 Fig. 10), under the 0.338 W loading."""
+    ac = dict(params["yageo_ac2010"]) | {"board_ambient_max_c": 125.0, "rated_at_board_max_w": 0.265}
+    with pytest.raises(AssertionError, match=r"over the AC2010's 0\.265 W at 125 C ambient"):
+        _check_hub_and_speaker_links(nets, values, dict(params) | {"yageo_ac2010": ac})
+
+
+def test_hub_and_speaker_links_fire_on_a_drifting_resistor(nets, values, params):
+    """A +-300 ppm/C part over the same 110 C: i_min falls to 59.4 mA."""
+    ac = dict(params["yageo_ac2010"]) | {"tcr_ppm_per_c": 300.0}
+    with pytest.raises(AssertionError, match=r"59\.\d mA at the worst corner"):
+        _check_hub_and_speaker_links(nets, values, dict(params) | {"yageo_ac2010": ac})
 
 
 def test_hub_and_speaker_links_fire_without_the_gate_pulldown(nets, values, params):

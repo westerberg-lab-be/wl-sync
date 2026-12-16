@@ -796,6 +796,67 @@ def self_test_hfbr_drill_moved(params: dict, tmp: Path | None = None) -> str:
         shutil.rmtree(work, ignore_errors=True)
 
 
+# ---------------------------------------------------------------------------
+# 7. The HFBR-1414TZ drive resistors (R299, R301): Yageo AC2010 on R_2010_5025Metric
+#    ([yageo_ac2010], p.4 Table 1; fix round 2 cont.)
+# ---------------------------------------------------------------------------
+AC2010_REFS = ("R299", "R301")
+
+
+def _ac2010_pads_fit(params: dict, pads: list[Pad], where: str) -> str:
+    """The AC2010's bottom terminations land wholly on the two pads at every tolerance corner
+    (shortest and longest body, shortest and longest termination), with a toe beyond the body's
+    end, and the widest body is no wider than the pads. The datasheet's own land is the RC
+    series' ("Chip resistors mounting", p.9), which is not on hand; this is the check that stands
+    in for it."""
+    a = params["yageo_ac2010"]
+    numbered = sorted((q for q in pads if q.numbered), key=lambda q: q.x)
+    check(len(numbered) == 2, f"{where}: {len(numbered)} pads, expected 2")
+    left, right = numbered
+    check(_approx(left.x, -right.x, 1e-6) and left.y == right.y == 0,
+          f"{where}: the pads are not symmetric about the origin")
+    pad_in, pad_out = right.x - right.w / 2, right.x + right.w / 2
+    toe_min = heel_min = None
+    for length in a["body_l_mm"]:
+        for term in a["bottom_term_mm"]:
+            end, inner = length / 2, length / 2 - term
+            check(inner >= pad_in - 1e-9,
+                  f"{where}: a {length:g} mm body with {term:g} mm terminations puts copper "
+                  f"{pad_in - inner:.3f} mm inside the pad's inner edge ({pad_in:.4f} mm)")
+            check(end < pad_out,
+                  f"{where}: a {length:g} mm body ends at {end:.3f} mm, past the pad's outer edge {pad_out:.4f} mm")
+            toe, heel = pad_out - end, inner - pad_in
+            toe_min = toe if toe_min is None else min(toe_min, toe)
+            heel_min = heel if heel_min is None else min(heel_min, heel)
+    w_max = a["body_w_mm"][1]
+    check(w_max <= right.h + 1e-9, f"{where}: the AC2010 is up to {w_max:g} mm wide, over the {right.h:g} mm pad")
+    return (f"AC2010 on {where} (Yageo AC V.11 p.4): pads {right.w:g} x {right.h:g} mm at +-{right.x:g}; "
+            f"terminations on the pads at every corner, toe >= {toe_min:.3f} mm, heel >= {heel_min:.3f} mm, "
+            f"width {w_max:g} <= {right.h:g} mm.")
+
+
+def verify_ac2010_land(params: dict, footprints: dict[str, str]) -> str:
+    mods = {footprints.get(r) for r in AC2010_REFS}
+    check(mods == {"Resistor_SMD:R_2010_5025Metric"},
+          f"{', '.join(AC2010_REFS)}: footprints {mods}, expected Resistor_SMD:R_2010_5025Metric")
+    pads = footprint_pad_geometry("Resistor_SMD", "R_2010_5025Metric")
+    return _ac2010_pads_fit(params, pads, "R_2010_5025Metric")
+
+
+def self_test_ac2010_land(params: dict) -> str:
+    """Shift both pads 0.3 mm outward: the longest terminations of the shortest body then stop
+    short of the pads' inner edges, and the check must say so."""
+    pads = footprint_pad_geometry("Resistor_SMD", "R_2010_5025Metric")
+    moved = [Pad(q.number, q.kind, q.shape, q.x + (0.3 if q.x > 0 else -0.3), q.y, q.w, q.h, q.drill)
+             for q in pads]
+    try:
+        _ac2010_pads_fit(params, moved, "a moved copy")
+    except CheckFailure as e:
+        check("inside the pad's inner edge" in str(e), f"self-test 'ac2010 land': wrong failure: {e}")
+        return str(e)
+    raise CheckFailure("self-test 'ac2010 land' did NOT raise -- the land check is vacuous")
+
+
 def main() -> int:
     net_path = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_NET_PATH
     if not net_path.exists():
@@ -819,6 +880,7 @@ def main() -> int:
             verify_bnc_dual(params),
             verify_dsub37(params, footprints),
             verify_hfbr_st(params, HFBR_DIR),
+            verify_ac2010_land(params, footprints),
         ]
         controls = [
             self_test_retired_footprint(footprints),
@@ -829,6 +891,7 @@ def main() -> int:
             self_test_bnc_body_envelope(params),
             self_test_dsub37_drill(params, footprints),
             self_test_hfbr_drill_moved(params),
+            self_test_ac2010_land(params),
         ]
     except CheckFailure as e:
         print(f"FAIL: {e}", file=sys.stderr)
