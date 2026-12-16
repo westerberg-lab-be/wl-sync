@@ -147,9 +147,9 @@ PASSIVES: dict[str, tuple[str, set[str]]] = {
     "R296": ("10k", {"AADC_MD0", "DGND"}),
     "R297": ("10k", {"AADC_MD1", "DGND"}),
     "R298": ("10k", {"AADC_FMT", "DGND"}),
-    "R299": ("56", {"+5V_FIB", "U84_A"}),                 # ruling 159 (h)
+    "R299": ("43", {"+5V_FIB", "U84_A"}),                 # ruling 159 (h), fix round 1 (was 56)
     "R300": ("100k", {"HUB_TX", "DGND"}),
-    "R301": ("56", {"+5V_FIB", "U85_A"}),
+    "R301": ("43", {"+5V_FIB", "U85_A"}),
     "R302": ("100k", {"SPK_TX", "DGND"}),
     "R303": ("470", {"HUB_RX", "+3V3_FIB"}),              # ruling 159 (i)
     "C188": ("15pF C0G", {"MCU_XIN", "DGND"}),
@@ -279,8 +279,8 @@ def self_test(nets: dict[str, list[Node]], values: dict[str, str]) -> list[str]:
     msg = _assert_fails(_move(nets, "J60", "1", "MCU_SWDIO"), values, "J60", "SWD pins swapped")
     results.append(f"SWD header pin 1 on SWDIO: caught -- {msg}")
     drifted = dict(values) | {"R299": "22"}
-    msg = _assert_fails(nets, drifted, "R299", "LED drive resistor 56 -> 22")
-    results.append(f"LED drive resistor drifted (56 -> 22 ohm): caught -- {msg}")
+    msg = _assert_fails(nets, drifted, "R299", "LED drive resistor 43 -> 22")
+    results.append(f"LED drive resistor drifted (43 -> 22 ohm): caught -- {msg}")
     drifted = dict(values) | {"R289": "13.3k"}
     msg = _assert_fails(nets, drifted, "R289", "0.1 % resistor relaxed to 1 %")
     results.append(f"Difference-amp resistor relaxed from 0.1 %: caught -- {msg}")

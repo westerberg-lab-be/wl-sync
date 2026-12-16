@@ -1410,6 +1410,14 @@ i_f_dc_max_ma = 200.0            # p.1, Maximum Ratings
 i_fsm_10ms_ma = 600.0            # p.1, tp < 10 ms
 v_r_max_v = 30.0                 # p.1
 note = """Ratings as [bat54s]'s (200 mA, 600 mA surge, 30 V), so M5's clamp analysis stands."""
+# D50, ACC_TRIG_FB's negative clamp (rev B three-sided Task 4 fix round 1, ruling 159 (p)).
+# p.2, Electrical Characteristics, each diode, TA = 25 C (Nexperia BAT54S, 1 July 2022, p.2
+# Table 7 gives the same maxima). [IF mA, VF max V]:
+vf_max_rows = [[0.1, 0.24], [1.0, 0.32], [10.0, 0.40], [30.0, 0.50], [100.0, 0.80]]
+i_r_max_ua = 2.0                 # p.2, VR = 25 V, 25 C; Nexperia Fig. 2 (typical) rises with VR, so <= 2 uA below 25 V
+vf_interpolation = "[engineering judgment] log-linear in IF between adjacent max rows: the rows step 80 mV/decade from 0.1 to 10 mA, an exponential diode law"
+temperature_note = """The maxima are at 25 C only. Nexperia Fig. 1 (typical) shows VF falling as temperature
+rises, so a cold board reads a higher VF than these rows: the clamp's margin is a 25 C figure."""
 
 [bav199lt1g]
 part = "BAV199LT1G"
@@ -1981,15 +1989,25 @@ data_rate_max_mbaud = 5.0        # p.14, Data Rate, DC to 5 Mbaud
 led_aging_loss_db = 1.5          # p.15: "an additional loss of about 1.5 dB"
 drive_formula = "R1 = (VCC - VF) / IF"   # p.15, 5-Mbaud Logic Link Design
 # The board's drive (st_transmitter, ruling 159 (h)): +5V_FIB through R to the anode, the cathode
-# switched to DGND by an AO3400A whose gate is the MCU's (or comparator's) line, with 100k to DGND.
-r_drive_ohms = 56.0
-r_drive_part = "Yageo RT2010FKE0756RL, 56 ohm 1 % 1/2 W 2010 thin film"
+# switched to DGND by an AO3400A whose gate is the MCU's (or comparator's) line, with a mandatory
+# 100k to DGND. Fix round 1 (2026-12-16): 56 ohm gave 47.0 mA at the worst corner, and every
+# guaranteed output-power row (p.21-22) and the OPB minimum (p.14 note a) hold only at IF = 60 mA
+# (or 100 mA). R is now 43 ohm, so IF >= 60 mA at the worst corner: VF max 2.09 V (p.20, at
+# 60 mA, -40..85 C), +5V_FIB at its minimum, R at +1 %. tests/hardware/test_booth_fiber.py
+# derives i_min from the netlist's R and these figures and asserts it >= if_guaranteed_ma.
+r_drive_ohms = 43.0
+r_drive_part = "Yageo RT2010FKE0743RL, 43 ohm 1 % 1/2 W 2010 thin film (Yageo RT pp.5-6)"
+r_drive_stock = "RT2010FKE0743RL: DigiKey 0, Newark none (2026-12-16). In stock with the same value, tolerance and 2010 body: Yageo AC2010FK-0743RL (thick film, 3/4 W per DigiKey's listing; its datasheet not read), DigiKey 7,571."
 supply_v = [4.75, 5.25]          # [engineering judgment]: +5V_FIB taken at +-5 % (Task 6 derives the real window)
-if_typ_ma = 58.9                 # (5.00 - 1.70) / 56
-if_max_ma = 68.0                 # (5.25 - 1.48) / (56 x 0.99)
-if_min_ma = 47.0                 # (4.75 - 2.09) / (56 x 1.01)
-r_drive_dissipation_max_w = 0.256    # 68.0 mA^2 x 55.44 ohm; RT2010 is 1/2 W (yageo RT V.17 p.5-6)
-link_budget_at_if_min_db = 6.9   # 8.0 + 10 log10(47.0 / 60): output power taken proportional to IF (p.24 Figure 10's normalised curve is linear in this range)
+r_tol = 0.01
+if_guaranteed_ma = 60.0          # p.14 note a and pp.21-22: the IF at which PT and OPB minimums are given
+if_typ_ma = 76.7                 # (5.00 - 1.70) / 43
+if_max_ma = 88.6                 # (5.25 - 1.48) / (43 x 0.99), under the 100 mA absolute maximum
+if_min_ma = 61.2                 # (4.75 - 2.09) / (43 x 1.01)
+# VF max is given at 60 mA only. [engineering judgment] the typical slope (1.70 V at 60 mA, 1.84 V
+# at 100 mA, p.20) adds about 4 mV at 61.2 mA, which moves i_min to 61.1 mA: still >= 60 mA.
+r_drive_dissipation_max_w = 0.334    # 88.6 mA^2 x 42.57 ohm; RT2010 is 1/2 W at 70 C (Yageo RT pp.5-6)
+opb_at_if_min_db = 8.0           # p.14: OPB62.5 >= 8.0 dB at IF = 60 mA, which i_min now meets
 feeds = ["AMD2 goal 1", "Task 5", "Task 6", "Task 18"]
 stock = "DigiKey 3028, Newark 3430 (2026-12-16)"
 
@@ -2178,21 +2196,22 @@ ina105_vos_max_uv = 500.0        # TI SBOS145B p.5, KU, RTO
 ina105_vos_drift_uv_per_c = 20.0 # p.5, KU, RTO
 # Every other figure is read where it already lives: [ina105] gain_error_max_pct and
 # internal_resistor_kohm, [ni_x_ai] accuracy, and the resistor values and tolerances in the netlist.
-acc_trig_at_sentinel = """undefined by the datasheet: with A_ACC at -5.0 V the LM339's IN4+ (U54 pin 11) is
-pulled below V- (AGND) through R117, and SLCS006Z says 'When the voltage at either input goes
-negative by more than 0.3V, the output can be incorrect' (p.7 note 1; p.5 note 5). Firmware-plan
-requirement (ruling 159 (p)): an ACC_TRIG edge while A_ACC reads <= -4.90 V at the recording NI
-is 'not measured', the same as the sample itself."""
-ni_accuracy_v = 0.00113          # [ni_x_ai] accuracy at full scale, +-5 V range
+acc_trig_at_sentinel = """clamped (fix round 1, ruling 159 (p)): with A_ACC at -5.0 V, R117 would pull the LM339's
+IN4+ (U54 pin 11) below V- (AGND), and SLCS006Z says 'When the voltage at either input goes
+negative by more than 0.3V, the output can be incorrect' (p.7 note 1; p.5 note 5). D50, one
+section of a BAT54SLT1G from ACC_TRIG_FB to AGND, holds the pin at -VF: about 0.48 mA through
+R117 gives VF <= 0.294 V at 25 C on [bat54slt1g]'s rows. The firmware rule stays: an ACC_TRIG
+edge while A_ACC reads <= -4.90 V at the recording NI is 'not measured', the same as the sample."""
+ni_accuracy_v = 0.001201         # [ni_x_ai] accuracy_single_reading_uv_5v, +-5 V range, one reading
 # Results over the 8 channels (reproduced by the test, to 1 mV):
-# per channel, sentinel / clamp (V): A_MIC and A_MIC2 -4.9698 / -4.7735 (the 0.1 % difference
+# per channel, sentinel / clamp (V): A_MIC and A_MIC2 -4.9698 / -4.7736 (the 0.1 % difference
 # receiver, +-0.2 % gain, and three OPA4197 stages); A_ACC, A_AMB, A_JOY_X, A_JOY_Y -4.9823 /
-# -4.7651 (INA105 gain error and offset); A_PD1, A_PD2 -4.9878 / -4.7622. Each includes the DAC's
+# -4.7652 (INA105 gain error and offset); A_PD1, A_PD2 -4.9877 / -4.7623. Each includes the DAC's
 # 11 mV, its 25 ohm at negative full scale into the stage's load (20 k, 50 k or none) and the
-# NI's 1.13 mV. Margins: 69.8 mV under the threshold for the sentinel, 126.5 mV over it for a
-# clamped sample.
+# PXIe-6353's 1.20 mV for one reading (fix round 1; it was the 6343's 1.13 mV averaged figure).
+# Margins: 69.8 mV under the threshold for the sentinel, 126.4 mV over it for a clamped sample.
 sentinel_worst_reading_v = -4.970
-clamp_worst_reading_v = -4.773
+clamp_worst_reading_v = -4.774
 feeds = ["AMD2 goal 2", "Task 6", "firmware plan"]
 
 [audio_adc]
@@ -2251,30 +2270,43 @@ feeds = ["AMD2 section 7", "Task 6"]
 #   U79 LD1117S33         30.1 / 86.4   the +3V3_FIB total plus [ld1117_fib] iq_typ_ma / iq_max_ma
 #   U80, U81 DVDD         16.0 / 16.0   [hub_dac] didd_max_ma x 2 ([engineering judgment] typical = maximum, ruling 159 (c))
 #   U82 PCM1808 VCC        8.6 / 11.0   [audio_adc] icc_typ_ma, icc_max_ma
-#   U84, U85 HFBR-1414TZ 117.8 / 136.0  [hfbr_1414tz] if_typ_ma, if_max_ma x 2, lit continuously
+#   U84, U85 HFBR-1414TZ 153.5 / 177.2  [hfbr_1414tz] if_typ_ma, if_max_ma x 2, lit continuously
 #                                       (a UART line idles high, and high lights the LED)
 #   U86 HFBR-2412TZ        6.2 / 10.0   [hfbr_2412tz] iccl_typ_ma, iccl_max_ma
-#   total                178.7 / 259.4
+#   total                214.4 / 300.6
 p3v3_fib_typ_ma = 25.1
 p3v3_fib_max_ma = 76.4
-p5v_fib_typ_ma = 178.7
-p5v_fib_max_ma = 259.4
+p5v_fib_typ_ma = 214.4
+p5v_fib_max_ma = 300.6
 feeds = ["Task 6"]
 
 [ni_x_ai]
-part = "NI PXIe-6353 (the recording NI on J36), read in the X Series specification for the PXIe-6343"
-document = "NI PXIe-6343 Specifications, 2026-01-12"
-document_sha256 = "9c594e57529f1265c630eb38711a472b9cc6b3971b31680a5bf22786ad8787b3"
+part = "NI PXIe-6353 (the recording NI on J36)"
+document = "NI PXIe-6353 Specifications, 2026-01-12 (25 pp.)"
+document_sha256 = "4f5bcfb1651737298724ad232a0cc24f4c7d255c4d082db31931a34159b79f29"
 manual = "NI X Series User Manual 370784K"
 manual_sha256 = "328f61ccfcfe5e663da79d21f515c2dd2f70bb27acae5a8d6e2570e077184d5d"
-# The PXIe-6353's own specification (NI 379191) is NOT in the prefab folder. The 6343 sheet is the
-# same X Series analog input (ranges, working voltage, accuracy table layout); its figures stand in
-# until the 6353's sheet is read (ruling 159 (b); the report's concerns).
-ranges_v = [0.2, 1.0, 5.0, 10.0]    # p.9, Input range
+# Re-pointed 2026-12-16 (Task 4 fix round 1) from the PXIe-6343 sheet that stood in for it (sha
+# 9c594e57...) to the 6353's own, now in prefab (ruling 159 (b)). The specification states no
+# overrange; that figure stays the manual's.
+ranges_v = [0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0]    # p.9, Input range
 range_used_v = 5.0               # the controller's message: J36's channels use +-5 V
-max_working_v = 11.0             # p.9, Maximum working voltage, any AI to AI GND
-input_impedance_gohm = 10.0      # p.9, > 10 GOhm || 100 pF
-accuracy_fs_uv_5v = 1130.0       # p.11 Table 3, +-5 V range, absolute accuracy at full scale
+max_working_v = 11.0             # p.9, Maximum working voltage (signal + common mode), +-11 V of AI GND
+input_impedance_gohm = 10.0      # p.10, device on, > 10 GOhm || 100 pF (device off: 820 ohm)
+overvoltage_on_v = 25.0          # p.10, device on, up to two AI pins
+overvoltage_off_v = 15.0         # p.10, device off
+accuracy_fs_uv_5v = 800.0        # p.12 Table 3, +-5 V range, absolute accuracy at full scale (10,000-point average)
+# The table's figure averages 10,000 readings (p.12-13, the example's assumptions). The sentinel
+# is judged on one reading, so the noise term is 3 sigma of one sample, from the same table:
+# 5 V x (55 + 13 x 1 + 1 x 10) ppm + 5 V x (13 + 21 x 1 + 46) ppm + 3 x 137 uV = 1,201 uV.
+residual_gain_error_ppm_5v = 55.0    # p.12 Table 3
+residual_offset_error_ppm_5v = 13.0  # p.12 Table 3
+offset_tempco_ppm_per_c_5v = 21.0    # p.12 Table 3
+random_noise_uvrms_5v = 137.0        # p.12 Table 3
+gain_tempco_ppm_per_c = 13.0         # p.12
+reference_tempco_ppm_per_c = 1.0     # p.12
+inl_error_ppm = 46.0                 # p.12
+accuracy_single_reading_uv_5v = 1201.0   # the line above; tests/hardware/test_booth_fiber.py recomputes it
 overrange_fraction = 0.05        # manual p.44: "typically about 5% of the codes" outside the range
 clip = "manual p.45: If Vs is greater than the range selected, the signal clips"
 feeds = ["AMD2 goal 2"]

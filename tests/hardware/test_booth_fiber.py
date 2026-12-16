@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import math
 import re
 import sys
 import tomllib
@@ -30,6 +31,7 @@ PARAMS = REPO / "hardware" / "datasheet-params.toml"
 RULINGS = REPO / "docs" / "superpowers" / "plans" / "2026-11-22-breakout-routing-rulings.md"
 
 DAC_SRCS = ["A_MIC", "A_MIC2", "A_ACC", "A_JOY_X", "A_JOY_Y", "A_PD1", "A_PD2", "A_AMB"]
+INTAN_SRCS = ("A_PD1", "A_PD2")         # the channels that also reach the Intan (J43)
 DAC_VALUE, ADC_VALUE, MCU_VALUE = "DAC81404RHBT", "PCM1808PW", "RP2354A"
 OPAMPS = {"OPA4192IDR", "OPA4197IDR"}
 # quad op-amp: + input -> (output, - input)
@@ -186,9 +188,10 @@ def test_dac_drives_each_input_fires_on_a_part_between(nets, values):
 # ---------------------------------------------------------------------------
 # 3. the path from each <src>_DAC to its recording-NI pin, read from the netlist
 # ---------------------------------------------------------------------------
-def _trace_to_ni(nets, values, src: str) -> list[tuple]:
+def _trace_to_ni(nets, values, src: str, end_ref: str = "J36") -> list[tuple]:
     """Breadth-first from <src>_DAC through series resistors, op-amp + inputs and INA105
-    +In pins to a net holding a J36 pin. Returns the edges taken."""
+    +In pins to a net holding an `end_ref` pin (J36, the recording NI, unless told otherwise).
+    Returns the edges taken."""
     pm = _pinmap(nets)
     dacs = set(_refs(values, DAC_VALUE))
     start = f"{src}_DAC"
@@ -197,7 +200,7 @@ def _trace_to_ni(nets, values, src: str) -> list[tuple]:
     end = None
     while q:
         net = q.popleft()
-        if any(r == "J36" for r, _p, _f in nets[net]):
+        if any(r == end_ref for r, _p, _f in nets[net]):
             end = net
             break
         for r, p, _f in nets[net]:
@@ -218,7 +221,7 @@ def _trace_to_ni(nets, values, src: str) -> list[tuple]:
                 if o not in prev:
                     prev[o] = e
                     q.append(o)
-    assert end is not None, f"{src}: no path from {start} to the recording NI (J36)"
+    assert end is not None, f"{src}: no path from {start} to {end_ref}"
     path = []
     n = end
     while prev[n] is not None:
@@ -286,6 +289,20 @@ def _stage_model(nets, values, params, path) -> dict:
     return {"g": g_nom, "g_min": g_min, "g_max": g_max, "offset": offset, "load": load}
 
 
+def _ni_single_reading_uv(ni) -> float:
+    """The PXIe-6353's absolute accuracy at full scale on the +-5 V range for ONE reading: the
+    p.12 equation with the p.12-13 example's temperatures, and 3 sigma of one sample's noise in
+    place of the 10,000-point average the table's figure assumes."""
+    fs = ni["range_used_v"] * 1e6
+    gain = ni["residual_gain_error_ppm_5v"] + ni["gain_tempco_ppm_per_c"] * 1 + ni["reference_tempco_ppm_per_c"] * 10
+    offset = ni["residual_offset_error_ppm_5v"] + ni["offset_tempco_ppm_per_c_5v"] * 1 + ni["inl_error_ppm"]
+    averaged = fs * (gain + offset) * 1e-6 + 3 * ni["random_noise_uvrms_5v"] / 100
+    assert abs(averaged - ni["accuracy_fs_uv_5v"]) < 10, f"{averaged:.0f} uV against the table's {ni['accuracy_fs_uv_5v']:g}"
+    single = fs * (gain + offset) * 1e-6 + 3 * ni["random_noise_uvrms_5v"]
+    assert round(single) == ni["accuracy_single_reading_uv_5v"], single
+    return single
+
+
 def _worst_readings(nets, values, params) -> dict[str, tuple[float, float]]:
     """Per channel: the least negative reading the recording NI can return for the -5.0 V
     sentinel, and the most negative for a -4.75 V clamped sample."""
@@ -294,7 +311,7 @@ def _worst_readings(nets, values, params) -> dict[str, tuple[float, float]]:
     for src in DAC_SRCS:
         m = _stage_model(nets, values, params, _trace_to_ni(nets, values, src))
         drop = h["z_out_negative_fs_ohms"] * abs(h["sentinel_v"]) / m["load"]
-        ni_err = ni["accuracy_fs_uv_5v"] * 1e-6
+        ni_err = _ni_single_reading_uv(ni) * 1e-6
         lo_range = -ni["range_used_v"]
         sent = m["g_min"] * (h["sentinel_v"] + h["dac_error_v"] + drop) + m["offset"] + ni_err
         clamp = m["g_max"] * (h["clamp_floor_v"] - h["dac_error_v"]) - m["offset"] - ni_err
@@ -316,12 +333,14 @@ def _check_dac_sentinel_reachable(nets, values, params) -> None:
         lo_span, hi_span = h["normal_span_v"]
         assert not (lo_span <= v <= hi_span), f"{src}: the sentinel {v:.3f} V is inside the normal-use span {h['normal_span_v']}"
         assert -ni["range_used_v"] < lo_span and hi_span < ni["range_used_v"], "the normal-use span is not inside the NI range"
-    # PD1 and PD2 also reach the Intan through U39 / U41 (INA105, unity): -5.0 V is inside its +-10.24 V.
-    pm = _pinmap(nets)
-    for pd, ina in (("A_PD1", "U39"), ("A_PD2", "U41")):
-        assert pm[ina]["3"] == f"{pd}_NI_BUF" and values[ina] == "INA105KU"
-        v = h["sentinel_v"]
-        assert abs(v) <= intan["analog_in_range_v"], f"{pd}: {v} V at the Intan, over +-{intan['analog_in_range_v']} V"
+    # PD1 and PD2 also reach the Intan's analog inputs (J43) through U39 / U41: traced from the
+    # DAC with the same stage model, at the gain and offset corner that pushes the furthest.
+    for pd in INTAN_SRCS:
+        path = _trace_to_ni(nets, values, pd, end_ref="J43")
+        assert any(e[0] == "INA" for e in path), f"{pd}: the path to J43 crosses no INA105"
+        m = _stage_model(nets, values, params, path)
+        v = m["g_max"] * (h["sentinel_v"] - h["dac_error_v"]) - m["offset"]
+        assert abs(v) <= intan["analog_in_range_v"], f"{pd}: {v:.3f} V at the Intan, over +-{intan['analog_in_range_v']} V"
 
 
 def test_dac_sentinel_reachable(nets, values, params):
@@ -332,6 +351,19 @@ def test_dac_sentinel_reachable_fires_on_a_unipolar_range(nets, values, params):
     p = dict(params) | {"hub_dac": dict(params["hub_dac"]) | {"range_v": [0.0, 5.0]}}
     with pytest.raises(AssertionError, match=r"does not contain the sentinel"):
         _check_dac_sentinel_reachable(nets, values, p)
+
+
+def test_dac_sentinel_reachable_fires_past_the_intan_range(nets, values, params):
+    p = dict(params) | {"intan_rhs": dict(params["intan_rhs"]) | {"analog_in_range_v": 4.9}}
+    with pytest.raises(AssertionError, match=r"A_PD1: -5\.0\d\d V at the Intan"):
+        _check_dac_sentinel_reachable(nets, values, p)
+
+
+def test_pd_reaches_the_intan_through_the_ina105s(nets, values, params):
+    for pd, ina in zip(INTAN_SRCS, ("U39", "U41")):
+        path = _trace_to_ni(nets, values, pd, end_ref="J43")
+        assert [e[1] for e in path if e[0] == "INA"] == [ina], (pd, path)
+        assert _stage_model(nets, values, params, path)["g"] == pytest.approx(1.0, abs=1e-9)
 
 
 def test_every_channel_reaches_the_ni_at_unity(nets, values, params):
@@ -372,33 +404,73 @@ def test_sentinel_threshold_margins_fire_when_the_error_eats_the_margin(nets, va
 # ---------------------------------------------------------------------------
 # 4. ACC_TRIG at the sentinel
 # ---------------------------------------------------------------------------
-def _check_acc_trig_defined_at_sentinel(nets, values, params) -> float:
+def _vf_max(rows, i_ma: float) -> float:
+    """VF max at i_ma, log-linear between the datasheet's adjacent max rows ([bat54slt1g]
+    vf_interpolation, engineering judgment); below the first row the first row bounds it."""
+    if i_ma <= rows[0][0]:
+        return rows[0][1]
+    for (i0, v0), (i1, v1) in itertools.pairwise(rows):
+        if i_ma <= i1:
+            return v0 + (v1 - v0) * (math.log10(i_ma) - math.log10(i0)) / (math.log10(i1) - math.log10(i0))
+    raise AssertionError(f"{i_ma:.1f} mA is past the datasheet's last row")
+
+
+def _check_acc_trig_defined_at_sentinel(nets, values, params) -> dict:
+    """U54 IN4+ (ACC_TRIG_FB) stays >= -0.3 V with A_ACC at the sentinel, from the netlist's
+    clamp and R117, and the clamp leaves ACC's trigger range alone."""
     pm = _pinmap(nets)
-    h, lm = params["hub_dac"], params["lm339"]
+    h, lm, d = params["hub_dac"], params["lm339"], params["bat54slt1g"]
     (r117,) = [r for r, p, _f in nets["A_ACC"] if r.startswith("R") and _other(pm, r, "A_ACC") == "ACC_TRIG_FB"]
     assert ("U54", "11") in {(r, p) for r, p, _f in nets["ACC_TRIG_FB"]}, "ACC_TRIG_FB is not U54's IN4+"
+    # BAT54S: pin 1 anode of the first section, pin 3 its cathode (BAT54SLT1/D p.1).
+    clamps = [r for r, p, _f in nets["ACC_TRIG_FB"] if values.get(r) == "BAT54S" and p == "3" and pm[r].get("1") == "AGND"]
+    assert len(clamps) == 1, "ACC_TRIG_FB: no BAT54S section from AGND (anode) to the node (cathode)"
+    (dc,) = clamps
+    assert pm[dc]["2"].startswith("unconnected-"), f"{dc} pin 2 on {pm[dc]['2']}: the second section must carry nothing"
     r_min = _ohms(values[r117]) * (1 - _tol(values[r117]))
-    # The input is clamped near V- (AGND) by the part's input structure, so the whole sentinel
-    # appears across the resistor at worst.
-    i_ma = (abs(h["sentinel_v"]) + h["dac_error_v"]) / r_min * 1e3
-    assert i_ma < abs(lm["i_k_input_current_ma"]), (
-        f"{r117} lets {i_ma:.2f} mA out of the LM339's input at the sentinel, over the "
-        f"{abs(lm['i_k_input_current_ma'])} mA [lm339] permits")
-    assert "undefined" in h["acc_trig_at_sentinel"] and "not measured" in h["acc_trig_at_sentinel"]
-    text = RULINGS.read_text()
-    m = re.search(r"^159\. Ruling.*$", text, re.M)
-    assert m and "ACC_TRIG" in m.group(0) and "not measured" in m.group(0), (
-        "ruling 159 does not state the ACC_TRIG firmware requirement")
-    return i_ma
+    v_src = abs(h["sentinel_v"]) + h["dac_error_v"]
+    vf = 0.0
+    for _ in range(20):                       # the clamp current and VF settle together
+        i_ma = (v_src - vf) / r_min * 1e3
+        vf = _vf_max(d["vf_max_rows"], i_ma)
+    v_pin = -vf
+    assert v_pin >= lm["v_i_range_v"][0], (
+        f"U54 IN4+ reaches {v_pin:.3f} V at {i_ma:.2f} mA through {r117}, past the LM339's "
+        f"{lm['v_i_range_v'][0]} V")
+    assert i_ma < abs(lm["i_k_input_current_ma"]) and i_ma < d["i_f_dc_max_ma"]
+    # Normal range: thresholds are U55's VOUTC, 0 V and up, so the comparator decides only at
+    # ACC_TRIG_FB >= 0 V, where D50 is reverse biased and passes at most IR. That leakage pulls
+    # the node down across R117; it must stay under the hysteresis R117/R118 set from +3V3.
+    (r118,) = _bridge(nets, pm, "ACC_TRIG_FB", "ACC_TRIG")
+    r117_max = _ohms(values[r117]) * (1 + _tol(values[r117]))
+    shift_mv = d["i_r_max_ua"] * 1e-6 * r117_max * 1e3
+    hyst_mv = 3.3 * _ohms(values[r117]) / (_ohms(values[r117]) + _ohms(values[r118])) * 1e3
+    assert shift_mv < hyst_mv, f"{dc} leakage shifts ACC's trigger {shift_mv:.1f} mV, past its {hyst_mv:.1f} mV hysteresis"
+    return {"i_ma": i_ma, "v_pin": v_pin, "shift_mv": shift_mv, "hyst_mv": hyst_mv}
 
 
 def test_acc_trig_defined_at_sentinel(nets, values, params):
-    _check_acc_trig_defined_at_sentinel(nets, values, params)
+    r = _check_acc_trig_defined_at_sentinel(nets, values, params)
+    assert r["v_pin"] == pytest.approx(-0.294, abs=1e-3) and r["shift_mv"] == pytest.approx(20.2, abs=0.1)
+
+
+def test_acc_trig_fires_without_the_clamp(nets, values, params):
+    bad = dict(nets)
+    bad["ACC_TRIG_FB"] = [n for n in nets["ACC_TRIG_FB"] if values.get(n[0]) != "BAT54S"]
+    with pytest.raises(AssertionError, match=r"no BAT54S section"):
+        _check_acc_trig_defined_at_sentinel(bad, values, params)
 
 
 def test_acc_trig_fires_on_a_resistor_too_small(nets, values, params):
-    with pytest.raises(AssertionError, match=r"lets .* mA out of the LM339"):
-        _check_acc_trig_defined_at_sentinel(nets, dict(values) | {"R117": "10"}, params)
+    """4.7k lets about 1 mA through the clamp, where VF reaches 0.32 V."""
+    with pytest.raises(AssertionError, match=r"U54 IN4\+ reaches -0\.3"):
+        _check_acc_trig_defined_at_sentinel(nets, dict(values) | {"R117": "4.7k"}, params)
+
+
+def test_acc_trig_fires_on_a_resistor_too_large(nets, values, params):
+    """22k with a 4.7M feedback: 2 uA of leakage shifts the trigger 44 mV, past 15 mV of hysteresis."""
+    with pytest.raises(AssertionError, match=r"leakage shifts ACC's trigger"):
+        _check_acc_trig_defined_at_sentinel(nets, dict(values) | {"R117": "22k", "R118": "4.7M"}, params)
 
 
 # ---------------------------------------------------------------------------
@@ -546,14 +618,21 @@ def _check_hub_and_speaker_links(nets, values, params) -> None:
         assert len(anode) == 1, f"{u}: anode pins on {anode}"
         (a,) = anode
         (rd,) = _bridge(nets, pm, a, "+5V_FIB")
-        r_ohm = _ohms(values[rd])
-        assert r_ohm == tx["r_drive_ohms"]
+        # The LED current from the netlist's resistor and the datasheet's VF range (AV02-0176EN
+        # p.20), +5V_FIB's window and R's tolerance: not the TOML's own results.
+        r_ohm, tol = _ohms(values[rd]), tx["r_tol"]
         lo, hi = tx["supply_v"]
-        i_max = (hi - tx["vf_min_v"]) / (r_ohm * 0.99) * 1e3
+        i_max = (hi - tx["vf_min_v"]) / (r_ohm * (1 - tol)) * 1e3
+        i_min = (lo - tx["vf_max_v"]) / (r_ohm * (1 + tol)) * 1e3
+        assert i_min >= tx["if_guaranteed_ma"], (
+            f"{u}: {rd} ({values[rd]}) gives {i_min:.1f} mA at the worst corner, under the "
+            f"{tx['if_guaranteed_ma']:g} mA at which the output power and OPB are guaranteed")
+        assert i_max < tx["if_dc_abs_max_ma"], f"{u}: up to {i_max:.1f} mA, over the {tx['if_dc_abs_max_ma']:g} mA absolute maximum"
+        p_w = (i_max / 1e3) ** 2 * r_ohm * (1 - tol)
+        assert p_w <= tx["r_drive_dissipation_max_w"] + 5e-4 and p_w < 0.5, f"{rd}: {p_w:.3f} W"
         i_typ = (5.0 - tx["vf_typ_v"]) / r_ohm * 1e3
-        i_min = (lo - tx["vf_max_v"]) / (r_ohm * 1.01) * 1e3
-        assert i_max < tx["if_dc_abs_max_ma"], f"{u}: up to {i_max:.1f} mA"
-        assert (round(i_typ, 1), round(i_max, 1), round(i_min, 1)) == (tx["if_typ_ma"], tx["if_max_ma"], tx["if_min_ma"])
+        assert (round(i_typ, 1), round(i_max, 1), round(i_min, 1)) == (tx["if_typ_ma"], tx["if_max_ma"], tx["if_min_ma"]), (
+            "[hfbr_1414tz]'s currents are stale against the netlist")
         assert {pm[u][p] for p in tx["port_pins"]} == {"DGND"}
         assert _bridge(nets, pm, net, "DGND"), f"{net}: no gate pull-down, the LED could light with the MCU off"
     _gpio_of(nets, values, "HUB_RX")
@@ -570,6 +649,25 @@ def _check_hub_and_speaker_links(nets, values, params) -> None:
 
 def test_hub_and_speaker_links(nets, values, params):
     _check_hub_and_speaker_links(nets, values, params)
+
+
+def test_hub_and_speaker_links_fire_at_56_ohms(nets, values, params):
+    """The original 56 ohm: 47.0 mA at the worst corner, under the guaranteed 60 mA."""
+    pm = _pinmap(nets)
+    drives = [r for r in values if r.startswith("R") and "+5V_FIB" in pm.get(r, {}).values()
+              and any(n.endswith("_A") and values.get(n[:-2]) == "HFBR-1414TZ" for n in pm[r].values())]
+    assert len(drives) == 2
+    with pytest.raises(AssertionError, match=r"47\.0 mA at the worst corner"):
+        _check_hub_and_speaker_links(nets, dict(values) | {d: "56" for d in drives}, params)
+
+
+def test_hub_and_speaker_links_fire_without_the_gate_pulldown(nets, values, params):
+    bad = dict(nets)
+    pm = _pinmap(nets)
+    (pd,) = _bridge(nets, pm, "HUB_TX", "DGND")
+    bad["HUB_TX"] = [n for n in nets["HUB_TX"] if n[0] != pd]
+    with pytest.raises(AssertionError, match=r"no gate pull-down"):
+        _check_hub_and_speaker_links(bad, values, params)
 
 
 def test_hub_and_speaker_links_fire_without_the_mcu(nets, values, params):

@@ -524,6 +524,21 @@ def _check_acc_channel_populated(nets: dict[str, list[Node]], values: dict[str, 
     return "ACC_TRIG's pull-up and hysteresis feedback are populated."
 
 
+def _check_acc_fb_clamp(nets: dict[str, list[Node]], values: dict[str, str], dnp_refs: set[str]) -> str:
+    """ACC_TRIG_FB's negative clamp (rev B three-sided Task 4 fix round 1, ruling 159 (p)):
+    exactly one fitted BAT54S with its first section's anode (pin 1) on AGND and its cathode
+    (pin 3) on ACC_TRIG_FB, and pin 2 on nothing. tests/hardware/test_booth_fiber.py bounds the
+    pin voltage and the leakage."""
+    clamps = sorted({n.ref for n in nets["ACC_TRIG_FB"] if values.get(n.ref) == BAT54S_VALUE and n.pin == "3"})
+    check(len(clamps) == 1, f"ACC_TRIG_FB: expected exactly 1 BAT54S cathode (pin 3), found {clamps}")
+    (d,) = clamps
+    check(d not in dnp_refs, f"{d}: ACC_TRIG_FB's clamp is DNP")
+    check(any(n.ref == d and n.pin == "1" for n in nets["AGND"]), f"{d} pin 1 (anode) is not on AGND")
+    on2 = [net for net, nodes in nets.items() if any(n.ref == d and n.pin == "2" for n in nodes)]
+    check(all(net.startswith("unconnected-") for net in on2), f"{d} pin 2 on {on2}: the second section must carry nothing")
+    return f"ACC_TRIG_FB clamped to AGND by {d} (BAT54S pin 3 to the node, pin 1 on AGND, pin 2 open)."
+
+
 def _check_lm339_pin_completeness(nets: dict[str, list[Node]], lm_ref: str) -> str:
     """All 14 physical LM339 pins carry a real net -- confirms no pin was silently
     dropped (a channel missing its own '-' or '+' input, say) even though this sheet's
@@ -777,6 +792,7 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str], dnp_refs: set[st
     summary.append(_check_freed_sections_tied_off(nets, values, dnp_refs, lm_ref, dac_ref))
     summary.append(_check_pd_comp_driverless(nets, values, lm_ref))
     summary.append(_check_acc_channel_populated(nets, values, dnp_refs))
+    summary.append(_check_acc_fb_clamp(nets, values, dnp_refs))
     summary.append(_check_lm339_pin_completeness(nets, lm_ref))
     # The SAME supply-pin assertions on the frame-time package. V+ on +12V is what buys the
     # input common-mode headroom for a 5.0 V strobe high (on +5V the ceiling is 3.0-3.5 V and
@@ -860,6 +876,17 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str], goo
     no_hyst["ACC_TRIG_FB"] = [n for n in no_hyst["ACC_TRIG_FB"] if n.ref != r_fb1]
     msg = _assert_fails(no_hyst, good_values, good_dnp, "expected exactly 1 resistor bridging", f"ACC_TRIG's own hysteresis feedback ({r_fb1}) dropped")
     results.append(f"Hysteresis feedback resistor dropped (ACC_TRIG, {r_fb1}): caught -- {msg}")
+
+    # (3b) ACC_TRIG_FB's clamp removed, and its anode moved off AGND.
+    no_clamp = copy.deepcopy(good_nets)
+    no_clamp["ACC_TRIG_FB"] = [n for n in no_clamp["ACC_TRIG_FB"] if good_values.get(n.ref) != BAT54S_VALUE]
+    msg = _assert_fails(no_clamp, good_values, good_dnp, "expected exactly 1 BAT54S cathode", "ACC_TRIG_FB's clamp dropped")
+    results.append(f"ACC_TRIG_FB's BAT54S clamp dropped: caught -- {msg}")
+    (d_clamp,) = {n.ref for n in good_nets["ACC_TRIG_FB"] if good_values.get(n.ref) == BAT54S_VALUE}
+    off_agnd = copy.deepcopy(good_nets)
+    off_agnd["AGND"] = [n for n in off_agnd["AGND"] if n.ref != d_clamp]
+    msg = _assert_fails(off_agnd, good_values, good_dnp, "pin 1 (anode) is not on AGND", f"{d_clamp}'s anode off AGND")
+    results.append(f"ACC_TRIG_FB clamp's anode off AGND: caught -- {msg}")
 
     # (4) ACC_TRIG's threshold loses the DAC's VOUTC: moved onto a freed output's pin, i.e.
     # the permutation the old VOUTA/VOUTB swap control caught.

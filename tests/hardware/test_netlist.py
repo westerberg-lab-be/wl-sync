@@ -3878,7 +3878,8 @@ PD_TIA_REMOVED_REFS = (
 # ACC_TRIG, U54 section 3 and U55 VOUTC, unchanged since e7f0248.
 ACC_TRIG_NODES = {
     "ACC_TRIG": {("J7", "22"), ("R118", "1"), ("R119", "2"), ("TP22", "1"), ("U11", "4"), ("U54", "13")},
-    "ACC_TRIG_FB": {("R117", "2"), ("R118", "2"), ("U54", "11")},
+    # D50 (Task 4 fix round 1, ruling 159 (p)): the BAT54S clamp holding IN4+ above -0.3 V at the sentinel.
+    "ACC_TRIG_FB": {("R117", "2"), ("R118", "2"), ("U54", "11"), ("D50", "3")},
     "ACC_TRIG_THR": {("TP18", "1"), ("U54", "10"), ("U55", "8")},
 }
 
@@ -4250,11 +4251,12 @@ REVB3_NEW_FLOOR = {"R": 266, "C": 165, "D": 50, "U": 77, "J": 58, "L": 2, "Q": 1
 # Task 2: mic 2 (R266-R273, C165-C170, U77) and the taps' shield legs R274/R275. Task 3: the
 # camera copies' 100 ohms R276-R278, the barcode copy's 47 ohm R279, and bodies J58, J59.
 # Task 4 (booth-fiber): R280-R303, C171-C214, U78-U86, the SWD header J60, the MCU's
-# inductor L2, the fiber drivers' MOSFETs Q1 and Q2, the crystal Y1 and BOOTSEL's SW1.
+# inductor L2, the fiber drivers' MOSFETs Q1 and Q2, the crystal Y1 and BOOTSEL's SW1. Task 4
+# fix round 1: D50, ACC_TRIG_FB's BAT54S clamp (ruling 159 (p)).
 REVB3_ADDED = (
     {f"R{n}" for n in range(266, 280)} | {f"C{n}" for n in range(165, 171)} | {"U77", "J58", "J59"}
     | {f"R{n}" for n in range(280, 304)} | {f"C{n}" for n in range(171, 215)}
-    | {f"U{n}" for n in range(78, 87)} | {"J60", "L2", "Q1", "Q2", "Y1", "SW1"}
+    | {f"U{n}" for n in range(78, 87)} | {"J60", "L2", "Q1", "Q2", "Y1", "SW1"} | {"D50"}
 )
 REVB3_CHANGED = {"R47", "R48", "R49", "R50", "R51", "R221", "R222"}
 
@@ -4275,7 +4277,7 @@ def _check_revb3_ref_delta(contract_values: dict[str, str]) -> None:
     changed = {r for r in set(frozen) & set(contract_values) if frozen[r] != contract_values[r]}
     assert changed == REVB3_CHANGED, f"values changed on {sorted(changed)}, expected only {sorted(REVB3_CHANGED)}"
     assert added == REVB3_ADDED, f"new refs differ: unexpected {sorted(added - REVB3_ADDED)}, missing {sorted(REVB3_ADDED - added)}"
-    assert len(added) == 23 + 83
+    assert len(added) == 23 + 83 + 1
 
 
 def test_revb3_ref_delta(values):

@@ -177,13 +177,14 @@ def C(sch, row, value, n1, n2, fp=FP_C):
 # The single-line ST blocks (Task 5 places these again)
 # ---------------------------------------------------------------------------
 def st_transmitter(sch: Sch, x: float, y: float, ref: str, in_net: str, r_ref: str, r_value: str,
-                   *, vcc: str = P5, gnd: str = DGND, gate_pulldown: str | None = "100k") -> None:
+                   *, vcc: str = P5, gnd: str = DGND, gate_pulldown: str = "100k") -> None:
     """An HFBR-1414TZ at (x, y) lit by `in_net` (ruling 159 (h); [hfbr_1414tz]).
 
     vcc -> r_ref (r_value) -> anode (pins 2, 6, 7; net `{ref}_A`); cathode (pin 3, `{ref}_K`)
     -> an AO3400A's drain, source to gnd, gate on `in_net` with `gate_pulldown` to gnd. The
     LED is dark when `in_net` is low, when the driver of `in_net` is unpowered, and when vcc
-    is off. Port pins 1, 4, 5 and 8 go to gnd (AV02-0176EN p.4: conductive on the C/M options;
+    is off. The pull-down is mandatory (fix round 1, ruling 159 (h)): Task 5 drives the
+    Juicer's reward LED with this block, which must stay dark while its driver is unpowered. Port pins 1, 4, 5 and 8 go to gnd (AV02-0176EN p.4: conductive on the C/M options;
     ruling 159 (m)). The MOSFET and the pull-down take the next Q and R refs."""
     x, y = GRID(x), GRID(y)
     pins = sch.place("wl-sync", "HFBR-1414TZ", ref, "HFBR-1414TZ", x, y, footprint=FP_ST_TX)
@@ -200,9 +201,10 @@ def st_transmitter(sch: Sch, x: float, y: float, ref: str, in_net: str, r_ref: s
     lbl(sch, qx, qy, qp, "1", in_net)
     lbl(sch, qx, qy, qp, "3", f"{ref}_K")
     lbl(sch, qx, qy, qp, "2", gnd)
-    if gate_pulldown is not None:
-        two_pin(sch, "Device", "R", "R", gate_pulldown, GRID(qx - 12.7), GRID(qy + 2.54),
-                in_net, gnd, FP_R)
+    if not gate_pulldown:
+        raise ValueError(f"{ref}: st_transmitter's gate pull-down is mandatory (ruling 159 (h))")
+    two_pin(sch, "Device", "R", "R", gate_pulldown, GRID(qx - 12.7), GRID(qy + 2.54),
+            in_net, gnd, FP_R)
 
 
 def st_receiver(sch: Sch, x: float, y: float, ref: str, out_net: str, pullup_ref: str | None,
@@ -423,15 +425,20 @@ def _audio(sch: Sch, refs: dict) -> None:
           GRID(76.2), GRID(469.9))
 
 
+# The HFBR-1414TZ drive resistor (fix round 1, ruling 159 (h)): 43 ohm keeps IF >= 60 mA, where
+# every guaranteed output-power row and the 8.0 dB OPB are specified, at the worst corner.
+LED_DRIVE_OHMS = "43"
+
+
 def _links(sch: Sch, refs: dict) -> None:
     refs["hub_tx"] = sch.next_ref("U")
-    st_transmitter(sch, 76.2, 152.4, refs["hub_tx"], "HUB_TX", sch.next_ref("R"), "56")
+    st_transmitter(sch, 76.2, 152.4, refs["hub_tx"], "HUB_TX", sch.next_ref("R"), LED_DRIVE_OHMS)
     refs["spk_tx"] = sch.next_ref("U")
-    st_transmitter(sch, 76.2, 228.6, refs["spk_tx"], "SPK_TX", sch.next_ref("R"), "56")
+    st_transmitter(sch, 76.2, 228.6, refs["spk_tx"], "SPK_TX", sch.next_ref("R"), LED_DRIVE_OHMS)
     refs["hub_rx"] = sch.next_ref("U")
     st_receiver(sch, 76.2, 304.8, refs["hub_rx"], "HUB_RX", sch.next_ref("R"), "470", P3)
-    notes(sch, ['Hub link (HUB_TX, HUB_RX) and speaker link (SPK_TX): HFBR-1414TZ at about 59 mA',
-          '(56 ohm), HFBR-2412TZ with 470 ohm to +3V3_FIB (rulings 159 (h), (i)).'],
+    notes(sch, ['Hub link (HUB_TX, HUB_RX) and speaker link (SPK_TX): HFBR-1414TZ at 61-89 mA',
+          '(43 ohm), HFBR-2412TZ with 470 ohm to +3V3_FIB (rulings 159 (h), (i)).'],
           GRID(38.1), GRID(340.36))
 
 

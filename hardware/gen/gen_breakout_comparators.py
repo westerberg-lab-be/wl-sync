@@ -446,6 +446,7 @@ Y_PWR = GRID(Y0 + 5 * ROW_DY)
 # seed their own counters past its committed maxima, so an auto-minted ref here renumbers
 # already-committed parts on other sheets.
 # ---------------------------------------------------------------------------
+ACC_CLAMP_REF = "D50"             # rev B three-sided Task 4 fix round 1: out of band, above D49
 FRAME_LM339_REF = "U76"
 FRAME_DECOUPLE_REF = "C159"       # 100nF on the new package's own +12V/AGND supply pair
 FRAME_THR_BYPASS_REF = "C160"     # 100nF on the shared threshold node, to DGND
@@ -894,6 +895,23 @@ def build() -> tuple[Sch, dict]:
         refs["feedbacks"].append(r_fb)
         if r_ser:
             refs["series"].append(r_ser)
+
+    # --- ACC_TRIG_FB's negative clamp (rev B three-sided Task 4, fix round 1; ruling 159 (p)) ---
+    # A_ACC sits at the -5.0 V link-lost sentinel at every boot and link loss, which pulls
+    # U54's IN4+ below V- (AGND) through R117. SLCS006Z p.7: below -0.3 V "the output can be
+    # incorrect", and ACC_TRIG reaches J7 pin 22 and U11. One section of a BAT54S (the BOM's
+    # BAT54SLT1G): pin 1 (anode) on AGND, pin 3 (cathode of that section) on ACC_TRIG_FB, pin 2
+    # open, so the second section carries nothing. tests/hardware/test_booth_fiber.py bounds
+    # its VF at the clamp current and its leakage against R117.
+    acc_unit = CHANNELS[0][0]
+    acc_fb = f"{CHANNELS[0][2]}_FB"
+    cx, cy = GRID(58.42), GRID(COMP_ROW_Y[acc_unit] + 10.16)
+    dpins_c = sch.place("Diode", "BAT54S", ACC_CLAMP_REF, "BAT54S", cx, cy, footprint=FOOTPRINT_SOT23)
+    lbl(sch, cx, cy, dpins_c, "1", "AGND")
+    lbl(sch, cx, cy, dpins_c, "3", acc_fb)
+    px, py = pin_pos(cx, cy, dpins_c["2"])
+    sch.no_connect(px, py)
+    refs["acc_clamp"] = ACC_CLAMP_REF
 
     # --- Test points (rev B, design §4a item 6): every DAC threshold, every output ---
     refs["test_points"] = place_test_points(sch, thr_nets)
