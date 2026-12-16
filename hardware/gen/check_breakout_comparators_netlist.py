@@ -239,6 +239,10 @@ FRAME_PANEL_SERIES_VALUE = "100"    # BNC -> clamp node
 FRAME_OPTO_PULLUP_VALUE = "1k"      # clamp node -> +5V, FLIR's own published row
 FRAME_DIVIDER_VALUE = "10k"         # the 10k/10k threshold divider, both legs
 BAT54S_VALUE = "BAT54S"
+# ACC_TRIG_FB's active clamp (rev B three-sided Task 4 fix round 2, ruling 159 (p)).
+ACC_CLAMP_DIODE_VALUE = "BAV199"
+ACC_CLAMP_AMP_VALUE = "OPA192IDBVR"
+ACC_CLAMP_CAP_VALUE = "6.8nF C0G"
 
 
 def _lm339_refs(values: dict[str, str]) -> list[str]:
@@ -525,18 +529,40 @@ def _check_acc_channel_populated(nets: dict[str, list[Node]], values: dict[str, 
 
 
 def _check_acc_fb_clamp(nets: dict[str, list[Node]], values: dict[str, str], dnp_refs: set[str]) -> str:
-    """ACC_TRIG_FB's negative clamp (rev B three-sided Task 4 fix round 1, ruling 159 (p)):
-    exactly one fitted BAT54S with its first section's anode (pin 1) on AGND and its cathode
-    (pin 3) on ACC_TRIG_FB, and pin 2 on nothing. tests/hardware/test_booth_fiber.py bounds the
-    pin voltage and the leakage."""
-    clamps = sorted({n.ref for n in nets["ACC_TRIG_FB"] if values.get(n.ref) == BAT54S_VALUE and n.pin == "3"})
-    check(len(clamps) == 1, f"ACC_TRIG_FB: expected exactly 1 BAT54S cathode (pin 3), found {clamps}")
+    """ACC_TRIG_FB's negative clamp (rev B three-sided Task 4 fix rounds 1-2, ruling 159 (p)):
+    the active clamp. One fitted BAV199 section, cathode (pin 3) on ACC_TRIG_FB, anode (pin 1)
+    on ACC_CLAMP_OUT, pin 2 on nothing; an OPA192 (SBOS620E p.4, DBV: 1 OUT, 2 V-, 3 +IN,
+    4 -IN, 5 V+) with OUT on ACC_CLAMP_OUT, -IN on the node, +IN on ACC_CLAMP_LVL, on +-12 V;
+    ACC_CLAMP_LVL a divider of 100k from -12V and 470 to AGND; a 6.8 nF C0G from the node to
+    AGND; and no BAT54S left on the node. tests/hardware/test_booth_fiber.py bounds the clamp
+    level, the leakage shift and the transient."""
+    fb = "ACC_TRIG_FB"
+    old = sorted({n.ref for n in nets[fb] if values.get(n.ref) == BAT54S_VALUE})
+    check(not old, f"{fb}: a BAT54S ({old}) is still on the node; fix round 2 replaced it with the active clamp")
+    clamps = sorted({n.ref for n in nets[fb] if values.get(n.ref) == ACC_CLAMP_DIODE_VALUE and n.pin == "3"})
+    check(len(clamps) == 1, f"{fb}: expected exactly 1 {ACC_CLAMP_DIODE_VALUE} cathode (pin 3), found {clamps}")
     (d,) = clamps
-    check(d not in dnp_refs, f"{d}: ACC_TRIG_FB's clamp is DNP")
-    check(any(n.ref == d and n.pin == "1" for n in nets["AGND"]), f"{d} pin 1 (anode) is not on AGND")
-    on2 = [net for net, nodes in nets.items() if any(n.ref == d and n.pin == "2" for n in nodes)]
-    check(all(net.startswith("unconnected-") for net in on2), f"{d} pin 2 on {on2}: the second section must carry nothing")
-    return f"ACC_TRIG_FB clamped to AGND by {d} (BAT54S pin 3 to the node, pin 1 on AGND, pin 2 open)."
+    check(d not in dnp_refs, f"{d}: {fb}'s clamp is DNP")
+    pins = {}
+    for net, nodes in nets.items():
+        for n in nodes:
+            pins.setdefault(n.ref, {})[n.pin] = net
+    check(pins[d].get("1") == "ACC_CLAMP_OUT", f"{d} pin 1 (anode) is on {pins[d].get('1')!r}, not ACC_CLAMP_OUT")
+    check(pins[d].get("2", "unconnected-").startswith("unconnected-"), f"{d} pin 2 on {pins[d].get('2')}: the second section must carry nothing")
+    amps = sorted({n.ref for n in nets["ACC_CLAMP_OUT"] if values.get(n.ref) == ACC_CLAMP_AMP_VALUE})
+    check(len(amps) == 1, f"ACC_CLAMP_OUT: expected exactly 1 {ACC_CLAMP_AMP_VALUE}, found {amps}")
+    (u,) = amps
+    check(u not in dnp_refs, f"{u}: the clamp amplifier is DNP")
+    want = {"1": "ACC_CLAMP_OUT", "2": "-12V", "3": "ACC_CLAMP_LVL", "4": fb, "5": "+12V"}
+    check(pins[u] == want, f"{u} ({ACC_CLAMP_AMP_VALUE}) pins {pins[u]}, expected {want}")
+    lvl = sorted((values.get(n.ref), {pins[n.ref][p] for p in pins[n.ref]} - {"ACC_CLAMP_LVL"})
+                 for n in nets["ACC_CLAMP_LVL"] if n.ref != u)
+    check(lvl == [("100k", {"-12V"}), ("470", {"AGND"})],
+          f"ACC_CLAMP_LVL: expected 100k to -12V and 470 to AGND, found {lvl}")
+    caps = sorted(n.ref for n in nets[fb] if values.get(n.ref) == ACC_CLAMP_CAP_VALUE and set(pins[n.ref].values()) == {fb, "AGND"})
+    check(len(caps) == 1, f"{fb}: expected one {ACC_CLAMP_CAP_VALUE} to AGND, found {caps}")
+    return (f"{fb} clamped actively: {u} ({ACC_CLAMP_AMP_VALUE}) against ACC_CLAMP_LVL (100k/470 from -12V) "
+            f"through {d} ({ACC_CLAMP_DIODE_VALUE} pin 1 -> pin 3), {caps[0]} {ACC_CLAMP_CAP_VALUE} on the node.")
 
 
 def _check_lm339_pin_completeness(nets: dict[str, list[Node]], lm_ref: str) -> str:
@@ -806,9 +832,12 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str], dnp_refs: set[st
         f"{frame_ref}: expected Value {LM339_VALUE!r}, found {values.get(frame_ref)!r}",
     )
 
-    # -12V is deliberately NOT in this list any more: this sheet does not consume it at
-    # all (see _check_lm339_pin_completeness above and gen_breakout_comparators.py's own
-    # "THE SECOND DESTROY-HARDWARE CONSTRAINT"). It still exists board-wide -- the analog
+    # -12V is deliberately NOT in this list any more: neither LM339 consumes it (see
+    # _check_lm339_pin_completeness above and gen_breakout_comparators.py's own "THE SECOND
+    # DESTROY-HARDWARE CONSTRAINT"). Since Task 4 fix round 2 the one -12V pin on this sheet is
+    # the ACC clamp amplifier's V- (U91, checked pin by pin in _check_acc_fb_clamp); its output
+    # reaches ACC_TRIG_FB only through D50's anode, so it can source current into the node and
+    # never pull it negative. It still exists board-wide -- the analog
     # front end's own op-amps run on it -- so its presence in `nets` says nothing about
     # THIS sheet either way, which is exactly why the V- assertion above is pin-level.
     for rail in ("+12V", "+3V3", "AGND"):
@@ -877,16 +906,29 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str], goo
     msg = _assert_fails(no_hyst, good_values, good_dnp, "expected exactly 1 resistor bridging", f"ACC_TRIG's own hysteresis feedback ({r_fb1}) dropped")
     results.append(f"Hysteresis feedback resistor dropped (ACC_TRIG, {r_fb1}): caught -- {msg}")
 
-    # (3b) ACC_TRIG_FB's clamp removed, and its anode moved off AGND.
+    # (3b) ACC_TRIG_FB's clamp removed, its diode's anode moved, and the old BAT54S put back.
     no_clamp = copy.deepcopy(good_nets)
-    no_clamp["ACC_TRIG_FB"] = [n for n in no_clamp["ACC_TRIG_FB"] if good_values.get(n.ref) != BAT54S_VALUE]
-    msg = _assert_fails(no_clamp, good_values, good_dnp, "expected exactly 1 BAT54S cathode", "ACC_TRIG_FB's clamp dropped")
-    results.append(f"ACC_TRIG_FB's BAT54S clamp dropped: caught -- {msg}")
-    (d_clamp,) = {n.ref for n in good_nets["ACC_TRIG_FB"] if good_values.get(n.ref) == BAT54S_VALUE}
-    off_agnd = copy.deepcopy(good_nets)
-    off_agnd["AGND"] = [n for n in off_agnd["AGND"] if n.ref != d_clamp]
-    msg = _assert_fails(off_agnd, good_values, good_dnp, "pin 1 (anode) is not on AGND", f"{d_clamp}'s anode off AGND")
-    results.append(f"ACC_TRIG_FB clamp's anode off AGND: caught -- {msg}")
+    no_clamp["ACC_TRIG_FB"] = [n for n in no_clamp["ACC_TRIG_FB"] if good_values.get(n.ref) != ACC_CLAMP_DIODE_VALUE]
+    msg = _assert_fails(no_clamp, good_values, good_dnp, "expected exactly 1 BAV199 cathode", "ACC_TRIG_FB's clamp dropped")
+    results.append(f"ACC_TRIG_FB's BAV199 clamp dropped: caught -- {msg}")
+    (d_clamp,) = {n.ref for n in good_nets["ACC_TRIG_FB"] if good_values.get(n.ref) == ACC_CLAMP_DIODE_VALUE}
+    to_agnd = copy.deepcopy(good_nets)
+    hit = [n for n in to_agnd["ACC_CLAMP_OUT"] if n.ref == d_clamp]
+    to_agnd["ACC_CLAMP_OUT"] = [n for n in to_agnd["ACC_CLAMP_OUT"] if n.ref != d_clamp]
+    to_agnd["AGND"] = list(to_agnd["AGND"]) + hit
+    msg = _assert_fails(to_agnd, good_values, good_dnp, "pin 1 (anode) is on 'AGND'", f"{d_clamp}'s anode on AGND (the passive clamp)")
+    results.append(f"ACC_TRIG_FB clamp's anode on AGND instead of the amplifier: caught -- {msg}")
+    back = copy.deepcopy(good_nets)
+    back["ACC_TRIG_FB"] = list(back["ACC_TRIG_FB"]) + [Node("D9050", "3", "", "passive")]
+    msg = _assert_fails(back, good_values | {"D9050": BAT54S_VALUE}, good_dnp, "is still on the node", "the BAT54S put back")
+    results.append(f"The passive BAT54S clamp put back on ACC_TRIG_FB: caught -- {msg}")
+    swapped = copy.deepcopy(good_nets)
+    for net in ("ACC_CLAMP_LVL", "ACC_TRIG_FB"):
+        for n in swapped[net]:
+            if good_values.get(n.ref) == ACC_CLAMP_AMP_VALUE:
+                n.pin = {"3": "4", "4": "3"}[n.pin]
+    msg = _assert_fails(swapped, good_values, good_dnp, "OPA192IDBVR) pins", "the clamp amplifier's inputs swapped")
+    results.append(f"The clamp amplifier's inputs swapped (a latch, not a clamp): caught -- {msg}")
 
     # (4) ACC_TRIG's threshold loses the DAC's VOUTC: moved onto a freed output's pin, i.e.
     # the permutation the old VOUTA/VOUTB swap control caught.

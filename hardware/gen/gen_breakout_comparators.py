@@ -284,6 +284,7 @@ FOOTPRINT_R = "Resistor_SMD:R_0603_1608Metric"
 FOOTPRINT_C_SMALL = "Capacitor_SMD:C_0603_1608Metric"
 FOOTPRINT_SOIC14 = "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm"   # LM339
 FOOTPRINT_MSOP10 = "Package_SO:MSOP-10_3x3mm_P0.5mm"        # MCP4728
+FOOTPRINT_SOT23_5 = "Package_TO_SOT_SMD:SOT-23-5"   # OPA192IDBVR (SBOS620E p.4, DBV)
 FOOTPRINT_SOT23 = "Package_TO_SOT_SMD:SOT-23"               # BAT54S -- the real part, no
 # stand-in; same constant every other sheet placing one already uses (gen_mule.py,
 # gen_breakout_taskpc_digital.py, gen_breakout_analog_frontend.py, gen_breakout_opto_intan.py).
@@ -447,6 +448,11 @@ Y_PWR = GRID(Y0 + 5 * ROW_DY)
 # already-committed parts on other sheets.
 # ---------------------------------------------------------------------------
 ACC_CLAMP_REF = "D50"             # rev B three-sided Task 4 fix round 1: out of band, above D49
+# Fix round 2: the active clamp's parts, out of band above the booth-fiber sheet's (U90, R309, C222).
+ACC_CLAMP_AMP_REF = "U91"
+ACC_CLAMP_PASSIVES = {"r_top": "R310", "r_bot": "R311", "c_node": "C223", "c_vp": "C224", "c_vn": "C225"}
+ACC_CLAMP_OUT = "ACC_CLAMP_OUT"
+ACC_CLAMP_LVL = "ACC_CLAMP_LVL"
 FRAME_LM339_REF = "U76"
 FRAME_DECOUPLE_REF = "C159"       # 100nF on the new package's own +12V/AGND supply pair
 FRAME_THR_BYPASS_REF = "C160"     # 100nF on the shared threshold node, to DGND
@@ -896,22 +902,45 @@ def build() -> tuple[Sch, dict]:
         if r_ser:
             refs["series"].append(r_ser)
 
-    # --- ACC_TRIG_FB's negative clamp (rev B three-sided Task 4, fix round 1; ruling 159 (p)) ---
-    # A_ACC sits at the -5.0 V link-lost sentinel at every boot and link loss, which pulls
-    # U54's IN4+ below V- (AGND) through R117. SLCS006Z p.7: below -0.3 V "the output can be
-    # incorrect", and ACC_TRIG reaches J7 pin 22 and U11. One section of a BAT54S (the BOM's
-    # BAT54SLT1G): pin 1 (anode) on AGND, pin 3 (cathode of that section) on ACC_TRIG_FB, pin 2
-    # open, so the second section carries nothing. tests/hardware/test_booth_fiber.py bounds
-    # its VF at the clamp current and its leakage against R117.
+    # --- ACC_TRIG_FB's negative clamp (rev B three-sided Task 4, fix rounds 1-2; ruling 159 (p)) ---
+    # A_ACC sits at the -5.0 V link-lost sentinel at every boot and link loss, and goes negative
+    # in normal use, which pulls U54's IN4+ below V- (AGND) through R117. SLCS006Z p.7: below
+    # -0.3 V "the output can be incorrect", and ACC_TRIG reaches J7 pin 22 and U11. Fix round 2
+    # replaces the passive BAT54S clamp (VF over 0-50 C and its leakage at 50 C could not both
+    # be bounded) with an active one: an OPA192 (ACC_CLAMP_AMP_REF) compares the node with
+    # ACC_CLAMP_LVL, -12V divided by 100k / 470 (about -0.05 V, below the lowest threshold of
+    # 0 V and above -0.25 V), and sources current into the node through one BAV199 section
+    # (D50: pin 1 anode on the amplifier's output, pin 3 cathode on the node, pin 2 open) when
+    # the node falls below it. 6.8 nF on the node covers the amplifier's recovery from its
+    # negative rail. tests/hardware/test_booth_fiber.py bounds the clamp level, the leakage
+    # shift and the transient.
     acc_unit = CHANNELS[0][0]
     acc_fb = f"{CHANNELS[0][2]}_FB"
     cx, cy = GRID(58.42), GRID(COMP_ROW_Y[acc_unit] + 10.16)
-    dpins_c = sch.place("Diode", "BAT54S", ACC_CLAMP_REF, "BAT54S", cx, cy, footprint=FOOTPRINT_SOT23)
-    lbl(sch, cx, cy, dpins_c, "1", "AGND")
+    dpins_c = sch.place("Diode", "BAT54S", ACC_CLAMP_REF, "BAV199", cx, cy, footprint=FOOTPRINT_SOT23)
+    lbl(sch, cx, cy, dpins_c, "1", ACC_CLAMP_OUT)
     lbl(sch, cx, cy, dpins_c, "3", acc_fb)
     px, py = pin_pos(cx, cy, dpins_c["2"])
     sch.no_connect(px, py)
     refs["acc_clamp"] = ACC_CLAMP_REF
+    ax, ay = GRID(60.96), GRID(195.58)
+    apins = sch.place("Amplifier_Operational", "OPA197xDBV", ACC_CLAMP_AMP_REF, "OPA192IDBVR", ax, ay,
+                      footprint=FOOTPRINT_SOT23_5)
+    for num, net in {"1": ACC_CLAMP_OUT, "2": "-12V", "3": ACC_CLAMP_LVL, "4": acc_fb, "5": "+12V"}.items():
+        lbl(sch, ax, ay, apins, num, net)
+    refs["acc_clamp_amp"] = ACC_CLAMP_AMP_REF
+    refs["acc_clamp_parts"] = [
+        two_pin(sch, "Device", "R", "R", "100k", GRID(91.44), ay, "-12V", ACC_CLAMP_LVL,
+                footprint=FOOTPRINT_R, ref=ACC_CLAMP_PASSIVES["r_top"]),
+        two_pin(sch, "Device", "R", "R", "470", GRID(99.06), ay, ACC_CLAMP_LVL, "AGND",
+                footprint=FOOTPRINT_R, ref=ACC_CLAMP_PASSIVES["r_bot"]),
+        two_pin(sch, "Device", "C", "C", "6.8nF C0G", GRID(106.68), ay, acc_fb, "AGND",
+                footprint=FOOTPRINT_C_SMALL, ref=ACC_CLAMP_PASSIVES["c_node"]),
+        two_pin(sch, "Device", "C", "C", "100nF", GRID(114.3), ay, "+12V", "AGND",
+                footprint=FOOTPRINT_C_SMALL, ref=ACC_CLAMP_PASSIVES["c_vp"]),
+        two_pin(sch, "Device", "C", "C", "100nF", GRID(121.92), ay, "AGND", "-12V",
+                footprint=FOOTPRINT_C_SMALL, ref=ACC_CLAMP_PASSIVES["c_vn"]),
+    ]
 
     # --- Test points (rev B, design §4a item 6): every DAC threshold, every output ---
     refs["test_points"] = place_test_points(sch, thr_nets)

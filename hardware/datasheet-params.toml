@@ -613,6 +613,14 @@ dac81404_aiss_max_ma = 8.0
 dac81404_aidd_typ_ma = 8.0
 dac81404_aiss_typ_ma = 8.0
 amps_per_quad = 4                # every OPA4197/OPA4192 amplifier draws IQ, tied off or not
+# Fix round 2 (ruling 159 (r), (p)): the sentinel gate's two TMUX6234 ([tmux6234], +-15 V table,
+# -40..85 C, the larger of it and +-5 V's), the OPA192 clamp amplifier (one amplifier at the OPA4192
+# figure, SBOS620E p.8: one table for the family), and from -12V the LM4040's bias and the clamp
+# level's divider, both read from the netlist.
+tmux6234_idd_max_ma = 0.080
+tmux6234_iss_max_ma = 0.030
+tmux6234_idd_typ_ma = 0.042
+tmux6234_iss_typ_ma = 0.008
 # Signal-output load, both rails, per loaded output: [engineering judgment], a bound, not a datasheet
 # figure. 5 V peak into 10 kohm. No output on these rails sees a DC load under 10 kohm: the mics' DA
 # stage 20 k (R45 + R46), the INA105 outputs a 10 k comparator series resistor and high-impedance
@@ -645,13 +653,13 @@ u2_in_typ_ma = 38.6              # 20 + 2 x 15 x 6.1 / (0.82 x 12)
 #   +12V max = 12 x 2.0 + 40 amps x 1.5 + 2 x 2.5 + 2 x 8.0 + 52 x 0.5 + 6.06 + 77.6   = 214.6 mA
 #   -12V max = 12 x 2.0 + 40 amps x 1.5 +           2 x 8.0 + 52 x 0.5 + 6.06         = 132.1 mA
 # (Task 4: U83, the audio ADC's OPA4192, adds 4 amplifiers; the DACs 2 x 8 mA; outputs 42 -> 52.)
-p12_typ_ma = 120.1
-p12_max_ma = 214.6
-n12_typ_ma = 79.5
-n12_max_ma = 132.1
+p12_typ_ma = 121.14
+p12_max_ma = 220.79
+n12_typ_ma = 81.29
+n12_max_ma = 139.08
 f2_f3_hold_35c_a = 0.4435        # [polyfuse_1206l050] i_hold_vs_ambient_a, interpolated 23 C 0.50 and 40 C 0.42 at 35 C
-f2_margin = 2.07                 # 0.4435 / 0.2146
-f3_margin = 3.36                 # 0.4435 / 0.1321
+f2_margin = 2.01                 # 0.4435 / 0.2208
+f3_margin = 3.19                 # 0.4435 / 0.1391
 margin_floor = 1.5               # AMD2 section 8's floor for any added load
 # What changed against e7f0248 (the contract before Task 2): removed U22 (OPA2197, 2 amplifiers,
 # 3.0 mA a rail), U28 (INA105, 2.0 mA), their 2 + 1 outputs' signal loads and MISC1's task-PC
@@ -672,7 +680,14 @@ reach: two INA105s and two regulators draw about 6 mA a rail.
 Rev B three-sided Task 4 (2026-12-16): the booth-fiber sheet adds the two DAC81404s (8 mA a
 rail each at their maximum), U83 (OPA4192, 6 mA a rail) and ten loaded outputs (5 mA a rail).
 +12 V is now 214.6 mA max (2.07x on F2), -12 V 132.1 mA (3.36x on F3), both over the 1.5x floor.
-Headroom left at the floor: 0.4435 / 1.5 - 0.2146 = 81 mA on +12 V, 164 mA on -12 V."""
+Headroom left at the floor: 0.4435 / 1.5 - 0.2146 = 81 mA on +12 V, 164 mA on -12 V.
+
+Fix round 2 (2026-12-16, rulings 159 (r), (p)): the sentinel gate's two TMUX6234 (0.16 / 0.06 mA),
+its reference follower counted as eight more loaded outputs (on top of the DAC channels it stands
+in for, 4 mA a rail), the LM4040's bias (0.83 mA from -12V) and the ACC clamp's OPA192 (1.5 mA a
+rail, one loaded output, and its level divider's 0.13 mA from -12V). +12 V is now 220.8 mA max
+(2.01x on F2), -12 V 139.1 mA (3.19x on F3). Headroom left at the floor: 75 mA on +12 V, 157 mA
+on -12 V."""
 
 # ---------------------------------------------------------------------------
 # Sensors and instruments
@@ -1422,10 +1437,12 @@ rises, so a cold board reads a higher VF than these rows: the clamp's margin is 
 [bav199lt1g]
 part = "BAV199LT1G"
 document = "onsemi BAV199L data sheet, BAV199LT1/D, September 2026, Rev. 13"
-role = "D29, D30 (design Sec.5, the ECO's 7): low-leakage clamps on the photodiode TIA nodes"
+role = "D50 (rev B three-sided Task 4 fix round 2, ruling 159 (p)): ACC_TRIG_FB's active clamp diode. D29 and D30, the photodiode TIA clamps it was first chosen for, left in Task 2."
 stock = "DigiKey 514,643, Active (checked 2026-12-13); BAV199-7-F had 151"
 pinout = "1 anode, 2 cathode, 3 cathode/anode (p.1, SOT-23 case 318 style 11): BAT54S's"
 i_r_max_na = 5.0                 # p.2, VR = 70 V, 25 C
+i_r_max_150c_na = 80.0           # p.2, VR = 70 V, TJ = 150 C: bounds 0..50 C at the clamp's <= 18 V
+vf_max_mv_rows = [[1.0, 900.0], [10.0, 1000.0], [50.0, 1100.0], [150.0, 1250.0]]   # p.2, [IF mA, VF max mV]
 c_d_max_pf = 2.0                 # p.2, VR = 0 V, 1 MHz
 i_f_max_ma = 215.0               # p.1
 v_r_max_v = 70.0                 # p.1
@@ -2196,21 +2213,25 @@ ina105_vos_max_uv = 500.0        # TI SBOS145B p.5, KU, RTO
 ina105_vos_drift_uv_per_c = 20.0 # p.5, KU, RTO
 # Every other figure is read where it already lives: [ina105] gain_error_max_pct and
 # internal_resistor_kohm, [ni_x_ai] accuracy, and the resistor values and tolerances in the netlist.
-acc_trig_at_sentinel = """clamped (fix round 1, ruling 159 (p)): with A_ACC at -5.0 V, R117 would pull the LM339's
-IN4+ (U54 pin 11) below V- (AGND), and SLCS006Z says 'When the voltage at either input goes
-negative by more than 0.3V, the output can be incorrect' (p.7 note 1; p.5 note 5). D50, one
-section of a BAT54SLT1G from ACC_TRIG_FB to AGND, holds the pin at -VF: about 0.48 mA through
-R117 gives VF <= 0.294 V at 25 C on [bat54slt1g]'s rows. The firmware rule stays: an ACC_TRIG
-edge while A_ACC reads <= -4.90 V at the recording NI is 'not measured', the same as the sample."""
+acc_trig_at_sentinel = """clamped actively (fix rounds 1-2, ruling 159 (p); [acc_clamp]): with A_ACC at -5.0 V,
+R117 would pull the LM339's IN4+ (U54 pin 11) below V- (AGND), and SLCS006Z says 'When the voltage
+at either input goes negative by more than 0.3V, the output can be incorrect' (p.7 note 1; p.5
+note 5). U91 (OPA192) holds the node at -0.06 to -0.05 V through D50 (one BAV199 section), and
+C223 (6.8 nF) covers its recovery; the node stays >= -0.197 V. The firmware rule stays: an
+ACC_TRIG edge while A_ACC reads <= -4.90 V at the recording NI is 'not measured', the same as the sample."""
 ni_accuracy_v = 0.001201         # [ni_x_ai] accuracy_single_reading_uv_5v, +-5 V range, one reading
-# Results over the 8 channels (reproduced by the test, to 1 mV):
-# per channel, sentinel / clamp (V): A_MIC and A_MIC2 -4.9698 / -4.7736 (the 0.1 % difference
-# receiver, +-0.2 % gain, and three OPA4197 stages); A_ACC, A_AMB, A_JOY_X, A_JOY_Y -4.9823 /
-# -4.7652 (INA105 gain error and offset); A_PD1, A_PD2 -4.9877 / -4.7623. Each includes the DAC's
-# 11 mV, its 25 ohm at negative full scale into the stage's load (20 k, 50 k or none) and the
-# PXIe-6353's 1.20 mV for one reading (fix round 1; it was the 6343's 1.13 mV averaged figure).
-# Margins: 69.8 mV under the threshold for the sentinel, 126.4 mV over it for a clamped sample.
-sentinel_worst_reading_v = -4.970
+# Results over the 8 channels (reproduced by the test, to 1 mV). Since fix round 2 (ruling 159 (r))
+# each channel reaches its stage through a TMUX6234 (16.2 ohm, 6 nA on, [tmux6234]), and the
+# sentinel has two sources: the gate's LM4040 reference with the link lost (44.1 mV worst,
+# [lm4040] source_error_mv) and the DAC writing code 0 through the closed gate (11 mV plus its
+# 25 ohm). The worse of the two, per channel, sentinel / clamp (V): A_MIC and A_MIC2 -4.9390 /
+# -4.7736 (the 0.1 % difference receiver, +-0.2 % gain, and three OPA4197 stages); A_ACC, A_AMB,
+# A_JOY_X, A_JOY_Y -4.9501 / -4.7652 (INA105 gain error and offset); A_PD1, A_PD2 -4.9546 /
+# -4.7623. The reference sets every sentinel figure. Each includes the switch's on-resistance into
+# the stage's load (20 k, 50 k or none) and the PXIe-6353's 1.20 mV for one reading.
+# Margins: 39.0 mV under the threshold for the sentinel, 126.4 mV over it for a clamped sample.
+# (Fix round 1, the DAC alone: -4.9698, 69.8 mV.)
+sentinel_worst_reading_v = -4.939
 clamp_worst_reading_v = -4.774
 feeds = ["AMD2 goal 2", "Task 6", "firmware plan"]
 
@@ -2256,6 +2277,153 @@ full_scale_used_vpp = 2.62       # 20 V x 0.1308
 full_scale_available_vpp = 2.70  # 0.6 x VCC min 4.5 V
 feeds = ["AMD2 section 7", "Task 6"]
 
+[lm4040]
+# Rev B three-sided Task 4 fix round 2 (ruling 159 (r)): the sentinel gate's -5.0 V source, U87.
+part = "Texas Instruments LM4040AIM3X-5.0/NOPB, 5.0 V shunt reference, A grade (+-0.1 %), SOT-23"
+document = "TI SNOS633N, LM4040-N, LM4040-N-Q1, December 1991, revised August 2025"
+document_sha256 = "c06c6337438bd950ee514ddd863070ab505f5d90e2dabf9ffc4c4a0843058ff6"
+document_file = "ti-lm4040/lm4040-n.pdf"
+retrieved = "2026-12-16"
+mpn = "LM4040AIM3X-5.0/NOPB"
+stock = "DigiKey 6,080, Active (2026-12-16); LM4040AIM3-5.0/NOPB (the 1k reel of the same part) 0; Newark none"
+pinout = "SOT-23: 1 cathode, 2 anode, 3 must float or connect to pin 2 (Table 4-1, p.3)"
+v_r_v = 5.0                      # p.26 Table 5.16, IR = 100 uA
+tol_25c_mv = 5.0                 # p.26, LM4040AIM3, TA = 25 C
+tol_full_range_mv = 38.0         # p.26, TMIN to TMAX (-40..85 C): 0.1 % + 100 ppm/C x 65 C (note 3)
+i_rmin_max_ua = 80.0             # p.26, IRMIN max, TMIN to TMAX
+i_r_regulation_max_ma = 1.0      # p.26, dVR/dIR is given for IRMIN <= IR <= 1 mA
+dvr_dir_max_mv = 1.4             # p.26, IRMIN <= IR <= 1 mA, TMIN to TMAX
+i_r_recommended_ma = [0.074, 15.0]   # p.6, Recommended Operating Conditions, 5.0 V
+i_r_abs_max_ma = 20.0            # p.5
+z_r_max_ohms = 1.1               # p.26, IR = 1 mA
+long_term_ppm = 120.0            # p.26, 1000 h (typical; taken as a bound, [engineering judgment])
+thermal_hysteresis_pct = 0.08    # p.26 (typical; taken as a bound, [engineering judgment])
+# The bias resistor (R304, 10k 1 %) from -12V: the rail's window is [engineering judgment]
+# (ruling 159 (r)): -12V is the external supply through F3 and D2 (SS14), and nothing in this
+# file bounds it, so 12 V +5 % / -10 % is taken, the same -10 % as [pm12v_budget] u2_v_in_min_v.
+n12_window_v = [10.8, 12.6]
+# Bias current over that window and R304's 1 %: (10.8 - 5.038) / 10.1k = 0.570 mA to
+# (12.6 - 4.962) / 9.9k = 0.772 mA, inside [80 uA, 1 mA], where dVR/dIR is 1.4 mV.
+i_bias_ma = [0.570, 0.772]
+# The source's worst magnitude error over 25..85 C ([hub_dac] temp_excursion_c sits inside the
+# table's -40..85 C): 38 + 1.4 + 4.0 (hysteresis, 0.08 %) + 0.6 (120 ppm) = 44.0 mV, plus the
+# U83 unit 3 follower's VOS and IB x ZR ([hub_dac] opa4192_*): 0.08 mV. Sentinel magnitude >= 4.956 V.
+source_error_mv = 44.08
+feeds = ["ruling 159 (r)", "Task 6"]
+
+[tmux6234]
+# Rev B three-sided Task 4 fix round 2 (ruling 159 (r)): the sentinel gate's switches, U88 and U89.
+part = "Texas Instruments TMUX6234PWR, 36 V 4-channel 2:1 SPDT switch, 1.8 V logic, TSSOP-20"
+document = "TI SCDS442C, TMUX6234, revised 2024"
+document_sha256 = "9980d7dafdce6ded9cb887a376a024a8cf884aeae26b5d3af228f369dc1c43d7"
+document_file = "ti-tmux6234/tmux6234.pdf"
+retrieved = "2026-12-16"
+mpn = "TMUX6234PWR"
+stock = "DigiKey 4,014, Active (2026-12-16); Newark none"
+footprint = "Package_SO:TSSOP-20_4.4x6.5mm_P0.65mm"     # PW, p.3
+# Table 7-1 (p.27): EN = 0 and SELx = 0 connect SxB to Dx; SELx = 1 SxA; EN = 1 opens all.
+# 7.4 (p.27): EN and SELx have internal 4 Mohm pull-downs. 7.3.4 (p.26): the logic inputs are
+# fail-safe to 36 V with VDD = VSS = 0 V. With the select line low, floating or unpowered the
+# switch therefore connects SxB, where the reference sits; with the analog supplies off it
+# conducts nothing, and the DACs, on the same supplies, are off too.
+sel_low_throw = "B"
+en_low_enables = true
+logic_pulldown_mohm = 4.0
+v_ih_min_v = 1.3                 # p.8, -40..125 C
+v_il_max_v = 0.8
+i_ih_max_ua = 2.0                # p.8
+# There is no +-12 V table. [engineering judgment] (ruling 159 (r)): the worse of the +-15 V
+# (p.8, VDD 13.5..16.5 V) and +-5 V (p.12) tables, -40..85 C, for every figure; on-resistance
+# falls as the supply span rises (Figures 6-1..6-6), and +-12 V sits between the two.
+r_on_max_ohms = 16.2             # p.12, +-5 V, -40..85 C (7.1 at +-15 V, p.8)
+i_on_leak_max_na = 6.0           # p.8, ID(ON)/IS(ON), +-15 V, -40..85 C (3 at +-5 V, p.12)
+i_dd_max_ua = 80.0               # p.8, +-15 V, -40..85 C (55 at +-5 V)
+i_ss_max_ua = 30.0               # p.8 (15 at +-5 V)
+i_dd_typ_ua = 42.0               # p.8, 25 C
+i_ss_typ_ua = 8.0
+feeds = ["ruling 159 (r)", "Task 6"]
+
+[sentinel_gate]
+# Rev B three-sided Task 4 fix round 2 (ruling 159 (r)): LINK_VALID, the AND of two 74HCT123
+# one-shots (U90) through D51/D52 (BAT54S, [bat54slt1g]) and R308 47k to +5V_FIB.
+part = "Nexperia 74HCT123D,653, dual retriggerable monostable, SO16"
+document = "Nexperia 74HC_HCT123, Rev. 10, 3 December 2015"
+document_sha256 = "98cf49a441317aeb8fea62480388dc9caa1ccf33ad930fec8f129c475c1b1f6a"
+document_file = "74HCT123D_653_NEXPERIA_-_74HCT123D_653_-_Monostable_Multivibrator_74HCT123_30_ns_4_mA.pdf"
+mpn = "74HCT123D,653"
+stock = "DigiKey 37,421, Active (2026-12-16); Newark 2,651. The board's U69 is the same part."
+# Pulse width: p.10 note 2, tW = K x REXT (kohm) x CEXT (pF) ns for CEXT > 10 nF, with K = 0.45
+# at VCC = 5.0 V, a typical figure; Fig. 8 (p.11) shows the typical K at 4.5..5.5 V near 0.46.
+# The datasheet gives no K limits: [engineering judgment] (ruling 159 (r)) K within 0.30..0.60,
+# a third either side of typical. REXT 220k 1 % (R305, R306), CEXT 22 nF C0G 5 % (C220, C221).
+k_typ = 0.45
+k_bounds = [0.30, 0.60]
+cext_tol = 0.05
+t_w_limit_ms = 5.0               # the controller's requirement
+# Retrigger: p.10 note 3, trtrig = 30 + 0.19 x REXT x CEXT^0.9 + 13 x REXT^1.05 ns (VCC 5.0 V,
+# typical); an edge closer than trtrig to the last accepted one does not extend the pulse. Taken
+# at twice the formula ([engineering judgment]).
+t_rtrig_factor = 2.0
+# Levels: the AND's low is VOL (0.33 V at 4 mA, -40..85 C, p.7) plus D51/D52's VF at R308's
+# current ([bat54slt1g] vf_max_rows at 25 C) plus 50 mV for 0 C ([engineering judgment], about
+# 2 mV/C, BAT54 Fig. 1 typical), under the TMUX6234's VIL 0.8 V. The high is +5V_FIB's 4.75 V
+# low end ([engineering judgment], +-5 %) less R308 x the eight SEL pins' IIH (2 uA each).
+vol_max_v = 0.33
+vf_cold_add_v = 0.05
+p5v_fib_min_v = 4.75
+p5v_fib_max_v = 5.25
+v_ih_hct_v = 2.0                 # p.7: HUB_RX (3.3 V through 470 ohm) and the RP2350's VOH
+rp2350_voh_min_v = 2.62          # RP2350 datasheet p.1336, IOVDD 3.3 V
+# Firmware and hub obligations (ruling 159 (r)): the MCU toggles MCU_HEARTBEAT (GPIO6) with
+# rising edges no further apart than heartbeat_gap_max_ms, from its main loop and only while it
+# is serving the hub link; the hub sends something (data or an idle byte) often enough that
+# HUB_RX has a rising edge at least every hub_gap_max_ms; and the MCU still writes -5.0 V to
+# every DAC on link loss, so a gate stuck at "valid" still reads the sentinel.
+heartbeat_gap_max_ms = 0.5
+hub_gap_max_ms = 0.5
+# Supply, for Task 6 (mA, max / typ): +5V_FIB: U90 ICC 0.080 (p.7, -40..85 C), two B inputs at
+# 3.3 V 2 x 0.160 (dICC at VCC - 2.1 V, the nearest row), REXT 2 x 5.25 / 217.8k = 0.048, R308 with
+# LINK_VALID low 0.107: 0.555 max; typical 0.008 + 2 x 0.035 + 0.048 + 0.016 = 0.142. +3V3_FIB:
+# R309 3.465 / 99k = 0.035 max, 0.017 typical at half duty.
+p5v_fib_added_max_ma = 0.555
+p5v_fib_added_typ_ma = 0.142
+p3v3_fib_added_max_ma = 0.035
+p3v3_fib_added_typ_ma = 0.017
+feeds = ["ruling 159 (r)", "firmware plan", "Task 6"]
+
+[acc_clamp]
+# Rev B three-sided Task 4 fix round 2 (ruling 159 (p)): ACC_TRIG_FB's active clamp, which
+# replaces fix round 1's BAT54S. U91 OPA192IDBVR (TI SBOS620E, the [hub_dac] opa4192 document:
+# one datasheet, one table, p.7) compares the node with ACC_CLAMP_LVL and sources current into it
+# through D50, one BAV199 section ([bav199lt1g]), when the node falls below that level.
+amp_mpn = "OPA192IDBVR"
+amp_stock = "DigiKey 21,928, Active (2026-12-16)"
+amp_pinout = "DBV: 1 OUT, 2 V-, 3 +IN, 4 -IN, 5 V+ (SBOS620E p.4)"
+requirement_v = -0.25            # the controller: U54 IN4+ >= -0.25 V over 0..50 C board temperature
+lm339_vio_max_mv = 9.0           # TI SLCS006Z p.10, LM339, full range (the LM339A's is 4)
+opa192_vos_max_uv = 75.0         # SBOS620E p.7, -40..125 C
+opa192_ib_max_na = 5.0           # p.7, -40..125 C
+# Recovery from the negative rail: SR 20 V/us and tOR 200 ns are typical only (p.8); the bound
+# takes SR at half and tOR at twice ([engineering judgment], ruling 159 (p)).
+opa192_sr_v_per_us = 20.0
+opa192_t_or_ns = 200.0
+recovery_derate = 2.0
+opa192_swing_from_rail_v = 0.0   # the output is taken at the rail itself, the worst start
+cap_tol = 0.05                   # C223, 6.8 nF C0G 5 % ([engineering judgment]: the C0G class)
+# Results (tests/hardware/test_booth_fiber.py test_acc_trig_defined_at_sentinel, from the netlist):
+# the node is held at -0.0602 to -0.0495 V (R310 100k / R311 470 from -12V over n12_window_v, 1 %,
+# and the OPA192's VOS): over -0.25 V by 190 mV, and 40 mV under the lowest threshold beyond the
+# LM339's 9 mV offset. A step to the sentinel (5.06 V at A_ACC) with the amplifier at -12.6 V
+# takes 1.76 us to recover (tOR 0.4 us, 13.6 V at 10 V/us, both derated); through R117 || R118
+# into 6.8 nF (tau 63 us at the low corners) the node falls to -0.197 V meanwhile. Leakage above
+# the level: (80 + 5) nA x 10.1k = 0.86 mV, against 32.7 mV of hysteresis. Clamp current 0.50 mA.
+# Cost: the node is now low-pass filtered at tau about 68 us nominal, so an ACC trigger edge is
+# delayed by about 47 us for a step across the threshold (0.69 tau) (ruling 159 (p)).
+level_v = [-0.0602, -0.0495]
+transient_min_v = -0.1966
+leak_shift_mv = 0.86
+feeds = ["ruling 159 (p)", "Task 6"]
+
 [booth_fiber_supply]
 # Rev B three-sided Task 4 (2026-12-16): what the booth-fiber sheet draws from +5V_FIB, for Task 6
 # to fuse and budget. Per part, typical / maximum, mA; each figure's source is the named section.
@@ -2265,7 +2433,8 @@ feeds = ["AMD2 section 7", "Task 6"]
 #   U82 PCM1808 VDD        5.9 / 8.0    [audio_adc] idd_typ_ma, idd_max_ma
 #   R303 HUB_RX pull-up    3.5 / 7.45   [hfbr_2412tz] pullup_i_max_ma; typical at 50 % low
 #   R283, R285 pull-ups    0.0 / 0.7    3.465 V / 10 k each, only while RUN or FAULT is held low
-#   total                 25.1 / 76.4
+#   R309 heartbeat         0.02 / 0.04  [sentinel_gate] p3v3_fib_added_* (fix round 2)
+#   total                 25.1 / 76.4   (25.12 / 76.44 with the gate)
 # +5V_FIB:
 #   U79 LD1117S33         30.1 / 86.4   the +3V3_FIB total plus [ld1117_fib] iq_typ_ma / iq_max_ma
 #   U80, U81 DVDD         16.0 / 16.0   [hub_dac] didd_max_ma x 2 ([engineering judgment] typical = maximum, ruling 159 (c))
@@ -2273,11 +2442,13 @@ feeds = ["AMD2 section 7", "Task 6"]
 #   U84, U85 HFBR-1414TZ 153.5 / 177.2  [hfbr_1414tz] if_typ_ma, if_max_ma x 2, lit continuously
 #                                       (a UART line idles high, and high lights the LED)
 #   U86 HFBR-2412TZ        6.2 / 10.0   [hfbr_2412tz] iccl_typ_ma, iccl_max_ma
-#   total                214.4 / 300.6
-p3v3_fib_typ_ma = 25.1
-p3v3_fib_max_ma = 76.4
-p5v_fib_typ_ma = 214.4
-p5v_fib_max_ma = 300.6
+#   U90 and the AND        0.14 / 0.56  [sentinel_gate] p5v_fib_added_* (fix round 2), and the
+#                                       +3V3_FIB line's 0.02 / 0.04 through U79
+#   total                214.4 / 300.6  (214.56 / 301.19 with the gate)
+p3v3_fib_typ_ma = 25.12
+p3v3_fib_max_ma = 76.44
+p5v_fib_typ_ma = 214.56
+p5v_fib_max_ma = 301.19
 feeds = ["Task 6"]
 
 [ni_x_ai]

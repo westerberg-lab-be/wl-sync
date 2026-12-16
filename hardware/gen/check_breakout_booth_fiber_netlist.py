@@ -65,22 +65,33 @@ def _dac_pins(cs: str, refio: str, a: str, b: str, c: str, d: str) -> dict[str, 
     return _DAC_COMMON | {"12": cs, "26": refio, "1": a, "3": a, "8": b, "6": b, "17": c, "19": c, "24": d, "22": d}
 
 
+def _tmux_pins(a: str, b: str, c: str, d: str) -> dict[str, str | None]:
+    out: dict[str, str | None] = {"15": "AGND", "16": "+12V", "5": "-12V", "6": "AGND"}
+    for (sa, sb, dx, sel), src in zip((("2", "4", "3", "1"), ("9", "7", "8", "10"), ("12", "14", "13", "11"),
+                                       ("19", "17", "18", "20")), (a, b, c, d)):
+        out |= {sa: f"{src}_DACO", sb: "SENT_N5V", dx: f"{src}_DAC", sel: "LINK_VALID"}
+    return out
+
+
 # The channel map (ruling 159 (c)): U80 A-D = A_MIC, A_MIC2, A_ACC, A_JOY_X;
 # U81 A-D = A_JOY_Y, A_PD1, A_PD2, A_AMB.
 IC_PINS: dict[str, tuple[str, dict[str, str | None]]] = {
-    "U80": ("DAC81404RHBT", _dac_pins("DAC_CS0", "DAC0_REFIO", "A_MIC_DAC", "A_MIC2_DAC", "A_ACC_DAC", "A_JOY_X_DAC")),
-    "U81": ("DAC81404RHBT", _dac_pins("DAC_CS1", "DAC1_REFIO", "A_JOY_Y_DAC", "A_PD1_DAC", "A_PD2_DAC", "A_AMB_DAC")),
+    # Fix round 2 (ruling 159 (r)): each output reaches its <src>_DAC through the sentinel
+    # gate, so the DAC's own pins are on <src>_DACO, the gate's SxA.
+    "U80": ("DAC81404RHBT", _dac_pins("DAC_CS0", "DAC0_REFIO", "A_MIC_DACO", "A_MIC2_DACO", "A_ACC_DACO", "A_JOY_X_DACO")),
+    "U81": ("DAC81404RHBT", _dac_pins("DAC_CS1", "DAC1_REFIO", "A_JOY_Y_DACO", "A_PD1_DACO", "A_PD2_DACO", "A_AMB_DACO")),
     # TI SLES177B p.3 (PW, 14 pins). Slave mode, I2S 24-bit: MD0, MD1, FMT low (p.20-21).
     "U82": ("PCM1808PW", {
         "1": "AADC_VREF", "2": "AGND", "3": "+5V_FIB", "4": "+3V3_FIB", "5": "DGND",
         "6": "AADC_SCKI", "7": "AADC_LRCK", "8": "AADC_BCLK", "9": "AADC_DOUT",
         "10": "AADC_MD0", "11": "AADC_MD1", "12": "AADC_FMT", "13": "AADC_VINL", "14": "AADC_VINR",
     }),
-    # OPA4192 (SOIC-14): units 1, 2 the difference amplifiers, units 3, 4 tied off as followers.
+    # OPA4192 (SOIC-14): units 1, 2 the difference amplifiers, unit 3 the gate's -5.0 V follower
+    # (fix round 2), unit 4 tied off as a follower.
     "U83": ("OPA4192IDR", {
         "1": "AADC_L_AMP", "2": "AADC_L_N", "3": "AADC_L_P", "4": "+12V",
         "5": "AADC_R_P", "6": "AADC_R_N", "7": "AADC_R_AMP",
-        "8": "AADC_SPARE3_FB", "9": "AADC_SPARE3_FB", "10": "AGND", "11": "-12V",
+        "8": "SENT_N5V", "9": "SENT_N5V", "10": "SENT_REF", "11": "-12V",
         "12": "AGND", "13": "AADC_SPARE4_FB", "14": "AADC_SPARE4_FB",
     }),
     # LD1117S33 (SOT-223, ST DS0398 pin connections): 1 GND, 2 VOUT (tab), 3 VIN.
@@ -93,6 +104,23 @@ IC_PINS: dict[str, tuple[str, dict[str, str | None]]] = {
     # AOS AO3400A Rev 3 p.1 (SOT-23): 1 G, 2 S, 3 D.
     "Q1": ("AO3400A", {"1": "HUB_TX", "2": "DGND", "3": "U84_K"}),
     "Q2": ("AO3400A", {"1": "SPK_TX", "2": "DGND", "3": "U85_K"}),
+    # The sentinel gate (fix round 2, ruling 159 (r)). LM4040 SOT-23 (TI SNOS633N Table 4-1):
+    # 1 cathode, 2 anode, 3 "must float or connect to pin 2".
+    "U87": ("LM4040AIM3X-5.0/NOPB", {"1": "AGND", "2": "SENT_REF", "3": NC}),
+    # TMUX6234 PW (SCDS442C Table 4-1): SxA the DAC, SxB the reference, Dx the stage input;
+    # every SELx on LINK_VALID, EN on AGND (enabled), VDD +12V, VSS -12V, GND AGND.
+    "U88": ("TMUX6234PWR", _tmux_pins("A_MIC", "A_MIC2", "A_ACC", "A_JOY_X")),
+    "U89": ("TMUX6234PWR", _tmux_pins("A_JOY_Y", "A_PD1", "A_PD2", "A_AMB")),
+    # 74HCT123 SO16 (Nexperia 74HC_HCT123 Rev. 10, Table 2 p.4; Fig 13 p.15): unit 1 on HUB_RX,
+    # unit 2 on the heartbeat; A low, B the trigger, RD on the power-up RC, CEXT pins on GND.
+    "U90": ("74HCT123D", {
+        "1": "DGND", "2": "HUB_RX", "3": "LINK_POR", "4": NC, "13": "LINK_Q_HUB", "14": "DGND", "15": "LINK_RC_HUB",
+        "9": "DGND", "10": "MCU_HEARTBEAT", "11": "LINK_POR", "12": NC, "5": "LINK_Q_HB", "6": "DGND", "7": "LINK_RC_HB",
+        "8": "DGND", "16": "+5V_FIB",
+    }),
+    # The AND: one BAT54S section each (BAT54SLT1/D p.1: 1 anode, 3 cathode of that section).
+    "D51": ("BAT54S", {"1": "LINK_VALID", "2": NC, "3": "LINK_Q_HUB"}),
+    "D52": ("BAT54S", {"1": "LINK_VALID", "2": NC, "3": "LINK_Q_HB"}),
     # Raspberry Pi hardware design guide p.18/p.21: the debug connector, 1 SWCLK, 2 GND, 3 SWDIO.
     "J60": ("SM03B-SRSS-TB", {"1": "MCU_SWCLK", "2": "DGND", "3": "MCU_SWDIO"}),
     "Y1": ("ABM8-272-T3", {"1": "MCU_XIN", "2": "DGND", "3": "MCU_XOSC", "4": "DGND"}),
@@ -108,6 +136,7 @@ _MCU_GPIO = {
     0: "HUB_TX", 1: "HUB_RX", 2: "SPK_TX", 4: "I2C_SDA", 5: "I2C_SCL",
     10: "AADC_BCLK", 11: "AADC_LRCK", 12: "AADC_DOUT", 13: "AADC_SCKI",
     17: "DAC_CS0", 18: "DAC_SCLK", 19: "DAC_MOSI", 20: "DAC_CS1", 21: "DAC_FAULT", 22: "DAC_LDAC",
+    6: "MCU_HEARTBEAT",        # fix round 2: the sentinel gate's heartbeat
 }
 _MCU_GPIO_PIN = {
     0: "2", 1: "3", 2: "4", 3: "5", 4: "7", 5: "8", 6: "9", 7: "10", 8: "12", 9: "13", 10: "14",
@@ -161,20 +190,30 @@ PASSIVES: dict[str, tuple[str, set[str]]] = {
     "C204": ("1nF C0G", {"AADC_R_F", "AGND"}),
     "C205": ("1uF", {"AADC_R_F", "AADC_VINR"}),
     "C208": ("100nF", {"AADC_VREF", "AGND"}),             # SLES177B p.19, Figure 26
+    # The sentinel gate (fix round 2, ruling 159 (r)).
+    "R304": ("10k", {"SENT_REF", "-12V"}),                # LM4040 bias, [lm4040] in the TOML
+    "R305": ("220k", {"+5V_FIB", "LINK_RC_HUB"}),         # REXT, 74HC_HCT123 p.10 note 2
+    "C220": ("22nF C0G", {"LINK_RC_HUB", "DGND"}),        # CEXT
+    "R306": ("220k", {"+5V_FIB", "LINK_RC_HB"}),
+    "C221": ("22nF C0G", {"LINK_RC_HB", "DGND"}),
+    "R307": ("100k", {"+5V_FIB", "LINK_POR"}),            # p.15, Fig 14: no pulse at power-up
+    "C222": ("100nF", {"LINK_POR", "DGND"}),
+    "R308": ("47k", {"+5V_FIB", "LINK_VALID"}),           # the AND's pull-up
+    "R309": ("100k", {"MCU_HEARTBEAT", "DGND"}),          # heartbeat low through reset and boot
     "C209": ("10uF", {"AADC_VREF", "AGND"}),
 }
 
 # Decoupling: (rail, ground) -> the refs on this sheet across it, by value.
 DECOUPLING: dict[tuple[str, str], dict[str, int]] = {
-    ("+12V", "AGND"): {"100nF": 3, "10uF": 1},      # U80, U81 AVDD, U83; one bulk
-    ("-12V", "AGND"): {"100nF": 3, "10uF": 1},
-    ("+5V_FIB", "DGND"): {"100nF": 3, "10uF": 1},   # U80, U81 DVDD, U86; U79 input
+    ("+12V", "AGND"): {"100nF": 5, "10uF": 1},      # U80, U81 AVDD, U83, U88, U89; one bulk
+    ("-12V", "AGND"): {"100nF": 5, "10uF": 1},
+    ("+5V_FIB", "DGND"): {"100nF": 4, "10uF": 1},   # U80, U81 DVDD, U86, U90; U79 input
     ("+5V_FIB", "AGND"): {"100nF": 1, "10uF": 1},   # U82 VCC
     ("+3V3_FIB", "DGND"): {"100nF": 12, "10uF": 2, "4.7uF": 1},
     ("+1V1_FIB", "DGND"): {"100nF": 3, "4.7uF": 1},
     ("MCU_VREG_AVDD", "DGND"): {"4.7uF": 1},
 }
-SHEET_CAPS = {f"C{n}" for n in range(171, 215)}
+SHEET_CAPS = {f"C{n}" for n in range(171, 223)}
 
 
 def _pinmap(nets: dict[str, list[Node]]) -> dict[str, dict[str, str]]:
@@ -221,7 +260,7 @@ def _check_decoupling(nets: dict[str, list[Node]], values: dict[str, str]) -> st
         check(got == want, f"{rail}/{gnd}: decoupling on this sheet is {got}, expected {want}")
     rest = SHEET_CAPS - seen - set(PASSIVES)
     check(not rest, f"capacitors {sorted(rest)} are in no declared role")
-    return f"Decoupling on {len(DECOUPLING)} rail pairs as declared; every one of C171-C214 has a role."
+    return f"Decoupling on {len(DECOUPLING)} rail pairs as declared; every one of C171-C222 has a role."
 
 
 def _check_no_pi_header(nets: dict[str, list[Node]]) -> str:
@@ -264,8 +303,23 @@ def _move(nets, ref: str, pin: str, to: str) -> dict[str, list[Node]]:
 
 def self_test(nets: dict[str, list[Node]], values: dict[str, str]) -> list[str]:
     results = []
-    msg = _assert_fails(_move(nets, "U80", "1", "A_MIC2_DAC"), values, "U80 (DAC81404RHBT) pin 1", "U80 OUTA onto A_MIC2_DAC")
+    msg = _assert_fails(_move(nets, "U80", "1", "A_MIC2_DACO"), values, "U80 (DAC81404RHBT) pin 1", "U80 OUTA onto A_MIC2_DACO")
     results.append(f"A DAC output on the wrong channel's label: caught -- {msg}")
+    msg = _assert_fails(_move(nets, "U80", "1", "A_MIC_DAC"), values, "U80 (DAC81404RHBT) pin 1", "U80 OUTA around the gate")
+    results.append(f"A DAC output wired around the sentinel gate: caught -- {msg}")
+    msg = _assert_fails(_move(nets, "U88", "1", "unconnected-(x)"), values, "U88 (TMUX6234PWR) pin 1", "SEL1 left floating")
+    results.append(f"A gate select left floating (reads the reference forever): caught -- {msg}")
+    msg = _assert_fails(_move(nets, "U88", "4", "A_MIC_DACO"), values, "U88 (TMUX6234PWR) pin 4", "S1B on the DAC")
+    results.append(f"The reference and DAC throws swapped on a channel: caught -- {msg}")
+    msg = _assert_fails(_move(nets, "U88", "15", "LINK_VALID"), values, "U88 (TMUX6234PWR) pin 15", "EN on LINK_VALID")
+    results.append(f"The gate's EN on LINK_VALID (opens every switch when valid): caught -- {msg}")
+    msg = _assert_fails(_move(nets, "D52", "3", "LINK_Q_HUB"), values, "D52 (BAT54S) pin 3", "both AND legs on HUB_RX")
+    results.append(f"Both AND legs on the hub one-shot (heartbeat ignored): caught -- {msg}")
+    msg = _assert_fails(_move(nets, "U90", "11", "+5V_FIB"), values, "U90 (74HCT123D) pin 11", "RD off the power-up RC")
+    results.append(f"The heartbeat one-shot's RD tied high (fires at power-up): caught -- {msg}")
+    drifted = dict(values) | {"R306": "470k"}
+    msg = _assert_fails(nets, drifted, "R306", "REXT 220k -> 470k")
+    results.append(f"A one-shot's REXT drifted (220k -> 470k, tW past 5 ms): caught -- {msg}")
     msg = _assert_fails(_move(nets, "U80", "3", "AGND"), values, "pin 3", "U80 SENSEPA to AGND")
     results.append(f"Remote sense left off the output: caught -- {msg}")
     msg = _assert_fails(_move(nets, "U78", "8", "unconnected-(x)"), values, "U78 (RP2354A) pin 8", "MCU off I2C_SCL")

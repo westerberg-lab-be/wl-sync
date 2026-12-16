@@ -1132,18 +1132,50 @@ SYM_HFBR2412 = build_ic_symbol(
 )
 
 
+# TMUX6234 -- TI 36 V, 4-channel 2:1 (SPDT) switch with 1.8 V logic, PW TSSOP-20. Pin table
+# from TI SCDS442C Table 4-1 (PDF p.3); truth table 7-1 (p.27): EN low and SELx low connect
+# SxB to Dx, SELx high SxA to Dx, EN high opens every switch. EN and SELx have internal 4 Mohm
+# pull-downs (7.4, p.27), so a floating or unpowered control selects SxB. The logic pins are
+# fail-safe to 36 V with VDD = VSS = 0 V (7.3.4, p.26). Rev B three-sided Task 4, fix round 2:
+# the hardware sentinel gate ([tmux6234] in datasheet-params.toml). Pin 5 is the datasheet's VSS, named
+# "V-" here: KiCad's ERC reads a power pin named VSS as a ground pin, and this one is on -12V.
+TMUX6234_FOOTPRINT = "Package_SO:TSSOP-20_4.4x6.5mm_P0.65mm"
+TMUX6234_PINS = {
+    "left": [
+        ("2", "S1A", "passive"), ("4", "S1B", "passive"), ("9", "S2A", "passive"),
+        ("7", "S2B", "passive"), ("12", "S3A", "passive"), ("14", "S3B", "passive"),
+        ("19", "S4A", "passive"), ("17", "S4B", "passive"),
+        ("1", "SEL1", "input"), ("10", "SEL2", "input"), ("11", "SEL3", "input"),
+        ("20", "SEL4", "input"), ("15", "EN", "input"),
+    ],
+    "right": [
+        ("3", "D1", "passive"), ("8", "D2", "passive"), ("13", "D3", "passive"),
+        ("18", "D4", "passive"), ("16", "VDD", "power_in"), ("5", "V-", "power_in"),
+        ("6", "GND", "power_in"),
+    ],
+}
+SYM_TMUX6234 = build_ic_symbol(
+    "TMUX6234", "TMUX6234PWR",
+    "TI TMUX6234, 36 V 4-channel 2:1 SPDT switch, 1.8 V logic, fail-safe logic inputs; EN and "
+    "SELx pulled down internally (4 Mohm): SELx low connects SxB to Dx. PW TSSOP-20. TI SCDS442C "
+    "Table 4-1 p.3, Table 7-1 p.27.",
+    "analog switch SPDT 2:1 36V TI", "https://www.ti.com/lit/ds/symlink/tmux6234.pdf",
+    TMUX6234_FOOTPRINT, TMUX6234_PINS["left"], TMUX6234_PINS["right"],
+)
+
+
 SYMBOLS = [
     SYM_MDR68, SYM_TA4M, SYM_TA5M, SYM_ACCESIO, SYM_PI5_HEADER,
     SYM_TPS7A4901, SYM_TPS7A3001, SYM_ADG1206YRUZ, SYM_ACSL6400, SYM_ACSL6420,
     SYM_BNC_DUAL,
-    SYM_DAC81404, SYM_PCM1808, SYM_HFBR1414, SYM_HFBR2412,
+    SYM_DAC81404, SYM_PCM1808, SYM_HFBR1414, SYM_HFBR2412, SYM_TMUX6234,
 ]
 _SYMBOL_NAMES = [
     "MDR68_Male", "MiniXLR_TA4M", "MiniXLR_TA5M",
     "ACCESIO_AO16_DB37M", "RaspberryPi5_GPIO_Header",
     "TPS7A4901", "TPS7A3001", "ADG1206YRUZ", "ACSL6400", "ACSL6420",
     "BNC_Dual_RA_Isolated",
-    "DAC81404", "PCM1808", "HFBR-1414TZ", "HFBR-2412TZ",
+    "DAC81404", "PCM1808", "HFBR-1414TZ", "HFBR-2412TZ", "TMUX6234",
 ]
 # {name: pins per unit, in unit order}. Single-unit parts carry a one-entry list, so the
 # self-check below has one shape to reason about rather than two.
@@ -1159,6 +1191,7 @@ _EXPECTED_PIN_COUNTS = {
     "ACSL6400": [16], "ACSL6420": [16],
     "BNC_Dual_RA_Isolated": [2, 2],
     "DAC81404": [33], "PCM1808": [14], "HFBR-1414TZ": [8], "HFBR-2412TZ": [8],
+    "TMUX6234": [20],
 }
 # Pins whose NUMBER is a footprint pad NAME rather than a position in the 1..N run. Only
 # the DB37's shell (ruling R2): its footprint calls the shell pads "SH". They are counted

@@ -9,7 +9,12 @@ The booth side of the fiber hub, on the breakout board:
     capacitors, crystal, BOOTSEL button, RUN pull-up and SWD header, all to Raspberry Pi's
     "Hardware design with RP2350" ([rp2350] in hardware/datasheet-params.toml);
   * the eight hub DAC channels (U80, U81, DAC81404, +-5 V range), each output driving one of
-    Task 2's `<src>_DAC` labels with its remote sense tied at the part ([hub_dac]);
+    Task 2's `<src>_DAC` labels through the sentinel gate, with its remote sense tied at the
+    part ([hub_dac]);
+  * the sentinel gate (fix round 2, ruling 159 (r)): two TMUX6234 (U88, U89) that put a
+    buffered LM4040 -5.0 V (U87, U83 unit 3) on every `<src>_DAC` unless LINK_VALID, the AND
+    of two 74HCT123 one-shots (U90) on HUB_RX and the MCU's heartbeat, is high ([lm4040],
+    [tmux6234], [sentinel_gate]);
   * the audio ADC (U82, PCM1808, I2S slave) on the task PC's AO 0 and AO 1 against
     AO_GND_TPC, through an attenuating difference amplifier (U83, OPA4192) ([audio_adc]);
   * the hub link (HUB_TX through an HFBR-1414TZ, HUB_RX from an HFBR-2412TZ) and the speaker
@@ -20,12 +25,14 @@ the PD edges, the frame-time lines, the eye-box barcode and the Juicer gate.
 
 Every part's supply is +5V_FIB, or +3V3_FIB from U79 (or +-12 V for the analog halves of the
 DACs and the audio front end, AMD2 section 8). +5V_FIB carries a transitional PWR_FLAG until
-Task 6 feeds it from its own fused branch. The rulings are 159 (a) to (q) in
+Task 6 feeds it from its own fused branch. The rulings are 159 (a) to (r) in
 docs/superpowers/plans/2026-11-22-breakout-routing-rulings.md.
 
 Refdes: the sheet pins its own `ref_start` at the board-wide maxima measured from the netlist
 on 2026-12-16 (C170, J59, L1, R279, U77, D49; no Q, Y or SW existed), so the first new parts
-are C171, J60, L2, R280, U78, Q1, Y1 and SW1 and no survivor elsewhere moves.
+are C171, J60, L2, R280, U78, Q1, Y1 and SW1 and no survivor elsewhere moves. Fix round 2
+appends the gate after every earlier part (R304-R309, C215-C222, U87-U90) and starts D at 50,
+past comparators.kicad_sch's out-of-band D50, so its diodes are D51 and D52.
 """
 from __future__ import annotations
 
@@ -43,7 +50,7 @@ OUT = Path(__file__).resolve().parent.parent / "breakout" / "sheets"
 BREAKOUT_ROOT_SCH = OUT.parent / "breakout.kicad_sch"
 SHEETFILE = "sheets/booth-fiber.kicad_sch"   # as gen_breakout.py's SHEET_NAMES spells it
 
-REF_START = {"#PWR": 12, "C": 170, "R": 279, "U": 77, "J": 59, "L": 1, "D": 49,
+REF_START = {"#PWR": 12, "C": 170, "R": 279, "U": 77, "J": 59, "L": 1, "D": 50,
              "Q": 0, "Y": 0, "SW": 0}
 
 # ---------------------------------------------------------------------------
@@ -56,6 +63,8 @@ FP_C_BULK = "Capacitor_SMD:C_0805_2012Metric"
 FP_SOIC14 = "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm"
 FP_SOT223 = "Package_TO_SOT_SMD:SOT-223-3_TabPin2"
 FP_SOT23 = "Package_TO_SOT_SMD:SOT-23"
+FP_SOIC16 = "Package_SO:SOIC-16_3.9x9.9mm_P1.27mm"
+FP_TSSOP20 = "Package_SO:TSSOP-20_4.4x6.5mm_P0.65mm"
 FP_QFN60 = "Package_DFN_QFN:QFN-60-1EP_7x7mm_P0.4mm_EP3.4x3.4mm"
 FP_DAC = "Package_DFN_QFN:Texas_RHB0032E_VQFN-32-1EP_5x5mm_P0.5mm_EP3.45x3.45mm"
 FP_PCM = "Package_SO:TSSOP-14_4.4x5mm_P0.65mm"
@@ -80,6 +89,9 @@ P5 = "+5V_FIB"
 P3 = "+3V3_FIB"
 P1V1 = "+1V1_FIB"
 DGND, AGND = "DGND", "AGND"
+# The sentinel gate (fix round 2, ruling 159 (r)): the LM4040's anode, its buffered copy, the select line.
+SENT_REF, SENT = "SENT_REF", "SENT_N5V"
+LINK_VALID = "LINK_VALID"
 
 # The eight DAC channels, Task 2's labels (ruling 159 (c)): (ref index, channel) -> source.
 DAC_CHANNELS = {
@@ -99,6 +111,7 @@ MCU_GPIO = {
     13: "AADC_SCKI",                                   # CLOCK GPOUT0
     17: "DAC_CS0", 18: "DAC_SCLK", 19: "DAC_MOSI",     # SPI0 CSn / SCK / TX
     20: "DAC_CS1", 21: "DAC_FAULT", 22: "DAC_LDAC",
+    6: "MCU_HEARTBEAT",                                # the sentinel gate's heartbeat (fix round 2)
 }
 MCU_GPIO_PIN = {0: "2", 1: "3", 2: "4", 3: "5", 4: "7", 5: "8", 6: "9", 7: "10", 8: "12",
                 9: "13", 10: "14", 11: "15", 12: "16", 13: "17", 14: "18", 15: "19",
@@ -342,8 +355,8 @@ def _dacs(sch: Sch, refs: dict) -> None:
             lbl(sch, x, y, pins, num, net)
         nc(sch, x, y, pins, "9")                    # SDO: readback not used
         for (ch, (out, ccomp, sensep, sensen)), src in zip(DAC_CH_PINS.items(), srcs):
-            lbl(sch, x, y, pins, out, f"{src}_DAC")
-            lbl(sch, x, y, pins, sensep, f"{src}_DAC")
+            lbl(sch, x, y, pins, out, f"{src}_DACO")      # to the gate's SxA (fix round 2)
+            lbl(sch, x, y, pins, sensep, f"{src}_DACO")
             lbl(sch, x, y, pins, sensen, AGND)
             nc(sch, x, y, pins, ccomp)              # CCOMPx floating: loads under 2 nF (p.8)
         row = Row(x - 38.1, y + 33.02)
@@ -359,8 +372,8 @@ def _dacs(sch: Sch, refs: dict) -> None:
                         C(sch, row, "10uF", AGND, "-12V", FP_C_BULK)]
     refs["dac_pullups"] = [R(sch, row, "10k", "DAC_RST_N", P3), R(sch, row, "10k", "DAC_FAULT", P3)]
     notes(sch, ['Hub DACs (U80, U81, DAC81404, +-5 V range, internal reference). Remote sense at the',
-          'part: SENSEPx on OUTx, SENSENx on AGND. Link lost: every channel to -5.0 V',
-          '(ruling 159 (a)).'],
+          'part: SENSEPx on OUTx, SENSENx on AGND. Each output reaches its <src>_DAC through the',
+          'sentinel gate (U88, U89); the MCU also writes -5.0 V on link loss (ruling 159 (a), (r)).'],
           GRID(436.88), GRID(281.94))
 
 
@@ -388,13 +401,15 @@ def _audio(sch: Sch, refs: dict) -> None:
             C(sch, row, "1nF C0G", f"AADC_{side}_F", AGND),
             C(sch, row, "1uF", f"AADC_{side}_F", f"AADC_VIN{side}"),
         ])
-    for unit, (o, p, n) in {3: ("8", "10", "9"), 4: ("14", "12", "13")}.items():
+    # Unit 3 buffers the gate's -5.0 V reference (fix round 2, ruling 159 (r)); unit 4 is tied off.
+    for unit, (o, p, n), (p_net, fb_net) in ((3, ("8", "10", "9"), (SENT_REF, SENT)),
+                                             (4, ("14", "12", "13"), (AGND, "AADC_SPARE4_FB"))):
         ux = GRID(ax + (unit - 1) * 76.2)
         pins = sch.place("Amplifier_Operational", "OPA4197xD", u_amp, "OPA4192IDR", ux, ay,
                          unit=unit, footprint=FP_SOIC14)
-        lbl(sch, ux, ay, pins, p, AGND)
-        lbl(sch, ux, ay, pins, n, f"AADC_SPARE{unit}_FB")
-        lbl(sch, ux, ay, pins, o, f"AADC_SPARE{unit}_FB")
+        lbl(sch, ux, ay, pins, p, p_net)
+        lbl(sch, ux, ay, pins, n, fb_net)
+        lbl(sch, ux, ay, pins, o, fb_net)
     px = GRID(ax + 4 * 76.2)
     pp = sch.place("Amplifier_Operational", "OPA4197xD", u_amp, "OPA4192IDR", px, ay,
                    unit=5, footprint=FP_SOIC14)
@@ -442,6 +457,97 @@ def _links(sch: Sch, refs: dict) -> None:
           GRID(38.1), GRID(340.36))
 
 
+# ---------------------------------------------------------------------------
+# The hardware sentinel gate (fix round 2, ruling 159 (r))
+# ---------------------------------------------------------------------------
+# TMUX6234 (TI SCDS442C Table 4-1, p.3): channel -> (SxA, SxB, Dx). SxA is selected with SELx
+# high, SxB with SELx low, floating or unpowered (Table 7-1 and 7.4, p.27).
+TMUX_CH = {1: ("2", "4", "3"), 2: ("9", "7", "8"), 3: ("12", "14", "13"), 4: ("19", "17", "18")}
+TMUX_SEL = {1: "1", 2: "10", 3: "11", 4: "20"}
+TMUX_FIXED = {"15": AGND, "16": "+12V", "5": "-12V", "6": AGND}     # EN, VDD, VSS, GND
+# 74HCT123 timing (Nexperia 74HC_HCT123 Rev. 10, p.10 note 2: tW = K x REXT x CEXT, CEXT > 10 nF).
+GATE_REXT, GATE_CEXT = "220k", "22nF C0G"
+
+
+def _gate(sch: Sch, refs: dict) -> None:
+    """Each <src>_DAC is the D of a TMUX6234 channel: SxA is the DAC's output, SxB a -5.0 V
+    reference (LM4040 A grade, 5.0 V, buffered by U83 unit 3). SELx is LINK_VALID, the AND of
+    two 74HCT123 one-shots, one retriggered by HUB_RX activity and one by the MCU's heartbeat.
+    With either quiet for one pulse width, or the logic unpowered, every channel reads the
+    reference, whatever the DACs or the MCU are doing."""
+    # The reference: cathode on AGND, anode at -5.0 V, biased from -12V (SNOS633N p.3, p.26).
+    rx, ry = GRID(660.4), GRID(304.8)
+    u = sch.next_ref("U")
+    refs["sent_ref"] = u
+    pins = sch.place("Reference_Voltage", "LM4040DBZ-5", u, "LM4040AIM3X-5.0/NOPB", rx, ry, footprint=FP_SOT23)
+    lbl(sch, rx, ry, pins, "1", AGND)
+    lbl(sch, rx, ry, pins, "2", SENT_REF)
+    nc(sch, rx, ry, pins, "3")                  # "must float or connect to pin 2" (Table 4-1)
+    row = Row(rx + 15.24, ry)
+    refs["sent_bias"] = R(sch, row, "10k", SENT_REF, "-12V")
+
+    # The switches.
+    refs["gate_sw"], refs["gate_sw_caps"] = [], []
+    for i, srcs in DAC_CHANNELS.items():
+        x, y = GRID(660.4), GRID(76.2 + i * 101.6)
+        u = sch.next_ref("U")
+        refs["gate_sw"].append(u)
+        pins = sch.place("wl-sync", "TMUX6234", u, "TMUX6234PWR", x, y, footprint=FP_TSSOP20)
+        for ch, src in zip(TMUX_CH, srcs):
+            a, b, d = TMUX_CH[ch]
+            lbl(sch, x, y, pins, a, f"{src}_DACO")
+            lbl(sch, x, y, pins, b, SENT)
+            lbl(sch, x, y, pins, d, f"{src}_DAC")
+            lbl(sch, x, y, pins, TMUX_SEL[ch], LINK_VALID)
+        for num, net in TMUX_FIXED.items():
+            lbl(sch, x, y, pins, num, net)
+        row = Row(x - 7.62, y + 33.02)
+        refs["gate_sw_caps"] += [C(sch, row, "100nF", "+12V", AGND), C(sch, row, "100nF", AGND, "-12V")]
+
+    # The one-shots: unit 1 on HUB_RX, unit 2 on the heartbeat. A low, B the trigger (rising
+    # edge), RD on an RC so the part cannot fire at power-up (p.15, Fig 14), CEXT pins on GND
+    # with CEXT from REXT/CEXT to GND (p.15, Fig 13).
+    ox, oy = GRID(762.0), GRID(304.8)
+    u = sch.next_ref("U")
+    refs["gate_oneshot"] = u
+    units = {1: ("1", "2", "3", "4", "13", "14", "15", "HUB_RX", "LINK_Q_HUB", "LINK_RC_HUB"),
+             2: ("9", "10", "11", "12", "5", "6", "7", "MCU_HEARTBEAT", "LINK_Q_HB", "LINK_RC_HB")}
+    for unit, (a, b, rd, qn, q, cext, rcext, trig, q_net, rc_net) in units.items():
+        uy = GRID(oy + (unit - 1) * 38.1)
+        pins = sch.place("74xx", "74HCT123", u, "74HCT123D", ox, uy, unit=unit, footprint=FP_SOIC16)
+        for num, net in {a: DGND, b: trig, rd: "LINK_POR", q: q_net, cext: DGND, rcext: rc_net}.items():
+            lbl(sch, ox, uy, pins, num, net)
+        nc(sch, ox, uy, pins, qn)
+    pp = sch.place("74xx", "74HCT123", u, "74HCT123D", GRID(ox + 25.4), GRID(oy + 76.2), unit=3, footprint=FP_SOIC16)
+    lbl(sch, GRID(ox + 25.4), GRID(oy + 76.2), pp, "8", DGND)
+    lbl(sch, GRID(ox + 25.4), GRID(oy + 76.2), pp, "16", P5)
+    row = Row(ox - 15.24, oy + 99.06)
+    refs["gate_oneshot_cap"] = C(sch, row, "100nF", P5, DGND)
+    refs["gate_timing"] = [R(sch, row, GATE_REXT, P5, "LINK_RC_HUB"), C(sch, row, GATE_CEXT, "LINK_RC_HUB", DGND),
+                           R(sch, row, GATE_REXT, P5, "LINK_RC_HB"), C(sch, row, GATE_CEXT, "LINK_RC_HB", DGND)]
+    refs["gate_por"] = [R(sch, row, "100k", P5, "LINK_POR"), C(sch, row, "100nF", "LINK_POR", DGND)]
+
+    # The AND: one BAT54S section per one-shot, anode on LINK_VALID, cathode on Q, and a
+    # pull-up; either Q low pulls LINK_VALID low.
+    refs["gate_pullup"] = R(sch, row, "47k", P5, LINK_VALID)
+    refs["gate_and"] = []
+    for i, q_net in enumerate(("LINK_Q_HUB", "LINK_Q_HB")):
+        dx, dy = GRID(ox + 25.4 + i * 12.7), GRID(oy + 130.81)
+        d = sch.next_ref("D")
+        refs["gate_and"].append(d)
+        dp = sch.place("Diode", "BAT54S", d, "BAT54S", dx, dy, footprint=FP_SOT23)
+        lbl(sch, dx, dy, dp, "1", LINK_VALID)
+        lbl(sch, dx, dy, dp, "3", q_net)
+        nc(sch, dx, dy, dp, "2")
+    # The heartbeat is low while the MCU is in reset or booting.
+    refs["gate_hb_pulldown"] = R(sch, row, "100k", "MCU_HEARTBEAT", DGND)
+    notes(sch, ['Sentinel gate (ruling 159 (r)): each <src>_DAC is a TMUX6234 D (U88, U89). SELx = LINK_VALID:',
+          'high selects the DAC (SxA); low, floating or unpowered selects SENT_N5V (SxB), -5.0 V from',
+          'U87 (LM4040 A grade) buffered by U83 unit 3. LINK_VALID is the AND (D51, D52, 47k) of two',
+          '74HCT123 one-shots (U90): HUB_RX edges and the MCU heartbeat (GPIO6), 220k / 22 nF each.'],
+          GRID(635.0), GRID(469.9))
+
+
 def build() -> tuple[Sch, dict]:
     root = BREAKOUT_ROOT_SCH.read_text()
     instance_path = find_sheet_instance_path(root, find_root_uuid(root), SHEETFILE)
@@ -451,6 +557,7 @@ def build() -> tuple[Sch, dict]:
     _dacs(sch, refs)
     _audio(sch, refs)
     _links(sch, refs)
+    _gate(sch, refs)
     # +5V_FIB has no power_out pin until Task 6 feeds it from the fused branch; +1V1_FIB is
     # made through L2 from VREG_LX; MCU_VREG_AVDD through the 33 ohm (ruling 159 (j)).
     for i, net in enumerate((P5, P1V1, "MCU_VREG_AVDD")):

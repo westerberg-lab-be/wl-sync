@@ -178,7 +178,9 @@ ONE_OFF_SOURCING = {
 # 31 since rev B three-sided (task 4, 2026-12-16): the booth-fiber sheet's 16 locked parts,
 # C188/C189 (15 pF C0G), J60, L2, Q1/Q2, the 0.1 % R286.. and R287.. rows, R299/R301, SW1,
 # U78, U79, U80/U81, U82, U83, U84/U85, U86 and Y1. Its generic passives carry none.
-SOURCED_ROW_COUNT = 31
+# 36 since Task 4 fix round 2 (2026-12-16): D50 (BAV199LT1G), U87 (LM4040), U88/U89 (TMUX6234),
+# U90 (74HCT123D) and U91 (OPA192). The gate's and the clamp's passives are generic.
+SOURCED_ROW_COUNT = 36
 
 
 def _sourcing(row: dict[str, str]) -> tuple[str, str, str]:

@@ -249,7 +249,10 @@ RAIL_BYPASS_EXPECTED = {
     # Rev B three-sided, Task 4 (2026-12-16): +4 on each of +12V/AGND and -12V/AGND from
     # booth-fiber.kicad_sch: one 100 nF per DAC81404 AVDD/AVSS pin (U80, U81; TI SLASEH2A
     # p.43), one shared 10 uF bulk per rail, and U83's (the audio ADC's OPA4192) pair.
-    ("+12V", "AGND"): 30,          # C1 (10uF), C2 (100nF) -- entry bulk+small, brief Step
+    # Task 4 fix round 2 (2026-12-16): +3 on each of +12V/AGND and -12V/AGND: the sentinel
+    # gate's two TMUX6234 (U88, U89; C215-C218) and ACC_TRIG_FB's clamp amplifier, the
+    # OPA192 U91 on comparators.kicad_sch (C224, C225).
+    ("+12V", "AGND"): 33,          # C1 (10uF), C2 (100nF) -- entry bulk+small, brief Step
                                    # 1; +15 from analog-frontend.kicad_sch's own 15 op-amp
                                    # packages (Task 10a); +7 from analog-ni.kicad_sch's own
                                    # 7 quad-buffer packages (Task 10b); +8 from
@@ -259,7 +262,7 @@ RAIL_BYPASS_EXPECTED = {
                                    # decouplers now sit here -- see the -12V/AGND entry);
                                    # +1 (C159) from that same sheet's SECOND LM339, U76,
                                    # the frame-time input pair (2026-08-16)
-    ("-12V", "AGND"): 27,  # rev B: 32 -> 24, see +12V/AGND; three-sided Task 2: 24 -> 23; Task 4: 23 -> 27          # C3, C4 -- ditto, -12V rail; +15 (Task 10a) +7 (Task
+    ("-12V", "AGND"): 30,  # rev B: 32 -> 24, see +12V/AGND; three-sided Task 2: 24 -> 23; Task 4: 23 -> 27; fix round 2: 27 -> 30          # C3, C4 -- ditto, -12V rail; +15 (Task 10a) +7 (Task
                                    # 10b) +8 (Task 10c), same reasoning as +12V/AGND above.
                                    # NOTHING from comparators.kicad_sch (Task 10d): that
                                    # sheet's own LM339 originally ran on +-12V, which was a
@@ -338,7 +341,8 @@ RAIL_BYPASS_EXPECTED = {
     # C183, C184 (the RP2354A's IOVDD, QSPI_IOVDD, ADC_AVDD and USB_OTP_VDD, hardware design
     # guide p.9), C185 (VREG_VIN), C193 and C198 (the DACs' IOVDD), C212 and C213 (the PCM1808's
     # VDD). +1V1_FIB/DGND: C180-C182 (DVDD) and C186 (VREG_FB). MCU_VREG_AVDD/DGND: C187.
-    ("+5V_FIB", "DGND"): 4,
+    # Fix round 2: +1 on +5V_FIB/DGND, C219, the sentinel gate's 74HCT123 (U90).
+    ("+5V_FIB", "DGND"): 5,
     ("+5V_FIB", "AGND"): 2,
     ("+3V3_FIB", "DGND"): 15,
     ("+1V1_FIB", "DGND"): 4,

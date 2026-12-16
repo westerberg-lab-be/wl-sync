@@ -661,13 +661,15 @@ def _check_dac_inputs(nets: dict[str, list[Node]], values: dict[str, str]) -> st
         expect[f"{name}_DAC"] = {(ina, "3")}
     for net in DAC_NETS:
         check(net in nets, f"missing DAC input net {net!r}")
-        found = {(n.ref, n.pin) for n in nets[net] if values.get(n.ref) != "DAC81404RHBT"}
+        # Task 4 fix round 2: the net is the D of a sentinel-gate TMUX6234 channel, which
+        # check_breakout_booth_fiber_netlist.py pins exactly; the DAC itself is behind it.
+        found = {(n.ref, n.pin) for n in nets[net] if values.get(n.ref) not in ("DAC81404RHBT", "TMUX6234PWR")}
         check(
             found == expect[net],
             f"{net}: expected exactly {sorted(expect[net])} (the stage's own input pin and nothing "
             f"else), found {sorted(found)}",
         )
-    return "All 8 <src>_DAC nets carry exactly their stage's one input pin and, besides the DAC, nothing else."
+    return "All 8 <src>_DAC nets carry exactly their stage's one input pin and, besides the sentinel gate's switch, nothing else."
 
 
 def _check_no_coax_side(nets: dict[str, list[Node]], values: dict[str, str]) -> str:

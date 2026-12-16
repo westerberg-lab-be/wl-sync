@@ -3807,9 +3807,9 @@ def _check_dac_inputs_are_the_only_inputs(nodes, values) -> None:
         net = f"{stage}_DAC"
         assert net in nodes, f"missing {net}"
         want = _stage_input_pin(nodes, values, stage)
-        # Task 4: the net also holds its DAC81404 channel's OUT and SENSEP pins (remote
-        # sense at the stage input); tests/hardware/test_booth_fiber.py pins those exactly.
-        found = {(r, p) for r, p, *_ in nodes[net] if values.get(r) != "DAC81404RHBT"}
+        # Task 4 fix round 2: the net is the D of its sentinel-gate TMUX6234 channel, behind
+        # which sit the DAC81404's OUT and SENSEP; tests/hardware/test_booth_fiber.py pins those.
+        found = {(r, p) for r, p, *_ in nodes[net] if values.get(r) not in ("DAC81404RHBT", "TMUX6234PWR")}
         assert found == {want}, f"{net}: expected only {want} (the stage's own input), found {sorted(found)}"
 
 
@@ -3878,8 +3878,9 @@ PD_TIA_REMOVED_REFS = (
 # ACC_TRIG, U54 section 3 and U55 VOUTC, unchanged since e7f0248.
 ACC_TRIG_NODES = {
     "ACC_TRIG": {("J7", "22"), ("R118", "1"), ("R119", "2"), ("TP22", "1"), ("U11", "4"), ("U54", "13")},
-    # D50 (Task 4 fix round 1, ruling 159 (p)): the BAT54S clamp holding IN4+ above -0.3 V at the sentinel.
-    "ACC_TRIG_FB": {("R117", "2"), ("R118", "2"), ("U54", "11"), ("D50", "3")},
+    # Task 4 fix rounds 1-2 (ruling 159 (p)): the active clamp holding IN4+ above -0.25 V, D50
+    # (BAV199) from U91's output, U91's -IN, and C223.
+    "ACC_TRIG_FB": {("R117", "2"), ("R118", "2"), ("U54", "11"), ("D50", "3"), ("U91", "4"), ("C223", "1")},
     "ACC_TRIG_THR": {("TP18", "1"), ("U54", "10"), ("U55", "8")},
 }
 
@@ -4252,11 +4253,15 @@ REVB3_NEW_FLOOR = {"R": 266, "C": 165, "D": 50, "U": 77, "J": 58, "L": 2, "Q": 1
 # camera copies' 100 ohms R276-R278, the barcode copy's 47 ohm R279, and bodies J58, J59.
 # Task 4 (booth-fiber): R280-R303, C171-C214, U78-U86, the SWD header J60, the MCU's
 # inductor L2, the fiber drivers' MOSFETs Q1 and Q2, the crystal Y1 and BOOTSEL's SW1. Task 4
-# fix round 1: D50, ACC_TRIG_FB's BAT54S clamp (ruling 159 (p)).
+# fix round 1: D50, ACC_TRIG_FB's clamp (ruling 159 (p)). Task 4 fix round 2: the sentinel gate
+# on booth-fiber (R304-R309, C215-C222, U87-U90, D51, D52; ruling 159 (r)) and the active clamp
+# on comparators (U91, R310, R311, C223-C225).
 REVB3_ADDED = (
     {f"R{n}" for n in range(266, 280)} | {f"C{n}" for n in range(165, 171)} | {"U77", "J58", "J59"}
     | {f"R{n}" for n in range(280, 304)} | {f"C{n}" for n in range(171, 215)}
     | {f"U{n}" for n in range(78, 87)} | {"J60", "L2", "Q1", "Q2", "Y1", "SW1"} | {"D50"}
+    | {f"R{n}" for n in range(304, 312)} | {f"C{n}" for n in range(215, 226)} | {f"U{n}" for n in range(87, 92)}
+    | {"D51", "D52"}
 )
 REVB3_CHANGED = {"R47", "R48", "R49", "R50", "R51", "R221", "R222"}
 
@@ -4277,7 +4282,7 @@ def _check_revb3_ref_delta(contract_values: dict[str, str]) -> None:
     changed = {r for r in set(frozen) & set(contract_values) if frozen[r] != contract_values[r]}
     assert changed == REVB3_CHANGED, f"values changed on {sorted(changed)}, expected only {sorted(REVB3_CHANGED)}"
     assert added == REVB3_ADDED, f"new refs differ: unexpected {sorted(added - REVB3_ADDED)}, missing {sorted(REVB3_ADDED - added)}"
-    assert len(added) == 23 + 83 + 1
+    assert len(added) == 23 + 83 + 1 + 26
 
 
 def test_revb3_ref_delta(values):
@@ -4321,19 +4326,34 @@ def _pm12v_loads(nodes, values, params) -> dict[str, float]:
         n_97, n_92 = count(rail, "OPA4197IDR"), count(rail, "OPA4192IDR")
         n_lm = count(rail, "LM339")
         n_dac = count(rail, "DAC81404RHBT")
+        n_192 = count(rail, "OPA192IDBVR")           # fix round 2: ACC_TRIG_FB's clamp amplifier
+        n_tmux = count(rail, "TMUX6234PWR")          # fix round 2: the sentinel gate
         # loaded outputs: every INA105, 3 per OPA4197 package, one per buffered NI or task-PC net,
-        # (Task 4) the four channels of each DAC81404 and the audio ADC's two difference amps
+        # (Task 4) the four channels of each DAC81404 and the audio ADC's two difference amps,
+        # (fix round 2) the gate's reference follower once per channel it can drive (counted on
+        # top of the DAC channels it replaces, which is conservative) and the clamp amplifier
         bufs = len([n for n in nodes if n.endswith("_NI_BUF") or n.endswith("_TPC_BUF")])
         aadc = len([n for n in nodes if n.startswith("AADC_") and n.endswith("_AMP")])
-        outputs = n_ina + 3 * n_97 + bufs + 4 * n_dac + aadc
-        amps = b["amps_per_quad"] * (n_97 + n_92)
+        gated = len([n for n in nodes if n.endswith("_DACO")])
+        outputs = n_ina + 3 * n_97 + bufs + 4 * n_dac + aadc + gated + n_192
+        amps = b["amps_per_quad"] * (n_97 + n_92) + n_192
         dac_max = b["dac81404_aidd_max_ma"] if rail == "+12V" else b["dac81404_aiss_max_ma"]
         dac_typ = b["dac81404_aidd_typ_ma"] if rail == "+12V" else b["dac81404_aiss_typ_ma"]
+        tmux_max = b["tmux6234_idd_max_ma"] if rail == "+12V" else b["tmux6234_iss_max_ma"]
+        tmux_typ = b["tmux6234_idd_typ_ma"] if rail == "+12V" else b["tmux6234_iss_typ_ma"]
         mx = (n_ina * b["ina105_iq_max_ma"] + amps * b["opa4197_iq_max_ma_per_amp"] + n_lm * b["lm339_icc_max_ma"]
-              + n_dac * dac_max
+              + n_dac * dac_max + n_tmux * tmux_max
               + outputs * b["signal_load_ma_per_output"] + b["rail_v_max_v"] / b["led_resistor_kohm"] / 0.99)
         ty = (n_ina * b["ina105_iq_typ_ma"] + amps * b["opa4197_iq_typ_ma_per_amp"] + n_lm * b["lm339_icc_typ_ma"]
-              + n_dac * dac_typ + 12.0 / b["led_resistor_kohm"])
+              + n_dac * dac_typ + n_tmux * tmux_typ + 12.0 / b["led_resistor_kohm"])
+        if rail == "-12V":
+            # fix round 2: the LM4040's bias resistor (to its -5.0 V anode) and the clamp level's
+            # divider (to about 0 V), each read from the netlist, at 1 % low
+            for far, v_far in (("SENT_REF", -params["lm4040"]["v_r_v"]), ("ACC_CLAMP_LVL", 0.0)):
+                (r,) = [x for x, *_ in nodes["-12V"] if x.startswith("R") and any(y == x for y, *_ in nodes[far])]
+                r_ohm = _ohms_of(values[r])
+                mx += (b["rail_v_max_v"] + v_far) / (r_ohm * 0.99) * 1e3
+                ty += (12.0 + v_far) / r_ohm * 1e3
         if rail == "+12V":
             p_out = 2 * b["iso_rail_v_max_v"] * b["iso_rail_load_ma"] / 1000
             mx += ih["no_load_input_current_ma"] + p_out / (ih["efficiency_pct"] / 100 * b["u2_v_in_min_v"]) * 1000

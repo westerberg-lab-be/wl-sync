@@ -4,7 +4,7 @@ hub DAC channels, the audio ADC and the hub and speaker links.
 Everything here reads the committed netlist contract (hardware/breakout/netlist-contract.json)
 and hardware/datasheet-params.toml, so it runs in CI without KiCad; the one test that builds a
 schematic fragment skips when KiCad's symbol library is absent. Every check is a function with
-its own negative control. Rulings: 159 (a) to (q) in
+its own negative control. Rulings: 159 (a) to (r) in
 docs/superpowers/plans/2026-11-22-breakout-routing-rulings.md.
 """
 from __future__ import annotations
@@ -38,6 +38,14 @@ OPAMPS = {"OPA4192IDR", "OPA4197IDR"}
 PLUS_TO_OUT = {"3": ("1", "2"), "5": ("7", "6"), "10": ("8", "9"), "12": ("14", "13")}
 DAC_OUT_SENSE = {"1": "3", "8": "6", "17": "19", "24": "22"}   # OUTx -> SENSEPx
 GROUNDS = {"AGND", "DGND"}
+# The sentinel gate (fix round 2, ruling 159 (r)). TMUX6234 channels: (SxA, SxB, Dx, SELx),
+# TI SCDS442C Table 4-1 p.3.
+TMUX_VALUE, REF_VALUE, ONESHOT_VALUE = "TMUX6234PWR", "LM4040AIM3X-5.0/NOPB", "74HCT123D"
+TMUX_CHANNELS = (("2", "4", "3", "1"), ("9", "7", "8", "10"), ("12", "14", "13", "11"), ("19", "17", "18", "20"))
+TMUX_EN = "15"
+SENT_NET, SENT_REF_NET, LINK_VALID = "SENT_N5V", "SENT_REF", "LINK_VALID"
+# 74HCT123 units (Nexperia 74HC_HCT123 Table 2 p.4): A, B, RD, Q, CEXT, REXT/CEXT.
+ONESHOT_UNITS = (("1", "2", "3", "13", "14", "15"), ("9", "10", "11", "5", "6", "7"))
 RAILS = {"+12V", "-12V", "+5V", "+3V3", "+5V_FIB", "+3V3_FIB", "+1V1_FIB"}
 
 
@@ -139,25 +147,44 @@ def test_hfbr_thread_fires_on_a_thicker_wall(params):
 # ---------------------------------------------------------------------------
 # 2. each DAC channel drives its stage input and nothing else
 # ---------------------------------------------------------------------------
-def _check_dac_drives_each_input(nets, values) -> dict[str, tuple[str, str]]:
+def _tmux_channel(pin: str) -> tuple[str, str, str, str]:
+    (ch,) = [c for c in TMUX_CHANNELS if pin in c]
+    return ch
+
+
+def _check_dac_drives_each_input(nets, values, params) -> dict[str, tuple[str, str]]:
+    """Each DAC channel drives its stage input through one sentinel-gate channel: the DAC's OUT and
+    SENSEP on <src>_DACO with that channel's high-select throw and nothing else, the channel's D on
+    <src>_DAC with the stage input and nothing else, and its low-select throw on the reference."""
     dacs = _refs(values, DAC_VALUE)
     assert len(dacs) == 2, f"expected two {DAC_VALUE}, found {dacs}"
+    sws = set(_refs(values, TMUX_VALUE))
+    tm = params["tmux6234"]
+    pm = _pinmap(nets)
     seen: dict[tuple[str, str], str] = {}
     driven = {}
     for src in DAC_SRCS:
-        net = f"{src}_DAC"
-        assert net in nets, f"no net {net}"
-        on_dac = [(r, p) for r, p, _f in nets[net] if r in dacs]
+        net, dnet = f"{src}_DAC", f"{src}_DACO"
+        assert net in nets and dnet in nets, f"no net {net} or {dnet}"
+        on_dac = [(r, p) for r, p, _f in nets[dnet] if r in dacs]
         outs = [(r, p) for r, p in on_dac if p in DAC_OUT_SENSE]
-        assert len(outs) == 1, f"{net}: {len(outs)} DAC output pins, expected exactly one: {on_dac}"
+        assert len(outs) == 1, f"{dnet}: {len(outs)} DAC output pins, expected exactly one: {on_dac}"
         r, p = outs[0]
         assert set(on_dac) == {(r, p), (r, DAC_OUT_SENSE[p])}, (
-            f"{net}: the DAC pins are {sorted(on_dac)}, expected {r} OUT {p} and its sense pin "
+            f"{dnet}: the DAC pins are {sorted(on_dac)}, expected {r} OUT {p} and its sense pin "
             f"{DAC_OUT_SENSE[p]} only")
         assert (r, p) not in seen, f"{r} pin {p} drives both {seen[(r, p)]} and {net}"
         seen[(r, p)] = net
-        rest = [(rr, pp) for rr, pp, _f in nets[net] if rr not in dacs]
-        assert len(rest) == 1, f"{net}: {rest} besides the DAC, expected the stage input alone"
+        throws = [(rr, pp) for rr, pp, _f in nets[dnet] if rr not in dacs]
+        assert len(throws) == 1 and throws[0][0] in sws, f"{dnet}: {throws} besides the DAC, expected one gate throw"
+        sw, a_pin = throws[0]
+        sa, sb, d, _sel = _tmux_channel(a_pin)
+        low, high = (sb, sa) if tm["sel_low_throw"] == "B" else (sa, sb)
+        assert a_pin == high, f"{sw} pin {a_pin}: the DAC is on the throw a low or floating select connects"
+        assert pm[sw][low] == SENT_NET, f"{sw} pin {low} on {pm[sw][low]}: the reference is not on the low-select throw"
+        assert pm[sw][d] == net, f"{sw} D pin {d} is on {pm[sw][d]}, not {net}"
+        rest = [(rr, pp) for rr, pp, _f in nets[net] if (rr, pp) != (sw, d)]
+        assert len(rest) == 1, f"{net}: {rest} besides the gate, expected the stage input alone"
         rr, pp = rest[0]
         ok = (rr.startswith("R")) or (values.get(rr) == "INA105KU" and pp == "3")
         assert ok, f"{net}: {rr} pin {pp} ({values.get(rr)}) is not a stage input"
@@ -166,23 +193,30 @@ def _check_dac_drives_each_input(nets, values) -> dict[str, tuple[str, str]]:
     return driven
 
 
-def test_dac_drives_each_input(nets, values):
-    _check_dac_drives_each_input(nets, values)
+def test_dac_drives_each_input(nets, values, params):
+    _check_dac_drives_each_input(nets, values, params)
 
 
-def test_dac_drives_each_input_fires_on_a_shared_output(nets, values):
+def test_dac_drives_each_input_fires_on_a_shared_output(nets, values, params):
     bad = dict(nets)
-    extra = [n for n in nets["A_MIC_DAC"] if n[0] in _refs(values, DAC_VALUE)]
-    bad["A_MIC2_DAC"] = [n for n in nets["A_MIC2_DAC"] if n[0] not in _refs(values, DAC_VALUE)] + extra
+    extra = [n for n in nets["A_MIC_DACO"] if n[0] in _refs(values, DAC_VALUE)]
+    bad["A_MIC2_DACO"] = [n for n in nets["A_MIC2_DACO"] if n[0] not in _refs(values, DAC_VALUE)] + extra
     with pytest.raises(AssertionError, match=r"drives both"):
-        _check_dac_drives_each_input(bad, values)
+        _check_dac_drives_each_input(bad, values, params)
 
 
-def test_dac_drives_each_input_fires_on_a_part_between(nets, values):
+def test_dac_drives_each_input_fires_on_a_part_between(nets, values, params):
     bad = dict(nets)
     bad["A_ACC_DAC"] = list(nets["A_ACC_DAC"]) + [("R9999", "1", "")]
-    with pytest.raises(AssertionError, match=r"besides the DAC"):
-        _check_dac_drives_each_input(bad, values)
+    with pytest.raises(AssertionError, match=r"besides the gate"):
+        _check_dac_drives_each_input(bad, values, params)
+
+
+def test_dac_drives_each_input_fires_on_swapped_throws(nets, values, params):
+    """The DAC on SxB and the reference on SxA: a dead or unpowered select would pass the DAC."""
+    p = dict(params) | {"tmux6234": dict(params["tmux6234"]) | {"sel_low_throw": "A"}}
+    with pytest.raises(AssertionError, match=r"the DAC is on the throw a low or floating select connects"):
+        _check_dac_drives_each_input(nets, values, p)
 
 
 # ---------------------------------------------------------------------------
@@ -303,19 +337,38 @@ def _ni_single_reading_uv(ni) -> float:
     return single
 
 
+def _reference_error_v(params) -> float:
+    """The gate's -5.0 V source at its worst magnitude error (V): the LM4040 A grade's tolerance
+    over its whole range, dVR/dIR inside IRMIN..1 mA, thermal hysteresis and long-term drift, and
+    the U83 unit 3 follower's offset and bias current through the reference's dynamic impedance."""
+    lm, h = params["lm4040"], params["hub_dac"]
+    mv = (lm["tol_full_range_mv"] + lm["dvr_dir_max_mv"] + lm["thermal_hysteresis_pct"] / 100 * lm["v_r_v"] * 1e3
+          + lm["long_term_ppm"] * 1e-6 * lm["v_r_v"] * 1e3
+          + h["opa4192_vos_max_uv"] * 1e-3 + h["opa4192_ib_max_na"] * 1e-9 * lm["z_r_max_ohms"] * 1e3)
+    assert mv == pytest.approx(lm["source_error_mv"], abs=0.01), f"[lm4040] source_error_mv: the figures give {mv:.2f}"
+    return mv * 1e-3
+
+
 def _worst_readings(nets, values, params) -> dict[str, tuple[float, float]]:
     """Per channel: the least negative reading the recording NI can return for the -5.0 V
-    sentinel, and the most negative for a -4.75 V clamped sample."""
-    h, ni = params["hub_dac"], params["ni_x_ai"]
+    sentinel, from either source (the gate's reference with the link lost, or the DAC writing
+    code 0 through the closed gate), and the most negative for a -4.75 V clamped sample. Both
+    paths cross a TMUX6234 channel: its on-resistance into the stage's load and its on-leakage."""
+    h, ni, tm = params["hub_dac"], params["ni_x_ai"], params["tmux6234"]
+    ref_err = _reference_error_v(params)
     out = {}
     for src in DAC_SRCS:
         m = _stage_model(nets, values, params, _trace_to_ni(nets, values, src))
-        drop = h["z_out_negative_fs_ohms"] * abs(h["sentinel_v"]) / m["load"]
+        s = abs(h["sentinel_v"])
+        leak = tm["r_on_max_ohms"] * tm["i_on_leak_max_na"] * 1e-9
+        drop_dac = (h["z_out_negative_fs_ohms"] + tm["r_on_max_ohms"]) * s / m["load"] + leak
+        drop_ref = tm["r_on_max_ohms"] * s / m["load"] + leak
         ni_err = _ni_single_reading_uv(ni) * 1e-6
         lo_range = -ni["range_used_v"]
-        sent = m["g_min"] * (h["sentinel_v"] + h["dac_error_v"] + drop) + m["offset"] + ni_err
-        clamp = m["g_max"] * (h["clamp_floor_v"] - h["dac_error_v"]) - m["offset"] - ni_err
-        out[src] = (max(sent, lo_range), max(clamp, lo_range))
+        sent_dac = m["g_min"] * (h["sentinel_v"] + h["dac_error_v"] + drop_dac) + m["offset"] + ni_err
+        sent_ref = m["g_min"] * (h["sentinel_v"] + ref_err + drop_ref) + m["offset"] + ni_err
+        clamp = m["g_max"] * (h["clamp_floor_v"] - h["dac_error_v"] - leak) - m["offset"] - ni_err
+        out[src] = (max(sent_dac, sent_ref, lo_range), max(clamp, lo_range))
     return out
 
 
@@ -401,6 +454,240 @@ def test_sentinel_threshold_margins_fire_when_the_error_eats_the_margin(nets, va
         _check_sentinel_threshold_margins(nets, values, p)
 
 
+def test_sentinel_threshold_margins_fire_on_a_b_grade_reference(nets, values, params):
+    """An LM4040 C grade (+-1.15 % over temperature, 57.5 mV at 5 V, SNOS633N p.26 note 3) with
+    a 1 % switch-to-load drop eats the margin; the A grade's 38 mV is what the stack assumes."""
+    lm = dict(params["lm4040"]) | {"tol_full_range_mv": 85.0, "source_error_mv": 91.08}
+    with pytest.raises(AssertionError, match=r"sentinel can read"):
+        _check_sentinel_threshold_margins(nets, values, dict(params) | {"lm4040": lm})
+
+
+def test_sentinel_threshold_margins_fire_on_a_slow_switch(nets, values, params):
+    """With 2 kohm on, the reference loses 0.2 V into a 50 k load."""
+    tm = dict(params["tmux6234"]) | {"r_on_max_ohms": 2000.0}
+    with pytest.raises(AssertionError, match=r"sentinel can read"):
+        _check_sentinel_threshold_margins(nets, values, dict(params) | {"tmux6234": tm})
+
+
+# ---------------------------------------------------------------------------
+# 3b. the sentinel gate (fix round 2, ruling 159 (r))
+# ---------------------------------------------------------------------------
+def _check_sentinel_reference(nets, values, params) -> dict:
+    """U87 (LM4040, 5.0 V) with its cathode on AGND and anode on SENT_REF, biased from -12V inside
+    the current range its regulation figure covers over the whole -12V window; SENT_N5V an OPA4192
+    follower of SENT_REF and the only thing on every switch's low-select throw."""
+    pm = _pinmap(nets)
+    lm = params["lm4040"]
+    u = _one(values, REF_VALUE)
+    assert pm[u]["1"] == "AGND" and pm[u]["2"] == SENT_REF_NET, f"{u}: cathode {pm[u]['1']}, anode {pm[u]['2']}"
+    assert pm[u]["3"].startswith("unconnected-") or pm[u]["3"] == SENT_REF_NET, f"{u} pin 3 on {pm[u]['3']}"
+    (rb,) = _bridge(nets, pm, SENT_REF_NET, "-12V")
+    r, tol = _ohms(values[rb]), _tol(values[rb])
+    lo_v, hi_v = lm["n12_window_v"]
+    tol_v = lm["tol_full_range_mv"] * 1e-3
+    i_lo = (lo_v - (lm["v_r_v"] + tol_v)) / (r * (1 + tol)) * 1e3
+    i_hi = (hi_v - (lm["v_r_v"] - tol_v)) / (r * (1 - tol)) * 1e3
+    assert i_lo >= lm["i_rmin_max_ua"] * 1e-3, f"{rb}: {i_lo * 1e3:.0f} uA at the low rail, under IRMIN {lm['i_rmin_max_ua']} uA"
+    assert i_hi <= lm["i_r_regulation_max_ma"], f"{rb}: {i_hi:.3f} mA at the high rail, past the {lm['i_r_regulation_max_ma']} mA the 1.4 mV figure covers"
+    assert lm["i_bias_ma"] == pytest.approx([i_lo, i_hi], abs=5e-4), f"[lm4040] i_bias_ma: the netlist gives {i_lo:.3f}, {i_hi:.3f}"
+    fol = [(ref, plus) for ref, plus, _f in nets[SENT_REF_NET] if values.get(ref) in OPAMPS and plus in PLUS_TO_OUT]
+    assert len(fol) == 1, f"{SENT_REF_NET}: {fol}, expected one op-amp + input"
+    ref, plus = fol[0]
+    out, minus = PLUS_TO_OUT[plus]
+    assert pm[ref][out] == pm[ref][minus] == SENT_NET, f"{ref}: SENT_N5V is not a follower of {SENT_REF_NET}"
+    others = {(x, y) for x, y, _f in nets[SENT_NET]} - {(ref, out), (ref, minus)}
+    assert all(values.get(x) == TMUX_VALUE and _tmux_channel(y)[1] == y for x, y in others), (
+        f"{SENT_NET}: {sorted(others)} besides the follower, expected switch SxB throws only")
+    assert len(others) == 8, f"{SENT_NET} reaches {len(others)} throws, not 8"
+    return {"i_ma": (i_lo, i_hi)}
+
+
+def test_sentinel_reference(nets, values, params):
+    _check_sentinel_reference(nets, values, params)
+
+
+def test_sentinel_reference_fires_on_a_starved_bias(nets, values, params):
+    """100k gives 58 uA at the low rail, under IRMIN's 80 uA."""
+    with pytest.raises(AssertionError, match=r"under IRMIN"):
+        _check_sentinel_reference(nets, dict(values) | {"R304": "100k"}, params)
+
+
+def test_sentinel_reference_fires_on_an_overdriven_bias(nets, values, params):
+    """4.7k gives 1.6 mA at the high rail, where dVR/dIR is 12 mV, not 1.4."""
+    with pytest.raises(AssertionError, match=r"past the 1.0 mA"):
+        _check_sentinel_reference(nets, dict(values) | {"R304": "4.7k"}, params)
+
+
+def _check_gate_defaults_to_reference(nets, values, params) -> None:
+    """Every switch: EN on AGND (enabled, its pull-down agreeing), every SELx on LINK_VALID, and
+    the low-select throw is the reference (checked per channel by _check_dac_drives_each_input).
+    LINK_VALID holds only the switches' selects, the AND's two anodes and one pull-up, so with the
+    one-shots quiet, or +5V_FIB off, it is low and the switches' 4 Mohm pull-downs agree."""
+    pm = _pinmap(nets)
+    tm = params["tmux6234"]
+    assert tm["en_low_enables"] and tm["sel_low_throw"] == "B"
+    sws = _refs(values, TMUX_VALUE)
+    assert len(sws) == 2, f"expected two {TMUX_VALUE}, found {sws}"
+    for sw in sws:
+        assert pm[sw][TMUX_EN] == "AGND", f"{sw} EN on {pm[sw][TMUX_EN]}: a high EN opens every switch"
+        for ch in TMUX_CHANNELS:
+            assert pm[sw][ch[3]] == LINK_VALID, f"{sw} SEL pin {ch[3]} on {pm[sw][ch[3]]}, not {LINK_VALID}"
+    members = {(r, p) for r, p, _f in nets[LINK_VALID]}
+    sels = {(sw, ch[3]) for sw in sws for ch in TMUX_CHANNELS}
+    rest = members - sels
+    anodes = {(r, p) for r, p in rest if values.get(r) == "BAT54S" and p == "1"}
+    pullups = {(r, p) for r, p in rest if r in _bridge(nets, pm, LINK_VALID, "+5V_FIB")}
+    assert rest == anodes | pullups and len(anodes) == 2 and len(pullups) == 1, (
+        f"{LINK_VALID}: {sorted(rest)} besides the selects, expected two BAT54S anodes and one pull-up to +5V_FIB")
+
+
+def test_gate_defaults_to_reference(nets, values, params):
+    _check_gate_defaults_to_reference(nets, values, params)
+
+
+def test_gate_defaults_fire_on_a_select_tied_high(nets, values, params):
+    bad = dict(nets)
+    bad[LINK_VALID] = [n for n in nets[LINK_VALID] if n[:2] != ("U89", "20")]
+    bad["+5V_FIB"] = list(nets["+5V_FIB"]) + [("U89", "20", "SEL4")]
+    with pytest.raises(AssertionError, match=r"U89 SEL pin 20 on \+5V_FIB"):
+        _check_gate_defaults_to_reference(bad, values, params)
+
+
+def test_gate_defaults_fire_on_a_driver_on_link_valid(nets, values, params):
+    """An MCU GPIO on LINK_VALID could hold the gate open with the hub link dead."""
+    bad = dict(nets)
+    bad[LINK_VALID] = list(nets[LINK_VALID]) + [("U78", "10", "GPIO7")]
+    with pytest.raises(AssertionError, match=r"besides the selects"):
+        _check_gate_defaults_to_reference(bad, values, params)
+
+
+def _oneshot_of(pm, values, q_net) -> tuple[str, tuple[str, ...]]:
+    hits = [(u, unit) for u in _refs(values, ONESHOT_VALUE) for unit in ONESHOT_UNITS if pm[u].get(unit[3]) == q_net]
+    assert len(hits) == 1, f"{q_net}: {hits}, expected one 74HCT123 Q output"
+    return hits[0]
+
+
+def _check_link_valid_needs_both(nets, values, params) -> dict[str, str]:
+    """LINK_VALID is high only while both one-shots' Q are high: each anode's cathode is a
+    different one-shot's Q; one is triggered (B, rising edge, A low) by HUB_RX and the other by
+    MCU_HEARTBEAT; neither is held in reset, and both RD sit on a power-up RC from +5V_FIB. The
+    AND's levels clear the TMUX6234's thresholds."""
+    pm = _pinmap(nets)
+    g, d, tm = params["sentinel_gate"], params["bat54slt1g"], params["tmux6234"]
+    anodes = [r for r, p, _f in nets[LINK_VALID] if values.get(r) == "BAT54S" and p == "1"]
+    assert len(anodes) == 2, f"{LINK_VALID}: {anodes}, expected two BAT54S anodes"
+    seen, trig = set(), {}
+    for dref in anodes:
+        q_net = pm[dref]["3"]
+        u, unit = _oneshot_of(pm, values, q_net)
+        assert (u, unit) not in seen, f"both AND legs read the same one-shot ({u} Q pin {unit[3]}): LINK_VALID needs both one-shots"
+        seen.add((u, unit))
+        a, b, rd, _q, cext, _rc = unit
+        assert pm[u][a] == "DGND" and pm[u][cext] == "DGND", f"{u}: A on {pm[u][a]}, CEXT on {pm[u][cext]}"
+        trig[pm[u][b]] = u
+        por = pm[u][rd]
+        assert _bridge(nets, pm, por, "+5V_FIB") and _bridge(nets, pm, por, "DGND", "C"), (
+            f"{u} RD pin {rd} on {por}: not the power-up RC (p.15 Fig 14)")
+    assert set(trig) == {"HUB_RX", "MCU_HEARTBEAT"}, f"the one-shots trigger on {sorted(trig)}, expected HUB_RX and MCU_HEARTBEAT"
+    assert _bridge(nets, pm, "MCU_HEARTBEAT", "DGND"), "MCU_HEARTBEAT has no pull-down: it floats while the MCU is in reset"
+    assert any(values.get(r) == MCU_VALUE for r, _p, _f in nets["MCU_HEARTBEAT"]), "no MCU GPIO drives MCU_HEARTBEAT"
+    # levels: low = VOL + VF at the pull-up's current, cold; high = +5V_FIB low end less 8 x IIH
+    (rp,) = _bridge(nets, pm, LINK_VALID, "+5V_FIB")
+    r, tol = _ohms(values[rp]), _tol(values[rp])
+    i_ma = (g["p5v_fib_max_v"] - g["vol_max_v"]) / (r * (1 - tol)) * 1e3
+    low = g["vol_max_v"] + _vf_max(d["vf_max_rows"], i_ma) + g["vf_cold_add_v"]
+    assert low < tm["v_il_max_v"], f"{LINK_VALID} low reaches {low:.2f} V, over the switch's VIL {tm['v_il_max_v']} V"
+    n_sel = len([1 for x, _p, _f in nets[LINK_VALID] if values.get(x) == TMUX_VALUE])
+    high = g["p5v_fib_min_v"] - n_sel * tm["i_ih_max_ua"] * 1e-6 * r * (1 + tol)
+    assert high > tm["v_ih_min_v"], f"{LINK_VALID} high is {high:.2f} V, under VIH {tm['v_ih_min_v']} V"
+    assert g["rp2350_voh_min_v"] > g["v_ih_hct_v"], "the heartbeat GPIO's VOH is under the 74HCT123's VIH"
+    return {"low_v": low, "high_v": high, "hub": trig["HUB_RX"], "heartbeat": trig["MCU_HEARTBEAT"]}
+
+
+def test_link_valid_needs_both(nets, values, params):
+    r = _check_link_valid_needs_both(nets, values, params)
+    assert r["low_v"] < 0.8 and r["high_v"] > 1.3
+
+
+def test_link_valid_fires_when_both_legs_read_one_oneshot(nets, values, params):
+    bad = dict(nets)
+    bad["LINK_Q_HB"] = [n for n in nets["LINK_Q_HB"] if n[0] != "D52"]
+    bad["LINK_Q_HUB"] = list(nets["LINK_Q_HUB"]) + [("D52", "3", "")]
+    with pytest.raises(AssertionError, match=r"LINK_VALID needs both one-shots"):
+        _check_link_valid_needs_both(bad, values, params)
+
+
+def test_link_valid_fires_without_the_heartbeat(nets, values, params):
+    """The second one-shot triggered by HUB_RX too: the MCU could hang with the gate open."""
+    bad = dict(nets)
+    bad["MCU_HEARTBEAT"] = [n for n in nets["MCU_HEARTBEAT"] if n[:2] != ("U90", "10")]
+    bad["HUB_RX"] = list(nets["HUB_RX"]) + [("U90", "10", "B")]
+    with pytest.raises(AssertionError, match=r"expected HUB_RX and MCU_HEARTBEAT"):
+        _check_link_valid_needs_both(bad, values, params)
+
+
+def test_link_valid_fires_on_one_leg(nets, values, params):
+    bad = dict(nets)
+    bad[LINK_VALID] = [n for n in nets[LINK_VALID] if n[0] != "D52"]
+    with pytest.raises(AssertionError, match=r"expected two BAT54S anodes"):
+        _check_link_valid_needs_both(bad, values, params)
+
+
+def _trtrig_ns(r_kohm: float, c_pf: float) -> float:
+    """74HC_HCT123 p.10 note 3, VCC = 5.0 V, typical."""
+    return 30 + 0.19 * r_kohm * c_pf ** 0.9 + 13 * r_kohm ** 1.05
+
+
+def _check_oneshot_timeout(nets, values, params) -> dict[str, tuple[float, float]]:
+    """Each one-shot's REXT (from +5V_FIB) and CEXT (to DGND) on its REXT/CEXT pin, read from the
+    netlist: tW = K x REXT x CEXT at the K bounds and the parts' tolerances is <= 5 ms, CEXT is
+    over the formula's 10 nF floor, and the window between the retrigger time and the shortest
+    pulse holds the heartbeat's and the hub's longest gap between rising edges."""
+    pm = _pinmap(nets)
+    g = params["sentinel_gate"]
+    k_lo, k_hi = g["k_bounds"]
+    out = {}
+    for u in _refs(values, ONESHOT_VALUE):
+        for unit in ONESHOT_UNITS:
+            rc = pm[u].get(unit[5], "")
+            if not rc.startswith("LINK_RC"):
+                continue
+            (rx,) = _bridge(nets, pm, rc, "+5V_FIB")
+            (cx,) = _bridge(nets, pm, rc, "DGND", "C")
+            r, rt = _ohms(values[rx]) / 1e3, _tol(values[rx])
+            c, ct = _farads(values[cx]) * 1e12, g["cext_tol"]
+            assert "C0G" in values[cx], f"{cx} ({values[cx]}): the timing capacitor is not C0G"
+            assert c * (1 - ct) > 10_000, f"{cx}: {values[cx]} is under the formula's 10 nF floor (p.10 note 2)"
+            t_max = k_hi * r * (1 + rt) * c * (1 + ct) * 1e-6
+            t_min = k_lo * r * (1 - rt) * c * (1 - ct) * 1e-6
+            rtrig = g["t_rtrig_factor"] * _trtrig_ns(r * (1 + rt), c * (1 + ct)) * 1e-6
+            assert t_max <= g["t_w_limit_ms"], f"{u} unit on {rc}: tW reaches {t_max:.2f} ms, past {g['t_w_limit_ms']} ms"
+            gap = max(g["heartbeat_gap_max_ms"], g["hub_gap_max_ms"])
+            assert t_min - rtrig >= gap, (
+                f"{u} unit on {rc}: {t_min:.2f} ms shortest pulse less {rtrig:.2f} ms retrigger leaves "
+                f"{t_min - rtrig:.2f} ms, under the {gap} ms longest edge gap")
+            out[rc] = (t_min, t_max)
+    assert len(out) == 2, f"found {sorted(out)} one-shot timing nets, expected two"
+    return out
+
+
+def test_oneshot_timeout(nets, values, params):
+    r = _check_oneshot_timeout(nets, values, params)
+    assert all(lo == pytest.approx(1.366, abs=0.01) and hi == pytest.approx(3.08, abs=0.01) for lo, hi in r.values())
+
+
+def test_oneshot_timeout_fires_on_a_slow_rc(nets, values, params):
+    """470k: tW up to 6.6 ms, past 5 ms."""
+    with pytest.raises(AssertionError, match=r"past 5.0 ms"):
+        _check_oneshot_timeout(nets, dict(values) | {"R306": "470k"}, params)
+
+
+def test_oneshot_timeout_fires_on_a_fast_rc(nets, values, params):
+    """100k: the shortest pulse no longer outlasts the retrigger time plus a heartbeat gap."""
+    with pytest.raises(AssertionError, match=r"longest edge gap"):
+        _check_oneshot_timeout(nets, dict(values) | {"R305": "100k"}, params)
+
+
 # ---------------------------------------------------------------------------
 # 4. ACC_TRIG at the sentinel
 # ---------------------------------------------------------------------------
@@ -416,61 +703,107 @@ def _vf_max(rows, i_ma: float) -> float:
 
 
 def _check_acc_trig_defined_at_sentinel(nets, values, params) -> dict:
-    """U54 IN4+ (ACC_TRIG_FB) stays >= -0.3 V with A_ACC at the sentinel, from the netlist's
-    clamp and R117, and the clamp leaves ACC's trigger range alone."""
+    """U54 IN4+ (ACC_TRIG_FB) stays >= -0.25 V over 0..50 C with A_ACC anywhere down to the
+    sentinel, from the netlist's active clamp (fix round 2, ruling 159 (p)): an OPA192 holding the
+    node at ACC_CLAMP_LVL (a divider from -12V) through a BAV199 section, and a capacitor on the
+    node for the amplifier's recovery from its negative rail. The level stays below the lowest
+    threshold (0 V) by more than the LM339's offset, and the clamp's leakage with the node above it
+    shifts ACC's trigger by less than the hysteresis R117/R118 set from +3V3."""
     pm = _pinmap(nets)
-    h, lm, d = params["hub_dac"], params["lm339"], params["bat54slt1g"]
-    (r117,) = [r for r, p, _f in nets["A_ACC"] if r.startswith("R") and _other(pm, r, "A_ACC") == "ACC_TRIG_FB"]
-    assert ("U54", "11") in {(r, p) for r, p, _f in nets["ACC_TRIG_FB"]}, "ACC_TRIG_FB is not U54's IN4+"
-    # BAT54S: pin 1 anode of the first section, pin 3 its cathode (BAT54SLT1/D p.1).
-    clamps = [r for r, p, _f in nets["ACC_TRIG_FB"] if values.get(r) == "BAT54S" and p == "3" and pm[r].get("1") == "AGND"]
-    assert len(clamps) == 1, "ACC_TRIG_FB: no BAT54S section from AGND (anode) to the node (cathode)"
-    (dc,) = clamps
-    assert pm[dc]["2"].startswith("unconnected-"), f"{dc} pin 2 on {pm[dc]['2']}: the second section must carry nothing"
-    r_min = _ohms(values[r117]) * (1 - _tol(values[r117]))
-    v_src = abs(h["sentinel_v"]) + h["dac_error_v"]
-    vf = 0.0
-    for _ in range(20):                       # the clamp current and VF settle together
-        i_ma = (v_src - vf) / r_min * 1e3
-        vf = _vf_max(d["vf_max_rows"], i_ma)
-    v_pin = -vf
-    assert v_pin >= lm["v_i_range_v"][0], (
-        f"U54 IN4+ reaches {v_pin:.3f} V at {i_ma:.2f} mA through {r117}, past the LM339's "
-        f"{lm['v_i_range_v'][0]} V")
-    assert i_ma < abs(lm["i_k_input_current_ma"]) and i_ma < d["i_f_dc_max_ma"]
-    # Normal range: thresholds are U55's VOUTC, 0 V and up, so the comparator decides only at
-    # ACC_TRIG_FB >= 0 V, where D50 is reverse biased and passes at most IR. That leakage pulls
-    # the node down across R117; it must stay under the hysteresis R117/R118 set from +3V3.
-    (r118,) = _bridge(nets, pm, "ACC_TRIG_FB", "ACC_TRIG")
+    h, lm, a = params["hub_dac"], params["lm339"], params["acc_clamp"]
+    bav, ina, ref = params["bav199lt1g"], params["ina105"], params["lm4040"]
+    fb = "ACC_TRIG_FB"
+    (r117,) = [r for r, p, _f in nets["A_ACC"] if r.startswith("R") and _other(pm, r, "A_ACC") == fb]
+    assert ("U54", "11") in {(r, p) for r, p, _f in nets[fb]}, "ACC_TRIG_FB is not U54's IN4+"
+    amps = [r for r, p, _f in nets[fb] if values.get(r) == a["amp_mpn"] and p == "4"]
+    assert len(amps) == 1, f"{fb}: no {a['amp_mpn']} -IN on the node (the clamp amplifier)"
+    (u,) = amps
+    out, lvl = pm[u]["1"], pm[u]["3"]
+    diodes = [r for r, p, _f in nets[fb] if values.get(r) == "BAV199" and p == "3" and pm[r].get("1") == out]
+    assert len(diodes) == 1, f"{fb}: no BAV199 section from {u}'s output (anode) to the node (cathode)"
+    assert pm[u]["5"] == "+12V" and pm[u]["2"] == "-12V", f"{u} supplies {pm[u]['5']}, {pm[u]['2']}"
+    (rt,) = _bridge(nets, pm, lvl, "-12V")
+    (rb,) = _bridge(nets, pm, lvl, "AGND")
+    (cn,) = _bridge(nets, pm, fb, "AGND", "C")
+    vos = a["opa192_vos_max_uv"] * 1e-6
+    lo_v, hi_v = ref["n12_window_v"]
+    t_r, t_b = _ohms(values[rt]), _ohms(values[rb])
+    k_max = t_b * (1 + _tol(values[rb])) / (t_b * (1 + _tol(values[rb])) + t_r * (1 - _tol(values[rt])))
+    k_min = t_b * (1 - _tol(values[rb])) / (t_b * (1 - _tol(values[rb])) + t_r * (1 + _tol(values[rt])))
+    lvl_lo = -hi_v * k_max - vos                     # the most negative the node is held at
+    lvl_hi = -lo_v * k_min + vos                     # the least negative
+    assert lvl_lo >= a["requirement_v"], f"U54 IN4+ is held at {lvl_lo:.3f} V, under {a['requirement_v']} V"
+    assert lvl_hi < -lm_vio(a), (
+        f"the clamp holds the node at {lvl_hi * 1e3:.1f} mV, within the LM339's {a['lm339_vio_max_mv']} mV "
+        f"offset of the lowest threshold (0 V): a negative A_ACC could read as over it")
+    # leakage with the node at or above the level: the diode reverse biased, the amplifier's -IN
     r117_max = _ohms(values[r117]) * (1 + _tol(values[r117]))
-    shift_mv = d["i_r_max_ua"] * 1e-6 * r117_max * 1e3
+    (r118,) = _bridge(nets, pm, fb, "ACC_TRIG")
+    shift_mv = (bav["i_r_max_150c_na"] + a["opa192_ib_max_na"]) * 1e-9 * r117_max * 1e3
     hyst_mv = 3.3 * _ohms(values[r117]) / (_ohms(values[r117]) + _ohms(values[r118])) * 1e3
-    assert shift_mv < hyst_mv, f"{dc} leakage shifts ACC's trigger {shift_mv:.1f} mV, past its {hyst_mv:.1f} mV hysteresis"
-    return {"i_ma": i_ma, "v_pin": v_pin, "shift_mv": shift_mv, "hyst_mv": hyst_mv}
+    assert shift_mv < hyst_mv, f"the clamp's leakage shifts ACC's trigger {shift_mv:.1f} mV, past its {hyst_mv:.1f} mV hysteresis"
+    # the transient: A_ACC steps to its most negative sentinel with the amplifier at its negative
+    # rail; the node falls through R117 (|| R118) into the capacitor until the amplifier recovers
+    v_src = ((abs(h["sentinel_v"]) + max(h["dac_error_v"], ref["source_error_mv"] * 1e-3)) * (1 + ina["gain_error_max_pct"] / 100)
+             + (h["ina105_vos_max_uv"] + h["ina105_vos_drift_uv_per_c"] * h["temp_excursion_c"]) * 1e-6)
+    swing = hi_v + bav["vf_max_mv_rows"][0][1] * 1e-3 + abs(lvl_lo) - a["opa192_swing_from_rail_v"]
+    t_rec_us = a["recovery_derate"] * a["opa192_t_or_ns"] * 1e-3 + swing / (a["opa192_sr_v_per_us"] / a["recovery_derate"])
+    r_min = _ohms(values[r117]) * (1 - _tol(values[r117]))
+    r_par = r_min * _ohms(values[r118]) * (1 - _tol(values[r118])) / (r_min + _ohms(values[r118]) * (1 - _tol(values[r118])))
+    tau_us = r_par * _farads(values[cn]) * (1 - a["cap_tol"]) * 1e6
+    v_trans = lvl_lo - (v_src - abs(lvl_lo)) * (1 - math.exp(-t_rec_us / tau_us))
+    assert v_trans >= a["requirement_v"], (
+        f"U54 IN4+ falls to {v_trans:.3f} V in the clamp's {t_rec_us:.2f} us recovery (tau {tau_us:.1f} us), "
+        f"under {a['requirement_v']} V")
+    assert "C0G" in values[cn], f"{cn} ({values[cn]}) is not C0G"
+    i_ma = (v_src - abs(lvl_lo)) / r_min * 1e3
+    assert i_ma < bav["vf_max_mv_rows"][0][0], f"the clamp current {i_ma:.2f} mA is past the BAV199's first VF row"
+    return {"lvl": (lvl_lo, lvl_hi), "shift_mv": shift_mv, "hyst_mv": hyst_mv, "v_trans": v_trans,
+            "t_rec_us": t_rec_us, "tau_us": tau_us, "i_ma": i_ma}
+
+
+def lm_vio(a) -> float:
+    return a["lm339_vio_max_mv"] * 1e-3
 
 
 def test_acc_trig_defined_at_sentinel(nets, values, params):
     r = _check_acc_trig_defined_at_sentinel(nets, values, params)
-    assert r["v_pin"] == pytest.approx(-0.294, abs=1e-3) and r["shift_mv"] == pytest.approx(20.2, abs=0.1)
+    a = params["acc_clamp"]
+    assert r["lvl"] == pytest.approx(a["level_v"], abs=5e-4)
+    assert r["v_trans"] == pytest.approx(a["transient_min_v"], abs=5e-4)
+    assert r["shift_mv"] == pytest.approx(a["leak_shift_mv"], abs=0.01)
 
 
 def test_acc_trig_fires_without_the_clamp(nets, values, params):
     bad = dict(nets)
-    bad["ACC_TRIG_FB"] = [n for n in nets["ACC_TRIG_FB"] if values.get(n[0]) != "BAT54S"]
-    with pytest.raises(AssertionError, match=r"no BAT54S section"):
+    bad["ACC_TRIG_FB"] = [n for n in nets["ACC_TRIG_FB"] if values.get(n[0]) != params["acc_clamp"]["amp_mpn"]]
+    with pytest.raises(AssertionError, match=r"no OPA192IDBVR -IN on the node"):
         _check_acc_trig_defined_at_sentinel(bad, values, params)
 
 
-def test_acc_trig_fires_on_a_resistor_too_small(nets, values, params):
-    """4.7k lets about 1 mA through the clamp, where VF reaches 0.32 V."""
-    with pytest.raises(AssertionError, match=r"U54 IN4\+ reaches -0\.3"):
-        _check_acc_trig_defined_at_sentinel(nets, dict(values) | {"R117": "4.7k"}, params)
+def test_acc_trig_fires_on_a_level_too_low(nets, values, params):
+    """4.7k under the 100k holds the node near -0.57 V."""
+    with pytest.raises(AssertionError, match=r"is held at -0\.5"):
+        _check_acc_trig_defined_at_sentinel(nets, dict(values) | {"R311": "4.7k"}, params)
 
 
-def test_acc_trig_fires_on_a_resistor_too_large(nets, values, params):
-    """22k with a 4.7M feedback: 2 uA of leakage shifts the trigger 44 mV, past 15 mV of hysteresis."""
+def test_acc_trig_fires_on_a_level_too_close_to_the_threshold(nets, values, params):
+    """47 ohm holds the node at about -5 mV, inside the LM339's 9 mV offset of a 0 V threshold."""
+    with pytest.raises(AssertionError, match=r"within the LM339's 9.0 mV"):
+        _check_acc_trig_defined_at_sentinel(nets, dict(values) | {"R311": "47"}, params)
+
+
+def test_acc_trig_fires_on_a_small_capacitor(nets, values, params):
+    """1 nF: the node falls to about -0.9 V before the amplifier leaves its rail."""
+    with pytest.raises(AssertionError, match=r"recovery"):
+        _check_acc_trig_defined_at_sentinel(nets, dict(values) | {"C223": "1nF C0G"}, params)
+
+
+def test_acc_trig_fires_on_a_leaky_diode(nets, values, params):
+    """A BAT54's 27 uA at 85 C and 5 V (Nexperia Fig. 2, typical) in the BAV199's place."""
+    bav = dict(params["bav199lt1g"]) | {"i_r_max_150c_na": 27000.0}
     with pytest.raises(AssertionError, match=r"leakage shifts ACC's trigger"):
-        _check_acc_trig_defined_at_sentinel(nets, dict(values) | {"R117": "22k", "R118": "4.7M"}, params)
+        _check_acc_trig_defined_at_sentinel(nets, values, dict(params) | {"bav199lt1g": bav})
 
 
 # ---------------------------------------------------------------------------
