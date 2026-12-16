@@ -435,7 +435,19 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str]) -> list[str]:
         _pins_on(nets, "AGND").isdisjoint(_pins_on(nets, "DGND")),
         "AGND and DGND share a PIN directly -- they are not distinct nets",
     )
-    bridging_refs = agnd_refs & dgnd_refs
+    # Rev B three-sided, Task 3 (ruling 158): J59, the camera-PC copy body [ACC, BARCODE], is
+    # the one other part with a pad on each net -- two isolated shells, pad 2 on AGND and pad 4
+    # on DGND, no copper between them. It is declared here by name, not allowed by prefix; it
+    # is not a tie (the disjoint-pins check above holds), and the DACs and audio ADC that
+    # Task 4 adds are declared the same way when they land.
+    ISOLATED_SHELL_BODIES = {"J59"}
+    bridging_refs = (agnd_refs & dgnd_refs) - ISOLATED_SHELL_BODIES
+    for body in ISOLATED_SHELL_BODIES:
+        check(
+            [n.pin for n in nets["AGND"] if n.ref == body] == ["2"]
+            and [n.pin for n in nets["DGND"] if n.ref == body] == ["4"],
+            f"{body}: expected exactly pad 2 on AGND and pad 4 on DGND (its two isolated shells)",
+        )
     check(
         len(bridging_refs) == 1,
         f"AGND and DGND should be joined by reference at EXACTLY one component (the star "

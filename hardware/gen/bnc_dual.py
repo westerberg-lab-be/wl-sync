@@ -89,6 +89,7 @@ class DualBncAllocator:
 
     def __init__(self) -> None:
         self._open_body: str | None = None
+        self._open_explicit: bool = False  # the open body was named by the caller
         self._pending_value: str | None = None
         self._pending_index: int | None = None
         self.bodies: list[str] = []
@@ -153,9 +154,33 @@ class DualBncAllocator:
         self._open_body = None
         return body, 2
 
+    def take_explicit(self, ref: str) -> tuple[str, int]:
+        """Port 1 of a body under a caller-chosen ref, consuming NO `next_ref("J")`; the
+        body's port 2 then consumes none either (nothing is burned). New bodies on a sheet
+        whose counters are pinned take out-of-band refs this way (rev B three-sided, Task 3:
+        J58 and J59)."""
+        assert self._open_body is None, f"{ref}: a body ({self._open_body}) is still open"
+        self._open_body = ref
+        self._open_explicit = True
+        self.bodies.append(ref)
+        self.ports += 1
+        return ref, 1
+
+    def _take_second_of_explicit(self) -> tuple[str, int]:
+        body = self._open_body
+        self._open_body = None
+        self._open_explicit = False
+        self.ports += 1
+        return body, 2
+
     def place_port(self, sch, value: str, x: float, y: float, footprint: str = BNC_DUAL_FOOTPRINT,
-                   spare: bool = False):
+                   spare: bool = False, ref: str | None = None):
         """Place the next port and return `(ref, centre_pin, shell_pin)`.
+
+        `ref=` on a port-1 call opens a body under that ref and consumes no `next_ref("J")`;
+        the following port-2 call (with `ref=None` or the same ref) takes its second port.
+        Passing a `ref` while a body is open under another ref, or mixing it with `spare`, is
+        an error.
 
         `spare=True` fills an odd sheet's leftover second port without consuming a refdes --
         see `take_spare()`.
@@ -173,7 +198,21 @@ class DualBncAllocator:
         appends exactly one entry per placement, so the index recorded at placement time
         addresses that entry unambiguously.
         """
-        ref, unit = self.take_spare() if spare else self.take(sch)
+        explicit, ref = ref, None
+        if explicit is not None:
+            assert not spare, "ref= and spare=True are exclusive"
+            if self._open_body is None:
+                ref, unit = self.take_explicit(explicit)
+            else:
+                assert self._open_explicit and explicit == self._open_body, (
+                    f"ref={explicit!r} given while body {self._open_body!r} is open")
+                ref, unit = self._take_second_of_explicit()
+        elif spare:
+            ref, unit = self.take_spare()
+        elif self._open_body is not None and self._open_explicit:
+            ref, unit = self._take_second_of_explicit()
+        else:
+            ref, unit = self.take(sch)
         pins = sch.place(BNC_DUAL_LIB, BNC_DUAL_SYM, ref, value, x, y, unit=unit, footprint=footprint)
         centre_pad, shell_pad = self._PORT_PADS[unit]
         assert centre_pad in pins and shell_pad in pins, (

@@ -529,6 +529,22 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str]) -> list[str]:
         f"either _BUF net."
     )
 
+    # --- Rev B three-sided, Task 3: the camera-PC barcode copy. U74's channel 3 (A3 pin 5 on
+    # BARCODE_RAW, Y3 pin 15 on BARCODE_CAM_BUF) -> one 47R -> BARCODE_CAM, which J59 carries. ---
+    cam_buf = _walk_buffered_channel(nets, values, "BARCODE_RAW", "BARCODE_CAM_BUF", "SN74AHCT541PW")
+    check(cam_buf == "U74", f"BARCODE_CAM_BUF is driven by {cam_buf}, expected U74 (channel 3)")
+    check(
+        any(n.ref == "U74" and n.pin == "15" for n in nets["BARCODE_CAM_BUF"]),
+        "BARCODE_CAM_BUF is not on U74 pin 15 (Y3)",
+    )
+    cam_r = _find_bridging_resistor(nets, "BARCODE_CAM_BUF", "BARCODE_CAM")
+    check(values.get(cam_r) == "47", f"{cam_r} (barcode camera copy series) is {values.get(cam_r)!r}, expected '47'")
+    check(
+        {n.ref for n in nets["BARCODE_CAM_BUF"]} == {"U74", cam_r},
+        f"BARCODE_CAM_BUF has loads besides {cam_r}: {nets['BARCODE_CAM_BUF']}",
+    )
+    summary.append(f"Barcode camera copy confirmed: BARCODE_RAW -> U74 channel 3 -> BARCODE_CAM_BUF -> {cam_r}(47R) -> BARCODE_CAM.")
+
     # --- Barcode fan-out reaches exactly 5 loads (this task's own brief: "5 loads -- NI
     # opto, Intan opto, and three spare positions" -- this sheet's own 5 placeholder
     # headers, Task 9's own commit), each a DISTINCT reference, AND NOT ONE OF THEM AN
@@ -856,6 +872,17 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str]) -> 
     ]
     msg = _assert_fails(hb_collision, good_values, "collides with one of", "BARCODE_HB reusing BARCODE_PI's own output pin")
     results.append(f"Barcode heartbeat LED channel collision (BARCODE_HB reusing BARCODE_PI's own {hb_buf_ref} output pin): caught -- {msg}")
+
+    # Task 3: the barcode camera copy's series resistor at 100 ohm, and its buffer input
+    # tied off (channel 3's A3 pin 5 moved off BARCODE_RAW onto DGND).
+    wrong_r = dict(good_values)
+    wrong_r["R279"] = "100"
+    msg = _assert_fails(good_nets, wrong_r, "expected '47'", "R279 (barcode camera copy series) 47->100")
+    results.append(f"Barcode camera copy series resistor wrong (47 -> 100 ohm): caught -- {msg}")
+    tied = copy.deepcopy(good_nets)
+    tied["BARCODE_RAW"] = [n for n in tied["BARCODE_RAW"] if not (n.ref == "U74" and n.pin == "5")]
+    msg = _assert_fails(tied, good_values, "must sit on BARCODE_RAW", "U74 pin 5 (A3) moved off BARCODE_RAW")
+    results.append(f"Barcode camera copy input off BARCODE_RAW: caught -- {msg}")
 
     # PD1_COMP's PFI copy taking its input from the wrong net: the buffer output stays on
     # PD1_COMP_PFI_BUF, but its partner input moves off PD1_COMP onto DGND (a tied-off

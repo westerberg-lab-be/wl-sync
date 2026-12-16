@@ -419,6 +419,14 @@ CAM_SERIES_REFS = {"CAM_SYNC_EYE": "R198", "CAM_SYNC_BEH1": "R199",
 FRAME_EYE_BNC_NET = "CAM_FRAME_EYE_BNC"
 X_CAM_SERIES = GRID(330)                   # series-R column, between buffer and BNC
 X_TRIGBUF2, Y_TRIGBUF2 = GRID(300), GRID(300)  # U74, below the existing trigger buffer
+# REV B THREE-SIDED, TASK 3: the barcode copy for the camera PC. U74 channel 3 (A3 pin 5 on
+# BARCODE_RAW, Y3 pin 15) -> 47 ohm (CAM_SERIES_OHMS, as the five CAM_SYNC outputs; K-7) ->
+# BARCODE_CAM, which J59's second port carries (placed on analog-ni). Out-of-band ref R279
+# (R276-R278 are the analog copies' 100 ohms). Channel 4 is reserved for Task 5's eye-box
+# barcode transmitter; channels 5-7 stay spare.
+BARCODE_CAM_CHANNEL = 3
+BARCODE_CAM_SERIES_REF = "R279"
+X_BARCODE_CAM_R, Y_BARCODE_CAM_R = GRID(345), GRID(300)
 
 X_BNC, Y_BNC0 = GRID(360), GRID(210)       # 5 camera-trigger BNC positions
 X_NOTE4, Y_NOTE4 = GRID(300), GRID(280)    # barcode/camera fan-out note
@@ -789,12 +797,18 @@ def _place_trigger_buffer_and_fanout(sch, refs):
         refs["frame_time_bnc"] = spare_body
 
     # U74: the three extra behaviour camera-sync channels, all from the SAME BARCODE_RAW
-    # input channel 2 already takes. Five channels spare.
+    # input channel 2 already takes, plus channel 3, the camera-PC barcode copy (Task 3).
+    # Channel 4 is reserved (eye-box barcode Tx, Task 5); 5-7 spare.
     place_octal_buffer(
         sch, "74xx", "74AHCT541", "SN74AHCT541PW", X_TRIGBUF2, Y_TRIGBUF2, "+5V",
-        {i: ("BARCODE_RAW", f"CAM_SYNC_BEH{i + 2}_BUF") for i in range(3)},
+        {**{i: ("BARCODE_RAW", f"CAM_SYNC_BEH{i + 2}_BUF") for i in range(3)},
+         BARCODE_CAM_CHANNEL: ("BARCODE_RAW", "BARCODE_CAM_BUF")},
         refs, "trigger_buf2", FOOTPRINT_TSSOP20,
         ref=CAM_BEH_EXTRA_BUF_REF, cap_ref=CAM_BEH_EXTRA_BUF_CAP,
+    )
+    refs["barcode_cam_series_r"] = two_pin(
+        sch, "Device", "R", "R", CAM_SERIES_OHMS, X_BARCODE_CAM_R, Y_BARCODE_CAM_R,
+        "BARCODE_CAM_BUF", "BARCODE_CAM", footprint=FOOTPRINT_R, ref=BARCODE_CAM_SERIES_REF,
     )
 
     for line_idx, line in enumerate([

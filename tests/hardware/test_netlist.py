@@ -4023,6 +4023,190 @@ def test_audio_taps_internal_fires_when_the_body_returns(nodes, values):
         _check_audio_taps_internal(nodes, dict(values) | {"J57": "Dual panel BNC"})
 
 
+# --- the camera-PC copies (rev B three-sided, Task 3) ---------------------------------------
+
+CAM_SOURCES = ("A_MIC", "A_MIC2", "A_ACC")
+_QUAD_OUT_TO_IN = {"1": ("3", "2"), "7": ("5", "6"), "8": ("10", "9"), "14": ("12", "13")}  # out -> (+, -)
+
+
+def _check_cam_copies(nodes, values) -> None:
+    """Each camera copy is one OPA4192 follower on `+` = the source, then one 100 ohm, onto
+    `<src>_CAM`. Nothing else is on `<src>_CAM_BUF`: one buffer per cable
+    (gen_breakout_analog_ni.py: never one op-amp output into two cables)."""
+    for src in CAM_SOURCES:
+        buf, cam = f"{src}_CAM_BUF", f"{src}_CAM"
+        on_buf = {(r, p) for r, p, *_ in nodes[buf]}
+        amps = {(r, p) for r, p in on_buf if values.get(r) == "OPA4192IDR"}
+        assert len(amps) == 2, f"{buf}: expected one follower (its output and its - input), found {sorted(amps)}"
+        outs = [(r, p) for r, p in amps if p in _QUAD_OUT_TO_IN]
+        assert len(outs) == 1, f"{buf}: the follower's output pin is not on it exactly once: {sorted(amps)}"
+        u, out = outs[0]
+        plus, minus = _QUAD_OUT_TO_IN[out]
+        assert amps == {(u, out), (u, minus)}, f"{buf}: the follower is not wired as a unity-gain buffer: {sorted(amps)}"
+        assert _pin_is_on(nodes, src, u, plus), f"{u} pin {plus} (the + input of the {src} copy) is not on {src}"
+        rest = on_buf - amps
+        assert len(rest) == 1 and next(iter(rest))[1] == "1" and values[next(iter(rest))[0]] == "100", (
+            f"{buf}: expected exactly one 100 ohm (pin 1) besides the follower, found {sorted(rest)}"
+        )
+        series = next(iter(rest))[0]
+        assert {(r, p) for r, p, *_ in nodes[cam]} >= {(series, "2")}, f"{series} does not reach {cam}"
+        assert [r for r, _p, *_ in nodes[cam] if r.startswith("R")] == [series], f"{cam} has more than {series} on it"
+        loads = [x for x in nodes[src] if values.get(x[0]) == "OPA4192IDR" and x[1] == plus and x[0] == u]
+        assert len(loads) == 1
+
+
+def test_cam_copies(nodes, values):
+    _check_cam_copies(nodes, values)
+
+
+def test_cam_copies_fire_on_a_shared_follower(nodes, values):
+    """Two cables on one follower: mic 2's 100 ohm (R277) moved onto mic 1's buffer net."""
+    corrupted = dict(nodes)
+    r277 = [x for x in nodes["A_MIC2_CAM_BUF"] if x[0] == "R277"]
+    corrupted["A_MIC_CAM_BUF"] = list(nodes["A_MIC_CAM_BUF"]) + r277
+    with pytest.raises(AssertionError, match=r"A_MIC_CAM_BUF: expected exactly one 100 ohm"):
+        _check_cam_copies(corrupted, values)
+
+
+def test_cam_copies_fire_on_a_follower_off_its_source(nodes, values):
+    corrupted = dict(nodes)
+    corrupted["A_ACC"] = [x for x in nodes["A_ACC"] if not (x[0] == "U37" and x[1] == "12")]
+    with pytest.raises(AssertionError, match=r"A_ACC copy\) is not on A_ACC"):
+        _check_cam_copies(corrupted, values)
+
+
+CAM_BODY_PADS = {
+    "J58": {"1": "A_MIC_CAM", "2": "AGND", "3": "A_MIC2_CAM", "4": "AGND"},
+    "J59": {"1": "A_ACC_CAM", "2": "AGND", "3": "BARCODE_CAM", "4": "DGND"},
+}
+SHEETS_DIR = Path(__file__).parents[2] / "hardware" / "breakout" / "sheets"
+
+
+def _symbol_footprint(ref: str) -> str:
+    """The Footprint property of the placed symbol `ref`, read from the sheets (the contract
+    snapshot carries no footprints)."""
+    for sheet in sorted(SHEETS_DIR.glob("*.kicad_sch")):
+        text = sheet.read_text()
+        for m in re.finditer(r'\(property "Reference" "%s"' % re.escape(ref), text):
+            start = text.rfind("(symbol (lib_id", 0, m.start())
+            if start < 0:
+                start = text.rfind("(symbol\n", 0, m.start())
+            fp = re.search(r'\(property "Footprint" "([^"]*)"', text[start:m.start() + 400])
+            if fp:
+                return fp.group(1)
+    raise AssertionError(f"{ref} has no placed symbol with a footprint on any sheet")
+
+
+def _check_cam_copy_bodies(nodes, footprint_of) -> None:
+    for body, pads in CAM_BODY_PADS.items():
+        assert footprint_of(body) == "wl-sync:BNC_Dual_RA_Isolated", f"{body} is not a BNC_Dual_RA_Isolated"
+        for pad, net in pads.items():
+            assert _pin_is_on(nodes, net, body, pad), f"{body} pad {pad} is not on {net}"
+        on_body = {n for n, v in nodes.items() if any(r == body for r, *_ in v)}
+        assert on_body == set(pads.values()), f"{body} reaches {sorted(on_body)}, expected {sorted(set(pads.values()))}"
+
+
+def test_cam_copy_bodies(nodes):
+    _check_cam_copy_bodies(nodes, _symbol_footprint)
+
+
+def test_cam_copy_bodies_fire_on_shells_swapped(nodes):
+    """J59's shells swapped: the ACC port's shell on DGND and the barcode port's on AGND."""
+    corrupted = dict(nodes)
+    corrupted["AGND"] = [x for x in nodes["AGND"] if x[:2] != ("J59", "2")] + [x for x in nodes["DGND"] if x[:2] == ("J59", "4")]
+    corrupted["DGND"] = [x for x in nodes["DGND"] if x[:2] != ("J59", "4")] + [x for x in nodes["AGND"] if x[:2] == ("J59", "2")]
+    with pytest.raises(AssertionError, match=r"J59 pad 2 is not on AGND"):
+        _check_cam_copy_bodies(corrupted, _symbol_footprint)
+
+
+def test_cam_copy_bodies_fire_on_a_plain_footprint(nodes):
+    with pytest.raises(AssertionError, match=r"J58 is not a BNC_Dual_RA_Isolated"):
+        _check_cam_copy_bodies(nodes, lambda ref: "wl-sync:BNC_Dual_RA")
+
+
+def _check_barcode_cam_copy(nodes, values) -> None:
+    assert _pin_is_on(nodes, "BARCODE_RAW", "U74", "5"), "U74 pin 5 (A3) is not on BARCODE_RAW"
+    assert _pin_is_on(nodes, "BARCODE_CAM_BUF", "U74", "15"), "U74 pin 15 (Y3) is not on BARCODE_CAM_BUF"
+    bridges = _bridging_resistor_refs(nodes, "BARCODE_CAM_BUF", "BARCODE_CAM")
+    assert len(bridges) == 1 and values[next(iter(bridges))] == "47", (
+        f"expected one 47 ohm from BARCODE_CAM_BUF to BARCODE_CAM, found {sorted(bridges)}"
+    )
+    assert {r for r, *_ in nodes["BARCODE_CAM_BUF"]} == {"U74", next(iter(bridges))}, "BARCODE_CAM_BUF has another load"
+    for y, net in (("18", "CAM_SYNC_BEH2_BUF"), ("17", "CAM_SYNC_BEH3_BUF"), ("16", "CAM_SYNC_BEH4_BUF")):
+        assert _pin_is_on(nodes, net, "U74", y), f"U74 channel on pin {y} is no longer on {net}"
+
+
+def test_barcode_cam_copy(nodes, values):
+    _check_barcode_cam_copy(nodes, values)
+
+
+def test_barcode_cam_copy_fires_on_a_100_ohm(nodes, values):
+    with pytest.raises(AssertionError, match=r"expected one 47 ohm"):
+        _check_barcode_cam_copy(nodes, dict(values) | {"R279": "100"})
+
+
+def test_barcode_cam_copy_fires_on_a_moved_channel(nodes, values):
+    corrupted = dict(nodes)
+    corrupted["CAM_SYNC_BEH3_BUF"] = [x for x in nodes["CAM_SYNC_BEH3_BUF"] if x[:2] != ("U74", "17")]
+    with pytest.raises(AssertionError, match=r"U74 channel on pin 17"):
+        _check_barcode_cam_copy(corrupted, values)
+
+
+# Parts that legitimately straddle AGND and DGND with separate pins, by their datasheets: the
+# DACs and the audio ADC. Task 4 adds them here; none is on the board yet.
+AGND_DGND_STRADDLERS_TASK_4: set[str] = set()
+
+
+def _check_only_nt1_and_j59_join_agnd_and_dgnd(nodes) -> None:
+    joined = {r for r, *_ in nodes["AGND"]} & {r for r, *_ in nodes["DGND"]}
+    allowed = {"NT1", "J59"} | AGND_DGND_STRADDLERS_TASK_4
+    assert joined == allowed, f"parts on both AGND and DGND: {sorted(joined)}, expected {sorted(allowed)}"
+
+
+def test_only_nt1_and_j59_join_agnd_and_dgnd(nodes):
+    _check_only_nt1_and_j59_join_agnd_and_dgnd(nodes)
+
+
+def test_only_nt1_and_j59_join_agnd_and_dgnd_fires_on_any_other_part(nodes):
+    corrupted = dict(nodes)
+    corrupted["DGND"] = list(nodes["DGND"]) + [("J58", "2", "", "passive")]  # J58's AGND shell also on DGND
+    with pytest.raises(AssertionError, match=r"parts on both AGND and DGND"):
+        _check_only_nt1_and_j59_join_agnd_and_dgnd(corrupted)
+
+
+def test_only_nt1_and_j59_join_agnd_and_dgnd_fires_when_j59_is_missing(nodes):
+    corrupted = dict(nodes)
+    corrupted["DGND"] = [x for x in nodes["DGND"] if x[0] != "J59"]
+    with pytest.raises(AssertionError, match=r"parts on both AGND and DGND"):
+        _check_only_nt1_and_j59_join_agnd_and_dgnd(corrupted)
+
+
+def _check_task_pc_bank_refs_kept(nodes, values) -> None:
+    for u in ("U35", "U36", "U37"):
+        assert values.get(u) == "OPA4192IDR", f"{u} is not the OPA4192 it was"
+    # unit 1 of U37 is still the last task-PC channel; units 2-4 (outputs 7, 8, 14) are the copies
+    assert _pin_is_on(nodes, "A_MISC3_TPC_BUF", "U37", "1"), "U37 unit 1 is no longer the A_MISC3 task-PC follower"
+    for pin, src in (("7", "A_MIC"), ("8", "A_MIC2"), ("14", "A_ACC")):
+        assert _pin_is_on(nodes, f"{src}_CAM_BUF", "U37", pin), f"U37 pin {pin} is not the {src} camera follower"
+
+
+def test_task_pc_bank_refs_kept(nodes, values):
+    _check_task_pc_bank_refs_kept(nodes, values)
+
+
+def test_task_pc_bank_refs_kept_fires_on_a_renumbered_bank(nodes, values):
+    renumbered = {k: v for k, v in values.items() if k != "U37"} | {"U137": values["U37"]}
+    with pytest.raises(AssertionError, match=r"U37 is not the OPA4192"):
+        _check_task_pc_bank_refs_kept(nodes, renumbered)
+
+
+def test_task_pc_bank_refs_kept_fires_on_a_follower_in_the_wrong_unit(nodes, values):
+    corrupted = dict(nodes)
+    corrupted["A_MIC_CAM_BUF"] = [x for x in nodes["A_MIC_CAM_BUF"] if x[:2] != ("U37", "7")] + [("U37", "14", "", "output")]
+    with pytest.raises(AssertionError, match=r"U37 pin 7 is not the A_MIC camera follower"):
+        _check_task_pc_bank_refs_kept(corrupted, values)
+
+
 # --- the ref delta ------------------------------------------------------------------------
 
 # The refs rev B three-sided Task 2 removes from e7f0248's 555 (the frozen map): the coax side of
@@ -4042,6 +4226,11 @@ REVB3_REMOVED = {
 REVB3_NEW_FLOOR = {"R": 266, "C": 165, "D": 50, "U": 77, "J": 58}
 # R47: 11.0k -> 10.0k 0.1 % (fix round 1: the 1k it was sized for left, gain 1.048 -> 1.000).
 # R221, R222: 100 -> 1k (fix round 1: matched to the shield legs R274/R275).
+# Task 2: mic 2 (R266-R273, C165-C170, U77) and the taps' shield legs R274/R275. Task 3: the
+# camera copies' 100 ohms R276-R278, the barcode copy's 47 ohm R279, and bodies J58, J59.
+REVB3_ADDED = (
+    {f"R{n}" for n in range(266, 280)} | {f"C{n}" for n in range(165, 171)} | {"U77", "J58", "J59"}
+)
 REVB3_CHANGED = {"R47", "R48", "R49", "R50", "R51", "R221", "R222"}
 
 
@@ -4060,9 +4249,8 @@ def _check_revb3_ref_delta(contract_values: dict[str, str]) -> None:
         )
     changed = {r for r in set(frozen) & set(contract_values) if frozen[r] != contract_values[r]}
     assert changed == REVB3_CHANGED, f"values changed on {sorted(changed)}, expected only {sorted(REVB3_CHANGED)}"
-    assert len(added) == 17, (
-        f"expected mic 2's 15 new parts (R266-R273, C165-C170, U77) and the taps' R274/R275, found {sorted(added)}"
-    )
+    assert added == REVB3_ADDED, f"new refs differ: unexpected {sorted(added - REVB3_ADDED)}, missing {sorted(REVB3_ADDED - added)}"
+    assert len(added) == 23
 
 
 def test_revb3_ref_delta(values):

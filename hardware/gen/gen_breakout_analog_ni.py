@@ -134,6 +134,7 @@ and all four sibling sheets to already exist on disk.
 """
 from pathlib import Path
 
+from bnc_dual import DualBncAllocator
 from kicad_sch import (
     Sch,
     find_root_uuid,
@@ -155,6 +156,7 @@ FOOTPRINT_R = "Resistor_SMD:R_0603_1608Metric"
 FOOTPRINT_C_SMALL = "Capacitor_SMD:C_0603_1608Metric"
 FOOTPRINT_SOIC14 = "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm"          # OPA4192IDR (OPA4197xD stand-in)
 FOOTPRINT_MDR68 = "wl-sync:MDR68_Male_RightAngle"                  # recording NI Connector 0
+FOOTPRINT_BNC = "wl-sync:BNC_Dual_RA_Isolated"                     # camera-PC copy bodies J58, J59
 
 # ---------------------------------------------------------------------------
 # Layout grid -- 1.27mm (KiCad's schematic connection grid), same GRID() helper every
@@ -183,6 +185,9 @@ X_BUF_NI = GRID(60)    # NI bank: real-channel op-amp units
 X_R_NI = GRID(85)      # NI bank: 100R series resistors
 X_BUF_TPC = GRID(140)  # TPC bank: real-channel op-amp units (own column, own bank)
 X_R_TPC = GRID(165)    # TPC bank: 100R series resistors
+
+X_BNC_CAM = GRID(195)  # camera-PC copy BNC bodies (rev B three-sided, Task 3): its own
+# column, clear of the TPC series resistors (165) and the MDR68's own pins (219.84 and up).
 
 X_CONN, Y_CONN = GRID(230), GRID(90)  # recording NI Connector 0 (MDR68) -- its own block,
 # far enough from both buffer banks' own columns (60/85/140/165) that its own pin X's
@@ -223,6 +228,34 @@ TPC_CHANNEL_NAMES = [
 ]
 assert len(TPC_CHANNEL_NAMES) == 9
 assert all(n is None or n in ALL_16_NETS for n in TPC_CHANNEL_NAMES)
+
+# REV B THREE-SIDED, TASK 3: the camera-PC copies. U37's units 2-4 (the task-PC bank's slots
+# 9-11, until now tied-off spares) buffer the mic 1, mic 2 and ACC sources for the camera
+# PC's DAQ: source -> follower -> 100 ohm -> `<src>_CAM`. One follower per cable
+# (module docstring: never one op-amp output into two cables). They sit in the task-PC
+# bank's packages and take that bank's rails, but are NOT task-PC signals: their nets end
+# in _CAM, not _TPC, and reach J58/J59 on this sheet (`CAM_SUFFIX`).
+CAM_CHANNEL_NAMES = ["A_MIC", "A_MIC2", "A_ACC"]
+CAM_SUFFIX = "_CAM"
+TPC_BANK_CHANNELS = TPC_CHANNEL_NAMES + CAM_CHANNEL_NAMES
+assert len(TPC_BANK_CHANNELS) == 12
+assert all(n in ALL_16_NETS for n in CAM_CHANNEL_NAMES)
+# Explicit out-of-band refs for the three 100 ohm resistors (this sheet's R counter is
+# pinned and its range spent; R276-R278 follow R275). None entries mint normally.
+CAM_SERIES_R_REFS = ["R276", "R277", "R278"]
+TPC_BANK_R_REFS = [None] * 9 + CAM_SERIES_R_REFS
+# The two camera-copy bodies, on explicit refs above the board-wide J maximum (J57 was
+# the highest; it is gone, and removed refs are not reused, so J58 and J59 are new).
+CAM_BODY_REFS = ("J58", "J59")
+# (body, source net, shell net, description), in port order: J58 = [MIC1, MIC2] on AGND
+# shells; J59 = [ACC on an AGND shell, BARCODE on a DGND shell]. J59 is the second part
+# with pads on both AGND and DGND (ruling 158).
+CAM_PORTS = [
+    ("J58", "A_MIC_CAM", "AGND", "Camera PC copy: mic 1 (BNC)"),
+    ("J58", "A_MIC2_CAM", "AGND", "Camera PC copy: mic 2 (BNC)"),
+    ("J59", "A_ACC_CAM", "AGND", "Camera PC copy: accelerometer (BNC)"),
+    ("J59", "BARCODE_CAM", "DGND", "Camera PC copy: barcode (BNC)"),
+]
 
 # AI-channel-number assignment (this sheet's own declared choice -- see module docstring).
 NI_CHANNELS = list(zip(ALL_16_NETS, range(16)))
@@ -283,7 +316,7 @@ def decouple(sch, x, y, rail):
 # ---------------------------------------------------------------------------
 
 
-def buffer_bank(sch, x_buf, x_r, y0, channels, suffix, spare_tag, r_refs=None):
+def buffer_bank(sch, x_buf, x_r, y0, channels, suffix, spare_tag, r_refs=None, suffix_for=None):
     """One bank of unity-gain buffer channels, 4 real op-amp units per OPA4192-value quad
     IC package, `ceil(len(channel_names)/4)` packages total. Each real channel: source net
     (`channel_names[i]`) -> op-amp `"+"` (unity-gain follower -- `"-"` shorted directly to
@@ -301,8 +334,12 @@ def buffer_bank(sch, x_buf, x_r, y0, channels, suffix, spare_tag, r_refs=None):
     given, is one explicit ref per position (None entries mint normally): new parts on this
     sheet take out-of-band refs this way, as other sheets' generators do.
 
+    `suffix_for` maps a source net to its own final-net suffix where it differs from the
+    bank's `suffix` (the camera copies in the task-PC bank end in `_CAM`, not `_TPC`).
+
     Returns the list of IC references placed, in package order.
     """
+    suffix_for = suffix_for or {}
     channel_names = channels
     ic_refs = []
     n = len(channel_names)
@@ -327,7 +364,7 @@ def buffer_bank(sch, x_buf, x_r, y0, channels, suffix, spare_tag, r_refs=None):
                 lbl(sch, x_buf, y, pins, roles["minus"], spare_net)
                 lbl(sch, x_buf, y, pins, roles["out"], spare_net)
                 continue
-            final_net = f"{name}{suffix}"
+            final_net = f"{name}{suffix_for.get(name, suffix)}"
             buf_net = f"{final_net}_BUF"
             lbl(sch, x_buf, y, pins, roles["plus"], name)
             lbl(sch, x_buf, y, pins, roles["minus"], buf_net)
@@ -364,6 +401,27 @@ def buffer_bank(sch, x_buf, x_r, y0, channels, suffix, spare_tag, r_refs=None):
         decouple(sch, x_buf - DECOUPLE_DX, y_power + DECOUPLE_DY, "-12V")
         ic_refs.append(ref)
     return ic_refs
+
+
+def place_camera_bodies(sch):
+    """J58 [mic 1, mic 2] and J59 [ACC, barcode]: two isolated dual BNCs for the camera
+    PC (design AMD1 goal 4). Port order and shells are CAM_PORTS. Each body takes an
+    explicit ref (no `next_ref("J")` consumed). The barcode copy's net comes from
+    pi-interface (U74 channel 3 through a 47 ohm): this sheet only places its BNC."""
+    alloc = DualBncAllocator.for_sheet(sch)
+    bodies = []
+    for i, (body, centre_net, shell_net, desc) in enumerate(CAM_PORTS):
+        y = GRID(Y0 + (9 + i) * ROW_DY)
+        ref, centre, shell = alloc.place_port(
+            sch, desc, X_BNC_CAM, y, footprint=FOOTPRINT_BNC,
+            ref=body if i % 2 == 0 else None,
+        )
+        assert ref == body, f"port {i} landed on {ref}, expected {body}"
+        sch.label(centre_net, *pin_pos(X_BNC_CAM, y, centre))
+        sch.label(shell_net, *pin_pos(X_BNC_CAM, y, shell))
+        if ref not in bodies:
+            bodies.append(ref)
+    return bodies
 
 
 def place_recording_ni_connector0(sch):
@@ -442,7 +500,11 @@ def build() -> tuple[Sch, dict]:
 
     refs["conn0_ni"] = place_recording_ni_connector0(sch)
     refs["ni_ic"] = buffer_bank(sch, X_BUF_NI, X_R_NI, Y0, ALL_16_NETS, "_NI", "NI")
-    refs["tpc_ic"] = buffer_bank(sch, X_BUF_TPC, X_R_TPC, Y0, TPC_CHANNEL_NAMES, "_TPC", "TPC")
+    refs["tpc_ic"] = buffer_bank(
+        sch, X_BUF_TPC, X_R_TPC, Y0, TPC_BANK_CHANNELS, "_TPC", "TPC",
+        r_refs=TPC_BANK_R_REFS, suffix_for={n: CAM_SUFFIX for n in CAM_CHANNEL_NAMES},
+    )
+    refs["cam_bodies"] = place_camera_bodies(sch)
 
     for line_idx, line in enumerate([
         "Analog NI fan-out (Task 10b) -- every one of the 16 A_* sources (Task 10a) gets",

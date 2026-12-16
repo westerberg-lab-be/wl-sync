@@ -531,7 +531,12 @@ note = """F4 is NOT re-rated: at 26 LEDs the rail's maximum is 642 mA, and 1206L
 at once, and the rev-A logic and TMR shares, which rev B only shrinks. Rev A's 615 mA was
 the same sum with its LEDs nearer their typical current; at its 30 LEDs this method gives
 about 699 mA. The external supply's +5 V requirement follows: 0.65 A, with the +-2 %
-tolerance finding F1 made load-bearing."""
+tolerance finding F1 made load-bearing.
+Rev B three-sided, Task 3 (2026-12-16): U74 channel 3 now drives BARCODE_CAM through R279 (47
+ohm) into the camera PC's DAQ. The load is AC-coupled in effect: a DAQ input draws no DC from a
+0 to 5 V logic line, and the buffer's quiescent current is the same with or without it. As a
+bound only, [engineering judgment], not a figure from the DAQ's sheet: a 10 kohm input would be
+5 V / 10.047 kohm = 0.5 mA, 0.3 % of logic_max_ma. No term is added to the budget."""
 
 [yageo_rt0603_precision]
 # Rev B three-sided, Task 2 (2026-12-13): the microphone filter's two new values (7.32k, 14.0k) and

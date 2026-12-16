@@ -97,11 +97,16 @@ join `FAN_RTN`, `CHASSIS_GND` and `ISO_5V_RTN` to their planes (NET:261–264).
 The design review's net-tie item still says the board places exactly one `NetTie_2` and the BOM
 lists exactly one `NT` reference (DR:87–95). That text
 is stale. What it protects still holds: `NT1` is the only component with pins on both `AGND`
-and `DGND`.
+and `DGND`, bar one. **Rev B three-sided (2026-12-16, ruling 158):** `J59`, the camera-PC copy
+body that carries [ACC, BARCODE], is a second part with pads on both: pad 2 (the ACC port's
+shell) is `AGND` and pad 4 (the barcode port's shell) is `DGND`. The body is `bnc_dual_isolated`,
+each shell is its own pad, and no copper on the body or the board joins the two. The DACs and
+the audio ADC (Task 4) will be declared the same way where their datasheets give separate analog
+and digital ground pins.
 
 | ID | Constraint | Source |
 |---|---|---|
-| G-1 | `AGND` and `DGND` join at `NT1` and nowhere else: no second tie, no stitching via between the two pours, no pour overlap, no shared component pad, no mounting-hardware path. | PLAN:920–921; SPEC:303; NET:261, 942, 2040; DR:87–95 for the intent (its count is stale, as above) |
+| G-1 | `AGND` and `DGND` join at `NT1` and nowhere else: no second tie, no stitching via between the two pours, no pour overlap, no shared component pad, no mounting-hardware path. **Rev B three-sided (ruling 158):** `J59` is the one other part with a pad on each (isolated shells, no copper between them); the DACs and the audio ADC are the straddlers Task 4 declares; none is a tie. | PLAN:920–921; SPEC:303; NET:261, 942, 2040; DR:87–95 for the intent (its count is stale, as above) |
 | G-2 | `NT1` sits at the supply inlet header `J1`. | PLAN:920–921 ("star tie at the power inlet only"); PLAN:486; GENPWR:566; `power.kicad_sch`:3289 and :3099 |
 | G-3 | `FAN_RTN` joins `DGND` only at `NT2`. `CHASSIS_GND` joins `DGND` only at `NT3`. `ISO_5V_RTN` joins `INTAN_GND` only at `NT4`. Route each of the three as its own trace or island, and never flood it into the plane it ties to. | NET:262–264, 2762, 2036, 2963; `power.kicad_sch`:3289, :3039; SPEC:518–520; PA:322–325 |
 | G-4 | `NT2` is placed at the inlet beside `NT1`, so the fan feed and return are star-connected there and nowhere else. | SPEC:892–897 ("star-connected at the power inlet only"). "Beside `NT1`" is **[engineering judgment]**: the source names the inlet, not a position at it. |
@@ -254,12 +259,15 @@ Open question 22.
 ### 5.1 The barcode family
 
 The barcode leaves the sync module on `J7` pin 11 as `BARCODE_RAW` (NET:1931), one
-driver into eleven buffer inputs on `U15` and `U74`. From there it leaves the board at seven
+driver into twelve buffer inputs on `U15` and `U74`. From there it leaves the board at seven
 ports: to NI through `U60` (`BARCODE_BUF` → `BARCODE_NI` → `J45` pin 3), to Intan through `U64`
 (`BARCODE_INTAN_BUF` → `BARCODE_INTAN` → `R205` → `BARCODE_INTAN_BNC` → `J46` pin 3), and to
 five camera BNC ports (`CAM_SYNC_EYE` and `CAM_SYNC_BEH1` to `4` on `J13`, `J15` and `J17`). It
 also feeds five on-board 2-pin headers (`BARCODE_PI` on `J8` to `J12`) and the heartbeat LED
-(`BARCODE_HB`). NET:1883–1931 (the `BARCODE_*` nets), 1996–2028 (the `CAM_SYNC_*` nets).
+(`BARCODE_HB`). **Rev B three-sided (Task 3, ruling 158) adds an eighth port:** the camera-PC
+copy, `U74` channel 3 (A3 pin 5 on `BARCODE_RAW`, Y3 pin 15) as `BARCODE_CAM_BUF`, through `R279`
+(47 Ω) to `BARCODE_CAM`, on `J59`'s second port with a `DGND` shell. `U74` channel 4 is reserved
+for the eye-box barcode transmitter (Task 5); channels 5 to 7 are spare. NET:1883–1931 (the `BARCODE_*` nets), 1996–2028 (the `CAM_SYNC_*` nets).
 
 **"The opposite side of the board" has two readings, and the sources do not choose.** The
 plan's sentence is K-1. "Side" can mean the opposite lateral region of the board, or the
@@ -275,7 +283,7 @@ was meant.
 | K-3 | **Layer reading.** Analog channels are routed on L1 over the L2 AGND plane, and barcode-family nets on L6 (the bottom; rev A's L4). Where a barcode net runs on L6, the L5 copper above it is a DGND-domain rail (`+5V` or `+3V3`), never `+12V` or `-12V`. | **[engineering judgment]** This is the other reading of K-1. A bottom-layer trace's return current flows in the adjacent power layer, so that copper must belong to the digital domain. Two costs follow from the rest of this document: every part is on L1 (S-4), so each barcode pin needs a via; and L6's reference is a power plane, not a ground plane. |
 | K-4 | **Front edge, re-derived for the corrected faces.** The barcode cannot be kept off the front edge: `J45` pin 3 and `J46` pin 3 are front-face barcode ports. The rule becomes: the two isolated-side nets (`BARCODE_NI`; `BARCODE_INTAN` and `BARCODE_INTAN_BNC`) take the shortest path from `U60` and `U64` to their connectors, inside their own islands, and inside the Intan island they stay clear of `INTAN_AO*` and the `INA105`s. Every DGND-side barcode net stays away from the Intan analog outputs (`J37` to `J43` and the eight `INA105`s) and from `J36`. On the front face, the `J46` body goes at the end of the Intan group farthest from `J37` to `J43`. **Rev B (2026-12-07):** `U65` now carries the barcode and the stim trigger: it goes at the island's left end, farthest from `U39` and `U41`; `J46` at the left of the Intan group, farthest from `J43` (ruling 77). | **[engineering judgment]** The plan's reason is coupling into a headstage, and its front edge was the rig-sensor edge. SPEC §9.6 moved the Intan and recording-NI connectors there (GT-2), so the literal rule cannot be met and the reason is applied in its place. Pins: NET:250, 251, 1914, 1896, 1901. See Open question 3. |
 | K-5 | On the back face, the three camera-sync bodies (`J13`, `J15`, `J17`) go at the CM5 end of the BNC row and the five analog bodies (`J20`, `J22`, `J24`, `J26`, `J29`) at the far end, with `J6`, `J57` and the non-BNC connectors between them. | Both groups are on the back face (PE:36–42); SPEC:842–847. The ordering is **[engineering judgment]**: it is the only way to separate the two groups on a face that carries both. See Open question 3. |
-| K-6 | `U15` and `U74` are placed beside `J7`, so `BARCODE_RAW` is short. | NET:1931 (one driver, eleven inputs). Placement is **[engineering judgment]**: the net with the most loads should be the shortest. PA:273–276 gives the audit's reason the buffer stays with its source GPIO and its BNCs. |
+| K-6 | `U15` and `U74` are placed beside `J7`, so `BARCODE_RAW` is short. | NET:1931 (one driver, eleven inputs; twelve since rev B three-sided Task 3's `BARCODE_CAM_BUF`). Placement is **[engineering judgment]**: the net with the most loads should be the shortest. PA:273–276 gives the audit's reason the buffer stays with its source GPIO and its BNCs. |
 | K-7 | The five 47 Ω resistors `R198` to `R202` are placed at the buffer outputs, not at the BNCs. | NET:462–466; PA:267–284 (they are source terminations). "At the driver" is **[engineering judgment]**: a series termination works only at the source end. |
 | K-8 | `BARCODE_PI`'s five 2-pin headers (`J8` to `J12`) are grouped at `U15` on `DGND` with short stubs. | NET:1923, 227–231. Placement is **[engineering judgment]**: five unterminated stubs hang on one output. |
 | K-9 | `BARCODE_BUF` and `BARCODE_INTAN_BUF` approach `U60` and `U64` across `DGND` only. | NET:1883, 1905. **[engineering judgment]**, as K-2 applied to these two nets. |

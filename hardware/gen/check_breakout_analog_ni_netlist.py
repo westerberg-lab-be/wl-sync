@@ -316,6 +316,31 @@ def _check_9_tpc_channels(nets: dict[str, list[Node]], values: dict[str, str], n
     )
 
 
+CAM_COPIES = {"A_MIC": "J58", "A_MIC2": "J58", "A_ACC": "J59"}  # source -> body; rev B three-sided Task 3
+
+
+def _check_cam_copies(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
+    """Task 3: mic 1, mic 2 and ACC each get their OWN follower + 100 ohm onto `<src>_CAM`,
+    which lands on the camera-PC body (J58 for the mics, J59 for ACC). The followers are U37's
+    units 2-4. One buffer per cable: `<src>_CAM_BUF` holds exactly that follower's two pins and
+    the 100 ohm (checked by _check_one_buffered_channel)."""
+    followers = set()
+    for src, body in CAM_COPIES.items():
+        bref, cref = _check_one_buffered_channel(nets, values, src, f"{src}_CAM", f"{src} (camera copy)")
+        check(cref == body, f"{src}_CAM reaches {cref}, expected the camera-PC body {body}")
+        check(len(nets[f"{src}_CAM_BUF"]) == 3, f"{src}_CAM_BUF has {len(nets[f'{src}_CAM_BUF'])} nodes, expected the follower's 2 pins and the 100 ohm")
+        followers.add(bref)
+    check(followers == {"U37"}, f"the camera followers are on {sorted(followers)}, expected U37's units 2-4")
+    check(
+        len({p for src in CAM_COPIES for p in [n.pin for n in nets[f"{src}_CAM_BUF"] if n.ref == "U37" and n.pin in ("7", "8", "14")]}) == 3,
+        "the three camera followers are not on U37's units 2, 3 and 4 (outputs 7, 8, 14)",
+    )
+    for src in CAM_COPIES:
+        check(f"{src}_TPC" not in nets or not any(n.ref.startswith("R") for n in nets[f"{src}_TPC"]),
+              f"{src} reaches the task PC")
+    return f"Camera-PC copies: {sorted(CAM_COPIES)} each on their own U37 follower + 100 ohm onto J58/J59."
+
+
 def _check_asymmetry_preserved(nets: dict[str, list[Node]]) -> str:
     """The 8 channels that must NOT reach the task PC (pupil x2, photodiode x2, ambient,
     accelerometer, mic x2 -- spec's own deliberate asymmetry, this task's own explicit
@@ -374,16 +399,16 @@ def _check_buffer_ic_count(values: dict[str, str]) -> str:
 
 
 def _check_spare_tieoff(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
-    """The task-PC bank has 4 tied-off units: the 3 unused units of its 3rd (partial) package
-    (9 positions = 2 full packages + 1 with only 1 of 4 used) and, since rev B three-sided
-    Task 2, the unit of MISC1's removed position (TPC_SPARE6_FB). Each must be safely tied off: '+' to AGND (never
+    """The task-PC bank has 1 tied-off unit: MISC1's removed position (TPC_SPARE6_FB, rev B
+    three-sided Task 2). Its 3rd package's three formerly spare units are the camera-PC
+    copies since Task 3. Each tied-off unit must be safely tied off: '+' to AGND (never
     floating), '-'/OUT shorted together on a PRIVATE, uniquely-named net (never shared across
     spares, which would short two independent op-amp outputs together)."""
     spare_nets = sorted(n for n in nets if re.fullmatch(r"TPC_SPARE\d+_FB", n))
     check(
-        len(spare_nets) == 4 and TPC_TIED_OFF_SPARE_NET in spare_nets,
-        f"expected exactly 4 TPC spare tie-off nets (the 3 unused units of the partial package "
-        f"and MISC1's removed unit, {TPC_TIED_OFF_SPARE_NET}), found {len(spare_nets)}: {spare_nets}",
+        spare_nets == [TPC_TIED_OFF_SPARE_NET],
+        f"expected exactly 1 TPC spare tie-off net (MISC1's removed unit, {TPC_TIED_OFF_SPARE_NET}; "
+        f"the other three units are the camera copies), found {len(spare_nets)}: {spare_nets}",
     )
     for net in spare_nets:
         nodes = nets[net]
@@ -405,7 +430,7 @@ def _check_spare_tieoff(nets: dict[str, list[Node]], values: dict[str, str]) -> 
             f"{net}: {ref}'s own '+' input (pin {plus_pin}) is not tied to AGND -- a spare "
             f"buffer unit left with a floating, undefined input",
         )
-    return "All 4 spare task-PC buffer units safely tied off ('+' to AGND, '-'/OUT shorted on their own private net)."
+    return "The spare task-PC buffer unit safely tied off ('+' to AGND, '-'/OUT shorted on their own private net)."
 
 
 _GLOBAL_LABEL_RE = re.compile(r'\(global_label "([^"]+)"\s*\(shape \w+\)\s*\(at ([\-0-9.]+) ([\-0-9.]+)')
@@ -446,6 +471,7 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str]) -> list[str]:
     summary.append(_check_9_tpc_channels(nets, values, ni_conn_ref))
     summary.append(_check_misc1_removed(nets, values))
     summary.append(_check_mic2_on_ai13(nets, values, ni_conn_ref))
+    summary.append(_check_cam_copies(nets, values))
     summary.append(_check_asymmetry_preserved(nets))
     summary.append(_check_buffer_ic_count(values))
     summary.append(_check_spare_tieoff(nets, values))
@@ -540,12 +566,12 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str]) -> 
 
     # (7) A spare task-PC buffer unit's own '+' input left floating (AGND tie removed).
     no_tieoff = copy.deepcopy(good_nets)
-    spare_net = next(n for n in good_nets if re.fullmatch(r"TPC_SPARE\d+_FB", n) and n != TPC_TIED_OFF_SPARE_NET)
+    spare_net = TPC_TIED_OFF_SPARE_NET
     spare_ref = next(n.ref for n in good_nets[spare_net])
     spare_unit = _unit_for_pin(next(n.pin for n in good_nets[spare_net] if n.ref == spare_ref))
     plus_pin = QUAD_UNIT[spare_unit]["plus"]
     no_tieoff["AGND"] = [n for n in good_nets["AGND"] if not (n.ref == spare_ref and n.pin == plus_pin)]
-    msg = _assert_fails(no_tieoff, good_values, "floating, undefined input", f"{spare_ref}'s own spare unit '+' input tie to AGND removed")
+    msg = _assert_fails(no_tieoff, good_values, "is not tied to AGND", f"{spare_ref}'s own spare unit '+' input tie to AGND removed")
     results.append(f"Spare buffer unit left with a floating input (AGND tie removed): caught -- {msg}")
 
     # (8) Buffer package COUNT drifted from the expected 7 -- simulated by relabelling an
@@ -560,6 +586,16 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str]) -> 
     value_drift[extra_ref] = BUFFER_VALUE
     msg = _assert_fails(good_nets, value_drift, "expected exactly 7", f"{extra_ref} (an unrelated resistor) Value relabelled to {BUFFER_VALUE}, simulating a miscounted package")
     results.append(f"Buffer package count drifted from 7 (stray relabelled component): caught -- {msg}")
+
+    # (8b) Task 3: a camera copy's 100 ohm drifted, and a copy moved to the wrong body.
+    drifted = dict(good_values)
+    drifted["R277"] = "1k"
+    msg = _assert_fails(good_nets, drifted, "should be '100'", "R277 (mic 2 camera copy 100 ohm) 100->1k")
+    results.append(f"Camera copy series resistor drifted (100 ohm -> 1k): caught -- {msg}")
+    wrong_body = copy.deepcopy(good_nets)
+    wrong_body["A_ACC_CAM"] = [Node("J58" if n.ref == "J59" else n.ref, n.pin, n.pinfunction, n.pintype) for n in wrong_body["A_ACC_CAM"]]
+    msg = _assert_fails(wrong_body, good_values, "expected the camera-PC body J59", "A_ACC_CAM moved onto J58")
+    results.append(f"Camera copy on the wrong body: caught -- {msg}")
 
     # (9) Rev B three-sided, Task 2: AI13 back on MISC1 (A_MIC2_NI renamed A_MISC1_NI).
     renamed = copy.deepcopy(good_nets)
