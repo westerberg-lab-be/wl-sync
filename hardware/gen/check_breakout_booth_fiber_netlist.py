@@ -51,10 +51,10 @@ NC = None   # a pin that must be on no net (KiCad's "unconnected-(...)")
 
 # TI SLASEH2A pp.3-4 (RHB, 32 pins + thermal pad). OUTx with its SENSEPx (remote sense at the
 # part, ruling 159 (c)), SENSENx on AGND, CCOMPx open (no capacitive load over 2 nF, p.8), SDO
-# open (no readback), CLR to IOVDD ("Connect to IOVDD if unused"), RST pulled up, FAULT
+# on DAC_MISO, the MCU's SPI0 RX (readback, fix round 3, ruling 159 (o)), CLR to IOVDD ("Connect to IOVDD if unused"), RST pulled up, FAULT
 # open-drain to the shared pull-up. Thermal pad: "any internal PCB ground plane" -> AGND.
 _DAC_COMMON = {
-    "2": NC, "4": "AGND", "5": "AGND", "7": NC, "9": NC, "10": "DAC_SCLK", "11": "DAC_MOSI",
+    "2": NC, "4": "AGND", "5": "AGND", "7": NC, "9": "DAC_MISO", "10": "DAC_SCLK", "11": "DAC_MOSI",
     "13": "DAC_LDAC", "14": "DGND", "15": "+3V3_FIB", "16": "+3V3_FIB", "18": NC,
     "20": "AGND", "21": "AGND", "23": NC, "25": "AGND", "27": "-12V", "28": "+12V",
     "29": "AGND", "30": "+5V_FIB", "31": "DAC_FAULT", "32": "DAC_RST_N", "33": "AGND",
@@ -130,12 +130,12 @@ IC_PINS: dict[str, tuple[str, dict[str, str | None]]] = {
 
 # RP2350 datasheet p.14 (QFN-60, RP2354A). GPIO map (ruling 159 (d)): GPIO0-2 the links (PIO),
 # GPIO4/5 I2C0 SDA/SCL (p.541), GPIO10-13 the audio ADC's I2S and its system clock (GPOUT0 on
-# GPIO13), GPIO17-22 the DACs' SPI0 and control. Unused GPIO, USB and the QSPI data lines
+# GPIO13), GPIO16-22 the DACs' SPI0 (GPIO16 RX, both SDOs: fix round 3) and control. Unused GPIO, USB and the QSPI data lines
 # (the flash is in the package) are open (ruling 159 (k)).
 _MCU_GPIO = {
     0: "HUB_TX", 1: "HUB_RX", 2: "SPK_TX", 4: "I2C_SDA", 5: "I2C_SCL",
     10: "AADC_BCLK", 11: "AADC_LRCK", 12: "AADC_DOUT", 13: "AADC_SCKI",
-    17: "DAC_CS0", 18: "DAC_SCLK", 19: "DAC_MOSI", 20: "DAC_CS1", 21: "DAC_FAULT", 22: "DAC_LDAC",
+    16: "DAC_MISO", 17: "DAC_CS0", 18: "DAC_SCLK", 19: "DAC_MOSI", 20: "DAC_CS1", 21: "DAC_FAULT", 22: "DAC_LDAC",
     6: "MCU_HEARTBEAT",        # fix round 2: the sentinel gate's heartbeat
 }
 _MCU_GPIO_PIN = {
@@ -196,10 +196,13 @@ PASSIVES: dict[str, tuple[str, set[str]]] = {
     "C220": ("22nF C0G", {"LINK_RC_HUB", "DGND"}),        # CEXT
     "R306": ("220k", {"+5V_FIB", "LINK_RC_HB"}),
     "C221": ("22nF C0G", {"LINK_RC_HB", "DGND"}),
-    "R307": ("100k", {"+5V_FIB", "LINK_POR"}),            # p.15, Fig 14: no pulse at power-up
+    # nRD's RC (p.15, Fig 14). Its rise is itself a trigger with nA low and nB high (Table 3), so
+    # the hub one-shot fires once at power-up (HUB_RX is high while the fiber is dark); the
+    # heartbeat one-shot does not, as MCU_HEARTBEAT is held low (R309; ruling 159 (o)).
+    "R307": ("100k", {"+5V_FIB", "LINK_POR"}),
     "C222": ("100nF", {"LINK_POR", "DGND"}),
     "R308": ("47k", {"+5V_FIB", "LINK_VALID"}),           # the AND's pull-up
-    "R309": ("100k", {"MCU_HEARTBEAT", "DGND"}),          # heartbeat low through reset and boot
+    "R309": ("100k", {"MCU_HEARTBEAT", "DGND"}),          # heartbeat low from reset until verified (159 (o))
     "C209": ("10uF", {"AADC_VREF", "AGND"}),
 }
 
@@ -316,7 +319,7 @@ def self_test(nets: dict[str, list[Node]], values: dict[str, str]) -> list[str]:
     msg = _assert_fails(_move(nets, "D52", "3", "LINK_Q_HUB"), values, "D52 (BAT54S) pin 3", "both AND legs on HUB_RX")
     results.append(f"Both AND legs on the hub one-shot (heartbeat ignored): caught -- {msg}")
     msg = _assert_fails(_move(nets, "U90", "11", "+5V_FIB"), values, "U90 (74HCT123D) pin 11", "RD off the power-up RC")
-    results.append(f"The heartbeat one-shot's RD tied high (fires at power-up): caught -- {msg}")
+    results.append(f"The heartbeat one-shot's RD tied high (may pulse at power-up, p.15 section 12.2): caught -- {msg}")
     drifted = dict(values) | {"R306": "470k"}
     msg = _assert_fails(nets, drifted, "R306", "REXT 220k -> 470k")
     results.append(f"A one-shot's REXT drifted (220k -> 470k, tW past 5 ms): caught -- {msg}")

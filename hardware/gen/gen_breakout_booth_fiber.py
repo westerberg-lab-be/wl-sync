@@ -109,6 +109,7 @@ MCU_GPIO = {
     4: "I2C_SDA", 5: "I2C_SCL",                        # I2C0, target
     10: "AADC_BCLK", 11: "AADC_LRCK", 12: "AADC_DOUT",  # PIO I2S
     13: "AADC_SCKI",                                   # CLOCK GPOUT0
+    16: "DAC_MISO",                                    # SPI0 RX: both DACs' SDO (fix round 3)
     17: "DAC_CS0", 18: "DAC_SCLK", 19: "DAC_MOSI",     # SPI0 CSn / SCK / TX
     20: "DAC_CS1", 21: "DAC_FAULT", 22: "DAC_LDAC",
     6: "MCU_HEARTBEAT",                                # the sentinel gate's heartbeat (fix round 2)
@@ -199,6 +200,8 @@ def st_transmitter(sch: Sch, x: float, y: float, ref: str, in_net: str, r_ref: s
     is off. The pull-down is mandatory (fix round 1, ruling 159 (h)): Task 5 drives the
     Juicer's reward LED with this block, which must stay dark while its driver is unpowered. Port pins 1, 4, 5 and 8 go to gnd (AV02-0176EN p.4: conductive on the C/M options;
     ruling 159 (m)). The MOSFET and the pull-down take the next Q and R refs."""
+    if not gate_pulldown:    # before anything is placed, so a refused call leaves the sheet alone
+        raise ValueError(f"{ref}: st_transmitter's gate pull-down is mandatory (ruling 159 (h))")
     x, y = GRID(x), GRID(y)
     pins = sch.place("wl-sync", "HFBR-1414TZ", ref, "HFBR-1414TZ", x, y, footprint=FP_ST_TX)
     for num in ("2", "6", "7"):
@@ -214,8 +217,6 @@ def st_transmitter(sch: Sch, x: float, y: float, ref: str, in_net: str, r_ref: s
     lbl(sch, qx, qy, qp, "1", in_net)
     lbl(sch, qx, qy, qp, "3", f"{ref}_K")
     lbl(sch, qx, qy, qp, "2", gnd)
-    if not gate_pulldown:
-        raise ValueError(f"{ref}: st_transmitter's gate pull-down is mandatory (ruling 159 (h))")
     two_pin(sch, "Device", "R", "R", gate_pulldown, GRID(qx - 12.7), GRID(qy + 2.54),
             in_net, gnd, FP_R)
 
@@ -333,7 +334,7 @@ def _mcu(sch: Sch, refs: dict) -> None:
 
     notes(sch, ['MCU (U78, RP2354A): hub link HUB_TX GPIO0 / HUB_RX GPIO1, speaker SPK_TX GPIO2 (PIO);',
           'I2C0 target on GPIO4 SDA / GPIO5 SCL, address 0x2A (ruling 159 (e)); DAC SPI0 on',
-          'GPIO17-19 + CS1 GPIO20, FAULT GPIO21, LDAC GPIO22; PCM1808 I2S on GPIO10-12, SCKI on',
+          'GPIO16-19 (RX: both SDOs) + CS1 GPIO20, FAULT GPIO21, LDAC GPIO22; PCM1808 I2S on GPIO10-12, SCKI on',
           'GPIO13 (GPOUT0). Firmware obligations: ruling 159 (a), (o).'],
           GRID(254.0), GRID(330.2))
 
@@ -353,7 +354,11 @@ def _dacs(sch: Sch, refs: dict) -> None:
         }
         for num, net in fixed.items():
             lbl(sch, x, y, pins, num, net)
-        nc(sch, x, y, pins, "9")                    # SDO: readback not used
+        # SDO (fix round 3, ruling 159 (o)): both DACs on DAC_MISO, SPI0 RX. Separate SYNCs, and
+        # SDO is Hi-Z while SYNC is high (SLASEH2A p.31, 8.5.1; tSDOZ <= 20 ns, p.15), so the two
+        # never drive at once; SDO-EN is 1 from reset (p.36), so a DAC the POR has reset still
+        # answers, and its SPICONFIG and DACPWDWN read back at their reset values.
+        lbl(sch, x, y, pins, "9", "DAC_MISO")
         for (ch, (out, ccomp, sensep, sensen)), src in zip(DAC_CH_PINS.items(), srcs):
             lbl(sch, x, y, pins, out, f"{src}_DACO")      # to the gate's SxA (fix round 2)
             lbl(sch, x, y, pins, sensep, f"{src}_DACO")
@@ -505,8 +510,12 @@ def _gate(sch: Sch, refs: dict) -> None:
         refs["gate_sw_caps"] += [C(sch, row, "100nF", "+12V", AGND), C(sch, row, "100nF", AGND, "-12V")]
 
     # The one-shots: unit 1 on HUB_RX, unit 2 on the heartbeat. A low, B the trigger (rising
-    # edge), RD on an RC so the part cannot fire at power-up (p.15, Fig 14), CEXT pins on GND
-    # with CEXT from REXT/CEXT to GND (p.15, Fig 13).
+    # edge), RD on an RC (p.15, Fig 14), CEXT pins on GND with CEXT from REXT/CEXT to GND (p.15,
+    # Fig 13). The RC does NOT keep the part from firing at power-up: nRD's rise is itself a
+    # trigger with nA low and nB high (Table 3), and HUB_RX is high while the fiber is dark, so
+    # unit 1 fires once as the RC charges. Unit 2 does not, because MCU_HEARTBEAT is held low
+    # (R309, and the firmware from reset until the link is served and the DACs are verified,
+    # ruling 159 (o)), and LINK_VALID needs both.
     ox, oy = GRID(762.0), GRID(304.8)
     u = sch.next_ref("U")
     refs["gate_oneshot"] = u

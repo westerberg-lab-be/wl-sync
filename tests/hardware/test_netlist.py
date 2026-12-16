@@ -612,6 +612,9 @@ RAIL_VOLTS = {
     # MCU's 3.3 V from U79, its core's 1.1 V, the filtered VREG_AVDD, and the regulator's
     # switch node, which swings between 0 and VREG_VIN (3.3 V).
     "+5V_FIB": 5.0, "+3V3_FIB": 3.3, "+1V1_FIB": 1.1, "MCU_VREG_AVDD": 3.3, "MCU_VREG_LX": 3.3,
+    # Task 4 fix round 3 (comparators): U91's V-, two BAT54 drops below AGND ([acc_clamp] vn_v,
+    # -0.9 to -0.3 V), priced at its most negative.
+    "ACC_CLAMP_VN": -0.9,
 }
 
 # What a sync-module GPIO pad tolerates: 0V to +3V3. The module is 3.3V and NOT 5V
@@ -3878,9 +3881,10 @@ PD_TIA_REMOVED_REFS = (
 # ACC_TRIG, U54 section 3 and U55 VOUTC, unchanged since e7f0248.
 ACC_TRIG_NODES = {
     "ACC_TRIG": {("J7", "22"), ("R118", "1"), ("R119", "2"), ("TP22", "1"), ("U11", "4"), ("U54", "13")},
-    # Task 4 fix rounds 1-2 (ruling 159 (p)): the active clamp holding IN4+ above -0.25 V, D50
-    # (BAV199) from U91's output, U91's -IN, and C223.
-    "ACC_TRIG_FB": {("R117", "2"), ("R118", "2"), ("U54", "11"), ("D50", "3"), ("U91", "4"), ("C223", "1")},
+    # Task 4 fix rounds 1-3 (ruling 159 (p)): the active clamp holding IN4+ above -0.25 V. Since
+    # fix round 3 it reaches the node only through R312 (from ACC_CLAMP_FB: D50's cathode and
+    # U91's -IN), with C223 on the node outside the loop.
+    "ACC_TRIG_FB": {("R117", "2"), ("R118", "2"), ("U54", "11"), ("R312", "2"), ("C223", "1")},
     "ACC_TRIG_THR": {("TP18", "1"), ("U54", "10"), ("U55", "8")},
 }
 
@@ -4255,13 +4259,14 @@ REVB3_NEW_FLOOR = {"R": 266, "C": 165, "D": 50, "U": 77, "J": 58, "L": 2, "Q": 1
 # inductor L2, the fiber drivers' MOSFETs Q1 and Q2, the crystal Y1 and BOOTSEL's SW1. Task 4
 # fix round 1: D50, ACC_TRIG_FB's clamp (ruling 159 (p)). Task 4 fix round 2: the sentinel gate
 # on booth-fiber (R304-R309, C215-C222, U87-U90, D51, D52; ruling 159 (r)) and the active clamp
-# on comparators (U91, R310, R311, C223-C225).
+# on comparators (U91, R310, R311, C223-C225). Fix round 3: the clamp's isolation resistor R312,
+# and its shallow V- rail, D53 and R313.
 REVB3_ADDED = (
     {f"R{n}" for n in range(266, 280)} | {f"C{n}" for n in range(165, 171)} | {"U77", "J58", "J59"}
     | {f"R{n}" for n in range(280, 304)} | {f"C{n}" for n in range(171, 215)}
     | {f"U{n}" for n in range(78, 87)} | {"J60", "L2", "Q1", "Q2", "Y1", "SW1"} | {"D50"}
     | {f"R{n}" for n in range(304, 312)} | {f"C{n}" for n in range(215, 226)} | {f"U{n}" for n in range(87, 92)}
-    | {"D51", "D52"}
+    | {"D51", "D52"} | {"R312", "R313", "D53"}
 )
 REVB3_CHANGED = {"R47", "R48", "R49", "R50", "R51", "R221", "R222"}
 
@@ -4282,7 +4287,7 @@ def _check_revb3_ref_delta(contract_values: dict[str, str]) -> None:
     changed = {r for r in set(frozen) & set(contract_values) if frozen[r] != contract_values[r]}
     assert changed == REVB3_CHANGED, f"values changed on {sorted(changed)}, expected only {sorted(REVB3_CHANGED)}"
     assert added == REVB3_ADDED, f"new refs differ: unexpected {sorted(added - REVB3_ADDED)}, missing {sorted(REVB3_ADDED - added)}"
-    assert len(added) == 23 + 83 + 1 + 26
+    assert len(added) == 23 + 83 + 1 + 26 + 3
 
 
 def test_revb3_ref_delta(values):
@@ -4348,12 +4353,18 @@ def _pm12v_loads(nodes, values, params) -> dict[str, float]:
               + n_dac * dac_typ + n_tmux * tmux_typ + 12.0 / b["led_resistor_kohm"])
         if rail == "-12V":
             # fix round 2: the LM4040's bias resistor (to its -5.0 V anode) and the clamp level's
-            # divider (to about 0 V), each read from the netlist, at 1 % low
-            for far, v_far in (("SENT_REF", -params["lm4040"]["v_r_v"]), ("ACC_CLAMP_LVL", 0.0)):
+            # divider (to about 0 V); fix round 3: the clamp amplifier's V- bias, R313, to
+            # ACC_CLAMP_VN ([acc_clamp] vn_v, -0.9 to -0.3 V; the amplifier itself has left -12V,
+            # its IQ is inside R313's current). Each read from the netlist, at 1 % low, the far
+            # end at its least negative for the maximum and mid-range for the typical.
+            vn = params["acc_clamp"]["vn_v"]
+            sent = -params["lm4040"]["v_r_v"]
+            for far, v_mx, v_ty in (("SENT_REF", sent, sent), ("ACC_CLAMP_LVL", 0.0, 0.0),
+                                    ("ACC_CLAMP_VN", max(vn), sum(vn) / 2)):
                 (r,) = [x for x, *_ in nodes["-12V"] if x.startswith("R") and any(y == x for y, *_ in nodes[far])]
                 r_ohm = _ohms_of(values[r])
-                mx += (b["rail_v_max_v"] + v_far) / (r_ohm * 0.99) * 1e3
-                ty += (12.0 + v_far) / r_ohm * 1e3
+                mx += (b["rail_v_max_v"] + v_mx) / (r_ohm * 0.99) * 1e3
+                ty += (12.0 + v_ty) / r_ohm * 1e3
         if rail == "+12V":
             p_out = 2 * b["iso_rail_v_max_v"] * b["iso_rail_load_ma"] / 1000
             mx += ih["no_load_input_current_ma"] + p_out / (ih["efficiency_pct"] / 100 * b["u2_v_in_min_v"]) * 1000

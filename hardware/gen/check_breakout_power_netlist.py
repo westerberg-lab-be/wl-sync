@@ -262,7 +262,7 @@ RAIL_BYPASS_EXPECTED = {
                                    # decouplers now sit here -- see the -12V/AGND entry);
                                    # +1 (C159) from that same sheet's SECOND LM339, U76,
                                    # the frame-time input pair (2026-08-16)
-    ("-12V", "AGND"): 30,  # rev B: 32 -> 24, see +12V/AGND; three-sided Task 2: 24 -> 23; Task 4: 23 -> 27; fix round 2: 27 -> 30          # C3, C4 -- ditto, -12V rail; +15 (Task 10a) +7 (Task
+    ("-12V", "AGND"): 29,  # rev B: 32 -> 24, see +12V/AGND; three-sided Task 2: 24 -> 23; Task 4: 23 -> 27; fix round 2: 27 -> 30; fix round 3: 30 -> 29 (C225 now decouples U91's V- on ACC_CLAMP_VN)          # C3, C4 -- ditto, -12V rail; +15 (Task 10a) +7 (Task
                                    # 10b) +8 (Task 10c), same reasoning as +12V/AGND above.
                                    # NOTHING from comparators.kicad_sch (Task 10d): that
                                    # sheet's own LM339 originally ran on +-12V, which was a

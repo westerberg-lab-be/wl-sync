@@ -180,7 +180,9 @@ ONE_OFF_SOURCING = {
 # U78, U79, U80/U81, U82, U83, U84/U85, U86 and Y1. Its generic passives carry none.
 # 36 since Task 4 fix round 2 (2026-12-16): D50 (BAV199LT1G), U87 (LM4040), U88/U89 (TMUX6234),
 # U90 (74HCT123D) and U91 (OPA192). The gate's and the clamp's passives are generic.
-SOURCED_ROW_COUNT = 36
+# 41 since Task 4 fix round 3 (2026-12-16): R304, R310 and R311 move to their own locked 1 % rows
+# (the stack-ups assume 1 %), and the clamp's new R312 and R313 are locked 1 % parts.
+SOURCED_ROW_COUNT = 41
 
 
 def _sourcing(row: dict[str, str]) -> tuple[str, str, str]:

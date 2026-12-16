@@ -655,11 +655,14 @@ u2_in_typ_ma = 38.6              # 20 + 2 x 15 x 6.1 / (0.82 x 12)
 # (Task 4: U83, the audio ADC's OPA4192, adds 4 amplifiers; the DACs 2 x 8 mA; outputs 42 -> 52.)
 p12_typ_ma = 121.14
 p12_max_ma = 220.79
-n12_typ_ma = 81.29
-n12_max_ma = 139.08
+# Task 4 fix round 3: U91 (the ACC clamp amplifier) moved from -12V to its own V- rail, so its
+# 1.5 mA and its output's 0.5 mA leave -12V; R313 (4.7k from -12V to that rail, [acc_clamp]
+# vn_v) joins it: (13.2 - 0.3) / (4.7k x 0.99) = 2.77 mA max, (12 - 0.6) / 4.7k = 2.43 mA typical.
+n12_typ_ma = 82.72
+n12_max_ma = 139.85
 f2_f3_hold_35c_a = 0.4435        # [polyfuse_1206l050] i_hold_vs_ambient_a, interpolated 23 C 0.50 and 40 C 0.42 at 35 C
 f2_margin = 2.01                 # 0.4435 / 0.2208
-f3_margin = 3.19                 # 0.4435 / 0.1391
+f3_margin = 3.17                 # 0.4435 / 0.1399
 margin_floor = 1.5               # AMD2 section 8's floor for any added load
 # What changed against e7f0248 (the contract before Task 2): removed U22 (OPA2197, 2 amplifiers,
 # 3.0 mA a rail), U28 (INA105, 2.0 mA), their 2 + 1 outputs' signal loads and MISC1's task-PC
@@ -1433,6 +1436,8 @@ i_r_max_ua = 2.0                 # p.2, VR = 25 V, 25 C; Nexperia Fig. 2 (typica
 vf_interpolation = "[engineering judgment] log-linear in IF between adjacent max rows: the rows step 80 mV/decade from 0.1 to 10 mA, an exponential diode law"
 temperature_note = """The maxima are at 25 C only. Nexperia Fig. 1 (typical) shows VF falling as temperature
 rises, so a cold board reads a higher VF than these rows: the clamp's margin is a 25 C figure."""
+# D53 (fix round 3, ruling 159 (p)): both sections in series from AGND to ACC_CLAMP_VN, U91's
+# shallow V- ([acc_clamp] vn_v). D50 itself is a BAV199 since fix round 2.
 
 [bav199lt1g]
 part = "BAV199LT1G"
@@ -2022,9 +2027,15 @@ r_tol = 0.01
 if_guaranteed_ma = 60.0          # p.14 note a and pp.21-22: the IF at which PT and OPB minimums are given
 if_typ_ma = 76.7                 # (5.00 - 1.70) / 43
 if_max_ma = 89.6                 # (5.25 - 1.48) / (43 x 0.979), under the 100 mA absolute maximum
-if_min_ma = 60.6                 # (4.75 - 2.09) / (43 x 1.021): 1 % and 100 ppm/C x 110 C
+if_min_ma = 60.5                 # (4.75 - 2.09) / (43 x 1.021 + 0.048): 1 %, 100 ppm/C x 110 C, and the MOSFET
+# The switch (fix round 3): the AO3400A's RDS(on) is in series, at most 48 mohm at VGS 2.5 V, ID 3 A,
+# 25 C (AOS AO3400A Rev 3, Dec 2011, p.2). The gate sees at least the RP2350's VOH 2.62 V, so the
+# 2.5 V row bounds it. It is a 25 C maximum; the p.2 VGS 10 V rows rise 38 / 26.5 at TJ 125 C,
+# which on 48 mohm gives 69 mohm and still 60.5 mA. The test adds q_rds_on_max_ohm to i_min's R
+# only (i_max takes it as 0).
+q_rds_on_max_ohm = 0.048
 # VF max is given at 60 mA only. [engineering judgment] the typical slope (1.70 V at 60 mA, 1.84 V
-# at 100 mA, p.20) adds about 4 mV at 60.6 mA, which moves i_min to 60.5 mA: still >= 60 mA.
+# at 100 mA, p.20) adds about 4 mV at 60.5 mA, which moves i_min to 60.4 mA: still >= 60 mA.
 r_drive_dissipation_max_w = 0.338    # 89.6 mA^2 x 42.10 ohm, against [yageo_ac2010]'s 0.618 W at 85 C
 opb_at_if_min_db = 8.0           # p.14: OPB62.5 >= 8.0 dB at IF = 60 mA, which i_min now meets
 feeds = ["AMD2 goal 1", "Task 5", "Task 6", "Task 18"]
@@ -2230,6 +2241,29 @@ aidd_typ_ma = 8.0                # [engineering judgment]: p.12 gives no typical
 didd_max_ma = 8.0                # p.12, DVDD
 iiovdd_max_ma = 0.1              # p.12, SCLK toggling at 1 MHz
 power_on = "POR: outputs to ground through 10 kohm, channels and reference powered down until configured; 1 ms POR delay (p.30)"
+# Readback (fix round 3, ruling 159 (o)). A supply dip that trips the POR (8.3.5, p.30) powers
+# the channels down to 0 V through 10 kohm while the MCU and the hub keep LINK_VALID high, so
+# the firmware must read the DACs back. Both SDOs (pin 9) share DAC_MISO on the MCU's GPIO16,
+# SPI0 RX (RP2350 datasheet p.541, Table 677, F1). The DACs keep separate SYNCs (GPIO17, GPIO20),
+# and SDO is Hi-Z while SYNC is high (p.31, 8.5.1), reaching tri-state within tSDOZ of SYNC's
+# rise, so only the selected DAC ever drives the line. Not a daisy chain (8.5.2, p.32): that
+# would rewire U81's SDIN from U80's SDO and put both on one SYNC, and every write would then
+# have to clock 48 bits through both parts.
+sdo_pin = "9"
+mcu_miso_gpio = 16
+sdo_hiz_while_sync_high = true   # p.31, 8.5.1: "When SYNC is high ... SDO is in a Hi-Z state"
+t_sdoz_max_ns = 20.0             # p.15, 7.10/7.11, IOVDD 2.7 to 5.5 V
+f_sclk_read_max_mhz = 20.0       # p.15, 7.10, FSDO = 0 (35 MHz with FSDO = 1, 7.11)
+sdo_en_reset = 1                 # p.36, SPICONFIG bit 2 resets to 1: a reset DAC still answers
+# The registers that show a POR (pp.34-38, reset values): SPICONFIG 03h 0AA4h (DEV-PWDWN, bit 5,
+# resets to 1), GENCONFIG 04h 4000h (REF-PWDWN, bit 14, resets to 1), DACPWDWN 09h FFFFh (bits
+# 3-0 reset to 1). DACRANGE (0Ah) and the DAC data registers (10h-13h) are write-only, so the
+# range cannot be read back; a POR is seen in the three above, and the firmware then rewrites all.
+readback_registers = ["SPICONFIG 03h", "GENCONFIG 04h", "DACPWDWN 09h", "STATUS 02h"]
+readback_period_ms = 1.0         # [engineering judgment], ruling 159 (o): N
+# A POR is caught within readback_period_ms; the heartbeat then stops, and the gate selects the
+# reference when the heartbeat one-shot times out ([link_gate] tw_max_ms, 3.08 ms): <= 4.08 ms
+# of 0 V in all, under the 5 ms the gate is allowed.
 clear_code = "midscale, 0 V in bipolar ranges (p.29)"
 sequencing = "There is no sequencing requirement for the power supplies (p.43)"
 # Channel map (ruling 159 (c)): U80 A-D = A_MIC, A_MIC2, A_ACC, A_JOY_X; U81 A-D = A_JOY_Y,
@@ -2430,10 +2464,13 @@ p3v3_fib_added_typ_ma = 0.017
 feeds = ["ruling 159 (r)", "firmware plan", "Task 6"]
 
 [acc_clamp]
-# Rev B three-sided Task 4 fix round 2 (ruling 159 (p)): ACC_TRIG_FB's active clamp, which
-# replaces fix round 1's BAT54S. U91 OPA192IDBVR (TI SBOS620E, the [hub_dac] opa4192 document:
-# one datasheet, one table, p.7) compares the node with ACC_CLAMP_LVL and sources current into it
-# through D50, one BAV199 section ([bav199lt1g]), when the node falls below that level.
+# Rev B three-sided Task 4 fix rounds 2-3 (ruling 159 (p)): ACC_TRIG_FB's active clamp. U91
+# OPA192IDBVR (TI SBOS620E, the [hub_dac] opa4192 document: one datasheet for the family)
+# compares ACC_CLAMP_FB with ACC_CLAMP_LVL and sources current through D50, one BAV199 section
+# ([bav199lt1g]), when it falls below. Fix round 3: ACC_CLAMP_FB reaches the node through R312
+# (200 ohm), so C223 on the node is outside the loop, and U91's V- is ACC_CLAMP_VN, a BAT54S
+# series pair below AGND (D53) biased by R313 (4.7k) from -12V, so the output idles near
+# -0.3 to -0.9 V rather than at -12.6 V.
 amp_mpn = "OPA192IDBVR"
 amp_stock = "DigiKey 21,928, Active (2026-12-16)"
 amp_pinout = "DBV: 1 OUT, 2 V-, 3 +IN, 4 -IN, 5 V+ (SBOS620E p.4)"
@@ -2441,25 +2478,78 @@ requirement_v = -0.25            # the controller: U54 IN4+ >= -0.25 V over 0..5
 lm339_vio_max_mv = 9.0           # TI SLCS006Z p.10, LM339, full range (the LM339A's is 4)
 opa192_vos_max_uv = 75.0         # SBOS620E p.7, -40..125 C
 opa192_ib_max_na = 5.0           # p.7, -40..125 C
-# Recovery from the negative rail: SR 20 V/us and tOR 200 ns are typical only (p.8); the bound
+opa192_iq_max_ma = 1.5           # p.8, per amplifier, -40..125 C
+opa192_vs_min_v = 4.5            # p.6, Recommended Operating Conditions
+opa192_vcm_below_vneg_v = 0.1    # p.7: VCM down to (V-) - 0.1 V
+opa192_zic_pf = 6.4              # p.7, common-mode input capacitance
+opa192_zid_pf = 1.6              # p.7, differential
+bav199_cd_max_pf = 2.0           # BAV199LT1/D p.2, VR = 0, 1 MHz
+# Recovery from the negative rail: SR 20 V/us and tOR 200 ns are typical only (p.8); the model
 # takes SR at half and tOR at twice ([engineering judgment], ruling 159 (p)).
 opa192_sr_v_per_us = 20.0
 opa192_t_or_ns = 200.0
 recovery_derate = 2.0
-opa192_swing_from_rail_v = 0.0   # the output is taken at the rail itself, the worst start
 cap_tol = 0.05                   # C223, 6.8 nF C0G 5 % ([engineering judgment]: the C0G class)
+# ACC_CLAMP_VN: two BAT54 drops ([bat54slt1g] p.2: 0.32 V max at 1 mA, 0.40 V at 10 mA, 25 C)
+# carrying R313's current less U91's IQ, 0.6 to 2.6 mA. [engineering judgment] -0.9 to -0.3 V
+# over 0..50 C: up to about 0.40 V each cold, down to about 0.15 V each hot at low current.
+vn_v = [-0.9, -0.3]
+# THE LOOP (hardware/gen/acc_clamp_model.py). A two-pole macro-model, not TI's model: GBW from
+# p.8 and Figure 16; a second pole fp2 for Figure 16's phase, which falls above about 2 MHz
+# (about 65 deg at 10 MHz); the open-loop output impedance, 375 ohm at 1 MHz (p.8; Figure 31
+# shows about 400 ohm from 10 Hz to 2 MHz, falling to about 70 ohm at 10 MHz), as Ro with an
+# optional roll-off corner. [engineering judgment] the brackets below; every member is run.
+gbw_hz = 10.0e6
+model_fp2_hz = [15.0e6, 40.0e6]
+model_fz_zo_hz = [3.0e6, inf]
+model_ro_ohm = [375.0, 1000.0, 1600.0]
+# TI's Table 3 (p.27): RISO in series with the output, unity gain, [CL F, RISO ohm, calculated
+# PM deg]. A linear model cannot match it both ways (the patented output stage drives 1 nF far
+# better than any of these models predicts), so the test runs every member through these eight
+# circuits and requires that some members are nowhere more than calibrated_optimism_max_deg
+# more optimistic than TI: the conservative ones (Ro 1000 to 1600 ohm, no roll-off).
+table3_rows = [[100e-12, 47.0, 45.1], [100e-12, 360.0, 58.1], [1e-9, 24.0, 45.8], [1e-9, 100.0, 59.7],
+               [10e-9, 20.0, 46.1], [10e-9, 51.0, 60.1], [100e-9, 6.2, 45.2], [100e-9, 15.8, 60.2]]
+calibrated_optimism_max_deg = 2.0
+pm_min_deg = 45.0                # the criterion, in every member and at every operating point
+# Operating points for the phase margin: D50's current from 10 uA (the loop just closing) to
+# 1 mA (the recovery's peak), rd = n VT / I with n VT from the BAV199's maximum VF rows
+# (100 mV/decade from 1 to 10 mA: 43.4 mV) and [engineering judgment] 26 mV for a sharper part.
+pm_currents_a = [10e-6, 100e-6, 0.5e-3, 1e-3]
+diode_nvt_v = [0.026, 0.0434]
+diode_vf_1ma_v = [0.6, 0.9]      # paired with diode_nvt_v: [engineering judgment], and the p.2 maximum
+t_end_us = 30.0                  # the step's simulated span; the tail's last 5 us must be flat
+tail_pp_max_mv = 1.0
 # Results (tests/hardware/test_booth_fiber.py test_acc_trig_defined_at_sentinel, from the netlist):
-# the node is held at -0.0602 to -0.0495 V (R310 100k / R311 470 from -12V over n12_window_v, 1 %,
-# and the OPA192's VOS): over -0.25 V by 190 mV, and 40 mV under the lowest threshold beyond the
-# LM339's 9 mV offset. A step to the sentinel (5.06 V at A_ACC) with the amplifier at -12.6 V
-# takes 1.76 us to recover (tOR 0.4 us, 13.6 V at 10 V/us, both derated); through R117 || R118
-# into 6.8 nF (tau 63 us at the low corners) the node falls to -0.197 V meanwhile. Leakage above
-# the level: (80 + 5) nA x 10.1k = 0.86 mV, against 32.7 mV of hysteresis. Clamp current 0.50 mA.
-# Cost: the node is now low-pass filtered at tau about 68 us nominal, so an ACC trigger edge is
-# delayed by about 47 us for a step across the threshold (0.69 tau) (ruling 159 (p)).
+# the level is -0.0602 to -0.0495 V (R310 100k / R311 470 from -12V over n12_window_v, 1 %, and
+# the OPA192's VOS): 190 mV over -0.25 V and 40 mV under the lowest threshold beyond the LM339's
+# 9 mV offset. At the sentinel (5.07 V at A_ACC) 0.50 mA crosses R312, so the steady clamp is
+# -0.160 V at the least. The loop's phase margin is 70.2 deg at the worst member and operating
+# point (fix round 2's topology, -IN on the node: 1 to 4 deg in every member); four members are
+# within 2 deg of TI's Table 3 or below it everywhere, and give 71 to 72 deg. The step to the
+# sentinel, from the node idle at the level with U91 at -0.9 V wound by SR x tOR (10 V/us,
+# 0.4 us), reaches -0.184 V at its lowest (66 mV inside -0.25 V), settles to -0.160 V and never
+# cuts D50 off again. With V- on -12V the same step reaches -0.27 V. Leakage above the level:
+# (80 + 5) nA x 10.1k = 0.86 mV against 32.7 mV of hysteresis.
+# Cross-checks (ngspice-47, the same macro-model, fp2 15 MHz, Ro 1600 ohm, the BAV199's maximum
+# diode): the step's minimum -0.18418 V and final -0.16025 V against the Python integrator's
+# -0.18418 / -0.16025; the phase margin at 0.48 mA 78.5 deg (695 kHz) against 79.4 deg.
+# D50's reverse recovery (trr <= 3 us, p.2) when the clamp releases: the loop stays closed
+# through the conducting diode while its charge is extracted, holding ACC_CLAMP_FB at the level,
+# so the node is not kicked below it; only D50's 2 pF then switches, 3.5 mV on 6.8 nF.
 level_v = [-0.0602, -0.0495]
-transient_min_v = -0.1966
+steady_min_v = -0.1599
+transient_min_v = -0.1839
+pm_min_result_deg = 70.2
 leak_shift_mv = 0.86
+# The cost: C223 low-passes ACC's trigger. Above the level the clamp is off and the node is a
+# single pole, tau = C223 x (R117 || R118) = 6.8 nF x 9.90k = 67 us (nominal). A step that takes
+# the node's final value from V0 to V1 crosses a threshold Vt after tau x ln((V1 - V0) / (V1 - Vt)):
+# the delay depends on the amplitude. A step from the clamp level to 5 V crossing 2.5 V takes
+# 0.7 tau, about 47 us; but a crossing near threshold, where V1 - Vt is a small part of V1 - V0,
+# takes several tau: 3.0 tau (200 us) at 5 %, 4.6 tau (310 us) at 1 %. (Fix round 3: the
+# delay was given as 47 us flat, which holds only for the full step.)
+node_tau_us = 67.3
 feeds = ["ruling 159 (p)", "Task 6"]
 
 [booth_fiber_supply]

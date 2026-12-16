@@ -1052,7 +1052,9 @@ SYM_BNC_DUAL = build_dual_coax_symbol(
 DAC81404_FOOTPRINT = "Package_DFN_QFN:Texas_RHB0032E_VQFN-32-1EP_5x5mm_P0.5mm_EP3.45x3.45mm"
 DAC81404_PINS = {
     "left": [
-        ("9", "SDO", "output"), ("10", "SCLK", "input"), ("11", "SDIN", "input"),
+        # SDO is tri-state: Hi-Z while SYNC is high (SLASEH2A p.31, 8.5.1), which is what lets
+        # both DACs share DAC_MISO (fix round 3, ruling 159 (o)).
+        ("9", "SDO", "tri_state"), ("10", "SCLK", "input"), ("11", "SDIN", "input"),
         ("12", "~{SYNC}", "input"), ("13", "~{LDAC}", "input"), ("16", "~{CLR}", "input"),
         ("32", "~{RST}", "input"), ("31", "~{FAULT}", "open_collector"),
         ("15", "IOVDD", "power_in"), ("30", "DVDD", "power_in"), ("14", "GND", "power_in"),

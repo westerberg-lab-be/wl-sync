@@ -25,6 +25,7 @@ GEN = REPO / "hardware" / "gen"
 sys.path.insert(0, str(GEN))
 import check_breakout_placement as cbp  # noqa: E402
 import check_footprint_geometry as cfg  # noqa: E402
+import acc_clamp_model as acm  # noqa: E402
 
 CONTRACT = REPO / "hardware" / "breakout" / "netlist-contract.json"
 PARAMS = REPO / "hardware" / "datasheet-params.toml"
@@ -702,31 +703,55 @@ def _vf_max(rows, i_ma: float) -> float:
     raise AssertionError(f"{i_ma:.1f} mA is past the datasheet's last row")
 
 
-def _check_acc_trig_defined_at_sentinel(nets, values, params) -> dict:
+def _check_acc_trig_defined_at_sentinel(nets, values, params, *, members=None) -> dict:
     """U54 IN4+ (ACC_TRIG_FB) stays >= -0.25 V over 0..50 C with A_ACC anywhere down to the
-    sentinel, from the netlist's active clamp (fix round 2, ruling 159 (p)): an OPA192 holding the
-    node at ACC_CLAMP_LVL (a divider from -12V) through a BAV199 section, and a capacitor on the
-    node for the amplifier's recovery from its negative rail. The level stays below the lowest
-    threshold (0 V) by more than the LM339's offset, and the clamp's leakage with the node above it
-    shifts ACC's trigger by less than the hysteresis R117/R118 set from +3V3."""
+    sentinel, from the netlist's active clamp (fix rounds 2-3, ruling 159 (p)): an OPA192 whose
+    -IN (ACC_CLAMP_FB) reaches the node through an isolation resistor, holding it at
+    ACC_CLAMP_LVL (a divider from -12V) through a BAV199 section, with a capacitor on the node
+    for the amplifier's recovery and V- on a shallow rail. Checked, in order: the level against
+    -0.25 V and against the lowest threshold (0 V) less the LM339's offset; the steady clamp at
+    the sentinel; the leakage shift against the hysteresis; the loop's phase margin in every
+    member of the macro-model family ([acc_clamp], hardware/gen/acc_clamp_model.py), whose
+    conservative members are confirmed against TI's own Table 3; and the step to the sentinel,
+    simulated in every member: its minimum, a flat tail and no cut-off after the clamp engages
+    (a relaxation)."""
     pm = _pinmap(nets)
-    h, lm, a = params["hub_dac"], params["lm339"], params["acc_clamp"]
+    h, a = params["hub_dac"], params["acc_clamp"]
     bav, ina, ref = params["bav199lt1g"], params["ina105"], params["lm4040"]
     fb = "ACC_TRIG_FB"
     (r117,) = [r for r, p, _f in nets["A_ACC"] if r.startswith("R") and _other(pm, r, "A_ACC") == fb]
+    (r118,) = _bridge(nets, pm, fb, "ACC_TRIG")
     assert ("U54", "11") in {(r, p) for r, p, _f in nets[fb]}, "ACC_TRIG_FB is not U54's IN4+"
-    amps = [r for r, p, _f in nets[fb] if values.get(r) == a["amp_mpn"] and p == "4"]
-    assert len(amps) == 1, f"{fb}: no {a['amp_mpn']} -IN on the node (the clamp amplifier)"
+    amps = sorted(r for r in pm if values.get(r) == a["amp_mpn"])
+    assert len(amps) == 1, f"no {a['amp_mpn']} (the clamp amplifier) on the board: {amps}"
     (u,) = amps
-    out, lvl = pm[u]["1"], pm[u]["3"]
-    diodes = [r for r, p, _f in nets[fb] if values.get(r) == "BAV199" and p == "3" and pm[r].get("1") == out]
-    assert len(diodes) == 1, f"{fb}: no BAV199 section from {u}'s output (anode) to the node (cathode)"
-    assert pm[u]["5"] == "+12V" and pm[u]["2"] == "-12V", f"{u} supplies {pm[u]['5']}, {pm[u]['2']}"
+    out, vneg, lvl, x = pm[u]["1"], pm[u]["2"], pm[u]["3"], pm[u]["4"]
+    assert pm[u]["5"] == "+12V", f"{u} V+ on {pm[u]['5']}"
+    diodes = [r for r, p, _f in nets[x] if values.get(r) == "BAV199" and p == "3" and pm[r].get("1") == out]
+    assert len(diodes) == 1, f"{x}: no BAV199 section from {u}'s output (anode) to its -IN (cathode)"
+    if x == fb:
+        riso_ohm, riso_tol = 0.0, 0.0       # fix round 2's topology: the node's capacitor in the loop
+    else:
+        risos = _bridge(nets, pm, x, fb)
+        assert len(risos) == 1, f"{x}: expected one resistor to {fb}, found {risos}"
+        riso_ohm, riso_tol = _ohms(values[risos[0]]), _tol(values[risos[0]])
+    lo_v, hi_v = ref["n12_window_v"]
+    if vneg == "-12V":
+        rail_negs = [-hi_v, -lo_v]
+    else:
+        vd = [r for r, p, _f in nets[vneg] if values.get(r) == "BAT54S" and p == "2" and pm[r].get("1") == "AGND"]
+        assert len(vd) == 1, f"{u} V- on {vneg}, which is neither -12V nor a BAT54S pair below AGND"
+        rail_negs = list(a["vn_v"])
+        (rvn,) = _bridge(nets, pm, vneg, "-12V")
+        i_bias_min = (lo_v - abs(a["vn_v"][0])) / (_ohms(values[rvn]) * (1 + _tol(values[rvn]))) * 1e3
+        assert i_bias_min > a["opa192_iq_max_ma"], (
+            f"{rvn} carries {i_bias_min:.2f} mA at the least, under {u}'s {a['opa192_iq_max_ma']} mA: {vneg} would rise")
+    assert lo_v + max(rail_negs) >= 0 and lo_v - max(rail_negs) >= a["opa192_vs_min_v"]
     (rt,) = _bridge(nets, pm, lvl, "-12V")
     (rb,) = _bridge(nets, pm, lvl, "AGND")
     (cn,) = _bridge(nets, pm, fb, "AGND", "C")
+    assert "C0G" in values[cn], f"{cn} ({values[cn]}) is not C0G"
     vos = a["opa192_vos_max_uv"] * 1e-6
-    lo_v, hi_v = ref["n12_window_v"]
     t_r, t_b = _ohms(values[rt]), _ohms(values[rb])
     k_max = t_b * (1 + _tol(values[rb])) / (t_b * (1 + _tol(values[rb])) + t_r * (1 - _tol(values[rt])))
     k_min = t_b * (1 - _tol(values[rb])) / (t_b * (1 - _tol(values[rb])) + t_r * (1 + _tol(values[rt])))
@@ -736,48 +761,92 @@ def _check_acc_trig_defined_at_sentinel(nets, values, params) -> dict:
     assert lvl_hi < -lm_vio(a), (
         f"the clamp holds the node at {lvl_hi * 1e3:.1f} mV, within the LM339's {a['lm339_vio_max_mv']} mV "
         f"offset of the lowest threshold (0 V): a negative A_ACC could read as over it")
-    # leakage with the node at or above the level: the diode reverse biased, the amplifier's -IN
+    # the steady clamp: the sentinel's current through R117 also crosses the isolation resistor
+    v_src = ((abs(h["sentinel_v"]) + max(h["dac_error_v"], ref["source_error_mv"] * 1e-3)) * (1 + ina["gain_error_max_pct"] / 100)
+             + (h["ina105_vos_max_uv"] + h["ina105_vos_drift_uv_per_c"] * h["temp_excursion_c"]) * 1e-6)
+    r117_min = _ohms(values[r117]) * (1 - _tol(values[r117]))
     r117_max = _ohms(values[r117]) * (1 + _tol(values[r117]))
-    (r118,) = _bridge(nets, pm, fb, "ACC_TRIG")
+    r118_min = _ohms(values[r118]) * (1 - _tol(values[r118]))
+    riso_max = riso_ohm * (1 + riso_tol)
+    n_ss = (lvl_lo - riso_max * v_src / r117_min) / (1 + riso_max / r117_min)
+    assert n_ss >= a["requirement_v"], f"the steady clamp holds U54 IN4+ at {n_ss:.3f} V, under {a['requirement_v']} V"
+    # leakage with the node at or above the level: the diode reverse biased, the amplifier's -IN
     shift_mv = (bav["i_r_max_150c_na"] + a["opa192_ib_max_na"]) * 1e-9 * r117_max * 1e3
     hyst_mv = 3.3 * _ohms(values[r117]) / (_ohms(values[r117]) + _ohms(values[r118])) * 1e3
     assert shift_mv < hyst_mv, f"the clamp's leakage shifts ACC's trigger {shift_mv:.1f} mV, past its {hyst_mv:.1f} mV hysteresis"
-    # the transient: A_ACC steps to its most negative sentinel with the amplifier at its negative
-    # rail; the node falls through R117 (|| R118) into the capacitor until the amplifier recovers
-    v_src = ((abs(h["sentinel_v"]) + max(h["dac_error_v"], ref["source_error_mv"] * 1e-3)) * (1 + ina["gain_error_max_pct"] / 100)
-             + (h["ina105_vos_max_uv"] + h["ina105_vos_drift_uv_per_c"] * h["temp_excursion_c"]) * 1e-6)
-    swing = hi_v + bav["vf_max_mv_rows"][0][1] * 1e-3 + abs(lvl_lo) - a["opa192_swing_from_rail_v"]
-    t_rec_us = a["recovery_derate"] * a["opa192_t_or_ns"] * 1e-3 + swing / (a["opa192_sr_v_per_us"] / a["recovery_derate"])
-    r_min = _ohms(values[r117]) * (1 - _tol(values[r117]))
-    r_par = r_min * _ohms(values[r118]) * (1 - _tol(values[r118])) / (r_min + _ohms(values[r118]) * (1 - _tol(values[r118])))
-    tau_us = r_par * _farads(values[cn]) * (1 - a["cap_tol"]) * 1e6
-    v_trans = lvl_lo - (v_src - abs(lvl_lo)) * (1 - math.exp(-t_rec_us / tau_us))
-    assert v_trans >= a["requirement_v"], (
-        f"U54 IN4+ falls to {v_trans:.3f} V in the clamp's {t_rec_us:.2f} us recovery (tau {tau_us:.1f} us), "
-        f"under {a['requirement_v']} V")
-    assert "C0G" in values[cn], f"{cn} ({values[cn]}) is not C0G"
-    i_ma = (v_src - abs(lvl_lo)) / r_min * 1e3
+    # the loop, D50 conducting: every member of the family, every operating point
+    fam = acm.family(a) if members is None else members
+    c_nom, c_tol = _farads(values[cn]), a["cap_tol"]
+    r_node = r117_min * r118_min / (r117_min + r118_min)
+    c_x = (a["opa192_zic_pf"] + a["opa192_zid_pf"]) * 1e-12
+    pms = []
+    for m in fam:
+        for i_d in a["pm_currents_a"]:
+            for nvt in a["diode_nvt_v"]:
+                for c in (c_nom * (1 - c_tol), c_nom * (1 + c_tol)):
+                    pm_deg = acm.phase_margin(a=m, rd=nvt / i_d, riso=riso_ohm * (1 - riso_tol), c_node=c,
+                                              r_node=r_node, c_d=a["bav199_cd_max_pf"] * 1e-12, c_x=c_x)
+                    assert pm_deg >= a["pm_min_deg"], (
+                        f"the clamp loop's phase margin is {pm_deg:.1f} deg (under {a['pm_min_deg']:g}) in {m} at "
+                        f"{i_d * 1e6:g} uA, n VT {nvt * 1e3:g} mV, {c * 1e9:.2f} nF")
+                    pms.append(pm_deg)
+    optimism = {m: acm.table3_optimism(m, a["table3_rows"]) for m in fam}
+    conservative = [m for m, o in optimism.items() if o <= a["calibrated_optimism_max_deg"]]
+    assert conservative, "no member of the family is as conservative as TI's own Table 3: the family is not anchored"
+    # the step to the sentinel, in every member (the output impedance's corner is a
+    # small-signal term only), from the most negative rail, the lowest level, the smallest
+    # capacitor and the derated recovery
+    sims = []
+    for fp2, ro in sorted({(m.fp2_hz, m.ro_ohm) for m in fam}):
+        for nvt, vf in zip(a["diode_nvt_v"], a["diode_vf_1ma_v"]):
+            tr = acm.simulate(a=acm.Amp(a["gbw_hz"], fp2, math.inf, ro), riso=riso_ohm * (1 + riso_tol),
+                              c_node=c_nom * (1 - c_tol), r117=r117_min, r118=r118_min, v_trig=0.0,
+                              lvl=lvl_lo, v_src=-v_src, rail_pos=lo_v, rail_neg=min(rail_negs),
+                              sr=a["opa192_sr_v_per_us"] / a["recovery_derate"] * 1e6,
+                              t_or=a["opa192_t_or_ns"] * a["recovery_derate"] * 1e-9,
+                              nvt=nvt, vf_1ma=vf, fb_on_node=(x == fb), t_end=a["t_end_us"] * 1e-6)
+            s = acm.summarize(tr)
+            where = f"(fp2 {fp2 / 1e6:g} MHz, Ro {ro:g} ohm, n VT {nvt * 1e3:g} mV)"
+            assert s["n_min"] >= a["requirement_v"], (
+                f"U54 IN4+ falls to {s['n_min']:.3f} V in the step to the sentinel {where}, under {a['requirement_v']} V")
+            assert not s["cut_off_again"], f"D50 cuts off again after the clamp engages {where}: the clamp relaxes"
+            assert s["tail_pp"] * 1e3 <= a["tail_pp_max_mv"], f"the clamped node still moves {s['tail_pp'] * 1e3:.2f} mV {where}"
+            assert s["n_min"] >= max(rail_negs) - a["opa192_vcm_below_vneg_v"], f"{x} leaves {u}'s input range {where}"
+            sims.append(s)
+    i_ma = (v_src - abs(lvl_lo)) / r117_min * 1e3
     assert i_ma < bav["vf_max_mv_rows"][0][0], f"the clamp current {i_ma:.2f} mA is past the BAV199's first VF row"
-    return {"lvl": (lvl_lo, lvl_hi), "shift_mv": shift_mv, "hyst_mv": hyst_mv, "v_trans": v_trans,
-            "t_rec_us": t_rec_us, "tau_us": tau_us, "i_ma": i_ma}
+    return {"lvl": (lvl_lo, lvl_hi), "n_ss": n_ss, "shift_mv": shift_mv, "hyst_mv": hyst_mv,
+            "pm_min": min(pms), "n_min": min(s["n_min"] for s in sims), "n_end": min(s["n_end"] for s in sims),
+            "conservative": len(conservative), "i_ma": i_ma}
 
 
 def lm_vio(a) -> float:
     return a["lm339_vio_max_mv"] * 1e-3
 
 
+def _rewire(nets, moves: dict) -> dict:
+    """A copy of nets with (ref, pin) nodes moved: {(ref, pin): new_net}."""
+    out = {n: [x for x in nodes if (x[0], x[1]) not in moves] for n, nodes in nets.items()}
+    for nodes in nets.values():
+        for x in nodes:
+            if (x[0], x[1]) in moves:
+                out.setdefault(moves[(x[0], x[1])], []).append(x)
+    return out
+
+
 def test_acc_trig_defined_at_sentinel(nets, values, params):
     r = _check_acc_trig_defined_at_sentinel(nets, values, params)
     a = params["acc_clamp"]
     assert r["lvl"] == pytest.approx(a["level_v"], abs=5e-4)
-    assert r["v_trans"] == pytest.approx(a["transient_min_v"], abs=5e-4)
+    assert r["n_ss"] == pytest.approx(a["steady_min_v"], abs=5e-4)
+    assert r["n_min"] == pytest.approx(a["transient_min_v"], abs=5e-4)
+    assert r["pm_min"] == pytest.approx(a["pm_min_result_deg"], abs=0.1)
     assert r["shift_mv"] == pytest.approx(a["leak_shift_mv"], abs=0.01)
 
 
 def test_acc_trig_fires_without_the_clamp(nets, values, params):
-    bad = dict(nets)
-    bad["ACC_TRIG_FB"] = [n for n in nets["ACC_TRIG_FB"] if values.get(n[0]) != params["acc_clamp"]["amp_mpn"]]
-    with pytest.raises(AssertionError, match=r"no OPA192IDBVR -IN on the node"):
+    bad = {n: [x for x in nodes if values.get(x[0]) != params["acc_clamp"]["amp_mpn"]] for n, nodes in nets.items()}
+    with pytest.raises(AssertionError, match=r"no OPA192IDBVR \(the clamp amplifier\)"):
         _check_acc_trig_defined_at_sentinel(bad, values, params)
 
 
@@ -793,10 +862,10 @@ def test_acc_trig_fires_on_a_level_too_close_to_the_threshold(nets, values, para
         _check_acc_trig_defined_at_sentinel(nets, dict(values) | {"R311": "47"}, params)
 
 
-def test_acc_trig_fires_on_a_small_capacitor(nets, values, params):
-    """1 nF: the node falls to about -0.9 V before the amplifier leaves its rail."""
-    with pytest.raises(AssertionError, match=r"recovery"):
-        _check_acc_trig_defined_at_sentinel(nets, dict(values) | {"C223": "1nF C0G"}, params)
+def test_acc_trig_fires_on_a_large_isolation_resistor(nets, values, params):
+    """1k: the sentinel's 0.5 mA across it puts the steady clamp near -0.55 V."""
+    with pytest.raises(AssertionError, match=r"the steady clamp holds U54 IN4\+ at -0\.5"):
+        _check_acc_trig_defined_at_sentinel(nets, dict(values) | {"R312": "1k"}, params)
 
 
 def test_acc_trig_fires_on_a_leaky_diode(nets, values, params):
@@ -804,6 +873,36 @@ def test_acc_trig_fires_on_a_leaky_diode(nets, values, params):
     bav = dict(params["bav199lt1g"]) | {"i_r_max_150c_na": 27000.0}
     with pytest.raises(AssertionError, match=r"leakage shifts ACC's trigger"):
         _check_acc_trig_defined_at_sentinel(nets, values, dict(params) | {"bav199lt1g": bav})
+
+
+def test_acc_trig_fires_on_fix_round_2s_loop(nets, values, params):
+    """The review's finding: U91's -IN and D50's cathode on the node itself, so C223 is inside the
+    loop. Every member of the family gives a few degrees of phase margin."""
+    bad = _rewire(nets, {("U91", "4"): "ACC_TRIG_FB", ("D50", "3"): "ACC_TRIG_FB"})
+    with pytest.raises(AssertionError, match=r"phase margin is [0-9.]+ deg \(under 45\)"):
+        _check_acc_trig_defined_at_sentinel(bad, values, params)
+
+
+def test_acc_trig_fires_on_a_small_capacitor(nets, values, params):
+    """1 nF: the loop's margin falls under 45 deg and the node falls below -0.25 V in the step."""
+    with pytest.raises(AssertionError, match=r"phase margin|falls to"):
+        _check_acc_trig_defined_at_sentinel(nets, dict(values) | {"C223": "1nF C0G"}, params)
+
+
+def test_acc_trig_fires_on_a_deep_negative_rail(nets, values, params):
+    """U91's V- back on -12V: recovering from -12.6 V, the node falls below -0.25 V."""
+    bad = _rewire(nets, {("U91", "2"): "-12V"})
+    with pytest.raises(AssertionError, match=r"falls to -0\.2[6-9]"):
+        _check_acc_trig_defined_at_sentinel(bad, values, params)
+
+
+def test_acc_trig_fires_on_an_unanchored_family(nets, values, params):
+    """A family with only optimistic members (Ro 375 ohm with a 3 MHz roll-off, up to 38 deg
+    over TI's Table 3) is refused rather than trusted."""
+    a = params["acc_clamp"]
+    fam = [acm.Amp(a["gbw_hz"], fp2, 3.0e6, 375.0) for fp2 in a["model_fp2_hz"]]
+    with pytest.raises(AssertionError, match=r"no member of the family is as conservative"):
+        _check_acc_trig_defined_at_sentinel(nets, values, params, members=fam)
 
 
 # ---------------------------------------------------------------------------
@@ -900,6 +999,80 @@ def test_mcu_takes_no_pi_gpio_fires_on_a_j7_pin(nets, values):
         _check_mcu_takes_no_pi_gpio(bad, values)
 
 
+def _check_dac_readback(nets, values, params) -> float:
+    """Fix round 3 (ruling 159 (o)): every DAC's SDO reaches the MCU's SPI0 RX, so the firmware
+    can see a POR that has powered the channels down behind a valid-looking link. The SDOs share
+    one line only because each DAC has its own SYNC and SDO is Hi-Z while SYNC is high
+    (SLASEH2A p.31). Returns the longest a POR can leave the channels at 0 V before the gate
+    selects the reference: the readback period plus the heartbeat one-shot's longest pulse."""
+    h = params["hub_dac"]
+    pm = _pinmap(nets)
+    mcu = _one(values, MCU_VALUE)
+    dacs = _refs(values, DAC_VALUE)
+    assert len(dacs) == 2, dacs
+    sdo = {pm[u].get(h["sdo_pin"]) for u in dacs}
+    assert len(sdo) == 1 and None not in sdo, f"the DACs' SDOs are on {sorted(map(str, sdo))}, not one line to the MCU"
+    (line,) = sdo
+    gpio = f"GPIO{h['mcu_miso_gpio']}"
+    members = {(r, p) for r, p, _f in nets[line]}
+    mcu_pins = [(r, p) for r, p, f in nets[line] if r == mcu and f == gpio]
+    assert mcu_pins, f"{line} does not reach the MCU's {gpio} (SPI0 RX)"
+    others = members - {(u, h["sdo_pin"]) for u in dacs} - set(mcu_pins)
+    assert not others, f"{line} also reaches {sorted(others)}"
+    syncs = [pm[u]["12"] for u in dacs]
+    assert len(set(syncs)) == len(dacs), f"the DACs share SYNC {syncs}: their SDOs would drive {line} together"
+    for s in syncs:
+        assert any(r == mcu for r, _p, _f in nets[s]), f"SYNC {s} is not an MCU pin"
+    assert h["sdo_hiz_while_sync_high"], "SDO is not Hi-Z while SYNC is high: a shared line would contend"
+    t_w_max = max(hi for _lo, hi in _check_oneshot_timeout(nets, values, params).values())
+    latency = h["readback_period_ms"] + t_w_max
+    limit = params["sentinel_gate"]["t_w_limit_ms"]
+    assert latency <= limit, (
+        f"a POR can leave the channels at 0 V for {latency:.2f} ms (readback every {h['readback_period_ms']} ms "
+        f"plus the heartbeat one-shot's {t_w_max:.2f} ms), past the gate's {limit} ms")
+    return latency
+
+
+def test_dac_readback(nets, values, params):
+    assert _check_dac_readback(nets, values, params) == pytest.approx(4.08, abs=0.01)
+
+
+def test_dac_readback_fires_on_an_open_sdo(nets, values, params):
+    bad = {n: [x for x in nodes if not (x[0] == "U81" and x[1] == "9")] for n, nodes in nets.items()}
+    with pytest.raises(AssertionError, match=r"not one line to the MCU"):
+        _check_dac_readback(bad, values, params)
+
+
+def test_dac_readback_fires_on_sdo_at_j7(nets, values, params):
+    line = _pinmap(nets)["U80"]["9"]
+    bad = dict(nets) | {line: list(nets[line]) + [("J7", "21", "")]}
+    with pytest.raises(AssertionError, match=r"also reaches \[\('J7', '21'\)\]"):
+        _check_dac_readback(bad, values, params)
+
+
+def test_dac_readback_fires_on_a_shared_sync(nets, values, params):
+    cs1 = _pinmap(nets)["U81"]["12"]
+    cs0 = _pinmap(nets)["U80"]["12"]
+    bad = _rewire_pin(nets, "U81", "12", cs0, cs1)
+    with pytest.raises(AssertionError, match=r"share SYNC"):
+        _check_dac_readback(bad, values, params)
+
+
+def test_dac_readback_fires_on_a_slow_check(nets, values, params):
+    """Every 2 ms: 2 + 3.08 ms, past the gate's 5 ms."""
+    h = dict(params["hub_dac"]) | {"readback_period_ms": 2.0}
+    with pytest.raises(AssertionError, match=r"past the gate's 5.0 ms"):
+        _check_dac_readback(nets, values, dict(params) | {"hub_dac": h})
+
+
+def _rewire_pin(nets, ref: str, pin: str, new: str, old: str) -> dict:
+    out = dict(nets)
+    node = [x for x in nets[old] if x[0] == ref and x[1] == pin]
+    out[old] = [x for x in nets[old] if not (x[0] == ref and x[1] == pin)]
+    out[new] = list(nets[new]) + node
+    return out
+
+
 def _check_mcu_on_cm5_i2c(nets, values, params) -> None:
     rp, mcp = params["rp2350"], params["mcp4728"]
     assert _mcu_pin_net(nets, values, f"GPIO{rp['i2c_sda_gpio']}") == "I2C_SDA"
@@ -959,7 +1132,7 @@ def _check_hub_and_speaker_links(nets, values, params) -> None:
         tol = tx["r_tol"] + ac["tcr_ppm_per_c"] * 1e-6 * ac["tcr_span_c"]
         lo, hi = tx["supply_v"]
         i_max = (hi - tx["vf_min_v"]) / (r_ohm * (1 - tol)) * 1e3
-        i_min = (lo - tx["vf_max_v"]) / (r_ohm * (1 + tol)) * 1e3
+        i_min = (lo - tx["vf_max_v"]) / (r_ohm * (1 + tol) + tx["q_rds_on_max_ohm"]) * 1e3   # the AO3400A in series
         assert i_min >= tx["if_guaranteed_ma"], (
             f"{u}: {rd} ({values[rd]}) gives {i_min:.1f} mA at the worst corner, under the "
             f"{tx['if_guaranteed_ma']:g} mA at which the output power and OPB are guaranteed")
@@ -993,6 +1166,15 @@ def _check_hub_and_speaker_links(nets, values, params) -> None:
 
 def test_hub_and_speaker_links(nets, values, params):
     _check_hub_and_speaker_links(nets, values, params)
+
+
+@pytest.mark.parametrize("pulldown", ["", None])
+def test_st_transmitter_refuses_no_pulldown(pulldown):
+    """The gate pull-down is mandatory (ruling 159 (h)): st_transmitter raises before placing
+    anything, so the sheet object is never touched (None stands in for it)."""
+    import gen_breakout_booth_fiber as gbf
+    with pytest.raises(ValueError, match=r"U99: st_transmitter's gate pull-down is mandatory"):
+        gbf.st_transmitter(None, 0.0, 0.0, "U99", "X_TX", "R999", "43", gate_pulldown=pulldown)
 
 
 def test_hub_and_speaker_links_fire_at_56_ohms(nets, values, params):

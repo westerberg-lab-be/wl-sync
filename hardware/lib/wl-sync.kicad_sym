@@ -3508,7 +3508,7 @@
 			)
 		)
 		(symbol "DAC81404_1_1"
-			(pin output line
+			(pin tri_state line
 				(at -29.209999999999997 20.32 0)
 				(length 3.81)
 				(name "SDO"
