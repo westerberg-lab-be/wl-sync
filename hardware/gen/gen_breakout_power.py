@@ -1237,6 +1237,63 @@ def _place_rail_test_points(sch, refs):
         sch.text(line, X_NOTE7, Y_NOTE7 + line_idx * NOTE7_DY)
 
 
+# Rev B three-sided Task 6 (ruling 161; AMD2 goal 8, "Bigger supply, own branch"): the fused
+# +5 V fiber branch. P5_RAW (J1 pin 3) -> F6 -> P5_FIB_FUSED -> Q9 -> +5V_FIB. F4, D3 and +5V
+# are untouched. Q9 is a P-channel MOSFET wired for reverse-polarity protection: drain toward
+# the supply, source toward the load, gate to DGND through R341. Its body diode (anode at the
+# drain, cathode at the source, by the datasheet's symbol) conducts the first edge of power-up
+# and then the channel turns on (VGS = -V(+5V_FIB)); a reversed supply puts the drain under
+# the source with VGS = 0, so the diode blocks and the channel stays off. Unlike D3 it is not
+# one-way once on: at power-down +5V_FIB can feed P5_RAW, and through F4/D3 the +5V loads
+# ([reward_enable] fall_slew_v_per_ms prices that). A Schottky like D3 drops about 0.4 V, which
+# would leave +5V_FIB under the HFBR parts' 4.75 V ([external_supply_5v]).
+FIB_FUSE_REF, FIB_FUSE_VALUE = "F6", "1206L110-C"   # the F4 part, [polyfuse_1206l110thyr]
+FIB_Q_REF, FIB_R_REF, FIB_TP_REF = "Q9", "R341", "TP24"
+FIB_Q_SYMBOL, FIB_Q_VALUE, FIB_Q_FOOTPRINT = (
+    "Q_PMOS_GSD", "AO3401A", "Package_TO_SOT_SMD:SOT-23")
+FIB_Q_PINS = {"G": "1", "S": "2", "D": "3"}         # [ao3401a] pins (AOS Rev 3.1, SOT-23 pinout)
+FIB_R_VALUE = "10k"
+FIB_FUSED_NET, FIB_GATE_NET, FIB_RAIL = "P5_FIB_FUSED", "P5_FIB_G", "+5V_FIB"
+X_FIB, Y_FIB = GRID(45), GRID(380)
+
+
+def _place_fiber_branch(sch, refs):
+    """F6, Q9, R341, TP24 and +5V_FIB's PWR_FLAG (ruling 161). Every ref is explicit: F6 after
+    rev A's F5, Q9 after booth-fiber's Q8, R341 after its R340, TP24 after the burned TP23.
+    +5V_FIB had a transitional PWR_FLAG on booth-fiber (Task 4); it moves here, beside +5V's,
+    for the same reason +5V has one: every pin on the rail is passive or power_in."""
+    fpins = sch.place("Device", "Polyfuse", FIB_FUSE_REF, FIB_FUSE_VALUE, X_FIB, Y_FIB,
+                      footprint=FOOTPRINT_FUSE)
+    sch.label("P5_RAW", *pin_pos(X_FIB, Y_FIB, fpins["1"]))
+    sch.label(FIB_FUSED_NET, *pin_pos(X_FIB, Y_FIB, fpins["2"]))
+    qx = GRID(X_FIB + 25.4)
+    qpins = sch.place("Transistor_FET", FIB_Q_SYMBOL, FIB_Q_REF, FIB_Q_VALUE, qx, Y_FIB,
+                      footprint=FIB_Q_FOOTPRINT)
+    for role, net in (("D", FIB_FUSED_NET), ("S", FIB_RAIL), ("G", FIB_GATE_NET)):
+        sch.label(net, *pin_pos(qx, Y_FIB, qpins[FIB_Q_PINS[role]]))
+    rx, ry = qx, GRID(Y_FIB + 20.32)
+    rpins = sch.place("Device", "R", FIB_R_REF, FIB_R_VALUE, rx, ry, footprint=FOOTPRINT_R)
+    sch.label(FIB_GATE_NET, *pin_pos(rx, ry, rpins["1"]))
+    sch.label("DGND", *pin_pos(rx, ry, rpins["2"]))
+    tx = GRID(X_FIB + 50.8)
+    tpins = sch.place("Connector", "TestPoint", FIB_TP_REF, FIB_RAIL, tx, Y_FIB,
+                      footprint=FOOTPRINT_TESTPOINT_SMD)
+    sch.label(FIB_RAIL, *pin_pos(tx, Y_FIB, tpins["1"]))
+    # #PWR: booth-fiber's flags are #PWR13 and #PWR14 now (its +5V_FIB flag left); this one
+    # takes the next number past every sheet's.
+    sch.ref_counters["#PWR"] = max(sch.ref_counters.get("#PWR", 0), 14)
+    sch.power_flag(FIB_RAIL, GRID(X_FIB + 76.2), Y_FIB)
+    for i, line in enumerate([
+        "+5V_FIB (rev B three-sided Task 6, ruling 161): P5_RAW -> F6 (1206L110THYR, the F4 part)",
+        "-> Q9 (P-channel, drain to the supply, source to the load, gate 10k to DGND: reverse-",
+        "polarity protection at a few tens of mV, where D3's SS14 would drop ~0.4 V) -> +5V_FIB.",
+        "F4, D3 and +5V are unchanged. External +5 V: 5.075 V +-25 mV at J1, >= 1.2 A (161).",
+    ]):
+        sch.text(line, X_FIB, GRID(Y_FIB + 35.56) + i * NOTE7_DY)
+    refs["fib_branch"] = {"fuse": FIB_FUSE_REF, "fet": FIB_Q_REF, "gate_r": FIB_R_REF,
+                          "tp": FIB_TP_REF}
+
+
 def build() -> tuple[Sch, dict]:
     """Returns (sch, refs) -- `refs` maps a role name to the reference designator(s)
     that play it, same convention gen_mule.py's own build() established, kept here for
@@ -1349,6 +1406,7 @@ def build() -> tuple[Sch, dict]:
     _place_power_good_leds(sch, refs)
     _place_rail_test_points(sch, refs)
     _place_chassis_earth(sch, refs)
+    _place_fiber_branch(sch, refs)  # rev B three-sided Task 6 (ruling 161), last: explicit refs
 
     return sch, refs
 

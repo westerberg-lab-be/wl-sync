@@ -336,10 +336,31 @@ never used (`Power_Protection`) must be added to `hardware/breakout/sym-lib-tabl
 Fix round 1 put a USBLC6-2SC6 on J61 as ST's Figure 13 draws it, VBUS pin on the connector's VBUS.
 That VBUS also drove the gate of U99's reset stage. The array is rail to rail: each I/O pin reaches
 the VBUS pin through a steering diode. With the cable out, U99's D+ pull-up (1.5k to 3.3 V) lifted
-STATUS_VBUS to 2.2 V or more through I/O1's upper diode, over the reset FET's 1.45 V maximum
+STATUS_VBUS to 2.17 V or more through I/O1's upper diode, over the reset FET's 1.45 V maximum
 threshold, so U99 never re-entered reset and drove the host's VBUS. The check had excused the
 part as "150 nA of leakage", which is its reverse current, not its forward path. When a net is
 sensed as a level, list every part on it and ask what each can source, forward-biased as well
 as reverse. The fix keeps the array on D+ and D- with its VBUS pin on +3V3_FIB (DS4260 2.2, "the
 pin VBUS to VCC") and gives STATUS_VBUS its own Transil to ground; the test now fails on any
 steering diode from a line into STATUS_VBUS.
+
+## A reverse-polarity PFET's body diode carries a load short (rev B three-sided, task 6, 2026-12-16)
+
+Q9, an AO3401A, protects +5V_FIB from a reversed supply: drain toward the fuse, source on the
+rail, gate to ground. Its steady state is easy (27 mW at 0.54 A). The case that sizes it is a
+short on the rail it protects: the source falls to 0 V, so VGS is 0 and the channel is off, and
+the whole fault current flows in the body diode until the fuse trips. A 1206 PPTC guarantees only
+0.1 s at 8 A, and near its trip current takes seconds: 8 to 10 W for 0.1 s, or 2 W for 2.6 s,
+against a SOT-23's 3 to 4 W single-pulse rating at 0.1 s and a 2 A body-diode rating. Check a
+series protection FET's body diode against the fuse's whole time-current curve, not the channel
+against the load. The same PFET, once on, conducts both ways: with the supply gone the protected
+rail back-feeds every sibling branch on the inlet (here +5V, through F4 and D3), which changes the
+rail's fall slew; a Schottky like D3 does neither.
+
+## `export $(grep ... file | xargs)` prints the environment when the file is missing (rev B three-sided, task 6, 2026-12-16)
+
+With no arguments `export` lists every exported variable, values included. A secrets loader
+written as `export $(grep -v '^#' ~/.config/x.env | xargs)` therefore prints the whole
+environment, API keys among them, whenever the file is absent or empty. Load keys with the
+tool's own loader, or test the file first and never pipe `export` output into a log.
+

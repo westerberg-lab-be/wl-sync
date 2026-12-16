@@ -471,6 +471,45 @@ device." The schematic Value stays 1206L110-C; test_netlist.py's POLYFUSE_PARAMS
 by this section, the part the BOMs order (1206L110THYR), since task 13's check against the
 2022 sheet. Its R_1max is the one figure that moves the wrong way: see [plus5v_budget]."""
 
+[external_supply_5v]
+# Rev B three-sided Task 6 (ruling 161, 2026-12-16; the controller's interim ruling of that day):
+# the external supply's +5 V output, measured at J1 under load. One block, so that a later change
+# of supply is one edit here and the tests re-derive everything that follows from it.
+#
+# Why 5.075 V +-25 mV and not the 5.0 V +-2 % of spec 8.2: +5V reaches the board through F4 and
+# D3 (an SS14 Schottky, AMD2 goal 8 keeps it), which drop 0.376 V typical to 0.446 V maximum at
+# the rail's 0.643 A ([plus5v_budget]). At 5.0 V -2 % that left +5V at 4.454 V, under the AHCT
+# parts' 4.5 V minimum (U10, U74, U98: [sn74ahct541] vcc_min_v) and under the reward enable's +5V
+# trip top, 4.594 V ([reward_enable] trip_v), so the reward could be unavailable with the supply
+# in specification. Three constraints set the window: the minimum must put +5V over 4.594 V
+# (5.05 - 0.446 = 4.604 V, 10 mV over), the maximum must not exceed the 5.10 V [plus5v_budget]'s
+# LED maxima and R179's window were derived at (so that budget stands unchanged), and the result
+# must hold +5V_FIB over the enable's 4.902 V. Only 5.05 to 5.10 V meets all three.
+# The alternative the controller has put to the user: replace D3 with a PFET like Q9, which would
+# let a standard +-2 % supply hold +5V, but departs from AMD2 goal 8 (+5V keeps its diode).
+v_nom_v = 5.075
+tol_v = 0.025
+v_v = [5.05, 5.10]
+i_min_a = 1.2                    # at least: [plus5v_budget] 0.642 A + [plus5v_fib_budget] 0.543 A = 1.186 A
+# The rails that follow, V [min, max], reproduced by tests/hardware/test_netlist.py:
+#   +5V     = [5.05 - 0.446, 5.10 - 0.376]: drop at the rail's 0.643 A, F4 at R_min (the board's
+#             convention since rev A; the R_1max corner is below)
+#   +5V_FIB = [5.05 - 0.5435 A x (F6 R_min 0.040 + Q9 0.060 x 1.5 hot), 5.10]
+plus5v_v = [4.604, 4.724]
+plus5v_fib_v = [4.979, 5.1]
+# Reported, not designed to (as [plus5v_budget] reports F4's): for up to an hour after reflow or a
+# trip, a polyfuse may sit at its R_1max, 0.210 ohm ([polyfuse_1206l110thyr]). Then +5V can fall to
+# 5.05 - 0.42 - 0.643 x 0.210 = 4.495 V (under the AHCT 4.5 V by 5 mV, and under the enable's 4.594 V:
+# the reward is unavailable, dark, until the fuse recovers), and +5V_FIB to 5.05 - 0.5435 x (0.210 +
+# 0.090) = 4.887 V (under 4.902 V: likewise; over the HFBR parts' 4.75 V).
+plus5v_r1max_corner_v = 4.495
+plus5v_fib_r1max_corner_v = 4.887
+# Brown-out residual (ruling 161, as the controller asked it recorded): the enable's +5V trip low
+# end, 4.466 V, is under the AHCT parts' 4.5 V minimum. In a brown-out that holds +5V between
+# 4.466 and 4.5 V, U10 runs under its recommended VCC while the enable is still released. With the
+# supply inside v_v, +5V never sits there (its minimum is 4.604 V, the R_1max corner 4.495 V aside).
+feeds = ["ruling 161", "fab/README.md item 10", "Task 6"]
+
 [plus5v_budget]
 # Rev B (task 13, the controller's ruling R1, 2026-12-07; design Sec.3.2 and Sec.4a item 11):
 # the +5 V rail's load at 26 lit optocoupler LEDs, F4's rating against it, and R179's window.
@@ -544,7 +583,10 @@ note = """F4 is NOT re-rated: at 26 LEDs the rail's maximum is 642 mA, and 1206L
 at once, and the rev-A logic and TMR shares, which rev B only shrinks. Rev A's 615 mA was
 the same sum with its LEDs nearer their typical current; at its 30 LEDs this method gives
 about 699 mA. The external supply's +5 V requirement follows: 0.65 A, with the +-2 %
-tolerance finding F1 made load-bearing.
+tolerance finding F1 made load-bearing. [Superseded 2026-12-16, Task 6, ruling 161: the
+supply is [external_supply_5v], 5.075 V +-25 mV at J1, at least 1.2 A, since +5V_FIB's
+branch (F6, Q9) shares the inlet's +5 V contact. That window lies inside the 4.90 to 5.10 V
+this section was derived at, with the same maximum, so every figure here stands.]
 Rev B three-sided, Task 3 (2026-12-16): U74 channel 3 now drives BARCODE_CAM through R279 (47
 ohm) into the camera PC's DAQ. The load is AC-coupled in effect: a DAQ input draws no DC from a
 0 to 5 V logic line, and the buffer's quiescent current is the same with or without it. As a
@@ -1001,6 +1043,16 @@ overvoltage_category = "II"
 pollution_degree = 3
 rated_current_a = 4.0
 rated_voltage_v = 60.0
+# Rev B three-sided Task 6 (ruling 161): J1's pins (gen_breakout_power.py _place_inlet), the
+# supply's cable pinout. Spec 9.1 named "+12 V, -12 V, +5 V, GND, shield"; pin 5 became a second
+# ground (parametric-audit.md, the ruling that the shield bonds through the metal shell). Five
+# positions, all used. tests/hardware/test_netlist.py test_m12_contact_current checks J1 against it.
+pin_map = { "1" = "P12_RAW", "2" = "N12_RAW", "3" = "P5_RAW", "4" = "AGND", "5" = "AGND" }
+# Pin 3 carries both +5 V branches: [plus5v_budget] 642.2 mA + [plus5v_fib_budget] 543.5 mA. The
+# ground pins are checked as if one carried every return (1.78 A). [engineering judgment] the
+# fuses' 1.5x floor.
+contact_margin_floor = 1.5
+p5_contact_ma = 1185.7
 contact_plating = "Au over CuZn"
 standard = "IEC 61076-2-101"
 feeds = ["R1"]
@@ -2046,7 +2098,9 @@ drive_formula = "R1 = (VCC - VF) / IF"   # p.15, 5-Mbaud Logic Link Design
 r_drive_ohms = 43.0
 r_drive_part = "Yageo AC2010FK-0743RL, 43 ohm 1 % 3/4 W 2010 thick film ([yageo_ac2010]; fix round 2 cont., replacing RT2010FKE0743RL, which no distributor stocks)"
 r_drive_stock = "AC2010FK-0743RL: DigiKey 7,571 (2026-12-16). RT2010FKE0743RL, the part first named: DigiKey 0, Newark none."
-supply_v = [4.75, 5.25]          # [engineering judgment]: +5V_FIB taken at +-5 % (Task 6 derives the real window)
+supply_v = [4.75, 5.25]          # +5V_FIB's envelope for this analysis: the HFBR parts' characterised 4.75-5.25 V (p.26).
+                                 # Task 6 (ruling 161) derived the rail's window, [4.979, 5.10] V ([external_supply_5v]);
+                                 # it lies inside, so these figures are bounds (test_fib_fuse_margin checks it).
 r_tol = 0.01
 # Since fix round 2 (cont.) the resistor is thick film, +-100 ppm/C ([yageo_ac2010]); the test adds
 # its TCR over [yageo_ac2010] tcr_span_c to r_tol. The results below include it.
@@ -2199,6 +2253,7 @@ swd_connector = "JST SM03B-SRSS-TB: pin 1 SWCLK, 2 GND, 3 SWDIO (guide p.18 and 
 # are the ADC pins and not FT, and are left unconnected.
 ft_unpowered_max_v = 3.63
 i_in_leak_max_ua = 1.0
+ft_gpio_max = 25                 # GPIO0-25 are FT (the line above); Task 6's I2C check reads it
 vil_max_v = 0.8                  # Table 1683, IOVDD = 3.3 V
 vih_min_v = 2.0
 vol_max_v = 0.5                  # Table 1683 p.1336, IOVDD = 3.3 V, at the selected drive (2 to 12 mA; fix round 4: was 0.4, the 2.5 V row)
@@ -2420,6 +2475,16 @@ vref_caps = "0.1 uF + 10 uF to AGND (p.21, 10.1.4)"
 # p.13, Output range and Output impedance; [task_pc_input_pulldown]'s document).
 ao_range_v = 10.0
 ao_output_impedance_ohm = 0.2
+# Back-drive with +5V_FIB off (Task 6, ruling 161): U83 is on +-12V and stays live, so it drives
+# VINL/VINR through 1k and the 1 uF coupling capacitor into an unpowered PCM1808, whose input clamp
+# to VCC then conducts: VIN's absolute maximum (-0.3 V to VCC + 0.3 V, p.4) is exceeded. The same
+# table limits the input current, +-10 mA on any pin but the supplies (p.4), and that bounds it:
+# the 1 uF passes only changes, at most a full swing of the AO range x the gain, 2 x 10 V x 13.3k /
+# 100k = 2.66 V, across 1k at -1 %: 2.69 mA. [engineering judgment] the current rating governs a
+# clamped pin, with 3.7x margin; a resistor or a clamp would not change the bound's order.
+input_current_abs_max_ma = 10.0  # p.4, Absolute Maximum Ratings, input current, any pin except supplies
+backdrive_margin_floor = 3.0     # [engineering judgment]
+backdrive_max_ma = 2.687
 # The attenuating difference amplifier (ruling 159 (g)): OPA4192, R_in 100k, R_g 13.3k, both 0.1 %,
 # on the raw AO_x_TPC and AO_GND_TPC; gain 13.3 / 100 = 0.133, then 1k into the 60 kohm input.
 r_in_ohms = 100000.0
@@ -2685,7 +2750,93 @@ p3v3_fib_typ_ma = 35.12
 p3v3_fib_max_ma = 90.86
 p5v_fib_typ_ma = 408.96
 p5v_fib_max_ma = 546.81
+# Superseded by [plus5v_fib_budget] (Task 6, ruling 161), which re-derives every part on both rails
+# from the netlist: it adds R284 (DAC_RST_N's pull-up), R307, R337, R338, U104 and the +5V_FIB
+# divider, counts U95 as fitted, and takes the transmitters at +5V_FIB's real maximum, 5.10 V.
 feeds = ["Task 6"]
+
+[ao3401a]
+# Rev B three-sided Task 6 (ruling 161): Q9, +5V_FIB's reverse-polarity protection, from F6's output
+# (drain) to +5V_FIB (source), gate through R341 10k to DGND. Read in the prefab copy the controller
+# supplied (2026-12-16); it is not in this repository.
+part = "Alpha & Omega AO3401A, 30 V P-channel MOSFET, SOT-23"
+mpn = "AO3401A"
+document = "AOS AO3401A data sheet, Rev 3.1, December 2023"
+document_sha256 = "0d8e3261ae280e007b5837fff60c55142f2d92af71edc4d02aee6f7a760a785c"
+document_file = "aos-ao3401a/AO3401A.pdf"
+# Pins (p.1, the SOT-23 drawing): 1 G, 2 S, 3 D; KiCad Transistor_FET:Q_PMOS_GSD. The p.1 symbol
+# draws the body diode with its anode at D and its cathode at S: drain to the supply, source to the
+# load blocks a reversed supply (VGS = 0, the diode reverse-biased) and, the right way round, the
+# diode conducts first and the channel then turns on with VGS = -V(+5V_FIB).
+pins = { G = "1", S = "2", D = "3" }
+vds_max_v = -30.0                # p.1, Absolute Maximum Ratings
+vgs_max_v = 12.0                 # p.1, +-12 V
+id_max_a = [4.0, 3.2]            # p.1, TA = 25 C and 70 C
+rds_on_max_ohm_vgs_10v = 0.050   # p.2, ID = -4 A
+rds_on_max_ohm_vgs_10v_125c = 0.075   # p.2, TJ = 125 C
+rds_on_max_ohm_vgs_4v5 = 0.060   # p.2, ID = -3.5 A, 25 C; +5V_FIB puts |VGS| at 4.98 V or more
+rds_on_max_ohm_vgs_2v5 = 0.085   # p.2
+# [engineering judgment] the 125 C row's ratio at -10 V (0.075 / 0.050), which p.3 Figure 4 also shows
+# (about 1.45 at 125 C), applied to the -4.5 V row: 0.090 ohm hot.
+rds_hot_factor = 1.5
+vgs_th_v = [-1.3, -0.5]          # p.2
+vsd_v_at_1a = [0.7, 1.0]         # p.2, typical and maximum, IS = -1 A
+is_max_a = 2.0                   # p.2, maximum body-diode continuous current
+rtheta_ja_c_per_w = [90.0, 125.0]   # p.1, t <= 10 s, steady state
+# p.3 Figure 10, single-pulse power rating junction to ambient, read off the log plot: about 13 W at
+# 10 ms, 3 to 4 W at 0.1 s, 1.7 W at 1 s.
+# THE SHORT-CIRCUIT FINDING (ruling 161, open): a short on +5V_FIB pulls the source to 0 V, so VGS is
+# 0 and the channel is off; the fault current flows in the body diode, at its VSD (0.7 V typical at
+# 1 A, more at 8 A). F6 guarantees only 0.10 s at 8 A ([polyfuse_1206l110thyr]): about 8 to 10 W for
+# 0.1 s, over Figure 10's 3 to 4 W, and over is_max_a. Near F6's 2.2 A trip current its average curve
+# takes about 2.6 s: about 2 W, over the 1 s figure. A supply current limit between F6's hold and
+# trip would hold the diode there indefinitely. The AO3401A does not survive a hard short on
+# +5V_FIB until F6 trips. Fixing it needs a part with a body diode rated for F6's let-through (a
+# DPAK PFET; the controller decides, ruling 161), or a different protection. Steady state it is
+# fine: 0.5435 A^2 x 0.090 ohm = 27 mW.
+short_soa_ok = false
+stock = "DigiKey 354,294, Active (2026-12-16); Newark not listed"
+feeds = ["Task 6", "ruling 161"]
+
+[plus5v_fib_budget]
+# Rev B three-sided Task 6 (ruling 161, 2026-12-16): every part on +3V3_FIB and +5V_FIB and what it
+# draws, typical and maximum, mA. tests/hardware/test_netlist.py test_fib_fuse_margin re-derives
+# each line from the netlist and the parts' own sections (FIB_IC_LOADS there) and fails on a part
+# added or removed. It replaces [booth_fiber_supply]'s running totals, which Task 4 and Task 5
+# built by hand and which missed R284 (DAC_RST_N's pull-up).
+# Method:
+#   ICs:        the named section's typical and maximum (FIB_IC_LOADS); where only a maximum is
+#               given it is both. U95 (DNP) is counted as fitted.
+#   transmitters: a 43 ohm on +5V_FIB into an HFBR-1414TZ, lit continuously (a UART line idles
+#               high, and high lights the LED): max (5.10 - VF min 1.48) / (43 x (1 - 2.1 %)),
+#               typ (5.075 - 1.70) / 43. The reward's (U101, through U104's switch) likewise, plus
+#               U104's IQ 16 uA.
+#   pull-ups:   the rail's maximum over R at -1 %, drawn only while the line is held low; typical
+#               0, or half for a receiver's output (R303 HUB_RX, R321 JUICER_STATUS).
+#   divider:    R329/R330, at the rail's maximum and -0.25 % ([reward_enable] divider_tol).
+#   inside:     R280 (33 ohm into U78's VREG_AVDD), R305/R306 (U90's REXT) and R308 (LINK_VALID's
+#               pull-up) are inside U78's and U90's figures.
+#   U79:        all of +3V3_FIB plus [ld1117_fib] IQ.
+# Rails: +5V_FIB at [external_supply_5v] (typical 5.075, maximum 5.10 V); +3V3_FIB typical 3.3,
+# maximum 3.365 V ([st_rx_pullups] rail_v).
+sources = { "+5V_FIB" = ["Q9", "TP24"], "+3V3_FIB" = ["U79"] }
+regulator = "U79"
+switch = "U104"
+inside = { R280 = "U78", R305 = "U90", R306 = "U90", R308 = "U90" }
+p3v3_fib_typ_v = 3.3
+p3v3_fib_ma = { R280 = [0.000, 0.000], R283 = [0.000, 0.340], R284 = [0.000, 0.340], R285 = [0.000, 0.340], R303 = [3.616, 7.232], R314 = [0.000, 0.189], R315 = [0.000, 0.340], R316 = [0.000, 0.340], R321 = [0.944, 1.888], R337 = [0.000, 0.034], R338 = [0.000, 0.340], U78 = [15.517, 60.035], U80 = [0.100, 0.100], U81 = [0.100, 0.100], U82 = [5.900, 8.000], U99 = [10.000, 12.000], U106 = [0.000, 0.000] }
+p5v_fib_ma = { R299 = [78.488, 85.992], R301 = [78.488, 85.992], R305 = [0.000, 0.000], R306 = [0.000, 0.000], R307 = [0.000, 0.052], R308 = [0.000, 0.000], R322 = [78.488, 85.992], R329 = [0.273, 0.275], U79 = [41.177, 101.618], U80 = [8.000, 8.000], U81 = [8.000, 8.000], U82 = [8.600, 11.000], U86 = [6.200, 10.000], U90 = [0.142, 0.555], U92 = [6.200, 10.000], U93 = [6.200, 10.000], U94 = [6.200, 10.000], U95 = [6.200, 10.000], U96 = [6.200, 10.000], U97 = [6.200, 10.000], U104 = [78.504, 86.008] }
+p3v3_fib_typ_ma = 36.18          # +3V3_FIB, the sum of p3v3_fib_ma
+p3v3_fib_max_ma = 91.62
+p5v_fib_typ_ma = 423.56          # +5V_FIB, the sum of p5v_fib_ma (U79 carries +3V3_FIB)
+p5v_fib_max_ma = 543.48
+# F6 (1206L110THYR, the F4 part): 0.965 A at 35 C ([plus5v_budget]'s interpolation).
+f6_margin_floor = 1.5            # the board's floor for every fuse
+f6_margin = 1.776               # 0.965 / 0.54348
+# With the fiber branch off, the RP2350's fail-safe pads on I2C may lower the bus's high level by
+# at most this [engineering judgment]; 2 x 1 uA into 2.2k is 2.2 mV.
+i2c_leak_drop_max_mv = 10.0
+feeds = ["Task 6", "ruling 161", "[external_supply_5v]", "[m12_inlet]"]
 
 [ni_x_ai]
 part = "NI PXIe-6353 (the recording NI on J36)"
@@ -2836,8 +2987,10 @@ trip_v = { "+5V" = [4.466, 4.594], "+5V_FIB" = [4.764, 4.902], "+3V3" = [3.078, 
 trip_margin_mv = 10.0
 valid_level_v = { "+5V" = 4.454, "+5V_FIB" = 4.75, "+3V3" = 2.7 }
 # The windows each rail lives in when up: +5V and +3V3 from [st_rx_pullups]; +5V_FIB [4.75, 5.25]
-# [engineering judgment] until Task 6 ([hfbr_1414tz] supply_v). The simulation ramps each rail to its
-# top and asserts the LED can then light.
+# ([hfbr_1414tz] supply_v). Task 6 (ruling 161) derived the real windows, +5V [4.604, 4.724] and
+# +5V_FIB [4.979, 5.10] ([external_supply_5v]); both lie inside these, which stay as the wider
+# envelopes the simulation runs over. The simulation ramps each rail to its top and asserts the
+# LED can then light.
 valid_v = { "+5V" = [4.454, 4.724], "+5V_FIB" = [4.75, 5.25], "+3V3" = [3.235, 3.365] }
 # ON's divider, 1 % resistors (R333 150k, R339, R340 100k, each on a locked 1 % row): ON = k x +5V
 # while nothing sinks RWD_EN_N, k in [0.2817, 0.2898]; so at +5V's trip ON >= 1.29 V, over VIH 1.0 V, and ON stays under its VIL 0.5 V
@@ -2848,27 +3001,50 @@ on_divider_tol = 0.01
 # GRM1885C1H332JA01D: "J" is 5 %, DigiKey's parametric data). Rising, RWD_EN_N charges through R333 in
 # parallel with R339 + R340 (84.9k to 86.6k) toward 0.566-0.576 x +5V: tau 266-300 us. From the sunk
 # level (VOL 0.55 V) ON reaches VIH (RWD_EN_N 1.98 V) no sooner than 210 us at +5V 5.5 V, 286 us at
-# 4.724 V, against the TLV803E's tPD_HL max 50 us: at least en_filter_margin times it, checked at
-# every +5V up to en_filter_v5_max_v. Falling, the sinks discharge it: see t_kill.
+# 4.724 V. Corrected in Task 6 (ruling 161, the Task 5 record fix (a)): the measure is VIL, not VIH,
+# because the switch can begin to turn on once ON passes VIL, and the gap it must cover is the
+# supervisor's: +5V at or under 90 % of VIT-'s minimum (3.704 V), where U102's +5V section is out of
+# its common-mode range and U105 may not yet assert. There ON reaches VIL (RWD_EN_N 0.99 V) no
+# sooner than 86.5 us (at 3.704 V), 1.73 x the TLV803E's tPD_HL max 50 us, not ruling 160 (m)'s
+# "4.2 times" (that was VIH, at 5.5 V). Checked at every +5V in the gap against en_filter_margin
+# [engineering judgment: 1.5, what the figure supports]. Falling, the sinks discharge it: see t_kill.
 en_filter_c_tol = 0.05
-en_filter_margin = 2.0           # [engineering judgment]
-en_filter_v5_max_v = 5.5         # [engineering judgment]: over +5V's window, to the switch's VIN maximum
+en_filter_margin = 1.5           # [engineering judgment]
+en_filter_vil_rise_us = 86.5     # tests/hardware/test_booth_fiber.py recomputes it
 # The kill: once a falling rail crosses its trip, the LED goes dark within t_kill [engineering
 # judgment, typical timings]: LM339B tresponse 1.0 us (p.12, typical); C240 (3.465 nF at +5 %)
-# discharged from 0.576 x 4.724 V = 2.72 V to 1.5 V at 6 mA and on to 0.99 V (ON at VIL) at 4 mA,
-# 1.15 us; ON's 50k Thevenin into its pin taken as 10 pF, three time constants, 1.5 us; and the
-# switch's tOFF 2 us ([tps22918], typical, 25 C): 5.65 us, taken as 5.7 us. The fall slews
-# [engineering judgment]: the rail's maximum load over its capacitance in the netlist: +5V 642.2 mA /
-# 26.5 uF; +5V_FIB 546.8 mA / 31.2 uF; +3V3 1.0 A (more than U1 can source) / 10.9 uF. Statically the
-# LED is level-held; dynamically a lit LED can stay lit for up to t_kill less the trip's lead over the
-# level at the design slew after its rail passes under its level (+5V 5.22 us, +5V_FIB 4.93 us, +3V3
-# none). That extends a pulse a valid command already lit; it never starts one (the simulation fails
-# any dark-to-lit edge with a rail under its level). It is under a tenth of the Juicer's 54.9 us
-# lit-width filter (wl-juicer 8750b11, docs/fiber-interface-draft.md 2.3). On slow ramps the LED is
-# dark before the rail reaches its level.
-t_kill_us = 5.7
-fall_slew_v_per_ms = { "+5V" = 24.23, "+5V_FIB" = 17.53, "+3V3" = 91.6 }
+# discharged from 0.576 x 4.724 V = 2.72 V to 0.99 V (ON at VIL) at 4 mA, 1.50 us (Task 6, the Task 5
+# record fix (b): the VOL row's 4 mA, specified over -40 to 85 C, all the way down; fix round 2 took
+# 6 mA over 1.5 V, IOL's 25 C figure, and had 1.15 us); ON's 50k Thevenin into its pin taken as 10
+# pF, three time constants, 1.5 us; and the switch's tOFF 2 us ([tps22918], typical, 25 C): 6.00 us,
+# taken as 6.1 us. The fall slews [engineering judgment]: the rail's maximum load over its
+# capacitance in the netlist: +5V 642.2 mA / 26.5 uF; +3V3 1.0 A (more than U1 can source) / 10.9
+# uF; +5V_FIB (Task 6) both +5 V rails' loads over both rails' capacitance, (642.2 + 543.5) mA /
+# (26.5 + 31.2) uF = 20.55 V/ms: Q9 conducts both ways once on, so with the supply gone +5V_FIB
+# feeds +5V back through P5_RAW, F4 and D3, and the two fall together (+5V_FIB alone would fall at
+# 17.4 V/ms; +5V's 24.23 is the uncoupled, faster case for it). Statically the LED is level-held;
+# dynamically a lit LED can stay lit for up to t_kill less the trip's lead over the level at the
+# design slew after its rail passes under its level (+5V 5.62 us, +5V_FIB 5.44 us, +3V3 none), and
+# never more than t_kill at any slew. That extends a pulse a valid command already lit; the enable
+# never starts one (the simulation fails any dark-to-lit edge with a rail under its level). The
+# check (Task 6, fix (b)) is lag < juicer_reject_us / tail_filter_fraction_inv, half the Juicer's
+# 54.9 us lit-width filter (wl-juicer 8750b11, docs/fiber-interface-draft.md 2.3) [engineering
+# judgment]: 6.0 us left fix round 2's "under a tenth" (5.5 us) behind, and C240 cannot shrink
+# without failing (a) (2.7 nF reaches VIL in 71 us, under 75); a tail is not a pulse, so the bound
+# keeps the filter a factor of two from passing a tail on its own, at any collapse rate. On slow
+# ramps the LED is dark before the rail reaches its level.
+# The scope of ruling 160 (m)'s "never delays disabling beyond the sinks' discharge" (Task 6, the
+# Task 5 record fix (c)): it holds while a sink is powered and asserted. On a collapse of +5V fast
+# enough that it leaves the sinks' working range before they assert (the controller's re-review put
+# it at about 300 V/ms), C240 holds RWD_EN_N up while it discharges through R333 into the collapsed
+# +5V and through R339 + R340: ON = 0.2817-0.2898 x +5V decays with tau 266-300 us and stays over VIL
+# for tau x ln(ON0 / 0.5 V), about 245 to 303 us from +5V at 4.454 to 4.724 V (the re-review gave
+# 195 to 252 us). Whether the LED is then lit depends on +5V_FIB and on Q4's gate, which U10 (on
+# +5V) drives and which falls with +5V, so there the data path, not the enable, darkens the LED.
+t_kill_us = 6.1
+fall_slew_v_per_ms = { "+5V" = 24.23, "+5V_FIB" = 20.55, "+3V3" = 91.6 }
 juicer_reject_us = 54.9
+tail_filter_fraction_inv = 2.0   # [engineering judgment], Task 6 fix (b)
 # The cases simulated: ramps (ms), staggers (ms), and stalls (V, held stall_hold_ms).
 ramps_ms = [0.1, 1.0, 10.0, 100.0]
 staggers_ms = [0.0, 1.0, 5.0]
@@ -2971,7 +3147,7 @@ idd_max_ua = 1.2                 # p.8, VDD = 6 V
 td_ms = [130.0, 270.0]           # p.9, delay variant A
 # RWD_EN_N's pull-up sinks at most +5V / 148.5k: 11.4 uA at VDD = 1.7 V, under the 15 uA at which
 # VPOR's VOL is given; 31.8 uA at 4.724 V. Released above at most 4.2 x 1.02 x 1.015 = 4.35 V, under
-# +5V's trip (4.455 V), so it never sets the reward's availability.
+# +5V's trip (4.466 V since ruling 160 (o)), so it never sets the reward's availability.
 mpn = "TLV803EA42RDBZR"
 stock = "DigiKey 6,766, Active (2026-12-16); Newark not listed"
 feeds = ["Task 5"]

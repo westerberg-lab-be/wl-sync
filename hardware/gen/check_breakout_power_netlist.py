@@ -1128,6 +1128,37 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str]) -> list[str]:
         seen[key] = name
     summary.append(f"No two of the {len(all_named)} named nets checked collapsed onto the same physical net.")
 
+    # --- Rev B three-sided Task 6 (ruling 161): the fused +5 V fiber branch. P5_RAW -> F6
+    # (1206L110-C, the F4 part) -> P5_FIB_FUSED -> Q9 (AO3401A, drain on the fuse side,
+    # source on +5V_FIB, gate to DGND through R341) -> +5V_FIB, with TP24 on the rail. By
+    # ref and pin, so a reversed Q9 or a tap after F4 fails here and not only in
+    # tests/hardware/test_netlist.py. ---
+    def _on(ref: str) -> dict[str, str]:
+        return {n.pin: k for k, nl in nets.items() for n in nl if n.ref == ref}
+
+    fib_want = {
+        "F6": {"1": "P5_RAW", "2": "P5_FIB_FUSED"},
+        "Q9": {"1": "P5_FIB_G", "2": "+5V_FIB", "3": "P5_FIB_FUSED"},   # G, S, D ([ao3401a])
+        "R341": {"1": "P5_FIB_G", "2": "DGND"},
+        "TP24": {"1": "+5V_FIB"},
+    }
+    fib_vals = {"F6": "1206L110-C", "Q9": "AO3401A", "R341": "10k", "TP24": "+5V_FIB"}
+    for ref, want in fib_want.items():
+        check(_on(ref) == want, f"{ref}: fiber branch pins expected {want}, found {_on(ref)}")
+        check(values.get(ref) == fib_vals[ref], f"{ref}: expected Value {fib_vals[ref]!r}, found {values.get(ref)!r}")
+    check(
+        sorted(n.ref for n in nets.get("P5_FIB_FUSED", [])) == ["F6", "Q9"],
+        f"P5_FIB_FUSED carries only F6 and Q9's drain, found {nets.get('P5_FIB_FUSED')}",
+    )
+    check(
+        not (_refs_on(nets, "+5V_FIB") & _refs_on(nets, "P5_FUSED")),
+        "+5V_FIB shares a part with P5_FUSED: the fiber branch must not hang off F4",
+    )
+    summary.append(
+        "Fiber branch confirmed (ruling 161): P5_RAW -[F6, 1206L110-C]-> P5_FIB_FUSED -[Q9 "
+        "AO3401A, D on the fuse side, S on +5V_FIB, G 10k (R341) to DGND]-> +5V_FIB, TP24 on +5V_FIB."
+    )
+
     return summary
 
 
@@ -1187,6 +1218,16 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str]) -> 
     double_bridged["DGND"] = double_bridged["DGND"] + [extra2]
     msg = _assert_fails(double_bridged, good_values, "EXACTLY one component", "second AGND/DGND bridge")
     results.append(f"Second AGND/DGND bridge (extra DBG96, not the real star point): caught -- {msg}")
+
+    # Rev B three-sided, Task 6: Q9's drain and source swapped (its body diode would pass a
+    # reversed supply).
+    q9_swapped = copy.deepcopy(good_nets)
+    d = next(n for n in q9_swapped["P5_FIB_FUSED"] if n.ref == "Q9")
+    s_ = next(n for n in q9_swapped["+5V_FIB"] if n.ref == "Q9")
+    q9_swapped["P5_FIB_FUSED"] = [n for n in q9_swapped["P5_FIB_FUSED"] if n != d] + [s_]
+    q9_swapped["+5V_FIB"] = [n for n in q9_swapped["+5V_FIB"] if n != s_] + [d]
+    msg = _assert_fails(q9_swapped, good_values, "Q9: fiber branch pins expected", "Q9 reversed")
+    results.append(f"Q9 drain and source swapped: caught -- {msg}")
 
     # Rev B three-sided, Task 4: a DAC81404's digital GND (pin 14) moved onto AGND.
     dac_gnd_moved = copy.deepcopy(good_nets)

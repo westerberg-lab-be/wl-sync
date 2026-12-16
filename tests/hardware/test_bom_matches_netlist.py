@@ -192,7 +192,9 @@ ONE_OFF_SOURCING = {
 # (TLV803EA42RDBZR) and U106 (USBLC6-2SC6). R329's row becomes R327/R329 at 10.7k 0.1 %.
 # 57 since fix round 2 (2026-12-16): C240 (3.3 nF C0G, GRM1885C1H332JA01D) comes; R327 and R328
 # move onto the existing 8.87k and 7.32k rows, and U107 joins U106's row.
-SOURCED_ROW_COUNT = 57
+# 58 since Task 6 (2026-12-16): Q9 (AO3401A, +5V_FIB's reverse-polarity PFET) comes; F6 joins F4's
+# row, R341 a generic 10k row and TP24 a bare pad.
+SOURCED_ROW_COUNT = 58
 
 
 def _sourcing(row: dict[str, str]) -> tuple[str, str, str]:

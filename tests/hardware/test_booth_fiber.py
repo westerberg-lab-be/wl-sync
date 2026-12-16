@@ -2310,25 +2310,38 @@ def _simulate(model, params, wave: dict, vgs_th: float) -> tuple[float | None, b
     return None, lit
 
 
-def _filter_rise_us(model, params, v5: float) -> float:
-    """RWD_EN_N's rise from the sunk level (the LM339B's VOL) until ON reaches VIH, at a steady
-    +5V, at the fastest corner; inf if ON never gets there."""
+def _filter_rise_us(model, params, v5: float, target: str = "vil") -> float:
+    """RWD_EN_N's rise from the sunk level (the LM339B's VOL) until ON reaches VIL (or VIH), at a
+    steady +5V, at the fastest corner; inf if ON never gets there. Task 6 (ruling 161, the
+    Task 5 record fix (a)): the switch can begin to turn on once ON passes VIL, not VIH, so VIL
+    is the level the filter must hold ON under while the supervisor's delay runs."""
     en, sw = params["reward_enable"], params["tps22918"]
-    vth, v0, v1 = model["a_max"] * v5, en["lm339b_vol_max_v"], sw["vih_on_min_v"] / model["d_max"]
+    lvl = sw["vil_on_max_v"] if target == "vil" else sw["vih_on_min_v"]
+    vth, v0, v1 = model["a_max"] * v5, en["lm339b_vol_max_v"], lvl / model["d_max"]
     return model["tau_min_us"] * math.log((vth - v0) / (vth - v1)) if vth > v1 else math.inf
 
 
+def _filter_gap_v5_max(params) -> float:
+    """The highest +5V at which the supervisor's delay can be running with nothing else
+    sinking RWD_EN_N: 90 % of VIT-'s minimum, where the simulation starts tPD_HL."""
+    sv = params["tlv803e"]
+    return sv["vit_minus_v"] * (1 - sv["vit_acc_pct"] / 100) * (1 - sv["tpd_overdrive_pct"] / 100)
+
+
 def _t_kill_us(model, params) -> float:
-    """tresponse, C240's discharge by the LM339B (6 mA over 1.5 V, 4 mA under), ON's RC, tOFF."""
+    """tresponse, C240's discharge by the LM339B, ON's RC, tOFF. Task 6 (the Task 5 record fix
+    (b)): the discharge is taken at the 4 mA the VOL row is specified at over -40 to 85 C, all
+    the way down; the 6 mA over 1.5 V (IOL) is a 25 C figure."""
     en, sw = params["reward_enable"], params["tps22918"]
     v0, v_off = model["a_max"] * en["valid_v"]["+5V"][1], sw["vil_on_max_v"] / model["d_max"]
     c = model["c_max_nf"] * 1e-9
-    dis = c * (max(0.0, v0 - 1.5) / (en["lm339b_iol_min_ma"] / 1e3) + max(0.0, min(v0, 1.5) - v_off) / (en["lm339b_isink_at_vol_ma"] / 1e3))
+    dis = c * max(0.0, v0 - v_off) / (en["lm339b_isink_at_vol_ma"] / 1e3)
     return en["lm339b_tresponse_ns"] / 1e3 + dis * 1e6 + 1.5 + sw["toff_us"]
 
 
 def _check_reward_enable_through_power_edges(nets, values, params, *, model=None, vgs_th=None, cases=None) -> dict:
     en, sv, sw = params["reward_enable"], params["tlv803e"], params["tps22918"]
+    own_model = model is None
     model = model or _enable_model(nets, values, params)
     vgs_th = en["vgs_th_min_v"] if vgs_th is None else vgs_th
     got = {}
@@ -2343,7 +2356,12 @@ def _check_reward_enable_through_power_edges(nets, values, params, *, model=None
                 f"{r}: trips {1e3 * (lo - en['valid_level_v'][r]):.1f} mV over its valid level, under {en['trip_margin_mv']} mV")
             assert hi < en["valid_v"][r][1], f"{r}: trips as high as {hi:.3f} V, over its window"
             lag = max(0.0, en["t_kill_us"] - (lo - en["valid_level_v"][r]) / en["fall_slew_v_per_ms"][r] * 1e3)
-            assert lag * 10 <= en["juicer_reject_us"], f"{r}: lit up to {lag:.1f} us under its level on a fall"
+            # Task 6 (the Task 5 record fix (b), ruling 161): the tail extends a pulse a valid
+            # command lit; it never starts one. Bounded by half the Juicer's lit-width filter
+            # [engineering judgment], which leaves the filter a factor of two; lag <= t_kill at
+            # any slew, so the bound holds for a collapse at any rate.
+            assert lag < en["juicer_reject_us"] / en["tail_filter_fraction_inv"], (
+                f"{r}: lit up to {lag:.1f} us under its level on a fall")
             got[r] = lag
         bias = ((en["valid_v"]["+5V"][0] - en["vref_v"] - en["vref_err_mv"] / 1e3) / (model["r_bias"] * 1.01) * 1e6,
                 (en["valid_v"]["+5V"][1] - en["vref_v"] + en["vref_err_mv"] / 1e3) / (model["r_bias"] * 0.99) * 1e6)
@@ -2358,14 +2376,19 @@ def _check_reward_enable_through_power_edges(nets, values, params, *, model=None
         assert i_por <= sv["vpor_sink_ua"], f"{EN_N}'s pull-up asks {i_por:.1f} uA of the supervisor at 1.7 V"
         rel = sv["vit_minus_v"] * (1 + sv["vit_acc_pct"] / 100) * (1 + sv["vhys_pct"][1] / 100)
         assert rel < model["trips"]["+5V"][0], f"the supervisor releases at up to {rel:.3f} V, over +5V's trip"
-        # The release-only filter (ruling 160 (m)): from the sunk level, ON reaches VIH no sooner
-        # than en_filter_margin x tPD_HL at any +5V up to en_filter_v5_max_v.
+        # The release-only filter (ruling 160 (m); Task 6, the Task 5 record fix (a)): from the
+        # sunk level, ON reaches VIL no sooner than en_filter_margin x tPD_HL at any +5V in the
+        # supervisor's gap, up to 90 % of VIT-'s minimum (above it U102's +5V section is valid).
         need = en["en_filter_margin"] * sv["tpd_hl_max_us"]
-        grid = [i / 100 for i in range(0, int(en["en_filter_v5_max_v"] * 100) + 1)]
+        top = _filter_gap_v5_max(params)
+        grid = [i / 1000 for i in range(0, int(top * 1000) + 1)]
         fastest = min((_filter_rise_us(model, params, v5), v5) for v5 in grid)
         assert fastest[0] >= need, (
-            f"ON reaches VIH {fastest[0]:.0f} us after release at +5V {fastest[1]:.2f} V, under {need:.0f} us "
+            f"ON reaches VIL {fastest[0]:.0f} us after release at +5V {fastest[1]:.3f} V, under {need:.0f} us "
             f"({en['en_filter_margin']} x tPD_HL): the filter does not cover the supervisor's delay")
+        if own_model and values.get("C240") == "3.3nF C0G":
+            assert round(fastest[0], 1) == en["en_filter_vil_rise_us"], (
+                f"[reward_enable] en_filter_vil_rise_us is stale: {fastest[0]:.1f}")
         got |= {"t_kill_us": t_kill, "rise_us": fastest, "on_sunk": on_sunk}
     fails, dark_at_end = [], []
     for label, wave in (cases or _waveforms(params)):
@@ -2471,14 +2494,35 @@ def test_reward_enable_fires_without_the_filter(nets, values, params):
 
 
 def test_reward_enable_fires_on_a_filter_too_fast(nets, values, params):
-    """C240 at 470 pF: ON reaches VIH about 30 us after release at +5V 5.5 V, under 2 x 50 us,
-    and in the simulation the LED lights inside the supervisor's delay on a 0.1 ms fall."""
+    """C240 at 470 pF: ON reaches VIL about 12 us after release, under 1.5 x 50 us, and in the
+    simulation the LED lights inside the supervisor's delay on a 0.1 ms fall."""
     bad = dict(values) | {"C240": "470pF C0G"}
-    with pytest.raises(AssertionError, match=r"ON reaches VIH \d\d us after release .* the filter does not cover"):
+    with pytest.raises(AssertionError, match=r"ON reaches VIL \d\d us after release .* the filter does not cover"):
         _check_reward_enable_through_power_edges(nets, bad, params)
     model = _enable_model(nets, bad, params)
     ((_label, wave),) = [c for c in _waveforms(params) if c[0] == "down 0.1 ms ('+5V', '+3V3', '+5V_FIB') +1.0"]
     assert _simulate(model, params, wave, params["reward_enable"]["vgs_th_min_v"])[0] is not None
+
+
+def test_reward_enable_fires_on_a_filter_under_50_us_to_vil(nets, values, params):
+    """Task 6 (the Task 5 record fix (a)): C240 at 1.8 nF reaches VIL in about 47 us, under 50 us
+    and so under 1.5 x tPD_HL; measured to VIH (the old check) it would take about 115 us and pass."""
+    bad = dict(values) | {"C240": "1.8nF C0G"}
+    model = _enable_model(nets, bad, params)
+    top = _filter_gap_v5_max(params)
+    vil = min(_filter_rise_us(model, params, i / 1000) for i in range(0, int(top * 1000) + 1))
+    vih = min(_filter_rise_us(model, params, i / 100, "vih") for i in range(0, 551))
+    assert vil < 50.0 and vih >= 2 * params["tlv803e"]["tpd_hl_max_us"], (vil, vih)
+    with pytest.raises(AssertionError, match=r"ON reaches VIL 4\d us after release .* the filter does not cover"):
+        _check_reward_enable_through_power_edges(nets, bad, params)
+
+
+def test_reward_enable_fires_on_a_long_tail(nets, values, params):
+    """Task 6 (the Task 5 record fix (b)): a t_kill of 40 us leaves a lit tail of about 39.5 us
+    under +5V's level, over half the Juicer's 54.9 us filter."""
+    bad = dict(params) | {"reward_enable": dict(params["reward_enable"]) | {"t_kill_us": 40.0}}
+    with pytest.raises(AssertionError, match=r"\+5V: lit up to 39\.5 us under its level on a fall"):
+        _check_reward_enable_through_power_edges(nets, values, bad, cases=[])
 
 
 def test_reward_enable_fires_on_a_slow_kill(nets, values, params):

@@ -40,8 +40,8 @@ Task 5's refs start at TASK5_REF_START, past every maximum after Task 4 (inside
 D45, D46, C159, C160; since fix round 1 also Q5, Q6, R334, R335, C238, C239, D54) is reused.
 
 Every part's supply is +5V_FIB, or +3V3_FIB from U79 (or +-12 V for the analog halves of the
-DACs and the audio front end, AMD2 section 8). +5V_FIB carries a transitional PWR_FLAG until
-Task 6 feeds it from its own fused branch. The rulings are 159 (a) to (r) and 160 in
+DACs and the audio front end, AMD2 section 8). +5V_FIB comes from its own fused branch on
+power.kicad_sch (P5_RAW -> F6 -> Q9; Task 6, ruling 161), which also carries its PWR_FLAG. The rulings are 159 (a) to (r) and 160 in
 docs/superpowers/plans/2026-11-22-breakout-routing-rulings.md.
 
 Refdes: the sheet pins its own `ref_start` at the board-wide maxima measured from the netlist
@@ -818,7 +818,7 @@ def _task5_reward_enable(sch: Sch, refs: dict) -> None:
     # R334, C238, R335, C239 and D54: ruling 160 (g)'s RC hold, gone in fix round 1.
     sch.burn_refs({"R": 2, "C": 2, "D": 1})
     notes(sch, ['Reward enable (ruling 160 (j)): LM339B sections A-C (rails / 2.048 V) and U105 (TLV803E on',
-                '+5V) sink RWD_EN_N; ON = RWD_EN_N / 2. Trips: +5V 4.455-4.583 V, +5V_FIB 4.764-4.902 V,',
+                '+5V) sink RWD_EN_N; ON = RWD_EN_N / 2. Trips: +5V 4.466-4.594 V, +5V_FIB 4.764-4.902 V,',
                 '+3V3 3.078-3.160 V ([reward_enable]). Section D is a spare.'],
           GRID(533.4), GRID(749.3))
 
@@ -933,9 +933,10 @@ def build() -> tuple[Sch, dict]:
     _links(sch, refs)
     _gate(sch, refs)
     _task5(sch, refs)
-    # +5V_FIB has no power_out pin until Task 6 feeds it from the fused branch; +1V1_FIB is
-    # made through L2 from VREG_LX; MCU_VREG_AVDD through the 33 ohm (ruling 159 (j)).
-    for i, net in enumerate((P5, P1V1, "MCU_VREG_AVDD")):
+    # +1V1_FIB is made through L2 from VREG_LX; MCU_VREG_AVDD through the 33 ohm (ruling 159
+    # (j)). +5V_FIB's flag, transitional since Task 4, moved to power.kicad_sch with the fused
+    # branch that feeds it (Task 6, ruling 161); these two keep their places.
+    for i, net in ((1, P1V1), (2, "MCU_VREG_AVDD")):
         sch.power_flag(net, GRID(38.1 + i * 12.7), GRID(25.4))
     return sch, refs
 

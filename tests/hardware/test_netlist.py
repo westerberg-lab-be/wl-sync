@@ -645,6 +645,19 @@ def _rail_nets(nodes: dict[str, list[Node]]) -> set[str]:
     return rails
 
 
+def _series_fet_channels(nodes: dict[str, list[Node]]) -> dict[str, set[str]]:
+    """{reference: {drain net, source net}} for every MOSFET, read from the pin functions
+    ("D_n", "S_n"): the channel a rail passes through when the FET is a series switch, as Q9
+    (rev B three-sided Task 6) is between F6 and +5V_FIB. The gate is not a current path."""
+    out: dict[str, dict[str, str]] = {}
+    for name, nl in nodes.items():
+        for ref, _pin, pf, _pt in nl:
+            role = pf.split("_")[0]
+            if ref.startswith("Q") and role in ("D", "S"):
+                out.setdefault(ref, {})[role] = name
+    return {ref: set(ds.values()) for ref, ds in out.items() if len(ds) == 2 and len(set(ds.values())) == 2}
+
+
 def _two_terminal_passive_refs(nodes: dict[str, list[Node]]) -> dict[str, set[str]]:
     """{reference: {net, net}} for every component with EXACTLY two pins in the whole
     snapshot -- resistors, capacitors, ferrites, 2-pin headers. These are the parts a
@@ -1752,6 +1765,11 @@ RAIL_LOAD_MA = {
     "+12V": (_PM12V["p12_typ_ma"], _PM12V["p12_max_ma"]),
     "-12V": (_PM12V["n12_typ_ma"], _PM12V["n12_max_ma"]),
     "FAN_12V": (240.0, 240.0),
+    # Rev B three-sided, Task 6 (ruling 161): the fused fiber branch, F6 then Q9 from P5_RAW.
+    # Derived, not declared: [plus5v_fib_budget], which test_fib_fuse_margin re-derives part by
+    # part from the netlist.
+    "+5V_FIB": (tomllib.loads(PARAMS.read_text())["plus5v_fib_budget"]["p5v_fib_typ_ma"],
+                tomllib.loads(PARAMS.read_text())["plus5v_fib_budget"]["p5v_fib_max_ma"]),
 }
 
 
@@ -1907,8 +1925,11 @@ def _check_fuse_capacity(nodes, values, params) -> None:
     assert fuses, "no polyfuses found at all -- this check would pass vacuously"
 
     # Which rail each fuse protects: the one of its two nets that a declared load names,
-    # directly or through the reverse-polarity diode that follows it.
-    two_pin = _two_terminal_passive_refs(nodes)
+    # directly or through the reverse-polarity diode that follows it -- or (Task 6, ruling 161)
+    # through a reverse-polarity MOSFET's drain and source, F6's Q9: a three-pin part, so the
+    # two-pin map alone left F6 unpriced.
+    two_pin = dict(_two_terminal_passive_refs(nodes))
+    two_pin |= _series_fet_channels(nodes)
     undersized, unpriced = [], []
     for ref, f in fuses.items():
         rails = set()
@@ -4258,7 +4279,7 @@ REVB3_REMOVED = {
     # BNC's series resistor R264. The paths they served arrive or leave on fiber now.
     "U76", "C159", "C160", "D45", "D46", "J6", "R203", "R264",
 } | {f"R{n}" for n in range(209, 221)}
-REVB3_NEW_FLOOR = {"R": 266, "C": 165, "D": 50, "U": 77, "J": 58, "L": 2, "Q": 1, "Y": 1, "SW": 1}
+REVB3_NEW_FLOOR = {"R": 266, "C": 165, "D": 50, "U": 77, "J": 58, "L": 2, "Q": 1, "Y": 1, "SW": 1, "F": 6, "TP": 24}
 # R47: 11.0k -> 10.0k 0.1 % (fix round 1: the 1k it was sized for left, gain 1.048 -> 1.000).
 # R221, R222: 100 -> 1k (fix round 1: matched to the shield legs R274/R275).
 # Task 2: mic 2 (R266-R273, C165-C170, U77) and the taps' shield legs R274/R275. Task 3: the
@@ -4286,6 +4307,9 @@ REVB3_ADDED = (
     # release-only filter C240, and STATUS_VBUS's own clamp U107.
     | {f"U{n}" for n in range(92, 108)} | {"J61", "Q3", "Q4", "Q7", "Q8", "C240"}
     | {f"R{n}" for n in range(317, 334)} | {f"R{n}" for n in range(336, 341)} | {f"C{n}" for n in range(226, 238)}
+    # Task 6 (ruling 161), on power: the fiber branch's fuse F6, its reverse-polarity PFET Q9 with
+    # the gate resistor R341, and +5V_FIB's test point TP24 (TP23's number stays burned).
+    | {"F6", "Q9", "R341", "TP24"}
 )
 # Task 5 (ruling 160): R265 15k -> 2.2k (the witness pull-up, wl-juicer draft 8750b11 2.2's
 # rule), and the descriptions of J5 and J17, whose second ports (J5B, J17B) are spares now.
@@ -4308,7 +4332,7 @@ def _check_revb3_ref_delta(contract_values: dict[str, str]) -> None:
     changed = {r for r in set(frozen) & set(contract_values) if frozen[r] != contract_values[r]}
     assert changed == REVB3_CHANGED, f"values changed on {sorted(changed)}, expected only {sorted(REVB3_CHANGED)}"
     assert added == REVB3_ADDED, f"new refs differ: unexpected {sorted(added - REVB3_ADDED)}, missing {sorted(REVB3_ADDED - added)}"
-    assert len(added) == 23 + 83 + 1 + 26 + 3 + 3 + 56
+    assert len(added) == 23 + 83 + 1 + 26 + 3 + 3 + 56 + 4
 
 
 def test_revb3_ref_delta(values):
@@ -4641,3 +4665,511 @@ def test_mic_gain_is_unity(nodes, values):
 def test_mic_gain_is_unity_fires_on_the_11k(nodes, values):
     with pytest.raises(AssertionError, match=r"A_MIC: difference receiver gain 1\.04"):
         test_mic_gain_is_unity(nodes, dict(values) | {"R47": "11.0k 0.1%"})
+
+
+# --- the fused +5 V fiber branch (rev B three-sided Task 6, ruling 161) --------------------
+
+FIB_RAIL, FIB_3V3 = "+5V_FIB", "+3V3_FIB"
+# Edges a supply current can take at low impedance: fuses, inductors and ferrites, diodes,
+# resistors of 100 ohm or less, and a MOSFET's channel. A pull-up is not a power path.
+_LOW_Z_OHMS = 100.0
+
+
+def _pin_nets(nodes) -> dict[str, dict[str, str]]:
+    out: dict[str, dict[str, str]] = {}
+    for net, nl in nodes.items():
+        for ref, pin, _pf, _pt in nl:
+            out.setdefault(ref, {})[pin] = net
+    return out
+
+
+def _pin_roles(nodes) -> dict[str, dict[str, str]]:
+    """{ref: {pin function's name ("D", "VCC", ...): net}}."""
+    out: dict[str, dict[str, str]] = {}
+    for net, nl in nodes.items():
+        for ref, _pin, pf, _pt in nl:
+            if pf:
+                out.setdefault(ref, {})[pf.rsplit("_", 1)[0]] = net
+    return out
+
+
+def _power_edges(nodes, values) -> dict[str, set[str]]:
+    edges = {}
+    for ref, nets in _two_terminal_passive_refs(nodes).items():
+        if len(nets) != 2 or nets & GROUND_NETS:
+            continue
+        prefix = re.match(r"[A-Z]+", ref).group(0)
+        if prefix in ("F", "L", "FB", "D") or (prefix == "R" and _ohms_of(values[ref]) <= _LOW_Z_OHMS):
+            edges[ref] = nets
+    edges |= {r: n for r, n in _series_fet_channels(nodes).items() if not n & GROUND_NETS}
+    return edges
+
+
+def _check_fib_branch_isolated_from_plus5v(nodes, values, params) -> dict:
+    """+5V_FIB is its own fused branch off the inlet (AMD2 goal 8): J1's P5_RAW -> F6 -> Q9 ->
+    +5V_FIB, where Q9 is the [ao3401a] PFET with its drain toward the fuse, its source on the
+    rail and its gate pulled to DGND (reverse-polarity protection: the body diode's anode is the
+    drain). No low-impedance path joins +5V_FIB to +5V except back through P5_RAW, so F4, D3
+    and +5V's budget do not carry the fiber branch, and a fault on one rail opens only its own
+    fuse."""
+    q = params["ao3401a"]
+    pins, roles = _pin_nets(nodes), _pin_roles(nodes)
+    edges = _power_edges(nodes, values)
+    fets = [r for r in _series_fet_channels(nodes) if FIB_RAIL in _series_fet_channels(nodes)[r]]
+    assert len(fets) == 1, f"{FIB_RAIL}: {len(fets)} series MOSFETs {fets}, expected one"
+    (fet,) = fets
+    assert values[fet] == q["mpn"], f"{fet}: {values[fet]}, not the [ao3401a] part"
+    d, s, g = roles[fet]["D"], roles[fet]["S"], roles[fet]["G"]
+    assert s == FIB_RAIL, f"{fet}: source on {s}, drain on {d}: reversed, the body diode would conduct a reversed supply"
+    fuses = [r for r, nets in edges.items() if r.startswith("F") and d in nets]
+    assert len(fuses) == 1, f"{fet}'s drain {d} has fuses {fuses}"
+    (fuse,) = fuses
+    (inlet,) = edges[fuse] - {d}
+    assert any(r == "J1" for r, *_ in nodes[inlet]), f"{fuse} takes its input from {inlet}, not the inlet J1"
+    assert inlet == "P5_RAW", f"{fuse} on {inlet}"
+    gate_r = [r for r, nets in _two_terminal_passive_refs(nodes).items()
+              if r.startswith("R") and nets == {g, "DGND"}]
+    assert gate_r, f"{fet}'s gate {g} has no resistor to DGND: the channel never turns on"
+    assert set(pins[fet].values()) == {d, s, g}
+    # No path from +5V_FIB to +5V that avoids the inlet.
+    seen, frontier = {FIB_RAIL}, {FIB_RAIL}
+    while frontier:
+        nxt = set()
+        for _ref, nets in edges.items():
+            if nets & frontier:
+                nxt |= nets - seen - {inlet}
+        seen |= nxt
+        frontier = nxt
+    assert "+5V" not in seen, f"{FIB_RAIL} reaches +5V without passing the inlet: {sorted(seen)}"
+    # And +5V's chain (F4, D3) is not on the branch.
+    assert not ({"P5_FUSED", "+5V"} & seen), sorted(seen)
+    return {"fuse": fuse, "fet": fet, "gate_r": gate_r[0], "inlet": inlet}
+
+
+def test_fib_branch_isolated_from_plus5v(nodes, values, params):
+    got = _check_fib_branch_isolated_from_plus5v(nodes, values, params)
+    assert got == {"fuse": "F6", "fet": "Q9", "gate_r": "R341", "inlet": "P5_RAW"}
+
+
+def _move_node(nodes, ref, pin, to):
+    out = {k: [n for n in v if not (n[0] == ref and n[1] == pin)] for k, v in nodes.items()}
+    (node,) = [n for v in nodes.values() for n in v if n[0] == ref and n[1] == pin]
+    out.setdefault(to, []).append(node)
+    return out
+
+
+def test_fib_branch_isolated_fires_on_a_tap_after_f4(nodes, values, params):
+    """F6 fed from P5_FUSED (F4's output) instead of P5_RAW: F4 then carries both branches."""
+    with pytest.raises(AssertionError, match=r"F6 takes its input from P5_FUSED, not the inlet"):
+        _check_fib_branch_isolated_from_plus5v(_move_node(nodes, "F6", "1", "P5_FUSED"), values, params)
+
+
+def test_fib_branch_isolated_fires_on_a_reversed_fet(nodes, values, params):
+    """Q9's drain and source swapped: its body diode would pass a reversed supply."""
+    pins = _pin_nets(nodes)["Q9"]
+    roles = {pf.rsplit("_", 1)[0]: p for v in nodes.values() for r, p, pf, _t in v if r == "Q9"}
+    bad = _move_node(_move_node(nodes, "Q9", roles["D"], FIB_RAIL), "Q9", roles["S"], pins[roles["D"]])
+    with pytest.raises(AssertionError, match=r"Q9: source on P5_FIB_FUSED"):
+        _check_fib_branch_isolated_from_plus5v(bad, values, params)
+
+
+def test_fib_branch_isolated_fires_on_a_bridge_to_plus5v(nodes, values, params):
+    """A 0 ohm link from +5V_FIB to +5V."""
+    bad = {k: list(v) for k, v in nodes.items()}
+    bad[FIB_RAIL].append(("R9999", "1", "", "passive"))
+    bad["+5V"].append(("R9999", "2", "", "passive"))
+    with pytest.raises(AssertionError, match=r"\+5V_FIB reaches \+5V without passing the inlet"):
+        _check_fib_branch_isolated_from_plus5v(bad, dict(values) | {"R9999": "0"}, params)
+
+
+# What each IC on the fiber branch draws, (section, typical key, maximum key) per rail; a
+# pair [typ, max] under one key is read as such. Every IC with a pin on either rail must be
+# here, or the budget fails as incomplete.
+FIB_IC_LOADS = {
+    ("RP2354A", FIB_3V3): [("rp2350", "i_typ_ma", "i_max_ma"),
+                           ("sentinel_gate", "p3v3_fib_added_typ_ma", "p3v3_fib_added_max_ma")],
+    ("DAC81404RHBT", FIB_3V3): [("hub_dac", "iiovdd_max_ma", "iiovdd_max_ma")],
+    ("DAC81404RHBT", FIB_RAIL): [("hub_dac", "didd_max_ma", "didd_max_ma")],
+    ("PCM1808PW", FIB_3V3): [("audio_adc", "idd_typ_ma", "idd_max_ma")],
+    ("PCM1808PW", FIB_RAIL): [("audio_adc", "icc_typ_ma", "icc_max_ma")],
+    ("MCP2221A", FIB_3V3): [("juicer_status_pullup", "mcp_idd_ma", "mcp_idd_ma")],
+    ("HFBR-2412TZ", FIB_RAIL): [("hfbr_2412tz", "iccl_typ_ma", "iccl_max_ma")],
+    ("74HCT123D", FIB_RAIL): [("sentinel_gate", "p5v_fib_added_typ_ma", "p5v_fib_added_max_ma")],
+    ("USBLC6-2SC6", FIB_3V3): [("usblc6_2", "irm_max_na", "irm_max_na")],
+}
+# Each IC's supply range on +5V_FIB: (section, key of [lo, hi]) or a callable of params.
+FIB_SUPPLY_RANGES = {
+    "HFBR-2412TZ": lambda p: p["hfbr_2412tz"]["vcc_range_v"],
+    "HFBR-1414TZ": lambda p: p["hfbr_1414tz"]["supply_v"],
+    "DAC81404RHBT": lambda p: p["hub_dac"]["dvdd_v"],
+    "PCM1808PW": lambda p: p["audio_adc"]["vcc_v"],
+    "74HCT123D": lambda p: [p["sentinel_gate"]["p5v_fib_min_v"], p["sentinel_gate"]["p5v_fib_max_v"]],
+    "TPS22918DBVR": lambda p: p["tps22918"]["vin_recop_v"],
+    # U79 needs its output's maximum plus its dropout; its input maximum is far over 5.10 V.
+    "LD1117S33TR_SOT223": lambda p: [p["st_rx_pullups"]["rail_v"][FIB_3V3][1] + p["ld1117_fib"]["dropout_max_v"],
+                                     math.inf],
+}
+
+
+def _ic_figure(params, section, key, which):
+    v = params[section][key]
+    if isinstance(v, list):
+        v = v[0 if which == "typ" else 1]
+    return v / 1e6 if key.endswith("_na") else v
+
+
+def _fib_led_ma(params, r_ohm, v_typ, v_max) -> tuple[float, float]:
+    tx, ac = params["hfbr_1414tz"], params["yageo_ac2010"]
+    tol = tx["r_tol"] + ac["tcr_ppm_per_c"] * 1e-6 * ac["tcr_span_c"]
+    return (v_typ - tx["vf_typ_v"]) / r_ohm * 1e3, (v_max - tx["vf_min_v"]) / (r_ohm * (1 - tol)) * 1e3
+
+
+def _fib_budget(nodes, values, params) -> dict:
+    """Every part on +3V3_FIB and +5V_FIB and what it draws, (typ, max) mA, derived from the
+    netlist and the parts' own sections; see [plus5v_fib_budget] for the method."""
+    b, sup = params["plus5v_fib_budget"], params["external_supply_5v"]
+    pins = _pin_nets(nodes)
+    two = _two_terminal_passive_refs(nodes)
+    v = {FIB_RAIL: (sup["v_nom_v"], sup["v_v"][1]),
+         FIB_3V3: (b["p3v3_fib_typ_v"], params["st_rx_pullups"]["rail_v"][FIB_3V3][1])}
+    sources = {FIB_RAIL: set(b["sources"][FIB_RAIL]), FIB_3V3: set(b["sources"][FIB_3V3])}
+    inside = b["inside"]
+    out = {FIB_3V3: {}, FIB_RAIL: {}}
+    for rail in (FIB_3V3, FIB_RAIL):
+        v_typ, v_max = v[rail]
+        for ref in sorted({r for r, *_ in nodes[rail]}):
+            if ref.startswith("C") or ref in sources[rail]:
+                continue
+            val = values[ref]
+            if ref in inside:
+                (far,) = two[ref] - {rail}
+                # the net itself, or one part beyond it (R308 reaches U90 through D51/D52)
+                hop = {far} | {n for x, *_ in nodes[far] if x != ref for n in pins[x].values()
+                               if n not in GROUND_NETS and n not in (FIB_RAIL, FIB_3V3)}
+                assert any(r == inside[ref] for net in hop for r, *_ in nodes[net]), (
+                    f"{ref}: {far} does not reach {inside[ref]}, whose figure is to include it")
+                out[rail][ref] = (0.0, 0.0)
+            elif ref.startswith("R"):
+                (far,) = two[ref] - {rail}
+                r_ohm = _ohms_of(val)
+                members = nodes[far]
+                if any(values.get(r) == "HFBR-1414TZ" for r, *_ in members):
+                    out[rail][ref] = _fib_led_ma(params, r_ohm, v_typ, v_max)
+                elif (rb := [x for x, nets in two.items() if x != ref and x.startswith("R") and nets == {far, "DGND"}]):
+                    dt = params["reward_enable"]["divider_tol"]
+                    rt = r_ohm + _ohms_of(values[rb[0]])
+                    out[rail][ref] = (v_typ / rt * 1e3, v_max / (rt * (1 - dt)) * 1e3)
+                else:   # a pull-up: it draws only while its line is held low
+                    mx = v_max / (r_ohm * 0.99) * 1e3
+                    rx = any(values.get(r) == "HFBR-2412TZ" for r, *_ in members)
+                    out[rail][ref] = (mx / 2 if rx else 0.0, mx)
+            elif ref == b["switch"]:   # the reward LED's load switch: its LED, and its IQ
+                vout = pins[ref][params["tps22918"]["pins"]["VOUT"]]
+                (rd,) = [r for r, nets in two.items() if vout in nets and r.startswith("R")]
+                typ, mx = _fib_led_ma(params, _ohms_of(values[rd]), v_typ, v_max)
+                iq = params["tps22918"]["iq_max_ua"] / 1e3
+                out[rail][ref] = (typ + iq, mx + iq)
+            elif ref == b["regulator"]:   # U79: all of +3V3_FIB, and its IQ
+                out[rail][ref] = None
+            else:
+                figs = FIB_IC_LOADS.get((val, rail))
+                assert figs, f"{ref} ({val}) on {rail}: no figure in FIB_IC_LOADS, the budget is incomplete"
+                out[rail][ref] = (sum(_ic_figure(params, s, kt, "typ") for s, kt, _ in figs),
+                                  sum(_ic_figure(params, s, km, "max") for s, _, km in figs))
+    t33 = sum(x[0] for x in out[FIB_3V3].values())
+    m33 = sum(x[1] for x in out[FIB_3V3].values())
+    ld = params["ld1117_fib"]
+    out[FIB_RAIL][b["regulator"]] = (t33 + ld["iq_typ_ma"], m33 + ld["iq_max_ma"])
+    return {"parts": out,
+            "p3v3_fib": (t33, m33),
+            "p5v_fib": (sum(x[0] for x in out[FIB_RAIL].values()), sum(x[1] for x in out[FIB_RAIL].values()))}
+
+
+def _fib_window(params, i_max_ma, *, r1max=False) -> tuple[float, float]:
+    """+5V_FIB's window: the supply's minimum less the maximum load through F6 (R_min, or its
+    one-hour R_1max after a trip or reflow) and Q9 hot; the top is the supply's maximum."""
+    sup, q, f = params["external_supply_5v"], params["ao3401a"], params["polyfuse_1206l110thyr"]
+    r = (f["r_1max_ohm"] if r1max else f["r_min_ohm"]) + q["rds_on_max_ohm_vgs_4v5"] * q["rds_hot_factor"]
+    return sup["v_v"][0] - i_max_ma / 1e3 * r, sup["v_v"][1]
+
+
+def _check_fib_fuse_margin(nodes, values, params) -> dict:
+    b, sup = params["plus5v_fib_budget"], params["external_supply_5v"]
+    got = _fib_budget(nodes, values, params)
+    table = {FIB_3V3: b["p3v3_fib_ma"], FIB_RAIL: b["p5v_fib_ma"]}
+    for rail, parts in got["parts"].items():
+        assert set(parts) == set(table[rail]), (
+            f"[plus5v_fib_budget] on {rail}: missing {sorted(set(parts) - set(table[rail]))}, "
+            f"stale {sorted(set(table[rail]) - set(parts))}")
+        for ref, (typ, mx) in parts.items():
+            assert table[rail][ref] == pytest.approx([typ, mx], abs=0.006), (
+                f"[plus5v_fib_budget] {rail} {ref} = {table[rail][ref]} but the netlist gives [{typ:.3f}, {mx:.3f}]")
+    for key, (typ, mx) in (("p3v3_fib", got["p3v3_fib"]), ("p5v_fib", got["p5v_fib"])):
+        assert [b[f"{key}_typ_ma"], b[f"{key}_max_ma"]] == pytest.approx([typ, mx], abs=0.06), (
+            f"[plus5v_fib_budget] {key}_max_ma = {b[f'{key}_max_ma']} but the parts sum to {mx:.2f}")
+    fuse = _check_fib_branch_isolated_from_plus5v(nodes, values, params)["fuse"]
+    hold_a = _fuse_hold_at(params, POLYFUSE_PARAMS[values[fuse]], FUSE_AMBIENT_C)
+    i_max = got["p5v_fib"][1]
+    margin = hold_a * 1e3 / i_max
+    assert margin >= b["f6_margin_floor"], (
+        f"{fuse} holds {hold_a * 1e3:.0f} mA at {FUSE_AMBIENT_C} C against {i_max:.0f} mA: "
+        f"{margin:.2f}x, under the {b['f6_margin_floor']}x floor")
+    assert b["f6_margin"] == pytest.approx(margin, abs=0.005)
+    # The drop at that current keeps every part on the rail inside its supply range.
+    lo, hi = _fib_window(params, i_max)
+    assert [round(lo, 3), round(hi, 3)] == sup["plus5v_fib_v"], f"[external_supply_5v] plus5v_fib_v is stale: {lo:.3f}-{hi:.3f}"
+    for ref in sorted({r for r, *_ in nodes[FIB_RAIL]} | {r for r, *_ in nodes.get("RWD_TX_VOUT", [])}):
+        val = values[ref]
+        if not ref.startswith("U"):
+            continue
+        rng = FIB_SUPPLY_RANGES.get(val)
+        assert rng, f"{ref} ({val}) on {FIB_RAIL}: no supply range in FIB_SUPPLY_RANGES"
+        r_lo, r_hi = rng(params)
+        assert lo >= r_lo, f"{ref} ({val}): {FIB_RAIL} falls to {lo:.3f} V at {i_max:.0f} mA, under its {r_lo} V minimum"
+        assert hi <= r_hi, f"{ref} ({val}): {FIB_RAIL} reaches {hi:.3f} V, over its {r_hi} V maximum"
+    # The LEDs, through their resistors, are the transmitters' supply range.
+    for r, *_ in nodes[FIB_RAIL]:
+        if r.startswith("R") and got["parts"][FIB_RAIL][r][1] > 50:
+            r_lo, r_hi = FIB_SUPPLY_RANGES["HFBR-1414TZ"](params)
+            assert r_lo <= lo and hi <= r_hi, f"{r}: the transmitter's window [{r_lo}, {r_hi}] V"
+    # The reward stays available: +5V_FIB's minimum over the enable's +5V_FIB trip top.
+    trip_hi = params["reward_enable"]["trip_v"][FIB_RAIL][1]
+    assert lo > trip_hi, f"{FIB_RAIL} falls to {lo:.3f} V, under the reward enable's {trip_hi} V trip top: no reward"
+    return {"i_max_ma": i_max, "margin": margin, "window": (lo, hi), "budget": got}
+
+
+def test_fib_fuse_margin(nodes, values, params):
+    got = _check_fib_fuse_margin(nodes, values, params)
+    assert got["margin"] >= 1.5
+
+
+def test_fib_fuse_margin_fires_on_a_small_fuse(nodes, values, params):
+    """F6 at 1206L050 (0.44 A at 35 C) against about 0.54 A."""
+    with pytest.raises(AssertionError, match=r"F6 holds 44\d mA at 35\.0 C against 5\d\d mA"):
+        _check_fib_fuse_margin(nodes, dict(values) | {"F6": "1206L050/15YR"}, params)
+
+
+def test_fib_fuse_margin_fires_on_an_added_transmitter(nodes, values, params):
+    """A fifth 43 ohm transmitter resistor on +5V_FIB: the table goes stale."""
+    bad = {k: list(v) for k, v in nodes.items()}
+    bad[FIB_RAIL].append(("R9999", "1", "", "passive"))
+    bad["U84_A"].append(("R9999", "2", "", "passive"))
+    with pytest.raises(AssertionError, match=r"missing \['R9999'\]"):
+        _check_fib_fuse_margin(bad, dict(values) | {"R9999": "43"}, params)
+
+
+def test_fib_fuse_margin_fires_on_an_unpriced_ic(nodes, values, params):
+    bad = {k: list(v) for k, v in nodes.items()}
+    bad[FIB_RAIL].append(("U9999", "1", "VCC_1", "power_in"))
+    with pytest.raises(AssertionError, match=r"U9999 \(SN74AHCT541PW\) on \+5V_FIB: no figure"):
+        _check_fib_fuse_margin(bad, dict(values) | {"U9999": "SN74AHCT541PW"}, params)
+
+
+def test_fib_fuse_margin_fires_on_a_low_supply(nodes, values, params):
+    """The supply's minimum at 4.95 V (5.0 V -1 %): +5V_FIB falls under the enable's 4.902 V."""
+    bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
+    bad["external_supply_5v"]["v_v"] = [4.95, 5.10]
+    lo = _fib_window(bad, params["plus5v_fib_budget"]["p5v_fib_max_ma"])[0]
+    bad["external_supply_5v"]["plus5v_fib_v"] = [round(lo, 3), 5.1]
+    with pytest.raises(AssertionError, match=r"under the reward enable's 4\.902 V trip top"):
+        _check_fib_fuse_margin(nodes, values, bad)
+
+
+def _check_m12_contact_current(nodes, values, params) -> dict:
+    """J1 (the M12 inlet's five-way header): its pins against [m12_inlet] pin_map, and each
+    contact's current against rated_current_a over contact_margin_floor. The +5 V contact
+    carries both +5 V branches; the ground contacts are taken as if one carried every return."""
+    m = params["m12_inlet"]
+    pins = _pin_nets(nodes)["J1"]
+    assert pins == m["pin_map"], f"J1's pins {pins} differ from [m12_inlet] pin_map {m['pin_map']}"
+    assert len(pins) == m["positions"]
+    p5 = params["plus5v_budget"]["rail_max_ma"] + params["plus5v_fib_budget"]["p5v_fib_max_ma"]
+    p12 = params["pm12v_budget"]["p12_max_ma"] + RAIL_LOAD_MA["FAN_12V"][1]
+    n12 = params["pm12v_budget"]["n12_max_ma"]
+    per_net = {"P5_RAW": p5, "P12_RAW": p12, "N12_RAW": n12, "AGND": p5 + p12 + n12}
+    limit = m["rated_current_a"] * 1e3 / m["contact_margin_floor"]
+    over = {pin: (net, round(per_net[net])) for pin, net in pins.items() if per_net[net] > limit}
+    assert not over, f"J1 contacts over {limit:.0f} mA ([m12_inlet] {m['rated_current_a']} A / {m['contact_margin_floor']}): {over}"
+    assert m["p5_contact_ma"] == pytest.approx(p5, abs=0.06)
+    return per_net
+
+
+def test_m12_contact_current(nodes, values, params):
+    got = _check_m12_contact_current(nodes, values, params)
+    assert got["P5_RAW"] < params["m12_inlet"]["rated_current_a"] * 1e3
+
+
+def test_m12_contact_current_fires_on_a_small_contact(nodes, values, params):
+    bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
+    bad["m12_inlet"]["rated_current_a"] = 1.5
+    with pytest.raises(AssertionError, match=r"J1 contacts over 1000 mA .*'3': \('P5_RAW', 1186\)"):
+        _check_m12_contact_current(nodes, values, bad)
+
+
+def test_m12_contact_current_fires_on_a_moved_pin(nodes, values, params):
+    """+5 V on pin 5, the centre contact, where the brick's cable has a ground."""
+    bad = _move_node(_move_node(nodes, "J1", "3", "AGND"), "J1", "5", "P5_RAW")
+    with pytest.raises(AssertionError, match=r"J1's pins .* differ from \[m12_inlet\] pin_map"):
+        _check_m12_contact_current(bad, values, params)
+
+
+def _check_plus5v_budget_unchanged(nodes, values, params) -> dict:
+    """[plus5v_budget] (the LEDs, R179's window, F4's margin) was derived at a supply of 5.0 V
+    +-2 % (SUPPLY_TOL), 4.90 to 5.10 V. Ruling 161's supply, 5.075 V +-25 mV, lies inside that
+    window with the same maximum, so every maximum there stands, and every minimum is
+    pessimistic. +5V's own window and the AHCT minimum follow."""
+    sup, b = params["external_supply_5v"], params["plus5v_budget"]
+    lo5, hi5 = 5.0 * (1 - SUPPLY_TOL), 5.0 * (1 + SUPPLY_TOL)
+    assert lo5 <= sup["v_v"][0] and sup["v_v"][1] <= hi5 + 1e-9, (
+        f"the supply {sup['v_v']} V leaves the 5.0 V +-{SUPPLY_TOL:.0%} window [plus5v_budget] was derived at")
+    assert sup["v_v"][1] == pytest.approx(hi5), "the LED maxima were derived at 5.10 V; a different maximum moves them"
+    assert sup["v_v"][0] == pytest.approx(sup["v_nom_v"] - sup["tol_v"]) and sup["v_v"][1] == pytest.approx(sup["v_nom_v"] + sup["tol_v"])
+    # F6's branch is not on +5V: the rail's load is the one [plus5v_budget] priced.
+    assert RAIL_LOAD_MA["+5V"] == (b["rail_typ_ma"], b["rail_max_ma"])
+    drop_typ, drop_max = _rail_series_drop_v(params, nodes, values)["+5V"]
+    lo, hi = sup["v_v"][0] - drop_max, sup["v_v"][1] - drop_typ
+    assert [round(lo, 3), round(hi, 3)] == sup["plus5v_v"], f"[external_supply_5v] plus5v_v is stale: {lo:.3f}-{hi:.3f}"
+    ahct = params["sn74ahct541"]["vcc_min_v"]
+    assert lo >= ahct, f"+5V falls to {lo:.3f} V, under the AHCT parts' {ahct} V"
+    trip_hi = params["reward_enable"]["trip_v"]["+5V"][1]
+    assert lo > trip_hi, f"+5V falls to {lo:.3f} V, under the reward enable's {trip_hi} V trip top: no reward"
+    return {"plus5v_v": (lo, hi)}
+
+
+def test_plus5v_budget_unchanged(nodes, values, params):
+    _check_plus5v_budget_unchanged(nodes, values, params)
+
+
+def test_plus5v_budget_unchanged_fires_on_a_higher_supply(nodes, values, params):
+    bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
+    bad["external_supply_5v"] |= {"v_nom_v": 5.10, "v_v": [5.075, 5.125]}
+    with pytest.raises(AssertionError, match=r"leaves the 5\.0 V \+-2% window"):
+        _check_plus5v_budget_unchanged(nodes, values, bad)
+
+
+def test_plus5v_budget_unchanged_fires_on_the_old_supply(nodes, values, params):
+    """5.0 V +-2 % at J1: +5V falls to 4.454 V, under the AHCT minimum and the enable's trip."""
+    bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
+    bad["external_supply_5v"] |= {"v_nom_v": 5.0, "tol_v": 0.1, "v_v": [4.90, 5.10], "plus5v_v": [4.454, 4.724]}
+    with pytest.raises(AssertionError, match=r"\+5V falls to 4\.454 V, under the AHCT parts' 4\.5 V"):
+        _check_plus5v_budget_unchanged(nodes, values, bad)
+
+
+def _check_pm12v_includes_the_dacs(nodes, values, params) -> None:
+    """Every DAC81404 on the board takes AVDD from +12V and AVSS from -12V, so the count
+    _pm12v_loads makes on each rail is the board's count (Task 6: the DACs' analog supplies
+    are in the budget, not beside it)."""
+    roles = _pin_roles(nodes)
+    dacs = sorted(r for r, v in values.items() if v == "DAC81404RHBT")
+    assert dacs, "no DAC81404 on the board: this check would pass vacuously"
+    for r in dacs:
+        assert roles[r].get("AVDD") == "+12V" and roles[r].get("AVSS") == "-12V", (
+            f"{r}: AVDD on {roles[r].get('AVDD')}, AVSS on {roles[r].get('AVSS')}: outside [pm12v_budget]")
+
+
+def test_pm12v_budget_includes_the_dacs(nodes, values, params):
+    _check_pm12v_includes_the_dacs(nodes, values, params)
+    _check_pm12v_budget_within_fuses(nodes, values, params)
+
+
+def test_pm12v_budget_includes_the_dacs_fires_on_a_dac_off_the_rail(nodes, values, params):
+    (avdd,) = [p for v in nodes.values() for r, p, pf, _t in v if r == "U80" and pf.startswith("AVDD")][:1]
+    with pytest.raises(AssertionError, match=r"U80: AVDD on \+15V"):
+        _check_pm12v_includes_the_dacs(_move_node(nodes, "U80", avdd, "+15V"), values, params)
+
+
+def _check_fiber_branch_off_does_not_load_i2c(nodes, values, params) -> dict:
+    """With the fiber branch off (+5V_FIB and +3V3_FIB at 0 V) the board's I2C bus stays up:
+    every part on I2C_SCL or I2C_SDA powered from a fiber rail is the RP2350, on fail-safe (FT)
+    pads, which draw at most i_in_leak_max_ua below ft_unpowered_max_v with IOVDD at 0 V
+    ([rp2350], datasheet p.1331-1332 and Table 1683). So the bus's pull-ups must sit on a rail
+    whose maximum is under that voltage, and the high level they make holds."""
+    rp, pu = params["rp2350"], params["st_rx_pullups"]["rail_v"]
+    roles, pins = _pin_roles(nodes), _pin_nets(nodes)
+    fib_parts = {r for r, *_ in nodes[FIB_3V3]} | {r for r, *_ in nodes[FIB_RAIL]}
+    got = {}
+    for net in ("I2C_SCL", "I2C_SDA"):
+        leak_ua = 0.0
+        pullups = []
+        for ref, pin, pf, _t in nodes[net]:
+            if ref.startswith("R"):
+                (rail,) = _two_terminal_passive_refs(nodes)[ref] - {net}
+                pullups.append((ref, rail))
+                continue
+            if ref not in fib_parts:
+                continue
+            assert values[ref] == "RP2354A", f"{net}: {ref} ({values[ref]}) is powered from the fiber branch"
+            gpio = int(re.match(r"GPIO(\d+)", pf).group(1))
+            assert gpio <= rp["ft_gpio_max"], f"{net}: {ref} GPIO{gpio} is not a fail-safe pad"
+            leak_ua += rp["i_in_leak_max_ua"]
+        assert pullups, f"{net}: no pull-up"
+        for ref, rail in pullups:
+            assert rail in pu, f"{net}: {ref} pulls up to {rail}, whose window is not known"
+            assert pu[rail][1] < rp["ft_unpowered_max_v"], (
+                f"{net}: {ref} pulls up to {rail}, up to {pu[rail][1]} V, over the unpowered pad's {rp['ft_unpowered_max_v']} V")
+        r_par = 1 / sum(1 / (_ohms_of(values[r]) * 1.01) for r, _ in pullups)
+        drop_mv = leak_ua * 1e-3 * r_par
+        lim = params["plus5v_fib_budget"]["i2c_leak_drop_max_mv"]
+        assert drop_mv <= lim, f"{net}: the unpowered pads pull the high level down {drop_mv:.1f} mV, over {lim} mV"
+        got[net] = drop_mv
+    return got
+
+
+def test_fiber_branch_off_does_not_load_i2c(nodes, values, params):
+    _check_fiber_branch_off_does_not_load_i2c(nodes, values, params)
+
+
+def test_fiber_branch_off_fires_on_a_pullup_to_plus5v(nodes, values, params):
+    bad = _move_node(nodes, "R188", "1", "+5V")
+    with pytest.raises(AssertionError, match=r"I2C_SCL: R188 pulls up to \+5V, up to 4\.724 V, over the unpowered pad's 3\.63 V"):
+        _check_fiber_branch_off_does_not_load_i2c(bad, values, params)
+
+
+def test_fiber_branch_off_fires_on_a_non_fail_safe_pad(nodes, values, params):
+    """SDA on GPIO26 (an ADC pin, not FT)."""
+    bad = {k: [n if not (n[0] == "U78" and n[1] == "7") else ("U78", "7", "GPIO26_7", n[3]) for n in v]
+           for k, v in nodes.items()}
+    with pytest.raises(AssertionError, match=r"I2C_SDA: U78 GPIO26 is not a fail-safe pad"):
+        _check_fiber_branch_off_does_not_load_i2c(bad, values, params)
+
+
+def test_fiber_branch_off_fires_on_another_fiber_part(nodes, values, params):
+    bad = {k: list(v) for k, v in nodes.items()}
+    bad["I2C_SDA"].append(("U82", "9", "DOUT_9", "output"))
+    with pytest.raises(AssertionError, match=r"I2C_SDA: U82 \(PCM1808PW\) is powered from the fiber branch"):
+        _check_fiber_branch_off_does_not_load_i2c(bad, values, params)
+
+
+def _check_audio_adc_backdrive(nodes, values, params) -> float:
+    """With +5V_FIB off and the task PC's AO live, U83 (on +-12V) still drives the PCM1808's
+    inputs through 1k and the 1 uF coupling capacitor, and the input's clamp to VCC conducts:
+    VIN's -0.3 to VCC + 0.3 V absolute maximum is exceeded. The datasheet also limits the input
+    current, +-10 mA on any pin but the supplies (SLES177B p.4), and that bounds it: the 1 uF
+    passes only changes, and the largest change the difference amplifier can make is a full
+    swing of the AO range times its gain, across the 1k at its low tolerance."""
+    a = params["audio_adc"]
+    worst = 0.0
+    for side in ("L", "R"):
+        amp, filt = f"AADC_{side}_AMP", f"AADC_{side}_F"
+        (rs,) = [r for r, nets in _two_terminal_passive_refs(nodes).items() if nets == {amp, filt}]
+        n = f"AADC_{side}_N"
+        (rg,) = [r for r, nets in _two_terminal_passive_refs(nodes).items() if nets == {n, amp}]
+        (rin,) = [r for r, nets in _two_terminal_passive_refs(nodes).items() if n in nets and r != rg]
+        gain = _ohms_of(values[rg]) / _ohms_of(values[rin])
+        step = 2 * a["ao_range_v"] * gain
+        i_ma = step / (_ohms_of(values[rs]) * 0.99) * 1e3
+        assert i_ma * a["backdrive_margin_floor"] <= a["input_current_abs_max_ma"], (
+            f"{rs}: a {step:.2f} V swing drives up to {i_ma:.2f} mA into the unpowered PCM1808, "
+            f"over {a['input_current_abs_max_ma']} mA / {a['backdrive_margin_floor']}")
+        worst = max(worst, i_ma)
+    assert a["backdrive_max_ma"] == pytest.approx(worst, abs=0.006)
+    return worst
+
+
+def test_audio_adc_backdrive_bounded(nodes, values, params):
+    assert _check_audio_adc_backdrive(nodes, values, params) < 3.0
+
+
+def test_audio_adc_backdrive_fires_on_a_small_series_resistor(nodes, values, params):
+    with pytest.raises(AssertionError, match=r"R290: a 2\.\d\d V swing drives up to 2\d\.\d\d mA"):
+        _check_audio_adc_backdrive(nodes, dict(values) | {"R290": "100"}, params)
