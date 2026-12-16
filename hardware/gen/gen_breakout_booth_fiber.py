@@ -673,19 +673,25 @@ STATUS_RST_VALUES = {"vbus_pd": "100k", "g_pu": "100k", "rst_pu": "10k"}
 # - nothing else: below VPOR, ON <= 0.29 x 0.7 V = 0.2 V, under the switch's VIL 0.5 V.
 # RWD_EN_N's divider halves the comparator's VOL (0.55 V max) to 0.28 V at ON. Section D is a
 # spare: IN+ on DGND, IN- on the reference, its output (low) unconnected.
+# Fix round 2 (ruling 160 (m)): a release-only filter, 3.3 nF C0G from RWD_EN_N to DGND. The
+# sinks discharge it at once (milliamps, open collector and open drain); only R333 charges it, so
+# ON's rise to VIH takes 0.21 ms or more at any +5V up to 5.5 V, over the TLV803E's 50 us tPD_HL, the gap in
+# which, on a falling +5V, U102's +5V section has left its common-mode range and U105 has not yet
+# asserted. It is on RWD_EN_N, not ON: a diode-fast fall on ON would stop at VOL + VF, over VIL.
 # LM339_UNIT_PINS (gen_breakout_comparators.py, TI SLCS006Z Table 5-1): unit -> (IN-, IN+, OUT).
 LM339_UNIT_PINS = {1: ("4", "5", "2"), 2: ("6", "7", "1"), 3: ("10", "11", "13"), 4: ("8", "9", "14")}
 LM339_VPOS, LM339_VNEG = "3", "12"
 EN_N, EN_ON, EN_REF = "RWD_EN_N", "RWD_EN_ON", "RWD_EN_REF"
 RWD_VOUT = "RWD_TX_VOUT"
 # (LM339 unit -> (rail, top R, bottom R, sense net)). Trips ([reward_enable] trip_v): +5V
-# 4.455-4.583 V, +5V_FIB 4.764-4.902 V, +3V3 3.078-3.160 V.
+# 4.466-4.594 V (fix round 2: 8.87k / 7.32k, 11.7 mV over its valid level), +5V_FIB
+# 4.764-4.902 V, +3V3 3.078-3.160 V.
 RAIL_SENSE = {
-    1: (P5V, "10.7k 0.1%", "8.87k 0.1%", "RWD_SNS_5V"),
+    1: (P5V, "8.87k 0.1%", "7.32k 0.1%", "RWD_SNS_5V"),
     2: (P5, "10.7k 0.1%", "7.87k 0.1%", "RWD_SNS_FIB"),
     3: ("+3V3", "7.32k 0.1%", "14.0k 0.1%", "RWD_SNS_3V3"),
 }
-EN_VALUES = {"r_ref": "10k", "r_n": "150k", "r_on": "100k", "r_on_pd": "100k"}
+EN_VALUES = {"r_ref": "10k", "r_n": "150k", "r_on": "100k", "r_on_pd": "100k", "c_filter": "3.3nF C0G"}
 
 
 def _task5_receivers(sch: Sch, refs: dict) -> None:
@@ -867,16 +873,40 @@ def _task5_reward_switch(sch: Sch, refs: dict) -> None:
 
 
 def _task5_status_esd(sch: Sch, refs: dict) -> None:
-    """Fix round 1 (ruling 160 (i)): USBLC6-2SC6 on J61's D+, D- and VBUS to DGND, as ST DS4260
-    Figure 13's device-upstream port: I/O1 (pins 1, 6) on D+, I/O2 (3, 4) on D-, VBUS (5), GND (2)."""
+    """Fix round 1 (ruling 160 (i)): USBLC6-2SC6 on J61's D+ and D-: I/O1 (pins 1, 6) on D+,
+    I/O2 (3, 4) on D-, GND (2). Fix round 2 (ruling 160 (n)): its VBUS pin (5) on +3V3_FIB, the
+    protected device's supply (DS4260 2.2: "from the pin VBUS to VCC"), not J61's VBUS: on
+    STATUS_VBUS, I/O1's upper diode carried U99's D+ pull-up into the reset stage's gate."""
     x, y = GRID(787.4), GRID(622.3)
     u = sch.next_ref("U")
     refs["t5_status_esd"] = u
     pins = sch.place("Power_Protection", "USBLC6-2SC6", u, "USBLC6-2SC6", x, y,
                      footprint="Package_TO_SOT_SMD:SOT-23-6")
     for num, net in {"1": "STATUS_USB_DP", "6": "STATUS_USB_DP", "3": "STATUS_USB_DM", "4": "STATUS_USB_DM",
-                     "5": STATUS_VBUS, "2": DGND}.items():
+                     "5": P3, "2": DGND}.items():
         lbl(sch, x, y, pins, num, net)
+
+
+def _task5_fix2(sch: Sch, refs: dict) -> None:
+    """Fix round 2 (ruling 160 (m), (n)). Placed after every earlier Task 5 part so none of their
+    refs moves: RWD_EN_N's release-only filter, and a second USBLC6-2SC6 used only for its
+    VBUS-to-GND Transil (DS4260 p.1, "ESD protection of VBUS"; p.2, VBR >= 6 V, IRM <= 150 nA at
+    5.25 V) on STATUS_VBUS, its I/O pins unconnected, so no diode reaches STATUS_VBUS from a line."""
+    row = Row(GRID(609.6) - 22.86 + 2 * 7.62, GRID(723.9) + 30.48)
+    refs["t5_en_filter"] = C(sch, row, EN_VALUES["c_filter"], EN_N, DGND)
+    x, y = GRID(812.8), GRID(622.3)
+    u = sch.next_ref("U")
+    refs["t5_status_vbus_tvs"] = u
+    pins = sch.place("Power_Protection", "USBLC6-2SC6", u, "USBLC6-2SC6", x, y,
+                     footprint="Package_TO_SOT_SMD:SOT-23-6")
+    lbl(sch, x, y, pins, "5", STATUS_VBUS)
+    lbl(sch, x, y, pins, "2", DGND)
+    for num in ("1", "3", "4", "6"):
+        nc(sch, x, y, pins, num)
+    notes(sch, ['Fix round 2: C240 3.3nF C0G on RWD_EN_N, release-only (sinks discharge it, 150k charges it):',
+                'ON reaches VIH no sooner than 0.21 ms, over U105 tPD_HL 50 us. U106 VBUS pin on +3V3_FIB;',
+                'U107 (USBLC6-2SC6, I/O open) clamps STATUS_VBUS to DGND: no diode from D+/D- into VBUS.'],
+          GRID(584.2), GRID(797.56))
 
 
 def _task5(sch: Sch, refs: dict) -> None:
@@ -889,6 +919,7 @@ def _task5(sch: Sch, refs: dict) -> None:
         _task5_status_reset(sch, refs)
         _task5_reward_switch(sch, refs)
         _task5_status_esd(sch, refs)
+        _task5_fix2(sch, refs)
 
 
 def build() -> tuple[Sch, dict]:

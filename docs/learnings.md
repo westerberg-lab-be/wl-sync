@@ -315,9 +315,14 @@ MOSFET's gate: it held for ramps of 10 ms or less, on a 30 mV margin to VGS(th) 
 rejected it: a rail that stalls at 1.5 V, or a hot junction (VGS(th) toward 0.45 V), lets the RC
 recharge and the LED light with nothing wrong in the netlist, and the simulation passed because it
 only tried the ramps the design assumed and counted failure against a floor, not the rail's valid
-level. The fix is a guard that depends on levels only: a load switch whose ON is a divider from
-+5V, sunk by open-collector comparators and by a supervisor valid from 0.7 V, so every level of
-every rail has a part with a specified output holding the LED dark. Two lessons: simulate stalls
+level. The fix is a guard that depends on levels: a load switch whose ON is a divider from +5V,
+sunk by open-collector comparators and by a supervisor valid from 0.7 V, so the LED is statically
+level-held at every level of every rail. Statically is the word: fix round 2's review found the
+dynamic hole, a falling +5V on which the comparator leaves its common-mode range up to 50 us
+before the supervisor's propagation delay ends, so for that long no part is specified to sink;
+a release-only filter (slow rise, sink-fast fall) closes it without delaying the kill. A level
+guard built from parts with delays is level-held only between their delays, so a simulation of
+it must carry those delays as state. Two lessons: simulate stalls
 and slow ramps, not only the ramps the design was sized for, and count failure against the level
 the downstream part needs; and a darkness bound comes from the source's maximum output (the
 brightest LED into the best fiber), not its minimum, which is the bound for a link that works. Two
@@ -325,3 +330,16 @@ smaller costs: KiCad's `TPS22917DBV` (the TPS22918's pinout) types QOD open coll
 VOUT's power output, so a custom symbol types it passive rather than join two drivers; and a stock library the project has
 never used (`Power_Protection`) must be added to `hardware/breakout/sym-lib-table`, or ERC warns
 `lib_symbol_issues`.
+
+## An ESD array's VBUS pin is a diode path from every line (rev B three-sided, task 5 fix round 2, 2026-12-16)
+
+Fix round 1 put a USBLC6-2SC6 on J61 as ST's Figure 13 draws it, VBUS pin on the connector's VBUS.
+That VBUS also drove the gate of U99's reset stage. The array is rail to rail: each I/O pin reaches
+the VBUS pin through a steering diode. With the cable out, U99's D+ pull-up (1.5k to 3.3 V) lifted
+STATUS_VBUS to 2.2 V or more through I/O1's upper diode, over the reset FET's 1.45 V maximum
+threshold, so U99 never re-entered reset and drove the host's VBUS. The check had excused the
+part as "150 nA of leakage", which is its reverse current, not its forward path. When a net is
+sensed as a level, list every part on it and ask what each can source, forward-biased as well
+as reverse. The fix keeps the array on D+ and D- with its VBUS pin on +3V3_FIB (DS4260 2.2, "the
+pin VBUS to VCC") and gives STATUS_VBUS its own Transil to ground; the test now fails on any
+steering diode from a line into STATUS_VBUS.

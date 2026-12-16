@@ -190,7 +190,9 @@ ONE_OFF_SOURCING = {
 # 56 since Task 5 fix round 1 (2026-12-16): the R334/R335 row goes with the RC hold; six locked rows
 # come: R328 (8.87k 0.1 %), R330 (7.87k 0.1 %), R333 (150k 1 %), U104 (TPS22918DBVR), U105
 # (TLV803EA42RDBZR) and U106 (USBLC6-2SC6). R329's row becomes R327/R329 at 10.7k 0.1 %.
-SOURCED_ROW_COUNT = 56
+# 57 since fix round 2 (2026-12-16): C240 (3.3 nF C0G, GRM1885C1H332JA01D) comes; R327 and R328
+# move onto the existing 8.87k and 7.32k rows, and U107 joins U106's row.
+SOURCED_ROW_COUNT = 57
 
 
 def _sourcing(row: dict[str, str]) -> tuple[str, str, str]:

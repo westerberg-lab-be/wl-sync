@@ -4282,8 +4282,9 @@ REVB3_ADDED = (
     # the transmitters' MOSFETs Q3/Q4, R317-R333 and C226-C237. Fix round 1 (ruling 160 (h)-(j)):
     # U99's reset stage R336-R338, Q7, Q8; the reward's load switch U104, its supervisor U105, ON's
     # divider R339/R340; J61's ESD clamp U106. (g)'s enables Q5/Q6 and RC hold R334, R335, C238,
-    # C239, D54 are gone, their numbers burned.
-    | {f"U{n}" for n in range(92, 107)} | {"J61", "Q3", "Q4", "Q7", "Q8"}
+    # C239, D54 are gone, their numbers burned. Fix round 2 (ruling 160 (m), (n)): RWD_EN_N's
+    # release-only filter C240, and STATUS_VBUS's own clamp U107.
+    | {f"U{n}" for n in range(92, 108)} | {"J61", "Q3", "Q4", "Q7", "Q8", "C240"}
     | {f"R{n}" for n in range(317, 334)} | {f"R{n}" for n in range(336, 341)} | {f"C{n}" for n in range(226, 238)}
 )
 # Task 5 (ruling 160): R265 15k -> 2.2k (the witness pull-up, wl-juicer draft 8750b11 2.2's
@@ -4307,7 +4308,7 @@ def _check_revb3_ref_delta(contract_values: dict[str, str]) -> None:
     changed = {r for r in set(frozen) & set(contract_values) if frozen[r] != contract_values[r]}
     assert changed == REVB3_CHANGED, f"values changed on {sorted(changed)}, expected only {sorted(REVB3_CHANGED)}"
     assert added == REVB3_ADDED, f"new refs differ: unexpected {sorted(added - REVB3_ADDED)}, missing {sorted(REVB3_ADDED - added)}"
-    assert len(added) == 23 + 83 + 1 + 26 + 3 + 3 + 54
+    assert len(added) == 23 + 83 + 1 + 26 + 3 + 3 + 56
 
 
 def test_revb3_ref_delta(values):
