@@ -158,8 +158,10 @@ LINE_OUT_CHANNELS = {
     "AO_R_TPC": ("21", "R222", "AO_R_BNC", {"R68", "J30"}),
 }
 MDR0_AO_GND_PINS = ("54", "55")
-# The receivers' shield legs: headers J30/J32 pin 2 and the shield-leg divider resistors R70/R76 pin 1.
-AO_GND_RECEIVER_PINS = {("J30", "2"), ("J32", "2"), ("R70", "1"), ("R76", "1")}
+# The receivers' shield legs: R274/R275 pin 1 (fix round 1: each is the 1k matching R222/R221 in the
+# signal leg; the headers and dividers hang off their far side, on A_MISC2_AOG / A_MISC3_AOG).
+AO_GND_RECEIVER_PINS = {("R274", "1"), ("R275", "1")}
+LINE_OUT_SERIES_VALUE = "1k"   # R221/R222: 100 ohm until fix round 1; see gen_breakout_taskpc_digital.py
 MDR0_PFI7_PIN = "38"
 PFI_SERIES = "R223"
 MDR0_AI_FREE = (6,)   # AI6, pin 25: was A_MISC1_TPC, now unconnected (no_connect)
@@ -1194,7 +1196,7 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str], footprints: dict
             f"{bnc_net}: expected {r_ref} and the MISC receiver's own parts {sorted(receiver_refs)} "
             f"only, found {nets[bnc_net]} -- a swapped left/right lands here",
         )
-        check(values.get(r_ref) == "100", f"{r_ref}: expected 100 ohm, found {values.get(r_ref)!r}")
+        check(values.get(r_ref) == LINE_OUT_SERIES_VALUE, f"{r_ref}: expected {LINE_OUT_SERIES_VALUE}, found {values.get(r_ref)!r}")
     check(LINE_OUT_REMOVED_BNC not in values, f"{LINE_OUT_REMOVED_BNC} (the line-out's dual BNC) is still placed -- the taps are internal now")
     check("AO_GND_TPC" in nets, "missing net: 'AO_GND_TPC' (the line-out's return)")
     returns = {(conn0_ref, pin) for pin in MDR0_AO_GND_PINS} | AO_GND_RECEIVER_PINS
@@ -1227,7 +1229,7 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str], footprints: dict
     )
     summary.append(
         f"Line-out: AO 0/AO 1 (Connector 0 pins 22/21) reach the MISC3/MISC2 receivers' taps "
-        f"through 100 ohm each (J57 is gone), with AO GND (pins 55/54) reaching only their shield legs. "
+        f"through 1k each (J57 is gone), with AO GND (pins 55/54) reaching only their shield legs. "
         f"PD1_COMP's copy reaches PFI 7 (pin 38) through 100 ohm. No D GND pin on "
         f"Connector 0, so the star point stays single."
     )
@@ -1586,7 +1588,7 @@ def self_test(
     conn0 = next(n.ref for n in good_nets["AO_L_TPC"] if n.ref != "R221")
 
     grounded = copy.deepcopy(good_nets)
-    shell = next(n for n in grounded["AO_GND_TPC"] if n.ref == "J30" and n.pin == "2")
+    shell = next(n for n in grounded["AO_GND_TPC"] if n.ref == "R274" and n.pin == "1")
     grounded["AO_GND_TPC"].remove(shell)
     grounded["DGND"].append(shell)
     msg = _assert_fails(grounded, good_values, "AO_GND_TPC", "line-out return on DGND", good_footprints)
@@ -1604,6 +1606,11 @@ def self_test(
     j57[LINE_OUT_REMOVED_BNC] = "Dual panel BNC: Line-out L (task PC AO 0) | Line-out R (task PC AO 1)"
     msg = _assert_fails(good_nets, j57, LINE_OUT_REMOVED_BNC, "J57 placed again", good_footprints)
     results.append(f"J57 (the line-out's dual BNC) placed again: caught -- {msg}")
+
+    r221 = dict(good_values)
+    r221["R221"] = "100"
+    msg = _assert_fails(good_nets, r221, "R221: expected 1k", "R221 back at 100 ohm", good_footprints)
+    results.append(f"R221 back at 100 ohm (the line-out tap's legs unbalanced against R275): caught -- {msg}")
 
     pin25 = copy.deepcopy(good_nets)
     pin25["A_MISC1_TPC"] = [Node(ref=conn0, pin=MDR0_AI_PIN[6], pinfunction="", pintype="passive")]

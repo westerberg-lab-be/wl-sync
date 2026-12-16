@@ -97,7 +97,7 @@ channel-to-topology mapping restated in CHANNEL_KIND below):
      to AGND the same way as every other channel (R4 returns to AGND, not to a separate REF
      pin -- a plain op-amp diff-amp has no REF pin; the same electrical effect), (b) two
      cascaded unity-gain Sallen-Key low-pass sections (units 2, 3) tuned to a 4th-order
-     Butterworth response at ~12kHz (Q1=0.5412, Q2=1.3066 -- the standard textbook Butterworth
+     Butterworth response (12 kHz in rev A and the first rev B; 20 kHz since rev B three-sided Task 2, see mic_channel()) (Q1=0.5412, Q2=1.3066 -- the standard textbook Butterworth
      cascade Q table for a 4-pole filter, "equal-R" Sallen-Key design method: R1=R2=R,
      C1=4*Q^2*C2 -- see _mic_channel()'s own inline derivation for the exact component
      values), and (c) a safely tied-off spare 4th channel (unit 4: "+" to AGND, "-" shorted to
@@ -244,7 +244,9 @@ REV B, TASK 3 (2026-12-07): the approved rev-A analog fixes. See the constants b
 SHIELD_LEG_VALUE: a 1k in every INA105 channel's shield leg (R225-R237; 13 new nets
 A_EYE_{LX,LY,RX,RY,LP,RP}_INN and A_{AMB,ACC,JOY_X,JOY_Y}_SHLD_IN, A_MISC{1,2,3}_SHLD_IN),
 MISC lower dividers 19.6k, the mic's R44/R46 swapped and R47 11.0k, C0G mic capacitors, and
-BAV199 for D29/D30.
+BAV199 for D29/D30. (Rev B three-sided, Task 2 keeps the six eye legs R225-R230 and the 19.6k
+dividers on MISC2/MISC3, whose legs are now R221/R222 and R274/R275, 1k each, on the
+`{name}_AOG` nets; R231-R237, D29/D30 and R47's 11.0k are gone, see below.)
 
 REV B THREE-SIDED, TASK 2 (2026-12-13; AMD1 goals 1-3, AMD2 goals 2, 3 and 5). The coax side is gone.
 Eight stages are driven by on-board DAC outputs (the booth-fiber sheet, plan Task 4) through the
@@ -441,7 +443,10 @@ Y_ACCESIO_SHELLR = GRID(Y_ACCESIO + 15.24)  # below the AGND-bundle bond resisto
 # ahead of the clamp) and nothing in the shield leg, so the two legs of the 25k/25k bridge
 # were unbalanced: gain 0.980 and CMRR 34 dB, the part's own 72-86 dB gone (SPICE, REPORT.md
 # §2.2). One 1k in the shield leg, between the shield net and the INA105's -In pin, brings
-# it to 86 dB (min 65.7 over a Monte Carlo of 1k +-1 %, INA105 +-20 % absolute).
+# it to 86 dB (min 65.7 over a Monte Carlo of 1k +-1 %, INA105 +-20 % absolute). Rev B
+# three-sided, Task 2: this now holds on the ACCESIO eyes (R225-R230) and on the two line-out
+# taps, where the signal leg's 1k is R221/R222 (re-valued from 100 ohm) and the shield leg's is
+# R274/R275 (new); see MISC_SHIELD_LEG below.
 # Refdes are the ECO's own allocation, minted out of band: this sheet's R counter is pinned
 # and its range spent. Rev A's 23 refs above R224 are free in rev B except R239 onward.
 SHIELD_LEG_VALUE = "1k"
@@ -460,11 +465,15 @@ X_SHIELD_LEG = GRID(55)   # beside the series 1k (X_R1K) and the shell bond (X_S
 # RT0603BRD0719K6L, 0.1 %. The upper legs stay 10.0k.
 DIVIDER_LOWER_VALUE = "19.6k 0.1%"
 # MIC (rows 3, 4). C0G because X7R moved the 15 kHz attenuation to 4.6 dB at the
-# temperature extreme; C0G holds f_c to 11.25-12.32 kHz and >= 7.8 dB down at 15 kHz.
-# R47 is 11.0k (RT0603BRD0711KL) because the 1k series resistor ahead of the clamp is in
-# the + leg's divider: 1k + 10.0k + 11.0k puts the + leg at exactly 1/2, matching the - leg's
-# gain of 2 for an overall 1.000.
-MIC_R47_VALUE = "11.0k 0.1%"
+# temperature extreme (rev A's 12 kHz resistors: C0G held f_c to 11.25-12.32 kHz; the 20 kHz
+# resistors below keep the same capacitors and scale f_c by 12.1/7.32, see mic_channel()).
+# R47 was 11.0k (RT0603BRD0711KL) while the 1k series resistor ahead of the clamp was in the +
+# leg's divider: 1k + 10.0k + 11.0k put the + leg at exactly 1/2, matching the - leg's gain of
+# 2 for an overall 1.000. Rev B three-sided, Task 2 removed that 1k, which left 11.0k / (10.0k +
+# 11.0k) = 0.5238 and a gain of 1.048 (controller ruling, task 2 fix round 1: a +-10 V DAC would
+# overrun the NI's +-10 V range), so R47 and mic 2's twin R269 are 10.0k 0.1 % again: 10.0k / 20.0k = 1/2,
+# gain 2 x 1/2 = 1.000. No part on the board is 11.0k any more.
+MIC_R47_VALUE = "10.0k 0.1%"
 MIC_CAP_SUFFIX = " C0G"
 # REV B THREE-SIDED, TASK 2 (AMD1 goal 1): the PI wants the microphone to 20 kHz. The two
 # Sallen-Key sections' resistors move from 12.1k/23.2k to 7.32k/14.0k, 0.1 % thin film,
@@ -491,6 +500,16 @@ DAC_INPUT_NETS = (
 # but renaming nets belongs to the placement and routing tasks (net classes, rules).
 MISC_TAP = {"A_MISC2": "AO_R_BNC", "A_MISC3": "AO_L_BNC"}
 AO_GND_NET = "AO_GND_TPC"
+# The line-out taps' two legs must see the same source resistance (REV B THREE-SIDED, TASK 2,
+# fix round 1). The signal leg's is R222 (MISC2, AO 1) / R221 (MISC3, AO 0), on taskpc-digital;
+# the shield leg's was 0 ohm once the BNC side left, which unbalanced the INA105's bridge (nodal
+# model that reproduces the old SPICE 0.4997 / 0.931: /2 gain 0.5213, /1 gain 0.9947, CMRR about
+# 47.6 dB / 45.4 dB against the AO GND to AGND offset the task PC's cable carries). R221/R222 were
+# 100 ohm to protect the AO from a shorted cable and to isolate coax capacitance
+# (line-out-and-pfi-copy.md section 2); with no cable that purpose is gone. They are 1k now, a 1k
+# is added in the shield leg, and the unchanged 10.0k/19.6k dividers give the old SPICE figures:
+# /2 = 0.4997, /1 = 0.931, balanced legs. Out-of-band refs, minted above every ref on the board.
+MISC_SHIELD_LEG = {"A_MISC2": "R274", "A_MISC3": "R275"}  # AO_GND_TPC -> {name}_AOG
 
 X_NOTE1, Y_NOTE1 = GRID(240), GRID(20)
 X_NOTE2, Y_NOTE2 = GRID(240), GRID(90)
@@ -789,11 +808,16 @@ def misc_channel(sch, y, name, desc):
     # REV B THREE-SIDED, TASK 2 (AMD2 goal 3): MISC2 and MISC3 are the internal line-out
     # taps. The BNC side (J29, R66/R72, D37/D38, R67/R73, R236/R237) is gone; the signal leg
     # takes the AO net after the 100 ohm (R222 for MISC2 = AO 1, right; R221 for MISC3 = AO
-    # 0, left) and the shield leg takes AO_GND_TPC. The dividers, the /1//2 header and the
+    # 0, left) and the shield leg takes AO_GND_TPC through its own 1k (R274/R275). The dividers, the /1//2 header and the
     # INA105 are unchanged.
     burn_bnc_front_end(sch)
+    aog = f"{name}_AOG"
+    two_pin(
+        sch, "Device", "R", "R", SHIELD_LEG_VALUE, X_SHIELD_LEG, y + SHELLR_DY, AO_GND_NET, aog,
+        footprint=FOOTPRINT_R, ref=MISC_SHIELD_LEG[name],
+    )
     sig_div, shld_div = _atten_leg_pair(
-        sch, X_DIV, X_DIV_SHLD, y, X_JUMPER, y + JUMPER_DY, MISC_TAP[name], AO_GND_NET, name, desc,
+        sch, X_DIV, X_DIV_SHLD, y, X_JUMPER, y + JUMPER_DY, MISC_TAP[name], aog, name, desc,
     )
     diffamp_ina105(sch, X_DIFFAMP_MISC, y, sig_div, shld_div, name)
 
@@ -933,10 +957,11 @@ def mic_channel(sch, y, name, desc, burn_front_end=True):
     the margin: GBW is 500 x f0, and a 10 V peak at 20 kHz needs 1.26 V/us, 6 % of the
     slew rate. The resistors are 0.1 % thin film.
 
-    GAIN. The 1k series resistor that sat ahead of the + leg is gone with the coax side, so
-    the + leg's divider is 11.0k / (10.0k + 11.0k) = 0.5238, not exactly 1/2, and the stage
-    gain is 2 x 0.5238 = 1.048 (+0.40 dB) against rev A's 1.000. R47 keeps its value by
-    the brief; the factor is a fixed constant the DAC's codes absorb (module docstring).
+    GAIN. The 1k series resistor that sat ahead of the + leg left with the coax side. With R47
+    still 11.0k the + leg's divider would be 11.0k / (10.0k + 11.0k) = 0.5238 and the stage gain
+    2 x 0.5238 = 1.048, which puts a +-10 V DAC past the NI's +-10 V range (controller ruling,
+    task 2 fix round 1). R47 and mic 2's R269 are therefore 10.0k 0.1 %: 10.0k / 20.0k = 1/2 and the
+    stage gain is exactly 2 x 1/2 = 1.000 (within the four 0.1 % resistors' error).
     """
     if burn_front_end:
         burn_bnc_front_end(sch)
@@ -965,7 +990,7 @@ def mic_channel(sch, y, name, desc, burn_front_end=True):
     # -0.909 x the microphone (SPICE, phase +177 deg at 200 Hz); every other channel is
     # non-inverting. R44 and R46 keep their refs and swap only the far pad's net. Rev B
     # three-sided: R44's far pad is the DAC net and R46's is AGND (the - leg of a difference
-    # receiver with nothing to reject); R47 stays 11.0k, so the gain is now 1.048 -- see the
+    # receiver with nothing to reject); R47 is 10.0k, so the gain is 1.000 -- see the
     # docstring, GAIN.
     two_pin(sch, "Device", "R", "R", "10.0k 0.1%", X_MIC_DA_R, y - GRID(6.35), dac_net, node_plus, footprint=FOOTPRINT_R)
     two_pin(sch, "Device", "R", "R", "10.0k 0.1%", X_MIC_DA_R, y - GRID(19.05), node_minus, da_out, footprint=FOOTPRINT_R)
@@ -1086,11 +1111,11 @@ def build() -> tuple[Sch, dict]:
         sch.text(line, X_NOTE2, Y_NOTE2 + line_idx * NOTE_DY)
 
     for line_idx, line in enumerate([
-        "REV B (Task 3): each of the 13 INA105 channels has a 1k (R225-R237) in its",
-        "SHIELD leg too, between the shield net and the -In side (A_EYE_xx_INN /",
-        "xx_SHLD_IN): CMRR 34 dB -> 86 dB. MISC lower dividers 19.6k 0.1% (/2 = 0.4997,",
-        "not 0.395). Mic: R44/R46 pad 2 swapped (non-inverting), R47 11.0k, C54-C57 C0G.",
-        "D29/D30 BAV199. Gain on every channel still wants a one-time bring-up calibration.",
+        "REV B (Task 3): the 6 ACCESIO INA105 channels (R225-R230, A_EYE_xx_INN) and, since",
+        "Task 2, the 2 line-out taps (R274/R275, A_MISC2/3_AOG) have a 1k in the SHIELD leg",
+        "too, matching the signal leg's 1k (R221/R222 for the taps): CMRR 34 dB -> 86 dB. MISC lower dividers 19.6k 0.1% (/2 = 0.4997,",
+        "not 0.395). Mic: R44/R46 pad 2 swapped (non-inverting), R47 10.0k (11.0k with the removed 1k), C0G.",
+        "D29/D30 BAV199 (gone, Task 2). Gain on every channel still wants a one-time bring-up calibration.",
     ]):
         sch.text(line, X_NOTE2, Y_NOTE2 + (13 + line_idx) * NOTE_DY)
 
@@ -1117,7 +1142,7 @@ def build() -> tuple[Sch, dict]:
         "Butterworth at the PI's 20 kHz (AMD1 goal 1): 7.32k/7.32k with 1.2nF/1.0nF C0G",
         "(Q 0.548) and 14.0k/14.0k with 1.5nF/220pF C0G (Q 1.306), 0.1 % thin film.",
         "f-3dB 19.9 kHz, passband peaking 0.05 dB, on the OPA4197 (10 MHz, 20 V/us).",
-        "Gain 1.048: R47 (11.0k) was sized for a 1k series resistor that is gone.",
+        "Gain 1.000: R47 is 10.0k (11.0k was sized for the 1k series resistor that is gone).",
         "Unit 4 of each quad is tied off. Mic 2 records at AI13 (J36 pin 26), not at the task PC.",
     ]):
         sch.text(line, X_NOTE4, Y_NOTE4 + line_idx * NOTE_DY)
@@ -1125,8 +1150,9 @@ def build() -> tuple[Sch, dict]:
     for line_idx, line in enumerate([
         "REV B THREE-SIDED: MISC1 is removed (mic 2 takes its row and its NI channel). MISC2",
         "and MISC3 are now the internal line-out taps (AMD2 goal 3): MISC2 receives AO 1",
-        "(right, after R222) and MISC3 AO 0 (left, after R221), each against AO_GND_TPC. Their",
-        "BNC side is gone. The /1//2 headers J30 and J32 and the INA105s are unchanged.",
+        "(right, after R222) and MISC3 AO 0 (left, after R221), each against AO_GND_TPC through",
+        "R274/R275. R221/R222 and R274/R275 are 1k, so both legs match: /2 0.4997, /1 0.931.",
+        "Their BNC side is gone. The /1//2 headers J30 and J32 and the INA105s are unchanged.",
         "",
     ]):
         sch.text(line, X_NOTE5, Y_NOTE5 - 6 * NOTE_DY + line_idx * NOTE_DY)

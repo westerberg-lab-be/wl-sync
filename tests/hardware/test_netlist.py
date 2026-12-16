@@ -120,6 +120,7 @@ Regenerate it (after regenerating the netlist it is derived from) via:
 from __future__ import annotations
 
 import json
+import math
 import re
 import tomllib
 from pathlib import Path
@@ -3148,13 +3149,20 @@ def _check_shield_legs(nodes, values) -> None:
     gone = sorted(f"R{n}" for n in range(231, 238) if f"R{n}" in values)
     assert not gone, f"shield-leg resistors of the removed coax side survive: {gone}"
     for ch in SHIELD_LEG_MISC:
-        assert any(_pin_is_on(nodes, "AO_GND_TPC", j, "2") for j in {x[0] for x in nodes[f"{ch}_SHLD_DIV"] if x[0].startswith("J")}), (
-            f"{ch}: header pin 2 is not on AO_GND_TPC -- the divider would bypass the leg"
+        aog = f"{ch}_AOG"
+        # Fix round 1: AO_GND_TPC reaches the receiver through its own 1k (R274 / R275), the mirror
+        # of the tap's R222 / R221, and the header's pin 2 and the shield divider hang off that net.
+        rs = _bridging_resistor_refs(nodes, "AO_GND_TPC", aog)
+        assert len(rs) == 1 and values[next(iter(rs))] == "1k", (
+            f"{ch}: expected one 1k from AO_GND_TPC to {aog}, found {sorted(rs)}"
         )
-        hi = _bridging_resistor_refs(nodes, "AO_GND_TPC", f"{ch}_SHLD_MID")
-        assert len(hi) == 1, f"{ch}: divider's upper resistor is not on AO_GND_TPC: {sorted(hi)}"
-        assert not any(values.get(x[0]) == "INA105KU" and x[1] == "2" for x in nodes["AO_GND_TPC"]), (
-            f"{ch}: the INA105's -In pin is on the raw AO_GND_TPC net"
+        assert any(_pin_is_on(nodes, aog, j, "2") for j in {x[0] for x in nodes[f"{ch}_SHLD_DIV"] if x[0].startswith("J")}), (
+            f"{ch}: header pin 2 is not on {aog} -- the divider would bypass the leg"
+        )
+        hi = _bridging_resistor_refs(nodes, aog, f"{ch}_SHLD_MID")
+        assert len(hi) == 1, f"{ch}: divider's upper resistor is not on {aog}: {sorted(hi)}"
+        assert not any(values.get(x[0]) == "INA105KU" and x[1] == "2" for x in nodes["AO_GND_TPC"] + nodes[aog]), (
+            f"{ch}: the INA105's -In pin is on the raw AO_GND_TPC / {aog} net"
         )
 
 
@@ -3185,8 +3193,8 @@ def test_shield_legs_fire_when_a_coax_leg_returns(nodes, values):
 
 def test_shield_legs_fire_when_a_misc_divider_skips_the_leg(nodes, values):
     corrupted = dict(nodes)
-    hdr = [x for x in nodes["AO_GND_TPC"] if x[:2] == ("J30", "2")]
-    corrupted["AO_GND_TPC"] = [x for x in nodes["AO_GND_TPC"] if x not in hdr]
+    hdr = [x for x in nodes["A_MISC2_AOG"] if x[:2] == ("J30", "2")]
+    corrupted["A_MISC2_AOG"] = [x for x in nodes["A_MISC2_AOG"] if x not in hdr]
     corrupted["A_MISC2_SHLD_DIV"] = list(nodes["A_MISC2_SHLD_DIV"]) + hdr
     with pytest.raises(AssertionError, match=r"A_MISC2: header pin 2"):
         _check_shield_legs(corrupted, values)
@@ -3199,9 +3207,12 @@ MISC_DIVIDER_LOWER_LEGS = {
 
 
 def _check_misc_dividers_19k6(nodes, values) -> None:
-    """Both legs' lower resistors are 19.6k 0.1 %: with the shield-leg 1k in, the divider
-    must come out at /2 (SPICE: 0.4997; 0.395 with the rev-A 10k, REPORT.md §2.1). The
-    ECO's own 18.7k/16.5k pair was wrong once the shield 1k is in."""
+    """Both legs' lower resistors are 19.6k 0.1 %: with 1k in each leg's source resistance the
+    divider must come out at /2 (SPICE: 0.4997; 0.395 with the rev-A 10k, REPORT.md 2.1). The
+    ECO's own 18.7k/16.5k pair was wrong once the 1k is in. On MISC2 and MISC3 (the line-out
+    taps, rev B three-sided Task 2) those 1k are R222/R221 (signal leg) and R274/R275 (shield
+    leg), which `test_line_out_tap_legs_balanced` pins; with 100 ohm and 0 ohm instead the
+    same dividers gave /2 = 0.5213 and /1 = 0.9947."""
     for r, (mid, leg) in MISC_DIVIDER_LOWER_LEGS.items():
         assert r in _bridging_resistor_refs(nodes, mid, "AGND"), f"{r} is not the {leg} leg's {mid}->AGND resistor"
         assert values[r] == "19.6k 0.1%", f"{r} ({leg} lower leg) is {values[r]!r}, not 19.6k 0.1%"
@@ -3228,7 +3239,7 @@ def _check_mic_polarity(nodes, values) -> None:
     assert _net_of_pin(nodes, "R46", "2") == {"A_MIC_DAN"}, (
         f"R46 pad 2 is on {sorted(_net_of_pin(nodes, 'R46', '2'))}, not A_MIC_DAN"
     )
-    assert values["R47"] == "11.0k 0.1%", f"R47 is {values['R47']!r}, not 11.0k 0.1%"
+    assert values["R47"] == "10.0k 0.1%", f"R47 is {values['R47']!r}, not 10.0k 0.1%"
     assert "R47" in _bridging_resistor_refs(nodes, "A_MIC_DAP", "AGND")
 
 
@@ -3247,7 +3258,7 @@ def test_mic_polarity_fires_on_the_rev_a_wiring(nodes, values):
 
 
 def test_mic_polarity_fires_on_the_rev_a_r47(nodes, values):
-    corrupted = dict(values) | {"R47": "10.0k 0.1%"}
+    corrupted = dict(values) | {"R47": "11.0k 0.1%"}
     with pytest.raises(AssertionError, match=r"R47 is"):
         _check_mic_polarity(nodes, corrupted)
 
@@ -3664,7 +3675,7 @@ def _check_mic_chain(nodes, values, name: str) -> None:
     assert [values[r] for r in (r_plus, r_minus, r_fb)] == ["10.0k 0.1%"] * 3, (
         f"{name}: difference receiver's three 10.0k are {[values[r] for r in (r_plus, r_minus, r_fb)]}"
     )
-    assert values[r_gnd] == "11.0k 0.1%", f"{name}: {r_gnd} is {values[r_gnd]!r}, not 11.0k 0.1%"
+    assert values[r_gnd] == "10.0k 0.1%", f"{name}: {r_gnd} is {values[r_gnd]!r}, not 10.0k 0.1%"
     # section 1 (DA -> SKN -> SKP) and section 2 (S1 -> SKN -> SKP)
     sec1 = [_mic_resistor(nodes, da, f"{name}_S1_SKN"), _mic_resistor(nodes, f"{name}_S1_SKN", f"{name}_S1_SKP")]
     sec2 = [_mic_resistor(nodes, s1, f"{name}_SKN"), _mic_resistor(nodes, f"{name}_SKN", f"{name}_SKP")]
@@ -3809,7 +3820,7 @@ def _check_no_coax_protection(nodes, values) -> None:
     for net in list(DAC_NETS) + ["AO_R_BNC", "AO_L_BNC"]:
         for r, p, *_ in nodes[net]:
             v = values.get(r, "")
-            assert not v.startswith(("BAT54S", "BAV199")) and v != "1k", (
+            assert not v.startswith(("BAT54S", "BAV199")) and (v != "1k" or r in ("R221", "R222")), (
                 f"{net}: {r} ({v!r}) is a clamp or a 1k series part on a DAC-fed or line-out node"
             )
     assert not any(n.endswith("_SHLD") or n.endswith("_SHLD_IN") for n in nodes), (
@@ -3979,11 +3990,11 @@ def _check_audio_taps_internal(nodes, values) -> None:
             f"{net}: expected {series}, {hdr} pin 1 and {divider} only, found {nodes[net]}"
         )
         assert {(r, p) for r, p, *_ in nodes[raw]} == {("J2", pin), (series, "1")}, f"{raw} is not AO on J2 pin {pin} and {series}"
-        assert _pin_is_on(nodes, "AO_GND_TPC", hdr, "2"), f"{stage}: the shield leg ({hdr} pin 2) is not on AO_GND_TPC"
+        assert _pin_is_on(nodes, f"{stage}_AOG", hdr, "2"), f"{stage}: the shield leg ({hdr} pin 2) is not on {stage}_AOG"
         assert _pin_is_on(nodes, f"{stage}_DIV", hdr, "3") and _pin_is_on(nodes, f"{stage}_DIV", ina, "3"), (
             f"{stage}: {ina}'s + input is not on the header's common"
         )
-    assert {(r, p) for r, p, *_ in nodes["AO_GND_TPC"]} >= {("J2", "54"), ("J2", "55")}
+    assert {(r, p) for r, p, *_ in nodes["AO_GND_TPC"]} == {("J2", "54"), ("J2", "55"), ("R274", "1"), ("R275", "1")}
     keep = {
         "A_MISC2_NI": {("J36", "58"), ("R92", "2")}, "A_MISC3_NI": {("J36", "23"), ("R93", "2")},
         "A_MISC2_TPC": {("J2", "57"), ("R101", "2")}, "A_MISC3_TPC": {("J2", "34"), ("R102", "2")},
@@ -4029,7 +4040,9 @@ REVB3_REMOVED = {
     "TP16", "TP17", "TP19", "TP23", "U22", "U28",
 }
 REVB3_NEW_FLOOR = {"R": 266, "C": 165, "D": 50, "U": 77, "J": 58}
-REVB3_CHANGED = {"R48", "R49", "R50", "R51"}
+# R47: 11.0k -> 10.0k 0.1 % (fix round 1: the 1k it was sized for left, gain 1.048 -> 1.000).
+# R221, R222: 100 -> 1k (fix round 1: matched to the shield legs R274/R275).
+REVB3_CHANGED = {"R47", "R48", "R49", "R50", "R51", "R221", "R222"}
 
 
 def _check_revb3_ref_delta(contract_values: dict[str, str]) -> None:
@@ -4047,7 +4060,9 @@ def _check_revb3_ref_delta(contract_values: dict[str, str]) -> None:
         )
     changed = {r for r in set(frozen) & set(contract_values) if frozen[r] != contract_values[r]}
     assert changed == REVB3_CHANGED, f"values changed on {sorted(changed)}, expected only {sorted(REVB3_CHANGED)}"
-    assert len(added) == 15, f"expected mic 2's 15 new parts (R266-R273, C165-C170, U77), found {sorted(added)}"
+    assert len(added) == 17, (
+        f"expected mic 2's 15 new parts (R266-R273, C165-C170, U77) and the taps' R274/R275, found {sorted(added)}"
+    )
 
 
 def test_revb3_ref_delta(values):
@@ -4062,8 +4077,8 @@ def test_revb3_ref_delta_fires_on_a_renumbered_survivor(values):
 
 
 def test_revb3_ref_delta_fires_on_a_changed_value(values):
-    with pytest.raises(AssertionError, match=r"values changed on \['R47', 'R48', 'R49', 'R50', 'R51'\]"):
-        _check_revb3_ref_delta(dict(values) | {"R47": "12.0k 0.1%"})
+    with pytest.raises(AssertionError, match=r"values changed on \['R221', 'R222', 'R47', 'R48', 'R49', 'R50', 'R51', 'R91'\]"):
+        _check_revb3_ref_delta(dict(values) | {"R91": "1k"})
 
 
 def test_revb3_ref_delta_fires_on_a_reused_ref(values):
@@ -4198,3 +4213,150 @@ def test_erc_findings_fire_on_an_error():
     text = ERC_REPORT.read_text() + "[pin_not_driven]: x\n    ; error\n    @(1 mm, 2 mm): Pin 1\n"
     with pytest.raises(AssertionError, match=r"ERC reports an error"):
         _check_erc_findings(text)
+
+
+# --- the line-out taps' two legs are balanced (task 2, fix round 1) ----------------------------
+
+
+def _ohms_of(value: str) -> float:
+    """"1k" / "10.0k 0.1%" / "100" / "0" -> ohms (the tolerance suffix dropped)."""
+    v = value.split()[0]
+    mult = {"k": 1e3, "M": 1e6}.get(v[-1:], 1.0)
+    return float(v[:-1] if v[-1:] in ("k", "M") else v) * mult
+
+
+def _solve_linear(a: list[list[float]], b: list[float]) -> list[float]:
+    """Gaussian elimination with partial pivoting: a small pure-Python solve so the test needs no
+    numerical package."""
+    n = len(b)
+    m = [row[:] + [b[i]] for i, row in enumerate(a)]
+    for c in range(n):
+        p = max(range(c, n), key=lambda r: abs(m[r][c]))
+        m[c], m[p] = m[p], m[c]
+        for r in range(c + 1, n):
+            f = m[r][c] / m[c][c]
+            for k in range(c, n + 1):
+                m[r][k] -= f * m[c][k]
+    x = [0.0] * n
+    for r in range(n - 1, -1, -1):
+        x[r] = (m[r][n] - sum(m[r][k] * x[k] for k in range(r + 1, n))) / m[r][r]
+    return x
+
+
+def _ina105_tap_response(r_sig: float, r_gnd: float, r_hi: float, r_lo: float, mode: str) -> tuple[float, float]:
+    """(difference gain, common-mode gain) of a line-out tap: AO through `r_sig`, AO GND through
+    `r_gnd`, each into its own divider (r_hi over r_lo to AGND, taken at the tap in /2 and raw in
+    /1), then an INA105 (four 25k resistors, REF on AGND; an ideal op-amp, gain 1e9). The common-
+    mode gain is the output for an AO GND offset of 1 V with no signal: what the task PC's ground
+    cable adds. Reproduces the old SPICE for 1k/1k/10.0k/19.6k: /2 0.4997, /1 0.931."""
+    # nodes: 0 AO, 1 AO GND, 2 signal divider top, 3 ground divider top, 4 signal mid, 5 ground mid,
+    # 6 +In, 7 -In, 8 op-amp +, 9 op-amp -, 10 out
+    def build(vs: float, e: float) -> float:
+        n = 11
+        g = [[0.0] * n for _ in range(n)]
+        b = [0.0] * n
+
+        def res(i, j, r):
+            c = 1.0 / r
+            for k in (i, j):
+                if k is not None:
+                    g[k][k] += c
+            if i is not None and j is not None:
+                g[i][j] -= c
+                g[j][i] -= c
+
+        res(0, 2, r_sig); res(1, 3, r_gnd)
+        res(2, 4, r_hi); res(4, None, r_lo); res(3, 5, r_hi); res(5, None, r_lo)
+        tap_s, tap_g = (4, 5) if mode == "/2" else (2, 3)
+        res(tap_s, 6, 1e-3); res(tap_g, 7, 1e-3)
+        res(6, 8, 25e3); res(8, None, 25e3); res(7, 9, 25e3); res(9, 10, 25e3)
+        g[10] = [0.0] * n; g[10][10] = 1.0; g[10][8] = -1e9; g[10][9] = 1e9
+        for k, v in ((0, e + vs), (1, e)):
+            g[k] = [0.0] * n; g[k][k] = 1.0; b[k] = v
+        return _solve_linear(g, b)[10]
+
+    return build(1, 0) - build(0, 0), build(0, 1)
+
+
+def _check_line_out_tap_legs_balanced(nodes, values) -> None:
+    """MISC2 and MISC3 receive an AO line against AO_GND_TPC, the task PC's ground arriving over a
+    cable, so a difference between the two legs' source resistances turns that offset into signal.
+    With R222/R221 at 100 ohm and 0 ohm in the AO GND leg, /2 was 0.5213, /1 0.9947 and CMRR
+    about 47.6 / 45.4 dB; with both at 1k it is 0.4997, 0.931 and the INA105's own matching.
+    Read from the netlist: the signal leg's series resistor, the shield leg's, the dividers."""
+    for ch, (tap, r_sig, r_gnd) in {
+        "A_MISC2": ("AO_R_BNC", "R222", "R274"), "A_MISC3": ("AO_L_BNC", "R221", "R275"),
+    }.items():
+        assert {r for r, *_ in nodes[tap]} >= {r_sig}, f"{ch}: {r_sig} is not on {tap}"
+        assert r_gnd in _bridging_resistor_refs(nodes, "AO_GND_TPC", f"{ch}_AOG"), f"{ch}: {r_gnd} is not the AO GND leg's resistor"
+        vals = [_ohms_of(values[r]) for r in (r_sig, r_gnd)]
+        assert vals[0] == vals[1], (
+            f"{ch}: the legs' source resistances differ: {r_sig} {values[r_sig]!r} against {r_gnd} {values[r_gnd]!r} -- "
+            f"an unbalanced INA105 bridge turns the AO GND offset into signal"
+        )
+        hi = [_ohms_of(values[r]) for r in _bridging_resistor_refs(nodes, tap, f"{ch}_MID")]
+        shi = [_ohms_of(values[r]) for r in _bridging_resistor_refs(nodes, f"{ch}_AOG", f"{ch}_SHLD_MID")]
+        lo = [_ohms_of(values[r]) for r in _bridging_resistor_refs(nodes, f"{ch}_MID", "AGND")]
+        slo = [_ohms_of(values[r]) for r in _bridging_resistor_refs(nodes, f"{ch}_SHLD_MID", "AGND")]
+        assert hi == shi and lo == slo and len(hi) == len(lo) == 1, f"{ch}: the two dividers are not matched: {hi} {shi} {lo} {slo}"
+        g2, cm2 = _ina105_tap_response(vals[0], vals[1], hi[0], lo[0], "/2")
+        g1, cm1 = _ina105_tap_response(vals[0], vals[1], hi[0], lo[0], "/1")
+        assert g2 == pytest.approx(0.500, abs=0.002), f"{ch}: /2 gain is {g2:.4f}, not 0.500 within 0.002"
+        assert g1 == pytest.approx(0.931, abs=0.002), f"{ch}: /1 gain is {g1:.4f}, not the stated 0.931"
+        for mode, g, cm in (("/2", g2, cm2), ("/1", g1, cm1)):
+            assert abs(cm) < abs(g) * 1e-4, (
+                f"{ch}: a 1 V AO GND offset gives {cm:.2e} V out in {mode} against a gain of {g:.3f}: "
+                f"CMRR {20 * math.log10(abs(g / cm)):.1f} dB, under 80 dB"
+            )
+
+
+def test_line_out_tap_legs_balanced(nodes, values):
+    _check_line_out_tap_legs_balanced(nodes, values)
+
+
+def test_line_out_tap_model_reproduces_the_old_spice_and_the_review():
+    """The model itself: the old SPICE's 0.4997 and 0.931 for 1k/1k, and the review's 0.5213,
+    0.9947, 47.6 dB and 45.4 dB for the first Task 2 commit (100 ohm in the signal leg only)."""
+    g2, _ = _ina105_tap_response(1e3, 1e3, 10e3, 19.6e3, "/2")
+    g1, _ = _ina105_tap_response(1e3, 1e3, 10e3, 19.6e3, "/1")
+    assert (round(g2, 4), round(g1, 3)) == (0.4997, 0.931)
+    g2, cm2 = _ina105_tap_response(100.0, 1e-3, 10e3, 19.6e3, "/2")
+    g1, cm1 = _ina105_tap_response(100.0, 1e-3, 10e3, 19.6e3, "/1")
+    assert (round(g2, 4), round(g1, 4)) == (0.5213, 0.9947)
+    assert round(20 * math.log10(abs(g2 / cm2)), 1) == 47.6 and round(20 * math.log10(abs(g1 / cm1)), 1) == 45.4
+
+
+def test_line_out_tap_legs_balanced_fires_on_the_first_commits_values(nodes, values):
+    """R222 at 100 ohm and R274 and R221/R275 as built: the legs differ."""
+    with pytest.raises(AssertionError, match=r"A_MISC2: the legs' source resistances differ"):
+        _check_line_out_tap_legs_balanced(nodes, dict(values) | {"R222": "100"})
+
+
+def test_line_out_tap_legs_balanced_fires_when_the_shield_leg_has_no_resistor(nodes, values):
+    """R275 at 0 ohm (a link): the review's 100 / 0 ohm case on MISC3."""
+    with pytest.raises(AssertionError, match=r"A_MISC3: the legs' source resistances differ"):
+        _check_line_out_tap_legs_balanced(nodes, dict(values) | {"R275": "0"})
+
+
+def test_line_out_tap_legs_balanced_fires_when_both_legs_are_100_ohm(nodes, values):
+    """Balanced but not sized for the dividers: both legs at 100 ohm leaves /2 at 0.521."""
+    with pytest.raises(AssertionError, match=r"/2 gain is 0\.52"):
+        _check_line_out_tap_legs_balanced(nodes, dict(values) | {"R222": "100", "R274": "100"})
+
+
+def test_mic_gain_is_unity(nodes, values):
+    """Each mic's difference receiver is 2 x R_gnd / (R_in + R_gnd) = 1.000: the + leg's divider
+    (DAC through R44/R266, then R47/R269 to AGND) halves the signal and the - leg doubles it. With
+    the 11.0k that was sized for the removed 1k series resistor it was 1.048, which puts a +-10 V
+    DAC past the NI's +-10 V range."""
+    for name, r_in, r_gnd, r_fb, r_m in (("A_MIC", "R44", "R47", "R45", "R46"), ("A_MIC2", "R266", "R269", "R268", "R267")):
+        ins = _ohms_of(values[r_in]); gnd = _ohms_of(values[r_gnd])
+        fb = _ohms_of(values[_mic_resistor(nodes, f"{name}_DAN", f"{name}_DA")])
+        rm = _ohms_of(values[_mic_resistor(nodes, "AGND", f"{name}_DAN")])
+        gain = (1 + fb / rm) * gnd / (ins + gnd)
+        assert gain == pytest.approx(1.000, abs=1e-3), f"{name}: difference receiver gain {gain:.4f}, not 1.000"
+
+
+def test_mic_gain_is_unity_fires_on_the_11k(nodes, values):
+    with pytest.raises(AssertionError, match=r"A_MIC: difference receiver gain 1\.04"):
+        test_mic_gain_is_unity(nodes, dict(values) | {"R47": "11.0k 0.1%"})

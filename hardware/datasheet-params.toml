@@ -534,24 +534,42 @@ about 699 mA. The external supply's +5 V requirement follows: 0.65 A, with the +
 tolerance finding F1 made load-bearing."""
 
 [yageo_rt0603_precision]
-# Rev B three-sided, Task 2 (2026-12-13): the two new microphone-filter values, in the thin-film
-# family [R47]'s RT0603BRD0711KL comes from. Stock checked at DigiKey on 2026-12-13 through the
-# Product Information API (credentials from the environment). The Yageo datasheet is NOT in the
-# prefab folder and was not downloaded (no download without the user's per-file yes), so the
-# document's page is not cited: the figures below are DigiKey's parametric record of the part, not
-# the datasheet's own table. Needs the user's yes to read the datasheet and cite its page.
+# Rev B three-sided, Task 2 (2026-12-13): the microphone filter's two new values (7.32k, 14.0k) and
+# the 10.0k line the mics' difference receivers use again, all in the thin-film family RT0603BRD0711KL
+# came from. Read in the Yageo RT series data sheet, Product specification, February 12, 2026, V.17
+# (10 pages), which the user approved downloading (task 2 fix round 1). The PDF stays in the git-ignored prefab
+# folder (prefab/datasheets/yageo-rt0603/RT_datasheet.pdf); it is never copied into this repository.
+# Stock was checked at DigiKey (Product Information API) and Newark (element14 API) on 2026-12-13.
+document = "Yageo RT series, Product specification, February 12, 2026, V.17"
+document_sha256 = "00a9148c2958122200e8a93292e389392a795adcfe40562d6ca4f690d1e5d7d1"
+url = "https://yageogroup.com/content/datasheet/asset/file/PYU-RT_1-TO-0-01_ROHS_L"
 series = "RT0603 (thin film, 0603)"
+manufacturer = "Yageo"
 mpn_7k32 = "RT0603BRD077K32L"
 mpn_14k = "RT0603BRD0714KL"
-manufacturer = "Yageo"
-tolerance_pct = 0.1              # DigiKey: +-0.1 %
-tcr_ppm_per_c = 25.0             # DigiKey: +-25 ppm/C
+mpn_10k = "RT0603BRD0710KL"
+# Part-number decode, p.2 "Ordering information - global part number" RT XXXX F X X XX XXXX L:
+# size RT0603; tolerance B = +-0.1 %; packaging R = paper/PE taping reel; TCR D = 25 ppm/C; taping
+# reel 07 = 7 inch; L the default code. Resistance: "2~4 digits... Letter R/K/M is decimal point";
+# the example table gives 1 to 9.76 kohm as XKXX, 9K76 = 9760 ohm, so 7K32 = 7.32 kohm; "14K" and "10K"
+# read as 14 and 10 kohm by the same rule (the table has no row of its own for 10 to 97.6 kohm).
+# DigiKey's record agrees on all three: 7.32 / 14 / 10 kohm, +-0.1 %, +-25 ppm/C, 0603.
+tolerance_pct = 0.1              # p.2 (2) B
+tcr_ppm_per_c = 25.0             # p.2 (4) D
 package = "0603 (1608 Metric)"
+rated_power_w = 0.1              # p.5 Table 2 RT0603 1/10 W; p.6 "rated power at 70 C"
+max_working_voltage_v = 75.0     # p.5 Table 2; overload 150 V
+overload_voltage_v = 150.0
+operating_temp_c = [-55.0, 155.0]   # p.5 Table 2
+resistance_range_at_0p1pct_25ppm = "1 ohm to 1 Mohm"   # p.5 Table 2, +-0.1 %, TCR +-25
+worst_case_dissipation_w = 0.005  # 10 V peak across R_in + R_gnd (20k) is V^2/R = 5 mW in all, far below 1/10 W each; max voltage 10 V << 75 V
 stock_digikey_7k32 = 11066       # checked 2026-12-13, Active, YAG1734CT-ND cut tape
-stock_digikey_14k = 6482         # checked 2026-12-13, Active, YAG1531CT-ND cut tape
-quantity_per_board = 4           # R48 R49 R270 R271 (7.32k), R50 R51 R272 R273 (14.0k): four each
-datasheet_url = "https://yageogroup.com/content/datasheet/asset/file/PYU-RT_1-TO-0-01_ROHS_L"
-datasheet_page = "not read"
+stock_digikey_14k = 6482         # YAG1531CT-ND
+stock_digikey_10k = 0            # YAG1236CT-ND: none at DigiKey
+stock_newark_7k32 = 3240         # 68AK9095
+stock_newark_14k = 0
+stock_newark_10k = 11659         # 49AK4234 cut tape; 192,200 on the reel 82AH8882
+quantity_per_board = {"7k32" = 4, "14k" = 4, "10k" = 12}   # R48 R49 R270 R271; R50 R51 R272 R273; R44-R47 R68 R70 R74 R76 R266-R269
 feeds = ["AMD1 goal 1"]
 
 [pm12v_budget]

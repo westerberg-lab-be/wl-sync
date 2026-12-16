@@ -137,7 +137,12 @@ SHIELD_LEG_R_VALUE = "1k"  # rev B Task 3 (ECO row 1): one 1k in each ACCESIO ch
 # leg, ahead of the -In pin (CMRR 34 dB -> 86 dB, SPICE REPORT.md 2.2). Restated here from the
 # ECO, not imported from the generator. The seven BNC-fed channels' legs (R231-R237) are gone.
 SHIELD_LEG_REFS = {f"R{n}" for n in range(225, 231)}  # R225-R230, the six eye channels
-MIC_R47_VALUE = "11.0k 0.1%"
+MIC_R47_VALUE = "10.0k 0.1%"  # fix round 1: 10.0k / (10.0k + 10.0k) = 1/2 once the 1k series resistor
+# left, so the stage gain is 1.000; it was 11.0k while the 1k stood ahead of it (gain 1.048 without it).
+# The line-out taps' two legs carry matched 1k source resistances (fix round 1): the signal leg's R221/R222,
+# the shield leg's R274/R275 on the {name}_AOG net, so the INA105's bridge stays balanced.
+TAP_LEG_R_VALUE = "1k"
+MISC_SHIELD_LEG_REF = {"A_MISC2": "R274", "A_MISC3": "R275"}
 # AMD1 goal 1, restated from the design (not imported): 20 kHz.
 MIC_SK1_R_VALUE = "7.32k 0.1%"   # R48, R49 and mic 2's twins
 MIC_SK2_R_VALUE = "14.0k 0.1%"   # R50, R51 and mic 2's twins
@@ -369,18 +374,29 @@ def _check_misc_leg_symmetry(nets: dict[str, list[Node]], values: dict[str, str]
 
     REV B THREE-SIDED, TASK 2 (AMD2 goal 3): these two channels are the internal line-out
     taps. Their signal leg's raw node is the AO net after R222 (MISC2, AO 1, right) or R221
-    (MISC3, AO 0, left), and their shield leg's raw node is AO_GND_TPC. The BNC, 1k series,
-    clamp, 10 ohm shell bond and shield-leg 1k are gone.
+    (MISC3, AO 0, left), and their shield leg's raw node is AO_GND_TPC, reached through R274 /
+    R275 on `{name}_AOG`. The BNC, clamp and 10 ohm shell bond are gone. Fix round 1: the signal
+    leg's R221/R222 and the shield leg's R274/R275 are both 1k, so the legs' source resistances
+    match (with 0 ohm in the shield leg the INA105's bridge was unbalanced: /2 0.5213, CMRR about
+    47.6 dB against the AO GND to AGND offset).
     """
     for name in MISC_CHANNELS:
         raw_net = MISC_TAP_NET[name]
         mid_net, div_net = f"{name}_MID", f"{name}_DIV"
-        shld_net = AO_GND_NET
+        shld_net = f"{name}_AOG"
         shld_mid_net, shld_div_net = f"{name}_SHLD_MID", f"{name}_SHLD_DIV"
         for n in (raw_net, mid_net, div_net, shld_net, shld_mid_net, shld_div_net):
             check(n in nets, f"{name}: missing net {n!r} (expected a leg-symmetric /1//2 divider structure, fix round 1)")
-        # The tap net is one 100 ohm from the task-PC AO pin and the divider/header, nothing else:
-        # no BNC, no clamp, no series 1k.
+        # The tap net is one 1k (R221/R222) from the task-PC AO pin and the divider/header, nothing
+        # else: no BNC, no clamp. The shield leg is its mirror, one 1k from AO_GND_TPC.
+        check(values.get(MISC_TAP_SERIES[name]) == TAP_LEG_R_VALUE, f"{name}: {MISC_TAP_SERIES[name]} should be {TAP_LEG_R_VALUE!r}, found {values.get(MISC_TAP_SERIES[name])!r}")
+        r_leg = _find_bridging_resistor(nets, AO_GND_NET, shld_net)
+        check(r_leg == MISC_SHIELD_LEG_REF[name], f"{name}: the shield leg's resistor is {r_leg}, expected {MISC_SHIELD_LEG_REF[name]}")
+        check(
+            values.get(r_leg) == values.get(MISC_TAP_SERIES[name]) == TAP_LEG_R_VALUE,
+            f"{name}: the legs' source resistances differ ({MISC_TAP_SERIES[name]}={values.get(MISC_TAP_SERIES[name])!r}, "
+            f"{r_leg}={values.get(r_leg)!r}) -- an unbalanced INA105 bridge (CMRR about 47 dB, /2 at 0.5213)",
+        )
         refs_on_tap = sorted(_refs_on(nets, raw_net))
         check(
             MISC_TAP_SERIES[name] in refs_on_tap
@@ -669,7 +685,7 @@ def _check_no_coax_side(nets: dict[str, list[Node]], values: dict[str, str]) -> 
         for n in nets[net]:
             v = values.get(n.ref, "")
             check(
-                not v.startswith(("BAT54S", "BAV199")) and v != "1k",
+                not v.startswith(("BAT54S", "BAV199")) and (v != "1k" or n.ref in MISC_TAP_SERIES.values()),
                 f"{net}: {n.ref} ({v!r}) is a clamp or 1k series part on a DAC-fed or tap node",
             )
     return "No coax side survives: no BNC body, clamp, 1k series part or shield net on the eight DAC-fed stages or the taps."
@@ -780,7 +796,7 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str],
     # (3) THE finding fix round 1 added, reintroduced synthetically: a MISC channel's INA105 '-'
     # pin moved from the shield leg's own divider common back onto the raw, undivided AO GND.
     msg = _assert_fails(
-        _move_pin(good_nets, ina("A_MISC2"), INA105["minus"], "A_MISC2_SHLD_DIV", AO_GND_NET),
+        _move_pin(good_nets, ina("A_MISC2"), INA105["minus"], "A_MISC2_SHLD_DIV", "A_MISC2_AOG"),
         good_values, "SHIELD leg's own divider common",
         "A_MISC2's INA105 '-' pin moved from the shield leg's own divider common onto the raw AO GND net", dnp_refs=good_dnp,
     )
@@ -788,7 +804,7 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str],
 
     # (3b) Matched topology, mismatched ratio: the shield leg's divider-hi resistor drifts.
     leg_drift = dict(good_values)
-    r_shld_hi = _find_bridging_resistor(good_nets, AO_GND_NET, "A_MISC2_SHLD_MID")
+    r_shld_hi = _find_bridging_resistor(good_nets, "A_MISC2_AOG", "A_MISC2_SHLD_MID")
     leg_drift[r_shld_hi] = "20.0k 0.1%"
     msg = _assert_fails(
         good_nets, leg_drift, f"should be {DIVIDER_R_VALUE!r}",
@@ -800,7 +816,7 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str],
     # fake second reference, simulating a revert to two independent headers.
     degang = copy.deepcopy(good_nets)
     real_jref = next(n.ref for n in good_nets["A_MISC3_SHLD_DIV"] if n.ref.startswith("J"))
-    for net in (AO_GND_NET, "A_MISC3_SHLD_DIV", "A_MISC3_SHLD_MID"):
+    for net in ("A_MISC3_AOG", "A_MISC3_SHLD_DIV", "A_MISC3_SHLD_MID"):
         degang[net] = [
             Node("J9001", n.pin, n.pinfunction, n.pintype) if (n.ref == real_jref and n.pin in ("2", "4", "6")) else n
             for n in degang[net]
@@ -810,6 +826,18 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str],
         "A_MISC3's shield-leg header pins relabelled onto a fake second ref (a reverted-to-two-independent-headers defect)", dnp_refs=good_dnp,
     )
     results.append(f"Shield-leg jumper header split back onto a second (fake) physical part, un-ganging the two legs: caught -- {msg}")
+
+    # (3a) Fix round 1: the shield leg's 1k removed (0 ohm in the AO GND leg again), and the tap's 1k
+    # back at the old 100 ohm: each unbalances the INA105's bridge.
+    no_leg = copy.deepcopy(good_nets)
+    no_leg["A_MISC2_AOG"] = [n for n in no_leg["A_MISC2_AOG"] if n.ref != "R274"]
+    no_leg[AO_GND_NET] = [n for n in no_leg[AO_GND_NET] if n.ref != "R274"]
+    msg = _assert_fn_fails(_check_misc_leg_symmetry, no_leg, good_values, "expected exactly 1 resistor bridging", "A_MISC2's shield-leg 1k (R274) removed")
+    results.append(f"MISC2 shield leg without its 1k (the 47.6 dB unbalance): caught -- {msg}")
+    for ref, label in (("R222", "signal"), ("R274", "shield")):
+        vals = dict(good_values) | {ref: "100"}
+        msg = _assert_fn_fails(_check_misc_leg_symmetry, good_nets, vals, "should be '1k'" if ref == "R222" else "source resistances differ", f"{ref} ({label} leg) at 100 ohm")
+        results.append(f"MISC2 {label}-leg resistor {ref} at 100 ohm (legs unbalanced): caught -- {msg}")
 
     # (3d) A_MISC2's tap net takes its signal from the wrong AO line: R222 (AO 1) replaced by R221.
     swapped = copy.deepcopy(good_nets)

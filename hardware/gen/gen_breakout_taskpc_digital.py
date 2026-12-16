@@ -1091,6 +1091,12 @@ LINE_OUT_CHANNELS = (
     ("AO_L_TPC", "AO_L_BNC", "R221", 1),
     ("AO_R_TPC", "AO_R_BNC", "R222", 2),
 )
+# R221/R222 were 100 ohm: protection against a shorted cable and isolation from coax capacitance.
+# The taps are internal now (no cable), and each tap's receiver needs equal source resistance in its
+# signal leg (this resistor) and its shield leg (R274/R275 on analog-frontend) to keep the INA105's
+# bridge balanced and /2 at 0.4997 on the existing 10.0k/19.6k dividers: 1k each (rev B three-sided,
+# Task 2 fix round 1). R223, the PFI copy's resistor, stays 100 ohm.
+LINE_OUT_SERIES_VALUE = "1k"
 PFI_SERIES_REF = "R223"
 PARALLEL_LEG_REFS = [("U70", "C151"), ("U71", "C152"), ("U72", "C153"), ("U73", "C154")]
 
@@ -1862,10 +1868,10 @@ def _place_line_out_and_pfi(sch, refs):
     """The task-PC line-out taps and PD1_COMP's PFI copy -- hardware/breakout/line-out-and-
     pfi-copy.md, approved and drawn 2026-10-18 for wl-xcon (XC-327), spec Sec.12 item 11.
 
-    LINE-OUT TAPS (rev B three-sided, Task 2; AMD2 goal 3): AO 0 / AO 1 -> 100 ohm each ->
+    LINE-OUT TAPS (rev B three-sided, Task 2; AMD2 goal 3): AO 0 / AO 1 -> 1k each (100 ohm until fix round 1) ->
     the AO_L_BNC / AO_R_BNC nets. They used to end at J57's two BNC jacks. J57 is gone: the
     nets now end at the analog front end's MISC3 (AO 0, left, after R221) and MISC2 (AO 1,
-    right, after R222) receivers, which measure them against AO_GND_TPC. The net names keep
+    right, after R222) receivers, which measure them against AO_GND_TPC through R274/R275 (1k, so both legs see 1k). The net names keep
     their `_BNC` suffix: renaming a net is a placement and routing matter (net classes,
     rules), not a schematic one. AO_GND_TPC stays its own net, now J2's pins 54/55 and the two
     receivers' shield legs; NI connects AO GND to D GND on the card, and nothing here joins it
@@ -1883,7 +1889,7 @@ def _place_line_out_and_pfi(sch, refs):
     any sibling moves.
     """
     for (raw, bnc_net, r_ref, _), y in zip(LINE_OUT_CHANNELS, Y_LINEOUT):
-        two_pin(sch, "Device", "R", "R", "100", X_LINEOUT_R, y, raw, bnc_net,
+        two_pin(sch, "Device", "R", "R", LINE_OUT_SERIES_VALUE, X_LINEOUT_R, y, raw, bnc_net,
                 footprint=FOOTPRINT_R, ref=r_ref)
     two_pin(sch, "Device", "R", "R", "100", X_LINEOUT_R, Y_PFI_R, "PD1_COMP_PFI_BUF",
             "PD1_COMP_PFI", footprint=FOOTPRINT_R, ref=PFI_SERIES_REF)
