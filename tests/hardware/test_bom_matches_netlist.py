@@ -187,7 +187,10 @@ ONE_OFF_SOURCING = {
 # 51 since rev B three-sided Task 5 (2026-12-16): J6 goes (its reward and frame-time ports are on
 # fiber); nine locked rows come: C229 and U95 (DNP, Qty 0), R265 (2.2k, now RC0603FR-132K2L), R321,
 # R329, R334/R335, U102 (LM339BIDR), U103 (LM4040 2.048 V) and J61 (the status port's USB-B).
-SOURCED_ROW_COUNT = 51
+# 56 since Task 5 fix round 1 (2026-12-16): the R334/R335 row goes with the RC hold; six locked rows
+# come: R328 (8.87k 0.1 %), R330 (7.87k 0.1 %), R333 (150k 1 %), U104 (TPS22918DBVR), U105
+# (TLV803EA42RDBZR) and U106 (USBLC6-2SC6). R329's row becomes R327/R329 at 10.7k 0.1 %.
+SOURCED_ROW_COUNT = 56
 
 
 def _sourcing(row: dict[str, str]) -> tuple[str, str, str]:

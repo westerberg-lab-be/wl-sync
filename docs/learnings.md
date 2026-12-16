@@ -307,3 +307,21 @@ the board already has, grep every checker and test for that value. Two smaller c
 pin_to_pin; a receptacle with every pin passive (`wl-sync:USB_B_Receptacle`) is the fix. And
 `check_*_netlist.py` read `/tmp/breakout.net` when given no argument, so a stale file there makes
 every checker "fail" on a correct board: pass `hardware/breakout/breakout.net`.
+
+## A hold made of time is not a level guard (rev B three-sided, task 5 fix round 1, 2026-12-16)
+
+Task 5's reward enable kept the LED dark below the comparator's working supply with an RC on a
+MOSFET's gate: it held for ramps of 10 ms or less, on a 30 mV margin to VGS(th) at 25 C. Review
+rejected it: a rail that stalls at 1.5 V, or a hot junction (VGS(th) toward 0.45 V), lets the RC
+recharge and the LED light with nothing wrong in the netlist, and the simulation passed because it
+only tried the ramps the design assumed and counted failure against a floor, not the rail's valid
+level. The fix is a guard that depends on levels only: a load switch whose ON is a divider from
++5V, sunk by open-collector comparators and by a supervisor valid from 0.7 V, so every level of
+every rail has a part with a specified output holding the LED dark. Two lessons: simulate stalls
+and slow ramps, not only the ramps the design was sized for, and count failure against the level
+the downstream part needs; and a darkness bound comes from the source's maximum output (the
+brightest LED into the best fiber), not its minimum, which is the bound for a link that works. Two
+smaller costs: KiCad's `TPS22917DBV` (the TPS22918's pinout) types QOD open collector, and QOD is tied to
+VOUT's power output, so a custom symbol types it passive rather than join two drivers; and a stock library the project has
+never used (`Power_Protection`) must be added to `hardware/breakout/sym-lib-table`, or ERC warns
+`lib_symbol_issues`.

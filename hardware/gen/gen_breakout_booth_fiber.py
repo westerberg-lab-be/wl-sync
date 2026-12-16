@@ -28,15 +28,16 @@ The booth side of the fiber hub, on the breakout board:
   * the eye and behaviour frame-time receivers (U94; U95 DNP, its pull-up fitted), 4.7k to
     +5V, onto CAM_FRAME_EYE_FIB/CAM_FRAME_BEH_FIB for U14: dark reads idle, HIGH;
   * the eye-box barcode transmitter (U100) from BARCODE_EYE_BUF (U74 channel 4);
-  * the Juicer: the reward transmitter (U101) from RWD_DLVR_FIB (U10 channel 3) behind two
-    series enables (Q5, Q6) that a rail monitor (U102 LM339B, U103 LM4040 2.048 V) holds off
-    until +5V, +5V_FIB and +3V3 are valid and forces off before they fall; the witness
-    receiver (U96) onto RWD_WIT_CLAMP; the status receiver (U97, 1.8k to +3V3_FIB) into a
-    second MCP2221A (U99) with its USB-B receptacle (J61).
+  * the Juicer: the reward transmitter (U101) from RWD_DLVR_FIB (U10 channel 3), its anode
+    fed through a load switch (U104 TPS22918) that a rail monitor (U102 LM339B, U103 LM4040
+    2.048 V, U105 TLV803E) holds off at every level of +5V, +5V_FIB and +3V3 under its valid
+    level (fix round 1, ruling 160 (j)); the witness receiver (U96) onto RWD_WIT_CLAMP; the
+    status receiver (U97, 1.8k to +3V3_FIB) into a second MCP2221A (U99) with its USB-B
+    receptacle (J61), its reset on J61's VBUS (Q7, Q8) and its ESD clamp (U106).
 
 Task 5's refs start at TASK5_REF_START, past every maximum after Task 4 (inside
 `Sch.ref_window`), so no survivor moves and no removed ref (U76, J6, R203, R209-R220, R264,
-D45, D46, C159, C160) is reused.
+D45, D46, C159, C160; since fix round 1 also Q5, Q6, R334, R335, C238, C239, D54) is reused.
 
 Every part's supply is +5V_FIB, or +3V3_FIB from U79 (or +-12 V for the analog halves of the
 DACs and the audio front end, AMD2 section 8). +5V_FIB carries a transitional PWR_FLAG until
@@ -628,7 +629,7 @@ P5V, P3V3 = "+5V", "+3V3"
 # off while dark or with its VCC absent (AV02-0176EN p.25; VO to 18 V over VCC's 7 V, p.26).
 # (role, DATA net, pull-up value, pull-up rail, reserved/DNP)
 # - PD1/PD2 and the frame times: 4.7k 1 % to +5V (not +5V_FIB, so the line keeps its dark
-#   level with the fiber branch off): R <= (4.454 - 2.0 - 0.15) / 251 uA = 9.18k and
+#   level with the fiber branch off): R <= (4.454 - 2.0 - 0.15) / 255 uA = 9.14k and
 #   R >= 4.724 / 8 mA = 590 ohm ([st_rx_pullups]).
 # - the status line: 1.8k 1 % to +3V3_FIB, the MCP2221A's own VDD: its URx is a Schmitt input,
 #   VIH 0.8 VDD (DS20005565C D041), so R <= (0.2 x 3.235 - 0.15) / 250.1 uA = 1.99k. The
@@ -644,30 +645,47 @@ RX_POSITIONS = [
     ("witness", "RWD_WIT_CLAMP", None, None, False),                 # R265 on taskpc-digital
     ("status", "JUICER_STATUS", STATUS_PULLUP, P3, False),
 ]
-# The PD inverter (ruling 160 (f)): an SN74AHCT540 on +5V, so PD*_LIT is HIGH while lit and
+# The PD inverter (ruling 160 (a)): an SN74AHCT540 on +5V, so PD*_LIT is HIGH while lit and
 # U14 (pi-interface) carries it onto PD*_COMP with today's sense. A1/A2 (pins 2/3) -> Y1/Y2
 # (pins 18/17): '540 pinout = '541's, Y = NOT A (SCLS268N p.3, p.7).
 PD_INVERTER = {"2": ("PD1_FIB", "18", "PD1_LIT"), "3": ("PD2_FIB", "17", "PD2_LIT")}
 # MCP2221A (DS20005565C Table 1-1): the status adapter's pins.
 MCP_PINS = {"VDD": "1", "RST": "4", "URX": "5", "UTX": "6", "VUSB": "11", "DM": "12", "DP": "13", "VSS": "14"}
-MCP_NC = ["2", "3", "4", "6", "7", "8", "9", "10"]   # GP0-GP3, RST (internal pull-up), UTx, SDA, SCL
+MCP_NC = ["2", "3", "6", "7", "8", "9", "10"]   # GP0-GP3, UTx, SDA, SCL
+# Fix round 1 (ruling 160 (h)): RST follows the connector's VBUS, DS20005565C 1.11.2 and Figure 1-8
+# ("in the self-powered configuration, it is recommended to tie the RST pin to the VBUS line of
+# the USB connector"), through Figure 1-8's two-transistor stage: VBUS present -> the first
+# NMOS on -> the second off -> RST pulled up to VDD (10k, 1.11.2's 1-10k); VBUS absent -> RST
+# low, so the MCP2221A is held in reset and its D+ pull-up cannot back-drive an unpowered host.
+# VBUS reaches only a gate and its 100k pull-down, so it cannot back-power +3V3_FIB either.
+STATUS_VBUS, STATUS_RST_G, STATUS_RST = "STATUS_VBUS", "STATUS_RST_G", "STATUS_RST"
+STATUS_RST_VALUES = {"vbus_pd": "100k", "g_pu": "100k", "rst_pu": "10k"}
 
-# The reward enable (ruling 160 (g)). U(LM339B) on +5V/DGND compares each rail, divided, with
-# an LM4040 2.048 V reference: OUT low while the rail is under its trip. Sections A-C share
-# RWD_EN_K (100k to +5V), the gate of the first series enable: the fast kill. Section D holds
-# RWD_EN_G (1M to +5V, 100 nF) low until RWD_EN_M, charged from RWD_EN_K through 1M / 100 nF
-# and emptied into it through a BAT54, passes the reference: the slow release, and the hold
-# below the comparator's 2 V supply minimum. (LM339 unit -> (rail, top R, bottom R, sense net)).
+# The reward enable, level-based since fix round 1 (ruling 160 (j); it replaces (g)'s two series
+# enables and RC hold). The LED's anode is fed from +5V_FIB through U(TPS22918), a load switch
+# whose ON pin sits on a divider from +5V: +5V -> 150k -> RWD_EN_N -> 100k -> RWD_EN_ON -> 100k
+# -> DGND, so ON = 0.29 x +5V while nothing sinks RWD_EN_N. Three things sink it, all open-drain
+# or open-collector, none able to source:
+# - U(LM339B) sections A-C, each comparing a rail, divided, with an LM4040 2.048 V reference:
+#   OUT low while the rail is under its trip;
+# - U(TLV803EA42R) on +5V: RESET low from VPOR (0.7 V) up to its 4.2 V threshold, below which
+#   the comparator may not be valid;
+# - nothing else: below VPOR, ON <= 0.29 x 0.7 V = 0.2 V, under the switch's VIL 0.5 V.
+# RWD_EN_N's divider halves the comparator's VOL (0.55 V max) to 0.28 V at ON. Section D is a
+# spare: IN+ on DGND, IN- on the reference, its output (low) unconnected.
 # LM339_UNIT_PINS (gen_breakout_comparators.py, TI SLCS006Z Table 5-1): unit -> (IN-, IN+, OUT).
 LM339_UNIT_PINS = {1: ("4", "5", "2"), 2: ("6", "7", "1"), 3: ("10", "11", "13"), 4: ("8", "9", "14")}
 LM339_VPOS, LM339_VNEG = "3", "12"
-EN_K, EN_M, EN_G, EN_REF = "RWD_EN_K", "RWD_EN_M", "RWD_EN_G", "RWD_EN_REF"
+EN_N, EN_ON, EN_REF = "RWD_EN_N", "RWD_EN_ON", "RWD_EN_REF"
+RWD_VOUT = "RWD_TX_VOUT"
+# (LM339 unit -> (rail, top R, bottom R, sense net)). Trips ([reward_enable] trip_v): +5V
+# 4.455-4.583 V, +5V_FIB 4.764-4.902 V, +3V3 3.078-3.160 V.
 RAIL_SENSE = {
-    1: (P5V, "14.0k 0.1%", "13.3k 0.1%", "RWD_SNS_5V"),
-    2: (P5, "12.7k 0.1%", "10.0k 0.1%", "RWD_SNS_FIB"),
+    1: (P5V, "10.7k 0.1%", "8.87k 0.1%", "RWD_SNS_5V"),
+    2: (P5, "10.7k 0.1%", "7.87k 0.1%", "RWD_SNS_FIB"),
     3: ("+3V3", "7.32k 0.1%", "14.0k 0.1%", "RWD_SNS_3V3"),
 }
-EN_VALUES = {"r_ref": "10k", "r_k": "100k", "r_m": "1M", "c_m": "100nF", "r_g": "1M", "c_g": "100nF"}
+EN_VALUES = {"r_ref": "10k", "r_n": "150k", "r_on": "100k", "r_on_pd": "100k"}
 
 
 def _task5_receivers(sch: Sch, refs: dict) -> None:
@@ -709,15 +727,15 @@ def _task5_pd_inverter(sch: Sch, refs: dict) -> None:
 
 def _task5_status_usb(sch: Sch, refs: dict) -> None:
     """The Juicer's status line into a second MCP2221A (U66's 3.3 V self-powered mode: VDD =
-    VUSB, here on +3V3_FIB), its USB on a rack-side USB-B receptacle for the task PC. VBUS is
-    not used (self-powered, DS20005565C 1.6.2.3)."""
+    VUSB, here on +3V3_FIB), its USB on a rack-side USB-B receptacle for the task PC. VBUS
+    powers nothing; since fix round 1 it holds RST (`_task5_status_reset`)."""
     x, y = GRID(685.8), GRID(571.5)
     u = sch.next_ref("U")
     refs["t5_status_uart"] = u
     pins = sch.place("Interface_USB", "MCP2221AxSL", u, "MCP2221A", x, y, footprint=FP_SOIC14)
     for num, net in {MCP_PINS["VDD"]: P3, MCP_PINS["VUSB"]: P3, MCP_PINS["VSS"]: DGND,
                      MCP_PINS["URX"]: "JUICER_STATUS", MCP_PINS["DM"]: "STATUS_USB_DM",
-                     MCP_PINS["DP"]: "STATUS_USB_DP"}.items():
+                     MCP_PINS["DP"]: "STATUS_USB_DP", MCP_PINS["RST"]: STATUS_RST}.items():
         lbl(sch, x, y, pins, num, net)
     for num in MCP_NC:
         nc(sch, x, y, pins, num)
@@ -727,7 +745,7 @@ def _task5_status_usb(sch: Sch, refs: dict) -> None:
     j = sch.next_ref("J")
     refs["t5_status_usb"] = j
     jp = sch.place("wl-sync", "USB_B_Receptacle", j, "USB-B1HSW6", jx, jy, footprint=FP_USB_B)
-    nc(sch, jx, jy, jp, "1")                           # VBUS: self-powered
+    lbl(sch, jx, jy, jp, "1", STATUS_VBUS)             # VBUS: only U99's reset stage (fix round 1)
     for num, net in {"2": "STATUS_USB_DM", "3": "STATUS_USB_DP", "4": DGND, "SH": DGND}.items():
         lbl(sch, jx, jy, jp, num, net)
     notes(sch, ['Juicer status (ruling 160 (e)): HFBR-2412TZ -> JUICER_STATUS (1.8k to +3V3_FIB) -> U99 URx.',
@@ -742,13 +760,16 @@ def _task5_transmitters(sch: Sch, refs: dict) -> None:
                                          sch.next_ref("R"), LED_DRIVE_OHMS)
     refs["t5_rwd_tx"] = sch.next_ref("U")
     refs["t5_rwd_tx_q"] = st_transmitter(sch, 228.6, 698.5, refs["t5_rwd_tx"], "RWD_DLVR_FIB",
-                                         sch.next_ref("R"), LED_DRIVE_OHMS, enables=(EN_K, EN_G))
-    # wl-juicer draft 8750b11 2.1: 10 uF and 100 nF from +5 V to GND at the resistor.
+                                         sch.next_ref("R"), LED_DRIVE_OHMS, vcc=RWD_VOUT)
+    sch.burn_refs({"Q": 2})     # Q5, Q6: ruling 160 (g)'s series enables, gone in fix round 1
+    # wl-juicer draft 8750b11 2.1: 10 uF and 100 nF from +5 V to GND at the resistor. Since fix
+    # round 1 they sit on the load switch's input (+5V_FIB), its CIN (SLVSD76C: 1 uF minimum),
+    # not after it: on RWD_TX_VOUT they would hold the LED lit for about 0.4 ms after ON falls.
     row = Row(152.4, 673.1)
     refs["t5_rwd_tx_caps"] = [C(sch, row, "10uF", P5, DGND, FP_C_BULK), C(sch, row, "100nF", P5, DGND)]
     notes(sch, ['Eye-box barcode (U74 Y4 -> BARCODE_EYE_BUF) and Juicer reward (U10 Y3 -> RWD_DLVR_FIB):',
-                'HFBR-1414TZ, 43 ohm, AO3400A. The reward LED also needs RWD_EN_K and RWD_EN_G (two',
-                'series AO3400A), held off until +5V, +5V_FIB and +3V3 are valid (ruling 160 (g)).'],
+                'HFBR-1414TZ, 43 ohm, AO3400A. The reward LED\'s anode is fed through U104 (TPS22918),',
+                'on only while +5V, +5V_FIB and +3V3 are at or above their valid levels (ruling 160 (j)).'],
           GRID(38.1), GRID(749.3))
 
 
@@ -763,11 +784,11 @@ def _task5_reward_enable(sch: Sch, refs: dict) -> None:
         if unit in RAIL_SENSE:
             lbl(sch, x0, uy, cp, plus, RAIL_SENSE[unit][3])
             lbl(sch, x0, uy, cp, minus, EN_REF)
-            lbl(sch, x0, uy, cp, out, EN_K)
-        else:                                          # section D: the slow release
-            lbl(sch, x0, uy, cp, plus, EN_M)
+            lbl(sch, x0, uy, cp, out, EN_N)
+        else:                                          # section D: a spare, its output held low
+            lbl(sch, x0, uy, cp, plus, DGND)
             lbl(sch, x0, uy, cp, minus, EN_REF)
-            lbl(sch, x0, uy, cp, out, EN_G)
+            nc(sch, x0, uy, cp, out)
     pp = sch.place("Comparator", "LM339", u, "LM339BIDR", GRID(x0 + 30.48), GRID(y0 + 101.6), unit=5,
                    footprint=FP_SOIC14_LM339)
     lbl(sch, GRID(x0 + 30.48), GRID(y0 + 101.6), pp, LM339_VPOS, P5V)
@@ -787,20 +808,75 @@ def _task5_reward_enable(sch: Sch, refs: dict) -> None:
         rail, top, bot, sns = RAIL_SENSE[unit]
         refs["t5_en_dividers"].append((R(sch, row, top, rail, sns), R(sch, row, bot, sns, DGND)))
     row = Row(x0 - 7.62, y0 + 139.7)
-    refs["t5_en_k_pullup"] = R(sch, row, EN_VALUES["r_k"], P5V, EN_K)
-    refs["t5_en_m"] = [R(sch, row, EN_VALUES["r_m"], EN_K, EN_M), C(sch, row, EN_VALUES["c_m"], EN_M, DGND)]
-    refs["t5_en_g"] = [R(sch, row, EN_VALUES["r_g"], P5V, EN_G), C(sch, row, EN_VALUES["c_g"], EN_G, DGND)]
-    dx, dy = GRID(x0 + 63.5), GRID(y0 + 139.7)
-    d = sch.next_ref("D")
-    refs["t5_en_m_diode"] = d
-    dp = sch.place("Diode", "BAT54S", d, "BAT54S", dx, dy, footprint=FP_SOT23)
-    lbl(sch, dx, dy, dp, "1", EN_M)                    # anode: RWD_EN_M empties into RWD_EN_K
-    lbl(sch, dx, dy, dp, "3", EN_K)
-    nc(sch, dx, dy, dp, "2")
-    notes(sch, ['Reward enable (ruling 160 (g)): LM339B sections A-C (rails / 2.048 V) on RWD_EN_K, the fast',
-                'kill; section D holds RWD_EN_G until RWD_EN_M (1M / 100nF from RWD_EN_K) passes the',
-                'reference. Trips: +5V 4.15-4.26 V, +5V_FIB 4.58-4.72 V, +3V3 3.08-3.16 V ([reward_enable]).'],
+    refs["t5_en_n_pullup"] = R(sch, row, EN_VALUES["r_n"], P5V, EN_N)
+    # R334, C238, R335, C239 and D54: ruling 160 (g)'s RC hold, gone in fix round 1.
+    sch.burn_refs({"R": 2, "C": 2, "D": 1})
+    notes(sch, ['Reward enable (ruling 160 (j)): LM339B sections A-C (rails / 2.048 V) and U105 (TLV803E on',
+                '+5V) sink RWD_EN_N; ON = RWD_EN_N / 2. Trips: +5V 4.455-4.583 V, +5V_FIB 4.764-4.902 V,',
+                '+3V3 3.078-3.160 V ([reward_enable]). Section D is a spare.'],
           GRID(533.4), GRID(749.3))
+
+
+def _task5_status_reset(sch: Sch, refs: dict) -> None:
+    """Fix round 1 (ruling 160 (h)): U99's RST from J61's VBUS, DS20005565C Figure 1-8. Placed
+    after every earlier Task 5 part so none of their refs moves."""
+    x, y = GRID(685.8), GRID(647.7)
+    row = Row(x - 22.86, y)
+    refs["t5_status_vbus_pd"] = R(sch, row, STATUS_RST_VALUES["vbus_pd"], STATUS_VBUS, DGND)
+    refs["t5_status_g_pu"] = R(sch, row, STATUS_RST_VALUES["g_pu"], P3, STATUS_RST_G)
+    refs["t5_status_rst_pu"] = R(sch, row, STATUS_RST_VALUES["rst_pu"], P3, STATUS_RST)
+    refs["t5_status_rst_q"] = []
+    for i, (g, d) in enumerate(((STATUS_VBUS, STATUS_RST_G), (STATUS_RST_G, STATUS_RST))):
+        qx, qy = GRID(x + 12.7 * (i + 1)), GRID(y + 12.7)
+        q = sch.next_ref("Q")
+        qp = sch.place("Transistor_FET", "Q_NMOS_GSD", q, "AO3400A", qx, qy, footprint=FP_SOT23)
+        lbl(sch, qx, qy, qp, "1", g)
+        lbl(sch, qx, qy, qp, "3", d)
+        lbl(sch, qx, qy, qp, "2", DGND)
+        refs["t5_status_rst_q"].append(q)
+    notes(sch, ['U99 RST from J61 VBUS (DS20005565C 1.11.2, Fig. 1-8): VBUS absent -> RST low (reset),',
+                'so U99 cannot pull D+ up into an unpowered host. VBUS drives one gate only.'],
+          GRID(647.7), GRID(678.18))
+
+
+def _task5_reward_switch(sch: Sch, refs: dict) -> None:
+    """Fix round 1 (ruling 160 (j)): the reward LED's anode switch and its ON drive. U(TPS22918)
+    VIN on +5V_FIB (C235/C236 its CIN), VOUT on RWD_TX_VOUT (R324 only), QOD tied to VOUT so
+    the anode is discharged through RPD on turn-off (SLVSD76C 8.3.2, Table 4), CT open (the
+    fastest rise, Table 2's CT = 0 row). U(TLV803EA42R) on +5V sinks RWD_EN_N. Placed after
+    every earlier Task 5 part so none of their refs moves."""
+    x, y = GRID(609.6), GRID(723.9)
+    u = sch.next_ref("U")
+    refs["t5_rwd_switch"] = u
+    pins = sch.place("wl-sync", "TPS22918", u, "TPS22918DBVR", x, y, footprint="Package_TO_SOT_SMD:SOT-23-6")
+    for num, net in {"1": P5, "2": DGND, "3": EN_ON, "5": RWD_VOUT, "6": RWD_VOUT}.items():
+        lbl(sch, x, y, pins, num, net)
+    nc(sch, x, y, pins, "4")
+    sx, sy = GRID(685.8), GRID(723.9)
+    v = sch.next_ref("U")
+    refs["t5_en_supervisor"] = v
+    vp = sch.place("wl-sync", "TLV803E_R", v, "TLV803EA42RDBZR", sx, sy, footprint=FP_SOT23)
+    for num, net in {"1": EN_N, "2": DGND, "3": P5V}.items():
+        lbl(sch, sx, sy, vp, num, net)
+    row = Row(x - 22.86, y + 30.48)
+    refs["t5_en_on_divider"] = [R(sch, row, EN_VALUES["r_on"], EN_N, EN_ON),
+                                R(sch, row, EN_VALUES["r_on_pd"], EN_ON, DGND)]
+    notes(sch, ['Reward anode switch (ruling 160 (j)): U104 TPS22918, VIN +5V_FIB, VOUT -> R324, QOD = VOUT,',
+                'CT open. ON = RWD_EN_N / 2; RWD_EN_N = 150k from +5V, sunk by U102 A-C and U105 (TLV803E).'],
+          GRID(584.2), GRID(777.24))
+
+
+def _task5_status_esd(sch: Sch, refs: dict) -> None:
+    """Fix round 1 (ruling 160 (i)): USBLC6-2SC6 on J61's D+, D- and VBUS to DGND, as ST DS4260
+    Figure 13's device-upstream port: I/O1 (pins 1, 6) on D+, I/O2 (3, 4) on D-, VBUS (5), GND (2)."""
+    x, y = GRID(787.4), GRID(622.3)
+    u = sch.next_ref("U")
+    refs["t5_status_esd"] = u
+    pins = sch.place("Power_Protection", "USBLC6-2SC6", u, "USBLC6-2SC6", x, y,
+                     footprint="Package_TO_SOT_SMD:SOT-23-6")
+    for num, net in {"1": "STATUS_USB_DP", "6": "STATUS_USB_DP", "3": "STATUS_USB_DM", "4": "STATUS_USB_DM",
+                     "5": STATUS_VBUS, "2": DGND}.items():
+        lbl(sch, x, y, pins, num, net)
 
 
 def _task5(sch: Sch, refs: dict) -> None:
@@ -810,6 +886,9 @@ def _task5(sch: Sch, refs: dict) -> None:
         _task5_status_usb(sch, refs)
         _task5_transmitters(sch, refs)
         _task5_reward_enable(sch, refs)
+        _task5_status_reset(sch, refs)
+        _task5_reward_switch(sch, refs)
+        _task5_status_esd(sch, refs)
 
 
 def build() -> tuple[Sch, dict]:

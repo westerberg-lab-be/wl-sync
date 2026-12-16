@@ -615,6 +615,9 @@ RAIL_VOLTS = {
     # Task 4 fix round 3 (comparators): U91's V-, two BAT54 drops below AGND ([acc_clamp] vn_v,
     # -0.9 to -0.3 V), priced at its most negative.
     "ACC_CLAMP_VN": -0.9,
+    # Task 5 fix round 1 (ruling 160 (j)): the reward LED's anode supply, +5V_FIB through U104's
+    # switch (TPS22918), so at most +5V_FIB.
+    "RWD_TX_VOUT": 5.0,
 }
 
 # What a sync-module GPIO pad tolerates: 0V to +3V3. The module is 3.3V and NOT 5V
@@ -4276,10 +4279,12 @@ REVB3_ADDED = (
     # Task 5 (ruling 160), on booth-fiber: six HFBR-2412TZ receivers U92-U97 (U95 DNP), the PD
     # inverter U98, the status MCP2221A U99 and its USB-B J61 (J60 is the SWD header), the
     # eye-box and reward HFBR-1414TZ U100/U101, the reward enable's LM339B U102 and LM4040 U103,
-    # the transmitters' and enables' MOSFETs Q3-Q6, the enable's BAT54S D54, R317-R335 and
-    # C226-C239.
-    | {f"U{n}" for n in range(92, 104)} | {"J61", "D54"} | {f"Q{n}" for n in range(3, 7)}
-    | {f"R{n}" for n in range(317, 336)} | {f"C{n}" for n in range(226, 240)}
+    # the transmitters' MOSFETs Q3/Q4, R317-R333 and C226-C237. Fix round 1 (ruling 160 (h)-(j)):
+    # U99's reset stage R336-R338, Q7, Q8; the reward's load switch U104, its supervisor U105, ON's
+    # divider R339/R340; J61's ESD clamp U106. (g)'s enables Q5/Q6 and RC hold R334, R335, C238,
+    # C239, D54 are gone, their numbers burned.
+    | {f"U{n}" for n in range(92, 107)} | {"J61", "Q3", "Q4", "Q7", "Q8"}
+    | {f"R{n}" for n in range(317, 334)} | {f"R{n}" for n in range(336, 341)} | {f"C{n}" for n in range(226, 238)}
 )
 # Task 5 (ruling 160): R265 15k -> 2.2k (the witness pull-up, wl-juicer draft 8750b11 2.2's
 # rule), and the descriptions of J5 and J17, whose second ports (J5B, J17B) are spares now.
@@ -4302,7 +4307,7 @@ def _check_revb3_ref_delta(contract_values: dict[str, str]) -> None:
     changed = {r for r in set(frozen) & set(contract_values) if frozen[r] != contract_values[r]}
     assert changed == REVB3_CHANGED, f"values changed on {sorted(changed)}, expected only {sorted(REVB3_CHANGED)}"
     assert added == REVB3_ADDED, f"new refs differ: unexpected {sorted(added - REVB3_ADDED)}, missing {sorted(REVB3_ADDED - added)}"
-    assert len(added) == 23 + 83 + 1 + 26 + 3 + 3 + 51
+    assert len(added) == 23 + 83 + 1 + 26 + 3 + 3 + 54
 
 
 def test_revb3_ref_delta(values):

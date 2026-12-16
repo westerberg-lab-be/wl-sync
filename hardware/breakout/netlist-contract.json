@@ -197,8 +197,6 @@
     "C235": "10uF",
     "C236": "100nF",
     "C237": "100nF",
-    "C238": "100nF",
-    "C239": "100nF",
     "D1": "SS14",
     "D2": "SS14",
     "D3": "SS14",
@@ -240,7 +238,6 @@
     "D51": "BAT54S",
     "D52": "BAT54S",
     "D53": "BAT54S",
-    "D54": "BAT54S",
     "F1": "1206L050/15YR",
     "F2": "1206L050/15YR",
     "F3": "1206L050/15YR",
@@ -288,8 +285,8 @@
     "Q2": "AO3400A",
     "Q3": "AO3400A",
     "Q4": "AO3400A",
-    "Q5": "AO3400A",
-    "Q6": "AO3400A",
+    "Q7": "AO3400A",
+    "Q8": "AO3400A",
     "R1": "90.9k",
     "R2": "10.0k",
     "R3": "115k",
@@ -540,15 +537,18 @@
     "R324": "43",
     "R325": "100k",
     "R326": "10k",
-    "R327": "14.0k 0.1%",
-    "R328": "13.3k 0.1%",
-    "R329": "12.7k 0.1%",
-    "R330": "10.0k 0.1%",
+    "R327": "10.7k 0.1%",
+    "R328": "8.87k 0.1%",
+    "R329": "10.7k 0.1%",
+    "R330": "7.87k 0.1%",
     "R331": "7.32k 0.1%",
     "R332": "14.0k 0.1%",
-    "R333": "100k",
-    "R334": "1M",
-    "R335": "1M",
+    "R333": "150k",
+    "R336": "100k",
+    "R337": "100k",
+    "R338": "10k",
+    "R339": "100k",
+    "R340": "100k",
     "SW1": "B3U-1000P",
     "TP1": "+12V",
     "TP2": "-12V",
@@ -652,6 +652,9 @@
     "U101": "HFBR-1414TZ",
     "U102": "LM339BIDR",
     "U103": "LM4040AIM3X-2.0/NOPB",
+    "U104": "TPS22918DBVR",
+    "U105": "TLV803EA42RDBZR",
+    "U106": "USBLC6-2SC6",
     "Y1": "ABM8-272-T3"
   },
   "nets": {
@@ -721,6 +724,8 @@
       ["R315", "2", "", "passive"],
       ["R316", "2", "", "passive"],
       ["R321", "2", "", "passive"],
+      ["R337", "1", "", "passive"],
+      ["R338", "1", "", "passive"],
       ["U78", "1", "IOVDD_1", "power_in"],
       ["U78", "11", "IOVDD_11", "passive"],
       ["U78", "20", "IOVDD_20", "passive"],
@@ -822,7 +827,6 @@
       ["R326", "1", "", "passive"],
       ["R327", "1", "", "passive"],
       ["R333", "1", "", "passive"],
-      ["R335", "1", "", "passive"],
       ["TP3", "1", "1_1", "passive"],
       ["U1", "3", "VI_3", "power_in"],
       ["U8", "20", "VCC_20", "power_in"],
@@ -841,7 +845,8 @@
       ["U73", "20", "VCC_20", "power_in"],
       ["U74", "20", "VCC_20", "power_in"],
       ["U98", "20", "VCC_20", "power_in"],
-      ["U102", "3", "V+_3", "power_in"]
+      ["U102", "3", "V+_3", "power_in"],
+      ["U105", "3", "VDD_3", "power_in"]
     ],
     "+5V_FIB": [
       ["C171", "1", "", "passive"],
@@ -866,7 +871,6 @@
       ["R307", "1", "", "passive"],
       ["R308", "1", "", "passive"],
       ["R322", "1", "", "passive"],
-      ["R324", "1", "", "passive"],
       ["R329", "1", "", "passive"],
       ["U79", "3", "VI_3", "power_in"],
       ["U80", "30", "DVDD_30", "power_in"],
@@ -879,7 +883,8 @@
       ["U94", "2", "VCC_2", "power_in"],
       ["U95", "2", "VCC_2", "power_in"],
       ["U96", "2", "VCC_2", "power_in"],
-      ["U97", "2", "VCC_2", "power_in"]
+      ["U97", "2", "VCC_2", "power_in"],
+      ["U104", "1", "VIN_1", "power_in"]
     ],
     "+12V": [
       ["C1", "1", "", "passive"],
@@ -2255,8 +2260,6 @@
       ["C235", "2", "", "passive"],
       ["C236", "2", "", "passive"],
       ["C237", "2", "", "passive"],
-      ["C238", "2", "", "passive"],
-      ["C239", "2", "", "passive"],
       ["D4", "1", "A_1", "passive"],
       ["D5", "1", "A_1", "passive"],
       ["D6", "1", "A_1", "passive"],
@@ -2324,7 +2327,9 @@
       ["Q1", "2", "S_2", "passive"],
       ["Q2", "2", "S_2", "passive"],
       ["Q3", "2", "S_2", "passive"],
-      ["Q6", "2", "S_2", "passive"],
+      ["Q4", "2", "S_2", "passive"],
+      ["Q7", "2", "S_2", "passive"],
+      ["Q8", "2", "S_2", "passive"],
       ["R239", "2", "", "passive"],
       ["R240", "2", "", "passive"],
       ["R241", "2", "", "passive"],
@@ -2355,6 +2360,8 @@
       ["R328", "2", "", "passive"],
       ["R330", "2", "", "passive"],
       ["R332", "2", "", "passive"],
+      ["R336", "2", "", "passive"],
+      ["R340", "2", "", "passive"],
       ["SW1", "2", "2_2", "passive"],
       ["TP9", "1", "1_1", "passive"],
       ["U1", "1", "GND_1", "power_in"],
@@ -2526,8 +2533,12 @@
       ["U101", "4", "PORT_4", "passive"],
       ["U101", "5", "PORT_5", "passive"],
       ["U101", "8", "PORT_8", "passive"],
+      ["U102", "9", "+_9", "input"],
       ["U102", "12", "V-_12", "power_in"],
       ["U103", "2", "A_2", "passive"],
+      ["U104", "2", "GND_2", "power_in"],
+      ["U105", "2", "GND_2", "power_in"],
+      ["U106", "2", "GND_2", "passive"],
       ["Y1", "2", "G_2", "passive"],
       ["Y1", "4", "G_4", "passive"]
     ],
@@ -3687,26 +3698,18 @@
       ["J7", "16", "GPIO23_16", "passive"],
       ["U14", "18", "Y0_18", "tri_state"]
     ],
-    "RWD_EN_G": [
-      ["C239", "1", "", "passive"],
-      ["Q6", "1", "G_1", "input"],
-      ["R335", "2", "", "passive"],
-      ["U102", "14", "", "open_collector"]
-    ],
-    "RWD_EN_K": [
-      ["D54", "3", "COM_3", "passive"],
-      ["Q5", "1", "G_1", "input"],
+    "RWD_EN_N": [
       ["R333", "2", "", "passive"],
-      ["R334", "1", "", "passive"],
+      ["R339", "1", "", "passive"],
       ["U102", "1", "", "open_collector"],
       ["U102", "2", "", "open_collector"],
-      ["U102", "13", "", "open_collector"]
+      ["U102", "13", "", "open_collector"],
+      ["U105", "1", "~{RESET}_1", "open_collector"]
     ],
-    "RWD_EN_M": [
-      ["C238", "1", "", "passive"],
-      ["D54", "1", "A_1", "passive"],
-      ["R334", "2", "", "passive"],
-      ["U102", "9", "+_9", "input"]
+    "RWD_EN_ON": [
+      ["R339", "2", "", "passive"],
+      ["R340", "1", "", "passive"],
+      ["U104", "3", "ON_3", "input"]
     ],
     "RWD_EN_REF": [
       ["R326", "2", "", "passive"],
@@ -3730,6 +3733,11 @@
       ["R329", "2", "", "passive"],
       ["R330", "1", "", "passive"],
       ["U102", "7", "+_7", "input"]
+    ],
+    "RWD_TX_VOUT": [
+      ["R324", "1", "", "passive"],
+      ["U104", "5", "QOD_5", "passive"],
+      ["U104", "6", "VOUT_6", "power_out"]
     ],
     "RWD_WIT_CLAMP": [
       ["D49", "3", "COM_3", "passive"],
@@ -3763,13 +3771,33 @@
       ["R302", "1", "", "passive"],
       ["U78", "4", "GPIO2_4", "bidirectional"]
     ],
+    "STATUS_RST": [
+      ["Q8", "3", "D_3", "passive"],
+      ["R338", "2", "", "passive"],
+      ["U99", "4", "~{RST}_4", "input"]
+    ],
+    "STATUS_RST_G": [
+      ["Q7", "3", "D_3", "passive"],
+      ["Q8", "1", "G_1", "input"],
+      ["R337", "2", "", "passive"]
+    ],
     "STATUS_USB_DM": [
       ["J61", "2", "D-_2", "passive"],
-      ["U99", "12", "D-_12", "bidirectional"]
+      ["U99", "12", "D-_12", "bidirectional"],
+      ["U106", "3", "I/O2_3", "passive"],
+      ["U106", "4", "I/O2_4", "passive"]
     ],
     "STATUS_USB_DP": [
       ["J61", "3", "D+_3", "passive"],
-      ["U99", "13", "D+_13", "bidirectional"]
+      ["U99", "13", "D+_13", "bidirectional"],
+      ["U106", "1", "I/O1_1", "passive"],
+      ["U106", "6", "I/O1_6", "passive"]
+    ],
+    "STATUS_VBUS": [
+      ["J61", "1", "VBUS_1", "passive"],
+      ["Q7", "1", "G_1", "input"],
+      ["R336", "1", "", "passive"],
+      ["U106", "5", "VBUS_5", "passive"]
     ],
     "STIM_TRIG": [
       ["J7", "18", "GPIO24_18", "passive"],
@@ -3905,14 +3933,6 @@
       ["Q4", "3", "D_3", "passive"],
       ["U101", "3", "CATHODE_3", "passive"]
     ],
-    "U101_S1": [
-      ["Q4", "2", "S_2", "passive"],
-      ["Q5", "3", "D_3", "passive"]
-    ],
-    "U101_S2": [
-      ["Q5", "2", "S_2", "passive"],
-      ["Q6", "3", "D_3", "passive"]
-    ],
     "USB_DM_PI": [
       ["J18", "2", "Pin_2_2", "passive"],
       ["U66", "12", "D-_12", "bidirectional"]
@@ -3935,9 +3955,6 @@
     ],
     "unconnected-(D53-COM-Pad3)": [
       ["D53", "3", "COM_3", "passive+no_connect"]
-    ],
-    "unconnected-(D54-K-Pad2)": [
-      ["D54", "2", "K_2", "passive+no_connect"]
     ],
     "unconnected-(J2-Pad1)": [
       ["J2", "1", "1_1", "passive+no_connect"]
@@ -4509,9 +4526,6 @@
     "unconnected-(J53-Pin_3-Pad3)": [
       ["J53", "3", "Pin_3_3", "passive+no_connect"]
     ],
-    "unconnected-(J61-VBUS-Pad1)": [
-      ["J61", "1", "VBUS_1", "passive+no_connect"]
-    ],
     "unconnected-(U2-NC-Pad2)": [
       ["U2", "2", "NC_2", "no_connect"]
     ],
@@ -4842,11 +4856,14 @@
     "unconnected-(U99-UTx-Pad6)": [
       ["U99", "6", "UTx_6", "output+no_connect"]
     ],
-    "unconnected-(U99-~{RST}-Pad4)": [
-      ["U99", "4", "~{RST}_4", "input+no_connect"]
+    "unconnected-(U102-Pad14)": [
+      ["U102", "14", "", "open_collector+no_connect"]
     ],
     "unconnected-(U103-NC-Pad3)": [
       ["U103", "3", "NC_3", "no_connect"]
+    ],
+    "unconnected-(U104-CT-Pad4)": [
+      ["U104", "4", "CT_4", "passive+no_connect"]
     ]
   }
 }

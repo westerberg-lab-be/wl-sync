@@ -1185,12 +1185,45 @@ SYM_USB_B = build_ic_symbol(
     "Connector_USB:USB_B_OST_USB-B1HSxx_Horizontal", USB_B_PINS["left"], USB_B_PINS["right"],
 )
 
+# TPS22918 -- TI's 5.5 V, 2 A load switch with quick output discharge (rev B three-sided Task 5,
+# fix round 1, ruling 160 (j)): the Juicer reward LED's anode supply, switched by the level-based
+# enable. Pins per TI SLVSD76C p.3 (DBV SOT-23-6): 1 VIN, 2 GND, 3 ON, 4 CT, 5 QOD, 6 VOUT. KiCad
+# has no TPS22918; its TPS22917DBV shares the pinout but types QOD open_collector, and QOD is
+# tied to VOUT's power_out here (SLVSD76C 8.3.2.2): rather than join two driving types, QOD and
+# CT are passive.
+TPS22918_PINS = {
+    "left": [("1", "VIN", "power_in"), ("3", "ON", "input"), ("4", "CT", "passive")],
+    "right": [("6", "VOUT", "power_out"), ("5", "QOD", "passive"), ("2", "GND", "power_in")],
+}
+SYM_TPS22918 = build_ic_symbol(
+    "TPS22918", "TPS22918DBVR",
+    "TI TPS22918, 1-5.5 V 2 A load switch, 52 mohm, quick output discharge, adjustable rise time; "
+    "ON active high, do not float. DBV SOT-23-6. TI SLVSD76C p.3.",
+    "load switch QOD TI", "https://www.ti.com/lit/ds/symlink/tps22918.pdf",
+    "Package_TO_SOT_SMD:SOT-23-6", TPS22918_PINS["left"], TPS22918_PINS["right"],
+)
+
+# TLV803E, R pinout -- TI's open-drain, active-low supply supervisor (fix round 1, ruling 160 (j)):
+# holds the reward enable low from VPOR (0.7 V) up to +5V's 4.2 V threshold. TLV803EA42RDBZR, DBZ
+# R pinout (SLVSES2J Table 6-1, p.5): 1 RESET, 2 GND, 3 VDD. KiCad's supervisors put GND on pin 1.
+TLV803E_R_PINS = {
+    "left": [("3", "VDD", "power_in")],
+    "right": [("1", "~{RESET}", "open_collector"), ("2", "GND", "power_in")],
+}
+SYM_TLV803E_R = build_ic_symbol(
+    "TLV803E_R", "TLV803EA42RDBZR",
+    "TI TLV803E open-drain active-low supervisor, DBZ SOT-23 R pinout: 1 RESET, 2 GND, 3 VDD. "
+    "TI SLVSES2J Table 6-1.",
+    "supervisor reset open drain TI", "https://www.ti.com/lit/ds/symlink/tlv803e.pdf",
+    "Package_TO_SOT_SMD:SOT-23", TLV803E_R_PINS["left"], TLV803E_R_PINS["right"],
+)
+
 SYMBOLS = [
     SYM_MDR68, SYM_TA4M, SYM_TA5M, SYM_ACCESIO, SYM_PI5_HEADER,
     SYM_TPS7A4901, SYM_TPS7A3001, SYM_ADG1206YRUZ, SYM_ACSL6400, SYM_ACSL6420,
     SYM_BNC_DUAL,
     SYM_DAC81404, SYM_PCM1808, SYM_HFBR1414, SYM_HFBR2412, SYM_TMUX6234,
-    SYM_USB_B,
+    SYM_USB_B, SYM_TPS22918, SYM_TLV803E_R,
 ]
 _SYMBOL_NAMES = [
     "MDR68_Male", "MiniXLR_TA4M", "MiniXLR_TA5M",
@@ -1198,7 +1231,7 @@ _SYMBOL_NAMES = [
     "TPS7A4901", "TPS7A3001", "ADG1206YRUZ", "ACSL6400", "ACSL6420",
     "BNC_Dual_RA_Isolated",
     "DAC81404", "PCM1808", "HFBR-1414TZ", "HFBR-2412TZ", "TMUX6234",
-    "USB_B_Receptacle",
+    "USB_B_Receptacle", "TPS22918", "TLV803E_R",
 ]
 # {name: pins per unit, in unit order}. Single-unit parts carry a one-entry list, so the
 # self-check below has one shape to reason about rather than two.
@@ -1214,7 +1247,7 @@ _EXPECTED_PIN_COUNTS = {
     "ACSL6400": [16], "ACSL6420": [16],
     "BNC_Dual_RA_Isolated": [2, 2],
     "DAC81404": [33], "PCM1808": [14], "HFBR-1414TZ": [8], "HFBR-2412TZ": [8],
-    "TMUX6234": [20], "USB_B_Receptacle": [5],
+    "TMUX6234": [20], "USB_B_Receptacle": [5], "TPS22918": [6], "TLV803E_R": [3],
 }
 # Pins whose NUMBER is a footprint pad NAME rather than a position in the 1..N run. Only
 # the DB37's shell (ruling R2): its footprint calls the shell pads "SH". They are counted
