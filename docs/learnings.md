@@ -279,3 +279,17 @@ the '541 channels and its "same local channel position" assertion went stale. It
 first failure, so the Connector 0 and line-out checks, which this task edits, were never reached.
 Run each checker against the baseline netlist before editing it, and expect a failure there to
 be someone else's until proven otherwise.
+
+## A second part named "GPIOn" breaks a check that keyed on the name (rev B three-sided, task 4, 2026-12-16)
+
+`test_netlist.py` found the sync module's header by its pin functions alone: kicad-cli writes
+"{pin name}_{pin number}", and only the header had pins named `GPIOn`, so `^GPIO\d+_\d+$` meant
+"the module". The booth-fiber RP2354A names its pins `GPIOn` too. Its +5V_FIB-fed fiber drivers and
+its DAC81404s' FAULT line then read as hazards on module pins, and the rail check asked for
+voltages for every MCU-side net. The fix sets the MCU aside by its own core-regulator pins
+(`VREG_*`), not by its ref. A check that identifies a part by a pin name holds only while no
+other symbol shares the name: when a sheet adds a microcontroller, an FPGA or a second header,
+grep the checks for the pin-name patterns they key on. Two smaller costs of the same task:
+`Sch.text()` refuses a newline (one call per line), and the pin functions of a symbol with
+stacked supply pins arrive as `DVDD_6`, `DVDD_23`, so a test matching a pin's function must strip
+the `_<number>` suffix.

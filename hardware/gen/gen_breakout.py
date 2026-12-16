@@ -22,8 +22,13 @@ OUT = Path(__file__).resolve().parent.parent / "breakout"
 SHEET_NAMES = [
     "power", "taskpc-digital", "pi-interface", "analog-frontend", "analog-ni",
     "intan-analog", "comparators", "opto-ni", "opto-intan", "control-usb-i2c",
+    # Rev B three-sided, Task 4 (2026-12-16): the fiber microcontroller, the hub DACs, the
+    # audio ADC and the ST links. Spliced into the committed root by hand (index 10: column 0,
+    # row 2, page 12), as ebc714e did, because regenerating the root re-mints every uuid and
+    # breaks each child's instance path.
+    "booth-fiber",
 ]
-assert len(SHEET_NAMES) == 10
+assert len(SHEET_NAMES) == 11
 
 BOX_W, BOX_H = 76.2, 38.1
 X0, Y0 = 20.32, 20.32

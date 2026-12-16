@@ -1,0 +1,466 @@
+"""Generator for hardware/breakout/sheets/booth-fiber.kicad_sch -- rev B three-sided, Task 4
+(docs/superpowers/plans/2026-12-13-breakout-rev-b-three-sided.md; AMD2,
+docs/superpowers/specs/2026-12-14-breakout-rev-b-fiber-design.md).
+
+The booth side of the fiber hub, on the breakout board:
+
+  * the microcontroller (U78, RP2354A: an RP2350A with 2 MB of stacked flash), its LD1117
+    3.3 V regulator (U79, +5V_FIB -> +3V3_FIB), its core regulator's inductor and
+    capacitors, crystal, BOOTSEL button, RUN pull-up and SWD header, all to Raspberry Pi's
+    "Hardware design with RP2350" ([rp2350] in hardware/datasheet-params.toml);
+  * the eight hub DAC channels (U80, U81, DAC81404, +-5 V range), each output driving one of
+    Task 2's `<src>_DAC` labels with its remote sense tied at the part ([hub_dac]);
+  * the audio ADC (U82, PCM1808, I2S slave) on the task PC's AO 0 and AO 1 against
+    AO_GND_TPC, through an attenuating difference amplifier (U83, OPA4192) ([audio_adc]);
+  * the hub link (HUB_TX through an HFBR-1414TZ, HUB_RX from an HFBR-2412TZ) and the speaker
+    link (SPK_TX through an HFBR-1414TZ), on MCU PIO pins ([hfbr_1414tz], [hfbr_2412tz]).
+
+`st_transmitter()` and `st_receiver()` are the single-line ST blocks Task 5 places again for
+the PD edges, the frame-time lines, the eye-box barcode and the Juicer gate.
+
+Every part's supply is +5V_FIB, or +3V3_FIB from U79 (or +-12 V for the analog halves of the
+DACs and the audio front end, AMD2 section 8). +5V_FIB carries a transitional PWR_FLAG until
+Task 6 feeds it from its own fused branch. The rulings are 159 (a) to (q) in
+docs/superpowers/plans/2026-11-22-breakout-routing-rulings.md.
+
+Refdes: the sheet pins its own `ref_start` at the board-wide maxima measured from the netlist
+on 2026-12-16 (C170, J59, L1, R279, U77, D49; no Q, Y or SW existed), so the first new parts
+are C171, J60, L2, R280, U78, Q1, Y1 and SW1 and no survivor elsewhere moves.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+from kicad_sch import (
+    Sch,
+    find_root_uuid,
+    find_sheet_instance_path,
+    pin_pos,
+    write_project_stub,
+)
+
+OUT = Path(__file__).resolve().parent.parent / "breakout" / "sheets"
+BREAKOUT_ROOT_SCH = OUT.parent / "breakout.kicad_sch"
+SHEETFILE = "sheets/booth-fiber.kicad_sch"   # as gen_breakout.py's SHEET_NAMES spells it
+
+REF_START = {"#PWR": 12, "C": 170, "R": 279, "U": 77, "J": 59, "L": 1, "D": 49,
+             "Q": 0, "Y": 0, "SW": 0}
+
+# ---------------------------------------------------------------------------
+# Footprints
+# ---------------------------------------------------------------------------
+FP_R = "Resistor_SMD:R_0603_1608Metric"
+FP_R2010 = "Resistor_SMD:R_2010_5025Metric"
+FP_C = "Capacitor_SMD:C_0603_1608Metric"
+FP_C_BULK = "Capacitor_SMD:C_0805_2012Metric"
+FP_SOIC14 = "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm"
+FP_SOT223 = "Package_TO_SOT_SMD:SOT-223-3_TabPin2"
+FP_SOT23 = "Package_TO_SOT_SMD:SOT-23"
+FP_QFN60 = "Package_DFN_QFN:QFN-60-1EP_7x7mm_P0.4mm_EP3.4x3.4mm"
+FP_DAC = "Package_DFN_QFN:Texas_RHB0032E_VQFN-32-1EP_5x5mm_P0.5mm_EP3.45x3.45mm"
+FP_PCM = "Package_SO:TSSOP-14_4.4x5mm_P0.65mm"
+FP_XTAL = "Crystal:Crystal_SMD_3225-4Pin_3.2x2.5mm"
+FP_L = "Inductor_SMD:L_Murata_DFE201610P"     # 2.0 x 1.6 mm, the AOTA-B201610's case (ruling 159 (k))
+FP_SW = "Button_Switch_SMD:SW_SPST_B3U-1000P"
+FP_SWD = "Connector_JST:JST_SH_SM03B-SRSS-TB_1x03-1MP_P1.00mm_Horizontal"
+FP_ST_TX = "wl-sync:HFBR_ST_Tx"
+FP_ST_RX = "wl-sync:HFBR_ST_Rx"
+
+G = 1.27
+
+
+def GRID(v: float) -> float:
+    return round(round(v / G) * G, 2)
+
+
+# ---------------------------------------------------------------------------
+# Nets
+# ---------------------------------------------------------------------------
+P5 = "+5V_FIB"
+P3 = "+3V3_FIB"
+P1V1 = "+1V1_FIB"
+DGND, AGND = "DGND", "AGND"
+
+# The eight DAC channels, Task 2's labels (ruling 159 (c)): (ref index, channel) -> source.
+DAC_CHANNELS = {
+    0: ["A_MIC", "A_MIC2", "A_ACC", "A_JOY_X"],
+    1: ["A_JOY_Y", "A_PD1", "A_PD2", "A_AMB"],
+}
+# DAC81404 channel pins: (OUT, CCOMP, SENSEP, SENSEN), SLASEH2A p.3-4.
+DAC_CH_PINS = {"A": ("1", "2", "3", "4"), "B": ("8", "7", "6", "5"),
+               "C": ("17", "18", "19", "20"), "D": ("24", "23", "22", "21")}
+
+# The MCU's GPIO map (ruling 159 (d)): GPIO -> net. RP2354A QFN-60 pin numbers come from the
+# stock symbol (MCU_RaspberryPi:RP2354A); functions from the RP2350 datasheet p.541.
+MCU_GPIO = {
+    0: "HUB_TX", 1: "HUB_RX", 2: "SPK_TX",
+    4: "I2C_SDA", 5: "I2C_SCL",                        # I2C0, target
+    10: "AADC_BCLK", 11: "AADC_LRCK", 12: "AADC_DOUT",  # PIO I2S
+    13: "AADC_SCKI",                                   # CLOCK GPOUT0
+    17: "DAC_CS0", 18: "DAC_SCLK", 19: "DAC_MOSI",     # SPI0 CSn / SCK / TX
+    20: "DAC_CS1", 21: "DAC_FAULT", 22: "DAC_LDAC",
+}
+MCU_GPIO_PIN = {0: "2", 1: "3", 2: "4", 3: "5", 4: "7", 5: "8", 6: "9", 7: "10", 8: "12",
+                9: "13", 10: "14", 11: "15", 12: "16", 13: "17", 14: "18", 15: "19",
+                16: "27", 17: "28", 18: "29", 19: "31", 20: "32", 21: "33", 22: "34",
+                23: "35", 24: "36", 25: "37", 26: "40", 27: "41", 28: "42", 29: "43"}
+MCU_FIXED = {
+    "1": P3,          # IOVDD (pins 11, 20, 30, 38 and 45 are stacked on it)
+    "6": P1V1,        # DVDD (23, 39 stacked)
+    "44": P3,         # ADC_AVDD
+    "46": "MCU_VREG_AVDD",
+    "47": DGND,       # VREG_PGND
+    "48": "MCU_VREG_LX",
+    "49": P3,         # VREG_VIN
+    "50": P1V1,       # VREG_FB
+    "53": P3,         # USB_OTP_VDD
+    "54": P3,         # QSPI_IOVDD: 3.3 V on an RP2354 (datasheet p.1342)
+    "61": DGND,       # GND (exposed pad)
+    "21": "MCU_XIN", "22": "MCU_XOUT",
+    "24": "MCU_SWCLK", "25": "MCU_SWDIO", "26": "MCU_RUN",
+    "60": "MCU_QSPI_SS",
+}
+MCU_NC = ["51", "52", "55", "56", "57", "58", "59"]    # USB D-/D+ and the QSPI data/clock (ruling 159 (k))
+I2C_ADDRESS = 0x2A   # [rp2350] i2c_address_7bit; firmware sets it (ruling 159 (e))
+
+
+# ---------------------------------------------------------------------------
+# Placement helpers
+# ---------------------------------------------------------------------------
+def lbl(sch: Sch, x: float, y: float, pins: dict, num: str, net: str) -> None:
+    px, py = pin_pos(x, y, pins[num])
+    sch.label(net, px, py)
+
+
+def nc(sch: Sch, x: float, y: float, pins: dict, num: str) -> None:
+    px, py = pin_pos(x, y, pins[num])
+    sch.no_connect(px, py)
+
+
+def two_pin(sch: Sch, lib: str, sym: str, prefix: str, value: str, x: float, y: float,
+            net1: str, net2: str, footprint: str, ref: str | None = None, dnp: bool = False) -> str:
+    ref = ref or sch.next_ref(prefix)
+    pins = sch.place(lib, sym, ref, value, x, y, footprint=footprint, dnp=dnp)
+    lbl(sch, x, y, pins, "1", net1)
+    lbl(sch, x, y, pins, "2", net2)
+    return ref
+
+
+def notes(sch: Sch, lines: list[str], x: float, y: float) -> None:
+    for i, line in enumerate(lines):
+        sch.text(line, GRID(x), GRID(y + 2.54 * i))
+
+
+class Row:
+    """Two-pin parts in a horizontal row, 7.62 mm apart: no two pin ends can meet."""
+
+    def __init__(self, x: float, y: float, dx: float = 7.62):
+        self.x, self.y, self.dx = GRID(x), GRID(y), dx
+
+    def next(self) -> tuple[float, float]:
+        x = self.x
+        self.x = GRID(self.x + self.dx)
+        return x, self.y
+
+
+def R(sch, row, value, n1, n2, fp=FP_R, ref=None, dnp=False):
+    x, y = row.next()
+    return two_pin(sch, "Device", "R", "R", value, x, y, n1, n2, fp, ref=ref, dnp=dnp)
+
+
+def C(sch, row, value, n1, n2, fp=FP_C):
+    x, y = row.next()
+    return two_pin(sch, "Device", "C", "C", value, x, y, n1, n2, fp)
+
+
+# ---------------------------------------------------------------------------
+# The single-line ST blocks (Task 5 places these again)
+# ---------------------------------------------------------------------------
+def st_transmitter(sch: Sch, x: float, y: float, ref: str, in_net: str, r_ref: str, r_value: str,
+                   *, vcc: str = P5, gnd: str = DGND, gate_pulldown: str | None = "100k") -> None:
+    """An HFBR-1414TZ at (x, y) lit by `in_net` (ruling 159 (h); [hfbr_1414tz]).
+
+    vcc -> r_ref (r_value) -> anode (pins 2, 6, 7; net `{ref}_A`); cathode (pin 3, `{ref}_K`)
+    -> an AO3400A's drain, source to gnd, gate on `in_net` with `gate_pulldown` to gnd. The
+    LED is dark when `in_net` is low, when the driver of `in_net` is unpowered, and when vcc
+    is off. Port pins 1, 4, 5 and 8 go to gnd (AV02-0176EN p.4: conductive on the C/M options;
+    ruling 159 (m)). The MOSFET and the pull-down take the next Q and R refs."""
+    x, y = GRID(x), GRID(y)
+    pins = sch.place("wl-sync", "HFBR-1414TZ", ref, "HFBR-1414TZ", x, y, footprint=FP_ST_TX)
+    for num in ("2", "6", "7"):
+        lbl(sch, x, y, pins, num, f"{ref}_A")
+    lbl(sch, x, y, pins, "3", f"{ref}_K")
+    for num in ("1", "4", "5", "8"):
+        lbl(sch, x, y, pins, num, gnd)
+    rx, ry = GRID(x - 22.86), GRID(y - 15.24)
+    two_pin(sch, "Device", "R", "R", r_value, rx, ry, vcc, f"{ref}_A", FP_R2010, ref=r_ref)
+    qx, qy = GRID(x - 22.86), GRID(y + 12.7)
+    q = sch.next_ref("Q")
+    qp = sch.place("Transistor_FET", "Q_NMOS_GSD", q, "AO3400A", qx, qy, footprint=FP_SOT23)
+    lbl(sch, qx, qy, qp, "1", in_net)
+    lbl(sch, qx, qy, qp, "3", f"{ref}_K")
+    lbl(sch, qx, qy, qp, "2", gnd)
+    if gate_pulldown is not None:
+        two_pin(sch, "Device", "R", "R", gate_pulldown, GRID(qx - 12.7), GRID(qy + 2.54),
+                in_net, gnd, FP_R)
+
+
+def st_receiver(sch: Sch, x: float, y: float, ref: str, out_net: str, pullup_ref: str | None,
+                pullup_value: str | None, pullup_rail: str, *, vcc: str = P5,
+                gnd: str = DGND) -> None:
+    """An HFBR-2412TZ at (x, y) driving `out_net` (ruling 159 (i); [hfbr_2412tz]).
+
+    VCC (pin 2) on vcc with 100 nF to COMMON (pins 3 and 7, on gnd); DATA (pin 6, open
+    collector) on `out_net` with a pull-up to `pullup_rail`. `pullup_ref=None` leaves the
+    pull-up position unfitted (a DNP resistor on the next R ref, value `pullup_value` or
+    "DNP"), for a line whose far end already pulls up (Task 5's Juicer gate). Port pins 1,
+    4, 5 and 8 go to gnd."""
+    x, y = GRID(x), GRID(y)
+    pins = sch.place("wl-sync", "HFBR-2412TZ", ref, "HFBR-2412TZ", x, y, footprint=FP_ST_RX)
+    lbl(sch, x, y, pins, "2", vcc)
+    for num in ("3", "7"):
+        lbl(sch, x, y, pins, num, gnd)
+    lbl(sch, x, y, pins, "6", out_net)
+    for num in ("1", "4", "5", "8"):
+        lbl(sch, x, y, pins, num, gnd)
+    two_pin(sch, "Device", "C", "C", "100nF", GRID(x - 22.86), GRID(y - 15.24), vcc, gnd, FP_C)
+    if pullup_ref is None:
+        two_pin(sch, "Device", "R", "R", pullup_value or "DNP", GRID(x - 22.86), GRID(y + 12.7),
+                out_net, pullup_rail, FP_R, dnp=True)
+    else:
+        two_pin(sch, "Device", "R", "R", pullup_value, GRID(x - 22.86), GRID(y + 12.7),
+                out_net, pullup_rail, FP_R, ref=pullup_ref)
+
+
+# ---------------------------------------------------------------------------
+# Blocks
+# ---------------------------------------------------------------------------
+def _mcu(sch: Sch, refs: dict) -> None:
+    x, y = GRID(330.2), GRID(190.5)
+    u = sch.next_ref("U")
+    refs["mcu"] = u
+    pins = sch.place("MCU_RaspberryPi", "RP2354A", u, "RP2354A", x, y, footprint=FP_QFN60)
+    for num, net in MCU_FIXED.items():
+        lbl(sch, x, y, pins, num, net)
+    for num in MCU_NC:
+        nc(sch, x, y, pins, num)
+    for gpio, num in MCU_GPIO_PIN.items():
+        if gpio in MCU_GPIO:
+            lbl(sch, x, y, pins, num, MCU_GPIO[gpio])
+        else:
+            nc(sch, x, y, pins, num)
+
+    # The 3.3 V regulator for the branch (ruling 159 (f)).
+    ux, uy = GRID(76.2), GRID(50.8)
+    ldo = sch.next_ref("U")
+    refs["ldo"] = ldo
+    lp = sch.place("Regulator_Linear", "LD1117S33TR_SOT223", ldo, "LD1117S33TR_SOT223", ux, uy,
+                   footprint=FP_SOT223)
+    for num, net in {"3": P5, "1": DGND, "2": P3}.items():
+        lbl(sch, ux, uy, lp, num, net)
+    row = Row(101.6, 50.8)
+    refs["ldo_caps"] = [C(sch, row, "10uF", P5, DGND, FP_C_BULK),
+                        C(sch, row, "10uF", P3, DGND, FP_C_BULK),
+                        C(sch, row, "100nF", P3, DGND)]
+
+    # Decoupling, one 100 nF per power pin (guide p.9): IOVDD x6, DVDD x3, ADC_AVDD x1, and
+    # USB_OTP_VDD with QSPI_IOVDD sharing one, as the guide's own layout does.
+    row = Row(254.0, 106.68)
+    refs["mcu_decoupling"] = ([C(sch, row, "100nF", P3, DGND) for _ in range(6)]
+                              + [C(sch, row, "100nF", P1V1, DGND) for _ in range(3)]
+                              + [C(sch, row, "100nF", P3, DGND) for _ in range(2)])
+    # The core regulator (guide p.6-8): 4.7 uF on VREG_VIN, on the 1.1 V output and on
+    # VREG_AVDD, 33 ohm into VREG_AVDD, and the 3.3 uH inductor from VREG_LX to the output.
+    row = Row(254.0, 132.08)
+    refs["vreg"] = [C(sch, row, "4.7uF", P3, DGND, FP_C_BULK),
+                    C(sch, row, "4.7uF", P1V1, DGND, FP_C_BULK),
+                    C(sch, row, "4.7uF", "MCU_VREG_AVDD", DGND, FP_C_BULK),
+                    R(sch, row, "33", P3, "MCU_VREG_AVDD")]
+    lx, ly = row.next()
+    l_ref = sch.next_ref("L")
+    lpins = sch.place("Device", "L", l_ref, "3.3uH", lx, ly, footprint=FP_L)
+    lbl(sch, lx, ly, lpins, "1", "MCU_VREG_LX")
+    lbl(sch, lx, ly, lpins, "2", P1V1)
+    refs["inductor"] = l_ref
+
+    # Crystal (guide p.14): ABM8-272-T3, two 15 pF, 1 k in series with XOUT.
+    yx, yy = GRID(254.0), GRID(266.7)
+    y_ref = sch.next_ref("Y")
+    yp = sch.place("Device", "Crystal_GND24", y_ref, "ABM8-272-T3", yx, yy, footprint=FP_XTAL)
+    lbl(sch, yx, yy, yp, "1", "MCU_XIN")
+    lbl(sch, yx, yy, yp, "3", "MCU_XOSC")
+    lbl(sch, yx, yy, yp, "2", DGND)
+    row = Row(271.78, 266.7)
+    refs["crystal"] = [y_ref, C(sch, row, "15pF C0G", "MCU_XIN", DGND),
+                       C(sch, row, "15pF C0G", "MCU_XOSC", DGND),
+                       R(sch, row, "1k", "MCU_XOUT", "MCU_XOSC")]
+
+    # Boot, reset, debug (guide p.11-12, p.18; datasheet p.18).
+    row = Row(254.0, 297.18)
+    refs["bootsel_r"] = R(sch, row, "1k", "MCU_QSPI_SS", "MCU_BOOTSEL")
+    sx, sy = row.next()
+    sw = sch.next_ref("SW")
+    swp = sch.place("Switch", "SW_Push", sw, "B3U-1000P", GRID(sx + 5.08), sy, footprint=FP_SW)
+    lbl(sch, GRID(sx + 5.08), sy, swp, "1", "MCU_BOOTSEL")
+    lbl(sch, GRID(sx + 5.08), sy, swp, "2", DGND)
+    refs["bootsel"] = sw
+    row.next()
+    row.next()
+    refs["run_pullup"] = R(sch, row, "10k", "MCU_RUN", P3)
+    jx, jy = row.next()
+    jx = GRID(jx + 10.16)
+    j = sch.next_ref("J")
+    jp = sch.place("Connector_Generic", "Conn_01x03", j, "SM03B-SRSS-TB", jx, jy, footprint=FP_SWD)
+    lbl(sch, jx, jy, jp, "1", "MCU_SWCLK")
+    lbl(sch, jx, jy, jp, "2", DGND)
+    lbl(sch, jx, jy, jp, "3", "MCU_SWDIO")
+    refs["swd"] = j
+
+    notes(sch, ['MCU (U78, RP2354A): hub link HUB_TX GPIO0 / HUB_RX GPIO1, speaker SPK_TX GPIO2 (PIO);',
+          'I2C0 target on GPIO4 SDA / GPIO5 SCL, address 0x2A (ruling 159 (e)); DAC SPI0 on',
+          'GPIO17-19 + CS1 GPIO20, FAULT GPIO21, LDAC GPIO22; PCM1808 I2S on GPIO10-12, SCKI on',
+          'GPIO13 (GPOUT0). Firmware obligations: ruling 159 (a), (o).'],
+          GRID(254.0), GRID(330.2))
+
+
+def _dacs(sch: Sch, refs: dict) -> None:
+    refs["dac"] = []
+    for i, srcs in DAC_CHANNELS.items():
+        x, y = GRID(520.7), GRID(76.2 + i * 101.6)
+        u = sch.next_ref("U")
+        refs["dac"].append(u)
+        pins = sch.place("wl-sync", "DAC81404", u, "DAC81404RHBT", x, y, footprint=FP_DAC)
+        fixed = {
+            "10": "DAC_SCLK", "11": "DAC_MOSI", "12": f"DAC_CS{i}", "13": "DAC_LDAC",
+            "16": P3, "32": "DAC_RST_N", "31": "DAC_FAULT",
+            "15": P3, "30": P5, "14": DGND,
+            "28": "+12V", "27": "-12V", "26": f"DAC{i}_REFIO", "25": AGND, "29": AGND, "33": AGND,
+        }
+        for num, net in fixed.items():
+            lbl(sch, x, y, pins, num, net)
+        nc(sch, x, y, pins, "9")                    # SDO: readback not used
+        for (ch, (out, ccomp, sensep, sensen)), src in zip(DAC_CH_PINS.items(), srcs):
+            lbl(sch, x, y, pins, out, f"{src}_DAC")
+            lbl(sch, x, y, pins, sensep, f"{src}_DAC")
+            lbl(sch, x, y, pins, sensen, AGND)
+            nc(sch, x, y, pins, ccomp)              # CCOMPx floating: loads under 2 nF (p.8)
+        row = Row(x - 38.1, y + 33.02)
+        refs.setdefault("dac_caps", []).extend([
+            C(sch, row, "100nF", "+12V", AGND),
+            C(sch, row, "100nF", AGND, "-12V"),
+            C(sch, row, "100nF", P5, DGND),
+            C(sch, row, "100nF", P3, DGND),
+            C(sch, row, "150nF", f"DAC{i}_REFIO", AGND),
+        ])
+    row = Row(436.88, 256.54)
+    refs["dac_bulk"] = [C(sch, row, "10uF", "+12V", AGND, FP_C_BULK),
+                        C(sch, row, "10uF", AGND, "-12V", FP_C_BULK)]
+    refs["dac_pullups"] = [R(sch, row, "10k", "DAC_RST_N", P3), R(sch, row, "10k", "DAC_FAULT", P3)]
+    notes(sch, ['Hub DACs (U80, U81, DAC81404, +-5 V range, internal reference). Remote sense at the',
+          'part: SENSEPx on OUTx, SENSENx on AGND. Link lost: every channel to -5.0 V',
+          '(ruling 159 (a)).'],
+          GRID(436.88), GRID(281.94))
+
+
+def _audio(sch: Sch, refs: dict) -> None:
+    # The attenuating difference amplifier, one per channel (ruling 159 (g); [audio_adc]).
+    ax, ay = GRID(76.2), GRID(406.4)
+    u_adc = sch.next_ref("U")
+    u_amp = sch.next_ref("U")
+    refs["aadc_amp"], refs["aadc"] = u_amp, u_adc
+    units = {1: ("1", "3", "2", "L", "AO_L_TPC"), 2: ("7", "5", "6", "R", "AO_R_TPC")}
+    for unit, (o, p, n, side, src) in units.items():
+        ux = GRID(ax + (unit - 1) * 76.2)
+        pins = sch.place("Amplifier_Operational", "OPA4197xD", u_amp, "OPA4192IDR", ux, ay,
+                         unit=unit, footprint=FP_SOIC14)
+        lbl(sch, ux, ay, pins, p, f"AADC_{side}_P")
+        lbl(sch, ux, ay, pins, n, f"AADC_{side}_N")
+        lbl(sch, ux, ay, pins, o, f"AADC_{side}_AMP")
+        row = Row(ux - 7.62, ay + 25.4)
+        refs.setdefault("aadc_net", []).extend([
+            R(sch, row, "100k 0.1%", src, f"AADC_{side}_P"),
+            R(sch, row, "13.3k 0.1%", f"AADC_{side}_P", AGND),
+            R(sch, row, "100k 0.1%", "AO_GND_TPC", f"AADC_{side}_N"),
+            R(sch, row, "13.3k 0.1%", f"AADC_{side}_N", f"AADC_{side}_AMP"),
+            R(sch, row, "1k", f"AADC_{side}_AMP", f"AADC_{side}_F"),
+            C(sch, row, "1nF C0G", f"AADC_{side}_F", AGND),
+            C(sch, row, "1uF", f"AADC_{side}_F", f"AADC_VIN{side}"),
+        ])
+    for unit, (o, p, n) in {3: ("8", "10", "9"), 4: ("14", "12", "13")}.items():
+        ux = GRID(ax + (unit - 1) * 76.2)
+        pins = sch.place("Amplifier_Operational", "OPA4197xD", u_amp, "OPA4192IDR", ux, ay,
+                         unit=unit, footprint=FP_SOIC14)
+        lbl(sch, ux, ay, pins, p, AGND)
+        lbl(sch, ux, ay, pins, n, f"AADC_SPARE{unit}_FB")
+        lbl(sch, ux, ay, pins, o, f"AADC_SPARE{unit}_FB")
+    px = GRID(ax + 4 * 76.2)
+    pp = sch.place("Amplifier_Operational", "OPA4197xD", u_amp, "OPA4192IDR", px, ay,
+                   unit=5, footprint=FP_SOIC14)
+    lbl(sch, px, ay, pp, "4", "+12V")
+    lbl(sch, px, ay, pp, "11", "-12V")
+    row = Row(px + 12.7, ay)
+    refs["aadc_amp_caps"] = [C(sch, row, "100nF", "+12V", AGND), C(sch, row, "100nF", AGND, "-12V")]
+
+    # The ADC (TI SLES177B; ruling 159 (g)).
+    x, y = GRID(457.2), GRID(406.4)
+    pins = sch.place("wl-sync", "PCM1808", u_adc, "PCM1808PW", x, y, footprint=FP_PCM)
+    for num, net in {"13": "AADC_VINL", "14": "AADC_VINR", "1": "AADC_VREF", "2": AGND,
+                     "3": P5, "4": P3, "5": DGND, "6": "AADC_SCKI", "7": "AADC_LRCK",
+                     "8": "AADC_BCLK", "9": "AADC_DOUT", "10": "AADC_MD0", "11": "AADC_MD1",
+                     "12": "AADC_FMT"}.items():
+        lbl(sch, x, y, pins, num, net)
+    row = Row(x - 38.1, y + 33.02)
+    refs["aadc_caps"] = [C(sch, row, "100nF", "AADC_VREF", AGND),
+                         C(sch, row, "10uF", "AADC_VREF", AGND, FP_C_BULK),
+                         C(sch, row, "100nF", P5, AGND),
+                         C(sch, row, "10uF", P5, AGND, FP_C_BULK),
+                         C(sch, row, "100nF", P3, DGND),
+                         C(sch, row, "10uF", P3, DGND, FP_C_BULK)]
+    refs["aadc_mode"] = [R(sch, row, "10k", f"AADC_{m}", DGND) for m in ("MD0", "MD1", "FMT")]
+    notes(sch, ['Audio ADC (U82, PCM1808, slave, I2S 24-bit) on task-PC AO 0 (left) and AO 1 (right)',
+          'against AO_GND_TPC: difference amplifier gain 13.3k/100k, 1k + 1nF anti-alias,',
+          '1 uF coupling (ruling 159 (g)).'],
+          GRID(76.2), GRID(469.9))
+
+
+def _links(sch: Sch, refs: dict) -> None:
+    refs["hub_tx"] = sch.next_ref("U")
+    st_transmitter(sch, 76.2, 152.4, refs["hub_tx"], "HUB_TX", sch.next_ref("R"), "56")
+    refs["spk_tx"] = sch.next_ref("U")
+    st_transmitter(sch, 76.2, 228.6, refs["spk_tx"], "SPK_TX", sch.next_ref("R"), "56")
+    refs["hub_rx"] = sch.next_ref("U")
+    st_receiver(sch, 76.2, 304.8, refs["hub_rx"], "HUB_RX", sch.next_ref("R"), "470", P3)
+    notes(sch, ['Hub link (HUB_TX, HUB_RX) and speaker link (SPK_TX): HFBR-1414TZ at about 59 mA',
+          '(56 ohm), HFBR-2412TZ with 470 ohm to +3V3_FIB (rulings 159 (h), (i)).'],
+          GRID(38.1), GRID(340.36))
+
+
+def build() -> tuple[Sch, dict]:
+    root = BREAKOUT_ROOT_SCH.read_text()
+    instance_path = find_sheet_instance_path(root, find_root_uuid(root), SHEETFILE)
+    sch = Sch(project="breakout", instance_path_prefix=instance_path, ref_start=dict(REF_START))
+    refs: dict = {}
+    _mcu(sch, refs)
+    _dacs(sch, refs)
+    _audio(sch, refs)
+    _links(sch, refs)
+    # +5V_FIB has no power_out pin until Task 6 feeds it from the fused branch; +1V1_FIB is
+    # made through L2 from VREG_LX; MCU_VREG_AVDD through the 33 ohm (ruling 159 (j)).
+    for i, net in enumerate((P5, P1V1, "MCU_VREG_AVDD")):
+        sch.power_flag(net, GRID(38.1 + i * 12.7), GRID(25.4))
+    return sch, refs
+
+
+def main() -> dict:
+    sch, refs = build()
+    OUT.mkdir(parents=True, exist_ok=True)
+    path = OUT / "booth-fiber.kicad_sch"
+    path.write_text(sch.render(paper="A1"))
+    write_project_stub(OUT.parent / "breakout.kicad_pro")
+    print(f"wrote {path} ({path.stat().st_size} bytes)")
+    print(f"reference counters: {sch.ref_counters}")
+    return refs
+
+
+if __name__ == "__main__":
+    main()

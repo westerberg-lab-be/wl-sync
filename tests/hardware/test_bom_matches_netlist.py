@@ -175,7 +175,10 @@ ONE_OFF_SOURCING = {
 # and J26 (the booth sensors, now DAC-fed), J29 (misc 2 and 3, now the internal line-out
 # taps) and J57 (the line-out): 8 bodies and the five one-offs.
 # 15 since rev B three-sided (task 3, 2026-12-16): the camera-PC copy bodies J58 and J59.
-SOURCED_ROW_COUNT = 15
+# 31 since rev B three-sided (task 4, 2026-12-16): the booth-fiber sheet's 16 locked parts,
+# C188/C189 (15 pF C0G), J60, L2, Q1/Q2, the 0.1 % R286.. and R287.. rows, R299/R301, SW1,
+# U78, U79, U80/U81, U82, U83, U84/U85, U86 and Y1. Its generic passives carry none.
+SOURCED_ROW_COUNT = 31
 
 
 def _sourcing(row: dict[str, str]) -> tuple[str, str, str]:

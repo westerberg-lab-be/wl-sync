@@ -387,8 +387,12 @@ def _check_mic2_on_ai13(nets: dict[str, list[Node]], values: dict[str, str], ni_
     return f"A_MIC2 records on AI{MIC2_AI} ({ni_conn_ref} pin {pin}) through U34's follower and a 100 ohm, and not at the task PC."
 
 
-def _check_buffer_ic_count(values: dict[str, str]) -> str:
-    ic_refs = {ref for ref, v in values.items() if v == BUFFER_VALUE}
+def _check_buffer_ic_count(values: dict[str, str], nets: dict[str, list[Node]] | None = None) -> str:
+    # Rev B three-sided Task 4: the booth-fiber sheet's audio ADC front end (U83) is an
+    # OPA4192 too, but no buffer; it is the one package with a pin on an AADC_* net, and is
+    # checked by check_breakout_booth_fiber_netlist.py. Set aside here by that, not by its ref.
+    audio = {n.ref for name, nl in (nets or {}).items() if name.startswith("AADC_") for n in nl}
+    ic_refs = {ref for ref, v in values.items() if v == BUFFER_VALUE and ref not in audio}
     check(
         len(ic_refs) == 7,
         f"expected exactly 7 {BUFFER_VALUE} packages (4 for the 16-channel NI bank + 3 for "
@@ -473,7 +477,7 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str]) -> list[str]:
     summary.append(_check_mic2_on_ai13(nets, values, ni_conn_ref))
     summary.append(_check_cam_copies(nets, values))
     summary.append(_check_asymmetry_preserved(nets))
-    summary.append(_check_buffer_ic_count(values))
+    summary.append(_check_buffer_ic_count(values, nets))
     summary.append(_check_spare_tieoff(nets, values))
 
     for rail in ("+12V", "-12V", "AGND"):

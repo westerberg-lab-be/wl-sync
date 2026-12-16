@@ -648,8 +648,10 @@ def _check_dac_inputs(nets: dict[str, list[Node]], values: dict[str, str]) -> st
     """Each of the eight `<src>_DAC` labels is the ONLY input to its stage: the net carries one
     pin of the stage's own input part and no other part's pin (no clamp, no series 1k, no
     connector, no test point). The stage's input part is R44 / R266 (the mics' + leg), U24-U27
-    pin 3 (the INA105s) or R39 / R41 (the PD reconstruction resistors). Task 4 adds the DAC
-    that drives each label."""
+    pin 3 (the INA105s) or R39 / R41 (the PD reconstruction resistors). Task 4's DAC81404s
+    drive each label: one OUT pin and its SENSEP pin per net, checked pin by pin in
+    check_breakout_booth_fiber_netlist.py and tests/hardware/test_booth_fiber.py, so they are
+    set aside here."""
     expect = {
         "A_MIC_DAC": {("R44", "1")}, "A_MIC2_DAC": {("R266", "1")},
         "A_PD1_DAC": {("R39", "1")}, "A_PD2_DAC": {("R41", "1")},
@@ -659,13 +661,13 @@ def _check_dac_inputs(nets: dict[str, list[Node]], values: dict[str, str]) -> st
         expect[f"{name}_DAC"] = {(ina, "3")}
     for net in DAC_NETS:
         check(net in nets, f"missing DAC input net {net!r}")
-        found = {(n.ref, n.pin) for n in nets[net]}
+        found = {(n.ref, n.pin) for n in nets[net] if values.get(n.ref) != "DAC81404RHBT"}
         check(
             found == expect[net],
             f"{net}: expected exactly {sorted(expect[net])} (the stage's own input pin and nothing "
             f"else), found {sorted(found)}",
         )
-    return "All 8 <src>_DAC nets carry exactly their stage's one input pin and nothing else."
+    return "All 8 <src>_DAC nets carry exactly their stage's one input pin and, besides the DAC, nothing else."
 
 
 def _check_no_coax_side(nets: dict[str, list[Node]], values: dict[str, str]) -> str:

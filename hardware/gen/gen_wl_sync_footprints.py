@@ -704,6 +704,59 @@ def build_dsub37() -> str:
     return text.rstrip("\n") + "\n"
 
 
+# ---------------------------------------------------------------------------
+# 6. HFBR_ST_Tx / HFBR_ST_Rx -- Broadcom HFBR-1414TZ / HFBR-2412TZ, threaded ST port
+#    (rev B three-sided, Task 4, 2026-12-16; [hfbr_st_nut] in datasheet-params.toml)
+# ---------------------------------------------------------------------------
+# Read from AV02-0176EN p.10, the threaded-ST drawing (top and front views): two rows of four
+# pins, 2.54 mm pitch, symmetric about the port axis; column A (pins 1-4) 3.81 mm from the
+# body's back face, column B (pins 8-5) 2.54 mm nearer the port. Origin: pin column A on the
+# port axis; +X toward the port. The body's front face (the thread's root, 8.89 mm from column
+# A) is the board's EDGE DATUM: the board edge and the panel's inner face sit there, and the
+# 5.1 mm thread passes a wall of up to 2.8 mm with the HFBR-4411Z washer and nut on it (p.4,
+# p.13). Pins 1, 4, 5 and 8 are the port's; the transmitter and receiver share the drawing, so
+# one builder serves both. Every hole is the board's 1.1 mm (p.10 asks for 1.02 mm minimum).
+def hfbr_st_pad_positions(p: dict | None = None) -> dict[str, tuple[float, float]]:
+    p = p or _params()["hfbr_st_nut"]
+    pitch, col_b = p["pin_pitch_mm"], p["row_spacing_mm"]
+    ys = [-1.5 * pitch, -0.5 * pitch, 0.5 * pitch, 1.5 * pitch]
+    pos = {str(i + 1): (0.0, y) for i, y in enumerate(ys)}            # 1..4, column A
+    pos.update({str(8 - i): (col_b, y) for i, y in enumerate(ys)})    # 8..5, column B
+    return pos
+
+
+def build_hfbr_st(kind: str) -> str:
+    assert kind in ("tx", "rx"), kind
+    p = _params()["hfbr_st_nut"]
+    modname = "HFBR_ST_Tx" if kind == "tx" else "HFBR_ST_Rx"
+    part = "HFBR-1414TZ transmitter" if kind == "tx" else "HFBR-2412TZ receiver"
+    drill, pad = p["board_drill_mm"], p["board_pad_mm"]
+    back = -p["back_face_to_column_a_mm"]
+    datum = p["column_a_to_body_front_mm"]
+    half_w = p["body_width_mm"] / 2
+    thread_end = datum + p["thread_length_mm"]
+    nose_end = datum + p["nose_beyond_datum_mm"]
+    port_r = p["port_diameter_mm"] / 2
+    els = [fp_text_ref(datum / 2, -half_w - 1.5), fp_text_val(datum / 2, half_w + 1.5, modname)]
+    for num, (x, y) in hfbr_st_pad_positions(p).items():
+        els.append(fp_pad(num, x, y, pad, drill, "rect" if num == "1" else "circle"))
+    els += [
+        fp_rect(back, -half_w, datum, half_w, "F.Fab", 0.1),                 # body
+        fp_rect(datum, -port_r, thread_end, port_r, "F.Fab", 0.1),           # thread
+        fp_rect(thread_end, -port_r * 0.7, nose_end, port_r * 0.7, "F.Fab", 0.1),  # nose
+        fp_line(datum, -half_w - 2.0, datum, half_w + 2.0, "Dwgs.User", 0.15),     # edge datum
+        f'\t(fp_text user "ST datum: board edge" (at {_fmt(datum + 0.8)} {_fmt(-half_w - 2.5)} 90) '
+        f'(layer "Dwgs.User") (effects (font (size 0.8 0.8) (thickness 0.12))))',
+        fp_rect(back - 0.5, -half_w - 0.5, datum, half_w + 0.5, "F.CrtYd", 0.05),
+        fp_rect(back - 0.12, -half_w - 0.12, datum, half_w + 0.12, "F.SilkS", 0.12),
+    ]
+    descr = (f"Broadcom {part}, threaded ST port (3/8-32 UNEF), 8 pins 2.54 mm, "
+             f"AV02-0176EN p.10; body front face = board edge datum at x = {datum:g} mm; "
+             f"thread {p['thread_length_mm']:g} mm passes a wall up to {p['max_wall_mm']:g} mm with the "
+             f"HFBR-4411Z nut and washer (p.4, p.13)")
+    return assemble(modname, descr, "fiber optic ST HFBR Broadcom", els)
+
+
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     parts = [
@@ -712,6 +765,8 @@ def main() -> None:
         ("MiniXLR_TA5M_Panel.kicad_mod", build_minixlr(5, "MiniXLR_TA5M_Panel", "TB5M"), 5),
         ("BNC_Dual_RA_Isolated.kicad_mod", build_bnc_dual(), 4),
         (f"{dsub37_modname()}.kicad_mod", build_dsub37(), 39),     # 37 contacts and 2 SH
+        ("HFBR_ST_Tx.kicad_mod", build_hfbr_st("tx"), 8),
+        ("HFBR_ST_Rx.kicad_mod", build_hfbr_st("rx"), 8),
     ]
     for filename, text, n_pads in parts:
         modname = filename[: -len(".kicad_mod")]

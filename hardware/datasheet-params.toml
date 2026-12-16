@@ -584,7 +584,7 @@ feeds = ["AMD1 goal 1"]
 # not tied to the netlist; this section replaces them, and tests/hardware/test_netlist.py
 # test_pm12v_budget_within_fuses re-derives every count below from the netlist, so a part added
 # on either rail fails the margin test instead of leaving this table stale. Task 6 adds the
-# DACs' share (their datasheets are not in the prefab folder yet).
+# DACs' share (their datasheets are not in the prefab folder yet). Task 4 added it (below).
 #
 # The rails: +12V is the external supply through F2 and D1 (SS14); -12V through F3 and D2.
 # F1 (the fan feed) is a separate branch off P12_RAW and is not on +12V.
@@ -604,13 +604,23 @@ lm339_icc_max_ma = 2.5           # [lm339], TI SLCS006Z p.1 and p.11 (PDF): four
                                  # of its sections are used, so U54's three freed sections (rev B three-sided Task 2)
                                  # take nothing off the rail; only U76's removal (plan Task 5) would.
 lm339_icc_typ_ma = 1.0
+# Rev B three-sided Task 4: the two DAC81404s (U80, U81) take AVDD from +12V and AVSS from -12V.
+# TI SLASEH2A p.12, normal mode, internal reference, all channels at full scale: AIDD 8 mA max,
+# AISS 8 mA max. No typical is given; [engineering judgment] (ruling 159 (c)): the maximum is
+# used for both. Their DVDD and IOVDD are on +5V_FIB and +3V3_FIB, not these rails.
+dac81404_aidd_max_ma = 8.0
+dac81404_aiss_max_ma = 8.0
+dac81404_aidd_typ_ma = 8.0
+dac81404_aiss_typ_ma = 8.0
 amps_per_quad = 4                # every OPA4197/OPA4192 amplifier draws IQ, tied off or not
 # Signal-output load, both rails, per loaded output: [engineering judgment], a bound, not a datasheet
 # figure. 5 V peak into 10 kohm. No output on these rails sees a DC load under 10 kohm: the mics' DA
 # stage 20 k (R45 + R46), the INA105 outputs a 10 k comparator series resistor and high-impedance
 # buffers, the buffers a 100 ohm into the NI. Counted on BOTH rails (a signal swings both ways).
 # Loaded outputs: 12 INA105, 3 per OPA4197 package (difference receiver and two Sallen-Key
-# sections; the fourth unit is an unloaded follower), and one per *_NI_BUF / *_TPC_BUF net.
+# sections; the fourth unit is an unloaded follower), and one per *_NI_BUF / *_TPC_BUF net;
+# Task 4 adds the DAC81404s' 8 channels (into 20 k or the INA105's 50 k) and U83's two
+# difference amplifiers (AADC_L_AMP, AADC_R_AMP, into 1 k and the PCM1808's input).
 signal_load_ma_per_output = 0.5
 # D40 and D41, the rail-good LEDs, each through 2.2 kohm (R192, R193): V_rail / R, with the rail at
 # its maximum and the resistor at -1 %, LED drop taken as 0 V (a bound). Typical: 12.0 V / 2.2 k.
@@ -632,15 +642,16 @@ u2_v_in_min_v = 10.8             # [ih_series] 12 V -10 %
 u2_in_max_ma = 77.6              # 20 + 2 x 15.45 x 16.5 / (0.82 x 10.8)
 u2_in_typ_ma = 38.6              # 20 + 2 x 15 x 6.1 / (0.82 x 12)
 # Totals (F2 sees p12, F3 sees n12), reproduced by test_pm12v_budget_within_fuses:
-#   +12V max = 12 x 2.0 + 36 amps x 1.5 + 2 x 2.5 + 42 x 0.5 + 6.06 + 77.6   = 187.6 mA
-#   -12V max = 12 x 2.0 + 36 amps x 1.5 +             42 x 0.5 + 6.06         = 105.1 mA
-p12_typ_ma = 100.1
-p12_max_ma = 187.6
-n12_typ_ma = 59.5
-n12_max_ma = 105.1
+#   +12V max = 12 x 2.0 + 40 amps x 1.5 + 2 x 2.5 + 2 x 8.0 + 52 x 0.5 + 6.06 + 77.6   = 214.6 mA
+#   -12V max = 12 x 2.0 + 40 amps x 1.5 +           2 x 8.0 + 52 x 0.5 + 6.06         = 132.1 mA
+# (Task 4: U83, the audio ADC's OPA4192, adds 4 amplifiers; the DACs 2 x 8 mA; outputs 42 -> 52.)
+p12_typ_ma = 120.1
+p12_max_ma = 214.6
+n12_typ_ma = 79.5
+n12_max_ma = 132.1
 f2_f3_hold_35c_a = 0.4435        # [polyfuse_1206l050] i_hold_vs_ambient_a, interpolated 23 C 0.50 and 40 C 0.42 at 35 C
-f2_margin = 2.36                 # 0.4435 / 0.1876
-f3_margin = 4.22                 # 0.4435 / 0.1051
+f2_margin = 2.07                 # 0.4435 / 0.2146
+f3_margin = 3.36                 # 0.4435 / 0.1321
 margin_floor = 1.5               # AMD2 section 8's floor for any added load
 # What changed against e7f0248 (the contract before Task 2): removed U22 (OPA2197, 2 amplifiers,
 # 3.0 mA a rail), U28 (INA105, 2.0 mA), their 2 + 1 outputs' signal loads and MISC1's task-PC
@@ -656,7 +667,12 @@ floor: 0.4435 / 1.5 - 0.1876 = 108 mA on +12 V, 190 mA on -12 V.
 The largest single term is U2's input current (77.6 mA), which exists only if R258/R259 are
 fitted to their 25 %-of-rating bound; without them it is about 38 mA. Taking U2 at the part's
 full 2 W rating (226 mA in) would leave only 1.32x on +12 V, which the isolated load cannot
-reach: two INA105s and two regulators draw about 6 mA a rail."""
+reach: two INA105s and two regulators draw about 6 mA a rail.
+
+Rev B three-sided Task 4 (2026-12-16): the booth-fiber sheet adds the two DAC81404s (8 mA a
+rail each at their maximum), U83 (OPA4192, 6 mA a rail) and ten loaded outputs (5 mA a rail).
++12 V is now 214.6 mA max (2.07x on F2), -12 V 132.1 mA (3.36x on F3), both over the 1.5x floor.
+Headroom left at the floor: 0.4435 / 1.5 - 0.2146 = 81 mA on +12 V, 164 mA on -12 V."""
 
 # ---------------------------------------------------------------------------
 # Sensors and instruments
@@ -1933,3 +1949,332 @@ note = """The board edge is at the flange's FRONT face (hole pattern, "EDGE OF P
 panel's inner face is at the board edge (M-9), so the flange meets the panel unless something
 keeps it off: the enclosure puts a G-10 gasket in a pocket in the panel's inner face, and the
 shroud and hex screws pass one opening with clearance (constraints Open question 19)."""
+
+# ---------------------------------------------------------------------------
+# Rev B three-sided, Task 4 (2026-12-16): the booth-fiber sheet. ST fiber parts, the
+# microcontroller, the 8 hub DAC channels, the audio ADC and the recording NI's input.
+# Every PDF below is in the git-ignored prefab folder
+# (.superpowers/sdd/2026-11-22-breakout-routing/prefab/datasheets/); none is copied into this
+# repository. "p." is the PDF page.
+# ---------------------------------------------------------------------------
+
+[hfbr_1414tz]
+part = "Broadcom HFBR-1414TZ, 820 nm fiber-optic transmitter, threaded ST port, plastic (T option)"
+document = "Broadcom AV02-0176EN, HFBR-14xxZ and HFBR-24xxZ Series Data Sheet"
+document_sha256 = "c835e8dc8297f8c34af26f1a6eb9630bbb84c1fd0a8daa109892c0ced6c9158a"
+document_file = "broadcom-hfbr-0400z/AV02-0176EN.pdf"
+# Pins (p.19, Figure 2 and the transmitter pin table): 2, 6 and 7 anode, 3 cathode. Pins 1, 4, 5
+# and 8 are the port's: on the plastic T option they carry nothing; on the conductive C and M
+# options they are "ELECTRICALLY CONNECTED" to the port (p.4). The board grounds them on DGND,
+# which is the right connection for either option (ruling 159 (m)).
+anode_pins = ["2", "6", "7"]
+cathode_pin = "3"
+port_pins = ["1", "4", "5", "8"]
+if_dc_abs_max_ma = 100.0         # p.20, Absolute Maximum Ratings, IFdc
+vf_min_v = 1.48                  # p.20, VF at IF = 60 mA dc, -40..85 C
+vf_typ_v = 1.70
+vf_max_v = 2.09
+pt62_min_dbm_25c_60ma = -15.0    # p.21, HFBR-14x4Z, 62.5/125 um, 25 C, IF = 60 mA
+pt62_min_dbm_full_temp_60ma = -16.0   # p.15 text: "guaranteed ... -16.0 dBm (for driver current of 60 mA) over the entire temperature range"
+opb62_min_db = 8.0               # p.14, OPB62.5 with HFBR-14x4Z/24x2Z at IF = 60 mA
+data_rate_max_mbaud = 5.0        # p.14, Data Rate, DC to 5 Mbaud
+led_aging_loss_db = 1.5          # p.15: "an additional loss of about 1.5 dB"
+drive_formula = "R1 = (VCC - VF) / IF"   # p.15, 5-Mbaud Logic Link Design
+# The board's drive (st_transmitter, ruling 159 (h)): +5V_FIB through R to the anode, the cathode
+# switched to DGND by an AO3400A whose gate is the MCU's (or comparator's) line, with 100k to DGND.
+r_drive_ohms = 56.0
+r_drive_part = "Yageo RT2010FKE0756RL, 56 ohm 1 % 1/2 W 2010 thin film"
+supply_v = [4.75, 5.25]          # [engineering judgment]: +5V_FIB taken at +-5 % (Task 6 derives the real window)
+if_typ_ma = 58.9                 # (5.00 - 1.70) / 56
+if_max_ma = 68.0                 # (5.25 - 1.48) / (56 x 0.99)
+if_min_ma = 47.0                 # (4.75 - 2.09) / (56 x 1.01)
+r_drive_dissipation_max_w = 0.256    # 68.0 mA^2 x 55.44 ohm; RT2010 is 1/2 W (yageo RT V.17 p.5-6)
+link_budget_at_if_min_db = 6.9   # 8.0 + 10 log10(47.0 / 60): output power taken proportional to IF (p.24 Figure 10's normalised curve is linear in this range)
+feeds = ["AMD2 goal 1", "Task 5", "Task 6", "Task 18"]
+stock = "DigiKey 3028, Newark 3430 (2026-12-16)"
+
+[hfbr_2412tz]
+part = "Broadcom HFBR-2412TZ, 5 MBd TTL fiber-optic receiver, threaded ST port, plastic (T option)"
+document = "Broadcom AV02-0176EN, HFBR-14xxZ and HFBR-24xxZ Series Data Sheet"
+document_sha256 = "c835e8dc8297f8c34af26f1a6eb9630bbb84c1fd0a8daa109892c0ced6c9158a"
+# Pins (p.25-27): 2 VCC, 6 DATA (open collector), 3 and 7 COMMON; 100 nF from pin 2 to pin 3.
+vcc_pin = "2"
+data_pin = "6"
+common_pins = ["3", "7"]
+port_pins = ["1", "4", "5", "8"]
+vcc_range_v = [4.75, 5.25]       # p.26, Electrical/Optical Characteristics conditions
+io_abs_max_ma = 25.0             # p.26, Absolute Maximum Ratings, Output Current
+vo_abs_max_v = 18.0
+vol_max_v = 0.5                  # p.26, at IO = 8 mA, PR > -24 dBm
+vol_test_current_ma = 8.0
+icch_max_ma = 6.3                # p.26, VCC = 5.25 V, PR < -40 dBm
+iccl_typ_ma = 6.2                # p.26, VCC = 5.25 V, PR > -24 dBm
+iccl_max_ma = 10.0
+bypass_nf = 100.0
+# The board's pull-up (st_receiver, ruling 159 (i)): 470 ohm to +3V3_FIB, so the MCU pin never
+# sees more than its own IOVDD: (3.465 - 0) / (470 x 0.99) = 7.45 mA worst, under the 8 mA at
+# which VOL max 0.5 V is specified, and 0.5 V is under the RP2350's VIL max 0.8 V ([rp2350]).
+pullup_ohms = 470.0
+pullup_rail = "+3V3_FIB"
+pullup_i_max_ma = 7.45
+feeds = ["AMD2 goal 1", "Task 5", "Task 6", "Task 18"]
+stock = "DigiKey 2029, Newark 3756 (2026-12-16)"
+
+[hfbr_st_nut]
+part = "Broadcom HFBR-4411Z ST panel hardware (nut and washer), and the threaded ST port's drawing"
+document = "Broadcom AV02-0176EN, HFBR-14xxZ and HFBR-24xxZ Series Data Sheet"
+document_sha256 = "c835e8dc8297f8c34af26f1a6eb9630bbb84c1fd0a8daa109892c0ced6c9158a"
+# p.10, threaded ST port drawing (top and front views, read from the rendered page). Two rows
+# of four pins 2.54 apart; column A (pins 1-4) is 3.81 mm from the body's back face, column B
+# (pins 8-5) 2.54 mm nearer the port; rows at 2.54 pitch symmetric about the port axis.
+pin_pitch_mm = 2.54
+row_spacing_mm = 2.54
+back_face_to_column_a_mm = 3.81
+body_depth_mm = 12.7             # back face to the body's front face (the thread's root)
+body_width_mm = 12.7
+column_a_to_body_front_mm = 8.89 # 12.7 - 3.81: the board's edge datum (ruling 159 (n))
+thread = "3/8-32 UNEF-2A"
+thread_length_mm = 5.1           # p.10, body front face to the end of the thread
+nose_beyond_datum_mm = 14.5      # p.10, overall 27.2 less the 12.7 body
+port_axis_height_mm = 5.1        # above the seating plane
+port_diameter_mm = 7.1
+lead_rect_mm = [0.51, 0.38]      # pins 1, 4, 5 and 8 (p.10)
+lead_round_dia_mm = 0.46         # pins 2, 3, 6 and 7 (p.10)
+finished_hole_min_mm = 1.02      # p.10, recommended PCB hole, all eight
+board_drill_mm = 1.1             # the board's own: over 1.02, one drill size for all eight
+board_pad_mm = 1.8
+max_wall_mm = 2.8                # p.4: "Maximum wall thickness when using nuts and washers from the HFBR-4411Z hardware kit is 2.8 mm (0.11 in.)"
+nut_thickness_mm = 1.65          # p.13, HFBR-4411Z hex nut
+nut_across_flats_mm = 12.70
+washer_thickness_mm = 0.46       # p.13
+washer_od_mm = 14.27
+# 2.8 + 0.46 + 1.65 = 4.91 mm <= 5.1 mm of thread: the nut is fully engaged at the thickest wall.
+stock = "HFBR-4411Z: DigiKey 105, Newark 13 (2026-12-16)"
+feeds = ["AMD2 goal 1", "Task 8", "Task 17"]
+
+[rp2350]
+part = "Raspberry Pi RP2354A (RP2350A die with 2 MB stacked flash), QFN-60 7x7 mm"
+document = "Raspberry Pi RP2350 Datasheet (rp2350-datasheet.pdf) and Hardware design with RP2350 (build 06a7f75e58a1, 2026-08-20)"
+document_sha256 = "b048edd5bed92643912697e04c70f3e482c9b7db88375863d21faf1cae09c537"
+guide_sha256 = "cef88bc7d87e67b4262ee15f2b94b03566667143f4e8daf6931828bef6408059"
+mpn = "RP2354A"
+stock = "DigiKey SC1511-A4 4937 (2026-12-16); Newark none"
+internal_flash = true            # datasheet p.14 (RP2354A) and p.1342: QSPI_IOVDD must be 3.3 V
+qspi_iovdd_v = 3.3
+symbol = "MCU_RaspberryPi:RP2354A"
+footprint = "Package_DFN_QFN:QFN-60-1EP_7x7mm_P0.4mm_EP3.4x3.4mm"
+# Crystal (guide p.14): ABM8-272-T3, 12 MHz, CL 10 pF; two 15 pF load capacitors (7.5 pF in
+# series plus about 3 pF stray, 10.5 pF) and a 1 kohm series resistor on XOUT.
+crystal_mpn = "ABM8-272-T3"
+crystal_mhz = 12.0
+crystal_load_pf = 10.0
+crystal_cap_pf = 15.0
+crystal_series_r_ohms = 1000.0
+# Core regulator (guide p.6-8): L 3.3 uH AOTA-B201610S3R3-101-T, 4.7 uF on VREG_VIN, on the
+# 1.1 V output (DVDD) and on VREG_AVDD, with 33 ohm feeding VREG_AVDD.
+inductor_mpn = "AOTA-B201610S3R3-101-T"
+inductor_uh = 3.3
+vreg_cap_uf = 4.7
+vreg_avdd_r_ohms = 33.0
+vreg_lx_max_ma = 200.0           # datasheet p.16, VREG_LX
+decoupling_nf = 100.0            # guide p.9: "100 nF capacitor per power pin"; pins 53 and 54 share one
+# Boot (guide p.11-12): QSPI_SS through 1 kohm to a USB_BOOT button to ground; kept on an
+# RP2354 "so that we can still enter USB boot mode".
+bootsel_series_r_ohms = 1000.0
+run_internal_pullup_kohm = 50.0  # datasheet p.18: "about 50 kOhm"; the board adds 10 k (brief)
+run_pullup_ohms = 10000.0
+swd_connector = "JST SM03B-SRSS-TB: pin 1 SWCLK, 2 GND, 3 SWDIO (guide p.18 and the p.21 schematic)"
+# Pads (datasheet p.1331-1332, Table 1673): FT pins draw "very little current ... whilst it is
+# below 3.63 V and IOVDD is 0 V"; IIN 1 uA max (Table 1683, p.1337). GPIO0-25 are FT; GPIO26-29
+# are the ADC pins and not FT, and are left unconnected.
+ft_unpowered_max_v = 3.63
+i_in_leak_max_ua = 1.0
+vil_max_v = 0.8                  # Table 1683, IOVDD = 3.3 V
+vih_min_v = 2.0
+vol_max_v = 0.4                  # Table 1683, at the selected drive (4 mA default)
+# Pin functions (datasheet p.541, Table 677): GPIO4/5 are I2C0 SDA/SCL; GPIO16-19 SPI0
+# RX/CSn/SCK/TX; GPIO13 CLOCK GPOUT0; every GPIO0-29 reaches PIO0-2.
+i2c_role = "target (DW_apb_i2c slave mode, p.905; IC_SAR p.915)"
+i2c_address_7bit = "0x2A"        # [engineering judgment] ruling 159 (e): not [mcp4728]'s 0x60
+i2c_sda_gpio = 4
+i2c_scl_gpio = 5
+# Currents from +3V3_FIB (datasheet p.1345, Table 1693, typical): hello_serial 14.69 mA
+# VREG_VIN + 0.216 VREG_AVDD + 0.506 IOVDD + 0.022 QSPI_IOVDD + 0.001 ADC + 0.062 OTP = 15.5 mA.
+# The datasheet gives no maximum ([engineering judgment] 60 mA, ruling 159 (l)): both cores at
+# full clock, the I/O outputs driving the link MOSFET gates, the DAC SPI and the I2S bus.
+i_typ_ma = 15.5
+i_max_ma = 60.0
+iovdd_max_ma = 100.0             # Table 1683 area, IIOVDD_MAX (p.1338); QSPI 20 mA
+feeds = ["AMD2 section 7", "Task 6"]
+
+[ld1117_fib]
+# U79, +5V_FIB -> +3V3_FIB for the fiber branch. The same part as U1 ([plus5v_budget] logic
+# branch; STMicro LD1117 datasheet, prefab LD1117.pdf, sha256 4fd8415a...0364348).
+part = "STMicroelectronics LD1117S33TR"
+document_sha256 = "4fd8415a20d932fdc1de5be99e1aa5d2af1546f05c0a785a047ff93420364348"
+iq_typ_ma = 5.0                  # p.6
+iq_max_ma = 10.0
+c_out_min_uf = 10.0              # p.1: 10 uF output capacitor for stability
+dropout_max_v = 1.15             # at 500 mA; the branch draws under 100 mA
+stock = "DigiKey 15888 (2026-12-16); Newark 0"
+
+[hub_dac]
+part = "Texas Instruments DAC81404RHBT, quad 16-bit, +-5 V range, internal 2.5 V reference, x2"
+document = "TI SLASEH2A, DAC81404/DAC61404, November 2020, revised May 2021, 53 pages"
+document_sha256 = "68fb0f5dcdc3272c4d01e6dfcce589f2b0dd7c06c7f5d4ea08ca1e193935e13f"
+document_file = "dac81404/dac81404.pdf"
+url = "https://www.ti.com/lit/ds/symlink/dac81404.pdf"
+retrieved = "2026-12-16"
+stock = "DigiKey 976 (296-DAC81404RHBTCT-ND), 2026-12-16; Newark carries no TI parts"
+mpn = "DAC81404RHBT"
+footprint = "Package_DFN_QFN:Texas_RHB0032E_VQFN-32-1EP_5x5mm_P0.5mm_EP3.45x3.45mm"   # p.50 RHB0032E
+channels = 8
+range_v = [-5.0, 5.0]            # p.8, VOUT, the +-5 V range; 20 % overrange +-6 V is not used
+overrange_v = [-6.0, 6.0]
+headroom_v = 1.5                 # p.8, to AVSS and AVDD for 5.5 V < AVDD, +-15 mA
+avdd_v = 12.0                    # +12V and -12V (AMD2 section 8: the budgets take the DACs)
+avss_v = -12.0
+dvdd_v = [4.5, 5.5]              # p.6, recommended; DVDD on +5V_FIB
+iovdd_v = [1.7, 5.5]             # IOVDD on +3V3_FIB
+tue_pct_fsr = 0.05               # p.7, bipolar ranges, -40..125 C
+offset_error_pct_fsr = 0.05      # p.7
+gain_error_pct_fsr = 0.06        # p.7
+fsr_v = 10.0
+# The stack below takes offset + gain error (0.11 % FSR = 11 mV), not TUE's 0.05 %: the larger.
+dac_error_v = 0.011
+z_out_negative_fs_ohms = 25.0    # p.8, VOUT dc output impedance at negative full scale (typical)
+settling_us = 7.0                # p.9, 5-V span, 1/4 to 3/4 scale, to +-2 LSB
+settling_10v_us = 8.0            # p.9, 10-V span
+t_dacwait_us = 2.4               # p.13
+f_sclk_max_mhz = 50.0            # p.13, IOVDD >= 2.7 V
+c_load_max_nf = 2.0              # p.8, CCOMPx floating
+refio_cap_nf = 150.0             # p.4, "Connect a 150-nF capacitor"
+bypass_nf = 100.0                # p.43: "A 0.1-uF ceramic capacitor must be connected close to each power-supply pin"
+bulk_uf = 10.0                   # p.43: "a 4.7-uF or 10-uF bulk capacitor is recommended for each power supply"
+aidd_max_ma = 8.0                # p.12, normal mode, internal reference (AVDD = 15 V, all at full scale)
+aiss_max_ma = 8.0
+aidd_typ_ma = 8.0                # [engineering judgment]: p.12 gives no typical; the maximum is used
+didd_max_ma = 8.0                # p.12, DVDD
+iiovdd_max_ma = 0.1              # p.12, SCLK toggling at 1 MHz
+power_on = "POR: outputs to ground through 10 kohm, channels and reference powered down until configured; 1 ms POR delay (p.30)"
+clear_code = "midscale, 0 V in bipolar ranges (p.29)"
+sequencing = "There is no sequencing requirement for the power supplies (p.43)"
+# Channel map (ruling 159 (c)): U80 A-D = A_MIC, A_MIC2, A_ACC, A_JOY_X; U81 A-D = A_JOY_Y,
+# A_PD1, A_PD2, A_AMB. Remote sense: SENSEPx tied to OUTx at the part, SENSENx to AGND.
+#
+# The link-lost sentinel (AMD2 goal 2; the controller's ruling, recorded as ruling 159 (a)):
+sentinel_v = -5.0                # every DAC on link loss: code 0, negative full scale
+clamp_floor_v = -4.75            # the firmware clamps every real sample to >= -4.75 V at the NI pin
+threshold_v = -4.90              # the reader: a reading <= -4.90 V is "not measured"
+normal_span_v = [-4.75, 4.75]    # the firmware scales real signals inside this
+# The worst-case stack (tests/hardware/test_booth_fiber.py test_sentinel_threshold_margins):
+temp_excursion_c = 60.0          # [engineering judgment]: 25 C to 85 C for every drift term
+opa4192_vos_max_uv = 75.0        # TI SBOS620E (OPAx192) p.8, VOS max -40..125 C (drift included)
+opa4192_ib_max_na = 5.0          # p.8, IB max -40..125 C
+opa4197_vos_max_uv = 100.0       # TI SBOS737C p.7, VOS max at 25 C (VS = +-18 V row)
+opa4197_vos_drift_uv_per_c = 4.5 # p.7, dVOS/dT max, -40..125 C
+opa4197_ib_max_na = 5.0          # p.7, IB max -40..125 C
+ina105_vos_max_uv = 500.0        # TI SBOS145B p.5, KU, RTO
+ina105_vos_drift_uv_per_c = 20.0 # p.5, KU, RTO
+# Every other figure is read where it already lives: [ina105] gain_error_max_pct and
+# internal_resistor_kohm, [ni_x_ai] accuracy, and the resistor values and tolerances in the netlist.
+acc_trig_at_sentinel = """undefined by the datasheet: with A_ACC at -5.0 V the LM339's IN4+ (U54 pin 11) is
+pulled below V- (AGND) through R117, and SLCS006Z says 'When the voltage at either input goes
+negative by more than 0.3V, the output can be incorrect' (p.7 note 1; p.5 note 5). Firmware-plan
+requirement (ruling 159 (p)): an ACC_TRIG edge while A_ACC reads <= -4.90 V at the recording NI
+is 'not measured', the same as the sample itself."""
+ni_accuracy_v = 0.00113          # [ni_x_ai] accuracy at full scale, +-5 V range
+# Results over the 8 channels (reproduced by the test, to 1 mV):
+# per channel, sentinel / clamp (V): A_MIC and A_MIC2 -4.9698 / -4.7735 (the 0.1 % difference
+# receiver, +-0.2 % gain, and three OPA4197 stages); A_ACC, A_AMB, A_JOY_X, A_JOY_Y -4.9823 /
+# -4.7651 (INA105 gain error and offset); A_PD1, A_PD2 -4.9878 / -4.7622. Each includes the DAC's
+# 11 mV, its 25 ohm at negative full scale into the stage's load (20 k, 50 k or none) and the
+# NI's 1.13 mV. Margins: 69.8 mV under the threshold for the sentinel, 126.5 mV over it for a
+# clamped sample.
+sentinel_worst_reading_v = -4.970
+clamp_worst_reading_v = -4.773
+feeds = ["AMD2 goal 2", "Task 6", "firmware plan"]
+
+[audio_adc]
+part = "Texas Instruments PCM1808PW, stereo 24-bit audio ADC, I2S, TSSOP-14"
+document = "TI SLES177B, PCM1808, April 2006, revised August 2015, 32 pages"
+document_sha256 = "4ac1a7ec0c05ee972ba52ad8ebbd7cc661ce1c4dff59cf33429b684ca0595547"
+document_file = "pcm1808/pcm1808.pdf"
+url = "https://www.ti.com/lit/gpn/pcm1808"
+retrieved = "2026-12-16"
+mpn = "PCM1808PW"
+stock = "DigiKey 663 (296-19773-ND, tube), 2026-12-16; PCM1808PWR 0; Newark none"
+footprint = "Package_SO:TSSOP-14_4.4x5mm_P0.65mm"
+# Pins (p.3): 1 VREF, 2 AGND, 3 VCC, 4 VDD, 5 DGND, 6 SCKI, 7 LRCK, 8 BCK, 9 DOUT, 10 MD0,
+# 11 MD1, 12 FMT, 13 VINL, 14 VINR.
+vcc_v = [4.5, 5.5]               # p.4, recommended; VCC on +5V_FIB
+vdd_v = [2.7, 3.6]               # VDD on +3V3_FIB
+agnd_dgnd_abs_max_v = 0.1        # p.4
+vin_abs_max = "-0.3 V to VCC + 0.3 V"   # p.4
+full_scale_vpp_per_vcc = 0.6     # p.6, Input voltage 0.6 VCC Vp-p
+input_impedance_kohm = 60.0      # p.6
+icc_typ_ma = 8.6                 # p.6, 48 kHz
+icc_max_ma = 11.0
+idd_typ_ma = 5.9
+idd_max_ma = 8.0
+mode = "slave (MD1 = MD0 = Low, 256/384/512 fs autodetect, p.16 Table 2); FMT Low = I2S 24-bit (Table 3)"
+control_pin_r_kohm = 10.0        # p.20: 10 kohm to VDD or GND
+coupling_cap_uf = 1.0            # p.19 Figure 26 note 1: 1 uF gives 2.7 Hz with 60 kohm
+aa_filter = "100 ohm and 0.01 uF to 1 kohm and 1000 pF (p.21, 10.1.3)"
+aa_r_ohms = 1000.0
+aa_c_nf = 1.0
+vref_caps = "0.1 uF + 10 uF to AGND (p.21, 10.1.4)"
+# The source: the task PC's NI PCIe-6343 AO 0/1, +-10 V, 0.2 ohm (NI PXIe-6343 specifications
+# p.13, Output range and Output impedance; [task_pc_input_pulldown]'s document).
+ao_range_v = 10.0
+ao_output_impedance_ohm = 0.2
+# The attenuating difference amplifier (ruling 159 (g)): OPA4192, R_in 100k, R_g 13.3k, both 0.1 %,
+# on the raw AO_x_TPC and AO_GND_TPC; gain 13.3 / 100 = 0.133, then 1k into the 60 kohm input.
+r_in_ohms = 100000.0
+r_g_ohms = 13300.0
+gain = 0.1308                    # 0.133 x 60 / 61
+full_scale_used_vpp = 2.62       # 20 V x 0.1308
+full_scale_available_vpp = 2.70  # 0.6 x VCC min 4.5 V
+feeds = ["AMD2 section 7", "Task 6"]
+
+[booth_fiber_supply]
+# Rev B three-sided Task 4 (2026-12-16): what the booth-fiber sheet draws from +5V_FIB, for Task 6
+# to fuse and budget. Per part, typical / maximum, mA; each figure's source is the named section.
+# +3V3_FIB (U79's output):
+#   U78 RP2354A           15.5 / 60.0   [rp2350] i_typ_ma, i_max_ma ([engineering judgment] max, ruling 159 (l))
+#   U80, U81 IOVDD         0.2 / 0.2    [hub_dac] iiovdd_max_ma x 2 (no typical given; the maximum)
+#   U82 PCM1808 VDD        5.9 / 8.0    [audio_adc] idd_typ_ma, idd_max_ma
+#   R303 HUB_RX pull-up    3.5 / 7.45   [hfbr_2412tz] pullup_i_max_ma; typical at 50 % low
+#   R283, R285 pull-ups    0.0 / 0.7    3.465 V / 10 k each, only while RUN or FAULT is held low
+#   total                 25.1 / 76.4
+# +5V_FIB:
+#   U79 LD1117S33         30.1 / 86.4   the +3V3_FIB total plus [ld1117_fib] iq_typ_ma / iq_max_ma
+#   U80, U81 DVDD         16.0 / 16.0   [hub_dac] didd_max_ma x 2 ([engineering judgment] typical = maximum, ruling 159 (c))
+#   U82 PCM1808 VCC        8.6 / 11.0   [audio_adc] icc_typ_ma, icc_max_ma
+#   U84, U85 HFBR-1414TZ 117.8 / 136.0  [hfbr_1414tz] if_typ_ma, if_max_ma x 2, lit continuously
+#                                       (a UART line idles high, and high lights the LED)
+#   U86 HFBR-2412TZ        6.2 / 10.0   [hfbr_2412tz] iccl_typ_ma, iccl_max_ma
+#   total                178.7 / 259.4
+p3v3_fib_typ_ma = 25.1
+p3v3_fib_max_ma = 76.4
+p5v_fib_typ_ma = 178.7
+p5v_fib_max_ma = 259.4
+feeds = ["Task 6"]
+
+[ni_x_ai]
+part = "NI PXIe-6353 (the recording NI on J36), read in the X Series specification for the PXIe-6343"
+document = "NI PXIe-6343 Specifications, 2026-01-12"
+document_sha256 = "9c594e57529f1265c630eb38711a472b9cc6b3971b31680a5bf22786ad8787b3"
+manual = "NI X Series User Manual 370784K"
+manual_sha256 = "328f61ccfcfe5e663da79d21f515c2dd2f70bb27acae5a8d6e2570e077184d5d"
+# The PXIe-6353's own specification (NI 379191) is NOT in the prefab folder. The 6343 sheet is the
+# same X Series analog input (ranges, working voltage, accuracy table layout); its figures stand in
+# until the 6353's sheet is read (ruling 159 (b); the report's concerns).
+ranges_v = [0.2, 1.0, 5.0, 10.0]    # p.9, Input range
+range_used_v = 5.0               # the controller's message: J36's channels use +-5 V
+max_working_v = 11.0             # p.9, Maximum working voltage, any AI to AI GND
+input_impedance_gohm = 10.0      # p.9, > 10 GOhm || 100 pF
+accuracy_fs_uv_5v = 1130.0       # p.11 Table 3, +-5 V range, absolute accuracy at full scale
+overrange_fraction = 0.05        # manual p.44: "typically about 5% of the codes" outside the range
+clip = "manual p.45: If Vs is greater than the range selected, the signal clips"
+feeds = ["AMD2 goal 2"]

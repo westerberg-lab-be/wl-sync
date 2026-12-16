@@ -162,12 +162,15 @@ def _check_ldac_tied_low(nets: dict[str, list[Node]], values: dict[str, str]) ->
     on = sorted(k for k, nl in nets.items() if any(n.ref == dac and n.pin == MCP4728_PIN_LDAC for n in nl))
     check(on == [LDAC_NET], f"{dac} pin {MCP4728_PIN_LDAC} (~LDAC) is on {on}, expected only {LDAC_NET} "
                             f"-- off the tie, a Fast Write leaves the outputs unchanged (DS22187E Table 5-1 Note 1)")
-    check(REMOVED_LDAC_NET not in nets, f"{REMOVED_LDAC_NET} still exists: {nets.get(REMOVED_LDAC_NET)}")
+    # Rev B three-sided Task 4 reuses the name for the booth-fiber MCU's LDAC to the two
+    # DAC81404s, so the net may exist; neither the MCP4728 nor the bridge may be on it.
+    stray = sorted({n.ref for n in nets.get(REMOVED_LDAC_NET, [])} & {dac, bridge})
+    check(not stray, f"{REMOVED_LDAC_NET} still reaches {stray}: {nets.get(REMOVED_LDAC_NET)}")
     gp0 = sorted(k for k, nl in nets.items() if any(n.ref == bridge and n.pin == MCP2221A_PIN_GP0 for n in nl)
                  and not k.startswith("unconnected-"))
     check(not gp0, f"{bridge} pin {MCP2221A_PIN_GP0} (GP0) is on {gp0} -- it has no job on this board")
     return (f"{dac} ~LDAC (pin {MCP4728_PIN_LDAC}) tied to {LDAC_NET} and nothing else; {bridge} GP0 "
-            f"(pin {MCP2221A_PIN_GP0}) unconnected; no {REMOVED_LDAC_NET} net.")
+            f"(pin {MCP2221A_PIN_GP0}) unconnected; neither on {REMOVED_LDAC_NET}.")
 
 
 def _check_bridge_pins(nets: dict[str, list[Node]], values: dict[str, str]) -> str:

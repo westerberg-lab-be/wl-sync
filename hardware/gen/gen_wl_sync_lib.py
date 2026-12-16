@@ -1041,16 +1041,109 @@ SYM_BNC_DUAL = build_dual_coax_symbol(
 )
 
 
+# ---------------------------------------------------------------------------
+# Rev B three-sided, Task 4 (2026-12-16): the booth-fiber sheet's own parts.
+#
+# DAC81404 -- TI quad 16-bit DAC, RHB (VQFN-32 5x5) with the thermal pad as pin 33. Pin table
+# from TI SLASEH2A Figure 6-1 and Table 6-1 (PDF p.3-4; [hub_dac] in datasheet-params.toml).
+# AGND (29), REFGND (25) and the pad are the analog ground; GND (14) the digital. The part
+# therefore straddles AGND and DGND by pin (check_breakout_placement.STRADDLERS).
+# ---------------------------------------------------------------------------
+DAC81404_FOOTPRINT = "Package_DFN_QFN:Texas_RHB0032E_VQFN-32-1EP_5x5mm_P0.5mm_EP3.45x3.45mm"
+DAC81404_PINS = {
+    "left": [
+        ("9", "SDO", "output"), ("10", "SCLK", "input"), ("11", "SDIN", "input"),
+        ("12", "~{SYNC}", "input"), ("13", "~{LDAC}", "input"), ("16", "~{CLR}", "input"),
+        ("32", "~{RST}", "input"), ("31", "~{FAULT}", "open_collector"),
+        ("15", "IOVDD", "power_in"), ("30", "DVDD", "power_in"), ("14", "GND", "power_in"),
+        ("28", "AVDD", "power_in"), ("27", "AVSS", "power_in"), ("26", "REFIO", "passive"),
+        ("25", "REFGND", "power_in"), ("29", "AGND", "power_in"), ("33", "PAD", "passive"),
+    ],
+    "right": [
+        ("1", "OUTA", "output"), ("2", "CCOMPA", "passive"), ("3", "SENSEPA", "input"),
+        ("4", "SENSENA", "input"), ("8", "OUTB", "output"), ("7", "CCOMPB", "passive"),
+        ("6", "SENSEPB", "input"), ("5", "SENSENB", "input"),
+        ("17", "OUTC", "output"), ("18", "CCOMPC", "passive"), ("19", "SENSEPC", "input"),
+        ("20", "SENSENC", "input"), ("24", "OUTD", "output"), ("23", "CCOMPD", "passive"),
+        ("22", "SENSEPD", "input"), ("21", "SENSEND", "input"),
+    ],
+}
+SYM_DAC81404 = build_ic_symbol(
+    "DAC81404", "DAC81404RHBT",
+    "TI DAC81404, quad 16-bit buffered voltage-output DAC, +-5/10/20 V and unipolar ranges, "
+    "internal 2.5 V reference (REFIO needs 150 nF), SPI to 50 MHz, remote sense per channel "
+    "(SENSEPx at the load, SENSENx to the load ground). RHB VQFN-32 with thermal pad (33). "
+    "TI SLASEH2A p.3-4.",
+    "DAC quad 16-bit bipolar SPI TI", "https://www.ti.com/lit/ds/symlink/dac81404.pdf",
+    DAC81404_FOOTPRINT, DAC81404_PINS["left"], DAC81404_PINS["right"],
+)
+
+# PCM1808 -- TI stereo 24-bit audio ADC, TSSOP-14 (TI SLES177B p.3, [audio_adc]).
+PCM1808_FOOTPRINT = "Package_SO:TSSOP-14_4.4x5mm_P0.65mm"
+PCM1808_PINS = {
+    "left": [
+        ("13", "VINL", "input"), ("14", "VINR", "input"), ("1", "VREF", "passive"),
+        ("2", "AGND", "power_in"), ("3", "VCC", "power_in"),
+        ("4", "VDD", "power_in"), ("5", "DGND", "power_in"),
+    ],
+    "right": [
+        ("6", "SCKI", "input"), ("8", "BCK", "input"), ("7", "LRCK", "input"),
+        ("9", "DOUT", "output"), ("10", "MD0", "input"), ("11", "MD1", "input"),
+        ("12", "FMT", "input"),
+    ],
+}
+SYM_PCM1808 = build_ic_symbol(
+    "PCM1808", "PCM1808PW",
+    "TI PCM1808, single-ended stereo 24-bit 96 kHz audio ADC; VCC 5 V analog, VDD 3.3 V "
+    "digital; slave mode with MD1 = MD0 = Low, I2S with FMT = Low. TI SLES177B p.3.",
+    "ADC audio stereo I2S TI", "https://www.ti.com/lit/gpn/pcm1808",
+    PCM1808_FOOTPRINT, PCM1808_PINS["left"], PCM1808_PINS["right"],
+)
+
+# HFBR-1414TZ / HFBR-2412TZ -- Broadcom threaded-ST 820 nm transmitter and 5 MBd receiver
+# (AV02-0176EN p.19 and p.25-27; [hfbr_1414tz], [hfbr_2412tz]). Pins 1, 4, 5 and 8 belong to
+# the port (conductive on the C/M options, p.4), and the footprints are wl-sync's own
+# (gen_wl_sync_footprints.build_hfbr_st).
+HFBR1414_PINS = {
+    "left": [("2", "ANODE", "passive"), ("6", "ANODE", "passive"), ("7", "ANODE", "passive"),
+             ("3", "CATHODE", "passive")],
+    "right": [("1", "PORT", "passive"), ("4", "PORT", "passive"), ("5", "PORT", "passive"),
+              ("8", "PORT", "passive")],
+}
+SYM_HFBR1414 = build_ic_symbol(
+    "HFBR-1414TZ", "HFBR-1414TZ",
+    "Broadcom HFBR-1414TZ 820 nm LED transmitter, threaded ST port. Anode 2/6/7, cathode 3; "
+    "1/4/5/8 port pins. AV02-0176EN p.19.",
+    "fiber optic transmitter ST Broadcom", "https://docs.broadcom.com/doc/AV02-0176EN",
+    "wl-sync:HFBR_ST_Tx", HFBR1414_PINS["left"], HFBR1414_PINS["right"],
+)
+HFBR2412_PINS = {
+    "left": [("2", "VCC", "power_in"), ("3", "COMMON", "power_in"), ("7", "COMMON", "power_in"),
+             ("6", "DATA", "open_collector")],
+    "right": [("1", "PORT", "passive"), ("4", "PORT", "passive"), ("5", "PORT", "passive"),
+              ("8", "PORT", "passive")],
+}
+SYM_HFBR2412 = build_ic_symbol(
+    "HFBR-2412TZ", "HFBR-2412TZ",
+    "Broadcom HFBR-2412TZ 5 MBd TTL receiver, open-collector DATA (6), threaded ST port. VCC 2, "
+    "COMMON 3/7, 100 nF from pin 2 to pin 3; 1/4/5/8 port pins. AV02-0176EN p.25-27.",
+    "fiber optic receiver ST Broadcom", "https://docs.broadcom.com/doc/AV02-0176EN",
+    "wl-sync:HFBR_ST_Rx", HFBR2412_PINS["left"], HFBR2412_PINS["right"],
+)
+
+
 SYMBOLS = [
     SYM_MDR68, SYM_TA4M, SYM_TA5M, SYM_ACCESIO, SYM_PI5_HEADER,
     SYM_TPS7A4901, SYM_TPS7A3001, SYM_ADG1206YRUZ, SYM_ACSL6400, SYM_ACSL6420,
     SYM_BNC_DUAL,
+    SYM_DAC81404, SYM_PCM1808, SYM_HFBR1414, SYM_HFBR2412,
 ]
 _SYMBOL_NAMES = [
     "MDR68_Male", "MiniXLR_TA4M", "MiniXLR_TA5M",
     "ACCESIO_AO16_DB37M", "RaspberryPi5_GPIO_Header",
     "TPS7A4901", "TPS7A3001", "ADG1206YRUZ", "ACSL6400", "ACSL6420",
     "BNC_Dual_RA_Isolated",
+    "DAC81404", "PCM1808", "HFBR-1414TZ", "HFBR-2412TZ",
 ]
 # {name: pins per unit, in unit order}. Single-unit parts carry a one-entry list, so the
 # self-check below has one shape to reason about rather than two.
@@ -1065,6 +1158,7 @@ _EXPECTED_PIN_COUNTS = {
     "TPS7A4901": [9], "TPS7A3001": [9], "ADG1206YRUZ": [28],
     "ACSL6400": [16], "ACSL6420": [16],
     "BNC_Dual_RA_Isolated": [2, 2],
+    "DAC81404": [33], "PCM1808": [14], "HFBR-1414TZ": [8], "HFBR-2412TZ": [8],
 }
 # Pins whose NUMBER is a footprint pad NAME rather than a position in the 1..N run. Only
 # the DB37's shell (ruling R2): its footprint calls the shell pads "SH". They are counted

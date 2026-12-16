@@ -177,6 +177,20 @@ def _opto(isolated: str) -> dict[str, str]:
     return {str(p): ("DGND" if p <= 8 else isolated) for p in range(1, 17)}
 
 
+def _dac81404() -> dict[str, str]:
+    """TI SLASEH2A p.3-4: pins 9-16 (SDO, SCLK, SDIN, SYNC, LDAC, GND, IOVDD, CLR), 30 DVDD,
+    31 FAULT and 32 RST are the digital side; the outputs, sense pins, AVDD, AVSS, REFIO,
+    REFGND, AGND and the thermal pad (33) the analog."""
+    digital = {9, 10, 11, 12, 13, 14, 15, 16, 30, 31, 32}
+    return {str(p): ("DGND" if p in digital else "AGND") for p in range(1, 34)}
+
+
+def _pcm1808() -> dict[str, str]:
+    """TI SLES177B p.3: VREF, AGND, VCC, VINL, VINR analog (1-3, 13, 14); VDD, DGND and the
+    clock, data and mode pins digital (4-12)."""
+    return {str(p): ("AGND" if p in (1, 2, 3, 13, 14) else "DGND") for p in range(1, 15)}
+
+
 # Every part that sits ACROSS a galvanic barrier, with the side each pin is on.
 # B-3, B-4, B-6 (the list), B-10 (the optocouplers), B-12 (the converters), B-13 (C162).
 STRADDLERS: dict[str, dict[str, str]] = {
@@ -188,6 +202,12 @@ STRADDLERS: dict[str, dict[str, str]] = {
     # treated as Intan-side.
     "U2": {"1": "DGND", "3": "DGND", "2": "INTAN", "4": "INTAN", "5": "INTAN", "6": "INTAN"},
     "C162": {"1": "DGND", "2": "INTAN"},
+    # Rev B three-sided, Task 4 (ruling 159 (q)): the converters whose datasheets give them
+    # separate analog and digital grounds sit across the AGND/DGND split, pin by pin. Task 9
+    # places them, gives them their line and decides the crossings their supplies make
+    # (+5V_FIB reaches U82's VCC, an analog pin decoupled to AGND, TI SLES177B p.19).
+    **{u: _dac81404() for u in ("U80", "U81")},
+    "U82": _pcm1808(),
 }
 # The barrier line each straddler is on: ("x" or "y", coordinate). Rev B: U62 is on the NI
 # island's back line, not its side (B-2 rev B, ruling 76): the side line holds the six

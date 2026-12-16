@@ -161,6 +161,11 @@ MDR0_AO_GND_PINS = ("54", "55")
 # The receivers' shield legs: R274/R275 pin 1 (fix round 1: each is the 1k matching R222/R221 in the
 # signal leg; the headers and dividers hang off their far side, on A_MISC2_AOG / A_MISC3_AOG).
 AO_GND_RECEIVER_PINS = {("R274", "1"), ("R275", "1")}
+# REV B THREE-SIDED, TASK 4 (ruling 159 (g)): the booth-fiber audio ADC's difference amplifiers
+# (U83) take 100k 0.1 % legs from each raw AO net and from AO_GND_TPC, a load of 100k + 13.3k on
+# a source of 0.2 ohm (NI 6343 spec p.13). Raw AO net -> its leg; the AO GND legs below.
+AUDIO_ADC_AO_LEGS = {"AO_L_TPC": "R286", "AO_R_TPC": "R291"}
+AUDIO_ADC_GND_PINS = {("R288", "1"), ("R293", "1")}
 LINE_OUT_SERIES_VALUE = "1k"   # R221/R222: 100 ohm until fix round 1; see gen_breakout_taskpc_digital.py
 MDR0_PFI7_PIN = "38"
 PFI_SERIES = "R223"
@@ -1185,10 +1190,10 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str], footprints: dict
     # line-out's whole point is what its ground does NOT touch. ---
     for raw, (mdr_pin, r_ref, bnc_net, receiver_refs) in LINE_OUT_CHANNELS.items():
         check(raw in nets, f"missing net: {raw!r} (the task-PC line-out)")
+        adc_leg = AUDIO_ADC_AO_LEGS[raw]
         check(
-            _refs_on(nets, raw) == {conn0_ref, r_ref}
-            and (conn0_ref, mdr_pin) in _pins_on(nets, raw),
-            f"{raw}: expected Connector 0 pin {mdr_pin} and {r_ref} only, found {nets[raw]}",
+            _pins_on(nets, raw) == {(conn0_ref, mdr_pin), (r_ref, "1"), (adc_leg, "1")},
+            f"{raw}: expected Connector 0 pin {mdr_pin}, {r_ref} and the audio ADC's {adc_leg} only, found {nets[raw]}",
         )
         check(bnc_net in nets, f"missing net: {bnc_net!r} (the task-PC line-out tap)")
         check(
@@ -1199,11 +1204,11 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str], footprints: dict
         check(values.get(r_ref) == LINE_OUT_SERIES_VALUE, f"{r_ref}: expected {LINE_OUT_SERIES_VALUE}, found {values.get(r_ref)!r}")
     check(LINE_OUT_REMOVED_BNC not in values, f"{LINE_OUT_REMOVED_BNC} (the line-out's dual BNC) is still placed -- the taps are internal now")
     check("AO_GND_TPC" in nets, "missing net: 'AO_GND_TPC' (the line-out's return)")
-    returns = {(conn0_ref, pin) for pin in MDR0_AO_GND_PINS} | AO_GND_RECEIVER_PINS
+    returns = {(conn0_ref, pin) for pin in MDR0_AO_GND_PINS} | AO_GND_RECEIVER_PINS | AUDIO_ADC_GND_PINS
     check(
         _pins_on(nets, "AO_GND_TPC") == returns,
         f"AO_GND_TPC must join Connector 0's AO GND pins to the two receivers' shield legs "
-        f"{sorted(AO_GND_RECEIVER_PINS)} and touch NOTHING else on this board -- NI ties AO GND to D GND on "
+        f"{sorted(AO_GND_RECEIVER_PINS)} and the audio ADC's {sorted(AUDIO_ADC_GND_PINS)}, and touch NOTHING else on this board -- NI ties AO GND to D GND on "
         f"the card, so a board plane here carries the amplifier's return current. Found {nets['AO_GND_TPC']}",
     )
     check("PD1_COMP_PFI" in nets, "missing net: 'PD1_COMP_PFI' (PD1_COMP's PFI copy)")
@@ -1585,7 +1590,7 @@ def self_test(
     results.append(f"3.5mm TRS footprint reintroduced (synthetic ref, any position): caught -- {msg}")
 
     # --- The line-out and the PFI copy: one control per property that matters. ---
-    conn0 = next(n.ref for n in good_nets["AO_L_TPC"] if n.ref != "R221")
+    conn0 = next(n.ref for n in good_nets["AO_L_TPC"] if n.ref.startswith("J"))
 
     grounded = copy.deepcopy(good_nets)
     shell = next(n for n in grounded["AO_GND_TPC"] if n.ref == "R274" and n.pin == "1")

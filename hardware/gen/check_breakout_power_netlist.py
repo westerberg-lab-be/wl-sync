@@ -246,7 +246,10 @@ RAIL_BYPASS_EXPECTED = {
     # Rev B three-sided, Task 2 (2026-12-13): -1 on each of +12V/AGND and -12V/AGND: U22 (the PD
     # TIA) and U28 (MISC1's INA105) and their decouplers left, mic 2's OPA4197 U77 and its pair
     # (C165/C166) arrived: -2 + 1 on each rail.
-    ("+12V", "AGND"): 26,          # C1 (10uF), C2 (100nF) -- entry bulk+small, brief Step
+    # Rev B three-sided, Task 4 (2026-12-16): +4 on each of +12V/AGND and -12V/AGND from
+    # booth-fiber.kicad_sch: one 100 nF per DAC81404 AVDD/AVSS pin (U80, U81; TI SLASEH2A
+    # p.43), one shared 10 uF bulk per rail, and U83's (the audio ADC's OPA4192) pair.
+    ("+12V", "AGND"): 30,          # C1 (10uF), C2 (100nF) -- entry bulk+small, brief Step
                                    # 1; +15 from analog-frontend.kicad_sch's own 15 op-amp
                                    # packages (Task 10a); +7 from analog-ni.kicad_sch's own
                                    # 7 quad-buffer packages (Task 10b); +8 from
@@ -256,7 +259,7 @@ RAIL_BYPASS_EXPECTED = {
                                    # decouplers now sit here -- see the -12V/AGND entry);
                                    # +1 (C159) from that same sheet's SECOND LM339, U76,
                                    # the frame-time input pair (2026-08-16)
-    ("-12V", "AGND"): 23,  # rev B: 32 -> 24, see +12V/AGND; three-sided Task 2: 24 -> 23          # C3, C4 -- ditto, -12V rail; +15 (Task 10a) +7 (Task
+    ("-12V", "AGND"): 27,  # rev B: 32 -> 24, see +12V/AGND; three-sided Task 2: 24 -> 23; Task 4: 23 -> 27          # C3, C4 -- ditto, -12V rail; +15 (Task 10a) +7 (Task
                                    # 10b) +8 (Task 10c), same reasoning as +12V/AGND above.
                                    # NOTHING from comparators.kicad_sch (Task 10d): that
                                    # sheet's own LM339 originally ran on +-12V, which was a
@@ -328,6 +331,18 @@ RAIL_BYPASS_EXPECTED = {
     # capacitance on FAN_12V after F1 (the polyfuse), spec Sec.9.5's own requirement,
     # referenced to FAN_RTN (this rail's own dedicated return) rather than AGND/DGND --
     # see gen_breakout_power.py's own _place_fan_headers() docstring.
+    # Rev B three-sided, Task 4 (2026-12-16): the booth-fiber branch's own rails.
+    # +5V_FIB/DGND: C171 (10 uF at U79's input), C192 and C197 (the DAC81404s' DVDD), C214
+    # (the HFBR-2412TZ's VCC). +5V_FIB/AGND: C210 and C211, the PCM1808's analog VCC (TI
+    # SLES177B p.19, Figure 26, 0.1 uF + 10 uF). +3V3_FIB/DGND: C172 (U79's output), C173-C179,
+    # C183, C184 (the RP2354A's IOVDD, QSPI_IOVDD, ADC_AVDD and USB_OTP_VDD, hardware design
+    # guide p.9), C185 (VREG_VIN), C193 and C198 (the DACs' IOVDD), C212 and C213 (the PCM1808's
+    # VDD). +1V1_FIB/DGND: C180-C182 (DVDD) and C186 (VREG_FB). MCU_VREG_AVDD/DGND: C187.
+    ("+5V_FIB", "DGND"): 4,
+    ("+5V_FIB", "AGND"): 2,
+    ("+3V3_FIB", "DGND"): 15,
+    ("+1V1_FIB", "DGND"): 4,
+    ("MCU_VREG_AVDD", "DGND"): 1,
 }
 
 
@@ -441,12 +456,27 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str]) -> list[str]:
     # is not a tie (the disjoint-pins check above holds), and the DACs and audio ADC that
     # Task 4 adds are declared the same way when they land.
     ISOLATED_SHELL_BODIES = {"J59"}
-    bridging_refs = (agnd_refs & dgnd_refs) - ISOLATED_SHELL_BODIES
+    # Rev B three-sided, Task 4 (ruling 159 (q)): the converters with separate analog and
+    # digital grounds, each pin on the side its datasheet gives it. DAC81404 (TI SLASEH2A
+    # pp.3-4): SENSEN A-D (4, 5, 20, 21), REFGND (25), AGND (29) and the thermal pad (33,
+    # "any internal PCB ground plane") on AGND, the digital GND (14) on DGND. PCM1808 (TI
+    # SLES177B p.3): AGND (2) and DGND (5).
+    _dac_gnd = (["4", "5", "20", "21", "25", "29", "33"], ["14"])
+    CONVERTER_GROUND_PINS = {"U80": _dac_gnd, "U81": _dac_gnd, "U82": (["2"], ["5"])}
+    bridging_refs = (agnd_refs & dgnd_refs) - ISOLATED_SHELL_BODIES - set(CONVERTER_GROUND_PINS)
     for body in ISOLATED_SHELL_BODIES:
         check(
             [n.pin for n in nets["AGND"] if n.ref == body] == ["2"]
             and [n.pin for n in nets["DGND"] if n.ref == body] == ["4"],
             f"{body}: expected exactly pad 2 on AGND and pad 4 on DGND (its two isolated shells)",
+        )
+    for ref, (a_pins, d_pins) in CONVERTER_GROUND_PINS.items():
+        got_a = sorted((n.pin for n in nets["AGND"] if n.ref == ref), key=int)
+        got_d = sorted((n.pin for n in nets["DGND"] if n.ref == ref), key=int)
+        check(
+            got_a == a_pins and got_d == d_pins,
+            f"{ref} ({values.get(ref)}): pins {got_a} on AGND and {got_d} on DGND, expected "
+            f"{a_pins} and {d_pins} (its datasheet's analog and digital grounds)",
         )
     check(
         len(bridging_refs) == 1,
@@ -1144,6 +1174,14 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str]) -> 
     double_bridged["DGND"] = double_bridged["DGND"] + [extra2]
     msg = _assert_fails(double_bridged, good_values, "EXACTLY one component", "second AGND/DGND bridge")
     results.append(f"Second AGND/DGND bridge (extra DBG96, not the real star point): caught -- {msg}")
+
+    # Rev B three-sided, Task 4: a DAC81404's digital GND (pin 14) moved onto AGND.
+    dac_gnd_moved = copy.deepcopy(good_nets)
+    pin14 = next(n for n in dac_gnd_moved["DGND"] if n.ref == "U80" and n.pin == "14")
+    dac_gnd_moved["DGND"] = [n for n in dac_gnd_moved["DGND"] if n != pin14]
+    dac_gnd_moved["AGND"] = dac_gnd_moved["AGND"] + [pin14]
+    msg = _assert_fails(dac_gnd_moved, good_values, "its datasheet's analog and digital grounds", "U80 pin 14 on AGND")
+    results.append(f"DAC81404 digital GND moved onto AGND: caught -- {msg}")
 
     # Isolation barrier: short ISO_P12 to +12V via one shared pin (simulating a routing
     # mistake that ties the isolated and non-isolated domains together).

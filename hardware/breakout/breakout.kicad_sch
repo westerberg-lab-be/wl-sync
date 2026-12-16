@@ -455,6 +455,51 @@
 			)
 		)
 	)
+	(sheet
+		(at 20.32 142.24)
+		(size 76.2 38.1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0)
+		)
+		(uuid "f56a17aa-4d4d-4b35-a4c2-9f20d9ed8592")
+		(property "Sheetname" "booth-fiber"
+			(at 20.32 140.97 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left bottom)
+			)
+		)
+		(property "Sheetfile" "sheets/booth-fiber.kicad_sch"
+			(at 20.32 181.61 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left top)
+			)
+		)
+		(instances
+			(project "breakout"
+				(path "/d2c4d978-5db4-46d9-a1cd-a7af0aeb1700"
+					(page "12")
+				)
+			)
+		)
+	)
 	(sheet_instances
 		(path "/"
 			(page "1")

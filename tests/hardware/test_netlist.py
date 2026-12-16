@@ -341,6 +341,14 @@ def test_agnd_and_dgnd_are_distinct_nets_fires_on_missing_rail(all_nets):
 # --- 6: no +5V net may reach a sync-module GPIO pin. -----------------------------------
 
 _GPIO_PINFUNCTION_RE = re.compile(r"^GPIO\d+_\d+$")
+
+
+def _non_module_gpio_refs(nodes) -> set[str]:
+    """Rev B three-sided, Task 4: the booth-fiber microcontroller (U78, RP2354A) names its pins
+    "GPIOn" too, so the pattern below no longer identifies the sync module's header alone. The
+    MCU is told apart by its own core-regulator pins (VREG_*), which no header has; its pads
+    are checked against their own rules in tests/hardware/test_booth_fiber.py."""
+    return {r for nl in nodes.values() for r, _p, pf, _pt in nl if pf and pf.startswith("VREG_")}
 # 'GPIOn_m' is this project's own unique pinfunction shape for the sync-module header's
 # own GPIO-named pins (hardware/README.md's own "pinfunction" gotcha: kicad-cli's export
 # always writes "{pin name}_{pin number}", confirmed directly against the real exported
@@ -352,7 +360,9 @@ _GPIO_PINFUNCTION_RE = re.compile(r"^GPIO\d+_\d+$")
 
 
 def _check_no_5v_on_sync_module_gpio(nodes: dict[str, list[Node]]) -> None:
-    hits = [(ref, pin, pf) for ref, pin, pf, _pt in nodes.get("+5V", []) if pf and _GPIO_PINFUNCTION_RE.match(pf)]
+    mcu = _non_module_gpio_refs(nodes)
+    hits = [(ref, pin, pf) for ref, pin, pf, _pt in nodes.get("+5V", [])
+            if pf and _GPIO_PINFUNCTION_RE.match(pf) and ref not in mcu]
     assert not hits, (
         f"+5V reaches a sync-module GPIO pin directly: {hits} -- the module is 3.3V and "
         f"NOT 5V tolerant (this hazard reached two sheets by omission before being "
@@ -598,6 +608,10 @@ RAIL_VOLTS = {
     "ISO_P12": 12.0, "ISO_N12": -12.0,
     "ISO_P15_RAW": 15.0, "ISO_P15_FILT": 15.0,
     "ISO_N15_RAW": -15.0, "ISO_N15_FILT": -15.0,
+    # Rev B three-sided, Task 4 (booth-fiber): the fiber branch's +5 V (Task 6 fuses it), the
+    # MCU's 3.3 V from U79, its core's 1.1 V, the filtered VREG_AVDD, and the regulator's
+    # switch node, which swings between 0 and VREG_VIN (3.3 V).
+    "+5V_FIB": 5.0, "+3V3_FIB": 3.3, "+1V1_FIB": 1.1, "MCU_VREG_AVDD": 3.3, "MCU_VREG_LX": 3.3,
 }
 
 # What a sync-module GPIO pad tolerates: 0V to +3V3. The module is 3.3V and NOT 5V
@@ -695,12 +709,14 @@ def _check_gpio_nets_reach_no_unsafe_rail(nodes: dict[str, list[Node]]) -> None:
     rails = _rail_nets(nodes)
     part_nets = _part_nets(nodes)
     two_pin = _two_terminal_passive_refs(nodes)
+    mcu = _non_module_gpio_refs(nodes)
     header_refs = {
-        ref for nl in nodes.values() for ref, _p, pf, _pt in nl if pf and _GPIO_PINFUNCTION_RE.match(pf)
+        ref for nl in nodes.values() for ref, _p, pf, _pt in nl
+        if pf and _GPIO_PINFUNCTION_RE.match(pf) and ref not in mcu
     }
     hazards = []
     for name, nl in nodes.items():
-        if not any(pf and _GPIO_PINFUNCTION_RE.match(pf) for _r, _p, pf, _pt in nl):
+        if not any(pf and _GPIO_PINFUNCTION_RE.match(pf) and r not in mcu for r, _p, pf, _pt in nl):
             continue
         for node in nl:
             ref, pin, _pf, pintype = node
@@ -3618,13 +3634,12 @@ MIC_NAMES = ("A_MIC", "A_MIC2")
 DAC_STAGES = ("A_MIC", "A_MIC2", "A_ACC", "A_JOY_X", "A_JOY_Y", "A_PD1", "A_PD2", "A_AMB")
 DAC_NETS = tuple(f"{n}_DAC" for n in DAC_STAGES)
 
-# What ERC may report until plan Tasks 4 and 5 land. The only entries are named here, so a
-# new finding of any class fails `test_erc_findings_are_the_named_transitional_ones` instead
-# of being absorbed. Task 4 creates the booth-fiber sheet whose DACs drive the eight labels.
+# What ERC may report. The only entries are named here, so a new finding of any class fails
+# `test_erc_findings_are_the_named_transitional_ones` instead of being absorbed. Task 4's
+# booth-fiber DACs now drive the eight `<src>_DAC` labels, so their warnings are gone.
 ERC_BASELINE_WARNINGS = {
     ("isolated_pin_label", "USB_VBUS_PI"), ("isolated_pin_label", "OPTO_INTAN_SPARE2_ISO"),
 }
-TASK_4_DAC_LABELS = {("isolated_pin_label", n) for n in DAC_NETS}
 # Task 5 drives these from the fiber receivers; until then they have every consumer and no
 # driver and no pull-up. (ERC does not report them: the consumers' pins are passive or inputs
 # with no driver check on a net with a test point; the netlist test below is what sees it.)
@@ -3792,7 +3807,9 @@ def _check_dac_inputs_are_the_only_inputs(nodes, values) -> None:
         net = f"{stage}_DAC"
         assert net in nodes, f"missing {net}"
         want = _stage_input_pin(nodes, values, stage)
-        found = {(r, p) for r, p, *_ in nodes[net]}
+        # Task 4: the net also holds its DAC81404 channel's OUT and SENSEP pins (remote
+        # sense at the stage input); tests/hardware/test_booth_fiber.py pins those exactly.
+        found = {(r, p) for r, p, *_ in nodes[net] if values.get(r) != "DAC81404RHBT"}
         assert found == {want}, f"{net}: expected only {want} (the stage's own input), found {sorted(found)}"
 
 
@@ -3981,20 +3998,24 @@ def _check_audio_taps_internal(nodes, values) -> None:
         assert ref not in values, f"{ref} is still on the board"
     for hdr in ("J30", "J32"):
         assert hdr in values and values[hdr].startswith("Misc analog input"), f"{hdr} (the /1//2 header) is missing"
+    # Rev B three-sided Task 4 (ruling 159 (g)): the audio ADC's difference amplifiers take
+    # 100k from each raw AO net (R286 left, R291 right) and from AO_GND_TPC (R288, R293).
     taps = {
-        "A_MISC2": ("AO_R_BNC", "R222", "J30", "R68", "U29", "AO_R_TPC", "21"),   # AO 1 = MDR68 pin 21
-        "A_MISC3": ("AO_L_BNC", "R221", "J32", "R74", "U30", "AO_L_TPC", "22"),   # AO 0 = pin 22
+        "A_MISC2": ("AO_R_BNC", "R222", "J30", "R68", "U29", "AO_R_TPC", "21", "R291"),   # AO 1 = MDR68 pin 21
+        "A_MISC3": ("AO_L_BNC", "R221", "J32", "R74", "U30", "AO_L_TPC", "22", "R286"),   # AO 0 = pin 22
     }
-    for stage, (net, series, hdr, divider, ina, raw, pin) in taps.items():
+    for stage, (net, series, hdr, divider, ina, raw, pin, adc_leg) in taps.items():
         assert {(r, p) for r, p, *_ in nodes[net]} == {(series, "2"), (hdr, "1"), (divider, "1")}, (
             f"{net}: expected {series}, {hdr} pin 1 and {divider} only, found {nodes[net]}"
         )
-        assert {(r, p) for r, p, *_ in nodes[raw]} == {("J2", pin), (series, "1")}, f"{raw} is not AO on J2 pin {pin} and {series}"
+        assert {(r, p) for r, p, *_ in nodes[raw]} == {("J2", pin), (series, "1"), (adc_leg, "1")}, (
+            f"{raw} is not AO on J2 pin {pin}, {series} and the audio ADC's {adc_leg}")
         assert _pin_is_on(nodes, f"{stage}_AOG", hdr, "2"), f"{stage}: the shield leg ({hdr} pin 2) is not on {stage}_AOG"
         assert _pin_is_on(nodes, f"{stage}_DIV", hdr, "3") and _pin_is_on(nodes, f"{stage}_DIV", ina, "3"), (
             f"{stage}: {ina}'s + input is not on the header's common"
         )
-    assert {(r, p) for r, p, *_ in nodes["AO_GND_TPC"]} == {("J2", "54"), ("J2", "55"), ("R274", "1"), ("R275", "1")}
+    assert {(r, p) for r, p, *_ in nodes["AO_GND_TPC"]} == {("J2", "54"), ("J2", "55"), ("R274", "1"), ("R275", "1"),
+                                                             ("R288", "1"), ("R293", "1")}
     keep = {
         "A_MISC2_NI": {("J36", "58"), ("R92", "2")}, "A_MISC3_NI": {("J36", "23"), ("R93", "2")},
         "A_MISC2_TPC": {("J2", "57"), ("R101", "2")}, "A_MISC3_TPC": {("J2", "34"), ("R102", "2")},
@@ -4153,8 +4174,8 @@ def test_barcode_cam_copy_fires_on_a_moved_channel(nodes, values):
 
 
 # Parts that legitimately straddle AGND and DGND with separate pins, by their datasheets: the
-# DACs and the audio ADC. Task 4 adds them here; none is on the board yet.
-AGND_DGND_STRADDLERS_TASK_4: set[str] = set()
+# DACs (U80, U81, DAC81404) and the audio ADC (U82, PCM1808), added by Task 4.
+AGND_DGND_STRADDLERS_TASK_4: set[str] = {"U80", "U81", "U82"}
 
 
 def _check_only_nt1_and_j59_join_agnd_and_dgnd(nodes) -> None:
@@ -4223,13 +4244,17 @@ REVB3_REMOVED = {
     "R231", "R232", "R233", "R234", "R235", "R236", "R237",
     "TP16", "TP17", "TP19", "TP23", "U22", "U28",
 }
-REVB3_NEW_FLOOR = {"R": 266, "C": 165, "D": 50, "U": 77, "J": 58}
+REVB3_NEW_FLOOR = {"R": 266, "C": 165, "D": 50, "U": 77, "J": 58, "L": 2, "Q": 1, "Y": 1, "SW": 1}
 # R47: 11.0k -> 10.0k 0.1 % (fix round 1: the 1k it was sized for left, gain 1.048 -> 1.000).
 # R221, R222: 100 -> 1k (fix round 1: matched to the shield legs R274/R275).
 # Task 2: mic 2 (R266-R273, C165-C170, U77) and the taps' shield legs R274/R275. Task 3: the
 # camera copies' 100 ohms R276-R278, the barcode copy's 47 ohm R279, and bodies J58, J59.
+# Task 4 (booth-fiber): R280-R303, C171-C214, U78-U86, the SWD header J60, the MCU's
+# inductor L2, the fiber drivers' MOSFETs Q1 and Q2, the crystal Y1 and BOOTSEL's SW1.
 REVB3_ADDED = (
     {f"R{n}" for n in range(266, 280)} | {f"C{n}" for n in range(165, 171)} | {"U77", "J58", "J59"}
+    | {f"R{n}" for n in range(280, 304)} | {f"C{n}" for n in range(171, 215)}
+    | {f"U{n}" for n in range(78, 87)} | {"J60", "L2", "Q1", "Q2", "Y1", "SW1"}
 )
 REVB3_CHANGED = {"R47", "R48", "R49", "R50", "R51", "R221", "R222"}
 
@@ -4250,7 +4275,7 @@ def _check_revb3_ref_delta(contract_values: dict[str, str]) -> None:
     changed = {r for r in set(frozen) & set(contract_values) if frozen[r] != contract_values[r]}
     assert changed == REVB3_CHANGED, f"values changed on {sorted(changed)}, expected only {sorted(REVB3_CHANGED)}"
     assert added == REVB3_ADDED, f"new refs differ: unexpected {sorted(added - REVB3_ADDED)}, missing {sorted(REVB3_ADDED - added)}"
-    assert len(added) == 23
+    assert len(added) == 23 + 83
 
 
 def test_revb3_ref_delta(values):
@@ -4293,14 +4318,20 @@ def _pm12v_loads(nodes, values, params) -> dict[str, float]:
         n_ina = count(rail, "INA105KU")
         n_97, n_92 = count(rail, "OPA4197IDR"), count(rail, "OPA4192IDR")
         n_lm = count(rail, "LM339")
-        # loaded outputs: every INA105, 3 per OPA4197 package, one per buffered NI or task-PC net
+        n_dac = count(rail, "DAC81404RHBT")
+        # loaded outputs: every INA105, 3 per OPA4197 package, one per buffered NI or task-PC net,
+        # (Task 4) the four channels of each DAC81404 and the audio ADC's two difference amps
         bufs = len([n for n in nodes if n.endswith("_NI_BUF") or n.endswith("_TPC_BUF")])
-        outputs = n_ina + 3 * n_97 + bufs
+        aadc = len([n for n in nodes if n.startswith("AADC_") and n.endswith("_AMP")])
+        outputs = n_ina + 3 * n_97 + bufs + 4 * n_dac + aadc
         amps = b["amps_per_quad"] * (n_97 + n_92)
+        dac_max = b["dac81404_aidd_max_ma"] if rail == "+12V" else b["dac81404_aiss_max_ma"]
+        dac_typ = b["dac81404_aidd_typ_ma"] if rail == "+12V" else b["dac81404_aiss_typ_ma"]
         mx = (n_ina * b["ina105_iq_max_ma"] + amps * b["opa4197_iq_max_ma_per_amp"] + n_lm * b["lm339_icc_max_ma"]
+              + n_dac * dac_max
               + outputs * b["signal_load_ma_per_output"] + b["rail_v_max_v"] / b["led_resistor_kohm"] / 0.99)
         ty = (n_ina * b["ina105_iq_typ_ma"] + amps * b["opa4197_iq_typ_ma_per_amp"] + n_lm * b["lm339_icc_typ_ma"]
-              + 12.0 / b["led_resistor_kohm"])
+              + n_dac * dac_typ + 12.0 / b["led_resistor_kohm"])
         if rail == "+12V":
             p_out = 2 * b["iso_rail_v_max_v"] * b["iso_rail_load_ma"] / 1000
             mx += ih["no_load_input_current_ma"] + p_out / (ih["efficiency_pct"] / 100 * b["u2_v_in_min_v"]) * 1000
@@ -4374,25 +4405,33 @@ def _erc_findings(text: str) -> tuple[list[str], set[tuple[str, str]]]:
 def _check_erc_findings(text: str) -> None:
     severities, findings = _erc_findings(text)
     assert "error" not in severities, "ERC reports an error"
-    allowed = ERC_BASELINE_WARNINGS | TASK_4_DAC_LABELS
+    allowed = ERC_BASELINE_WARNINGS
     assert findings <= allowed, (
-        f"ERC findings beyond the baseline and Task 4's eight DAC labels: {sorted(findings - allowed)}"
+        f"ERC findings beyond the baseline: {sorted(findings - allowed)}"
     )
     assert len(severities) == len(findings), "an ERC finding is reported twice"
 
 
 def test_erc_findings_are_the_named_transitional_ones():
-    """After this task ERC reports no error, the two baseline warnings and one isolated-label
-    warning for each of the eight `<src>_DAC` labels that plan Task 4's DACs will drive. Any
-    other finding fails here; nothing is silenced by class."""
+    """ERC reports no error and the two baseline warnings; since Task 4 no `<src>_DAC` label
+    is isolated. Any other finding fails here; nothing is silenced by class."""
     text = ERC_REPORT.read_text()
     _check_erc_findings(text)
     _sev, found = _erc_findings(text)
-    assert found == ERC_BASELINE_WARNINGS | TASK_4_DAC_LABELS, "a named finding is missing (Task 4 landed? update the list)"
+    assert found == ERC_BASELINE_WARNINGS, "a named finding is missing (update the list)"
 
 
 def test_erc_findings_fire_on_an_unnamed_warning():
     text = ERC_REPORT.read_text() + "[unconnected_wire_endpoint]: x\n    ; warning\n    @(1 mm, 2 mm): Wire\n"
+    with pytest.raises(AssertionError, match=r"beyond the baseline"):
+        _check_erc_findings(text)
+
+
+def test_erc_findings_fire_on_an_isolated_dac_label():
+    """Task 4's DACs drive every `<src>_DAC` label: one reported isolated again fails."""
+    text = ERC_REPORT.read_text() + (
+        "[isolated_pin_label]: Label connected to only one pin\n    ; warning\n"
+        "    @(1 mm, 2 mm): Global Label 'A_MIC_DAC'\n")
     with pytest.raises(AssertionError, match=r"beyond the baseline"):
         _check_erc_findings(text)
 

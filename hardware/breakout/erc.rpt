@@ -1,34 +1,10 @@
-ERC report (2026-12-16T08:48:03, Encoding UTF8)
+ERC report (2026-12-16T09:50:41, Encoding UTF8)
 Report includes: Errors, Warnings
 
 ***** Sheet /
 [isolated_pin_label]: Label connected to only one pin
     ; warning
     @(10.16 mm, 317.50 mm): Global Label 'USB_VBUS_PI'
-[isolated_pin_label]: Label connected to only one pin
-    ; warning
-    @(80.01 mm, 193.04 mm): Global Label 'A_MIC_DAC'
-[isolated_pin_label]: Label connected to only one pin
-    ; warning
-    @(80.01 mm, 353.06 mm): Global Label 'A_MIC2_DAC'
-[isolated_pin_label]: Label connected to only one pin
-    ; warning
-    @(87.63 mm, 223.52 mm): Global Label 'A_AMB_DAC'
-[isolated_pin_label]: Label connected to only one pin
-    ; warning
-    @(87.63 mm, 246.38 mm): Global Label 'A_ACC_DAC'
-[isolated_pin_label]: Label connected to only one pin
-    ; warning
-    @(87.63 mm, 269.24 mm): Global Label 'A_JOY_X_DAC'
-[isolated_pin_label]: Label connected to only one pin
-    ; warning
-    @(87.63 mm, 292.10 mm): Global Label 'A_JOY_Y_DAC'
-[isolated_pin_label]: Label connected to only one pin
-    ; warning
-    @(111.76 mm, 153.67 mm): Global Label 'A_PD1_DAC'
-[isolated_pin_label]: Label connected to only one pin
-    ; warning
-    @(111.76 mm, 176.53 mm): Global Label 'A_PD2_DAC'
 [isolated_pin_label]: Label connected to only one pin
     ; warning
     @(119.38 mm, 77.47 mm): Global Label 'OPTO_INTAN_SPARE2_ISO'
@@ -53,7 +29,9 @@ Report includes: Errors, Warnings
 
 ***** Sheet /control-usb-i2c/
 
- ** ERC messages: 10  Errors 0  Warnings 10
+***** Sheet /booth-fiber/
+
+ ** ERC messages: 2  Errors 0  Warnings 2
 
  ** Ignored checks:
     - Global label only appears once in the schematic

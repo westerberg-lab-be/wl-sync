@@ -700,6 +700,102 @@ def self_test_retired_footprint(footprints: dict[str, str]) -> str:
     raise CheckFailure("self-test 'retired footprint' did NOT raise -- the retirement check is vacuous")
 
 
+# ---------------------------------------------------------------------------
+# 6. HFBR_ST_Tx / HFBR_ST_Rx -- Broadcom threaded ST, AV02-0176EN p.10 ([hfbr_st_nut])
+# ---------------------------------------------------------------------------
+HFBR_MODS = ("HFBR_ST_Tx", "HFBR_ST_Rx")
+HFBR_DIR = Path(__file__).resolve().parent.parent / "lib" / "wl-sync.pretty"
+
+
+def _pads_of_text(text: str, where: str) -> list[Pad]:
+    start = text.find("(footprint ")
+    check(start != -1, f"{where}: not a footprint file")
+    pads: list[Pad] = []
+    for child in _split_children(_find_balanced(text, start)):
+        if _child_tag(child) != "pad":
+            continue
+        head = _PAD_HEAD_RE.match(child)
+        at, size, drill = _AT_RE.search(child), _SIZE_RE.search(child), _DRILL_RE.search(child)
+        check(head is not None and at is not None and size is not None, f"{where}: malformed pad")
+        d = (float(drill.group(3)) if drill.group(3) else float(drill.group(1))) if drill else None
+        pads.append(Pad(head.group(1), head.group(2), head.group(3), float(at.group(1)),
+                        float(at.group(2)), float(size.group(1)), float(size.group(2)), d))
+    return pads
+
+
+def verify_hfbr_st(params: dict, footprints: Path) -> str:
+    """Both ST footprints against the drawing (AV02-0176EN p.10) and the panel hardware (p.4,
+    p.13): eight pins on the 2.54 mm grid with column A 3.81 mm from the body's back face, every
+    hole at least the drawing's 1.02 mm, the edge datum drawn at the body's front face, and a
+    thread long enough to carry the HFBR-4411Z washer and nut through the thickest wall the
+    datasheet allows (2.8 mm). `footprints` is the .pretty directory, so a control can hand in a
+    corrupted copy."""
+    p = params["hfbr_st_nut"]
+    pitch, col_b = p["pin_pitch_mm"], p["row_spacing_mm"]
+    ys = [-1.5 * pitch, -0.5 * pitch, 0.5 * pitch, 1.5 * pitch]
+    want = {str(i + 1): (0.0, y) for i, y in enumerate(ys)}
+    want.update({str(8 - i): (col_b, y) for i, y in enumerate(ys)})
+    datum = p["column_a_to_body_front_mm"]
+    check(_approx(datum, p["body_depth_mm"] - p["back_face_to_column_a_mm"], 1e-6),
+          f"HFBR: the edge datum {datum} is not the body depth less the back-face offset")
+    stack = p["max_wall_mm"] + p["washer_thickness_mm"] + p["nut_thickness_mm"]
+    check(stack <= p["thread_length_mm"],
+          f"HFBR: wall {p['max_wall_mm']} + washer + nut = {stack:.2f} mm, over the "
+          f"{p['thread_length_mm']} mm thread")
+    for mod in HFBR_MODS:
+        path = footprints / f"{mod}.kicad_mod"
+        check(path.exists(), f"HFBR: {path} is missing")
+        text = path.read_text()
+        pads = _pads_of_text(text, mod)
+        got = {q.number: q for q in pads}
+        check(sorted(got) == sorted(want), f"{mod}: pads {sorted(got)}, expected 1 to 8")
+        for num, (x, y) in want.items():
+            q = got[num]
+            check(_approx(q.x, x, 0.01) and _approx(q.y, y, 0.01),
+                  f"{mod}: pad {num} at ({q.x}, {q.y}), the drawing puts it at ({x:g}, {y:g})")
+            check(q.drill is not None and q.drill >= p["finished_hole_min_mm"]
+                  and _approx(q.drill, p["board_drill_mm"], 1e-6),
+                  f"{mod}: pad {num} hole {q.drill}, expected {p['board_drill_mm']} "
+                  f"(at least {p['finished_hole_min_mm']})")
+        se = re.compile(r"\((start|end)\s+(-?[\d.]+)\s+(-?[\d.]+)\)")
+        datum_lines = [
+            c for c in _split_children(_find_balanced(text, text.find("(footprint ")))
+            if _child_tag(c) == "fp_line" and '"Dwgs.User"' in c
+            and all(_approx(float(m.group(2)), datum, 1e-6) for m in se.finditer(c))
+        ]
+        check(len(datum_lines) == 1, f"{mod}: no edge-datum line on Dwgs.User at x = {datum:g}")
+    return (f"HFBR ST (AV02-0176EN p.10): {', '.join(HFBR_MODS)}, 8 pins on {pitch:g} mm, "
+            f"holes {p['board_drill_mm']:g} mm (>= {p['finished_hole_min_mm']:g}), edge datum "
+            f"{datum:g} mm from column A, thread {p['thread_length_mm']:g} mm >= wall "
+            f"{p['max_wall_mm']:g} + washer + nut = {stack:.2f} mm.")
+
+
+def self_test_hfbr_drill_moved(params: dict, tmp: Path | None = None) -> str:
+    """Move pad 6's hole 0.2 mm in a copy of the transmitter and confirm the check fails."""
+    import shutil
+    import tempfile
+
+    work = Path(tempfile.mkdtemp(dir=tmp))
+    try:
+        for mod in HFBR_MODS:
+            shutil.copy(HFBR_DIR / f"{mod}.kicad_mod", work / f"{mod}.kicad_mod")
+        f = work / "HFBR_ST_Tx.kicad_mod"
+        text = f.read_text()
+        start = text.find('(pad "6"')
+        block = _find_balanced(text, start)
+        m = _AT_RE.search(block)
+        moved = block.replace(m.group(0), f"(at {float(m.group(1)) + 0.2:g} {m.group(2)}", 1)
+        f.write_text(text[:start] + moved + text[start + len(block):])
+        try:
+            verify_hfbr_st(params, work)
+        except CheckFailure as e:
+            check("pad 6 at" in str(e), f"self-test 'hfbr drill moved': wrong failure: {e}")
+            return str(e)
+        raise CheckFailure("self-test 'hfbr drill moved' did NOT raise -- the position check is vacuous")
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def main() -> int:
     net_path = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_NET_PATH
     if not net_path.exists():
@@ -722,6 +818,7 @@ def main() -> int:
             verify_mdr68(params),
             verify_bnc_dual(params),
             verify_dsub37(params, footprints),
+            verify_hfbr_st(params, HFBR_DIR),
         ]
         controls = [
             self_test_retired_footprint(footprints),
@@ -731,6 +828,7 @@ def main() -> int:
             self_test_bnc_shells_commoned(params),
             self_test_bnc_body_envelope(params),
             self_test_dsub37_drill(params, footprints),
+            self_test_hfbr_drill_moved(params),
         ]
     except CheckFailure as e:
         print(f"FAIL: {e}", file=sys.stderr)

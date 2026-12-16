@@ -22,4 +22,8 @@
 	(lib (name "TerminalBlock_Phoenix") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/TerminalBlock_Phoenix.pretty") (options "") (descr "Phoenix Contact terminal blocks"))
 	(lib (name "TestPoint") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/TestPoint.pretty") (options "") (descr "Test point footprints"))
 	(lib (name "wl-sync") (type "KiCad") (uri "${KIPRJMOD}/../lib/wl-sync.pretty") (options "") (descr "wl-sync custom footprints: MDR68 right-angle, mini-XLR TA4M/TA5M panel, dual right-angle isolated BNC"))
+	(lib (name "Package_DFN_QFN") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/Package_DFN_QFN.pretty") (options "") (descr "QFN and DFN packages (rev B three-sided Task 4: RP2354A, DAC81404)"))
+	(lib (name "Crystal") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/Crystal.pretty") (options "") (descr "Crystal footprints (Task 4: ABM8-272-T3)"))
+	(lib (name "Connector_JST") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/Connector_JST.pretty") (options "") (descr "JST connectors (Task 4: SM03B-SRSS-TB SWD header)"))
+	(lib (name "Button_Switch_SMD") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/Button_Switch_SMD.pretty") (options "") (descr "SMD switches (Task 4: B3U-1000P BOOTSEL)"))
 )
