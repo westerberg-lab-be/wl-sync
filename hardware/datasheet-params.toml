@@ -512,6 +512,14 @@ rail_max_a = 0.643                        # the current the series drop is evalu
 f4_hold_35c_a = 0.965
 f4_margin = 1.50                          # 0.965 / 0.64215
 f4_rerated = false
+# Task 5 (ruling 160, 2026-12-16) on +5V, against the maxima above (rail_max_ma stands): added
+# U98 (SN74AHCT540, ICC 0.04 mA), U102 (LM339B, IQ 1.2 mA, SLCS006Z p.7), the LM4040's bias
+# (0.272 mA, [reward_enable]), the three dividers' +5V leg (0.17 mA), RWD_EN_K's and RWD_EN_G's
+# pull-ups (0.05 mA) and the four 4.7k receiver pull-ups while lit (3 fitted receivers x 1.015 mA):
+# 4.78 mA. Removed: U76's front end on +5V, the two 1k strobe pull-ups R212, R217 (4.72 mA each with
+# a strobe low) and the 10k/10k threshold divider R209, R210 (0.24 mA). Net -4.9 mA: the
+# maximum's upper bound holds. +3V3 gains R265's 1.55 mA (2.2k, lit) less 0.23 mA (15k) and the
+# 7.32k/14.0k divider's 0.16 mA, inside U1's 155 mA logic share.
 # R179 (U65's sourced stim LED, task 4): 8 mA guardbanded floor to 15 mA absolute maximum.
 #   worst = (4.90 - 0.446 - 1.80 - 0.70) / (237 x 1.01) = 8.16 mA
 #   best  = (5.10 - 0.376 - 1.25) / (237 x 0.99)        = 14.81 mA
@@ -570,6 +578,12 @@ resistance_range_at_0p1pct_25ppm = "1 ohm to 1 Mohm"   # p.5 Table 2, +-0.1 %, T
 worst_case_dissipation_w = 0.005  # 10 V peak across R_in + R_gnd (20k) is V^2/R = 5 mW in all, far below 1/10 W each; max voltage 10 V << 75 V
 stock_digikey_7k32 = 11066       # checked 2026-12-13, Active, YAG1734CT-ND cut tape
 stock_digikey_14k = 6482         # YAG1531CT-ND
+# Task 5 (ruling 160 (g), 2026-12-16): 12.7k from the same family for the +5V_FIB sense divider
+# (RT0603BRD0712K7L: "12K7" = 12.7 kohm by the p.2 rule above). DigiKey 0 (Active, 23-week lead),
+# Newark 9,026, checked 2026-12-16; Panasonic ERA-3AEB1272V (0.1 %, 25 ppm/C) is the alternate,
+# DigiKey 375. 13.3k (RT0603BRD0713K3L) is Task 4's part, from this family too.
+mpn_12k7 = "RT0603BRD0712K7L"
+mpn_12k7_alternate = "ERA-3AEB1272V"
 stock_digikey_10k = 0            # YAG1236CT-ND: none at DigiKey
 stock_newark_7k32 = 3240         # 68AK9095
 stock_newark_14k = 0
@@ -653,15 +667,17 @@ u2_in_typ_ma = 38.6              # 20 + 2 x 15 x 6.1 / (0.82 x 12)
 #   +12V max = 12 x 2.0 + 40 amps x 1.5 + 2 x 2.5 + 2 x 8.0 + 52 x 0.5 + 6.06 + 77.6   = 214.6 mA
 #   -12V max = 12 x 2.0 + 40 amps x 1.5 +           2 x 8.0 + 52 x 0.5 + 6.06         = 132.1 mA
 # (Task 4: U83, the audio ADC's OPA4192, adds 4 amplifiers; the DACs 2 x 8 mA; outputs 42 -> 52.)
-p12_typ_ma = 121.14
-p12_max_ma = 220.79
+# Task 5 (ruling 160): U76, the frame-time LM339 on +12V, left with the camera strobes' BNC front
+# end: -2.5 mA max, -1.0 mA typical. (Its +12V-side divider and pull-ups were on +5V.)
+p12_typ_ma = 120.14
+p12_max_ma = 218.29
 # Task 4 fix round 3: U91 (the ACC clamp amplifier) moved from -12V to its own V- rail, so its
 # 1.5 mA and its output's 0.5 mA leave -12V; R313 (4.7k from -12V to that rail, [acc_clamp]
 # vn_v) joins it: (13.2 - 0.3) / (4.7k x 0.99) = 2.77 mA max, (12 - 0.6) / 4.7k = 2.43 mA typical.
 n12_typ_ma = 82.72
 n12_max_ma = 139.85
 f2_f3_hold_35c_a = 0.4435        # [polyfuse_1206l050] i_hold_vs_ambient_a, interpolated 23 C 0.50 and 40 C 0.42 at 35 C
-f2_margin = 2.01                 # 0.4435 / 0.2208
+f2_margin = 2.03                 # 0.4435 / 0.2183
 f3_margin = 3.17                 # 0.4435 / 0.1399
 margin_floor = 1.5               # AMD2 section 8's floor for any added load
 # What changed against e7f0248 (the contract before Task 2): removed U22 (OPA2197, 2 amplifiers,
@@ -1835,34 +1851,39 @@ different buses. The BAT54S leakage is the 25 C figure at 25 V reverse bias; at 
 lower, at 55 C higher, and at 2 uA of 11 it is not the term that binds."""
 
 [reward_witness_pullup]
-role = "R265, 15k 1% from RWD_WIT_CLAMP (J5B, the reward witness, through R264 100R) to +3V3 (rev B task 6b)"
-r_ohm = 15000.0
+role = "R265, 2.2k 1% from RWD_WIT_CLAMP to +3V3: the dark level of the witness fiber receiver (rev B three-sided Task 5)"
+r_ohm = 2200.0
 tolerance = "1%"
 rail = "+3V3"
-ruling = "user's decision 2026-12-07; controller ruling R15; wl-juicer R-L73; rulings file 93"
-requirement_document = "wl-juicer docs/wl-sync-interface-note.md §2, Ask 1, at 7736344 (2026-12-07)"
-requirement_r_min_kohm_3v3 = 10.0   # "10 kOhm to 18 kOhm to +3V3", the floor nominal with +/-1 % allowed (>= 9.90 kOhm)
-requirement_r_max_kohm_3v3 = 18.0   # their ceiling for +3V3: (3.135 - 2.15) V / 43 uA = 22.9 kOhm, taken down to 18k
-juicer_leak_max_ua = 43.0           # their promise when the line is released (dose in progress, fault, box off)
-juicer_rail_low_v = 3.135           # +3V3 taken 5 % low, as their note does (LD1117#33 Table 6 gives >= 3.235 V)
-v_ih_plus_guard_v = 2.15            # LVC541 V_IH 2.0 V (TI SCAS298O p.6) + their 0.15 V guard band
-# Our own leakage on the node, the same documents as [task_pc_input_pulldown]: one LVC541
-# input (SCAS298O p.7, 5 uA) and one BAT54S (onsemi BAT54SLT1/D Rev. 18 p.2, 2 uA). No AHCT541.
+ruling = "rulings file 160 (c) (2026-12-16); before it: the user's decision 2026-12-07, ruling R15, wl-juicer R-L73, rulings file 93 (15k on the BNC)"
+requirement_document = "wl-juicer docs fiber-interface draft at 8750b11, 2.2 'The pull-up rule' (read 2026-12-16)"
+# The rule (wl-juicer draft 2.2): R <= (V_pu,min - V_IH - 0.15 V) / I_leak and R >= V_pu,max / 8 mA.
+rail_min_v = 3.235                  # [ld1117_fib]'s part, STMicro LD1117 Table 6 p.12 (3.3 V -2 %); the draft takes 3.135
+rail_max_v = 3.365
+v_ih_v = 2.0                        # LVC541 V_IH, TI SCAS298O p.6 (VCC 2.7-3.6 V)
+guard_v = 0.15                      # the draft's guard band
+rx_ioh_max_ua = 250.0               # [hfbr_2412tz]: AV02-0176EN p.26, IOH max (VO = 18 V, PR < -40 dBm)
+# Our own leakage on the node: one LVC541 input (SCAS298O p.7, 5 uA) and one BAT54S (onsemi
+# BAT54SLT1/D Rev. 18 p.2, 2 uA). Total 257 uA.
 own_leak_ua = 7.0
-v_high_released_worst_v = 2.38      # 3.135 - 15.15k x (43 + 7) uA = 2.378 V, over 2.15 V by 0.23 V
-v_high_unplugged_worst_v = 3.03     # 3.135 - 15.15k x 7 uA = 3.029 V: an unplugged cable reads HIGH (FAULT)
-i_sink_max_ma = 0.233               # what their coupler sinks for a LOW: 3.465 V (+3V3 5 % high) / 14.85k
-feeds = []
-note = """WHY A PULL-UP, AND WHY +3V3. wl-juicer idles this line LOW by sinking it through an
-optocoupler, and every fault, an unplugged cable included, reads HIGH. A pull-down (the other
-inbound channels' 47k) would make an unplugged cable read as a healthy, armed line. The node's
-only reader is U7 (SN74LVC541A on +3V3), so the pull-up holds its HIGH at the reader's own
-rail (ruling R15). The BAT54S's high side stays on +5V, as on every inbound channel
-(bidirectional_clamp()): with the pull-up on +3V3 it never conducts in normal use.
-
-15k sits inside wl-juicer's 10k-18k requirement for +3V3. Its LOW is better than their
-tabulated 10k floor (0.51 V aged and hot at 10k), since 15k asks their coupler for 0.233 mA
-against 0.485 mA; the two 100 ohm resistors drop 47 mV of it."""
+r_max_ohm = 3832.0                  # (3.235 - 2.0 - 0.15) / 257 uA = 4.22k; the draft's 3.135 V gives 3.83k: the lower is taken
+r_min_ohm = 421.0                   # 3.365 / 8 mA
+v_dark_worst_v = 2.664              # 3.235 - 2.222k x 257 uA, over 2.15 V by 0.51 V
+v_dark_juicer_rail_v = 2.564        # at the draft's 3.135 V
+# Unpowered (Task 5 brief): +5V_FIB absent, +3V3 present. AV02-0176EN p.25: "the absence of an
+# internal pull-up resistor allows the open-collector output to be used with logic families such
+# as CMOS requiring voltage excursions much higher than VCC", and p.26 rates VO to 18 V against
+# VCC's 7 V: DATA has no clamp to VCC, so an unpowered receiver's output is an off transistor.
+# Its leakage unpowered is not published; [engineering judgment] (ruling 160 (c)) IOH max bounds
+# it, a bench item. RWD_WIT then reads 2.564 V or more: HIGH.
+v_unpowered_worst_v = 2.564
+i_lit_max_ma = 1.545                # 3.365 / (2.2k x 0.99): under the 8 mA at which VOL <= 0.5 V
+feeds = ["Task 5", "Task 6"]
+note = """WHY A PULL-UP. Dark is the witness's HIGH: dose, fault, disarmed, box off, or no fiber
+(wl-juicer draft 3). LOW, lit, is "armed and idle". A dark receiver leaks up to 250 uA, so the
+pull-up must hold the HIGH against it: 15k (rev B task 6b, sized for the BNC's 43 uA) would read
+3.235 - 15.15k x 257 uA < 0 V, LOW, a healthy witness, with the fiber cut. 2.2k is the draft's
+good value for this input and rail."""
 
 [binding_post_ground]
 part = "Cinch Connectivity Solutions (Johnson) 111-0104-001, binding post, insulated standard, green"
@@ -2642,10 +2663,21 @@ feeds = ["ruling 159 (p)", "Task 6"]
 #                                       +3V3_FIB line's 0.02 / 0.04 through U79
 #   total                214.4 / 300.6  (214.56 / 303.19 with the gate and the AC2010; 214.56 / 303.72
 #                                       with fix round 4's pull-ups through U79)
-p3v3_fib_typ_ma = 25.12
-p3v3_fib_max_ma = 76.97
-p5v_fib_typ_ma = 214.56
-p5v_fib_max_ma = 303.72
+# Task 5 (ruling 160), 2026-12-16:
+# +3V3_FIB:
+#   U99 MCP2221A          10.0 / 12.0   DS20005565C p.58, D004, VDD = 3.0 V (the 3.3 V row is not given)
+#   R321 status pull-up    0.0 / 1.89   3.365 / (1.8k x 0.99) while the status line is lit (a space)
+#   +3V3_FIB total        35.12 / 90.86
+# +5V_FIB:
+#   U79                   +10.0 / +13.89  the +3V3_FIB additions through the LDO
+#   U100, U101 HFBR-1414TZ 153.4 / 179.2  [hfbr_1414tz] if_typ_ma, if_max_ma x 2, lit continuously
+#   U92-U94, U96, U97      31.0 / 50.0   five fitted HFBR-2412TZ, [hfbr_2412tz] iccl_typ_ma, iccl_max_ma
+#                                        (U95 is DNP; fitted, it adds 6.2 / 10.0)
+#   +5V_FIB total        408.96 / 546.81
+p3v3_fib_typ_ma = 35.12
+p3v3_fib_max_ma = 90.86
+p5v_fib_typ_ma = 408.96
+p5v_fib_max_ma = 546.81
 feeds = ["Task 6"]
 
 [ni_x_ai]
@@ -2678,3 +2710,160 @@ accuracy_single_reading_uv_5v = 1201.0   # the line above; tests/hardware/test_b
 overrange_fraction = 0.05        # manual p.44: "typically about 5% of the codes" outside the range
 clip = "manual p.45: If Vs is greater than the range selected, the signal clips"
 feeds = ["AMD2 goal 2"]
+
+
+# ---------------------------------------------------------------------------
+# Rev B three-sided, Task 5 (ruling 160, 2026-12-16): the single-line ST ports
+# ---------------------------------------------------------------------------
+[st_rx_pullups]
+# The HFBR-2412TZ receivers' pull-ups, by wl-juicer's rule (draft 8750b11 2.2): R <= (V_pu,min -
+# V_IH - 0.15 V) / I_leak and R >= V_pu,max / 8 mA. I_leak = the receiver's IOH max 250 uA
+# (AV02-0176EN p.26) plus each reader's own input leakage. tests/hardware/test_booth_fiber.py
+# derives every window from these inputs and the netlist's values.
+rx_ioh_max_ua = 250.0            # AV02-0176EN p.26
+vol_max_v = 0.5                  # p.26, IO = 8 mA
+vol_test_current_ma = 8.0
+guard_v = 0.15                   # the draft's guard band
+# The rails, [min, max]. +5V on the board: [plus5v_budget]'s worst drop below a 5.0 V +-2 % supply,
+# 4.90 - 0.446 = 4.454 V, and 5.10 - 0.376 = 4.724 V. +3V3 and +3V3_FIB: LD1117S33 Table 6 p.12,
+# 3.3 V +-2 % over temperature: 3.235 to 3.365 V.
+rail_v = { "+5V" = [4.454, 4.724], "+3V3" = [3.235, 3.365], "+3V3_FIB" = [3.235, 3.365] }
+# PD1_FIB, PD2_FIB (read by U98, SN74AHCT540, on +5V: V_IH 2.0 V, SCLS268N p.4; II +-1 uA, p.5) and
+# CAM_FRAME_*_FIB (read by U14, SN74LVC541A on +3V3: V_IH 2.0 V, SCAS298O p.6; II 5 uA p.7). The
+# lines' rail is +5V: an LVC541 input is 5 V tolerant (SCAS298O p.1, "inputs accept voltages to
+# 5.5 V"), and a pull-up on +5V keeps the dark level with the fiber branch (+5V_FIB) off.
+signal_r_ohm = 4700.0
+signal_v_ih_v = 2.0
+signal_reader_leak_ua = 5.0      # the larger of the two readers
+signal_r_max_ohm = 9142.0        # (4.454 - 2.0 - 0.15) / 255 uA
+signal_r_min_ohm = 590.5         # 4.724 / 8 mA
+signal_v_dark_worst_v = 3.244    # 4.454 - 4.747k x 255 uA
+pullups = ["R317", "R318", "R319", "R320"]
+feeds = ["Task 5", "Task 6"]
+
+[juicer_status_pullup]
+# R321, 1.8k 1 % from JUICER_STATUS to +3V3_FIB, the status MCP2221A's (U99) own VDD.
+# MCP2221A, Microchip DS20005565C p.58: URx is a Schmitt input, VIL max 0.2 VDD (D031), VIH min
+# 0.8 VDD (D041), 3.0 V <= VDD <= 5.5 V; IIL +-100 nA (D060). With the pull-up on the same rail,
+# the dark level holds while R x I_leak <= 0.2 VDD - 0.15 V:
+#   R <= (0.2 x 3.235 - 0.15) / (250 + 0.1) uA = 1.987k   (the draft's 3.135 V: 1.907k)
+#   R >= 3.365 / 8 mA = 421 ohm
+# wl-juicer's draft (11) names 2.2k "to the adapter's 3.3 V I/O supply", and says the adapter's
+# own V_IH sets the pull-up by 2.2's rule: for this adapter 2.2k is over that rule. 1.8k is under it.
+r_ohm = 1800.0
+rail = "+3V3_FIB"
+vdd_v = [3.235, 3.365]           # LD1117S33 Table 6 p.12 ([ld1117_fib])
+vih_frac = 0.8                   # D041
+vil_frac = 0.2                   # D031
+iil_ua = 0.1                     # D060
+r_max_ohm = 1987.0
+r_max_juicer_rail_ohm = 1907.0
+v_dark_worst_v = 2.780           # 3.235 - 1.818k x 250.1 uA, against 0.8 x 3.235 = 2.588 V
+# Lit: VOL 0.5 V at 8 mA (AV02-0176EN p.26), at 1.89 mA here, against VIL 0.2 x 3.235 = 0.647 V:
+# 0.147 V of margin, the tightest of the board's receivers (a bench item).
+v_lit_margin_v = 0.147
+mcp_idd_ma = [10.0, 12.0]        # D004, VDD = 3.0 V
+document = "Microchip DS20005565C, MCP2221A, 2016-2020"
+feeds = ["Task 5", "Task 6"]
+
+[reward_enable]
+# The reward transmitter's power-edge enable (ruling 160 (g)): U102 (LM339B) on +5V/DGND, U103
+# (LM4040 2.048 V, A grade) biased by R326 10k from +5V. Sections A-C compare +5V, +5V_FIB and
+# +3V3, divided, against 2.048 V and pull RWD_EN_K low while a rail is under its trip (the fast
+# kill, Q5); section D holds RWD_EN_G low until RWD_EN_M, charged from RWD_EN_K through 1M / 100 nF,
+# passes 2.048 V (the slow release, Q6). tests/hardware/test_booth_fiber.py rebuilds the trips from
+# the netlist's dividers and these figures, and simulates power-up and power-down in every rail order.
+#
+# LM339B, TI SLCS006Z (May 2025), 6.6 Electrical Characteristics (LM339B), PDF p.7:
+lm339b_vs_v = [2.0, 36.0]        # p.6, 6.3 Recommended Operating Conditions (B version)
+lm339b_vio_mv = 5.5              # p.7, VS = 5 to 36 V, -40..85 C
+lm339b_cm_headroom_v = 2.0       # p.7: input common mode to (V+) - 2.0 V; note: "only one input needs
+                                 # to be in the valid common mode range" for a proper output state
+lm339b_vol_max_v = 0.55          # p.7, ISINK <= 4 mA, -40..85 C
+lm339b_ioh_lkg_na = 50.0         # p.7, at 5 V
+lm339b_iol_min_ma = 6.0          # p.7, VOL = 1.5 V
+lm339b_iq_max_ma = 1.2           # p.7, all four comparators
+lm339b_tresponse_ns = 1000.0     # p.12 (6.10 Switching Characteristics), 5 mV overdrive, typical
+lm339b_input_abs_v = [-0.3, 36.0]   # p.5, independent of VS: an input on a live rail with +5V off is inside it
+mpn_lm339b = "LM339BIDR"
+stock_lm339b = "DigiKey 10,079, Active (2026-12-16); Newark not listed"
+# LM4040 2.048 V, A grade, TI SNOS633N Table 5.5, PDF p.7 ([lm4040] is the 5.0 V part, U87):
+vref_v = 2.048
+vref_tol_full_range_mv = 15.0    # p.7, LM4040AIM3, TMIN to TMAX
+vref_irmin_ua = 65.0             # p.7, TMIN to TMAX
+vref_dvr_dir_mv = 1.0            # p.7, IRMIN <= IR <= 1 mA, TMIN to TMAX
+vref_hysteresis_pct = 0.08       # p.7, typical; taken as a bound, [engineering judgment]
+vref_long_term_ppm = 120.0       # p.7, 1000 h, typical; taken as a bound, [engineering judgment]
+vref_err_mv = 17.88              # 15 + 1.64 + 0.25 + 1.0
+mpn_lm4040 = "LM4040AIM3X-2.0/NOPB"
+stock_lm4040 = "DigiKey 5,699, Active (2026-12-16); Newark not listed"
+# R326's bias, 1 %: (4.454 - 2.066) / 10.1k = 236 uA to (4.724 - 2.030) / 9.9k = 272 uA, inside
+# [65 uA, 1 mA]. It regulates once +5V >= 2.066 + 65 uA x 10.1k = 2.72 V.
+vref_bias_ua = [236.4, 272.1]
+vref_regulates_above_v = 2.72
+# The dividers: Yageo RT0603 0.1 %, 25 ppm/C ([yageo_rt0603_precision]) over a 60 C excursion
+# [engineering judgment], so each leg +-0.25 %.
+divider_tol = 0.0025
+# Trip windows [lo, hi], V: (VREF -+ (vref_err + VIO)) x (1 + Rt(1 -+ t) / (Rb(1 +- t))).
+trip_v = { "+5V" = [4.145, 4.263], "+5V_FIB" = [4.583, 4.715], "+3V3" = [3.078, 3.160] }
+# The floors below which the LED must be dark, [engineering judgment] (ruling 160 (g)):
+#   +5V 4.0 V: U10, the AHCT541 that drives the data gate, is specified from 4.5 V only (the board's
+#     +5V already reaches 4.454 V at its worst corner); 4.0 V is the bound taken for its output still
+#     following its input.
+#   +5V_FIB 4.5 V: the LED's worst-case current there is (4.5 - 2.09) / 44.05 = 54.7 mA, the lowest
+#     at which the link is still taken as a link ([hfbr_1414tz] if_guaranteed_ma 60 is at 4.75 V).
+#   +3V3 2.7 V: SN74LVC541A's characterised low end (SCAS298O p.6, VCC 2.7-3.6 V); U7 carries RWD_CMD.
+floor_v = { "+5V" = 4.0, "+5V_FIB" = 4.5, "+3V3" = 2.7 }
+# The windows each rail lives in when valid: +5V and +3V3 from [st_rx_pullups]; +5V_FIB [4.75, 5.25]
+# [engineering judgment] until Task 6 ([hfbr_1414tz] supply_v). +5V_FIB's trip top (4.715 V) sits
+# 35 mV under its window's bottom: Task 6 must keep +5V_FIB at 4.75 V or more.
+valid_v = { "+5V" = [4.454, 4.724], "+5V_FIB" = [4.75, 5.25], "+3V3" = [3.235, 3.365] }
+# The kill: the rail falls by slew x t_kill after crossing its trip, so trip_lo - floor >= slew x
+# t_kill. t_kill [engineering judgment]: tresponse 1.0 us plus Q5's gate (Ciss 630 pF, AO3400A p.2)
+# discharged from 4.72 V at 6 mA, 0.50 us, doubled: 3.0 us. The fall slews [engineering judgment]:
+# the rail's maximum load over its capacitance in the netlist: +5V 642.2 mA / 26.5 uF; +5V_FIB
+# 546.8 mA / 31.2 uF; +3V3 [engineering judgment] 1.0 A (more than U1 can source) / 10.9 uF.
+t_kill_us = 3.0
+fall_slew_v_per_ms = { "+5V" = 24.23, "+5V_FIB" = 17.53, "+3V3" = 91.6 }
+# The hold below the comparator's validity: the rails ramp in at most 10 ms, [engineering
+# judgment] (ruling 160 (g)); Task 6's sequencing must hold it. Simulated ramps 0.1, 1 and 10 ms.
+ramp_max_ms = 10.0
+# Q5/Q6/Q4 (AO3400A, AOS Rev 3 p.2): VGS(th) min 0.65 V at 25 C, the only row; a gate under it is off.
+vgs_th_min_v = 0.65
+# BAT54S (D54) forward drop when RWD_EN_M empties into RWD_EN_K: [bat54s] vf_max_rows at 10 mA.
+bat54_vf_v = 0.40
+# The release after the last rail is valid: RWD_EN_M reaches the reference (at its high end,
+# 2.066 V) through 1M x 100 nF from +5V at 4.454 V: 62.3 ms. Then section D lets RWD_EN_G rise
+# through 1M x 100 nF from at most VOL 0.55 V: it passes VGS(th) min 0.65 V 2.6 to 15.8 ms later
+# and 2.5 V about 82 ms later, so the LED can first light 65 ms or more after the last rail is valid
+# (typically about 145 ms, when Q6 is fully on).
+release_m_ms = 62.3
+feeds = ["Task 5", "Task 6"]
+
+[reward_tx]
+# U101, the Juicer reward transmitter: [hfbr_1414tz]'s drive with two more AO3400A in series (Q5,
+# Q6). i_min = (4.75 - 2.09) / (43 x 1.021 + 3 x 0.048) = 60.39 mA >= 60 mA. 43 ohm in the AC2010
+# (3/4 W, 0.618 W at 85 C; loading 0.338 W, [yageo_ac2010]): wl-juicer's draft 2.1 asks >= 1 W of a
+# 2512; 0.338 W is under the AC2010's derated rating, so 3/4 W holds (ruling 160 (b)).
+# Bypass at the resistor: 10 uF + 100 nF (C235, C236), wl-juicer draft 2.1.
+series_fets = 3
+if_min_ma = 60.39
+# The data switch's gate (Q4, RWD_DLVR_FIB) with its driver U10 (SN74AHCT541) off or in high-Z:
+# R325's 100k to DGND against U10's IOZ, +-2.5 uA (TI SCLS269Q p.5, -40..125 C): 0.25 V, under
+# [reward_enable] vgs_th_min_v. With RWD_DLVR low U10 drives VOL <= 0.44 V ([sn74ahct541]).
+driver_ioz_ua = 2.5
+gate_pulldown_ohm = 100000.0
+feeds = ["Task 5", "Task 6"]
+
+[juicer_fiber]
+# The fiber for every Juicer link (wl-juicer draft 8750b11 1 and 4, correction 3): glass multimode
+# 50/125 um (OM2, OM3 or OM4), ST at both ends, at most 100 m and 2 inline matings. Not OM1
+# (62.5/125): on OM1 a short link can overdrive the receiver by up to 3.0 dB. AV02-0176EN p.25 lists
+# 50/125 um among the HFBR-24x2Z's fibers. Every open receiver port, the board's included, is capped
+# when empty (draft 4: room light reads as "armed, idle" or as a break). Task 16's hardware list.
+core_um = 50.0
+cladding_um = 125.0
+grades = ["OM2", "OM3", "OM4"]
+max_length_m = 100.0
+max_inline_matings = 2
+feeds = ["Task 16"]

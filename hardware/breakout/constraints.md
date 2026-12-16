@@ -486,6 +486,34 @@ now above the row (ruling 79). 15: two front-panel LED windows (ruling 80). 16 a
 front fans (ruling 84). 19 is the box builder's (DESIGN §4 item 3): `J19`'s shell holes are
 4.65 mm from the rig-signal plate's window, centre to edge (rev A 5.55; `floorplan.md` §R.2).
 
+## 13. Juicer fiber links: the fault table (rev B three-sided Task 5, 2026-12-16)
+
+Task 5 (ruling 160) moves the Juicer's three lines onto ST fiber: the reward command out of the
+board (`U101`, HFBR-1414TZ, from `RWD_DLVR` through `U10` channel 3 and `RWD_DLVR_FIB`), the
+witness into it (`U96`, HFBR-2412TZ, on `RWD_WIT_CLAMP` to GPIO18) and the status serial into it
+(`U97` to `U99`, a second MCP2221A, whose USB leaves on `J61`). The cases are the wl-juicer
+draft's (8750b11, §3 and §4), at this board's end. Dark is HIGH on every receiver here, as at the
+Juicer. `tests/hardware/test_booth_fiber.py` `test_juicer_fault_table` checks every row the board
+controls; the numbers are `datasheet-params.toml` `[reward_enable]`, `[reward_tx]`,
+`[reward_witness_pullup]`, `[juicer_status_pullup]` and `[st_rx_pullups]`.
+
+| Case | Reward (board to Juicer) | Witness (Juicer to board) | Status (Juicer to board) | The board controls it |
+|---|---|---|---|---|
+| Board off | Dark. Every gate in `U101`'s chain is held by a fitted part: `Q4`'s by `R325` (100k to `DGND`), `Q5`'s and `Q6`'s by `R333` and `R335`, pulled up only to the absent `+5V`, against open-collector comparator outputs. With `+5V_FIB` up and `+5V` down the LED stays dark. | The CM5 is off; nothing reads it. | `U99` is unpowered with `+3V3_FIB`; the host sees the USB device leave. | Yes: `test_reward_tx_dark_when_off` |
+| Power-up | Dark until `+5V`, `+5V_FIB` and `+3V3` are each over their trips (`+5V` 4.145–4.263 V, `+5V_FIB` 4.583–4.715 V, `+3V3` 3.078–3.160 V), in any order, then dark for 65 ms or more (`RWD_EN_M`, then `RWD_EN_G`). Below the comparator's 2.72 V working supply `RWD_EN_G`'s 1M / 100 nF holds `Q6` off, for rail ramps of 10 ms or less ([engineering judgment]; Task 6 holds it). | Reads HIGH (2.66 V or more; 2.56 V or more with `+5V_FIB` not yet up, the receiver's 250 µA IOH taken as its unpowered leakage, a bench item) until the Juicer lights it. | Reads HIGH, an idle mark, once `+3V3_FIB` is up; `U99` then enumerates. | Yes: `test_reward_enable_through_power_edges`, `test_st_receivers_dark_and_unpowered_levels` |
+| Power-down | The first rail through its trip pulls `RWD_EN_K` low within the 3 µs kill time ([engineering judgment]), before the rail reaches its floor (`+5V` 4.0 V, `+5V_FIB` 4.5 V, `+3V3` 2.7 V); `RWD_EN_M` empties through `D54` and section D pulls `RWD_EN_G` low, and its RC holds it under 0.65 V while `+5V` falls through the comparator's working range. | Reads HIGH, then the board is off. | Idle, then silence: the host's 2500 ms rule. | Yes: `test_reward_enable_through_power_edges` |
+| Dead LED driver | `U101` open, or `Q4`, `Q5` or `Q6` stuck off: dark, no command, no doses. `Q4` stuck on: the LED lights when both enables come on (rails valid, 65 ms or more later): one rising edge, so one dose (the Juicer's input is edge-triggered, draft §4), then nothing; the witness records it. `Q5` or `Q6` stuck on: commands still pass; the power edges keep the other enable. | — | — | Partly: the LED has no path but its resistor and `Q4`; the single dose from a stuck-on `Q4` is not preventable on this board |
+| Pulled fiber | The reward fiber dark: no command. | `RWD_WIT` reads HIGH (2.66 V or more): a fault once it lasts `T_fault`. | Reads HIGH, an idle mark, then silence by the 2500 ms rule. The other receivers read their dark levels too: `PD1_COMP`/`PD2_COMP` LOW (no light), `CAM_FRAME_EYE`/`CAM_FRAME_BEH` HIGH (idle), `HUB_RX` HIGH (no edges: the link is lost and `LINK_VALID` falls). | Yes: `test_st_receivers_dark_and_unpowered_levels` |
+| Ambient light into an open port | — | An open witness port (`U96`) can read room light as "armed, idle": the receiver is guaranteed dark only under 0.1 µW (−40 dBm, AV02-0176EN p.26) and its output is unspecified up to 4 µW. | An open status port (`U97`) can read light as a break. So can an open PD or frame-time port. | No: **cap every empty receiver port** (the draft names L-com DSTCP-RSTADPTN, a nickel-plated brass ST cap on a lanyard, for the Juicer's own port); Task 16's hardware list carries the caps |
+
+Fiber for every Juicer link: glass multimode 50/125 µm (OM2, OM3 or OM4), ST, at most 100 m and
+2 inline matings; not OM1, which can overdrive the receiver by up to 3.0 dB (`[juicer_fiber]`).
+
+**Rules this task leaves stale, for the layout tasks.** K-28 (the frame-time clamps), K-36 (`R203`
+on `J6`), M-3 and M-20 (`J6`, `J17B` and `J6B` as frame-time ports), G-11 and G-22 (`U76`,
+`CAM_FRAME_THR` and the frame-time clamps), K-5 and M-4 (`J6`, `J20`, `J57` in the rows) and N-17's
+witness margin name parts or nets Task 5 removed. They stand until the layout tasks re-derive them.
+
 ## Open questions for the designer
 
 1. **Where the domains go under the corrected faces.** The plan's Step 1 put `NI_GND` and

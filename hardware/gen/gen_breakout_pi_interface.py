@@ -207,11 +207,12 @@ GPIO_PIN_SPEC = tuple(
         # consequences -- including that this dissolves the constraint which forced the
         # PIO capture window to start at GPIO0.
         # Rev B task 6b (2026-12-07, the user's decision; ruling R15): GPIO18 is the reward
-        # WITNESS input -- wl-juicer's "reward delivered", J5B on the front panel, through
-        # taskpc-digital's 100R/BAT54S/15k pull-up front end and U7 (SN74LVC541A, +3V3).
-        # "direct" for the same reason RWD_CMD is: an LVC541 output on +3V3 is already a
-        # 3.3V-safe source. GPIO19 is the last spare.
-        (18, "direct", "RWD_WIT_PI", "RWD_WIT_PI", "Reward witness (wl-juicer, J5B)"),
+        # WITNESS input -- wl-juicer's "reward delivered". Since rev B three-sided Task 5
+        # (ruling 160) it arrives on fiber: an HFBR-2412TZ on booth-fiber drives
+        # taskpc-digital's RWD_WIT_CLAMP (BAT54S, 2.2k pull-up to +3V3) into U7 (SN74LVC541A,
+        # +3V3). "direct" for the same reason RWD_CMD is: an LVC541 output on +3V3 is
+        # already a 3.3V-safe source. GPIO19 is the last spare.
+        (18, "direct", "RWD_WIT_PI", "RWD_WIT_PI", "Reward witness (wl-juicer, fiber)"),
         (19, "spare", None, None, "spare (was behaviour camera trigger, hardware PWM)"),
         (20, "direct", "PD1_COMP", "PD1_COMP", "Photodiode 1 comparator"),
         (21, "direct", "PD2_COMP", "PD2_COMP", "Photodiode 2 comparator"),
@@ -222,12 +223,12 @@ GPIO_PIN_SPEC = tuple(
         # GPIO26/27 WERE the last two spares. They now carry the FRAME-TIME INPUTS, one
         # camera-group exposure strobe each, added 2026-08-16 because free-running cameras
         # made spec Sec.12 item 1's "the Pi triggers the cameras so frame times are known by
-        # construction" false in both halves. Produced on comparators.kicad_sch (U76, a
-        # second LM339 -- the FLIR strobe's 0.87 V low misses a 74LVC541A's 0.8 V V_IL by
-        # 70 mV, silently, so it needs a comparator rather than this board's usual buffer).
-        # "direct" for the same reason PD1_COMP/PD2_COMP/ACC_TRIG are: an open-collector
-        # output pulled to +3V3 is already a 3.3 V-safe source, so nothing sits in between.
-        # See hardware/breakout/frame-time-inputs.md.
+        # construction" false in both halves. Since rev B three-sided Task 5 (ruling 160)
+        # they arrive on fiber: an HFBR-2412TZ per line on booth-fiber (lit = exposure =
+        # LOW, the strobe's own sense), pulled up to +5V, buffered by U14 channels 4 and 5
+        # (SN74LVC541A on +3V3). The comparator (U76) is gone: the receiver's VOL 0.5 V
+        # meets the LVC541's 0.8 V V_IL, which the copper strobe's 0.87 V low did not.
+        # "direct": an LVC541 output on +3V3 is a 3.3 V-safe source.
         (26, "direct", "CAM_FRAME_EYE", "CAM_FRAME_EYE", "Eye/ohDPI camera frame time"),
         (27, "direct", "CAM_FRAME_BEH", "CAM_FRAME_BEH", "Behaviour camera frame time"),
     ]
@@ -240,10 +241,13 @@ assert [t[0] for t in GPIO_PIN_SPEC] == list(range(28))
 # without re-deriving it from GPIO_PIN_SPEC by hand.
 CONTRACT_NETS_CONSUMED = [
     f"EVT_D{i}_PI" for i in range(16)
-] + ["EVT_STROBE_PI", "RWD_CMD", "RWD_DLVR", "STIM_TRIG", "PD1_COMP", "PD2_COMP", "ACC_TRIG",
-     # Frame-time inputs, 2026-08-16 -- produced on comparators.kicad_sch (U76) exactly as
-     # PD1_COMP/PD2_COMP/ACC_TRIG are, and consumed here at GPIO26/27.
-     "CAM_FRAME_EYE", "CAM_FRAME_BEH",
+] + ["EVT_STROBE_PI", "RWD_CMD", "RWD_DLVR", "STIM_TRIG",
+     # PD1_COMP/PD2_COMP: since rev B three-sided Task 5 U14 drives them here from the
+     # booth-fiber sheet's inverted receiver outputs (HIGH = light, 5 V logic).
+     "PD1_LIT", "PD2_LIT", "ACC_TRIG",
+     # Frame-time inputs: since rev B three-sided Task 5 the fiber receivers' DATA nets
+     # (booth-fiber), which U14 buffers onto CAM_FRAME_EYE/CAM_FRAME_BEH at GPIO26/27.
+     "CAM_FRAME_EYE_FIB", "CAM_FRAME_BEH_FIB",
      # Rev B task 6b (2026-12-07): the reward witness, produced on taskpc-digital (U7).
      "RWD_WIT_PI"]
 assert len(CONTRACT_NETS_CONSUMED) == 26
@@ -413,10 +417,6 @@ CAM_BEH_EXTRA_BUF_CAP = "C157"
 CAM_SERIES_REFS = {"CAM_SYNC_EYE": "R198", "CAM_SYNC_BEH1": "R199",
                    "CAM_SYNC_BEH2": "R200", "CAM_SYNC_BEH3": "R201",
                    "CAM_SYNC_BEH4": "R202"}
-# Frame-time input, 2026-08-16: the raw net from this sheet's own spare BNC port (J17B) to
-# the front end on comparators.kicad_sch. Named _BNC, matching opto-intan's own
-# RHS_STIM_BNC convention for "panel pin, before its series resistor and clamp".
-FRAME_EYE_BNC_NET = "CAM_FRAME_EYE_BNC"
 X_CAM_SERIES = GRID(330)                   # series-R column, between buffer and BNC
 X_TRIGBUF2, Y_TRIGBUF2 = GRID(300), GRID(300)  # U74, below the existing trigger buffer
 # REV B THREE-SIDED, TASK 3: the barcode copy for the camera PC. U74 channel 3 (A3 pin 5 on
@@ -425,6 +425,7 @@ X_TRIGBUF2, Y_TRIGBUF2 = GRID(300), GRID(300)  # U74, below the existing trigger
 # (R276-R278 are the analog copies' 100 ohms). Channel 4 is reserved for Task 5's eye-box
 # barcode transmitter; channels 5-7 stay spare.
 BARCODE_CAM_CHANNEL = 3
+BARCODE_EYE_CHANNEL = 4   # rev B three-sided Task 5: the eye-box barcode's fiber transmitter
 BARCODE_CAM_SERIES_REF = "R279"
 X_BARCODE_CAM_R, Y_BARCODE_CAM_R = GRID(345), GRID(300)
 
@@ -625,7 +626,14 @@ def _place_rwd_dlvr_level_shift(sch, refs):
     # task PC from a 3.3 V LVC541. It holds because the destination is a TTL input --
     # the 6343's V_IH is 2.2 V (spec 377873B-01), 1.1 V under this output's high -- and
     # because this is the only free buffer channel on the board.
-    channels = {0: ("RWD_DLVR", "RWD_DLVR_PI"), 1: ("PD1_COMP", "PD1_COMP_PFI_BUF")}
+    # Channels 2-5 (rev B three-sided Task 5, ruling 160): the fiber PD edges and frame times.
+    # PD1_LIT/PD2_LIT come from booth-fiber's SN74AHCT540 (HIGH = light), so PD*_COMP keeps
+    # its sense (HIGH = light, LOW dark) for J7 pins 38/40, U11, U73 and channel 1 here.
+    # CAM_FRAME_*_FIB are the receivers' DATA nets, pulled up to +5V (idle HIGH, exposure
+    # LOW). LVC541 inputs take 5.5 V on a 3.3 V rail ([sn74lvc541a] v_i_max_v).
+    channels = {0: ("RWD_DLVR", "RWD_DLVR_PI"), 1: ("PD1_COMP", "PD1_COMP_PFI_BUF"),
+                2: ("PD1_LIT", "PD1_COMP"), 3: ("PD2_LIT", "PD2_COMP"),
+                4: ("CAM_FRAME_EYE_FIB", "CAM_FRAME_EYE"), 5: ("CAM_FRAME_BEH_FIB", "CAM_FRAME_BEH")}
     ref = place_octal_buffer(
         sch, "74xx", "74LS541", "SN74LVC541APW", X_LVLSHIFT, Y_LVLSHIFT, "+3V3",
         channels, refs, "rwd_dlvr_lvl_shift", FOOTPRINT_TSSOP20,
@@ -779,30 +787,30 @@ def _place_trigger_buffer_and_fanout(sch, refs):
     # one. That no longer applies -- the centre conductor now carries a real signal with a
     # real load, so it is a named net with two ends, not an isolated label.
     #
-    # FRAME-TIME INPUT, 2026-08-16. This port is now the EYE/ohDPI camera's ExposureActive
-    # return. The centre goes to comparators.kicad_sch's own U76 front end (100R + BAT54S +
-    # 1k pull-up live there, though they must be PLACED at this connector in layout); the
-    # shell stays DGND, which is also what keeps the strobe's 4.2 mA return out of the single
-    # AGND/DGND star tie. See hardware/breakout/frame-time-inputs.md.
+    # FRAME-TIME INPUT, 2026-08-16 to rev B three-sided Task 5 (2026-12-16): this port was the
+    # eye camera's ExposureActive return into U76. The frame time now arrives on fiber
+    # (ruling 160), so J17B is a spare again: shell on DGND, centre a no-connect.
     spare_body = DualBncAllocator.for_sheet(sch).spare_port
     if spare_body is not None:
         y_spare = Y_BNC0 + len(cam_sync_nets) * LOAD_DY
         _ref, spare_centre, spare_shell = DualBncAllocator.for_sheet(sch).place_port(
-            sch, "Eye/ohDPI camera frame time in (BNC)",
+            sch, "Spare (2nd port, BACK face)",
             X_BNC, y_spare, footprint=FOOTPRINT_BNC, spare=True,
         )
         assert _ref == spare_body, f"spare port landed on {_ref}, expected {spare_body}"
-        sch.label(FRAME_EYE_BNC_NET, *pin_pos(X_BNC, y_spare, spare_centre))
+        sch.no_connect(*pin_pos(X_BNC, y_spare, spare_centre))
         sch.label("DGND", *pin_pos(X_BNC, y_spare, spare_shell))
-        refs["frame_time_bnc"] = spare_body
+        refs["spare_bnc"] = spare_body
 
     # U74: the three extra behaviour camera-sync channels, all from the SAME BARCODE_RAW
     # input channel 2 already takes, plus channel 3, the camera-PC barcode copy (Task 3).
-    # Channel 4 is reserved (eye-box barcode Tx, Task 5); 5-7 spare.
+    # Channel 4 (rev B three-sided Task 5): the eye-box barcode, BARCODE_EYE_BUF, the gate of
+    # booth-fiber's HFBR-1414TZ switch (ruling 160). 5-7 spare.
     place_octal_buffer(
         sch, "74xx", "74AHCT541", "SN74AHCT541PW", X_TRIGBUF2, Y_TRIGBUF2, "+5V",
         {**{i: ("BARCODE_RAW", f"CAM_SYNC_BEH{i + 2}_BUF") for i in range(3)},
-         BARCODE_CAM_CHANNEL: ("BARCODE_RAW", "BARCODE_CAM_BUF")},
+         BARCODE_CAM_CHANNEL: ("BARCODE_RAW", "BARCODE_CAM_BUF"),
+         BARCODE_EYE_CHANNEL: ("BARCODE_RAW", "BARCODE_EYE_BUF")},
         refs, "trigger_buf2", FOOTPRINT_TSSOP20,
         ref=CAM_BEH_EXTRA_BUF_REF, cap_ref=CAM_BEH_EXTRA_BUF_CAP,
     )

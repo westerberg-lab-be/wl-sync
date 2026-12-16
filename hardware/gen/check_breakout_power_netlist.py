@@ -252,7 +252,9 @@ RAIL_BYPASS_EXPECTED = {
     # Task 4 fix round 2 (2026-12-16): +3 on each of +12V/AGND and -12V/AGND: the sentinel
     # gate's two TMUX6234 (U88, U89; C215-C218) and ACC_TRIG_FB's clamp amplifier, the
     # OPA192 U91 on comparators.kicad_sch (C224, C225).
-    ("+12V", "AGND"): 33,          # C1 (10uF), C2 (100nF) -- entry bulk+small, brief Step
+    # Rev B three-sided Task 5 (2026-12-16): -1 on +12V/AGND, C159, with U76 (the frame-time
+    # LM339): the camera strobes arrive on fiber receivers (ruling 160). 33 -> 32.
+    ("+12V", "AGND"): 32,          # C1 (10uF), C2 (100nF) -- entry bulk+small, brief Step
                                    # 1; +15 from analog-frontend.kicad_sch's own 15 op-amp
                                    # packages (Task 10a); +7 from analog-ni.kicad_sch's own
                                    # 7 quad-buffer packages (Task 10b); +8 from
@@ -274,7 +276,7 @@ RAIL_BYPASS_EXPECTED = {
                                    # moved from this pair to +12V/AGND (33/33 -> 34/32).
                                    # See gen_breakout_comparators.py's own "THE SECOND
                                    # DESTROY-HARDWARE CONSTRAINT".
-    ("+5V", "DGND"): 19,          # C5, C6 -- entry bulk+small (power.kicad_sch); + 6 from
+    ("+5V", "DGND"): 21,          # C5, C6 -- entry bulk+small (power.kicad_sch); + 6 from
                                    # taskpc-digital.kicad_sch's own +5V-powered ICs (Task 8);
                                    # + 1 from pi-interface.kicad_sch's own trigger buffer
                                    # (Task 9); + 1 from opto-intan.kicad_sch's own
@@ -309,6 +311,9 @@ RAIL_BYPASS_EXPECTED = {
                                    # L1 (opto-intan.kicad_sch). 18 -> 19. That filter's
                                    # C2 (C162) is DGND<->ISO_5V_RTN, not across this
                                    # pair, and is correctly not counted here.
+                                   # Task 5: 19 -> 21 (C232, C237; see below).
+    # Rev B three-sided Task 5 (2026-12-16; ruling 160): 19 -> 21, C232 (U98, the PD
+    # inverter, SN74AHCT540) and C237 (U102, the reward enable's LM339B).
     ("+12V", "DGND"): 1,          # C9 -- U2/IH1215D primary-side bypass (was 2 before fix
                                    # round 1: U1's own CIN, now gone with U1, was the other)
     # Rev B (2026-12-07): 10 -> 8, the 2 MCP23017 decouplers left with the expanders.
@@ -342,9 +347,13 @@ RAIL_BYPASS_EXPECTED = {
     # guide p.9), C185 (VREG_VIN), C193 and C198 (the DACs' IOVDD), C212 and C213 (the PCM1808's
     # VDD). +1V1_FIB/DGND: C180-C182 (DVDD) and C186 (VREG_FB). MCU_VREG_AVDD/DGND: C187.
     # Fix round 2: +1 on +5V_FIB/DGND, C219, the sentinel gate's 74HCT123 (U90).
-    ("+5V_FIB", "DGND"): 5,
+    # Rev B three-sided Task 5 (2026-12-16; ruling 160): +8 on +5V_FIB/DGND, the six new
+    # HFBR-2412TZ VCC bypasses (C226-C231; C229 with U95, both DNP) and the reward
+    # transmitter's 10 uF + 100 nF at its resistor (C235, C236; wl-juicer draft 8750b11 2.1).
+    # +2 on +3V3_FIB/DGND: the status MCP2221A's VDD and VUSB (C233, C234).
+    ("+5V_FIB", "DGND"): 13,
     ("+5V_FIB", "AGND"): 2,
-    ("+3V3_FIB", "DGND"): 15,
+    ("+3V3_FIB", "DGND"): 17,
     ("+1V1_FIB", "DGND"): 4,
     ("MCU_VREG_AVDD", "DGND"): 1,
 }

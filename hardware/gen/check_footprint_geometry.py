@@ -797,10 +797,10 @@ def self_test_hfbr_drill_moved(params: dict, tmp: Path | None = None) -> str:
 
 
 # ---------------------------------------------------------------------------
-# 7. The HFBR-1414TZ drive resistors (R299, R301): Yageo AC2010 on R_2010_5025Metric
-#    ([yageo_ac2010], p.4 Table 1; fix round 2 cont.)
+# 7. The HFBR-1414TZ drive resistors (R299, R301; Task 5's R322 and R324, ruling 160 (b)):
+#    Yageo AC2010 on R_2010_5025Metric ([yageo_ac2010], p.4 Table 1; fix round 2 cont.)
 # ---------------------------------------------------------------------------
-AC2010_REFS = ("R299", "R301")
+AC2010_REFS = ("R299", "R301", "R322", "R324")
 
 
 def _ac2010_pads_fit(params: dict, pads: list[Pad], where: str) -> str:

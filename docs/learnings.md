@@ -293,3 +293,17 @@ grep the checks for the pin-name patterns they key on. Two smaller costs of the 
 `Sch.text()` refuses a newline (one call per line), and the pin functions of a symbol with
 stacked supply pins arrive as `DVDD_6`, `DVDD_23`, so a test matching a pin's function must strip
 the `_<number>` suffix.
+
+## A second instance of a part breaks a check that found "the" part (rev B three-sided, task 5, 2026-12-16)
+
+Task 5 adds a second MCP2221A (the Juicer's status UART), a second LM339 (the reward enable) and
+more AO3400A, HFBR and 43 ohm parts. `check_breakout_control_usb_i2c_netlist.py` found its USB-I2C
+bridge as "the one MCP2221A", and `check_breakout_comparators_netlist.py` expected two LM339s, so
+both failed on a correct netlist; the fix finds each by what it is wired to (the bridge is the
+MCP2221A whose URx is not on `JUICER_STATUS`) and adds a control with a third instance. A check
+that names a value to find a part holds only while the board has one: when a task places a part
+the board already has, grep every checker and test for that value. Two smaller costs: KiCad's
+`Connector:USB_B` makes GND a `power_out` pin, so with a `#PWR` symbol on the same net ERC reports
+pin_to_pin; a receptacle with every pin passive (`wl-sync:USB_B_Receptacle`) is the fix. And
+`check_*_netlist.py` read `/tmp/breakout.net` when given no argument, so a stale file there makes
+every checker "fail" on a correct board: pass `hardware/breakout/breakout.net`.

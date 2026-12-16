@@ -1166,11 +1166,31 @@ SYM_TMUX6234 = build_ic_symbol(
 )
 
 
+# USB_B_Receptacle -- a USB-B receptacle with every pin passive (rev B three-sided Task 5,
+# ruling 160 (e)): J61, the Juicer status adapter's USB to the task PC. KiCad's stock
+# Connector:USB_B types VBUS and GND as power_out, and a power_out GND on DGND is an ERC
+# pin_to_pin error against DGND's own power symbol: a connector drives no rail. Pins as the
+# USB-B pinout and the stock symbol: 1 VBUS, 2 D-, 3 D+, 4 GND, SH the shell (the
+# Connector_USB:USB_B_OST_USB-B1HSxx_Horizontal footprint's pads 1-4 and SH).
+USB_B_SHELL_PIN = "SH"
+USB_B_PINS = {
+    "left": [("1", "VBUS", "passive"), ("2", "D-", "passive"), ("3", "D+", "passive"),
+             ("4", "GND", "passive")],
+    "right": [(USB_B_SHELL_PIN, "SHIELD", "passive")],
+}
+SYM_USB_B = build_ic_symbol(
+    "USB_B_Receptacle", "USB-B1HSW6",
+    "USB 2.0 type-B receptacle, every pin passive: 1 VBUS, 2 D-, 3 D+, 4 GND, SH shell.",
+    "USB B receptacle connector", "",
+    "Connector_USB:USB_B_OST_USB-B1HSxx_Horizontal", USB_B_PINS["left"], USB_B_PINS["right"],
+)
+
 SYMBOLS = [
     SYM_MDR68, SYM_TA4M, SYM_TA5M, SYM_ACCESIO, SYM_PI5_HEADER,
     SYM_TPS7A4901, SYM_TPS7A3001, SYM_ADG1206YRUZ, SYM_ACSL6400, SYM_ACSL6420,
     SYM_BNC_DUAL,
     SYM_DAC81404, SYM_PCM1808, SYM_HFBR1414, SYM_HFBR2412, SYM_TMUX6234,
+    SYM_USB_B,
 ]
 _SYMBOL_NAMES = [
     "MDR68_Male", "MiniXLR_TA4M", "MiniXLR_TA5M",
@@ -1178,6 +1198,7 @@ _SYMBOL_NAMES = [
     "TPS7A4901", "TPS7A3001", "ADG1206YRUZ", "ACSL6400", "ACSL6420",
     "BNC_Dual_RA_Isolated",
     "DAC81404", "PCM1808", "HFBR-1414TZ", "HFBR-2412TZ", "TMUX6234",
+    "USB_B_Receptacle",
 ]
 # {name: pins per unit, in unit order}. Single-unit parts carry a one-entry list, so the
 # self-check below has one shape to reason about rather than two.
@@ -1193,13 +1214,13 @@ _EXPECTED_PIN_COUNTS = {
     "ACSL6400": [16], "ACSL6420": [16],
     "BNC_Dual_RA_Isolated": [2, 2],
     "DAC81404": [33], "PCM1808": [14], "HFBR-1414TZ": [8], "HFBR-2412TZ": [8],
-    "TMUX6234": [20],
+    "TMUX6234": [20], "USB_B_Receptacle": [5],
 }
 # Pins whose NUMBER is a footprint pad NAME rather than a position in the 1..N run. Only
 # the DB37's shell (ruling R2): its footprint calls the shell pads "SH". They are counted
 # in _EXPECTED_PIN_COUNTS above and excluded from the contiguity check below, by name --
 # so a pin that is neither numbered in the run nor listed here still fails.
-_NAMED_PINS = {"ACCESIO_AO16_DB37M": {DB37_SHELL_PIN}}
+_NAMED_PINS = {"ACCESIO_AO16_DB37M": {DB37_SHELL_PIN}, "USB_B_Receptacle": {USB_B_SHELL_PIN}}
 
 
 def self_check() -> None:

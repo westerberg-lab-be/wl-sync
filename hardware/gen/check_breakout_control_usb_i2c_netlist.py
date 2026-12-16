@@ -130,9 +130,17 @@ def _find_bridging_resistor(nets: dict[str, list[Node]], net_a: str, net_b: str)
     return next(iter(both))
 
 
-def _bridge_ref(values: dict[str, str]) -> str:
-    refs = [r for r, v in values.items() if v == MCP2221A_VALUE]
-    check(len(refs) == 1, f"expected exactly 1 {MCP2221A_VALUE!r} instance, found {len(refs)}: {refs}")
+# Rev B three-sided Task 5 (ruling 160 (e)): a second MCP2221A on booth-fiber reads the Juicer's
+# status line on its URx. It is that sheet's part, recognised by its URx on JUICER_STATUS.
+STATUS_UART_NET = "JUICER_STATUS"
+MCP2221A_PIN_URX = "5"
+
+
+def _bridge_ref(values: dict[str, str], nets: dict[str, list[Node]]) -> str:
+    status = {n.ref for n in nets.get(STATUS_UART_NET, []) if n.pin == MCP2221A_PIN_URX}
+    refs = sorted(r for r, v in values.items() if v == MCP2221A_VALUE and r not in status)
+    check(len(refs) == 1, f"expected exactly 1 {MCP2221A_VALUE!r} instance besides the status adapter "
+                          f"{sorted(status)}, found {len(refs)}: {refs}")
     return refs[0]
 
 
@@ -158,7 +166,7 @@ def _check_no_expanders(nets: dict[str, list[Node]], values: dict[str, str]) -> 
 
 def _check_ldac_tied_low(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
     """Rev B facts 2-3: ~LDAC on AGND and only there; GP0 on no net; no DAC_LDAC net."""
-    bridge, dac = _bridge_ref(values), _mcp4728_ref(values)
+    bridge, dac = _bridge_ref(values, nets), _mcp4728_ref(values)
     on = sorted(k for k, nl in nets.items() if any(n.ref == dac and n.pin == MCP4728_PIN_LDAC for n in nl))
     check(on == [LDAC_NET], f"{dac} pin {MCP4728_PIN_LDAC} (~LDAC) is on {on}, expected only {LDAC_NET} "
                             f"-- off the tie, a Fast Write leaves the outputs unchanged (DS22187E Table 5-1 Note 1)")
@@ -176,7 +184,7 @@ def _check_ldac_tied_low(nets: dict[str, list[Node]], values: dict[str, str]) ->
 def _check_bridge_pins(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
     """MCP2221A: SDA/SCL on the I2C bus, D+/D- on the USB header's own contract nets,
     VDD/VUSB on +3V3 and NEVER +5V, VSS on DGND (module docstring, risks 4/5/6)."""
-    ref = _bridge_ref(values)
+    ref = _bridge_ref(values, nets)
     checks = [
         ("I2C_SDA", MCP2221A_PIN_SDA), ("I2C_SCL", MCP2221A_PIN_SCL),
         ("USB_DP_PI", MCP2221A_PIN_DP), ("USB_DM_PI", MCP2221A_PIN_DM),
@@ -306,6 +314,12 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str]) -> 
     msg = _assert_fails(good_nets, readded, "MCP23017 instance(s)", "an MCP23017 put back")
     results.append(f"MCP23017 put back: caught -- {msg}")
 
+    # (1b) Rev B three-sided Task 5: the status adapter is recognised by its URx on
+    # JUICER_STATUS, and only it. A third MCP2221A, not on that net, is still refused.
+    third = dict(good_values) | {"UX98": MCP2221A_VALUE}
+    msg = _assert_fails(good_nets, third, "besides the status adapter", "a third MCP2221A")
+    results.append(f"A third MCP2221A off the status line: caught -- {msg}")
+
     # (2) A leftover mux address label with nothing on it but the old expander pin.
     dangling = copy.deepcopy(good_nets)
     dangling["MUX1_A0"] = [Node("UX99", "21", "GPA0", "bidirectional")]
@@ -313,7 +327,7 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str]) -> 
     results.append(f"Leftover MUX1_A0 net: caught -- {msg}")
 
     # (3) ~LDAC moved off AGND onto a GP0-driven net (the reverted rev-B draft).
-    dac, bridge = _mcp4728_ref(good_values), _bridge_ref(good_values)
+    dac, bridge = _mcp4728_ref(good_values), _bridge_ref(good_values, good_nets)
     moved = copy.deepcopy(good_nets)
     ldac = next(n for n in good_nets[LDAC_NET] if n.ref == dac and n.pin == MCP4728_PIN_LDAC)
     moved[LDAC_NET] = [n for n in moved[LDAC_NET] if n != ldac]
@@ -345,7 +359,7 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str]) -> 
     results.append(f"I2C pull-up also wired to +5V (I2C_SDA, {r_sda}): caught -- {msg}")
 
     # (6) MCP2221A itself drifted onto +5V (simulating a bus-powered-mode regression).
-    bridge_ref = _bridge_ref(good_values)
+    bridge_ref = _bridge_ref(good_values, good_nets)
     bridge_5v = copy.deepcopy(good_nets)
     bridge_vdd_node = next(n for n in good_nets["+3V3"] if n.ref == bridge_ref and n.pin == MCP2221A_PIN_VDD)
     bridge_5v.setdefault("+5V", []).append(bridge_vdd_node)

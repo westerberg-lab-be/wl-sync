@@ -184,7 +184,10 @@ ONE_OFF_SOURCING = {
 # (the stack-ups assume 1 %), and the clamp's new R312 and R313 are locked 1 % parts.
 # 43 since Task 4 fix round 4 (2026-12-16): R314 (DAC_MISO's pull-up, 18k) and R315/R316 (the
 # SYNC pull-ups, 10k) on locked 1 % rows; their sizing assumes 1 %.
-SOURCED_ROW_COUNT = 43
+# 51 since rev B three-sided Task 5 (2026-12-16): J6 goes (its reward and frame-time ports are on
+# fiber); nine locked rows come: C229 and U95 (DNP, Qty 0), R265 (2.2k, now RC0603FR-132K2L), R321,
+# R329, R334/R335, U102 (LM339BIDR), U103 (LM4040 2.048 V) and J61 (the status port's USB-B).
+SOURCED_ROW_COUNT = 51
 
 
 def _sourcing(row: dict[str, str]) -> tuple[str, str, str]:
@@ -266,8 +269,9 @@ def test_sourcing_check_fires_on_a_wholesale_re_export(raw_bom_rows):
         if r["Footprint"] == BNC_DUAL_FOOTPRINT and _sourcing(r) != BNC_DUAL_SOURCING
     ]
     # 18 bodies since 2026-10-18, when J57 (the task-PC line-out) joined the 17; 14 in rev B;
-    # 8 since rev B three-sided (task 2); 10 with the camera-copy bodies J58, J59 (task 3).
-    assert len(bnc_blanked) == 10, f"expected all 10 dual-BNC rows blanked, got {len(bnc_blanked)}"
+    # 8 since rev B three-sided (task 2); 10 with the camera-copy bodies J58, J59 (task 3); 9 since
+    # Task 5 took J6 (its ports went to fiber).
+    assert len(bnc_blanked) == 9, f"expected all 9 dual-BNC rows blanked, got {len(bnc_blanked)}"
 
     by_ref = {r["Reference"]: r for r in reexported}
     assert all(_sourcing(by_ref[ref]) != exp for ref, exp in ONE_OFF_SOURCING.items())

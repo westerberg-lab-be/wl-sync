@@ -137,6 +137,8 @@ sheet's own reward circuit (`_place_reward_or()`/`place_reward_oneshot()`):
   generator or committed sheet, past or present, ever placed a TRS symbol/footprint (see
   _place_reward_or()'s own docstring for the full account and why a BNC, not a swap for
   swap's sake, is the point: no mating transient, and a real mechanical lock).
+  [Rev B three-sided Task 5, 2026-12-16, ruling 160: J6 is removed; the reward leaves on
+  fiber (RWD_DLVR_FIB, booth-fiber's U101), and J5's second port is a spare.]
 
   Reference designators: J4/J5/J6 keep their EXISTING numbers (in-place symbol/footprint/
   value edits at the same call sites, same position in this file's own next_ref() call
@@ -233,11 +235,11 @@ CONTRACT_NETS = (
     # this sheet PRODUCES and opto-ni.kicad_sch consumes, exactly like the *_BUF nets
     # above; RHS_STIM_OUT itself remains an INPUT here, driven by opto-intan's ACSL-6420.
     + ["RHS_STIM_OUT_BUF"]
-    # Finding M3 (2026-08-16): the reward BNC moves behind a 100 ohm series resistor,
-    # so the panel connector no longer sits on RWD_DLVR itself.
-    + ["RWD_DLVR_BNC"]
-    # Rev B task 6b (2026-12-07): the reward witness from J5B, U7's output to GPIO18
-    # (REWARD_WITNESS). Produced here, consumed by pi-interface.kicad_sch.
+    # Rev B three-sided Task 5 (2026-12-16): RWD_DLVR_BNC (finding M3's series-resistor net
+    # to J6) is gone with J6; the reward leaves on fiber from RWD_DLVR_FIB (REWARD_FIBER_LEG).
+    + ["RWD_DLVR_FIB"]
+    # Rev B task 6b (2026-12-07): the reward witness, U7's output to GPIO18 (REWARD_WITNESS).
+    # Produced here, consumed by pi-interface.kicad_sch. Since Task 5 its input is the fiber.
     + ["RWD_WIT_PI"]
     + ANALOG_CONTRACT_NETS
 )
@@ -405,10 +407,6 @@ GATE_DY = GRID(12.7)
 X_U8, Y_U8 = GRID(180), GRID(295)  # 74HCT32 (reward OR + 3 unused gates + power)
 X_RWD_BNC, Y_RWD_BNC = GRID(230), GRID(295)
 
-# Frame-time input, 2026-08-16: the raw net from this sheet's own spare BACK-face BNC port
-# (J6B) to the front end on comparators.kicad_sch. Named _BNC, matching this board's own
-# RWD_DLVR_BNC/RHS_STIM_BNC convention for "panel pin, before its series resistor and clamp".
-FRAME_BEH_BNC_NET = "CAM_FRAME_BEH_BNC"
 
 # One-shot block (panel-instrumentation task, 2026-08-15) -- its own column, well clear
 # of every existing anchor above (X_RWD_BTN..X_RWD_BNC top out at 230; X_U9 top out at
@@ -1022,8 +1020,20 @@ X_PULLDOWN = GRID(155)  # between the series R (X_R_IN) and the clamp (X_CLAMP)
 # Its row is one below the 19 inbound rows. Refdes minted out of band, above the board's
 # maxima (R263, D48), so no next_ref() call anywhere moves.
 # (row, panel net, clamp net, U7 local channel, U7 output net, series R, clamp D, pull-up R)
-REWARD_WITNESS = (19, "RWD_WIT_BNC", "RWD_WIT_CLAMP", 3, "RWD_WIT_PI", "R264", "D49", "R265")
-REWARD_WITNESS_PULLUP_OHMS = "15k"
+#
+# REV B THREE-SIDED, TASK 5 (2026-12-16; ruling 160, wl-juicer's draft at 8750b11 §2.2): the
+# witness arrives on fiber. An HFBR-2412TZ on the booth-fiber sheet drives RWD_WIT_CLAMP
+# directly (open collector: lit = LOW = "armed, idle"; dark, pulled or unpowered = HIGH =
+# fault), so J5B and its 100R (R264) are gone and R265 is 2.2k 1 %, the draft's pull-up rule
+# against the receiver's 250 uA dark leakage ([reward_witness_pullup]). D49 and U7 stay.
+# (row, clamp net, U7 local channel, U7 output net, clamp D, pull-up R)
+REWARD_WITNESS = (19, "RWD_WIT_CLAMP", 3, "RWD_WIT_PI", "D49", "R265")
+REWARD_WITNESS_PULLUP_OHMS = "2.2k"
+# The reward's fiber transmitter (rev B three-sided Task 5, ruling 160): U10's spare channel 3
+# buffers RWD_DLVR onto RWD_DLVR_FIB, the gate of the booth-fiber sheet's reward LED switch.
+# Only on U10: its U72 mirror drives LEDs, and this leg drives one MOSFET gate.
+# (channel index on U10, input net, output net)
+REWARD_FIBER_LEG = (3, "RWD_DLVR", "RWD_DLVR_FIB")
 
 # The two comparator outputs whose NI optocoupler LED used to hang directly off the LM339
 # -- a SECOND, independent defect on the same nets, and the one that survives even with
@@ -1307,11 +1317,10 @@ def _place_inbound(sch, refs):
                          footprint=FOOTPRINT_R, ref=f"R{INPUT_PULLDOWN_REF0 + ch_idx}")
         refs.setdefault("inbound_pulldown_r", []).append(pd_ref)
 
-    # The reward-witness channel (REWARD_WITNESS): the same series R and clamp, a pull-UP.
-    w_row, w_bnc, w_clamp, w_local, w_pi, w_r, w_d, w_pu = REWARD_WITNESS
+    # The reward-witness channel (REWARD_WITNESS): the clamp and a pull-UP; the fiber
+    # receiver on booth-fiber drives the clamp node (Task 5: R264 and J5B are gone).
+    w_row, w_clamp, w_local, w_pi, w_d, w_pu = REWARD_WITNESS
     y = ROW0 + w_row * ROW_PITCH
-    refs["witness_r"] = two_pin(sch, "Device", "R", "R", "100", X_R_IN, y, w_bnc, w_clamp,
-                                footprint=FOOTPRINT_R, ref=w_r)
     refs["witness_clamp_d"] = bidirectional_clamp(sch, X_CLAMP, y, w_clamp, "+5V", "DGND", ref=w_d)
     refs["witness_pullup_r"] = two_pin(sch, "Device", "R", "R", REWARD_WITNESS_PULLUP_OHMS, X_PULLDOWN, y,
                                        w_clamp, "+3V3", footprint=FOOTPRINT_R, ref=w_pu)
@@ -1342,7 +1351,10 @@ def _place_inbound(sch, refs):
     for local, in_net, out_net, _dest in SECOND_LEG_CHANNELS:
         assert local not in buf_channels[2], f"second-leg channel {local} collides with an inbound channel"
         buf_channels[2][local] = (in_net, out_net)
-    assert sorted(buf_channels[2]) == [0, 1, 2, 5, 6], f"third _BUF package channels: {sorted(buf_channels[2])}"
+    f_local, f_in, f_out = REWARD_FIBER_LEG
+    assert f_local not in buf_channels[2], f"the reward fiber leg's channel {f_local} is taken"
+    buf_channels[2][f_local] = (f_in, f_out)
+    assert sorted(buf_channels[2]) == [0, 1, 2, 3, 5, 6], f"third _BUF package channels: {sorted(buf_channels[2])}"
     for bank_idx, (x, y) in enumerate([(X_HCTBUF, Y_HCTBUF1), (X_HCTBUF, Y_HCTBUF2), (X_HCTBUF, Y_HCTBUF3)]):
         place_octal_buffer(
             sch, "74xx", "74AHCT541", "SN74AHCT541PW", x, y, "+5V",
@@ -1387,10 +1399,10 @@ def _place_inbound(sch, refs):
         "STIM_TRIG floated: one ORs into the reward driver, the other fires",
         "microstimulation on the RHS.",
         "",
-        "REWARD WITNESS (rev B task 6b, 2026-12-07, ruling R15): J5B (front) -> R264",
-        "100R -> RWD_WIT_CLAMP (D49 BAT54S to +5V/DGND, R265 15k 1% PULL-UP to +3V3) ->",
-        "U7 A3 -> Y3 -> RWD_WIT_PI -> GPIO18. wl-juicer idles LOW by sinking, so an",
-        "unplugged cable reads HIGH. No pull-down, no AHCT541 leg, no opto copy.",
+        "REWARD WITNESS (rev B three-sided Task 5, ruling 160): the booth-fiber sheet's",
+        "HFBR-2412TZ DATA -> RWD_WIT_CLAMP (D49 BAT54S to +5V/DGND, R265 2.2k 1% PULL-UP",
+        "to +3V3) -> U7 A3 -> Y3 -> RWD_WIT_PI -> GPIO18. Lit = LOW = armed and idle; dark,",
+        "a pulled fiber or the receiver unpowered = HIGH = fault. J5B and R264 are gone.",
         "",
         "DRIVER PART IS SN74AHCT541PW, NOT SN74HCT541PW (Value/MPN only -- identical",
         "pinout and TSSOP-20 footprint, both symbols extend the same 74LS541 KiCad",
@@ -1661,7 +1673,8 @@ def _place_reward_or(sch, refs):
     own same-polarity structural check, now extended to also confirm the one-shot's own
     Q output (not RWD_BTN_DEB) is what actually reaches the OR gate.
 
-    RWD_DLVR also drives the reward-driver BNC (J6) and is available by name (no further
+    RWD_DLVR also drove the reward-driver BNC (J6; since Task 5, ruling 160, U10 channel 3
+    onto RWD_DLVR_FIB and the booth-fiber reward transmitter instead) and is available by name (no further
     buffering needed: the OR gate already runs on +5V, the same native logic level Task
     11's NI/Intan optocouplers consume elsewhere on this design, e.g. via the *_BUF bank
     above) for Task 11's opto-ni/opto-intan sheets to pick up directly.
@@ -1710,14 +1723,14 @@ def _place_reward_or(sch, refs):
     # body rather than becoming this one's second port.
     y_spare_jack = GRID(315 + 10)
     #
-    # Rev B task 6b (2026-12-07): that second port is no longer spare. It is the reward
-    # WITNESS input (REWARD_WITNESS), wl-juicer's "reward delivered", read on GPIO18. Still
-    # take_spare(): it consumes no refdes, so nothing on this or any sibling sheet moves.
+    # Rev B task 6b (2026-12-07) made that second port the reward WITNESS input; rev B
+    # three-sided Task 5 (2026-12-16) moved the witness to fiber, so J5B is a spare again:
+    # shell on DGND, centre a no-connect. Still take_spare(): it consumes no refdes.
     _r, spare_centre, spare_shell = bnc.place_port(
-        sch, "Reward witness input (2nd port of the reward remote's dual body, FRONT face; GPIO18)",
+        sch, "Spare (2nd port of the reward remote's dual body, FRONT face)",
         X_RWD_JACK, y_spare_jack, footprint=FOOTPRINT_BNC, spare=True,
     )
-    sch.label(REWARD_WITNESS[1], *pin_pos(X_RWD_JACK, y_spare_jack, spare_centre))
+    sch.no_connect(*pin_pos(X_RWD_JACK, y_spare_jack, spare_centre))
     sch.label("DGND", *pin_pos(X_RWD_JACK, y_spare_jack, spare_shell))
 
     pullup_ref = two_pin(
@@ -1754,48 +1767,13 @@ def _place_reward_or(sch, refs):
         ic_ref="U69", r_ref="R191", c_ref="C149", cdec_ref="C150", refs=refs,
     )
 
-    bnc_ref, bnc_centre, bnc_shell = DualBncAllocator.for_sheet(sch).place_port(
-        sch, "Reward driver out (BNC)", X_RWD_BNC, Y_RWD_BNC, footprint=FOOTPRINT_BNC,
-    )
-    # FINDING M3, 2026-08-16 -- series resistance between the driving gate and the panel.
-    # J6 used to sit directly on RWD_DLVR, i.e. a 74HCT32 gate output wired straight onto a
-    # panel BNC that runs off-board to a solenoid driver. Every other panel connection on
-    # this board carries series resistance -- every input has it plus a BAT54S clamp, every
-    # Intan output has it -- and this was one of the six exceptions. An inductive kick from
-    # the solenoid side, or a mis-plug onto a live rail, fed straight back into the gate.
-    #
-    # 100 ohm, not the 47 ohm the camera triggers get: this pin's problem is FAULT CURRENT,
-    # not transmission-line matching. 100 ohm is this board's own established panel-series
-    # value (the same figure every clamped input uses), and into a solenoid driver's own
-    # high-impedance logic input it costs nothing. Refdes minted out of band.
-    x, y = pin_pos(X_RWD_BNC, Y_RWD_BNC, bnc_centre)
-    sch.label("RWD_DLVR_BNC", x, y)
-    x, y = pin_pos(X_RWD_BNC, Y_RWD_BNC, bnc_shell)
-    sch.label("DGND", x, y)
-    rwd_series_ref = two_pin(
-        sch, "Device", "R", "R", "100", GRID(X_RWD_BNC - 20.32), Y_RWD_BNC,
-        "RWD_DLVR", "RWD_DLVR_BNC", footprint=FOOTPRINT_R, ref="R203",
-    )
-    refs["reward_bnc_series_r"] = rwd_series_ref
-
-    # The driver-out body's second BACK-panel port. Spare until 2026-08-16; it is now the
-    # BEHAVIOUR camera's frame-time input -- one of only two spare ports on the back face
-    # (the other is pi-interface's J17B, which takes the eye camera's), and its panel hole
-    # is already machined. Centre goes to the front end on comparators.kicad_sch (U76's own
-    # 100R + BAT54S + 1k pull-up, which must nonetheless be PLACED at this connector in
-    # layout); shell stays DGND, which is what keeps the strobe's 4.2 mA return out of the
-    # board's single AGND/DGND star tie. See hardware/breakout/frame-time-inputs.md.
-    #
-    # Nothing is placed here for it: no series resistor, no clamp, no refdes on this sheet.
-    # The whole front end lives with the comparator it feeds, so this sheet contributes only
-    # the connector -- which is the one thing about it that is a fact of the panel.
-    y_spare_bnc = GRID(295 + 10)
-    _r2, spare2_centre, spare2_shell = DualBncAllocator.for_sheet(sch).place_port(
-        sch, "Behaviour camera frame time in (BNC, BACK face)",
-        X_RWD_BNC, y_spare_bnc, footprint=FOOTPRINT_BNC, spare=True,
-    )
-    sch.label(FRAME_BEH_BNC_NET, *pin_pos(X_RWD_BNC, y_spare_bnc, spare2_centre))
-    sch.label("DGND", *pin_pos(X_RWD_BNC, y_spare_bnc, spare2_shell))
+    # REV B THREE-SIDED, TASK 5 (2026-12-16; ruling 160): J6, the reward-driver-out dual BNC
+    # (A: RWD_DLVR_BNC through R203 100R; B: the behaviour camera's frame time), is gone. The
+    # reward leaves on fiber (U10 channel 3 -> RWD_DLVR_FIB -> the booth-fiber sheet's
+    # HFBR-1414TZ), and the frame time arrives on fiber. J6's number is burned, not reused,
+    # so every later J on this sheet keeps its number; R203 was out of band.
+    sch.burn_refs({"J": 1})
+    bnc_ref = None
 
     refs["reward_btn_hdr"] = btn_ref
     refs["reward_jack_hdr"] = jack_ref

@@ -1,4 +1,4 @@
-"""Generator for hardware/breakout/sheets/booth-fiber.kicad_sch -- rev B three-sided, Task 4
+"""Generator for hardware/breakout/sheets/booth-fiber.kicad_sch -- rev B three-sided, Tasks 4 and 5
 (docs/superpowers/plans/2026-12-13-breakout-rev-b-three-sided.md; AMD2,
 docs/superpowers/specs/2026-12-14-breakout-rev-b-fiber-design.md).
 
@@ -20,12 +20,27 @@ The booth side of the fiber hub, on the breakout board:
   * the hub link (HUB_TX through an HFBR-1414TZ, HUB_RX from an HFBR-2412TZ) and the speaker
     link (SPK_TX through an HFBR-1414TZ), on MCU PIO pins ([hfbr_1414tz], [hfbr_2412tz]).
 
-`st_transmitter()` and `st_receiver()` are the single-line ST blocks Task 5 places again for
-the PD edges, the frame-time lines, the eye-box barcode and the Juicer gate.
+`st_transmitter()` and `st_receiver()` are the single-line ST blocks Task 5 places again
+(`_task5()`, ruling 160):
+
+  * PD1 and PD2 (U92, U93), 4.7k to +5V, inverted by U98 (SN74AHCT540) onto PD1_LIT/PD2_LIT,
+    which U14 on pi-interface buffers onto PD1_COMP/PD2_COMP: dark reads "no light", LOW;
+  * the eye and behaviour frame-time receivers (U94; U95 DNP, its pull-up fitted), 4.7k to
+    +5V, onto CAM_FRAME_EYE_FIB/CAM_FRAME_BEH_FIB for U14: dark reads idle, HIGH;
+  * the eye-box barcode transmitter (U100) from BARCODE_EYE_BUF (U74 channel 4);
+  * the Juicer: the reward transmitter (U101) from RWD_DLVR_FIB (U10 channel 3) behind two
+    series enables (Q5, Q6) that a rail monitor (U102 LM339B, U103 LM4040 2.048 V) holds off
+    until +5V, +5V_FIB and +3V3 are valid and forces off before they fall; the witness
+    receiver (U96) onto RWD_WIT_CLAMP; the status receiver (U97, 1.8k to +3V3_FIB) into a
+    second MCP2221A (U99) with its USB-B receptacle (J61).
+
+Task 5's refs start at TASK5_REF_START, past every maximum after Task 4 (inside
+`Sch.ref_window`), so no survivor moves and no removed ref (U76, J6, R203, R209-R220, R264,
+D45, D46, C159, C160) is reused.
 
 Every part's supply is +5V_FIB, or +3V3_FIB from U79 (or +-12 V for the analog halves of the
 DACs and the audio front end, AMD2 section 8). +5V_FIB carries a transitional PWR_FLAG until
-Task 6 feeds it from its own fused branch. The rulings are 159 (a) to (r) in
+Task 6 feeds it from its own fused branch. The rulings are 159 (a) to (r) and 160 in
 docs/superpowers/plans/2026-11-22-breakout-routing-rulings.md.
 
 Refdes: the sheet pins its own `ref_start` at the board-wide maxima measured from the netlist
@@ -65,6 +80,8 @@ FP_SOT223 = "Package_TO_SOT_SMD:SOT-223-3_TabPin2"
 FP_SOT23 = "Package_TO_SOT_SMD:SOT-23"
 FP_SOIC16 = "Package_SO:SOIC-16_3.9x9.9mm_P1.27mm"
 FP_TSSOP20 = "Package_SO:TSSOP-20_4.4x6.5mm_P0.65mm"
+# TI's own PW land pattern, as U75 (the same SN74AHCT540PW, opto-intan) and every 74x541 use.
+FP_TSSOP20_TI = "Package_SO:Texas_PW0020A_TSSOP-20_4.4x6.5mm_P0.65mm"
 FP_QFN60 = "Package_DFN_QFN:QFN-60-1EP_7x7mm_P0.4mm_EP3.4x3.4mm"
 FP_DAC = "Package_DFN_QFN:Texas_RHB0032E_VQFN-32-1EP_5x5mm_P0.5mm_EP3.45x3.45mm"
 FP_PCM = "Package_SO:TSSOP-14_4.4x5mm_P0.65mm"
@@ -191,7 +208,8 @@ def C(sch, row, value, n1, n2, fp=FP_C):
 # The single-line ST blocks (Task 5 places these again)
 # ---------------------------------------------------------------------------
 def st_transmitter(sch: Sch, x: float, y: float, ref: str, in_net: str, r_ref: str, r_value: str,
-                   *, vcc: str = P5, gnd: str = DGND, gate_pulldown: str = "100k") -> None:
+                   *, vcc: str = P5, gnd: str = DGND, gate_pulldown: str = "100k",
+                   enables: tuple[str, ...] = ()) -> list[str]:
     """An HFBR-1414TZ at (x, y) lit by `in_net` (ruling 159 (h); [hfbr_1414tz]).
 
     vcc -> r_ref (r_value) -> anode (pins 2, 6, 7; net `{ref}_A`); cathode (pin 3, `{ref}_K`)
@@ -199,7 +217,12 @@ def st_transmitter(sch: Sch, x: float, y: float, ref: str, in_net: str, r_ref: s
     LED is dark when `in_net` is low, when the driver of `in_net` is unpowered, and when vcc
     is off. The pull-down is mandatory (fix round 1, ruling 159 (h)): Task 5 drives the
     Juicer's reward LED with this block, which must stay dark while its driver is unpowered. Port pins 1, 4, 5 and 8 go to gnd (AV02-0176EN p.4: conductive on the C/M options;
-    ruling 159 (m)). The MOSFET and the pull-down take the next Q and R refs."""
+    ruling 159 (m)). The MOSFET and the pull-down take the next Q and R refs.
+
+    `enables` (Task 5, ruling 160): one more AO3400A per net, in series below the switch
+    (drain on the one above, source on the next; the last source on gnd), each gated by its
+    net. The LED then lights only while the switch AND every enable conduct. They take the
+    next Q refs, in order. Returns the Q refs, the switch first."""
     if not gate_pulldown:    # before anything is placed, so a refused call leaves the sheet alone
         raise ValueError(f"{ref}: st_transmitter's gate pull-down is mandatory (ruling 159 (h))")
     x, y = GRID(x), GRID(y)
@@ -216,30 +239,48 @@ def st_transmitter(sch: Sch, x: float, y: float, ref: str, in_net: str, r_ref: s
     qp = sch.place("Transistor_FET", "Q_NMOS_GSD", q, "AO3400A", qx, qy, footprint=FP_SOT23)
     lbl(sch, qx, qy, qp, "1", in_net)
     lbl(sch, qx, qy, qp, "3", f"{ref}_K")
-    lbl(sch, qx, qy, qp, "2", gnd)
+    below = [f"{ref}_S{i + 1}" for i in range(len(enables))] + [gnd]
+    lbl(sch, qx, qy, qp, "2", below[0])
     two_pin(sch, "Device", "R", "R", gate_pulldown, GRID(qx - 12.7), GRID(qy + 2.54),
             in_net, gnd, FP_R)
+    qs = [q]
+    for i, en in enumerate(enables):
+        ex, ey = qx, GRID(qy + 12.7 * (i + 1))
+        qe = sch.next_ref("Q")
+        ep = sch.place("Transistor_FET", "Q_NMOS_GSD", qe, "AO3400A", ex, ey, footprint=FP_SOT23)
+        lbl(sch, ex, ey, ep, "1", en)
+        lbl(sch, ex, ey, ep, "3", below[i])
+        lbl(sch, ex, ey, ep, "2", below[i + 1])
+        qs.append(qe)
+    return qs
 
 
 def st_receiver(sch: Sch, x: float, y: float, ref: str, out_net: str, pullup_ref: str | None,
-                pullup_value: str | None, pullup_rail: str, *, vcc: str = P5,
-                gnd: str = DGND) -> None:
+                pullup_value: str | None, pullup_rail: str | None, *, vcc: str = P5,
+                gnd: str = DGND, external_pullup: bool = False, dnp: bool = False) -> None:
     """An HFBR-2412TZ at (x, y) driving `out_net` (ruling 159 (i); [hfbr_2412tz]).
 
     VCC (pin 2) on vcc with 100 nF to COMMON (pins 3 and 7, on gnd); DATA (pin 6, open
     collector) on `out_net` with a pull-up to `pullup_rail`. `pullup_ref=None` leaves the
     pull-up position unfitted (a DNP resistor on the next R ref, value `pullup_value` or
     "DNP"), for a line whose far end already pulls up (Task 5's Juicer gate). Port pins 1,
-    4, 5 and 8 go to gnd."""
+    4, 5 and 8 go to gnd.
+
+    Task 5 (ruling 160): `external_pullup=True` places no pull-up position at all, for a
+    line whose pull-up is another sheet's part (the witness: R265 on taskpc-digital).
+    `dnp=True` leaves the receiver and its 100 nF unfitted (a reserved position); the
+    pull-up stays fitted, so the line reads its dark level."""
     x, y = GRID(x), GRID(y)
-    pins = sch.place("wl-sync", "HFBR-2412TZ", ref, "HFBR-2412TZ", x, y, footprint=FP_ST_RX)
+    pins = sch.place("wl-sync", "HFBR-2412TZ", ref, "HFBR-2412TZ", x, y, footprint=FP_ST_RX, dnp=dnp)
     lbl(sch, x, y, pins, "2", vcc)
     for num in ("3", "7"):
         lbl(sch, x, y, pins, num, gnd)
     lbl(sch, x, y, pins, "6", out_net)
     for num in ("1", "4", "5", "8"):
         lbl(sch, x, y, pins, num, gnd)
-    two_pin(sch, "Device", "C", "C", "100nF", GRID(x - 22.86), GRID(y - 15.24), vcc, gnd, FP_C)
+    two_pin(sch, "Device", "C", "C", "100nF", GRID(x - 22.86), GRID(y - 15.24), vcc, gnd, FP_C, dnp=dnp)
+    if external_pullup:
+        return
     if pullup_ref is None:
         two_pin(sch, "Device", "R", "R", pullup_value or "DNP", GRID(x - 22.86), GRID(y + 12.7),
                 out_net, pullup_rail, FP_R, dnp=True)
@@ -573,6 +614,204 @@ def _gate(sch: Sch, refs: dict) -> None:
           GRID(635.0), GRID(469.9))
 
 
+# ---------------------------------------------------------------------------
+# Rev B three-sided, Task 5 (ruling 160): the single-line ST ports
+# ---------------------------------------------------------------------------
+# Refs: out of band above the board's maxima at Task 4's end (R316, C225, D53, U91, Q2, J60),
+# through ref_window(), so no counter here or on another sheet moves.
+TASK5_REF_START = {"R": 316, "C": 225, "D": 53, "U": 91, "Q": 2, "J": 60}
+FP_USB_B = "Connector_USB:USB_B_OST_USB-B1HSxx_Horizontal"
+FP_SOIC14_LM339 = FP_SOIC14
+P5V, P3V3 = "+5V", "+3V3"
+
+# The receivers (ruling 160 (a)-(e)). DATA is an open collector that sinks while lit and is
+# off while dark or with its VCC absent (AV02-0176EN p.25; VO to 18 V over VCC's 7 V, p.26).
+# (role, DATA net, pull-up value, pull-up rail, reserved/DNP)
+# - PD1/PD2 and the frame times: 4.7k 1 % to +5V (not +5V_FIB, so the line keeps its dark
+#   level with the fiber branch off): R <= (4.454 - 2.0 - 0.15) / 251 uA = 9.18k and
+#   R >= 4.724 / 8 mA = 590 ohm ([st_rx_pullups]).
+# - the status line: 1.8k 1 % to +3V3_FIB, the MCP2221A's own VDD: its URx is a Schmitt input,
+#   VIH 0.8 VDD (DS20005565C D041), so R <= (0.2 x 3.235 - 0.15) / 250.1 uA = 1.99k. The
+#   draft's 2.2k is over that ([juicer_status_pullup]).
+# - the witness: R265 (taskpc-digital) 2.2k 1 % to +3V3, on RWD_WIT_CLAMP.
+ST_RX_PULLUP = "4.7k"
+STATUS_PULLUP = "1.8k"
+RX_POSITIONS = [
+    ("pd1", "PD1_FIB", ST_RX_PULLUP, P5V, False),
+    ("pd2", "PD2_FIB", ST_RX_PULLUP, P5V, False),
+    ("frame_eye", "CAM_FRAME_EYE_FIB", ST_RX_PULLUP, P5V, False),
+    ("frame_beh", "CAM_FRAME_BEH_FIB", ST_RX_PULLUP, P5V, True),     # reserved: receiver DNP
+    ("witness", "RWD_WIT_CLAMP", None, None, False),                 # R265 on taskpc-digital
+    ("status", "JUICER_STATUS", STATUS_PULLUP, P3, False),
+]
+# The PD inverter (ruling 160 (f)): an SN74AHCT540 on +5V, so PD*_LIT is HIGH while lit and
+# U14 (pi-interface) carries it onto PD*_COMP with today's sense. A1/A2 (pins 2/3) -> Y1/Y2
+# (pins 18/17): '540 pinout = '541's, Y = NOT A (SCLS268N p.3, p.7).
+PD_INVERTER = {"2": ("PD1_FIB", "18", "PD1_LIT"), "3": ("PD2_FIB", "17", "PD2_LIT")}
+# MCP2221A (DS20005565C Table 1-1): the status adapter's pins.
+MCP_PINS = {"VDD": "1", "RST": "4", "URX": "5", "UTX": "6", "VUSB": "11", "DM": "12", "DP": "13", "VSS": "14"}
+MCP_NC = ["2", "3", "4", "6", "7", "8", "9", "10"]   # GP0-GP3, RST (internal pull-up), UTx, SDA, SCL
+
+# The reward enable (ruling 160 (g)). U(LM339B) on +5V/DGND compares each rail, divided, with
+# an LM4040 2.048 V reference: OUT low while the rail is under its trip. Sections A-C share
+# RWD_EN_K (100k to +5V), the gate of the first series enable: the fast kill. Section D holds
+# RWD_EN_G (1M to +5V, 100 nF) low until RWD_EN_M, charged from RWD_EN_K through 1M / 100 nF
+# and emptied into it through a BAT54, passes the reference: the slow release, and the hold
+# below the comparator's 2 V supply minimum. (LM339 unit -> (rail, top R, bottom R, sense net)).
+# LM339_UNIT_PINS (gen_breakout_comparators.py, TI SLCS006Z Table 5-1): unit -> (IN-, IN+, OUT).
+LM339_UNIT_PINS = {1: ("4", "5", "2"), 2: ("6", "7", "1"), 3: ("10", "11", "13"), 4: ("8", "9", "14")}
+LM339_VPOS, LM339_VNEG = "3", "12"
+EN_K, EN_M, EN_G, EN_REF = "RWD_EN_K", "RWD_EN_M", "RWD_EN_G", "RWD_EN_REF"
+RAIL_SENSE = {
+    1: (P5V, "14.0k 0.1%", "13.3k 0.1%", "RWD_SNS_5V"),
+    2: (P5, "12.7k 0.1%", "10.0k 0.1%", "RWD_SNS_FIB"),
+    3: ("+3V3", "7.32k 0.1%", "14.0k 0.1%", "RWD_SNS_3V3"),
+}
+EN_VALUES = {"r_ref": "10k", "r_k": "100k", "r_m": "1M", "c_m": "100nF", "r_g": "1M", "c_g": "100nF"}
+
+
+def _task5_receivers(sch: Sch, refs: dict) -> None:
+    refs["t5_rx"] = {}
+    for i, (role, net, pu, rail, dnp) in enumerate(RX_POSITIONS):
+        x, y = GRID(76.2 + i * 76.2), GRID(571.5)
+        u = sch.next_ref("U")
+        refs["t5_rx"][role] = u
+        if role == "witness":
+            st_receiver(sch, x, y, u, net, None, None, None, external_pullup=True)
+        else:
+            st_receiver(sch, x, y, u, net, sch.next_ref("R"), pu, rail, dnp=dnp)
+    notes(sch, ['Task 5 receivers (ruling 160): HFBR-2412TZ, DATA open collector, LOW while lit.',
+                'PD1_FIB, PD2_FIB, CAM_FRAME_EYE_FIB, CAM_FRAME_BEH_FIB (reserved, receiver DNP): 4.7k to +5V.',
+                'RWD_WIT_CLAMP: R265 2.2k to +3V3 (taskpc-digital). JUICER_STATUS: 1.8k to +3V3_FIB.',
+                'Dark, pulled or unpowered, every line reads HIGH; PD*_LIT then reads LOW (U98).'],
+          GRID(38.1), GRID(609.6))
+
+
+def _task5_pd_inverter(sch: Sch, refs: dict) -> None:
+    x, y = GRID(558.8), GRID(571.5)
+    u = sch.next_ref("U")
+    refs["t5_pd_inv"] = u
+    pins = sch.place("74xx", "74LS540", u, "SN74AHCT540PW", x, y, footprint=FP_TSSOP20_TI)
+    used = set()
+    for a, (a_net, y_pin, y_net) in PD_INVERTER.items():
+        lbl(sch, x, y, pins, a, a_net)
+        lbl(sch, x, y, pins, y_pin, y_net)
+        used |= {a, y_pin}
+    for a in ("4", "5", "6", "7", "8", "9"):          # unused inputs tied, outputs open
+        lbl(sch, x, y, pins, a, DGND)
+    for yp in ("16", "15", "14", "13", "12", "11"):
+        nc(sch, x, y, pins, yp)
+    for num, net in {"1": DGND, "19": DGND, "10": DGND, "20": P5V}.items():
+        lbl(sch, x, y, pins, num, net)
+    refs["t5_pd_inv_c"] = two_pin(sch, "Device", "C", "C", "100nF", GRID(x - 22.86), GRID(y + 30.48),
+                                  P5V, DGND, FP_C)
+
+
+def _task5_status_usb(sch: Sch, refs: dict) -> None:
+    """The Juicer's status line into a second MCP2221A (U66's 3.3 V self-powered mode: VDD =
+    VUSB, here on +3V3_FIB), its USB on a rack-side USB-B receptacle for the task PC. VBUS is
+    not used (self-powered, DS20005565C 1.6.2.3)."""
+    x, y = GRID(685.8), GRID(571.5)
+    u = sch.next_ref("U")
+    refs["t5_status_uart"] = u
+    pins = sch.place("Interface_USB", "MCP2221AxSL", u, "MCP2221A", x, y, footprint=FP_SOIC14)
+    for num, net in {MCP_PINS["VDD"]: P3, MCP_PINS["VUSB"]: P3, MCP_PINS["VSS"]: DGND,
+                     MCP_PINS["URX"]: "JUICER_STATUS", MCP_PINS["DM"]: "STATUS_USB_DM",
+                     MCP_PINS["DP"]: "STATUS_USB_DP"}.items():
+        lbl(sch, x, y, pins, num, net)
+    for num in MCP_NC:
+        nc(sch, x, y, pins, num)
+    row = Row(x - 22.86, y + 33.02)
+    refs["t5_status_caps"] = [C(sch, row, "100nF", P3, DGND), C(sch, row, "220nF", P3, DGND)]
+    jx, jy = GRID(762.0), GRID(571.5)
+    j = sch.next_ref("J")
+    refs["t5_status_usb"] = j
+    jp = sch.place("wl-sync", "USB_B_Receptacle", j, "USB-B1HSW6", jx, jy, footprint=FP_USB_B)
+    nc(sch, jx, jy, jp, "1")                           # VBUS: self-powered
+    for num, net in {"2": "STATUS_USB_DM", "3": "STATUS_USB_DP", "4": DGND, "SH": DGND}.items():
+        lbl(sch, jx, jy, jp, num, net)
+    notes(sch, ['Juicer status (ruling 160 (e)): HFBR-2412TZ -> JUICER_STATUS (1.8k to +3V3_FIB) -> U99 URx.',
+                'Second MCP2221A, 3.3 V self-powered on +3V3_FIB; USB to J61 (USB-B, rack side, task PC).',
+                'Dark (idle, pulled fiber) = HIGH = UART mark.'],
+          GRID(647.7), GRID(622.3))
+
+
+def _task5_transmitters(sch: Sch, refs: dict) -> None:
+    refs["t5_eye_tx"] = sch.next_ref("U")
+    refs["t5_eye_tx_q"] = st_transmitter(sch, 76.2, 698.5, refs["t5_eye_tx"], "BARCODE_EYE_BUF",
+                                         sch.next_ref("R"), LED_DRIVE_OHMS)
+    refs["t5_rwd_tx"] = sch.next_ref("U")
+    refs["t5_rwd_tx_q"] = st_transmitter(sch, 228.6, 698.5, refs["t5_rwd_tx"], "RWD_DLVR_FIB",
+                                         sch.next_ref("R"), LED_DRIVE_OHMS, enables=(EN_K, EN_G))
+    # wl-juicer draft 8750b11 2.1: 10 uF and 100 nF from +5 V to GND at the resistor.
+    row = Row(152.4, 673.1)
+    refs["t5_rwd_tx_caps"] = [C(sch, row, "10uF", P5, DGND, FP_C_BULK), C(sch, row, "100nF", P5, DGND)]
+    notes(sch, ['Eye-box barcode (U74 Y4 -> BARCODE_EYE_BUF) and Juicer reward (U10 Y3 -> RWD_DLVR_FIB):',
+                'HFBR-1414TZ, 43 ohm, AO3400A. The reward LED also needs RWD_EN_K and RWD_EN_G (two',
+                'series AO3400A), held off until +5V, +5V_FIB and +3V3 are valid (ruling 160 (g)).'],
+          GRID(38.1), GRID(749.3))
+
+
+def _task5_reward_enable(sch: Sch, refs: dict) -> None:
+    x0, y0 = GRID(406.4), GRID(673.1)
+    u = sch.next_ref("U")
+    refs["t5_en_comp"] = u
+    for unit in (1, 2, 3, 4):
+        uy = GRID(y0 + (unit - 1) * 25.4)
+        cp = sch.place("Comparator", "LM339", u, "LM339BIDR", x0, uy, unit=unit, footprint=FP_SOIC14_LM339)
+        minus, plus, out = LM339_UNIT_PINS[unit]
+        if unit in RAIL_SENSE:
+            lbl(sch, x0, uy, cp, plus, RAIL_SENSE[unit][3])
+            lbl(sch, x0, uy, cp, minus, EN_REF)
+            lbl(sch, x0, uy, cp, out, EN_K)
+        else:                                          # section D: the slow release
+            lbl(sch, x0, uy, cp, plus, EN_M)
+            lbl(sch, x0, uy, cp, minus, EN_REF)
+            lbl(sch, x0, uy, cp, out, EN_G)
+    pp = sch.place("Comparator", "LM339", u, "LM339BIDR", GRID(x0 + 30.48), GRID(y0 + 101.6), unit=5,
+                   footprint=FP_SOIC14_LM339)
+    lbl(sch, GRID(x0 + 30.48), GRID(y0 + 101.6), pp, LM339_VPOS, P5V)
+    lbl(sch, GRID(x0 + 30.48), GRID(y0 + 101.6), pp, LM339_VNEG, DGND)
+    rx, ry = GRID(482.6), GRID(673.1)
+    v = sch.next_ref("U")
+    refs["t5_en_ref"] = v
+    vp = sch.place("Reference_Voltage", "LM4040DBZ-2.0", v, "LM4040AIM3X-2.0/NOPB", rx, ry, footprint=FP_SOT23)
+    lbl(sch, rx, ry, vp, "1", EN_REF)
+    lbl(sch, rx, ry, vp, "2", DGND)
+    nc(sch, rx, ry, vp, "3")                           # "must float or connect to pin 2" (SNOS633N Table 4-1)
+    row = Row(x0 - 7.62, y0 + 127.0)
+    refs["t5_en_decouple"] = C(sch, row, "100nF", P5V, DGND)
+    refs["t5_en_ref_bias"] = R(sch, row, EN_VALUES["r_ref"], P5V, EN_REF)
+    refs["t5_en_dividers"] = []
+    for unit in (1, 2, 3):
+        rail, top, bot, sns = RAIL_SENSE[unit]
+        refs["t5_en_dividers"].append((R(sch, row, top, rail, sns), R(sch, row, bot, sns, DGND)))
+    row = Row(x0 - 7.62, y0 + 139.7)
+    refs["t5_en_k_pullup"] = R(sch, row, EN_VALUES["r_k"], P5V, EN_K)
+    refs["t5_en_m"] = [R(sch, row, EN_VALUES["r_m"], EN_K, EN_M), C(sch, row, EN_VALUES["c_m"], EN_M, DGND)]
+    refs["t5_en_g"] = [R(sch, row, EN_VALUES["r_g"], P5V, EN_G), C(sch, row, EN_VALUES["c_g"], EN_G, DGND)]
+    dx, dy = GRID(x0 + 63.5), GRID(y0 + 139.7)
+    d = sch.next_ref("D")
+    refs["t5_en_m_diode"] = d
+    dp = sch.place("Diode", "BAT54S", d, "BAT54S", dx, dy, footprint=FP_SOT23)
+    lbl(sch, dx, dy, dp, "1", EN_M)                    # anode: RWD_EN_M empties into RWD_EN_K
+    lbl(sch, dx, dy, dp, "3", EN_K)
+    nc(sch, dx, dy, dp, "2")
+    notes(sch, ['Reward enable (ruling 160 (g)): LM339B sections A-C (rails / 2.048 V) on RWD_EN_K, the fast',
+                'kill; section D holds RWD_EN_G until RWD_EN_M (1M / 100nF from RWD_EN_K) passes the',
+                'reference. Trips: +5V 4.15-4.26 V, +5V_FIB 4.58-4.72 V, +3V3 3.08-3.16 V ([reward_enable]).'],
+          GRID(533.4), GRID(749.3))
+
+
+def _task5(sch: Sch, refs: dict) -> None:
+    with sch.ref_window(TASK5_REF_START):
+        _task5_receivers(sch, refs)
+        _task5_pd_inverter(sch, refs)
+        _task5_status_usb(sch, refs)
+        _task5_transmitters(sch, refs)
+        _task5_reward_enable(sch, refs)
+
+
 def build() -> tuple[Sch, dict]:
     root = BREAKOUT_ROOT_SCH.read_text()
     instance_path = find_sheet_instance_path(root, find_root_uuid(root), SHEETFILE)
@@ -583,6 +822,7 @@ def build() -> tuple[Sch, dict]:
     _audio(sch, refs)
     _links(sch, refs)
     _gate(sch, refs)
+    _task5(sch, refs)
     # +5V_FIB has no power_out pin until Task 6 feeds it from the fused branch; +1V1_FIB is
     # made through L2 from VREG_LX; MCU_VREG_AVDD through the 33 ohm (ruling 159 (j)).
     for i, net in enumerate((P5, P1V1, "MCU_VREG_AVDD")):
@@ -594,7 +834,7 @@ def main() -> dict:
     sch, refs = build()
     OUT.mkdir(parents=True, exist_ok=True)
     path = OUT / "booth-fiber.kicad_sch"
-    path.write_text(sch.render(paper="A1"))
+    path.write_text(sch.render(paper="A0"))
     write_project_stub(OUT.parent / "breakout.kicad_pro")
     print(f"wrote {path} ({path.stat().st_size} bytes)")
     print(f"reference counters: {sch.ref_counters}")

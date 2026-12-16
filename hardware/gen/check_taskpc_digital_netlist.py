@@ -581,35 +581,34 @@ def _check_outbound_channel(
     return frozenset(n.ref for n in out_nodes)
 
 
-# REV B TASK 6b (2026-12-07, the user's decision; controller ruling R15): J5B, the second
-# port of the front reward-remote dual BNC, is wl-juicer's reward WITNESS input, read on
-# GPIO18. Redefined here, not imported from the generator's REWARD_WITNESS: J5 pad 3 ->
-# 100R -> clamp node (BAT54S on the inbound channels' rails, 15k 1% PULL-UP to +3V3, no
-# pull-down) -> one free input of the LVC541 that carries RWD_CMD -> that channel's output
-# -> RWD_WIT_PI -> J7 pin 12 (GPIO18). wl-juicer idles LOW by sinking, so an unplugged
-# cable must read HIGH; no AHCT541 leg and no opto copy (all 24 NI opto channels are used).
-WITNESS_BNC_PAD = ("J5", "3")
+# REV B TASK 6b (2026-12-07, ruling R15) put wl-juicer's reward WITNESS on J5B, read on GPIO18.
+# REV B THREE-SIDED TASK 5 (2026-12-16, ruling 160 (c)) moves it onto fiber: an HFBR-2412TZ on
+# booth-fiber pulls RWD_WIT_CLAMP low when lit (AV02-0176EN p.25, open-collector DATA), 2.2k 1%
+# to +3V3 pulls it up (wl-juicer draft 8750b11 2.2's rule; [reward_witness_pullup]), the BAT54S
+# stays, and the same LVC541 input carries it to RWD_WIT_PI -> J7 pin 12 (GPIO18). J5B is a
+# spare again and carries nothing; the 100R panel series resistor (R264) left with it.
 WITNESS_PI_NET = "RWD_WIT_PI"
+WITNESS_CLAMP_NET = "RWD_WIT_CLAMP"
 WITNESS_HEADER_PAD = ("J7", "12")
-WITNESS_SERIES = "100"
-WITNESS_PULLUP = "15k"
+WITNESS_SPARE_PAD = ("J5", "3")
+WITNESS_RX_VALUE = "HFBR-2412TZ"
+WITNESS_RX_DATA_PIN = "6"
+WITNESS_PULLUP = "2.2k"
 
 
 def _check_reward_witness(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
-    bnc_ref, bnc_pad = WITNESS_BNC_PAD
+    bnc_ref, bnc_pad = WITNESS_SPARE_PAD
     panel = [name for name, nl in nets.items() if any(n.ref == bnc_ref and n.pin == bnc_pad for n in nl)]
-    check(len(panel) == 1, f"J5 pad 3 (J5B centre) on {panel}, expected exactly one net")
-    panel = panel[0]
-    check(not panel.startswith("unconnected-"), f"J5B is unconnected ({panel}): the reward-witness input has no front end")
-    others = [n for n in nets[panel] if (n.ref, n.pin) != WITNESS_BNC_PAD]
-    check(len(others) == 1 and others[0].ref.startswith("R"), f"{panel}: expected J5.3 and one series resistor only, found {nets[panel]}")
-    series = others[0].ref
-    check(values.get(series) == WITNESS_SERIES, f"witness series resistor {series}: expected {WITNESS_SERIES!r}, found {values.get(series)!r}")
-    clamp = [name for name, nl in nets.items() if name != panel and any(n.ref == series for n in nl)]
-    check(len(clamp) == 1, f"witness series resistor {series} reaches {clamp} besides {panel}")
-    clamp = clamp[0]
+    check(len(panel) <= 1 and all(p.startswith("unconnected-") for p in panel),
+          f"J5 pad 3 (J5B centre) is on {panel}: J5B is a spare since Task 5, the witness arrives on fiber")
+    check("RWD_WIT_BNC" not in nets, f"RWD_WIT_BNC remains: {nets.get('RWD_WIT_BNC')} (the witness BNC left in Task 5)")
+    clamp = WITNESS_CLAMP_NET
+    check(clamp in nets, f"missing net: {clamp!r}")
     cn = nets[clamp]
-    check(len(cn) == 4, f"{clamp}: expected exactly 4 nodes (series R, BAT54S, 15k pull-up, one LVC541 input), found {cn}")
+    check(len(cn) == 4, f"{clamp}: expected exactly 4 nodes (fiber receiver DATA, BAT54S, 2.2k pull-up, one LVC541 input), found {cn}")
+
+    rx = [n for n in cn if values.get(n.ref) == WITNESS_RX_VALUE and n.pin == WITNESS_RX_DATA_PIN]
+    check(len(rx) == 1, f"{clamp}: expected one {WITNESS_RX_VALUE} DATA pin (6) driving it, found {cn}")
 
     diodes = [n.ref for n in cn if n.ref.startswith("D") and n.pin == "3"]
     check(len(diodes) == 1 and values.get(diodes[0]) == "BAT54S", f"{clamp}: expected one BAT54S on its COM pin, found {diodes}")
@@ -617,15 +616,15 @@ def _check_reward_witness(nets: dict[str, list[Node]], values: dict[str, str]) -
     check(any(n.ref == d and n.pin == "2" for n in nets.get("+5V", [])), f"{clamp}: clamp {d} high side is not +5V (the inbound channels' rail)")
     check(any(n.ref == d and n.pin == "1" for n in nets.get("DGND", [])), f"{clamp}: clamp {d} low side is not DGND")
 
-    rs = [n.ref for n in cn if n.ref.startswith("R") and n.ref != series]
-    check(len(rs) == 1, f"{clamp}: expected exactly one resistor besides {series}, found {rs}")
+    rs = [n.ref for n in cn if n.ref.startswith("R")]
+    check(len(rs) == 1, f"{clamp}: expected exactly one resistor (the pull-up), found {rs}")
     pu = rs[0]
     check(not any(n.ref == pu for n in nets.get("DGND", [])),
-          f"{clamp}: {pu} is a pull-down to DGND -- an unplugged witness cable must read HIGH, not LOW")
+          f"{clamp}: {pu} is a pull-down to DGND -- a dark or unpowered receiver must read HIGH, not LOW")
     check(any(n.ref == pu for n in nets.get("+3V3", [])), f"{clamp}: {pu} is not a pull-up to +3V3")
     check(values.get(pu) == WITNESS_PULLUP, f"witness pull-up {pu}: expected {WITNESS_PULLUP!r}, found {values.get(pu)!r}")
 
-    us = [n for n in cn if n.ref.startswith("U")]
+    us = [n for n in cn if values.get(n.ref) == "SN74LVC541APW"]
     check(len(us) == 1, f"{clamp}: expected one buffer input, found {us}")
     u = us[0]
     rwd_lvc = {n.ref for n in nets.get("RWD_CMD_CLAMP", []) if values.get(n.ref) == "SN74LVC541APW"}
@@ -639,9 +638,9 @@ def _check_reward_witness(nets: dict[str, list[Node]], values: dict[str, str]) -
         f"{WITNESS_PI_NET}: expected {u.ref}.{y_pin} and J7.12 (GPIO18) only, found {nets[WITNESS_PI_NET]}",
     )
     return (
-        f"Reward witness (rev B task 6b, ruling R15): J5.3 -> {panel} -> {series} 100R -> {clamp} "
-        f"({d} BAT54S to +5V/DGND, {pu} 15k pull-UP to +3V3, no pull-down) -> {u.ref} pin {u.pin} "
-        f"-> pin {y_pin} -> {WITNESS_PI_NET} -> J7.12 (GPIO18)."
+        f"Reward witness (Task 5, ruling 160 (c)): {rx[0].ref} ({WITNESS_RX_VALUE}) DATA -> {clamp} "
+        f"({d} BAT54S to +5V/DGND, {pu} 2.2k pull-UP to +3V3, no pull-down) -> {u.ref} pin {u.pin} "
+        f"-> pin {y_pin} -> {WITNESS_PI_NET} -> J7.12 (GPIO18). J5B is a spare."
     )
 
 
@@ -1034,8 +1033,14 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str], footprints: dict
         # signal reaches its own isolated BNC port", and that survives the connector being
         # repackaged. Naming references is what made the pre-F6 version of this check need
         # editing at all.
+        # REV B THREE-SIDED TASK 5 (2026-12-16, ruling 160 (b)): the reward-driver-out BNC
+        # (J6 and its R203) is gone; RWD_DLVR leaves on fiber (U10 channel 3 -> RWD_DLVR_FIB
+        # -> the reward transmitter on booth-fiber). One reward BNC is left, the remote jack.
+        check("RWD_DLVR_BNC" not in nets, f"RWD_DLVR_BNC remains: {nets.get('RWD_DLVR_BNC')}")
+        fib_j = [n for n in nets.get("RWD_DLVR_FIB", []) if n.ref.startswith("J")]
+        check(not fib_j, f"RWD_DLVR_FIB reaches a connector {fib_j}: it drives the fiber transmitter only")
         reward_ports = {}
-        for label, net in (("remote reward jack", "RWD_BTN"), ("reward driver out", "RWD_DLVR_BNC")):
+        for label, net in (("remote reward jack", "RWD_BTN"),):
             # RWD_BTN also carries J4, the panel pushbutton, whose pin "1" would otherwise
             # read as a centre conductor -- so the button is excluded BY ITS OWN footprint.
             # Deliberately not the inverse (selecting only things that already carry the BNC
@@ -1066,11 +1071,7 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str], footprints: dict
                 f"{ref} port {centre}/{shell} ({label}): this port's own shell is not on DGND",
             )
             reward_ports[net] = (ref, centre)
-        check(
-            len(set(reward_ports.values())) == 2,
-            f"the two reward BNCs share one port: {reward_ports} -- they may share a dual "
-            f"BODY, but never a port",
-        )
+        check(len(reward_ports) == 1, f"reward BNC ports: {reward_ports}, expected the remote jack only")
         # No 3.5mm TRS footprint anywhere on the whole board -- spec Sec.9.6: "the 3.5mm
         # TRS leaves the design with it [the reward remote's own move to BNC]". Checked
         # against EVERY footprint in the whole exported netlist (not just this sheet's
@@ -1079,8 +1080,8 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str], footprints: dict
         check(not trs_footprints, f"a 3.5mm TRS footprint still exists on the board: {trs_footprints}")
         summary.append(
             f"Reward positions confirmed real connectors: J4 (Button_Switch_THT:SW_PUSH-"
-            f"12mm, recessed panel pushbutton), J5/J6 (Connector_Coaxial:"
-            f"BNC_PanelMountable_Vertical). No 3.5mm TRS footprint anywhere on the board "
+            f"12mm, recessed panel pushbutton), J5A (the remote jack, a right-angle isolated "
+            f"BNC port; J6 left in Task 5). No 3.5mm TRS footprint anywhere on the board "
             f"({len(footprints)} footprints checked)."
         )
 
@@ -1568,16 +1569,18 @@ def self_test(
     # landed. It now finds the body through the net, so a future repackaging cannot silence
     # it the same way. That makes six times a negative control on this project has gone
     # vacuous when the thing it corrupted moved.
+    # Task 5: RWD_DLVR_BNC is gone, so the control finds the remaining reward BNC through
+    # RWD_BTN, the remote jack.
     reward_bnc_ref = next(
-        n.ref for n in good_nets["RWD_DLVR_BNC"]
+        n.ref for n in good_nets["RWD_BTN"]
         if good_footprints.get(n.ref) == BNC_DUAL_FOOTPRINT
     )
     bnc_reverted = dict(good_footprints)
     bnc_reverted[reward_bnc_ref] = "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical"
     msg = _assert_fails(
-        good_nets, good_values, "expected footprint", f"{reward_bnc_ref} (reward-driver BNC) reverted to a generic placeholder", bnc_reverted,
+        good_nets, good_values, "expected footprint", f"{reward_bnc_ref} (reward remote BNC) reverted to a generic placeholder", bnc_reverted,
     )
-    results.append(f"Reward-driver-out {reward_bnc_ref} reverted to a generic 2-pin header placeholder: caught -- {msg}")
+    results.append(f"Reward remote BNC {reward_bnc_ref} reverted to a generic 2-pin header placeholder: caught -- {msg}")
 
     # TRS regression: a hypothetical future edit reintroduces a 3.5mm TRS jack footprint
     # somewhere on the board (not necessarily J5 -- this check scans every footprint, so
@@ -1674,13 +1677,27 @@ def self_test(
     down["DGND"] = down["DGND"] + [w_node]
     msg = _assert_fails(down, good_values, "is a pull-down to DGND", f"{w_pu} returned to DGND")
     results.append(f"Witness pull-up returned to DGND ({w_pu}): caught -- {msg}")
-    # (w2) J5B back on a no-connect, as rev A and rev B's first state had it.
-    nc = copy.deepcopy(good_nets)
-    j5 = next(n for n in good_nets["RWD_WIT_BNC"] if n.ref == "J5")
-    nc["RWD_WIT_BNC"] = [n for n in nc["RWD_WIT_BNC"] if n != j5]
-    nc["unconnected-(J5B-B_In-Pad3)"] = [j5]
-    msg = _assert_fails(nc, good_values, "J5B is unconnected", "J5B unconnected")
-    results.append(f"J5B unconnected: caught -- {msg}")
+    # (w2) Task 5: the witness BNC put back on J5B.
+    back5 = copy.deepcopy(good_nets)
+    j5 = next(n for k, v in good_nets.items() if k.startswith("unconnected-") for n in v if (n.ref, n.pin) == ("J5", "3"))
+    back5 = {k: v for k, v in back5.items() if not (k.startswith("unconnected-") and any((n.ref, n.pin) == ("J5", "3") for n in v))}
+    back5["RWD_WIT_BNC"] = [j5, Node("R264", "1", "~", "passive")]
+    msg = _assert_fails(back5, good_values, "J5B is a spare", "witness BNC put back on J5B")
+    results.append(f"Witness BNC put back on J5B: caught -- {msg}")
+    # (w3) The fiber receiver's DATA taken off the clamp node (the witness reads nothing).
+    rxless = copy.deepcopy(good_nets)
+    rxless["RWD_WIT_CLAMP"] = [n for n in rxless["RWD_WIT_CLAMP"] if good_values.get(n.ref) != "HFBR-2412TZ"]
+    msg = _assert_fails(rxless, good_values, "expected exactly 4 nodes", "witness receiver removed")
+    results.append(f"Witness fiber receiver removed: caught -- {msg}")
+    # (w4) The old 15k returned (fails the wl-juicer draft's leakage rule; ruling 160 (c)).
+    old = dict(good_values) | {w_pu: "15k"}
+    msg = _assert_fails(good_nets, old, "expected '2.2k'", "witness pull-up back at 15k")
+    results.append(f"Witness pull-up back at 15k: caught -- {msg}")
+    # (w5) The reward-driver BNC put back.
+    bnc = copy.deepcopy(good_nets)
+    bnc["RWD_DLVR_BNC"] = [Node("J6", "1", "In", "passive"), Node("R203", "2", "~", "passive")]
+    msg = _assert_fails(bnc, good_values, "RWD_DLVR_BNC remains", "RWD_DLVR_BNC put back", good_footprints)
+    results.append(f"Reward-driver BNC put back: caught -- {msg}")
     return results
 
 

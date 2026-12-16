@@ -2652,17 +2652,17 @@ def test_panel_outputs_fires_on_missing_series_resistance(nodes, values):
     """The M3 half, on its own: ONE connector moved onto its driver's net, so the fan-out
     assertion stays silent and only the missing-series-resistance one can fire."""
     corrupted = dict(nodes)
-    # Found through RWD_DLVR_BNC, the net the reward-driver connector actually sits on.
-    # This used to match the Value string "Reward driver out (BNC)" exactly; finding F6
-    # composed that description into a two-port body value, so the exact match stopped
-    # matching and `next()` raised StopIteration -- the lucky failure mode. The unlucky one
-    # is a control that silently stops corrupting anything, which has happened five times on
-    # this project.
+    # Found through CAM_SYNC_EYE, the net the eye-trigger connector sits on, one 47R from
+    # its driver's net CAM_SYNC_EYE_BUF. This used to use RWD_DLVR_BNC, the reward-driver
+    # BNC, until rev B three-sided Task 5 moved the reward onto fiber and removed that
+    # connector: a control found through a net that no longer exists raises KeyError, the
+    # lucky failure mode. The unlucky one is a control that silently stops corrupting
+    # anything, which has happened five times on this project.
     bncs = _panel_bnc_refs(values)
-    ports = _panel_bnc_ports_on(nodes["RWD_DLVR_BNC"], bncs)
-    assert len(ports) == 1, f"expected exactly 1 BNC port on RWD_DLVR_BNC, found {ports}"
+    ports = _panel_bnc_ports_on(nodes["CAM_SYNC_EYE"], bncs)
+    assert len(ports) == 1, f"expected exactly 1 BNC port on CAM_SYNC_EYE, found {ports}"
     victim_ref, victim_pad = ports[0]
-    corrupted["RWD_DLVR"] = list(nodes["RWD_DLVR"]) + [(victim_ref, victim_pad, "", "passive")]
+    corrupted["CAM_SYNC_EYE_BUF"] = list(nodes["CAM_SYNC_EYE_BUF"]) + [(victim_ref, victim_pad, "", "passive")]
     with pytest.raises(AssertionError, match=r"no series resistance between them"):
         _check_panel_outputs_have_one_driver_and_series_r(corrupted, values)
 
@@ -3520,38 +3520,34 @@ def test_stim_trigger_failsafe_fires_without_the_pull_down(nodes, values):
 
 
 # ===========================================================================
-# Rev B Task 6b (2026-12-07): J5B IS THE REWARD-WITNESS INPUT, READ ON GPIO18.
-#
-# The user's decision of 2026-12-07 (controller ruling R15; wl-juicer's R-L73): the spare
-# second port of the front reward-remote dual BNC carries wl-juicer's "reward delivered"
-# witness to the sync box. Same input front end as the RWD_CMD inbound channel -- 100 ohm
-# series, a BAT54S on the inbound channels' own rails, one free SN74LVC541A input on +3V3
-# -- with two differences: a 15k 1% PULL-UP to +3V3 instead of the 47k pull-down
-# (wl-juicer idles LOW by sinking, so every fault, an unplugged cable included, must read
-# HIGH), and no AHCT541 leg or optocoupler copy (all 24 NI opto channels are used).
+# Rev B Task 6b (2026-12-07) put wl-juicer's "reward delivered" witness on J5B, read on
+# GPIO18 (controller ruling R15; wl-juicer's R-L73). REV B THREE-SIDED TASK 5 (2026-12-16,
+# ruling 160 (c)) moves it onto fiber: an HFBR-2412TZ (open-collector DATA, LOW when lit;
+# AV02-0176EN p.25) pulls RWD_WIT_CLAMP low, a 2.2k 1% PULL-UP to +3V3 sets the dark level
+# (wl-juicer draft 8750b11 2.2's rule, [reward_witness_pullup]), the BAT54S stays on the
+# inbound channels' rails, and the same free SN74LVC541A input on +3V3 carries it to GPIO18.
+# J5B is a spare again; its 100 ohm panel series resistor (R264) left with the BNC. Every
+# fault -- a pulled fiber, a dark or unpowered receiver -- must still read HIGH.
 # ===========================================================================
 
-WITNESS_BNC, WITNESS_BNC_PIN = "J5", "3"        # J5B's centre conductor (B_In)
+WITNESS_BNC, WITNESS_BNC_PIN = "J5", "3"        # J5B's centre conductor (B_In), a spare now
 WITNESS_HEADER, WITNESS_HEADER_PIN = "J7", "12"  # GPIO18
-WITNESS_SERIES_OHMS = 100.0
-WITNESS_PULLUP_OHMS = 15e3
+WITNESS_CLAMP = "RWD_WIT_CLAMP"
+WITNESS_PULLUP_OHMS = 2.2e3
+WITNESS_RX_VALUE, WITNESS_RX_DATA = "HFBR-2412TZ", "6"
 
 
 def _check_reward_witness(nodes, values) -> None:
     panel = _pin_net(nodes, WITNESS_BNC, WITNESS_BNC_PIN)
-    assert not panel.startswith("unconnected-"), f"J5B is unconnected ({panel}): the witness input has no front end"
-    two_pin = _two_terminal_passive_refs(nodes)
-    others = [n for n in nodes[panel] if not (n[0] == WITNESS_BNC and n[1] == WITNESS_BNC_PIN)]
-    assert len(others) == 1 and others[0][0].startswith("R"), (
-        f"{panel}: expected J5.3 and one series resistor only, found {nodes[panel]}"
+    assert panel.startswith("unconnected-"), (
+        f"J5B's centre is on {panel}: J5B is a spare since Task 5 (the witness arrives on fiber)"
     )
-    series = others[0][0]
-    assert _parse_ohms(values[series]) == WITNESS_SERIES_OHMS, f"series {series} is {values[series]!r}, not 100"
-    (clamp,) = two_pin[series] - {panel}
-
-    # The clamp node: the series R, one BAT54S, one pull-up, one LVC541 input. Nothing else.
+    clamp = WITNESS_CLAMP
+    # The clamp node: the receiver's DATA, one BAT54S, one pull-up, one LVC541 input. Nothing else.
     cn = nodes[clamp]
-    assert len(cn) == 4, f"{clamp}: expected series R, BAT54S, pull-up and one LVC541 input, found {cn}"
+    assert len(cn) == 4, f"{clamp}: expected the receiver DATA, BAT54S, pull-up and one LVC541 input, found {cn}"
+    rx = [r for r, p, *_ in cn if values.get(r) == WITNESS_RX_VALUE and p == WITNESS_RX_DATA]
+    assert len(rx) == 1, f"{clamp}: expected one {WITNESS_RX_VALUE} DATA (pin 6), found {cn}"
     diodes = [r for r, p, *_ in cn if r.startswith("D") and p == "3"]
     assert len(diodes) == 1 and values[diodes[0]] == "BAT54S", f"{clamp}: clamp diode {diodes}"
     # the same rails as the RWD_CMD inbound channel's clamp
@@ -3562,14 +3558,14 @@ def _check_reward_witness(nodes, values) -> None:
             f"channels' clamp ({ref_d}) on {_net_of_pin(nodes, ref_d, pin)}"
         )
     down = _bridging_resistor_refs(nodes, clamp, "DGND")
-    assert not down, f"{clamp} has a pull-down to DGND ({sorted(down)}): an unplugged witness cable must read HIGH"
+    assert not down, f"{clamp} has a pull-down to DGND ({sorted(down)}): a dark or unpowered receiver must read HIGH"
     up = _bridging_resistor_refs(nodes, clamp, "+3V3")
     assert len(up) == 1, f"{clamp}: expected one pull-up to +3V3, found {sorted(up)}"
     (pu,) = up
-    assert _parse_ohms(values[pu]) == WITNESS_PULLUP_OHMS, f"pull-up {pu} is {values[pu]!r}, not 15k"
+    assert _parse_ohms(values[pu]) == WITNESS_PULLUP_OHMS, f"pull-up {pu} is {values[pu]!r}, not 2.2k"
 
     # One input of the LVC541 that already carries RWD_CMD (U7), on +3V3.
-    us = [(r, p, pf) for r, p, pf, _t in cn if r.startswith("U")]
+    us = [(r, p, pf) for r, p, pf, _t in cn if r.startswith("U") and values.get(r) != WITNESS_RX_VALUE]
     assert len(us) == 1, f"{clamp}: expected one buffer input, found {us}"
     u, a_pin, a_pf = us[0]
     assert values[u] == "SN74LVC541APW", f"{clamp} is read by {u} ({values[u]!r}), not an SN74LVC541APW"
@@ -3589,41 +3585,35 @@ def test_reward_witness_input(nodes, values):
     _check_reward_witness(nodes, values)
 
 
-def _witness_clamp(nodes) -> str:
-    panel = _pin_net(nodes, WITNESS_BNC, WITNESS_BNC_PIN)
-    series = next(r for r, *_ in nodes[panel] if r.startswith("R"))
-    (clamp,) = _two_terminal_passive_refs(nodes)[series] - {panel}
-    return clamp
-
-
 def test_reward_witness_fires_on_a_pull_down(nodes, values):
     """Negative control: the pull-up returned to DGND, the other inbound channels' pattern."""
-    (pu,) = _bridging_resistor_refs(nodes, _witness_clamp(nodes), "+3V3")
+    (pu,) = _bridging_resistor_refs(nodes, WITNESS_CLAMP, "+3V3")
     pin = next(p for r, p, *_ in nodes["+3V3"] if r == pu)
     with pytest.raises(AssertionError, match=r"pull-down to DGND"):
         _check_reward_witness(_move_pin(nodes, pu, pin, "DGND"), values)
 
 
 def test_reward_witness_fires_on_a_47k_pull_down_added(nodes, values):
-    clamp = _witness_clamp(nodes)
     corrupted = dict(nodes)
-    corrupted[clamp] = list(nodes[clamp]) + [("R999", "1", "", "passive")]
+    corrupted[WITNESS_CLAMP] = list(nodes[WITNESS_CLAMP]) + [("R999", "1", "", "passive")]
     corrupted["DGND"] = list(nodes["DGND"]) + [("R999", "2", "", "passive")]
-    with pytest.raises(AssertionError, match=r"expected series R, BAT54S"):
+    with pytest.raises(AssertionError, match=r"expected the receiver DATA, BAT54S"):
         _check_reward_witness(corrupted, dict(values) | {"R999": "47k"})
 
 
-def test_reward_witness_fires_on_an_unconnected_j5b(nodes, values):
-    """Rev A's and rev B's first state: J5B a wired spare with its centre on a no-connect."""
-    corrupted = _move_pin(nodes, WITNESS_BNC, WITNESS_BNC_PIN, "unconnected-(J5B-B_In-Pad3)")
-    with pytest.raises(AssertionError, match=r"J5B is unconnected"):
+def test_reward_witness_fires_on_the_bnc_put_back(nodes, values):
+    """Rev B's task 6b state: J5B's centre wired to the witness front end again."""
+    corrupted = _move_pin(nodes, WITNESS_BNC, WITNESS_BNC_PIN, "RWD_WIT_BNC")
+    with pytest.raises(AssertionError, match=r"J5B is a spare since Task 5"):
         _check_reward_witness(corrupted, values)
 
 
 def test_reward_witness_fires_on_the_wrong_pull_up(nodes, values):
-    (pu,) = _bridging_resistor_refs(nodes, _witness_clamp(nodes), "+3V3")
-    with pytest.raises(AssertionError, match=r"not 15k"):
-        _check_reward_witness(nodes, dict(values) | {pu: "47k"})
+    """The task 6b value, 15k: with the receiver's 250 uA IOH it would read 3.135 - 15k x
+    257 uA < 0 V, LOW, with the fiber dark (ruling 160 (c))."""
+    (pu,) = _bridging_resistor_refs(nodes, WITNESS_CLAMP, "+3V3")
+    with pytest.raises(AssertionError, match=r"not 2.2k"):
+        _check_reward_witness(nodes, dict(values) | {pu: "15k"})
 
 
 # ===========================================================================
@@ -3643,10 +3633,12 @@ DAC_NETS = tuple(f"{n}_DAC" for n in DAC_STAGES)
 ERC_BASELINE_WARNINGS = {
     ("isolated_pin_label", "USB_VBUS_PI"), ("isolated_pin_label", "OPTO_INTAN_SPARE2_ISO"),
 }
-# Task 5 drives these from the fiber receivers; until then they have every consumer and no
-# driver and no pull-up. (ERC does not report them: the consumers' pins are passive or inputs
-# with no driver check on a net with a test point; the netlist test below is what sees it.)
-TASK_5_DRIVERLESS_NETS = ("PD1_COMP", "PD2_COMP")
+# Task 2 left PD1_COMP and PD2_COMP with every consumer and no driver; Task 5 (ruling 160 (f))
+# drives them from the fiber receivers, through U14's channels 2 and 3, so no net is left on
+# this allow-list. It stays, empty, so a future task that strips a driver names it here.
+TASK_5_DRIVERLESS_NETS: tuple[str, ...] = ()
+# The one driver each PD net gained in Task 5: U14 Y2 (pin 16) and Y3 (pin 15).
+PD_COMP_DRIVERS = {"PD1_COMP": ("U14", "16"), "PD2_COMP": ("U14", "15")}
 
 
 # --- mic 1 at 20 kHz, mic 2 identical ----------------------------------------------------
@@ -3939,24 +3931,33 @@ def test_pd_tia_and_comparators_removed_fires_when_acc_trig_loses_its_pull_up(no
 
 
 def test_pd_comp_nets_keep_consumers_and_have_no_driver(nodes, values):
-    """PD1_COMP and PD2_COMP keep every consumer; their drivers are absent until plan Task 5.
-    This test names the allow-list `TASK_5_DRIVERLESS_NETS`: when Task 5 adds the receivers it
-    must change here, deliberately."""
+    """PD1_COMP and PD2_COMP keep every consumer and have exactly one driver each, U14's Y2/Y3
+    (Task 5, ruling 160 (f)), and no pull-up (U14 is push-pull). `TASK_5_DRIVERLESS_NETS` is
+    empty: no net is waiting for a driver any more."""
+    assert TASK_5_DRIVERLESS_NETS == (), f"nets still waiting for a driver: {TASK_5_DRIVERLESS_NETS}"
     consumers = {
         "PD1_COMP": {("J7", "38"), ("TP20", "1"), ("U11", "2"), ("U11", "8"), ("U14", "3"), ("U73", "2")},
         "PD2_COMP": {("J7", "40"), ("TP21", "1"), ("U11", "3"), ("U11", "9"), ("U73", "3")},
     }
-    for net in TASK_5_DRIVERLESS_NETS:
-        assert {(r, p) for r, p, *_ in nodes[net]} == consumers[net], f"{net}: consumers changed"
-        assert not [x for x in nodes[net] if x[3] in ("open_collector", "output", "tri_state", "power_out")], (
-            f"{net} has a driver: plan Task 5 adds those"
-        )
+    for net, driver in PD_COMP_DRIVERS.items():
+        assert {(r, p) for r, p, *_ in nodes[net]} == consumers[net] | {driver}, f"{net}: consumers changed"
+        drivers = [(x[0], x[1]) for x in nodes[net] if x[3] in ("open_collector", "output", "tri_state", "power_out")]
+        assert drivers == [driver], f"{net} has drivers {drivers}, expected only {driver} (U14)"
+        assert values[driver[0]] == "SN74LVC541APW", f"{driver[0]} is {values[driver[0]]!r}, not the +3V3 LVC541"
         assert not any(x[0].startswith("R") for x in nodes[net]), f"{net} has a resistor (a pull-up) on it"
 
 
 def test_pd_comp_nets_fire_when_a_comparator_returns(nodes, values):
     corrupted = dict(nodes)
     corrupted["PD1_COMP"] = list(nodes["PD1_COMP"]) + [("U54", "2", "", "open_collector")]
+    with pytest.raises(AssertionError, match=r"consumers changed"):
+        test_pd_comp_nets_keep_consumers_and_have_no_driver(corrupted, values)
+
+
+def test_pd_comp_nets_fire_when_the_fiber_driver_is_missing(nodes, values):
+    """Task 5's control: U14's Y3 taken off PD2_COMP, Task 2's driverless state."""
+    corrupted = dict(nodes)
+    corrupted["PD2_COMP"] = [x for x in nodes["PD2_COMP"] if (x[0], x[1]) != ("U14", "15")]
     with pytest.raises(AssertionError, match=r"consumers changed"):
         test_pd_comp_nets_keep_consumers_and_have_no_driver(corrupted, values)
 
@@ -4249,7 +4250,11 @@ REVB3_REMOVED = {
     "R111", "R112", "R113", "R114", "R115", "R116", "R120", "R121", "R190", "R196", "R197",
     "R231", "R232", "R233", "R234", "R235", "R236", "R237",
     "TP16", "TP17", "TP19", "TP23", "U22", "U28",
-}
+    # Task 5 (ruling 160): the frame-time LM339 and its front end (U76, C159, C160, R209-R220,
+    # D45, D46), the reward-driver BNC and its series resistor (J6, R203), and the witness
+    # BNC's series resistor R264. The paths they served arrive or leave on fiber now.
+    "U76", "C159", "C160", "D45", "D46", "J6", "R203", "R264",
+} | {f"R{n}" for n in range(209, 221)}
 REVB3_NEW_FLOOR = {"R": 266, "C": 165, "D": 50, "U": 77, "J": 58, "L": 2, "Q": 1, "Y": 1, "SW": 1}
 # R47: 11.0k -> 10.0k 0.1 % (fix round 1: the 1k it was sized for left, gain 1.048 -> 1.000).
 # R221, R222: 100 -> 1k (fix round 1: matched to the shield legs R274/R275).
@@ -4268,8 +4273,17 @@ REVB3_ADDED = (
     | {f"R{n}" for n in range(304, 312)} | {f"C{n}" for n in range(215, 226)} | {f"U{n}" for n in range(87, 92)}
     | {"D51", "D52"} | {"R312", "R313", "D53"}
     | {"R314", "R315", "R316"}       # fix round 4: DAC_MISO's and the two SYNCs' pull-ups (ruling 159 (o))
+    # Task 5 (ruling 160), on booth-fiber: six HFBR-2412TZ receivers U92-U97 (U95 DNP), the PD
+    # inverter U98, the status MCP2221A U99 and its USB-B J61 (J60 is the SWD header), the
+    # eye-box and reward HFBR-1414TZ U100/U101, the reward enable's LM339B U102 and LM4040 U103,
+    # the transmitters' and enables' MOSFETs Q3-Q6, the enable's BAT54S D54, R317-R335 and
+    # C226-C239.
+    | {f"U{n}" for n in range(92, 104)} | {"J61", "D54"} | {f"Q{n}" for n in range(3, 7)}
+    | {f"R{n}" for n in range(317, 336)} | {f"C{n}" for n in range(226, 240)}
 )
-REVB3_CHANGED = {"R47", "R48", "R49", "R50", "R51", "R221", "R222"}
+# Task 5 (ruling 160): R265 15k -> 2.2k (the witness pull-up, wl-juicer draft 8750b11 2.2's
+# rule), and the descriptions of J5 and J17, whose second ports (J5B, J17B) are spares now.
+REVB3_CHANGED = {"R47", "R48", "R49", "R50", "R51", "R221", "R222", "R265", "J5", "J17"}
 
 
 def _check_revb3_ref_delta(contract_values: dict[str, str]) -> None:
@@ -4288,7 +4302,7 @@ def _check_revb3_ref_delta(contract_values: dict[str, str]) -> None:
     changed = {r for r in set(frozen) & set(contract_values) if frozen[r] != contract_values[r]}
     assert changed == REVB3_CHANGED, f"values changed on {sorted(changed)}, expected only {sorted(REVB3_CHANGED)}"
     assert added == REVB3_ADDED, f"new refs differ: unexpected {sorted(added - REVB3_ADDED)}, missing {sorted(REVB3_ADDED - added)}"
-    assert len(added) == 23 + 83 + 1 + 26 + 3 + 3
+    assert len(added) == 23 + 83 + 1 + 26 + 3 + 3 + 51
 
 
 def test_revb3_ref_delta(values):
@@ -4303,7 +4317,7 @@ def test_revb3_ref_delta_fires_on_a_renumbered_survivor(values):
 
 
 def test_revb3_ref_delta_fires_on_a_changed_value(values):
-    with pytest.raises(AssertionError, match=r"values changed on \['R221', 'R222', 'R47', 'R48', 'R49', 'R50', 'R51', 'R91'\]"):
+    with pytest.raises(AssertionError, match=r"values changed on \['J17', 'J5', 'R221', 'R222', 'R265', 'R47', 'R48', 'R49', 'R50', 'R51', 'R91'\]"):
         _check_revb3_ref_delta(dict(values) | {"R91": "1k"})
 
 

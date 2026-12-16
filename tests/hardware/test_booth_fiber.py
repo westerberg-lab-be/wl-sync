@@ -1331,51 +1331,72 @@ def _gpio_of(nets, values, net: str) -> int:
     return int(m.group(1))
 
 
+def _check_st_tx(nets, values, params, net: str, *, enables: int = 0, if_min_ma: float | None = None) -> tuple[str, str, list[str]]:
+    """One HFBR-1414TZ transmitter lit by `net` (ruling 159 (h); Task 5 adds `enables`, ruling 160):
+    an AO3400A gated by `net`, its drain on the LED's cathode, then `enables` more AO3400A in
+    series below it down to DGND, the LED's anode through the drive resistor to +5V_FIB, a gate
+    pull-down on `net`, and the LED current inside its window with every FET's RDS(on) in series.
+    Returns (LED ref, drive resistor, [switch, enables...])."""
+    pm = _pinmap(nets)
+    tx = params["hfbr_1414tz"]
+    gates = [r for r, p, _f in nets[net] if r.startswith("Q") and p == "1" and values[r] == "AO3400A"]
+    assert len(gates) == 1, f"{net}: no AO3400A gate"
+    (q,) = gates
+    chain, s = [q], pm[q]["2"]
+    while s != "DGND":
+        nxt = [r for r, p, _f in nets[s] if r.startswith("Q") and p == "3" and values[r] == "AO3400A"]
+        assert len(nxt) == 1, f"{net}: {chain[-1]}'s source {s} reaches no AO3400A drain and not DGND"
+        chain.append(nxt[0])
+        s = pm[nxt[0]]["2"]
+    assert len(chain) - 1 == enables, (
+        f"{net}: {len(chain) - 1} series enable(s) below the switch {chain[1:]}, expected {enables}")
+    k = pm[q]["3"]
+    leds = [r for r, p, _f in nets[k] if values.get(r) == "HFBR-1414TZ" and p == tx["cathode_pin"]]
+    assert len(leds) == 1, f"{net}: the MOSFET's drain {k} reaches no HFBR-1414TZ cathode"
+    (u,) = leds
+    anode = {pm[u][p] for p in tx["anode_pins"]}
+    assert len(anode) == 1, f"{u}: anode pins on {anode}"
+    (a,) = anode
+    (rd,) = _bridge(nets, pm, a, "+5V_FIB")
+    # The LED current from the netlist's resistor and the datasheet's VF range (AV02-0176EN
+    # p.20), +5V_FIB's window and R's tolerance plus its TCR over the element's excursion
+    # ([yageo_ac2010], fix round 2 cont.): not the TOML's own results. Every FET in the chain
+    # adds its RDS(on) to i_min's R (Task 5: the reward's two enables).
+    ac = params["yageo_ac2010"]
+    r_ohm = _ohms(values[rd])
+    tol = tx["r_tol"] + ac["tcr_ppm_per_c"] * 1e-6 * ac["tcr_span_c"]
+    lo, hi = tx["supply_v"]
+    i_max = (hi - tx["vf_min_v"]) / (r_ohm * (1 - tol)) * 1e3
+    i_min = (lo - tx["vf_max_v"]) / (r_ohm * (1 + tol) + len(chain) * tx["q_rds_on_max_ohm"]) * 1e3
+    assert i_min >= tx["if_guaranteed_ma"], (
+        f"{u}: {rd} ({values[rd]}) gives {i_min:.1f} mA at the worst corner, under the "
+        f"{tx['if_guaranteed_ma']:g} mA at which the output power and OPB are guaranteed")
+    assert i_max < tx["if_dc_abs_max_ma"], f"{u}: up to {i_max:.1f} mA, over the {tx['if_dc_abs_max_ma']:g} mA absolute maximum"
+    p_w = (i_max / 1e3) ** 2 * r_ohm * (1 - tol)
+    assert p_w <= tx["r_drive_dissipation_max_w"] + 5e-4, f"{rd}: {p_w:.3f} W, over [hfbr_1414tz]'s figure"
+    # The AC2010's rating at the board's hottest ambient, from p.9 Fig. 10's straight line.
+    t_amb = ac["board_ambient_max_c"]
+    frac = min(1.0, (ac["derating_zero_c"] - t_amb) / (ac["derating_zero_c"] - ac["derating_knee_c"]))
+    rated = ac["rated_power_w"] * frac
+    assert round(rated, 3) == ac["rated_at_board_max_w"], "[yageo_ac2010] rated_at_board_max_w is stale"
+    assert p_w < rated, f"{rd}: {p_w:.3f} W, over the AC2010's {rated:.3f} W at {t_amb:g} C ambient"
+    v_r = i_max / 1e3 * r_ohm * (1 - tol)
+    assert v_r < min(ac["max_working_v"], (ac["rated_power_w"] * r_ohm) ** 0.5), f"{rd}: {v_r:.2f} V"
+    i_typ = (5.0 - tx["vf_typ_v"]) / r_ohm * 1e3
+    want_min = tx["if_min_ma"] if if_min_ma is None else if_min_ma
+    assert (round(i_typ, 1), round(i_max, 1), round(i_min, 1)) == (tx["if_typ_ma"], tx["if_max_ma"], round(want_min, 1)), (
+        "[hfbr_1414tz]'s currents are stale against the netlist")
+    assert {pm[u][p] for p in tx["port_pins"]} == {"DGND"}
+    assert _bridge(nets, pm, net, "DGND"), f"{net}: no gate pull-down, the LED could light with the MCU off"
+    return u, rd, chain
+
+
 def _check_hub_and_speaker_links(nets, values, params) -> None:
     pm = _pinmap(nets)
-    tx, rx = params["hfbr_1414tz"], params["hfbr_2412tz"]
+    rx = params["hfbr_2412tz"]
     for net in ("HUB_TX", "SPK_TX"):
         _gpio_of(nets, values, net)
-        gates = [r for r, p, _f in nets[net] if r.startswith("Q") and p == "1" and values[r] == "AO3400A"]
-        assert len(gates) == 1, f"{net}: no AO3400A gate"
-        (q,) = gates
-        assert pm[q]["2"] == "DGND"
-        k = pm[q]["3"]
-        leds = [r for r, p, _f in nets[k] if values.get(r) == "HFBR-1414TZ" and p == tx["cathode_pin"]]
-        assert len(leds) == 1, f"{net}: the MOSFET's drain {k} reaches no HFBR-1414TZ cathode"
-        (u,) = leds
-        anode = {pm[u][p] for p in tx["anode_pins"]}
-        assert len(anode) == 1, f"{u}: anode pins on {anode}"
-        (a,) = anode
-        (rd,) = _bridge(nets, pm, a, "+5V_FIB")
-        # The LED current from the netlist's resistor and the datasheet's VF range (AV02-0176EN
-        # p.20), +5V_FIB's window and R's tolerance plus its TCR over the element's excursion
-        # ([yageo_ac2010], fix round 2 cont.): not the TOML's own results.
-        ac = params["yageo_ac2010"]
-        r_ohm = _ohms(values[rd])
-        tol = tx["r_tol"] + ac["tcr_ppm_per_c"] * 1e-6 * ac["tcr_span_c"]
-        lo, hi = tx["supply_v"]
-        i_max = (hi - tx["vf_min_v"]) / (r_ohm * (1 - tol)) * 1e3
-        i_min = (lo - tx["vf_max_v"]) / (r_ohm * (1 + tol) + tx["q_rds_on_max_ohm"]) * 1e3   # the AO3400A in series
-        assert i_min >= tx["if_guaranteed_ma"], (
-            f"{u}: {rd} ({values[rd]}) gives {i_min:.1f} mA at the worst corner, under the "
-            f"{tx['if_guaranteed_ma']:g} mA at which the output power and OPB are guaranteed")
-        assert i_max < tx["if_dc_abs_max_ma"], f"{u}: up to {i_max:.1f} mA, over the {tx['if_dc_abs_max_ma']:g} mA absolute maximum"
-        p_w = (i_max / 1e3) ** 2 * r_ohm * (1 - tol)
-        assert p_w <= tx["r_drive_dissipation_max_w"] + 5e-4, f"{rd}: {p_w:.3f} W, over [hfbr_1414tz]'s figure"
-        # The AC2010's rating at the board's hottest ambient, from p.9 Fig. 10's straight line.
-        t_amb = ac["board_ambient_max_c"]
-        frac = min(1.0, (ac["derating_zero_c"] - t_amb) / (ac["derating_zero_c"] - ac["derating_knee_c"]))
-        rated = ac["rated_power_w"] * frac
-        assert round(rated, 3) == ac["rated_at_board_max_w"], "[yageo_ac2010] rated_at_board_max_w is stale"
-        assert p_w < rated, f"{rd}: {p_w:.3f} W, over the AC2010's {rated:.3f} W at {t_amb:g} C ambient"
-        v_r = i_max / 1e3 * r_ohm * (1 - tol)
-        assert v_r < min(ac["max_working_v"], (ac["rated_power_w"] * r_ohm) ** 0.5), f"{rd}: {v_r:.2f} V"
-        i_typ = (5.0 - tx["vf_typ_v"]) / r_ohm * 1e3
-        assert (round(i_typ, 1), round(i_max, 1), round(i_min, 1)) == (tx["if_typ_ma"], tx["if_max_ma"], tx["if_min_ma"]), (
-            "[hfbr_1414tz]'s currents are stale against the netlist")
-        assert {pm[u][p] for p in tx["port_pins"]} == {"DGND"}
-        assert _bridge(nets, pm, net, "DGND"), f"{net}: no gate pull-down, the LED could light with the MCU off"
+        _check_st_tx(nets, values, params, net)
     _gpio_of(nets, values, "HUB_RX")
     outs = [r for r, p, _f in nets["HUB_RX"] if values.get(r) == "HFBR-2412TZ" and p == rx["data_pin"]]
     assert len(outs) == 1, "HUB_RX: no HFBR-2412TZ DATA pin"
@@ -1405,8 +1426,11 @@ def test_hub_and_speaker_links_fire_at_56_ohms(nets, values, params):
     """The original 56 ohm: 46.5 mA at the worst corner (1 % and the AC2010's TCR), under the
     guaranteed 60 mA."""
     pm = _pinmap(nets)
+    # The hub and speaker links' own drives (Task 5 added the eye-box and reward transmitters'):
+    # found through the MOSFET each link's GPIO net gates.
+    leds = {pm[q]["3"][:-2] for net in ("HUB_TX", "SPK_TX") for q, p, _f in nets[net] if p == "1" and q.startswith("Q")}
     drives = [r for r in values if r.startswith("R") and "+5V_FIB" in pm.get(r, {}).values()
-              and any(n.endswith("_A") and values.get(n[:-2]) == "HFBR-1414TZ" for n in pm[r].values())]
+              and any(n.endswith("_A") and n[:-2] in leds for n in pm[r].values())]
     assert len(drives) == 2
     with pytest.raises(AssertionError, match=r"46\.5 mA at the worst corner"):
         _check_hub_and_speaker_links(nets, dict(values) | {d: "56" for d in drives}, params)
@@ -1545,3 +1569,568 @@ def test_st_receiver_leaves_the_pullup_unfitted():
     s2 = Sch(project="t", instance_path_prefix="/x", ref_start={"R": 10, "C": 10})
     g.st_receiver(s2, 50.8, 50.8, "U900", "HUB_RX", "R500", "470", "+3V3_FIB")
     assert s2.values["R500"] == "470" and "R11" not in s2.values
+
+
+# ---------------------------------------------------------------------------
+# 10. Task 5 (ruling 160): the single-line ST ports and what they replace
+# ---------------------------------------------------------------------------
+CONSTRAINTS = REPO / "hardware" / "breakout" / "constraints.md"
+RX_VALUE, TX_VALUE = "HFBR-2412TZ", "HFBR-1414TZ"
+LM339B_VALUE, VREF2_VALUE, INV_VALUE = "LM339BIDR", "LM4040AIM3X-2.0/NOPB", "SN74AHCT540PW"
+# Every logic reader the receivers' lines meet: (V_IH, input leakage uA), from the TOML sections
+# the tests read. A 74x54x passes Ai -> Y(20 - i); the '540 inverts (SCLS268N p.7).
+BUFFERS = {"SN74AHCT540PW": True, "SN74LVC541APW": False, "SN74AHCT541PW": False}
+# role -> (DATA net, the net the reading is observed on, expected dark level). Ruling 160 (a)-(e).
+RX_ROLES = {
+    "PD1": ("PD1_FIB", "PD1_COMP", 0),
+    "PD2": ("PD2_FIB", "PD2_COMP", 0),
+    "CAM_FRAME_EYE": ("CAM_FRAME_EYE_FIB", "CAM_FRAME_EYE", 1),
+    "CAM_FRAME_BEH": ("CAM_FRAME_BEH_FIB", "CAM_FRAME_BEH", 1),
+    "HUB_RX": ("HUB_RX", "HUB_RX", 1),
+    "witness": ("RWD_WIT_CLAMP", "RWD_WIT_PI", 1),
+    "status": ("JUICER_STATUS", "JUICER_STATUS", 1),
+}
+# What each role reads with its receiver unpowered (+5V_FIB absent), the board's rails otherwise up:
+# the same leakage bound (ruling 160 (c), [reward_witness_pullup]) on lines pulled up from +5V or
+# +3V3; on a line pulled up from +3V3_FIB the reader is unpowered with it.
+UNPOWERED = {"HUB_RX": "link lost: the MCU is unpowered with +3V3_FIB (no edges)",
+             "status": "silence: U99 is unpowered with +3V3_FIB (the host's 2500 ms rule)"}
+
+
+def _reader_figures(params, value: str) -> tuple[float, float] | None:
+    """(V_IH as a function of the rail, input leakage in uA) for a reader value, or None."""
+    if value in ("SN74AHCT540PW", "SN74AHCT541PW"):
+        return 2.0, 1.0                                    # SCLS268N / SCLS269Q p.4-5
+    if value == "SN74LVC541APW":
+        return params["sn74lvc541a"]["v_ih_min_v"], 5.0    # SCAS298O p.6-7
+    if value == "MCP2221A":
+        return None, params["juicer_status_pullup"]["iil_ua"]
+    if value == MCU_VALUE:
+        return params["rp2350"]["vih_min_v"], params["rp2350"]["i_in_leak_max_ua"]
+    if value == "BAT54S":
+        return None, 2.0                                   # onsemi BAT54SLT1/D p.2
+    if value == ONESHOT_VALUE:
+        return params["sentinel_gate"]["v_ih_hct_v"], 1.0  # Nexperia 74HC_HCT123 Rev. 10 p.7, II 1.0 uA (VCC 5.5 V)
+    return None
+
+
+def _rx_dark_level(nets, values, params, data_net: str) -> dict:
+    """The dark (or unpowered) level on one receiver's DATA net: its pull-up, the leakage of the
+    receiver and every reader, and the margin over the strictest reader's V_IH + guard."""
+    pm = _pinmap(nets)
+    st = params["st_rx_pullups"]
+    rxs = [r for r, p, _f in nets[data_net] if values.get(r) == RX_VALUE and p == "6"]
+    assert len(rxs) == 1, f"{data_net}: expected one {RX_VALUE} DATA pin, found {rxs}"
+    pus = [r for rail in st["rail_v"] for r in _bridge(nets, pm, data_net, rail)]
+    assert len(pus) == 1, f"{data_net}: no pull-up to a rail ({pus}): a dark receiver's DATA floats"
+    (pu,) = pus
+    assert not _bridge(nets, pm, data_net, "DGND"), f"{data_net}: a pull-down: dark would read LOW"
+    rail = _other(pm, pu, data_net)
+    r = _ohms(values[pu]) * (1 + _tol(values[pu]))
+    leak, vih = st["rx_ioh_max_ua"], []
+    v_lo, v_hi = st["rail_v"][rail]
+    for ref, _p, _f in nets[data_net]:
+        if ref in (pu, rxs[0]):
+            continue
+        fig = _reader_figures(params, values.get(ref, ""))
+        assert fig is not None, f"{data_net}: {ref} ({values.get(ref)}) is not a known reader"
+        leak += fig[1]
+        if values[ref] == "MCP2221A":
+            vih.append(params["juicer_status_pullup"]["vih_frac"] * v_lo)
+        elif fig[0] is not None:
+            vih.append(fig[0])
+    v_dark = v_lo - r * leak * 1e-6
+    need = max(vih) + st["guard_v"]
+    assert v_dark >= need, (f"{data_net}: dark reads {v_dark:.3f} V through {pu} ({values[pu]}) at "
+                            f"{leak:.1f} uA, under {need:.3f} V: a dark or cut fiber could read lit")
+    i_lit = v_hi / (_ohms(values[pu]) * (1 - _tol(values[pu]))) * 1e3
+    assert i_lit <= st["vol_test_current_ma"], f"{data_net}: {pu} sinks {i_lit:.2f} mA lit, over the 8 mA of VOL's row"
+    return {"pullup": pu, "rail": rail, "v_dark": v_dark, "need": need, "leak_ua": leak}
+
+
+def _propagate(nets, values, net: str, level: int, target: str) -> int:
+    """Carry a logic level from `net` through 74x54x buffers to `target`."""
+    pm = _pinmap(nets)
+    seen, todo = {net: level}, deque([net])
+    while todo:
+        n = todo.popleft()
+        if n == target:
+            return seen[n]
+        for ref, p, _f in nets[n]:
+            inv = BUFFERS.get(values.get(ref, ""))
+            if inv is None or not (2 <= int(p) <= 9):
+                continue
+            out = pm[ref].get(str(20 - int(p)))
+            if out and out not in seen and not out.startswith("unconnected-"):
+                seen[out] = seen[n] ^ int(inv)
+                todo.append(out)
+    raise AssertionError(f"{net} does not reach {target} through the buffers")
+
+
+def _check_st_receivers_dark_and_unpowered_levels(nets, values, params) -> dict:
+    out = {}
+    for role, (data, seen_on, want) in RX_ROLES.items():
+        lv = _rx_dark_level(nets, values, params, data)
+        got = _propagate(nets, values, data, 1, seen_on)
+        assert got == want, (f"{role}: a dark receiver makes {seen_on} read {'HIGH' if got else 'LOW'}, "
+                             f"expected {'HIGH' if want else 'LOW'} (ruling 160)")
+        unpowered = UNPOWERED.get(role) if lv["rail"] == "+3V3_FIB" else ("HIGH" if got else "LOW")
+        out[role] = {**lv, "dark": "HIGH" if got else "LOW", "unpowered": unpowered}
+    # The witness with +5V_FIB absent and +3V3 present (ruling 160 (c)): AV02-0176EN p.25-26, no
+    # clamp from DATA to VCC; the IOH bound taken unpowered, [engineering judgment].
+    w = params["reward_witness_pullup"]
+    v_juicer = w["v_unpowered_worst_v"]
+    r = _ohms(values[out["witness"]["pullup"]]) * 1.01
+    assert round(3.135 - r * out["witness"]["leak_ua"] * 1e-6, 3) == v_juicer, "[reward_witness_pullup] is stale"
+    assert v_juicer >= w["v_ih_v"] + w["guard_v"], f"RWD_WIT unpowered reads {v_juicer} V: not HIGH"
+    return out
+
+
+def test_st_receivers_dark_and_unpowered_levels(nets, values, params):
+    lv = _check_st_receivers_dark_and_unpowered_levels(nets, values, params)
+    assert lv["witness"]["unpowered"] == "HIGH" and lv["PD1"]["unpowered"] == "LOW"
+    assert lv["CAM_FRAME_EYE"]["dark"] == lv["CAM_FRAME_BEH"]["dark"] == "HIGH"
+    assert lv["HUB_RX"]["unpowered"].startswith("link lost") and lv["status"]["dark"] == "HIGH"
+
+
+def test_st_receivers_fire_without_a_pullup(nets, values, params):
+    bad = dict(nets)
+    bad["PD1_FIB"] = [n for n in nets["PD1_FIB"] if n[0] != "R317"]
+    with pytest.raises(AssertionError, match=r"PD1_FIB: no pull-up to a rail"):
+        _check_st_receivers_dark_and_unpowered_levels(bad, values, params)
+
+
+def test_st_receivers_fire_on_an_inverted_sense(nets, values, params):
+    """The PD inverter replaced by a non-inverting '541: a dark PD fiber would read as light."""
+    with pytest.raises(AssertionError, match=r"PD1: a dark receiver makes PD1_COMP read HIGH"):
+        _check_st_receivers_dark_and_unpowered_levels(nets, dict(values) | {"U98": "SN74AHCT541PW"}, params)
+
+
+def test_st_receivers_fire_on_the_drafts_status_pullup(nets, values, params):
+    """wl-juicer's draft names 2.2k for the status line: over the MCP2221A's rule (ruling 160 (e))."""
+    with pytest.raises(AssertionError, match=r"JUICER_STATUS: dark reads"):
+        _check_st_receivers_dark_and_unpowered_levels(nets, dict(values) | {"R321": "2.2k"}, params)
+
+
+def test_st_receivers_fire_on_the_old_witness_pullup(nets, values, params):
+    with pytest.raises(AssertionError, match=r"RWD_WIT_CLAMP: dark reads"):
+        _check_st_receivers_dark_and_unpowered_levels(nets, dict(values) | {"R265": "15k"}, params)
+
+
+# --- the reward transmitter ----------------------------------------------------------------
+def _reward_chain(nets, values, params) -> tuple[str, str, list[str]]:
+    return _check_st_tx(nets, values, params, "RWD_DLVR_FIB", enables=2, if_min_ma=params["reward_tx"]["if_min_ma"])
+
+
+def _check_reward_tx_dark_when_off(nets, values, params) -> dict:
+    """Off three ways, each held by a fitted part (ruling 160 (b), (g)): the board unpowered, RWD_DLVR
+    low, and the data switch's driver unpowered or in high-Z."""
+    pm = _pinmap(nets)
+    rt, en = params["reward_tx"], params["reward_enable"]
+    _u, _rd, (q_data, q_k, q_g) = _reward_chain(nets, values, params)
+    gates = {q: pm[q]["1"] for q in (q_data, q_k, q_g)}
+    # (1) Board unpowered: each gate's only sources are +5V parts. The data gate's driver is U10 on
+    # +5V and its pull-down goes to DGND; RWD_EN_K and RWD_EN_G are pulled up to +5V only, and
+    # their other parts are open-collector comparator outputs, capacitors to DGND and the diode.
+    (drv,) = [r for r, p, _f in nets[gates[q_data]] if values.get(r) == "SN74AHCT541PW"]
+    assert pm[drv]["20"] == "+5V", f"{drv} is not on +5V"
+    for q, g in gates.items():
+        if q == q_data:
+            continue
+        ups = [r for rail in RAILS for r in _bridge(nets, pm, g, rail)]
+        assert ups and {_other(pm, r, g) for r in ups} == {"+5V"}, f"{g}: pulled up to {ups}, not +5V only"
+        for ref, p, _f in nets[g]:
+            assert ref in ups or ref == q or ref.startswith("C") or values.get(ref) in (LM339B_VALUE, "BAT54S") \
+                or ref.startswith("R"), f"{g}: {ref} could source the gate"
+    # (2) and (3): the pull-down is fitted, and holds the gate against the driver's leakage.
+    pds = _bridge(nets, pm, gates[q_data], "DGND")
+    assert pds, f"{gates[q_data]}: no pull-down: the LED could light with U10 unpowered"
+    (pd,) = pds
+    assert values[pd] != "DNP" and _ohms(values[pd]) == rt["gate_pulldown_ohm"], f"{pd} is {values[pd]!r}"
+    v_float = rt["driver_ioz_ua"] * 1e-6 * _ohms(values[pd]) * 1.01
+    assert v_float < en["vgs_th_min_v"], f"{pd}: {v_float:.2f} V against U10's IOZ, over VGS(th)"
+    a_pin = str(20 - int(next(p for r, p, _f in nets[gates[q_data]] if r == drv)))
+    assert pm[drv][a_pin] == "RWD_DLVR", f"{drv} channel feeding the reward is on {pm[drv][a_pin]}, not RWD_DLVR"
+    assert params["sn74ahct541"]["v_ol_max_v"] < en["vgs_th_min_v"]
+    return {"pulldown": pd, "v_float": v_float, "driver": drv}
+
+
+def test_reward_tx_dark_when_off(nets, values, params):
+    _check_reward_tx_dark_when_off(nets, values, params)
+
+
+def test_reward_tx_dark_fires_without_the_pulldown(nets, values, params):
+    bad = dict(nets)
+    bad["RWD_DLVR_FIB"] = [n for n in nets["RWD_DLVR_FIB"] if n[0] != "R325"]
+    with pytest.raises(AssertionError, match=r"no gate pull-down|no pull-down"):
+        _check_reward_tx_dark_when_off(bad, values, params)
+
+
+def test_reward_tx_dark_fires_on_an_unfitted_pulldown(nets, values, params):
+    with pytest.raises(AssertionError, match=r"R325 is 'DNP'"):
+        _check_reward_tx_dark_when_off(nets, dict(values) | {"R325": "DNP"}, params)
+
+
+def test_reward_tx_dark_fires_on_an_enable_pulled_up_from_the_fiber_rail(nets, values, params):
+    """RWD_EN_G's pull-up moved to +5V_FIB: with +5V off it could turn its enable on."""
+    pm = _pinmap(nets)
+    (rg,) = [r for r in _bridge(nets, pm, "RWD_EN_G", "+5V")]
+    bad = dict(nets)
+    bad["+5V"] = [n for n in nets["+5V"] if n[0] != rg]
+    bad["+5V_FIB"] = list(nets["+5V_FIB"]) + [(rg, "1", "")]
+    with pytest.raises(AssertionError, match=r"RWD_EN_G: pulled up to"):
+        _check_reward_tx_dark_when_off(bad, values, params)
+
+
+def test_reward_tx_fires_at_one_enable_too_many(nets, values, params):
+    """The chain is counted, not assumed: asked for three enables where the board has two, it fires."""
+    with pytest.raises(AssertionError, match=r"series enable"):
+        _check_st_tx(nets, values, params, "RWD_DLVR_FIB", enables=3)
+
+
+def test_reward_tx_fires_without_enables(nets, values, params):
+    """No enable: the data switch's source straight to DGND."""
+    pm = _pinmap(nets)
+    _u, _rd, (q_data, q_k, q_g) = _reward_chain(nets, values, params)
+    s1 = pm[q_data]["2"]
+    bad = {k: [n for n in v if n[0] not in (q_k, q_g)] for k, v in nets.items()}
+    bad[s1] = [n for n in bad[s1] if n[0] != q_data]
+    bad["DGND"] = bad["DGND"] + [(q_data, "2", "S")]
+    with pytest.raises(AssertionError, match=r"0 series enable\(s\) below the switch"):
+        _reward_chain(bad, values, params)
+
+
+# --- the eye-box barcode transmitter -------------------------------------------------------
+U74_BASELINE = {"2": "BARCODE_RAW", "3": "BARCODE_RAW", "4": "BARCODE_RAW", "5": "BARCODE_RAW",
+                "18": "CAM_SYNC_BEH2_BUF", "17": "CAM_SYNC_BEH3_BUF", "16": "CAM_SYNC_BEH4_BUF", "15": "BARCODE_CAM_BUF"}
+
+
+def _check_eye_barcode_tx(nets, values, params) -> str:
+    pm = _pinmap(nets)
+    (u74,) = [r for r, p, _f in nets["BARCODE_CAM_BUF"] if values.get(r) == "SN74AHCT541PW"]
+    assert u74 == "U74", f"BARCODE_CAM_BUF is driven by {u74}"
+    for p, n in U74_BASELINE.items():
+        assert pm[u74][p] == n, f"U74 pin {p} on {pm[u74][p]}, expected {n} (channels 0-3 unchanged)"
+    assert pm[u74]["6"] == "BARCODE_RAW", f"U74 pin 6 (A4) on {pm[u74]['6']}, not BARCODE_RAW"
+    assert pm[u74]["14"] == "BARCODE_EYE_BUF", f"U74 pin 14 (Y4) on {pm[u74]['14']}, not BARCODE_EYE_BUF"
+    u, _rd, _q = _check_st_tx(nets, values, params, "BARCODE_EYE_BUF")
+    assert values[u] == TX_VALUE
+    return u
+
+
+def test_eye_barcode_tx(nets, values, params):
+    _check_eye_barcode_tx(nets, values, params)
+
+
+def test_eye_barcode_tx_fires_on_channel_4_off_barcode_raw(nets, values, params):
+    bad = dict(nets)
+    bad["BARCODE_RAW"] = [n for n in nets["BARCODE_RAW"] if (n[0], n[1]) != ("U74", "6")]
+    bad["DGND"] = list(nets["DGND"]) + [("U74", "6", "A4")]
+    with pytest.raises(AssertionError, match=r"U74 pin 6 \(A4\) on DGND"):
+        _check_eye_barcode_tx(bad, values, params)
+
+
+def test_eye_barcode_tx_fires_on_a_moved_camera_channel(nets, values, params):
+    bad = dict(nets)
+    bad["BARCODE_CAM_BUF"] = [n for n in nets["BARCODE_CAM_BUF"] if (n[0], n[1]) != ("U74", "15")] + [("U74", "14", "Y4")]
+    bad["BARCODE_EYE_BUF"] = [n for n in nets["BARCODE_EYE_BUF"] if (n[0], n[1]) != ("U74", "14")] + [("U74", "15", "Y3")]
+    with pytest.raises(AssertionError, match=r"U74 pin 15 on BARCODE_EYE_BUF"):
+        _check_eye_barcode_tx(bad, values, params)
+
+
+# --- the removed electrical paths ----------------------------------------------------------
+REMOVED_REFS_T5 = ("J6", "J20", "J57", "U76")
+REMOVED_BNC_NETS = ("RWD_DLVR_BNC", "RWD_WIT_BNC", "CAM_FRAME_EYE_BNC", "CAM_FRAME_BEH_BNC")
+
+
+def _check_removed_electrical_paths(nets, values) -> None:
+    back = [r for r in REMOVED_REFS_T5 if r in values]
+    assert not back, f"{back} are back: Task 5 (and Task 2 for J20, J57) removed them"
+    for j in ("J5", "J17"):
+        used = [pad for pad in ("1", "3")
+                if any(r == j and p == pad for n, nl in nets.items() if not n.startswith("unconnected-") for r, p, _f in nl)]
+        assert len(used) == 1, f"{j}: centre pads {used} used, expected exactly one port"
+    left = [n for n in nets if n.endswith("_BNC") and (n in REMOVED_BNC_NETS or n.startswith(("RWD_", "CAM_FRAME_")))]
+    assert not left, f"{left}: a *_BNC net remains for the reward, witness or frame time"
+
+
+def test_removed_electrical_paths(nets, values):
+    _check_removed_electrical_paths(nets, values)
+
+
+def test_removed_electrical_paths_fire_on_j6_back(nets, values):
+    with pytest.raises(AssertionError, match=r"\['J6'\] are back"):
+        _check_removed_electrical_paths(nets, dict(values) | {"J6": "Dual panel BNC"})
+
+
+def test_removed_electrical_paths_fire_on_a_witness_bnc(nets, values):
+    bad = {k: v for k, v in nets.items() if not (k.startswith("unconnected-") and any(r == "J5" and p == "3" for r, p, _f in v))}
+    bad["RWD_WIT_BNC"] = [("J5", "3", "B_In"), ("R264", "1", "")]
+    with pytest.raises(AssertionError, match=r"J5: centre pads \['1', '3'\] used"):
+        _check_removed_electrical_paths(bad, values)
+
+
+# --- the Juicer positions ------------------------------------------------------------------
+def _check_juicer_positions_present(nets, values, params) -> dict:
+    pm = _pinmap(nets)
+    u_rwd, _rd, chain = _reward_chain(nets, values, params)
+    (drv,) = [r for r, p, _f in nets["RWD_DLVR_FIB"] if values.get(r) == "SN74AHCT541PW"]
+    y = next(p for r, p, _f in nets["RWD_DLVR_FIB"] if r == drv)
+    assert pm[drv][str(20 - int(y))] == "RWD_DLVR", f"RWD_DLVR_FIB is not RWD_DLVR's buffered copy"
+    (u_wit,) = [r for r, p, _f in nets["RWD_WIT_CLAMP"] if values.get(r) == RX_VALUE and p == "6"]
+    (u_sts,) = [r for r, p, _f in nets["JUICER_STATUS"] if values.get(r) == RX_VALUE and p == "6"]
+    mcps = [r for r, p, _f in nets["JUICER_STATUS"] if values.get(r) == "MCP2221A" and p == "5"]
+    assert len(mcps) == 1, f"JUICER_STATUS reaches no MCP2221A URx (pin 5): {nets['JUICER_STATUS']}"
+    (mcp,) = mcps
+    usb = [r for r, _p, _f in nets[pm[mcp]["13"]] if r.startswith("J")]
+    assert len(usb) == 1, f"{mcp} D+ reaches {usb}"
+    (j,) = usb
+    assert (pm[mcp]["12"], pm[mcp]["13"]) == (pm[j]["2"], pm[j]["3"]), (
+        f"{mcp} D-/D+ on {j} pins {[p for p, n in pm[j].items() if n in (pm[mcp]['12'], pm[mcp]['13'])]}, expected 2 (D-), 3 (D+)")
+    assert pm[j]["4"] == "DGND" and pm[mcp]["1"] == pm[mcp]["11"] == "+3V3_FIB"
+    for u in (u_rwd, u_wit, u_sts):
+        assert {pm[u][p] for p in ("1", "4", "5", "8")} == {"DGND"}, f"{u}: port pins not on DGND"
+    return {"reward": u_rwd, "witness": u_wit, "status": u_sts, "uart": mcp, "usb": j}
+
+
+def test_juicer_positions_present(nets, values, params):
+    got = _check_juicer_positions_present(nets, values, params)
+    assert got["usb"] == "J61"      # J60 is the SWD header (Task 4); the plan's "J60" is J61
+
+
+def test_juicer_positions_fire_on_swapped_usb_pair(nets, values, params):
+    bad = dict(nets)
+    bad["STATUS_USB_DP"] = [("J61", "2", "D-") if (r, p) == ("J61", "3") else (r, p, f) for r, p, f in nets["STATUS_USB_DP"]]
+    bad["STATUS_USB_DM"] = [("J61", "3", "D+") if (r, p) == ("J61", "2") else (r, p, f) for r, p, f in nets["STATUS_USB_DM"]]
+    with pytest.raises(AssertionError, match=r"D-/D\+ on J61"):
+        _check_juicer_positions_present(bad, values, params)
+
+
+def test_juicer_positions_fire_without_the_uart(nets, values, params):
+    bad = dict(nets)
+    bad["JUICER_STATUS"] = [n for n in nets["JUICER_STATUS"] if values.get(n[0]) != "MCP2221A"]
+    with pytest.raises(AssertionError, match=r"JUICER_STATUS reaches no MCP2221A"):
+        _check_juicer_positions_present(bad, values, params)
+
+
+# --- the reward enable through power edges -------------------------------------------------
+LM339_UNITS = {"1": ("4", "5", "2"), "2": ("6", "7", "1"), "3": ("10", "11", "13"), "4": ("8", "9", "14")}  # IN-, IN+, OUT
+EDGE_RAILS = ("+5V", "+5V_FIB", "+3V3")
+
+
+def _enable_model(nets, values, params) -> dict:
+    """The enable's circuit, read from the netlist: which comparator section watches which rail
+    through which divider, which nets gate the reward chain's two enables, and the RC values."""
+    pm = _pinmap(nets)
+    en = params["reward_enable"]
+    _u, _rd, (q_data, q_k, q_g) = _reward_chain(nets, values, params)
+    k_net, g_net = pm[q_k]["1"], pm[q_g]["1"]
+    comp = _one(values, LM339B_VALUE)
+    vref = _one(values, VREF2_VALUE)
+    assert pm[comp]["3"] == "+5V" and pm[comp]["12"] == "DGND", f"{comp} supply {pm[comp]['3']}/{pm[comp]['12']}"
+    ref_net = pm[vref]["1"]
+    assert pm[vref]["2"] == "DGND"
+    (r_bias,) = _bridge(nets, pm, ref_net, "+5V")
+    sections, d_sections = {}, []
+    for minus, plus, out in LM339_UNITS.values():
+        assert pm[comp][minus] == ref_net, f"{comp} pin {minus} on {pm[comp][minus]}, not the 2.048 V reference"
+        if pm[comp][out] == k_net:
+            sns = pm[comp][plus]
+            (rt,) = [r for rail in EDGE_RAILS for r in _bridge(nets, pm, sns, rail)]
+            (rb,) = _bridge(nets, pm, sns, "DGND")
+            sections[_other(pm, rt, sns)] = (_ohms(values[rt]), _ohms(values[rb]), _tol(values[rt]))
+        elif pm[comp][out] == g_net:
+            d_sections.append(pm[comp][plus])
+    assert set(sections) == set(EDGE_RAILS), f"{k_net} watches {sorted(sections)}, expected {EDGE_RAILS}: no enable for the rest"
+    assert len(d_sections) == 1, f"{g_net}: {len(d_sections)} comparator sections hold it"
+    (m_net,) = d_sections
+    (r_m,) = _bridge(nets, pm, k_net, m_net)
+    (c_m,) = _bridge(nets, pm, m_net, "DGND", "C")
+    (r_g,) = _bridge(nets, pm, g_net, "+5V")
+    cg = _bridge(nets, pm, g_net, "DGND", "C")
+    assert cg, f"{g_net}: no hold capacitor"
+    (r_k,) = _bridge(nets, pm, k_net, "+5V")
+    diodes = [r for r, p, _f in nets[m_net] if values.get(r) == "BAT54S" and p == "1" and pm[r]["3"] == k_net]
+    assert diodes, f"{m_net} has no diode emptying it into {k_net}"
+    tol = en["divider_tol"]
+    err = (en["vref_err_mv"] + en["lm339b_vio_mv"]) / 1e3
+    trips = {}
+    for rail, (rt, rb, _t) in sections.items():
+        lo = (en["vref_v"] - err) * (1 + rt * (1 - tol) / (rb * (1 + tol)))
+        hi = (en["vref_v"] + err) * (1 + rt * (1 + tol) / (rb * (1 - tol)))
+        trips[rail] = (lo, hi)
+    return {"trips": trips, "sections": sections, "k": k_net, "m": m_net, "g": g_net,
+            "tau_m": _ohms(values[r_m]) * _farads(values[c_m]), "tau_g": _ohms(values[r_g]) * _farads(values[cg[0]]),
+            "r_bias": _ohms(values[r_bias])}
+
+
+def _simulate_edges(model, params, ramp_ms: float, order: tuple[str, ...], stagger_ms: float, up: bool) -> float | None:
+    """One power edge, the rails ramping in `order`, each `stagger_ms` after the last, linearly over
+    `ramp_ms`. Every uncertainty is taken against the design: a comparator section outside its valid
+    range (supply under 2 V, the reference not yet regulating, both inputs over V+ - 2 V) is
+    released; a rail is "under its trip" only below the trip's low end; RWD_EN_M is released at
+    the reference's low end. The data switch is taken as on whenever +5V is up. Returns the first
+    time (ms) the LED can light while a rail is under its floor, or None."""
+    en = params["reward_enable"]
+    vol, vth, vf = en["lm339b_vol_max_v"], en["vgs_th_min_v"], en["bat54_vf_v"]
+    vref_lo = en["vref_v"] - en["vref_err_mv"] / 1e3
+    vio = en["lm339b_vio_mv"] / 1e3
+    tx = params["hfbr_1414tz"]
+    v_on = {r: en["valid_v"][r][0] for r in EDGE_RAILS}
+    t0 = {r: i * stagger_ms for i, r in enumerate(order)}
+    t_end = max(t0.values()) + ramp_ms
+    reg = en["vref_regulates_above_v"]
+
+    def rail(r, t):
+        f = min(1.0, max(0.0, (t - t0[r]) / ramp_ms))
+        return v_on[r] * (f if up else 1 - f)
+
+    def valid(v5, a, b):
+        return v5 >= en["lm339b_vs_v"][0] and v5 >= reg and min(a, b) <= v5 - en["lm339b_cm_headroom_v"]
+
+    k = m = g = 0.0 if up else v_on["+5V"]
+    t = 0.0
+    while t <= t_end + 1.0:
+        ramping = any(t0[r] <= t <= t0[r] + ramp_ms for r in EDGE_RAILS)
+        dt = min(ramp_ms / 400, 0.01) if ramping else 0.05
+        v = {r: rail(r, t) for r in EDGE_RAILS}
+        v5 = v["+5V"]
+        sink_k = False
+        for r, (rt, rb, _tol) in model["sections"].items():
+            sns = v[r] * rb / (rt + rb)
+            if valid(v5, sns, en["vref_v"]) and v[r] < model["trips"][r][0]:
+                sink_k = True
+        k = vol if sink_k else v5
+        m += (k - m) * dt / (model["tau_m"] * 1e3)
+        m = min(m, k + vf)
+        if valid(v5, m, en["vref_v"]) and m < vref_lo - vio:
+            g = min(g, vol)
+        else:
+            g += (v5 - g) * dt / (model["tau_g"] * 1e3)
+        lit = v["+5V_FIB"] > tx["vf_min_v"] and min(v5, k, g) > vth
+        under = any(v[r] < en["floor_v"][r] for r in EDGE_RAILS)
+        if lit and under:
+            return t
+        t += dt
+    return None
+
+
+def _check_reward_enable_through_power_edges(nets, values, params, *, ramps=(0.1, 1.0, 10.0), staggers=(0.0, 1.0, 5.0)) -> dict:
+    en = params["reward_enable"]
+    model = _enable_model(nets, values, params)
+    for r in EDGE_RAILS:
+        lo, hi = model["trips"][r]
+        assert [round(lo, 3), round(hi, 3)] == en["trip_v"][r], f"[reward_enable] trip_v for {r} is stale: {lo:.3f}-{hi:.3f}"
+        assert lo > en["floor_v"][r], f"{r}: trips as low as {lo:.3f} V, under its floor {en['floor_v'][r]} V"
+        assert hi < en["valid_v"][r][0], f"{r}: trips as high as {hi:.3f} V, inside its valid window"
+        need = en["fall_slew_v_per_ms"][r] * en["t_kill_us"] / 1e3
+        assert lo - en["floor_v"][r] >= need, f"{r}: {lo - en['floor_v'][r]:.3f} V from trip to floor, under {need:.3f} V of kill time"
+    bias = ((en["valid_v"]["+5V"][0] - en["vref_v"] - en["vref_err_mv"] / 1e3) / (model["r_bias"] * 1.01) * 1e6,
+            (en["valid_v"]["+5V"][1] - en["vref_v"] + en["vref_err_mv"] / 1e3) / (model["r_bias"] * 0.99) * 1e6)
+    assert bias[0] >= en["vref_irmin_ua"] and bias[1] <= 1000.0, f"the reference's bias {bias} uA"
+    fails = []
+    for ramp in ramps:
+        for order in itertools.permutations(EDGE_RAILS):
+            for st in staggers:
+                for up in (True, False):
+                    t = _simulate_edges(model, params, ramp, order, st, up)
+                    if t is not None:
+                        fails.append((ramp, order, st, "up" if up else "down", round(t, 3)))
+    assert not fails, f"the reward LED can light while a rail is under its floor: {fails[:4]} ({len(fails)} cases)"
+    v5 = en["valid_v"]["+5V"][0]
+    t_m = model["tau_m"] * 1e3 * math.log(v5 / (v5 - en["vref_v"] - en["vref_err_mv"] / 1e3))
+    assert round(t_m, 1) == en["release_m_ms"], f"[reward_enable] release_m_ms is stale: {t_m:.1f}"
+    return {"trips": model["trips"], "release_m_ms": t_m}
+
+
+def test_reward_enable_through_power_edges(nets, values, params):
+    _check_reward_enable_through_power_edges(nets, values, params)
+
+
+def test_reward_enable_fires_without_an_enable(nets, values, params):
+    """+3V3's section taken off RWD_EN_K: nothing keeps the LED dark while +3V3 is low."""
+    bad = dict(nets)
+    bad["RWD_EN_K"] = [n for n in nets["RWD_EN_K"] if (n[0], n[1]) != ("U102", "13")]
+    bad["unconnected-(U102-Pad13)"] = [("U102", "13", "")]
+    with pytest.raises(AssertionError, match=r"RWD_EN_K watches \['\+5V', '\+5V_FIB'\]"):
+        _check_reward_enable_through_power_edges(bad, values, params)
+
+
+def test_reward_enable_fires_on_a_trip_under_the_floor(nets, values, params):
+    """+5V_FIB's divider at 12.7k / 12.0k: the enable releases at about 4.2 V, before +5V_FIB is valid."""
+    bad = dict(values) | {"R330": "12.0k 0.1%"}
+    p = dict(params) | {"reward_enable": dict(params["reward_enable"]) | {"trip_v": {
+        **params["reward_enable"]["trip_v"], "+5V_FIB": [4.157, 4.275]}}}
+    with pytest.raises(AssertionError, match=r"\+5V_FIB: trips as low as 4\.157 V, under its floor"):
+        _check_reward_enable_through_power_edges(nets, bad, p)
+
+
+def test_reward_enable_fires_when_the_hold_releases_early(nets, values, params):
+    """RWD_EN_G's capacitor at 100 pF: below the comparator's valid supply the gate follows +5V,
+    so the LED can light with +5V at 1-2.7 V: the simulation finds it."""
+    with pytest.raises(AssertionError, match=r"can light while a rail is under its floor"):
+        _check_reward_enable_through_power_edges(nets, dict(values) | {"C239": "100pF"}, params, staggers=(0.0,))
+
+
+def test_reward_enable_fires_on_slow_ramps(nets, values, params):
+    """The hold rests on ramps of 10 ms or less ([reward_enable] ramp_max_ms, [engineering judgment]):
+    at 100 ms the gate's RC recharges past VGS(th) while +5V falls through the comparator's floor."""
+    with pytest.raises(AssertionError, match=r"can light while a rail is under its floor"):
+        _check_reward_enable_through_power_edges(nets, values, params, ramps=(100.0,), staggers=(0.0,))
+
+
+# --- the fault table -----------------------------------------------------------------------
+FAULT_ROWS = ("Board off", "Power-up", "Power-down", "Dead LED driver", "Pulled fiber",
+              "Ambient light into an open port")
+
+
+def _fault_table(text: str) -> dict[str, str]:
+    i = text.index("## 13. Juicer fiber links: the fault table")
+    rows = {}
+    for line in text[i:].splitlines()[1:]:
+        if line.startswith("## "):
+            break
+        if line.startswith("| ") and not line.startswith("| Case") and not line.startswith("|---"):
+            cells = [c.strip() for c in line.strip("|").split("|")]
+            rows[cells[0].strip("*")] = line
+    return rows
+
+
+def _check_juicer_fault_table(nets, values, params, text: str) -> None:
+    rows = _fault_table(text)
+    missing = [r for r in FAULT_ROWS if r not in rows]
+    assert not missing, f"constraints.md's fault table lacks rows {missing}"
+    lv = _check_st_receivers_dark_and_unpowered_levels(nets, values, params)
+    # Board off: the reward dark, held by fitted parts.
+    _check_reward_tx_dark_when_off(nets, values, params)
+    # Power-up and power-down: the enable, in every rail order; the receivers read their dark levels.
+    _check_reward_enable_through_power_edges(nets, values, params, staggers=(0.0, 5.0))
+    assert lv["witness"]["dark"] == lv["status"]["dark"] == "HIGH"
+    # Dead LED driver: the LED has one path: anode only through its resistor, cathode only to the switch.
+    pm = _pinmap(nets)
+    u, rd, chain = _reward_chain(nets, values, params)
+    assert {r for r, _p, _f in nets[pm[u]["2"]]} == {u, rd}, f"{u}'s anode has another source"
+    assert {r for r, _p, _f in nets[pm[u]["3"]]} == {u, chain[0]}, f"{u}'s cathode has another path"
+    assert "one dose" in rows["Dead LED driver"], "the stuck-on switch's single dose is not stated"
+    # Pulled fiber: every receiver reads its dark level.
+    assert lv["PD1"]["dark"] == "LOW" and lv["CAM_FRAME_EYE"]["dark"] == "HIGH" and lv["HUB_RX"]["dark"] == "HIGH"
+    # Ambient light: not the board's to control; the row must say to cap the ports.
+    assert "cap" in rows["Ambient light into an open port"].lower()
+
+
+def test_juicer_fault_table(nets, values, params):
+    _check_juicer_fault_table(nets, values, params, CONSTRAINTS.read_text())
+
+
+def test_juicer_fault_table_fires_on_a_missing_row(nets, values, params):
+    text = CONSTRAINTS.read_text()
+    rows = _fault_table(text)
+    with pytest.raises(AssertionError, match=r"lacks rows \['Pulled fiber'\]"):
+        _check_juicer_fault_table(nets, values, params, text.replace(rows["Pulled fiber"] + "\n", ""))
+
+
+def test_juicer_fault_table_fires_on_a_second_path_to_the_led(nets, values, params):
+    bad = dict(nets)
+    bad["U101_K"] = list(nets["U101_K"]) + [("Q999", "3", "D")]
+    with pytest.raises(AssertionError, match=r"U101's cathode has another path"):
+        _check_juicer_fault_table(bad, values, params, CONSTRAINTS.read_text())

@@ -668,6 +668,31 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str]) -> list[str]:
     check(len(gnd_on_usb) == 1, f"{usb_ref} pin 4 expected on DGND (USB-A pin 4 = GND), not found")
     summary.append(f"Internal USB header ({usb_ref}) wired in standard USB-A pin order: 1=VBUS, 2=D-, 3=D+, 4=GND.")
 
+    # --- Rev B three-sided Task 5 (2026-12-16, ruling 160): the fiber legs through U14 and U74.
+    # U14 (the RWD_DLVR LVC541 on +3V3) carries the inverted PD receivers onto PD1_COMP and
+    # PD2_COMP (channels 2, 3) and the camera strobe receivers onto CAM_FRAME_EYE/BEH (GPIO26/27,
+    # channels 4, 5). U74 channel 4 copies BARCODE_RAW onto BARCODE_EYE_BUF, the eye-box
+    # barcode transmitter's gate on booth-fiber. J17B, the old frame-time BNC, is a spare. ---
+    fiber_legs = (("PD1_LIT", "PD1_COMP"), ("PD2_LIT", "PD2_COMP"),
+                  ("CAM_FRAME_EYE_FIB", "CAM_FRAME_EYE"), ("CAM_FRAME_BEH_FIB", "CAM_FRAME_BEH"))
+    leg_refs = {_walk_buffered_channel(nets, values, a, b, "SN74LVC541APW") for a, b in fiber_legs}
+    rwd_lvc = {n.ref for n in nets.get("RWD_DLVR_PI", []) if values.get(n.ref) == "SN74LVC541APW"}
+    check(leg_refs == rwd_lvc and len(leg_refs) == 1,
+          f"the fiber legs run through {sorted(leg_refs)}, expected the RWD_DLVR LVC541 {sorted(rwd_lvc)} (U14)")
+    eye_tx = _walk_buffered_channel(nets, values, "BARCODE_RAW", "BARCODE_EYE_BUF", "SN74AHCT541PW")
+    check(eye_tx == cam_buf, f"BARCODE_EYE_BUF is driven by {eye_tx}, expected {cam_buf} (U74 channel 4)")
+    eye_pin = next(n.pin for n in nets["BARCODE_EYE_BUF"] if n.ref == eye_tx and "tri_state" in n.pintype)
+    check(eye_pin == "14", f"BARCODE_EYE_BUF is on {eye_tx} pin {eye_pin}, expected pin 14 (Y4)")
+    j17b = [k for k, v in nets.items() if any(n.ref == "J17" and n.pin == "3" for n in v)]
+    check(all(k.startswith("unconnected-") for k in j17b),
+          f"J17 pad 3 (J17B, the old frame-time input) is on {j17b}: it is a spare since Task 5")
+    check("CAM_FRAME_EYE_BNC" not in nets, "CAM_FRAME_EYE_BNC remains: the frame-time BNC left in Task 5")
+    summary.append(
+        f"Task 5 fiber legs: PD1_LIT/PD2_LIT/CAM_FRAME_EYE_FIB/CAM_FRAME_BEH_FIB -> {sorted(leg_refs)[0]} -> "
+        f"PD1_COMP/PD2_COMP/CAM_FRAME_EYE/CAM_FRAME_BEH; BARCODE_RAW -> {eye_tx} pin 14 -> "
+        f"BARCODE_EYE_BUF; J17B a spare."
+    )
+
     # --- Every contract net this task's own net contract names (both directions) is
     # present and non-trivially populated. ---
     for name in CONSUMED_CONTRACT_NETS + PRODUCED_CONTRACT_NETS:
@@ -895,6 +920,28 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str]) -> 
     miswired["DGND"].append(moved)
     msg = _assert_fails(miswired, good_values, "PD1_COMP", "PFI copy's input not on PD1_COMP")
     results.append(f"PD1_COMP's PFI copy fed from a tied-off input instead of PD1_COMP: caught -- {msg}")
+
+    # --- Rev B three-sided Task 5 ---
+    # PD1 and PD2's fiber legs crossed inside U14: PD1_LIT feeds the channel that drives PD2_COMP.
+    crossed = copy.deepcopy(good_nets)
+    a1 = next(n for n in crossed["PD1_LIT"] if n.ref == "U14")
+    a2 = next(n for n in crossed["PD2_LIT"] if n.ref == "U14")
+    crossed["PD1_LIT"] = [n for n in crossed["PD1_LIT"] if n != a1] + [a2]
+    crossed["PD2_LIT"] = [n for n in crossed["PD2_LIT"] if n != a2] + [a1]
+    msg = _assert_fails(crossed, good_values, "must sit on PD1_LIT", "PD1/PD2 fiber legs crossed in U14")
+    results.append(f"PD1/PD2 fiber legs crossed inside U14: caught -- {msg}")
+    # The eye-box barcode moved to U74's Y3 (sharing BARCODE_CAM's channel).
+    moved_eye = copy.deepcopy(good_nets)
+    moved_eye["BARCODE_EYE_BUF"] = [n for n in moved_eye["BARCODE_EYE_BUF"] if n.ref != "U74"] + [Node("U15", "14", "Y4", "tri_state")]
+    msg = _assert_fails(moved_eye, good_values, "BARCODE_EYE_BUF", "BARCODE_EYE_BUF off U74")
+    results.append(f"Eye-box barcode driven from another package: caught -- {msg}")
+    # J17B given its frame-time input back.
+    j17 = copy.deepcopy(good_nets)
+    node = next(n for k, v in j17.items() if k.startswith("unconnected-") for n in v if (n.ref, n.pin) == ("J17", "3"))
+    j17 = {k: v for k, v in j17.items() if not (k.startswith("unconnected-") and node in v)}
+    j17["CAM_FRAME_EYE_BNC"] = [node, Node("R211", "1", "~", "passive")]
+    msg = _assert_fails(j17, good_values, "J17B", "J17B frame-time input put back")
+    results.append(f"J17B frame-time input put back: caught -- {msg}")
     return results
 
 
