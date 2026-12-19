@@ -1930,6 +1930,13 @@ def _reward_switch(nets, values, params) -> str:
     return sw
 
 
+def _vout_taps(nets, pm, values) -> set[str]:
+    """Task 5b item 2: resistors on RWD_TX_VOUT whose other end reaches only SN74LVC541A inputs."""
+    return {r for r, _p, _f in nets[REWARD_VOUT] if r.startswith("R") and len(pm[r]) == 2
+            and (far := _other(pm, r, REWARD_VOUT)) and any(x != r for x, _q, _f in nets[far])
+            and all(values.get(x) == "SN74LVC541APW" and 2 <= int(q) <= 9 for x, q, _f in nets[far] if x != r)}
+
+
 def _check_reward_switch(nets, values, params) -> dict:
     """The switch's off state and its edges (SLVSD76C): with VIN present and ON low it leaks at
     most ISD into the LED, which must stay under the dark threshold; QOD is tied to VOUT, so the
@@ -1943,10 +1950,13 @@ def _check_reward_switch(nets, values, params) -> dict:
     assert pm[sw][pins["ON"]] == EN_ON, f"{sw}: ON on {pm[sw][pins['ON']]}"
     # QOD tied to VOUT (8.3.2.2, Table 4): off, VOUT goes to GND through RPD.
     assert pm[sw][pins["QOD"]] == REWARD_VOUT, f"{sw}: QOD on {pm[sw][pins['QOD']]}, not tied to VOUT: no discharge"
-    # The anode supply carries the switch and the LED's resistor, and capacitors at most.
+    # The anode supply carries the switch and the LED's resistor, and capacitors at most; since Task
+    # 5b item 2 also the 'reward available' tap, a resistor to an SN74LVC541A input and nothing else
+    # (its fault current is test_mcu_status_inputs').
     members = {r for r, _p, _f in nets[REWARD_VOUT]}
     caps = sorted(r for r in members if r.startswith("C"))
-    assert members - set(caps) == {sw, rd}, f"{REWARD_VOUT}: {sorted(members)}"
+    taps = _vout_taps(nets, pm, values)
+    assert members - set(caps) - taps == {sw, rd}, f"{REWARD_VOUT}: {sorted(members)}"
     c_out = sum(_farads(values[c]) for c in caps)
     assert c_out * 1e6 <= t["qod_max_cl_uf"]
     # Decay after ON falls: VOUT = VIN e^(-t / RPD C) (Equation 2), lit until under led_emit_min_v
@@ -2684,7 +2694,9 @@ def _check_juicer_fault_table(nets, values, params, text: str) -> None:
     assert {r for r, _p, _f in nets[pm[u]["2"]]} == {u, rd}, f"{u}'s anode has another source"
     assert {r for r, _p, _f in nets[pm[u]["3"]]} == {u, chain[0]}, f"{u}'s cathode has another path"
     sw = _check_reward_switch(nets, values, params)["switch"]
-    assert {r for r, _p, _f in nets[_other(pm, rd, pm[u]["2"])]} == {rd, sw}, f"{rd}'s supply has another source"
+    taps = _vout_taps(nets, pm, values)       # Task 5b item 2: the 47k to U108, 72 uA at most
+    assert {r for r, _p, _f in nets[_other(pm, rd, pm[u]["2"])]} - taps == {rd, sw}, f"{rd}'s supply has another source"
+    assert all("72 µA" in rows["Dead LED driver"] for _ in taps), "the reward-available tap's bound is not stated"
     assert "one dose" in rows["Dead LED driver"], "the stuck-on switch's single dose is not stated"
     # Pulled fiber: every receiver reads its dark level.
     assert lv["PD1"]["dark"] == "LOW" and lv["CAM_FRAME_EYE"]["dark"] == "HIGH" and lv["HUB_RX"]["dark"] == "HIGH"
@@ -2736,3 +2748,125 @@ def test_status_usb_removed_fires_on_j61_back(nets, values):
 def test_status_usb_removed_fires_on_a_left_net(nets, values):
     with pytest.raises(AssertionError, match=r"\['STATUS_VBUS'\]: a net of the removed status adapter"):
         _check_status_usb_removed(dict(nets) | {"STATUS_VBUS": [("R9", "1", "")]}, values)
+
+
+# --- Task 5b items 2 and 6: reward available and the PD edge lines into U78 ------------------
+# RP2354A QFN-60 pins of the GPIOs used here (datasheet p.14 pinout, as check_breakout_booth_fiber's
+# _MCU_GPIO_PIN): GPIO3 pin 5, GPIO7 pin 10, GPIO8 pin 12.
+MCU_REF = "U78"
+MCU_PIN_OF_GPIO = {3: "5", 7: "10", 8: "12", 9: "13", 14: "18", 15: "19", 23: "35", 24: "36", 25: "37"}
+LVC = "SN74LVC541APW"
+
+
+def _mcu_input_chain(nets, values, gpio: int) -> tuple[str, str, str, str]:
+    """(U78's net, the buffer, its input net, its VCC net) for one U78 GPIO fed by an SN74LVC541A."""
+    pm = _pinmap(nets)
+    net = pm[MCU_REF][MCU_PIN_OF_GPIO[gpio]]
+    assert not net.startswith("unconnected-"), f"GPIO{gpio} (U78 pin {MCU_PIN_OF_GPIO[gpio]}) is unconnected"
+    others = [(r, p) for r, p, _f in nets[net] if r != MCU_REF]
+    bufs = [(r, p) for r, p in others if values.get(r) == LVC and 11 <= int(p) <= 18]
+    assert len(bufs) == 1 and len(others) == 1, (
+        f"GPIO{gpio} ({net}) is driven by {others}, not by one {LVC} output alone")
+    (buf, y), = bufs
+    assert pm[buf]["1"] == pm[buf]["19"] == pm[buf]["10"] == "DGND", f"{buf}: OE1/OE2/GND not on DGND"
+    return net, buf, pm[buf][str(20 - int(y))], pm[buf]["20"]
+
+
+def _check_mcu_status_inputs(nets, values, params) -> dict:
+    """Items 2 and 6 (ruling 162 (c)): 'reward available' (RWD_TX_VOUT, the reward switch's output)
+    and the PD edge receivers' DATA (PD1_FIB, PD2_FIB) reach U78 GPIO3, 7 and 8 through an
+    SN74LVC541A on U78's own IOVDD rail, so U78 never sees more than its IOVDD and nothing drives
+    it while it is unpowered."""
+    m, rp, lvc = params["mcu_status_inputs"], params["rp2350"], params["sn74lvc541a"]
+    pm = _pinmap(nets)
+    iovdd = {pm[MCU_REF][p] for p in m["mcu_iovdd_pins"]}
+    assert iovdd == {m["buffer_rail"]}, f"U78's IOVDD pins are on {iovdd}"
+    v_cc = params["st_rx_pullups"]["rail_v"][m["buffer_rail"]]
+    assert v_cc[1] <= rp["iovdd_abs_max_v"]     # the buffer's highest output is IOVDD's own highest
+    guard = params["st_rx_pullups"]["guard_v"]
+    out = {}
+    for role, gpio in m["gpio"].items():
+        net, buf, a_net, vcc = _mcu_input_chain(nets, values, gpio)
+        assert vcc == m["buffer_rail"], (
+            f"{role}: {buf} is on {vcc}, not U78's IOVDD {m['buffer_rail']}: its output could exceed IOVDD "
+            f"or drive U78 unpowered")
+        # The buffer's output into U78: VOH >= VCC - 0.2 V and VOL <= 0.2 V at 100 uA (SCAS298O p.7).
+        assert v_cc[0] - m["lvc_voh_drop_v"] >= rp["vih_min_v"] + guard and m["lvc_vol_v"] <= rp["vil_max_v"] - guard
+        src = m["sources"][role]
+        if a_net == src:
+            series = None
+        else:
+            rs = _bridge(nets, pm, a_net, src)
+            assert len(rs) == 1 and {r for r, _p, _f in nets[a_net]} == {buf, rs[0]}, (
+                f"{role}: {buf}'s input {a_net} does not reach {src} through one resistor")
+            series = rs[0]
+        out[role] = {"buffer": buf, "net": net, "input": a_net, "series": series}
+    # Reward available: the switch's output, through the series resistor.
+    ra = out["RWD_AVAIL"]
+    assert ra["series"], "RWD_AVAIL: no series resistor between the reward LED's anode supply and the buffer"
+    r = _ohms(values[ra["series"]])
+    en, sw = params["reward_enable"], params["tps22918"]
+    v_on = en["valid_level_v"]["+5V_FIB"] - sw["ron_max_ohm"] * params["reward_tx"]["if_max_ma"] / 1e3 - r * 1.01 * lvc["ii_max_ua"] * 1e-6
+    v_off = r * 1.01 * lvc["ii_max_ua"] * 1e-6 + sw["rpd_max_ohm"] * sw["isd_max_ua_5v5"] * 1e-6
+    i_fault = v_cc[1] / (r * 0.99) * 1e6
+    assert v_on >= lvc["v_ih_min_v"] + guard, f"RWD_AVAIL reads {v_on:.3f} V with the switch on: under VIH"
+    assert v_off <= lvc["v_il_max_v"] - guard, f"RWD_AVAIL reads {v_off:.3f} V with the switch off: over VIL"
+    assert i_fault <= params["reward_tx"]["i_dark_ma"] * 1e3, (
+        f"RWD_AVAIL: {ra['series']} ({values[ra['series']]}) lets {i_fault:.0f} uA from a failed buffer input into "
+        f"the reward LED's supply, over the {params['reward_tx']['i_dark_ma'] * 1e3:.0f} uA that keeps it dark")
+    assert params["external_supply_5v"]["envelope_v"][1] <= lvc["v_i_max_v"]
+    assert abs(v_on - m["rwd_on_min_v"]) <= 6e-4 and abs(v_off - m["rwd_off_max_v"]) <= 6e-4 \
+        and abs(i_fault - m["rwd_fault_ua"]) <= 0.06, "[mcu_status_inputs] rwd figures are stale"
+    # The PD taps: straight from the DATA nets, which stay 5.5 V-safe for the buffer (5.10 V).
+    for role in ("PD1_EDGE", "PD2_EDGE"):
+        assert out[role]["series"] is None, f"{role}: a series part on the edge tap"
+        lv = _rx_dark_level(nets, values, params, out[role]["input"])
+        assert lv["rail"] == "+5V" and params["st_rx_pullups"]["rail_v"]["+5V"][1] <= lvc["v_i_max_v"]
+        # With +3V3_FIB off (+5V up): the buffer is in Ioff, 10 uA at most from the line.
+        rpu = _ohms(values[lv["pullup"]]) * 1.01
+        v_unp = params["st_rx_pullups"]["rail_v"]["+5V"][0] - rpu * (lv["leak_ua"] - lvc["ii_max_ua"] + lvc["ioff_max_ua"]) * 1e-6
+        assert v_unp >= lv["need"], f"{role}: dark {v_unp:.3f} V with U78's rail off"
+        # The added load on the PD line's rising edge (Ci, SCAS298O p.7, typical) to the AHCT540's VIH.
+        lo, _hi = params["st_rx_pullups"]["rail_v"]["+5V"]
+        tau = rpu * m["lvc_ci_pf"] * 1e-12 * 1e9
+        dt = tau * math.log((lo - params["hfbr_2412tz"]["vol_max_v"]) / (lo - 2.0))
+        assert dt <= m["pd_added_delay_max_ns"], f"{role}: the tap adds {dt:.1f} ns to the line's rising edge"
+        assert [round(tau, 1), round(dt, 1)] == [m["pd_added_tau_ns"], m["pd_added_delay_ns"]], "[mcu_status_inputs] PD figures are stale"
+    assert [out[r]["net"] for r in ("RWD_AVAIL", "PD1_EDGE", "PD2_EDGE")] == ["RWD_AVAIL_MCU", "PD1_EDGE_MCU", "PD2_EDGE_MCU"]
+    return out
+
+
+def test_mcu_status_inputs(nets, values, params):
+    got = _check_mcu_status_inputs(nets, values, params)
+    assert len({v["buffer"] for v in got.values()}) == 1
+
+
+def test_mcu_status_inputs_fire_on_a_buffer_on_plus5v_fib(nets, values, params):
+    pm = _pinmap(nets)
+    buf = [r for r, p, _f in nets["PD1_EDGE_MCU"] if values.get(r) == LVC][0]
+    bad = {k: [n for n in v if n[:2] != (buf, "20")] for k, v in nets.items()}
+    bad["+5V_FIB"] = bad["+5V_FIB"] + [(buf, "20", "VCC")]
+    with pytest.raises(AssertionError, match=r"is on \+5V_FIB, not U78's IOVDD"):
+        _check_mcu_status_inputs(bad, values, params)
+
+
+def test_mcu_status_inputs_fire_on_a_pd_line_straight_into_u78(nets, values, params):
+    """PD1_FIB (pulled to +5V) on U78's GPIO7 directly: 5 V on a pin whose IOVDD may be off."""
+    bad = {k: [n for n in v if n[:2] != ("U78", "10")] for k, v in nets.items()}
+    bad["PD1_FIB"] = bad["PD1_FIB"] + [("U78", "10", "GPIO7")]
+    bad["unconnected-(U78-GPIO7)"] = []
+    with pytest.raises(AssertionError, match=r"GPIO7 \(PD1_FIB\) is driven by .*not by one SN74LVC541APW output"):
+        _check_mcu_status_inputs(bad, values, params)
+
+
+def test_mcu_status_inputs_fire_on_a_small_series_resistor(nets, values, params):
+    ra = [r for r, _p, _f in nets["RWD_TX_VOUT"] if r.startswith("R") and values[r] == "47k"][0]
+    with pytest.raises(AssertionError, match=r"lets 3\d\d\d uA from a failed buffer input"):
+        _check_mcu_status_inputs(nets, dict(values) | {ra: "1k"}, params)
+
+
+def test_mcu_status_inputs_fire_on_a_slow_pd_tap(nets, values, params):
+    bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
+    bad["mcu_status_inputs"]["lvc_ci_pf"] = 50.0
+    with pytest.raises(AssertionError, match=r"PD1_EDGE: the tap adds 1\d\d\.\d ns"):
+        _check_mcu_status_inputs(nets, values, bad)

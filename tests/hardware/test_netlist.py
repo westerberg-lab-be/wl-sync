@@ -4324,6 +4324,9 @@ REVB3_ADDED = (
     | {"F6", "Q9", "R341", "TP24"}
     # Fix before review (ruling 161 (l)): Q10 in D3's place on +5V, and its gate resistor R342.
     | {"Q10", "R342"}
+    # Task 5b items 2 and 6 (ruling 162 (c)): U108 (SN74LVC541A, U78's taps), its bypass C241 and
+    # RWD_TX_VOUT's 47k R343.
+    | {"U108", "C241", "R343"}
 ) - (REVB3_BURNED_T5B := {
     # Task 5b item 1 (ruling 162 (b)): the status line goes to the CM5's GPIO19 through U7, so its
     # USB adapter leaves: U99 (MCP2221A) and its caps C233/C234, J61 (USB-B), the reset stage
@@ -4355,7 +4358,7 @@ def _check_revb3_ref_delta(contract_values: dict[str, str]) -> None:
     assert added == REVB3_ADDED, f"new refs differ: unexpected {sorted(added - REVB3_ADDED)}, missing {sorted(REVB3_ADDED - added)}"
     burned = sorted(REVB3_BURNED_T5B & set(contract_values))
     assert not burned, f"{burned} are burned (Task 5b) and must not be reused"
-    assert len(added) == 23 + 83 + 1 + 26 + 3 + 3 + 56 + 4 + 2 - 11
+    assert len(added) == 23 + 83 + 1 + 26 + 3 + 3 + 56 + 4 + 2 - 11 + 3
 
 
 def test_revb3_ref_delta(values):
@@ -4836,6 +4839,8 @@ FIB_IC_LOADS = {
     ("PCM1808PW", FIB_RAIL): [("audio_adc", "icc_typ_ma", "icc_max_ma")],
     ("HFBR-2412TZ", FIB_RAIL): [("hfbr_2412tz", "iccl_typ_ma", "iccl_max_ma")],
     ("74HCT123D", FIB_RAIL): [("sentinel_gate", "p5v_fib_added_typ_ma", "p5v_fib_added_max_ma")],
+    # Task 5b items 2 and 6: U108, the U78 taps' SN74LVC541A (ICC 10 uA, SCAS298O p.7).
+    ("SN74LVC541APW", FIB_3V3): [("sn74lvc541a", "icc_max_ma", "icc_max_ma")],
 }
 # Each IC's supply range on +5V_FIB: (section, key of [lo, hi]) or a callable of params.
 FIB_SUPPLY_RANGES = {
@@ -4907,7 +4912,10 @@ def _fib_budget(nodes, values, params) -> dict:
                     out[rail][ref] = (mx / 2 if rx else 0.0, mx)
             elif ref == b["switch"]:   # the reward LED's load switch: its LED, and its IQ
                 vout = pins[ref][params["tps22918"]["pins"]["VOUT"]]
-                (rd,) = [r for r, nets in two.items() if vout in nets and r.startswith("R")]
+                # the LED's resistor: the one on VOUT whose far end reaches the transmitter (Task 5b
+                # item 2 adds R343, VOUT's tap to U108, which draws only U108's leakage)
+                (rd,) = [r for r, nets in two.items() if vout in nets and r.startswith("R")
+                         and any(values.get(x) == "HFBR-1414TZ" for n in nets - {vout} for x, *_ in nodes[n])]
                 typ, mx = _fib_led_ma(params, _ohms_of(values[rd]), v_typ, v_max)
                 iq = params["tps22918"]["iq_max_ua"] / 1e3
                 out[rail][ref] = (typ + iq, mx + iq)

@@ -1255,7 +1255,16 @@ i_supply_abs_max_ma = 100.0    # continuous through VCC or GND
 i_ik_input_clamp_ma = -50.0
 t_a_range_c = [-40.0, 125.0]
 off_state = "Ioff supports live insertion, partial-power-down and back-drive protection"
-feeds = ["camera-sync frame-time inputs"]
+# Task 5b items 2 and 6 (2026-12-19), SCAS298O (June 2026) p.7, 5.5 Electrical Characteristics,
+# SN74LVC541A columns: II +-5 uA at VI = 0 to 5.5 V, VCC 3.6 V; Ioff +-10 uA at VI or VO = 5.5 V,
+# VCC 0; VOH VCC - 0.2 V and VOL 0.2 V at 100 uA, VCC 2.7-3.6 V; Ci 4 pF typical (no maximum given).
+# p.10, 7.3.2: with VCC at 0 V "the outputs neither source nor sink current, regardless of the input
+# voltages". The recommended operating conditions (p.6) give no input transition-rate limit.
+ii_max_ua = 5.0
+ioff_max_ua = 10.0
+icc_max_ma = 0.01                # p.7, ICC 10 uA at VI = VCC or GND, IO = 0, VCC 3.6 V
+ci_typ_pf = 4.0
+feeds = ["camera-sync frame-time inputs", "Task 5b"]
 note = """This is the part spec Sec.7.1's global rule names for EVERY inbound signal
 ("74LVC541A on 3.3V for inbound, 74HCT541 on 5V for outbound. Never one part for both"),
 and it was the one part in that rule not pinned to a primary document until 2026-08-16.
@@ -2332,6 +2341,12 @@ vil_max_v = 0.8                  # Table 1683, IOVDD = 3.3 V
 vih_min_v = 2.0
 vol_max_v = 0.5                  # Table 1683 p.1336, IOVDD = 3.3 V, at the selected drive (2 to 12 mA; fix round 4: was 0.4, the 2.5 V row)
 rpd_kohm = [36.0, 113.0]         # Table 1683 p.1337, IOVDD = 3.3 V: the pads' pull-down (on from reset, PDE, p.713)
+# Absolute maximum (Table 1680, p.1335): a standard pin -0.5 V to IOVDD + 0.5 V; an FT pin (GPIO0-25)
+# 5.5 V "provided IOVDD is powered to 3.3 V" and 3.63 V with IOVDD at 0 V; IOVDD itself 3.63 V. The
+# datasheet gives no injection current limit: the limit is these voltages (Task 5b items 2, 4, 6).
+vpin_abs_over_iovdd_v = 0.5
+vpin_ft_abs_max_v = 5.5
+iovdd_abs_max_v = 3.63
 # Pin functions (datasheet p.541, Table 677): GPIO4/5 are I2C0 SDA/SCL; GPIO16-19 SPI0
 # RX/CSn/SCK/TX; GPIO13 CLOCK GPOUT0; every GPIO0-29 reaches PIO0-2.
 i2c_role = "target (DW_apb_i2c slave mode, p.905; IC_SAR p.915)"
@@ -2992,17 +3007,17 @@ regulator = "U79"
 switch = "U104"
 inside = { R280 = "U78", R305 = "U90", R306 = "U90", R308 = "U90" }
 p3v3_fib_typ_v = 3.3
-p3v3_fib_ma = { R280 = [0.000, 0.000], R283 = [0.000, 0.340], R284 = [0.000, 0.340], R285 = [0.000, 0.340], R303 = [3.616, 7.232], R314 = [0.000, 0.189], R315 = [0.000, 0.340], R316 = [0.000, 0.340], U78 = [15.517, 60.035], U80 = [0.100, 0.100], U81 = [0.100, 0.100], U82 = [5.900, 8.000] }
-p5v_fib_ma = { R299 = [76.744, 85.992], R301 = [76.744, 85.992], R305 = [0.000, 0.000], R306 = [0.000, 0.000], R307 = [0.000, 0.052], R308 = [0.000, 0.000], R322 = [76.744, 85.992], R329 = [0.280, 0.286], U79 = [30.233, 87.355], U80 = [8.000, 8.000], U81 = [8.000, 8.000], U82 = [8.600, 11.000], U86 = [6.200, 10.000], U90 = [0.142, 0.555], U92 = [6.200, 10.000], U93 = [6.200, 10.000], U94 = [6.200, 10.000], U95 = [6.200, 10.000], U96 = [6.200, 10.000], U97 = [6.200, 10.000], U104 = [84.631, 94.828] }
+p3v3_fib_ma = { R280 = [0.000, 0.000], R283 = [0.000, 0.340], R284 = [0.000, 0.340], R285 = [0.000, 0.340], R303 = [3.616, 7.232], R314 = [0.000, 0.189], R315 = [0.000, 0.340], R316 = [0.000, 0.340], U78 = [15.517, 60.035], U80 = [0.100, 0.100], U81 = [0.100, 0.100], U82 = [5.900, 8.000], U108 = [0.010, 0.010] }
+p5v_fib_ma = { R299 = [76.744, 85.992], R301 = [76.744, 85.992], R305 = [0.000, 0.000], R306 = [0.000, 0.000], R307 = [0.000, 0.052], R308 = [0.000, 0.000], R322 = [76.744, 85.992], R329 = [0.280, 0.286], U79 = [30.243, 87.365], U80 = [8.000, 8.000], U81 = [8.000, 8.000], U82 = [8.600, 11.000], U86 = [6.200, 10.000], U90 = [0.142, 0.555], U92 = [6.200, 10.000], U93 = [6.200, 10.000], U94 = [6.200, 10.000], U95 = [6.200, 10.000], U96 = [6.200, 10.000], U97 = [6.200, 10.000], U104 = [84.631, 94.828] }
 # Task 5b item 1 (ruling 162 (b)): U99 (MCP2221A, 12 mA), U106, R337, R338 and R321 (now on +3V3) leave
 # +3V3_FIB: 36.18 / 91.62 -> 25.23 / 77.36 mA, and U79's share of +5V_FIB falls with it.
-p3v3_fib_typ_ma = 25.23          # +3V3_FIB, the sum of p3v3_fib_ma
-p3v3_fib_max_ma = 77.36
-p5v_fib_typ_ma = 413.52          # +5V_FIB, the sum of p5v_fib_ma (U79 carries +3V3_FIB); 416.58 with R324 at 43 ohm, 423.56 at 5.075 V typical
-p5v_fib_max_ma = 538.05          # 543.48 with R324 at 43 ohm (ruling 161 (m))
+p3v3_fib_typ_ma = 25.24          # +3V3_FIB, the sum of p3v3_fib_ma
+p3v3_fib_max_ma = 77.37
+p5v_fib_typ_ma = 413.53          # +5V_FIB, the sum of p5v_fib_ma (U79 carries +3V3_FIB); 416.58 with R324 at 43 ohm, 423.56 at 5.075 V typical
+p5v_fib_max_ma = 538.06          # 543.48 with R324 at 43 ohm (ruling 161 (m))
 # F6 (1206L110THYR, the F4 part): 0.965 A at 35 C ([plus5v_budget]'s interpolation).
 f6_margin_floor = 1.5            # the board's floor for every fuse
-f6_margin = 1.794               # 0.965 / 0.53805
+f6_margin = 1.793               # 0.965 / 0.53806
 # With the fiber branch off, the RP2350's fail-safe pads on I2C may lower the bus's high level by
 # at most this [engineering judgment]; 2 x 1 uA into 2.2k is 2.2 mV.
 i2c_leak_drop_max_mv = 10.0
@@ -3106,6 +3121,49 @@ v_dark_worst_v = 2.668           # 3.235 - 2.222k x 255 uA, against 2.0 + 0.15 =
 v_lit_margin_v = 0.30
 document = "wl-juicer docs/fiber-interface-draft.md 2.2 (9e935a2); TI SCAS298O"
 feeds = ["Task 5", "Task 5b"]
+
+[mcu_status_inputs]
+# Rev B three-sided Task 5b items 2 and 6 (2026-12-19, ruling 162 (c)): three lines into U78 (RP2354A)
+# through U108, an SN74LVC541A on +3V3_FIB, U78's own IOVDD rail, with 100 nF (C241):
+#   RWD_AVAIL: RWD_TX_VOUT, the reward switch's (U104) output and so "reward available" (on only
+#     while +5V, +5V_FIB and +3V3 are over their trips, [reward_enable]), through R343 47k to
+#     U108 A0 -> RWD_AVAIL_MCU -> GPIO3. The CM5 reads it over I2C from U78 (firmware).
+#   PD1_EDGE / PD2_EDGE: PD1_FIB, PD2_FIB (U92, U93 DATA, 4.7k to +5V; LOW = light) straight to U108
+#     A1, A2 -> PD1_EDGE_MCU, PD2_EDGE_MCU -> GPIO7, GPIO8, so the firmware can cross-check each PD
+#     waveform against its edge line ("edge line dead").
+# Levels (tests/hardware/test_booth_fiber.py test_mcu_status_inputs re-derives each):
+#   - U108's inputs accept 5.5 V at any VCC ([sn74lvc541a] v_i_max_v; the lines reach 5.10 V).
+#   - U108's output is at most its VCC = U78's IOVDD, so U78's pins never exceed IOVDD (absolute
+#     maximum IOVDD + 0.5 V, [rp2350]); VOH >= 3.235 - 0.2 = 3.035 V and VOL <= 0.2 V against U78's
+#     VIH 2.0 / VIL 0.8 V.
+#   - U78 or +3V3_FIB unpowered: U108 is unpowered with it, its outputs off (Ioff, SCAS298O 7.3.2),
+#     so no line drives U78 and nothing back-powers it; each input draws at most 10 uA (Ioff).
+#   - RWD_AVAIL on: +5V_FIB's valid level 4.57 V - RON 0.079 x 98.7 mA - 47.47k x 5 uA = 4.325 V.
+#     Off: QOD holds VOUT at RPD x ISD (30 ohm x 5 uA) + 47.47k x 5 uA = 0.238 V. A failed U108 input
+#     at its VCC (3.365 V) pushes at most 3.365 / 46.53k = 72.3 uA into the anode supply, under the
+#     114 uA that keeps the reward LED dark ([reward_tx] i_dark_ma): the reason for the 47k.
+#   - PD taps: +5 uA on a 4.7k line (23.7 mV), 0.06 % of the receiver's 8 mA VOL row; Ci 4 pF typical
+#     adds tau = 4.747k x 4 pF = 19.0 ns, and 19.0 x ln((4.454 - 0.5) / (4.454 - 2.0)) = 9.1 ns to the
+#     rising edge's crossing of U98's 2.0 V VIH, against a bound of 20 ns, a tenth of the
+#     HFBR-2412TZ's 5 MBd bit [engineering judgment] (its typical delays are 65 / 49 ns, AV02-0176EN
+#     p.27). The falling edge is the receiver's sink, which the tap does not load. With +3V3_FIB off
+#     the dark level is still 3.215 V or more (Ioff 10 uA).
+buffer = "SN74LVC541APW"
+buffer_rail = "+3V3_FIB"
+mcu_iovdd_pins = ["1", "11", "20", "30", "38", "45"]   # RP2354A IOVDD (the symbol's pins on +3V3_FIB)
+gpio = { RWD_AVAIL = 3, PD1_EDGE = 7, PD2_EDGE = 8 }
+sources = { RWD_AVAIL = "RWD_TX_VOUT", PD1_EDGE = "PD1_FIB", PD2_EDGE = "PD2_FIB" }
+lvc_voh_drop_v = 0.2             # SCAS298O p.7, VOH = VCC - 0.2 V at IOH -100 uA
+lvc_vol_v = 0.2                  # SCAS298O p.7, IOL 100 uA
+lvc_ci_pf = 4.0                  # SCAS298O p.7, typical (no maximum is given)
+rwd_on_min_v = 4.325
+rwd_off_max_v = 0.238
+rwd_fault_ua = 72.3
+pd_added_tau_ns = 19.0
+pd_added_delay_ns = 9.1
+pd_added_delay_max_ns = 20.0     # [engineering judgment]: a tenth of the 200 ns bit at 5 MBd
+document = "TI SCAS298O; Raspberry Pi RP2350 datasheet; TI SLVSD76C; Broadcom AV02-0176EN"
+feeds = ["Task 5b"]
 
 [reward_enable]
 # The reward transmitter's enable, level-based since Task 5 fix round 1 (ruling 160 (j), replacing

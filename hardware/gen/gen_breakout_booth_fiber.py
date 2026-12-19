@@ -132,6 +132,9 @@ MCU_GPIO = {
     17: "DAC_CS0", 18: "DAC_SCLK", 19: "DAC_MOSI",     # SPI0 CSn / SCK / TX
     20: "DAC_CS1", 21: "DAC_FAULT", 22: "DAC_LDAC",
     6: "MCU_HEARTBEAT",                                # the sentinel gate's heartbeat (fix round 2)
+    # Task 5b items 2 and 6 (ruling 162 (c)): through U108 (SN74LVC541A on +3V3_FIB).
+    3: "RWD_AVAIL_MCU",                                # reward available (RWD_TX_VOUT), read over I2C by the CM5
+    7: "PD1_EDGE_MCU", 8: "PD2_EDGE_MCU",              # the PD edge receivers' DATA (LOW = light)
 }
 MCU_GPIO_PIN = {0: "2", 1: "3", 2: "4", 3: "5", 4: "7", 5: "8", 6: "9", 7: "10", 8: "12",
                 9: "13", 10: "14", 11: "15", 12: "16", 13: "17", 14: "18", 15: "19",
@@ -864,6 +867,56 @@ def _task5(sch: Sch, refs: dict) -> None:
         _task5_fix2(sch, refs)
 
 
+# ---------------------------------------------------------------------------
+# Rev B three-sided, Task 5b (ruling 162, 2026-12-19)
+# ---------------------------------------------------------------------------
+# Refs: out of band above every maximum and burned number at Task 5's end (R342, C240, U107, Q10,
+# J61, D54 burned, L2), through ref_window(), so no counter here or on another sheet moves.
+TASK5B_REF_START = {"R": 342, "C": 240, "U": 107, "Q": 10, "J": 61, "D": 54, "L": 2}   # the last used: next is +1
+# Items 2 and 6 ([mcu_status_inputs]): U108 A-input -> (source net, series R or None, Y net).
+MCU_TAP_BUFFER = {
+    "2": ("RWD_TX_VOUT", "47k", "RWD_AVAIL_MCU"),     # A0 (pin 2) -> Y0 (pin 18) -> GPIO3
+    "3": ("PD1_FIB", None, "PD1_EDGE_MCU"),            # A1 (pin 3) -> Y1 (pin 17) -> GPIO7
+    "4": ("PD2_FIB", None, "PD2_EDGE_MCU"),            # A2 (pin 4) -> Y2 (pin 16) -> GPIO8
+}
+
+
+def _task5b_mcu_taps(sch: Sch, refs: dict) -> None:
+    """Items 2 and 6: 'reward available' and the PD edge lines into U78 through an SN74LVC541A on
+    +3V3_FIB, U78's own IOVDD, so its output never exceeds IOVDD and it drives nothing while U78
+    is unpowered (Ioff). RWD_TX_VOUT reaches it through 47k, so a failed input cannot light the
+    reward LED (72 uA at most, under [reward_tx] i_dark_ma). Unused inputs on DGND, outputs open."""
+    x, y = GRID(711.2), GRID(571.5)
+    u = sch.next_ref("U")
+    refs["t5b_mcu_buf"] = u
+    pins = sch.place("74xx", "74LS541", u, "SN74LVC541APW", x, y, footprint=FP_TSSOP20_TI)
+    row = Row(x - 22.86, y + 33.02)
+    refs["t5b_mcu_buf_c"] = C(sch, row, "100nF", P3, DGND)
+    refs["t5b_rwd_avail_r"] = None
+    for a, (src, series, y_net) in MCU_TAP_BUFFER.items():
+        a_net = src
+        if series:
+            a_net = "RWD_AVAIL_IN"
+            refs["t5b_rwd_avail_r"] = R(sch, row, series, src, a_net)
+        lbl(sch, x, y, pins, a, a_net)
+        lbl(sch, x, y, pins, str(20 - int(a)), y_net)
+    for a in ("5", "6", "7", "8", "9"):
+        lbl(sch, x, y, pins, a, DGND)
+    for yp in ("15", "14", "13", "12", "11"):
+        nc(sch, x, y, pins, yp)
+    for num, net in {"1": DGND, "19": DGND, "10": DGND, "20": P3}.items():
+        lbl(sch, x, y, pins, num, net)
+    notes(sch, ['Task 5b items 2, 6 (ruling 162 (c)): U108 SN74LVC541A on +3V3_FIB (U78 IOVDD).',
+                'RWD_TX_VOUT -> 47k -> A0 -> RWD_AVAIL_MCU -> GPIO3 (reward available; CM5 reads it over I2C).',
+                'PD1_FIB, PD2_FIB -> A1, A2 -> PD1_EDGE_MCU, PD2_EDGE_MCU -> GPIO7, GPIO8 (LOW = light).'],
+          GRID(647.7), GRID(660.4))
+
+
+def _task5b(sch: Sch, refs: dict) -> None:
+    with sch.ref_window(TASK5B_REF_START):
+        _task5b_mcu_taps(sch, refs)
+
+
 def build() -> tuple[Sch, dict]:
     root = BREAKOUT_ROOT_SCH.read_text()
     instance_path = find_sheet_instance_path(root, find_root_uuid(root), SHEETFILE)
@@ -875,6 +928,7 @@ def build() -> tuple[Sch, dict]:
     _links(sch, refs)
     _gate(sch, refs)
     _task5(sch, refs)
+    _task5b(sch, refs)
     # +1V1_FIB is made through L2 from VREG_LX; MCU_VREG_AVDD through the 33 ohm (ruling 159
     # (j)). +5V_FIB's flag, transitional since Task 4, moved to power.kicad_sch with the fused
     # branch that feeds it (Task 6, ruling 161); these two keep their places.

@@ -354,7 +354,8 @@ RAIL_BYPASS_EXPECTED = {
     # item 1, which removed that MCP2221A (U99) and burned C233 and C234 with it.
     ("+5V_FIB", "DGND"): 13,
     ("+5V_FIB", "AGND"): 2,
-    ("+3V3_FIB", "DGND"): 15,
+    # +1 since Task 5b items 2 and 6: C241, U108's (the U78 taps' SN74LVC541A) VCC bypass.
+    ("+3V3_FIB", "DGND"): 16,
     ("+1V1_FIB", "DGND"): 4,
     ("MCU_VREG_AVDD", "DGND"): 1,
 }

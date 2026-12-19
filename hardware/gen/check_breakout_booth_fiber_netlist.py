@@ -137,6 +137,7 @@ _MCU_GPIO = {
     10: "AADC_BCLK", 11: "AADC_LRCK", 12: "AADC_DOUT", 13: "AADC_SCKI",
     16: "DAC_MISO", 17: "DAC_CS0", 18: "DAC_SCLK", 19: "DAC_MOSI", 20: "DAC_CS1", 21: "DAC_FAULT", 22: "DAC_LDAC",
     6: "MCU_HEARTBEAT",        # fix round 2: the sentinel gate's heartbeat
+    3: "RWD_AVAIL_MCU", 7: "PD1_EDGE_MCU", 8: "PD2_EDGE_MCU",   # Task 5b items 2, 6 (U108)
 }
 _MCU_GPIO_PIN = {
     0: "2", 1: "3", 2: "4", 3: "5", 4: "7", 5: "8", 6: "9", 7: "10", 8: "12", 9: "13", 10: "14",
