@@ -505,9 +505,11 @@ RCF_CB = "1nF C0G"
 X_RCF_OP = GRID(62)       # the Sallen-Key unit, in the plain rows' free front-end space
 X_RCF_R = GRID(30)
 X_RCF_PWR = GRID(30)      # the quad's power unit, above the first plain row
-# A_PD1/A_PD2: a second pole behind R39/C49 (R41/C51), 10k / 470pF C0G (33.9 kHz): the single
-# pole leaves the 125 kHz image 33.6 dB down, the pair 43.8 dB at the tolerance corner.
-PD_POLE2_R = "10k"
+# A_PD1/A_PD2: a second pole behind R39/C49 (R41/C51), 15k / 470pF C0G (22.6 kHz). With the
+# firmware's linear 2x interpolator (fix round 1) the worst image is 70 kHz (a 20 kHz frame
+# component at 50 kHz + f), folding to the 10 kHz passband edge: 40.6 dB at the tolerance corner.
+# Task 5b's 10k left it 37.7 dB; the single pole alone 33.6 dB at 125 kHz (DAC images only).
+PD_POLE2_R = "15k"
 PD_POLE2_C = "470pF C0G"
 X_PD2R = GRID(144)
 X_PD2C = GRID(160)
@@ -1184,7 +1186,7 @@ def build() -> tuple[Sch, dict]:
         "coax side are gone. The hub amplifies both photodiodes in the booth and the board's",
         "DAC drives A_PD1_DAC / A_PD2_DAC, which reach A_PD1 / A_PD2 through the surviving",
         "1.6k/6.8nF low-pass (R39/C49, R41/C51, fc 14.6 kHz) and, since task 5b item 5, a second",
-        "pole of 10k/470pF C0G: the DAC's reconstruction filter. Everything downstream is unchanged.",
+        "pole of 15k/470pF C0G: the DAC's reconstruction filter. Everything downstream is unchanged.",
         "ACC, JOY_X, JOY_Y, AMB (task 5b item 5): a unity-gain Sallen-Key on U115 (OPA4192),",
         "10k/10k, 2.2nF/1nF C0G (10.7 kHz, Q 0.74), between <src>_DAC and the INA105's +In.",
         "",

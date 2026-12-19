@@ -152,7 +152,7 @@ PD_FILTER_C_VALUE = "6.8nF"
 # Rev B task 5b item 5 (ruling 162 (f)), restated from the design (not imported): the photodiodes'
 # second pole behind R39/C49 (R41/C51), and the Sallen-Key between each DAC-fed INA105 channel's
 # `{name}_DAC` and its +In (`{name}_RCF`), all four on one OPA4192.
-PD_POLE2_R_VALUE = "10k"
+PD_POLE2_R_VALUE = "15k"
 PD_POLE2_C_VALUE = "470pF C0G"
 RCF_R_VALUE = "10k"
 RCF_CA_VALUE = "2.2nF C0G"   # Ra/Rb node to the output
@@ -555,7 +555,7 @@ def _check_photodiode_tia_topology(nets: dict[str, list[Node]], values: dict[str
     """The photodiode stages after rev B three-sided, Task 2 (AMD2 goal 5): the TIAs are gone
     and what is left is the DAC's reconstruction filter. For each of A_PD1/A_PD2:
     `{name}_DAC` -> 1.6k -> `{name}_RC1` -> 6.8nF -> AGND, then (task 5b item 5, the second pole)
-    `{name}_RC1` -> 10k -> `name` -> 470pF C0G -> AGND, and nothing else on those nets except the
+    `{name}_RC1` -> 15k -> `name` -> 470pF C0G -> AGND, and nothing else on those nets except the
     filter and the downstream consumers. U22 (OPA2197), the feedback R/C, the DNP trim positions
     and the clamp are gone."""
     for name in PHOTODIODE_CHANNELS:
@@ -581,7 +581,7 @@ def _check_photodiode_tia_topology(nets: dict[str, list[Node]], values: dict[str
     tia = sorted(r for r, v in values.items() if v.startswith("OPA2197"))
     check(not tia, f"an OPA2197 survives on the board: {tia} (the PD TIA op-amp, U22, is removed)")
     return (
-        "Both photodiode channels are the DAC's reconstruction RC-RC (1.6k / 6.8nF, then 10k / 470pF "
+        "Both photodiode channels are the DAC's reconstruction RC-RC (1.6k / 6.8nF, then 15k / 470pF "
         "C0G) and nothing else: no TIA, no OPA2197, no clamp, no coax net."
     )
 

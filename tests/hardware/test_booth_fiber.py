@@ -813,48 +813,64 @@ def _zoh(f: float, fs: float) -> float:
 
 
 def _image_bands(params, band_hz: float):
-    """Every DAC image n x f_dac +- f (f inside the hub frame's band, 0 .. frame/2) that folds,
+    """Every image m x f_frame +- f (f inside the hub frame's band, 0 .. frame/2; m odd the 2x
+    interpolator's images at 50 kHz +- f, m even the DAC's at n x 100 kHz +- f) that folds,
     sampled at the NI's rate, to within `band_hz` of DC: yields the image frequencies (Hz) on a
     grid across each such interval, ends included."""
     hr = params["hub_reconstruction"]
-    fd, fn, fmax = hr["dac_update_hz"], hr["ni_rate_hz"], hr["frame_hz"] / 2
-    for n in range(1, hr["image_orders"] + 1):
-        for k in range(0, int((n * fd + fmax) / fn) + 2):
+    ff, fn, fmax = hr["frame_hz"], hr["ni_rate_hz"], hr["frame_hz"] / 2
+    for m in range(1, 2 * hr["image_orders"] + 1):
+        for k in range(0, int((m * ff + fmax) / fn) + 2):
             for sign in (1, -1):
-                # sign = +1: image n*fd + f near k*fn  -> f in [k*fn - n*fd - B, k*fn - n*fd + B]
-                # sign = -1: image n*fd - f near k*fn  -> f in [n*fd - k*fn - B, n*fd - k*fn + B]
-                mid = sign * (k * fn - n * fd)
+                # sign = +1: image m*ff + f near k*fn  -> f in [k*fn - m*ff - B, k*fn - m*ff + B]
+                # sign = -1: image m*ff - f near k*fn  -> f in [m*ff - k*fn - B, m*ff - k*fn + B]
+                mid = sign * (k * fn - m * ff)
                 lo, hi = max(0.0, mid - band_hz), min(fmax, mid + band_hz)
                 if lo > hi:
                     continue
                 for i in range(hr["grid_points"] + 1):
                     f = lo + (hi - lo) * i / hr["grid_points"]
-                    yield n * fd + sign * f
+                    yield m * ff + sign * f
 
 
-def _image_attenuation_db(nets, values, params, src: str, corner: int = -1) -> tuple[float, float]:
-    """The least attenuation (dB, ZOH sinc times the path's filter) of any image that folds into
-    `src`'s passband, and the image frequency where it falls. Corner -1: every R and C at the low
-    edge of its tolerance, which lifts every pole of these all-pole low-passes."""
+def _interpolator(f: float, params, taps=None) -> float:
+    """The firmware's 2x interpolator at f (Hz): zero insertion then the FIR `taps` at the DAC's
+    rate, normalised to its DC gain. Linear, [0.5, 1, 0.5], is the firmware obligation (ruling
+    162 (f), fix round 1); sample repetition is [1, 1]. Periodic in the DAC's rate."""
+    hr = params["hub_reconstruction"]
+    taps = hr["interpolator_taps"] if taps is None else taps
+    w = 2 * math.pi * f / hr["dac_update_hz"]
+    h = sum(t * complex(math.cos(w * k), -math.sin(w * k)) for k, t in enumerate(taps))
+    return abs(h) / abs(sum(taps))
+
+
+def _image_attenuation_db(nets, values, params, src: str, corner: int = -1, taps=None) -> tuple[float, float]:
+    """The least attenuation (dB, the interpolator, the ZOH sinc and the path's filter) of any
+    image that folds into `src`'s passband, and the image frequency where it falls. Corner -1:
+    every R and C at the low edge of its tolerance, which lifts every pole of these all-pole
+    low-passes."""
     hr = params["hub_reconstruction"]
     stages = _filter_stages(nets, values, params, _trace_to_ni(nets, values, src), corner)
     worst = (math.inf, 0.0)
     for fi in _image_bands(params, hr["passband_hz"][src]):
-        mag = _zoh(fi, hr["dac_update_hz"]) * abs(_path_h(stages, fi))
+        mag = _interpolator(fi, params, taps) * _zoh(fi, hr["dac_update_hz"]) * abs(_path_h(stages, fi))
         db = -20 * math.log10(max(mag, 1e-30))
         worst = min(worst, (db, fi))
     return worst
 
 
-def _check_hub_reconstruction(nets, values, params) -> dict[str, float]:
+def _check_hub_reconstruction(nets, values, params, taps=None) -> dict[str, float]:
     hr = params["hub_reconstruction"]
-    out = {}
+    out, bad = {}, []
     for src in DAC_SRCS:
-        db, fi = _image_attenuation_db(nets, values, params, src)
-        assert db >= hr["target_db"], (
-            f"{src}: the image at {fi / 1e3:.2f} kHz folds into the {hr['passband_hz'][src]:g} Hz passband "
-            f"only {db:.1f} dB down (ZOH and filter), under the {hr['target_db']} dB target")
+        db, fi = _image_attenuation_db(nets, values, params, src, taps=taps)
+        if db < hr["target_db"]:
+            bad.append(f"{src}: the image at {fi / 1e3:.2f} kHz folds into the {hr['passband_hz'][src]:g} Hz passband "
+                       f"only {db:.1f} dB down (interpolator, ZOH and filter), under the {hr['target_db']} dB target")
         out[src] = db
+    assert not bad, "; ".join(bad)
+    if taps is not None:
+        return out
     for src, db in out.items():
         assert hr["worst_image_db"][src] == pytest.approx(db, abs=0.05), (
             f"[hub_reconstruction] worst_image_db.{src}: the netlist gives {db:.2f}")
@@ -868,6 +884,19 @@ def test_hub_reconstruction_image_attenuation(nets, values, params):
     _check_hub_reconstruction(nets, values, params)
 
 
+def test_hub_reconstruction_fires_on_sample_repetition(nets, values, params):
+    """Fix round 1: a 2x interpolator that repeats each frame sample leaves the 50 kHz + 10 kHz
+    image at 60 kHz, which folds onto DC, about 35 dB down on the photodiodes."""
+    with pytest.raises(AssertionError, match=r"A_PD1: the image at \d+\.\d\d kHz .* only 3\d\.\d dB down"):
+        _check_hub_reconstruction(nets, values, params, taps=[1.0, 1.0])
+
+
+def test_hub_reconstruction_needs_a_stated_interpolator(params):
+    """The obligation is in the TOML as taps, and they are linear interpolation's."""
+    assert params["hub_reconstruction"]["interpolator_taps"] == [0.5, 1.0, 0.5]
+    assert "linear" in params["hub_reconstruction"]["interpolator"]
+
+
 def _unfiltered(nets, values, src: str) -> dict:
     """`src`'s netlist with its reconstruction filter taken out: the INA105's +In moved onto
     `<src>_DAC` and the filter's parts dropped (the Task 4 netlist)."""
@@ -875,9 +904,12 @@ def _unfiltered(nets, values, src: str) -> dict:
     path = _trace_to_ni(nets, values, src)
     ina = next(e for e in path if e[0] == "INA")
     dac = f"{src}_DAC"
-    filt = {e[1] for e in path[: path.index(ina)] if e[0] in ("R", "OP")}
-    filt |= {r for n in {e[3] for e in path[: path.index(ina)] if e[0] == "R"} for r, _p, _f in nets[n] if r[0] == "C"}
-    bad = {n: [x for x in nodes if x[0] not in filt and not (x[0] == ina[1] and x[1] == "3")] for n, nodes in nets.items()}
+    head = path[: path.index(ina)]
+    filt = {e[1] for e in head if e[0] == "R"}
+    filt |= {r for n in {e[3] for e in head if e[0] == "R"} for r, _p, _f in nets[n] if r[0] == "C"}
+    ops = {(e[1], n) for e in head if e[0] == "OP" for n in (e[3], e[4])}     # this unit's pins only
+    bad = {n: [x for x in nodes if x[0] not in filt and (x[0], n) not in ops and not (x[0] == ina[1] and x[1] == "3")]
+           for n, nodes in nets.items()}
     bad[dac] = bad[dac] + [(ina[1], "3", "+In")]
     assert pm[ina[1]]["3"] != dac
     return bad
@@ -886,7 +918,7 @@ def _unfiltered(nets, values, src: str) -> dict:
 def test_hub_reconstruction_fires_on_the_unfiltered_acc(nets, values, params):
     """The Task 4 path, the INA105 straight on A_ACC_DAC: the image at 120 kHz folds onto DC
     with only the sinc's 16 dB against it."""
-    with pytest.raises(AssertionError, match=r"A_ACC: the image at 120\.\d\d kHz .* only 1\d\.\d dB down"):
+    with pytest.raises(AssertionError, match=r"A_ACC: the image at \d+\.\d\d kHz .* only 1\d\.\d dB down"):
         _check_hub_reconstruction(_unfiltered(nets, values, "A_ACC"), values, params)
 
 
@@ -902,7 +934,7 @@ def test_hub_reconstruction_fires_on_a_single_pole_pd(nets, values, params):
         bad[r1[3]] = [x for x in bad[r1[3]] if x[0] != r2[1]] + [x for x in nets[r2[3]] if x[0] not in (r2[1], c2)]
         bad[r2[3]] = []
         assert pm[r2[1]]
-    with pytest.raises(AssertionError, match=r"A_PD1: the image at 12\d\.\d\d kHz .* only 3\d\.\d dB down"):
+    with pytest.raises(AssertionError, match=r"A_PD1: the image at \d+\.\d\d kHz .* only 3\d\.\d dB down"):
         _check_hub_reconstruction(bad, values, params)
 
 
@@ -1660,7 +1692,7 @@ def _gpio_of(nets, values, net: str) -> int:
 
 def _check_st_tx(nets, values, params, net: str, *, enables: int = 0, if_min_ma: float | None = None,
                  vcc: str = "+5V_FIB", r_extra_ohm: float = 0.0, v_lo: float | None = None,
-                 figs: dict | None = None) -> tuple[str, str, list[str]]:
+                 figs: dict | None = None, i_floor: float | None = None) -> tuple[str, str, list[str]]:
     """One HFBR-1414TZ transmitter lit by `net` (ruling 159 (h); Task 5 adds `enables`, ruling 160):
     an AO3400A gated by `net`, its drain on the LED's cathode, then `enables` more AO3400A in
     series below it down to DGND, the LED's anode through the drive resistor to +5V_FIB, a gate
@@ -1702,9 +1734,12 @@ def _check_st_tx(nets, values, params, net: str, *, enables: int = 0, if_min_ma:
     figs = tx if figs is None else figs
     i_max = (hi - tx["vf_min_v"]) / (r_ohm * (1 - tol)) * 1e3
     i_min = (lo - tx["vf_max_v"]) / (r_ohm * (1 + tol) + len(chain) * tx["q_rds_on_max_ohm"] + r_extra_ohm) * 1e3
-    assert i_min >= tx["if_guaranteed_ma"], (
+    # Fix round 1: the spare ST transmitter passes `i_floor`, p.15's 43 mA design point for an
+    # edge or level line ([fiber_spares]); every other transmitter is held to the 60 mA rows.
+    floor = tx["if_guaranteed_ma"] if i_floor is None else i_floor
+    assert i_min >= floor, (
         f"{u}: {rd} ({values[rd]}) gives {i_min:.1f} mA at the worst corner, under the "
-        f"{tx['if_guaranteed_ma']:g} mA at which the output power and OPB are guaranteed (+5V_FIB at {lo:g} V)")
+        f"{floor:g} mA at which the output power and OPB are guaranteed (+5V_FIB at {lo:g} V)")
     assert i_max < tx["if_dc_abs_max_ma"], f"{u}: up to {i_max:.1f} mA, over the {tx['if_dc_abs_max_ma']:g} mA absolute maximum"
     p_w = (i_max / 1e3) ** 2 * r_ohm * (1 - tol)
     assert p_w <= figs["r_drive_dissipation_max_w"] + 5e-4, f"{rd}: {p_w:.3f} W, over its section's figure"
@@ -2090,10 +2125,41 @@ def test_st_receivers_dark_and_unpowered_levels(nets, values, params):
     assert lv["status"]["rail"] == "+3V3" and lv["status"]["unpowered"] == "HIGH"
     js = params["juicer_status_pullup"]
     assert round(lv["status"]["v_dark"], 3) == js["v_dark_worst_v"], "[juicer_status_pullup] v_dark_worst_v is stale"
+    _check_status_dark_corners(values, params)
     st = params["st_rx_pullups"]
     lo, hi = st["rail_v"]["+3V3"]
     assert round((lo - params["sn74lvc541a"]["v_ih_min_v"] - st["guard_v"]) / (st["rx_ioh_max_ua"] + js["reader_leak_ua"]) * 1e6) == js["r_max_ohm"]
     assert js["r_min_ohm"] <= _ohms(values["R321"]) <= js["r_max_ohm"] and round(hi / 8e-3) == js["r_min_ohm"]
+
+
+def _check_status_dark_corners(values, params) -> dict:
+    """Fix round 1: the status line's dark level at two named corners, R321 at +1 % in both.
+    The board's: its own +3V3 minimum, 3.235 V ([st_rx_pullups] rail_v), with the receiver's
+    250 uA and U7's 5 uA. wl-juicer draft 2.2's (section 2.2, "dark >= 2.58 V"): its 3.3 V +-5 %,
+    3.135 V, with the receiver's 250 uA alone. Both over V_IH 2.0 V + the 0.15 V guard."""
+    js, st = params["juicer_status_pullup"], params["st_rx_pullups"]
+    r = _ohms(values["R321"]) * 1.01
+    leak = st["rx_ioh_max_ua"] * 1e-6
+    got = {"board": st["rail_v"]["+3V3"][0] - r * (leak + js["reader_leak_ua"] * 1e-6),
+           "draft": js["draft_rail_min_v"] - r * leak}
+    assert round(got["board"], 3) == js["v_dark_worst_v"], f"[juicer_status_pullup] v_dark_worst_v: {got['board']:.3f}"
+    assert round(got["draft"], 2) == js["v_dark_draft_corner_v"], (
+        f"[juicer_status_pullup] v_dark_draft_corner_v is stale: the draft's corner gives {got['draft']:.3f} V")
+    floor = params["sn74lvc541a"]["v_ih_min_v"] + st["guard_v"]
+    assert min(got.values()) >= floor, f"JUICER_STATUS dark at {min(got.values()):.3f} V, under {floor} V"
+    return got
+
+
+def test_status_dark_corners(values, params):
+    got = _check_status_dark_corners(values, params)
+    assert got["board"] > got["draft"] > 2.15
+
+
+def test_status_dark_corners_fire_on_the_board_figure_quoted_as_the_drafts(values, params):
+    """The report's first figure, 2.67 V, quoted at the draft's corner: the draft's corner gives 2.5795 V."""
+    p = dict(params) | {"juicer_status_pullup": dict(params["juicer_status_pullup"]) | {"v_dark_draft_corner_v": 2.67}}
+    with pytest.raises(AssertionError, match=r"the draft's corner gives 2\.579 V"):
+        _check_status_dark_corners(values, p)
 
 
 def test_st_receivers_fire_without_a_pullup(nets, values, params):
@@ -3071,10 +3137,20 @@ def _fault_table(text: str) -> dict[str, str]:
     return rows
 
 
+def _cells(line: str) -> list[str]:
+    return [c.strip() for c in line.strip().strip("|").split("|")]
+
+
 def _check_juicer_fault_table(nets, values, params, text: str) -> None:
     rows = _fault_table(text)
     missing = [r for r in FAULT_ROWS if r not in rows]
     assert not missing, f"constraints.md's fault table lacks rows {missing}"
+    # Fix round 1: every row has the header's cells (a merged cell empties the last column).
+    i = text.index("## 13. Juicer fiber links: the fault table")
+    header = next(line for line in text[i:].splitlines() if line.startswith("| Case"))
+    width = len(_cells(header))
+    short = {case: len(_cells(line)) for case, line in rows.items() if len(_cells(line)) != width}
+    assert not short, f"fault-table rows with a cell count other than the header's {width}: {short}"
     lv = _check_st_receivers_dark_and_unpowered_levels(nets, values, params)
     # Board off: the reward dark, held by fitted parts.
     _check_reward_tx_dark_when_off(nets, values, params)
@@ -3108,6 +3184,16 @@ def test_juicer_fault_table_fires_on_a_missing_row(nets, values, params):
     rows = _fault_table(text)
     with pytest.raises(AssertionError, match=r"lacks rows \['Pulled fiber'\]"):
         _check_juicer_fault_table(nets, values, params, text.replace(rows["Pulled fiber"] + "\n", ""))
+
+
+def test_juicer_fault_table_fires_on_a_merged_cell(nets, values, params):
+    """The Board off row with its Witness and Status cells run together: 4 cells for 5."""
+    text = CONSTRAINTS.read_text()
+    line = _fault_table(text)["Board off"]
+    c = _cells(line)
+    merged = "| " + " | ".join(c[:2] + [c[2] + " " + c[3]] + c[4:]) + " |"
+    with pytest.raises(AssertionError, match=r"cell count other than the header's 5: \{'Board off': 4\}"):
+        _check_juicer_fault_table(nets, values, params, text.replace(line, merged))
 
 
 def test_juicer_fault_table_fires_on_a_second_path_to_the_led(nets, values, params):
@@ -3332,21 +3418,61 @@ def test_hub_optical_budget_fires_at_50_m(params):
         _check_hub_optical_budget(bad)
 
 
+def _hub_sampling(o: dict, t: dict, r: dict, length_m: float, line_rate_mbd: float) -> tuple[float, int, str]:
+    """Fix round 1 (the controller's ruling: the PIO UART receiver resyncs on the start bit only).
+    Every sample of a character is timed from the start bit's falling edge, so the receiver's
+    sample clock walks against the sender's bit clock across all `bits_per_char` bits (start, 8
+    data, stop) at the two crystals' summed tolerance. Times from the start edge at the receiver:
+    the PIO sees it up to one sample late (its 2-cycle input synchroniser delays the edge and the
+    samples alike, so it cancels), and samples bit k (sample_after_edge + oversample x k) samples
+    later. Bit k's sample must fall after the transition that opens it and before the one that
+    closes it. Falling edges are the reference; rising edges move against them by the pulse-width
+    distortion, the 1st-pulse figures on both parts (Tx p.9, Rx p.10) and the length term, so a
+    transition that opens a bit may come up to `late` ns late and one that closes it up to `early`
+    ns early. Returns (worst margin in ns, the bit, which side)."""
+    bit = 1e3 / line_rate_mbd
+    div = o["pio_clock_mhz"] / (line_rate_mbd * o["oversample"])
+    assert abs(div - round(div)) < 1e-9 and div >= 1, f"PIO divider {div:.3f} is not an integer"
+    ts = bit / o["oversample"]
+    late = t["pwd_first_ns"][1] + r["pwd_init_ns"][1]
+    early = -(t["pwd_first_ns"][0] + r["pwd_init_ns"][0] - length_m / 10 * r["pwd_per_10m_ns"])
+    worst = (math.inf, -1, "")
+    # Both directions: the sender's crystal sets the bit, the receiver's the sample (board -> hub
+    # ticks and commands, hub -> board data), each end off by up to its tolerance either way.
+    for k, (tx_ppm, rx_ppm) in itertools.product(range(o["bits_per_char"]), (
+            (o["crystal_ppm_board"], o["crystal_ppm_hub"]), (o["crystal_ppm_hub"], o["crystal_ppm_board"]))):
+        et, er = tx_ppm * 1e-6, rx_ppm * 1e-6
+        n = o["sample_after_edge"] + o["oversample"] * k
+        first = n * ts * (1 - er)                    # detected at once, a fast receiver
+        last = (n + 1) * ts * (1 + er)               # detected one sample late, a slow receiver
+        opens = k * bit * (1 + et) + (late if k else 0.0)   # the start edge itself is the reference
+        closes = (k + 1) * bit * (1 - et) - early
+        for m, side in ((first - opens, f"bit {k}: the PIO samples as early as {first:.2f} ns, before the bit opens ({opens:.2f} ns)"),
+                        (closes - last, f"bit {k}: the PIO samples up to {last:.2f} ns after the start edge, past the bit's end ({closes:.2f} ns)")):
+            if m < worst[0]:
+                worst = (m, k, side)
+    return worst
+
+
 def _check_hub_timing(params) -> float:
+    """The hub link's bit timing at 25 MBd and at the 12.5 MBd fallback (wl-xhub
+    docs/superpowers/specs/2026-12-19-wl-xhub-design.md section 8, format v1.1: `LINK_BAUD` a
+    named constant in both firmwares, 12.5 MBd the fallback), with start-bit-only resync over a
+    whole 8N1 character (_hub_sampling)."""
     t, r, o = params["afbr_1624z"], params["afbr_2624z"], params["hub_link_timing"]
     l = params["hub_link_optical"]["length_max_m"]
-    assert o["line_rate_mbd"] <= min(t["data_rate_max_mbd"], 50.0)
-    div = o["pio_clock_mhz"] / (o["line_rate_mbd"] * o["oversample"])
-    assert abs(div - round(div)) < 1e-9 and div >= 1, f"PIO divider {div:.3f} is not an integer"
-    bit = 1e3 / o["line_rate_mbd"]
-    ts = bit / o["oversample"]
-    shortest = bit + t["pwd_first_ns"][0] + r["pwd_init_ns"][0] - l / 10 * r["pwd_per_10m_ns"]
-    latest = (o["sample_after_edge"] + 1) * ts
-    margin = shortest - latest
-    assert margin >= o["margin_floor_ns"], (
-        f"hub link at {o['line_rate_mbd']} MBd: the PIO samples {latest:.2f} ns after an edge, past the shortest pulse ({shortest:.2f} ns)")
-    assert round(margin, 2) == o["margin_ns"], f"[hub_link_timing] margin_ns is stale: {margin:.2f}"
-    return margin
+    assert o["resync"] == "start bit only", f"[hub_link_timing] resync {o['resync']!r}: the model is start-bit-only"
+    got = {}
+    for rate in (o["line_rate_mbd"], o["fallback_rate_mbd"]):
+        assert rate <= min(t["data_rate_max_mbd"], 50.0)
+        margin, k, why = _hub_sampling(o, t, r, l, rate)
+        assert margin >= o["margin_floor_ns"], f"hub link at {rate:g} MBd, {why}"
+        got[rate] = margin
+    assert round(got[o["line_rate_mbd"]], 2) == o["margin_ns"], (
+        f"[hub_link_timing] margin_ns is stale: {got[o['line_rate_mbd']]:.2f}")
+    assert round(got[o["fallback_rate_mbd"]], 2) == o["fallback_margin_ns"], (
+        f"[hub_link_timing] fallback_margin_ns is stale: {got[o['fallback_rate_mbd']]:.2f}")
+    return got[o["line_rate_mbd"]]
 
 
 def test_hub_timing(params):
@@ -3354,10 +3480,27 @@ def test_hub_timing(params):
 
 
 def test_hub_timing_fires_at_4x_oversampling_late(params):
-    """Sampling 5 of 6 samples after the edge: 40.0 ns, past a 29.95 ns pulse."""
+    """Sampling 5 of 6 samples after the edge: every bit fails; the stop bit's sample, up to
+    400.03 ns, is past its 389.92 ns end by the most."""
     bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
     bad["hub_link_timing"]["sample_after_edge"] = 5
-    with pytest.raises(AssertionError, match=r"samples 40\.00 ns after an edge, past the shortest pulse \(29\.95 ns\)"):
+    with pytest.raises(AssertionError, match=r"at 25 MBd, bit 9: the PIO samples up to 400\.03 ns after the start edge, past the bit's end \(389\.92 ns\)"):
+        _check_hub_timing(bad)
+
+
+def test_hub_timing_fires_on_a_one_percent_clock(params):
+    """A hub on a +-1 % clock (a free-running oscillator, no crystal): by the stop bit its samples
+    have walked about 4 ns, past the bit's end. The break-even is about 8,200 ppm for the pair."""
+    bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
+    bad["hub_link_timing"]["crystal_ppm_hub"] = 10000.0
+    with pytest.raises(AssertionError, match=r"at 25 MBd, bit 9: the PIO samples up to 3\d\d\.\d\d ns after the start edge, past the bit's end"):
+        _check_hub_timing(bad)
+
+
+def test_hub_timing_needs_start_bit_only_resync(params):
+    bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
+    bad["hub_link_timing"]["resync"] = "every edge"
+    with pytest.raises(AssertionError, match=r"the model is start-bit-only"):
         _check_hub_timing(bad)
 
 
@@ -3455,13 +3598,59 @@ def _check_fiber_spares(nets, values, params, dnp: set[str]) -> dict:
     _afbr_supply(nets, pm, values, params["afbr_2624z"], vl_rx, "+3V3_FIB")
     (pd,) = _bridge(nets, pm, "SPARE_VL_TX", "DGND")
     assert values[pd] == params["afbr_1624z"]["data_in_pulldown"]
-    _check_st_tx(nets, values, params, "SPARE_ST_TX")
+    sp_tx = params["hfbr_1414tz"]
+    _check_st_tx(nets, values, params, "SPARE_ST_TX", figs=sp["st_tx"], i_floor=sp["st_tx_if_min_ma"],
+                 v_lo=min(sp_tx["supply_v"][0], sp["all_fitted_r1max_corner_v"]))
     st_rx = [r for r, _p, _f in nets["SPARE_ST_RX"] if values.get(r) == RX_VALUE][0]
     rx = params["hfbr_2412tz"]
     assert pm[st_rx][rx["vcc_pin"]] == "+5V_FIB"
     (pu,) = _bridge(nets, pm, "SPARE_ST_RX", "+3V3_FIB")
     assert _ohms(values[pu]) == rx["pullup_ohms"], f"SPARE_ST_RX: pull-up {values[pu]}"
     return {"refs": found}
+
+
+def _check_spare_st_tx_drive(nets, values, params) -> dict:
+    """Fix round 1 (the controller's ruling on concern 8): the spare ST transmitter is sized for an
+    edge or level line, not the reward's 60 mA, so that F6 holds 1.5x with every spare fitted
+    (test_netlist test_fib_spares_fitted). Its resistor, read from the netlist, gives IF >= p.15's
+    43 mA design point at the worst corner: the lower of the HFBR envelope's 4.75 V and +5V_FIB's
+    all-fitted R_1max corner, VF at its 60 mA maximum (p.20; lower at 43 mA), R high by its
+    tolerance and TCR, the AO3400A's RDS(on) in series. The light then reaches the far receiver
+    over the stated run ([juicer_fiber]: 50/125, 100 m): PT50 min at 60 mA (p.21) less p.15's
+    -1.55 dB at 43 mA (Figure 10, typical), Figure 5's 2.7 dB/km and p.15's 1.5 dB of aging, at or
+    over the receiver's -24 dBm (p.26). The margin left is for inline matings."""
+    sp, tx, rt, ac = params["fiber_spares"], params["hfbr_1414tz"], params["reward_tx"], params["yageo_ac2010"]
+    pm = _pinmap(nets)
+    u = sp["st_tx_ref"]
+    assert values.get(u) == "HFBR-1414TZ", f"[fiber_spares] st_tx_ref {u} is {values.get(u)}"
+    (rd,) = [r for r, _p, _f in nets[pm[u]["2"]] if r.startswith("R")]
+    r_ohm = _ohms(values[rd])
+    tol = tx["r_tol"] + ac["tcr_ppm_per_c"] * 1e-6 * ac["tcr_span_c"]
+    v_low = min(tx["supply_v"][0], sp["all_fitted_r1max_corner_v"])
+    i_min = (v_low - tx["vf_max_v"]) / (r_ohm * (1 + tol) + tx["q_rds_on_max_ohm"]) * 1e3
+    i_max = (tx["supply_v"][1] - tx["vf_min_v"]) / (r_ohm * (1 - tol)) * 1e3
+    assert i_min >= sp["st_tx_if_min_ma"], (
+        f"{rd} ({values[rd]}) gives the spare ST transmitter {i_min:.1f} mA at {v_low} V, under p.15's "
+        f"{sp['st_tx_if_min_ma']:g} mA design point")
+    assert i_max < tx["if_dc_abs_max_ma"], f"{rd}: up to {i_max:.1f} mA, over the {tx['if_dc_abs_max_ma']:g} mA absolute maximum"
+    pr = (rt["pt50_min_dbm_full_temp_60ma"] + sp["st_tx_power_at_if_min_db"]
+          - sp["fiber_db_per_km"] * sp["run_m"] / 1e3 - tx["led_aging_loss_db"])
+    margin = pr - rt["prl_dbm"][0]
+    assert margin >= 0, f"the spare ST link delivers {pr:.2f} dBm over {sp['run_m']:g} m, under the receiver's {rt['prl_dbm'][0]} dBm"
+    assert sp["st_tx_i_min_ma"] == pytest.approx(i_min, abs=0.05), f"[fiber_spares] st_tx_i_min_ma: the netlist gives {i_min:.2f}"
+    assert sp["st_tx_link_margin_db"] == pytest.approx(margin, abs=0.01), f"[fiber_spares] st_tx_link_margin_db: {margin:.2f}"
+    return {"i_min": i_min, "i_max": i_max, "margin": margin}
+
+
+def test_spare_st_tx_drive(nets, values, params):
+    got = _check_spare_st_tx_drive(nets, values, params)
+    assert got["i_min"] >= 43.0 and got["margin"] >= 0
+
+
+def test_spare_st_tx_drive_fires_on_a_weak_drive(nets, values, params):
+    """75 ohm: about 35 mA at the corner, under the 43 mA design point."""
+    with pytest.raises(AssertionError, match=r"R346 \(75\) gives the spare ST transmitter 3\d\.\d mA"):
+        _check_spare_st_tx_drive(nets, dict(values) | {"R346": "75"}, params)
 
 
 def test_fiber_spares(nets, values, params, dnp_refs):

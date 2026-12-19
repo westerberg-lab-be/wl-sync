@@ -498,7 +498,7 @@ by this section, the part the BOMs order (1206L110THYR), since task 13's check a
 v_nom_v = 5.0
 tol_v = 0.10
 v_v = [4.90, 5.10]
-i_min_a = 1.5                    # from 0 to at least 1.5 A: [plus5v_budget] 0.610 A + [plus5v_fib_budget] 0.552 A = 1.163 A, 1.29x
+i_min_a = 1.5                    # from 0 to at least 1.5 A: [plus5v_budget] 0.610 A + [plus5v_fib_budget] 0.498 A = 1.109 A, 1.35x (0.552 A, 1.29x, before Task 5b)
 # The supply's current limit (ruling 161 (m), Task 6 concern 7; fix round 1 per the controller): a
 # foldback or hiccup limit, whose average current into a short is at most [sqd50p04]
 # steady_short_max_a, 1.2 A, the steady body-diode current Q9 and Q10 carry from 85 C on 1 in^2 of
@@ -1120,8 +1120,9 @@ rated_voltage_v = 60.0
 # ground (parametric-audit.md, the ruling that the shield bonds through the metal shell). Five
 # positions, all used. tests/hardware/test_netlist.py test_m12_contact_current checks J1 against it.
 pin_map = { "1" = "P12_RAW", "2" = "N12_RAW", "3" = "P5_RAW", "4" = "AGND", "5" = "AGND" }
-# Pin 3 carries both +5 V branches: [plus5v_budget] 610.4 mA (609.4 before fix round 1, 642.2 with D3) + [plus5v_fib_budget] 552.3 mA (543.5 with R324 at 43 ohm). The
-# ground pins are checked as if one carried every return (1.76 A; 1.75 A with R324 at 43 ohm, 1.78 A with D3). [engineering judgment] the
+# Pin 3 carries both +5 V branches: [plus5v_budget] 610.4 mA (609.4 before fix round 1, 642.2 with D3) + [plus5v_fib_budget] 498.25 mA
+# = p5_contact_ma 1108.6 mA (552.3 mA of +5V_FIB, 1162.7 in all, before Task 5b moved the hub link to the AFBR pair). The
+# ground pins are checked as if one carried every return (1.72 A; 1.78 A before Task 5b). [engineering judgment] the
 # fuses' 1.5x floor.
 contact_margin_floor = 1.5
 p5_contact_ma = 1108.6
@@ -2542,7 +2543,7 @@ ni_accuracy_v = 0.001201         # [ni_x_ai] accuracy_single_reading_uv_5v, +-5 
 # -4.7736 (the 0.1 % difference receiver, +-0.2 % gain, and three OPA4197 stages); A_ACC, A_AMB,
 # A_JOY_X, A_JOY_Y -4.9515 / -4.7653 (INA105 gain error and offset; task 5b item 5: the Sallen-Key
 # follower ahead of the INA105 takes away the switch's 50 k load and adds its offset, from
-# -4.9501 / -4.7652); A_PD1, A_PD2 -4.9546 / -4.7623 (the second pole's 10k adds 50 uV). The reference sets every sentinel figure. Each includes the switch's on-resistance into
+# -4.9501 / -4.7652); A_PD1, A_PD2 -4.9546 / -4.7624 (the second pole's 15k adds 75 uV). The reference sets every sentinel figure. Each includes the switch's on-resistance into
 # the stage's load (20 k for the mics, none since task 5b item 5 for the rest) and the
 # PXIe-6353's 1.20 mV for one reading.
 # Margins: 39.0 mV under the threshold for the sentinel, 126.4 mV over it for a clamped sample.
@@ -2565,7 +2566,15 @@ frame_hz = 50000.0               # the image's f spans the frame's band, 0 .. 25
 ni_rate_hz = 60000.0
 image_orders = 10                # n = 1..10: past 1 MHz the sinc's envelope alone is > 30 dB down
 grid_points = 40                 # points across each folding interval, ends included
-target_db = 40.0                 # the brief's target, ZOH sinc and filter together
+target_db = 40.0                 # the brief's target, interpolator, ZOH sinc and filter together
+# FIRMWARE OBLIGATION (fix round 1, ruling 162 (f)): the 2x interpolator from the 50 kS/s frames to
+# the 100 kS/s DAC updates is at least linear: zero insertion, then taps [0.5, 1, 0.5] at 100 kS/s,
+# |H| = cos^2(pi f / 100 kHz). Its images sit at 50 kHz +- f. Sample repetition ([1, 1], |cos|) is
+# not enough: the 50 kHz + 10 kHz image at 60 kHz folds onto DC 35 dB down on the photodiodes (the
+# reviewer's figure; the test's control) and the mics' 40 kHz image 35.2 dB. A better interpolator
+# only adds attenuation.
+interpolator = "linear, 2x"
+interpolator_taps = [0.5, 1.0, 0.5]
 # The passband each image must not land in (brief, item 5): ACC ~10 Hz and DC-flat; joystick X/Y
 # 200 Hz; ambient <= 50 Hz; PD1/PD2 ~10 kHz; the mics the PI's 20 kHz (AMD1 goal 1, unchanged).
 passband_hz = { A_ACC = 10.0, A_JOY_X = 200.0, A_JOY_Y = 200.0, A_AMB = 50.0, A_PD1 = 10000.0, A_PD2 = 10000.0, A_MIC = 20000.0, A_MIC2 = 20000.0 }
@@ -2590,23 +2599,26 @@ slew_v_per_us = { "INA105KU" = 2.0, "OPA4192IDR" = 20.0, "OPA4197IDR" = 14.0 }
 acc_level_v = 0.25               # the brief's highest accelerometer level that must stay exact
 acc_dc_error_limit_mv = 2.5      # "well under the 25 mV": a tenth of it ([engineering judgment])
 # Results (reproduced by the tests to the stated tolerance):
-# The least attenuation of any image folding into the passband, ZOH and filter, every R and C at
-# the tolerance edge that lifts the poles (dB; to 0.05). Nominal parts: 58.1 / 58.1 / 58.1 / 58.1,
-# 45.3, 56.7. Where: ACC 120.01 kHz (a 20.01 kHz frame component), JOY 120.20, AMB 120.05, PD
-# 125.00 (25 kHz, folding to 5 kHz), the mics 75.00 (25 kHz below 100 kHz, folding to 15 kHz).
-# Without the filters: 16.1 dB on ACC, JOY and AMB (the sinc alone at 120 kHz); 33.6 dB nominal on
-# the photodiodes with R39/C49 alone. Task 4's mics were already filtered and are unchanged.
-worst_image_db = { A_ACC = 57.01, A_JOY_X = 56.98, A_JOY_Y = 56.98, A_AMB = 57.00, A_PD1 = 43.83, A_PD2 = 43.83, A_MIC = 54.86, A_MIC2 = 54.86 }
+# The least attenuation of any image folding into the passband, the linear interpolator, ZOH and
+# filter, every R and C at the tolerance edge that lifts the poles (dB; to 0.05). Nominal parts:
+# ACC 56.2, JOY 56.0, AMB 56.2, PD 42.1, mics 47.2. Where (fix round 1, the interpolator's 50 kHz
+# images included): ACC 60.01 kHz (50 kHz + a 10.01 kHz frame component, folding onto DC), JOY
+# 60.20, AMB 60.05, PD 70.00 (50 kHz + 20 kHz, folding to the 10 kHz edge), mics 40.00 (50 kHz -
+# 10 kHz, folding to 20 kHz). Task 5b's figures, the DAC's images alone (an ideal interpolator):
+# 57.0, 57.0, 57.0, 43.8, 54.9. Without the filters: 16.1 dB on ACC, JOY and AMB (the sinc alone at
+# 120 kHz); 33.6 dB nominal on the photodiodes with R39/C49 alone. The PD's second pole is 15k
+# since fix round 1 (10k left 37.7 dB at 70 kHz with the linear interpolator).
+worst_image_db = { A_ACC = 55.14, A_JOY_X = 54.93, A_JOY_Y = 54.93, A_AMB = 55.10, A_PD1 = 40.63, A_PD2 = 40.63, A_MIC = 45.37, A_MIC2 = 45.37 }
 # Droop at the passband edge, every R and C at the tolerance edge that lowers the poles (dB; to
-# 0.01). Nominal: ACC, AMB 0.0000, JOY 0.0003, PD -2.28 (R39/C49 alone: -1.67), mics -3.07 (the
+# 0.01). Nominal: ACC, AMB 0.0000, JOY 0.0003, PD -2.70 (R39/C49 alone: -1.67), mics -3.07 (the
 # 20 kHz Butterworth's own corner, unchanged). The ACC/JOY/AMB filter is a 10.7 kHz Sallen-Key
 # against passbands of 10-200 Hz: flat to < 0.001 dB.
-droop_db = { A_ACC = 0.0, A_JOY_X = 0.0, A_JOY_Y = 0.0, A_AMB = 0.0, A_PD1 = -2.652, A_PD2 = -2.652, A_MIC = -4.060, A_MIC2 = -4.060 }
+droop_db = { A_ACC = 0.0, A_JOY_X = 0.0, A_JOY_Y = 0.0, A_AMB = 0.0, A_PD1 = -3.119, A_PD2 = -3.119, A_MIC = -4.060, A_MIC2 = -4.060 }
 # When the sentinel reaches -4.90 V at the NI after a POR (ms; to 0.002): the 4.58 ms exposure,
 # the switch's 0.24 us, the filter's settling into the margin (ACC/JOY/AMB 46.0 us, overshoot
-# 5.6 %; PD 68.6 us; mics 87.0 us) and the step at each active stage's slew rate (6.0 / 0.5 /
+# 5.6 %; PD 74.2 us; mics 87.0 us) and the step at each active stage's slew rate (6.0 / 0.5 /
 # 2.6 us). The gate's limit is 5.0 ms ([sentinel_gate] t_w_limit_ms): 0.33 ms to spare at worst.
-sentinel_reached_ms = { A_ACC = 4.6319, A_JOY_X = 4.6319, A_JOY_Y = 4.6319, A_AMB = 4.6319, A_PD1 = 4.6490, A_PD2 = 4.6490, A_MIC = 4.6696, A_MIC2 = 4.6696 }
+sentinel_reached_ms = { A_ACC = 4.6319, A_JOY_X = 4.6319, A_JOY_Y = 4.6319, A_AMB = 4.6319, A_PD1 = 4.6546, A_PD2 = 4.6546, A_MIC = 4.6696, A_MIC2 = 4.6696 }
 # The accelerometer at 0.25 V, worst case: INA105 gain error 0.025 % (0.06 mV) and the path's
 # offset 1.95 mV (the INA105's offset and drift 1.70, the new OPA4192 Sallen-Key 75 uV and 5 nA
 # through 20k, the NI buffer 75 uV). The new stage adds 0.18 mV. Not the NI's own accuracy,
@@ -3103,8 +3115,8 @@ p5v_fib_ma = { R301 = [76.744, 85.992], R305 = [0.000, 0.000], R306 = [0.000, 0.
 # +3V3_FIB: 36.18 / 91.62 -> 25.23 / 77.36 mA, and U79's share of +5V_FIB falls with it.
 p3v3_fib_typ_ma = 62.98          # +3V3_FIB, the sum of p3v3_fib_ma
 p3v3_fib_max_ma = 133.54
-p5v_fib_typ_ma = 368.32          # +5V_FIB, the sum of p5v_fib_ma (U79 carries +3V3_FIB); 416.58 with R324 at 43 ohm, 423.56 at 5.075 V typical
-p5v_fib_max_ma = 498.25          # 543.48 with R324 at 43 ohm (ruling 161 (m))
+p5v_fib_typ_ma = 368.32          # +5V_FIB, the sum of p5v_fib_ma (U79 carries +3V3_FIB); 360.45 with R324 at 43 ohm (416.58 before Task 5b)
+p5v_fib_max_ma = 498.25          # 489.43 with R324 at 43 ohm (543.48 before Task 5b; ruling 161 (m))
 # F6 (1206L110THYR, the F4 part): 0.965 A at 35 C ([plus5v_budget]'s interpolation).
 f6_margin_floor = 1.5            # the board's floor for every fuse
 f6_margin = 1.937               # 0.965 / 0.49825
@@ -3206,7 +3218,15 @@ reader = "SN74LVC541APW"         # U7 channel 4 (taskpc-digital)
 reader_leak_ua = 5.0             # SCAS298O p.7, II
 r_max_ohm = 4255.0
 r_min_ohm = 421.0
-v_dark_worst_v = 2.668           # 3.235 - 2.222k x 255 uA, against 2.0 + 0.15 = 2.15 V (2.568 V at 3.135 V)
+# The dark level at two named corners (fix round 1; R +1 % in both, test_status_dark_corners).
+# The board's: its own +3V3 minimum 3.235 V, the receiver's 250 uA plus U7's 5 uA:
+# 3.235 - 2.222k x 255 uA = 2.668 V. wl-juicer draft 2.2's, section 2.2: its 3.3 V +-5 % rail,
+# 3.135 V, the receiver's 250 uA alone: 3.135 - 2.222k x 250 uA = 2.5795 V, the draft's "dark >=
+# 2.58 V" (2.568 V with U7's 5 uA added at that rail). The board's rail never goes under 3.235 V,
+# so 2.67 V is this board's figure and 2.58 V is the contract's; both are over 2.0 + 0.15 = 2.15 V.
+v_dark_worst_v = 2.668           # the board's corner
+draft_rail_min_v = 3.135         # wl-juicer draft 2.2: 3.3 V -5 %
+v_dark_draft_corner_v = 2.58     # the draft's corner
 # Lit: VOL 0.5 V at 8 mA (AV02-0176EN p.26), at 1.55 mA here, against U7's VIL 0.8 V: 0.30 V of margin.
 v_lit_margin_v = 0.30
 document = "wl-juicer docs/fiber-interface-draft.md 2.2 (9e935a2); TI SCAS298O"
@@ -3340,22 +3360,43 @@ margin_db = 11.15
 feeds = ["Task 5b"]
 
 [hub_link_timing]
-# Task 5b item 3: the hub link at 25 MBd, the controller's brief. The sensor hub's link format
-# (wl-xcon .superpowers/sensor-hub/link-format-v0.md line 3, read 2026-12-19) states 12.5 MBd NRZ, 8N1,
-# light = logic 1 (the idle line is lit), and asks in its open question 1 whether to go to 25 MBd
-# with 6x oversampling; the board is checked at 25 MBd, which covers 12.5 MBd. U78's PIO samples at
-# 6x from its 150 MHz system clock: 150 / (25 x 6) = 1, an integer divider. A bit is 40 ns, a sample
-# 6.67 ns. The PIO sees an edge up to one sample late and samples 3 samples after it, so 20.0 to
-# 26.7 ns after the true edge, resynchronising on every edge. The shortest pulse is 40 + Tx PWD
-# first pulse -5 + Rx PWDinit -5 - 5 m x 0.1 ns / 10 m = 29.95 ns (p.9, p.10, the first pulses, the
-# worst case), so the sample falls 3.28 ns or more inside it. Rise and fall (5 ns each) are inside
-# the PWD figures, which are measured at the 50 % threshold. A bench item: the PIO's own edge
-# detection is taken as one sample, [engineering judgment].
+# Task 5b item 3, re-cited in fix round 1. The link format is wl-xhub's
+# docs/superpowers/specs/2026-12-19-wl-xhub-design.md section 8, format v1.1 (accepted by wl-sync,
+# 2026-12-19; read at wl-xhub 48b7ec9): NRZ, 8N1 (start, 8 data bits LSB first, stop), light =
+# logic 1 so the idle line is lit, 25 MBd both ways as a named constant LINK_BAUD in both firmwares,
+# 12.5 MBd the fallback; a 23-byte frame (7 + 2 x 8 channels), CRC-16 polynomial 0x1021 init 0xFFFF
+# (the spec's "CRC-16/CCITT"; CRC-16/IBM-3740 in the CRC catalogue). wl-xcon's link-format-v0.md is
+# retired. U78's PIO samples at 6x from its 150 MHz system clock: 150 / (25 x 6) = 1, an integer
+# divider (2 at 12.5 MBd). A bit is 40 ns, a sample 6.67 ns.
+# FIRMWARE ASSUMPTION (fix round 1, the controller's ruling): the PIO UART receiver resyncs on the
+# start bit only. It waits for the start bit's falling edge, sees it up to one sample late (the
+# PIO's 2-cycle input synchroniser delays the edge and every sample alike, so it cancels), and
+# then samples bit k at (3 + 6k) samples, k = 0 (start) to 9 (stop), with no further alignment. So
+# the receiver's sample clock walks against the sender's bit clock for 10 bits, at both ends'
+# crystal error. The crystals: the board's Y1 is the ABM8-272-T3, +-30 ppm tolerance, +-30 ppm
+# stability, +-5 ppm first-year aging (RP2350 datasheet section 8.2.1.1, Table 629): +-65 ppm. The
+# hub's is not named in wl-xhub's spec; it is an RP2354A (section 7), taken on the same
+# recommended crystal, +-65 ppm [engineering judgment; a requirement to hand wl-xhub]. Edges:
+# falling edges are the reference; a rising edge moves against them by the pulse-width distortion,
+# the 1st-pulse figures (Tx -5..+3 ns p.9, Rx -5..+8 ns p.10, -0.1 ns per 10 m), so a transition
+# opening a bit comes up to 11 ns late and one closing it up to 10.05 ns early. Rise and fall (5 ns
+# each) are inside the PWD figures, which are measured at the 50 % threshold. The worst sample is
+# the stop bit's, the receiver slow and the sender fast: (57 + 1) x 6.667 x (1 + 65e-6) = 386.69 ns
+# against 400 x (1 - 65e-6) - 10.05 = 389.92 ns, 3.23 ns inside (3.28 ns with every edge resynced,
+# so the 10 bits' crystal walk costs 0.05 ns). At the 12.5 MBd fallback, 16.51 ns. A clock pair
+# would have to be off by about 8,200 ppm in sum to close the 25 MBd margin. A bench item: the
+# PIO's own edge detection is taken as one sample, [engineering judgment].
 line_rate_mbd = 25.0
+fallback_rate_mbd = 12.5
 pio_clock_mhz = 150.0
 oversample = 6
 sample_after_edge = 3
-margin_ns = 3.28
+resync = "start bit only"
+bits_per_char = 10
+crystal_ppm_board = 65.0
+crystal_ppm_hub = 65.0
+margin_ns = 3.23
+fallback_margin_ns = 16.51
 margin_floor_ns = 0.0
 feeds = ["Task 5b"]
 
@@ -3363,22 +3404,42 @@ feeds = ["Task 5b"]
 # Rev B three-sided Task 5b item 4 (2026-12-19, ruling 162 (e)): spare fiber positions on spare U78 FT
 # GPIOs, wired as their fitted equivalents and every part DNP ("spare, DNP"): U111 AFBR-1624Z on
 # SPARE_VL_TX (GPIO9) with L5, C248-C250 and R345; U112 AFBR-2624Z on SPARE_VL_RX (GPIO14) with L6,
-# C251-C253; U113 HFBR-1414TZ on SPARE_ST_TX (GPIO15) with R346 (43 ohm), Q11 and R347; U114
+# C251-C253; U113 HFBR-1414TZ on SPARE_ST_TX (GPIO15) with R346 (59 ohm since fix round 1), Q11 and R347; U114
 # HFBR-2412TZ on SPARE_ST_RX (GPIO23) with C254 and R348 (470 ohm to +3V3_FIB). Unfitted, each spare
 # line is U78's pad alone: from reset its input buffer is off and its pull-down on ([rp2350]
 # pad_reset), so it neither floats nor toggles. Firmware obligation: leave a spare pad at reset
 # (IE clear) until its part is fitted; RP2350-E9 then cannot arise (p.1358).
 # [plus5v_fib_budget] leaves these refs out: they are not fitted. Fitting all of them adds, at
-# most, U111 31 + U112 30 mA on +3V3_FIB and the R348 pull-up's 7.2 mA, U113's LED (89.1 mA) and
-# U114's 10 mA on +5V_FIB: see test_fib_spares_fitted for what that does to F6 and +5V_FIB.
-# All four fitted: +3V3_FIB 107.59 / 201.78 mA, +5V_FIB 495.88 / 662.47 mA, F6 at 1.457x -- under
-# [plus5v_fib_budget] f6_margin_floor 1.5 -- and +5V_FIB's R_1max corner 4.738 V, still over the
-# reward enable's 4.717 V trip top. So fitting every spare needs F6 re-rated or the budget re-ruled;
-# fitting the ST transmitter alone leaves 1.65x, the VL pair alone 1.73x, the ST receiver alone
-# 1.87x (ruling 162 (e)).
-all_fitted_p5v_fib_max_ma = 662.47
-all_fitted_f6_margin = 1.457
-all_fitted_r1max_corner_v = 4.738
+# most, U111 31 + U112 30 mA on +3V3_FIB and the R348 pull-up's 7.2 mA, U113's LED (66.0 mA at
+# 59 ohm) and U114's 10 mA on +5V_FIB: test_fib_spares_fitted requires F6 to hold its 1.5x floor.
+# Fix round 1 (the controller's ruling on concern 8: a spare must be fittable without a re-budget;
+# F6 stays the 1206L110, the 1206L150 having failed Q9's short check): R346 was the reward's 43
+# ohm (89.1 mA; all fitted 662.47 mA, F6 1.457x, under the floor). A spare ST transmitter carries
+# an edge or level line, so it is sized to AV02-0176EN p.15's design point, IF >= 43 mA ("the
+# 'worst-case' drive current of about 43 mA for reaching a distance of about 2000 meters" of
+# 62.5/125), at the worst corner: (4.744 - 2.09) / (59 x 1.021 + 0.048) = 44.0 mA, VF taken at
+# its 60 mA maximum (p.20; lower at 44 mA), the all-fitted R_1max corner under the HFBR envelope's
+# 4.75 V, R at 1 % + 100 ppm/C over 110 C ([yageo_ac2010]), the AO3400A's 48 mohm. Top: (5.25 -
+# 1.48) / (59 x 0.979) = 65.3 mA, 0.25 W in the AC2010 (0.618 W at 85 C). The light at the far end
+# of the stated run ([juicer_fiber], 50/125 um, 100 m): PT50 >= -19.8 dBm at 60 mA (p.21), less
+# 1.55 dB at 43 mA (p.15, Figure 10, typical [engineering judgment]: output rises with IF), less
+# 100 m at 2.7 dB/km (p.17 Figure 5's 50/125 fiber), less 1.5 dB of LED aging (p.15): -23.12 dBm,
+# 0.88 dB over the receiver's -24.0 dBm (p.26). That 0.88 dB is what is left for inline matings;
+# the datasheet's curves assume none (p.15). (Figure 5's worst-case curve, read from the graph,
+# needs about 30 mA for 100 m of 50/125 with no aging [engineering judgment].)
+# All four fitted: +3V3_FIB 107.59 / 201.78 mA, +5V_FIB 475.07 / 639.15 mA, F6 at 1.510x, and
+# +5V_FIB's R_1max corner 4.744 V, over the reward enable's 4.717 V trip top.
+st_tx_ref = "U113"
+st_tx_if_min_ma = 43.0           # p.15, the design point named above
+st_tx_power_at_if_min_db = -1.55 # p.15: "about 0.70 or -1.55 dB lower than at 60 mA" (Figure 10, typical)
+fiber_db_per_km = 2.7            # p.17, Figure 5 (50/125 um)
+run_m = 100.0                    # [juicer_fiber] max_length_m, the board's stated ST run
+st_tx_i_min_ma = 44.02
+st_tx = { if_typ_ma = 55.9, if_max_ma = 65.3, if_min_ma = 44.02, r_drive_dissipation_max_w = 0.246 }   # (5.00 - 1.70) / 59; the top, the corner and 65.3 mA^2 x 57.76 ohm
+st_tx_link_margin_db = 0.88
+all_fitted_p5v_fib_max_ma = 639.15
+all_fitted_f6_margin = 1.51
+all_fitted_r1max_corner_v = 4.744
 refs = ["U111", "L5", "C248", "C249", "C250", "R345", "U112", "L6", "C251", "C252", "C253",
         "U113", "R346", "Q11", "R347", "U114", "C254", "R348"]
 gpio = { SPARE_VL_TX = 9, SPARE_VL_RX = 14, SPARE_ST_TX = 15, SPARE_ST_RX = 23 }
@@ -3541,7 +3602,11 @@ en_filter_vil_rise_us = 86.5     # tests/hardware/test_booth_fiber.py recomputes
 # taken as 6.2 us (6.00 and 6.1 with D3). The fall slews [engineering judgment]: the rail's maximum
 # load over its capacitance in the netlist: +5V 609.4 mA / 26.5 uF = 23.0 V/ms; +3V3 1.0 A (more
 # than U1 can source) / 10.9 uF; +5V_FIB (Task 6) both +5 V rails' loads over both rails'
-# capacitance, (610.4 + 552.3) mA / (26.5 + 31.2) uF = 20.15 V/ms (19.98 with R324 at 43 ohm): Q9 and Q10 conduct both ways once
+# capacitance, (610.4 + 552.3) mA / (26.5 + 31.2) uF = 20.15 V/ms at Task 6's 552.3 mA. KEPT as a conservative bound
+# (fix round 1, Task 5b): at today's 498.25 mA the rail falls at (610.4 + 498.25) / 57.7 = 19.21 V/ms, slower, so
+# the trip leads the valid level by more than the 20.15 V/ms figure prices. With every spare fitted ([fiber_spares],
+# 639.15 mA) it is 21.66 V/ms, over the bound: the lit tail would be 5.55 us, not 5.5 (inside t_kill; refit the
+# figure if a spare is fitted). Q9 and Q10 conduct both ways once
 # on, so with the supply gone the two rails feed each other through P5_RAW and fall together
 # (+5V_FIB alone, F6 open, would fall at 17.7 V/ms; +5V alone, F4 open, at 23.0 V/ms, its faster
 # case; with D3, 642.2 mA gave 24.23 and 20.55). Statically the LED is level-held;

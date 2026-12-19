@@ -884,6 +884,10 @@ def _task5(sch: Sch, refs: dict) -> None:
 # ---------------------------------------------------------------------------
 # Refs: out of band above every maximum and burned number at Task 5's end (R342, C240, U107, Q10,
 # J61, D54 burned, L2), through ref_window(), so no counter here or on another sheet moves.
+# Fix round 1 (the controller's ruling on concern 8): the spare ST transmitter is sized for an edge
+# or level line, not the reward's 60 mA: 59 ohm gives IF >= 43 mA (AV02-0176EN p.15's design point)
+# at the worst corner, so F6 holds 1.5x with every spare fitted ([fiber_spares]).
+SPARE_ST_DRIVE_OHMS = "59"
 TASK5B_REF_START = {"R": 342, "C": 240, "U": 107, "Q": 10, "J": 61, "D": 54, "L": 2}   # the last used: next is +1
 # Items 2 and 6 ([mcu_status_inputs]): U108 A-input -> (source net, series R or None, Y net).
 MCU_TAP_BUFFER = {
@@ -997,7 +1001,7 @@ def _task5b_spares(sch: Sch, refs: dict) -> None:
     afbr_rx(sch, x0, y0 + 76.2, refs["spare_vl_rx"], "SPARE_VL_RX", dnp=True)
     refs["spare_st_tx"] = sch.next_ref("U")
     st_transmitter(sch, x0, y0 + 152.4, refs["spare_st_tx"], "SPARE_ST_TX", sch.next_ref("R"),
-                   LED_DRIVE_OHMS, dnp=True)
+                   SPARE_ST_DRIVE_OHMS, dnp=True)
     refs["spare_st_rx"] = sch.next_ref("U")
     st_receiver(sch, x0, y0 + 228.6, refs["spare_st_rx"], "SPARE_ST_RX", None, "470", P3, dnp=True)
     for i, ref in enumerate((refs["spare_vl_tx"], refs["spare_vl_rx"])):

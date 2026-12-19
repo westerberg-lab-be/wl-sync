@@ -5063,33 +5063,41 @@ def test_fib_fuse_margin_fires_on_an_unpriced_ic(nodes, values, params):
 
 def _check_fib_spares_fitted(nodes, values, params) -> dict:
     """Task 5b item 4 (ruling 162 (e)): the spare fiber positions are DNP and out of the budget. If
-    every one were fitted: the recorded figures, F6 still above its hold current at 35 C, and
-    +5V_FIB's R_1max corner still over the reward enable's trip top."""
+    every one were fitted: F6 still holds its 1.5x floor (fix round 1, the controller's ruling:
+    a spare must be fittable without a re-budget), the recorded figures, and +5V_FIB's R_1max
+    corner still over the reward enable's trip top."""
     sp, b = params["fiber_spares"], params["plus5v_fib_budget"]
     got = _fib_budget(nodes, values, params, fitted=True)
     i_max = got["p5v_fib"][1]
     iso = _check_fib_branch_isolated_from_plus5v(nodes, values, params)
     margin = _fuse_hold_at(params, POLYFUSE_PARAMS[values[iso["fuse"]]], FUSE_AMBIENT_C) * 1e3 / i_max
     corner = _fib_window(params, i_max, r1max=True)[0]
+    assert margin >= b["f6_margin_floor"], (
+        f"every spare fitted: {i_max:.1f} mA, F6 at {margin:.3f}x, under its {b['f6_margin_floor']}x floor")
     assert (round(i_max, 2), round(margin, 3), round(corner, 3)) == (
         sp["all_fitted_p5v_fib_max_ma"], sp["all_fitted_f6_margin"], sp["all_fitted_r1max_corner_v"]), (
         f"[fiber_spares] all_fitted_* are stale: {i_max:.2f} mA, {margin:.3f}x, {corner:.3f} V")
     assert margin > 1.0, f"every spare fitted: {i_max:.0f} mA trips F6 ({margin:.2f}x)"
     trip_hi = params["reward_enable"]["trip_v"][FIB_RAIL][1]
     assert corner > trip_hi, f"every spare fitted: {FIB_RAIL} falls to {corner:.3f} V, under the {trip_hi} V trip top"
-    assert margin < b["f6_margin_floor"], "the spares fit inside F6's floor: [fiber_spares]' note is stale"
     return {"margin": margin, "corner": corner}
 
 
 def test_fib_spares_fitted(nodes, values, params):
     got = _check_fib_spares_fitted(nodes, values, params)
-    assert 1.4 < got["margin"] < 1.5
+    assert got["margin"] >= 1.5
+
+
+def test_fib_spares_fitted_fires_on_the_reward_drive(nodes, values, params):
+    """The spare ST transmitter at the reward-class 43 ohm (Task 5b item 4): 662.47 mA fitted, F6 1.457x."""
+    with pytest.raises(AssertionError, match=r"every spare fitted: 662\.5 mA, F6 at 1\.457x, under its 1\.5x floor"):
+        _check_fib_spares_fitted(nodes, dict(values) | {"R346": "43"}, params)
 
 
 def test_fib_spares_fitted_fires_on_a_stale_figure(nodes, values, params):
     bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
     bad["fiber_spares"]["all_fitted_f6_margin"] = 1.6
-    with pytest.raises(AssertionError, match=r"all_fitted_\* are stale: 662\.47 mA, 1\.457x"):
+    with pytest.raises(AssertionError, match=r"all_fitted_\* are stale: \d+\.\d\d mA, 1\.5\d\dx"):
         _check_fib_spares_fitted(nodes, values, bad)
 
 

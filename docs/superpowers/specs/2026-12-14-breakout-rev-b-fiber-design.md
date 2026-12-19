@@ -47,7 +47,7 @@ The PI wants every crossing of the booth wall on fiber except the Intan and Neur
 6. **Juicer, fiber only (user, 2026-12-14).**
    - **Reward command:** an ST transmitter driven from `RWD_DLVR`, **light = dose**.
    - **Witness:** an ST receiver onto rev B's existing `RWD_WIT` net (15 kΩ pull-up to +3V3, BAT54S, LVC541, GPIO18). **Light = healthy idle**; dark, unpowered or pulled reads HIGH, a fault.
-   - **Status UART:** an ST receiver with a pull-up into a USB-UART on the board, reaching the task PC over USB on the rack side. **Dark = idle mark.**
+   - **Status UART:** an ST receiver with a pull-up, then LVC541 (U7) to CM5 GPIO19, PIO UART (since Task 5b, ruling 162 (b)); the USB-UART and its USB port are gone. **Dark = idle mark.**
    - J6's reward-driver port and J5B's witness input are **removed**. There is no electrical fallback.
    - **Senses are not final.** The juicer mounts outside the booth, and all three lines are fiber (user, 2026-12-14; wl-juicer agrees). SURVEY §3.6's senses are the proposal. wl-juicer confirms them in a draft interface change after checking its witness-state table and power-up. Until then, the three ST positions are laid out with their footprints and panel holes, and the parts that set each sense (pull-up, driver polarity) are chosen only once the senses are confirmed. The fault table is then a requirement, with a test for each row the board controls.
    - **The Juicer's side and the PI's welfare review are outside this board,** and the box cannot dose until the Juicer has its fiber side.
@@ -60,7 +60,7 @@ The PI wants every crossing of the booth wall on fiber except the Intan and Neur
 8. **The power budget.** The +5 V and ±12 V budgets (`[plus5v_budget]`, and the new `[pm12v_budget]` of plan Task 2) take every added load. These include:
    - each ST transmitter (~60 mA lit);
    - each ST receiver (6.2–10 mA lit);
-   - the microcontroller, the DACs, the audio ADC and the USB-UART.
+   - the microcontroller, the DACs and the audio ADC. (The USB-UART is gone: the status goes LVC541 (U7) to CM5 GPIO19, PIO UART, since Task 5b, ruling 162 (b).)
 
    **Power (user, 2026-12-14: "Bigger supply, own branch").** The external supply is respecified with more +5 V current. The fiber parts, the microcontroller and the converters get **their own fused +5 V branch**, so the existing +5 V rail, F4, and the optocoupler LED drive window stay as they are. The builder sizes the branch and its fuse from the summed loads at ≥ 1.5× margin, and states the new external supply rating.
 
@@ -85,7 +85,7 @@ The PI wants every crossing of the booth wall on fiber except the Intan and Neur
 | `J57A`, `J57B` (line-out L, R) | speaker link: 1 ST port | 1414TZ, audio ADC, MCU |
 | `J6A` (reward) | 1 ST port | 1414TZ |
 | `J5B` (witness, rack side today) | 1 ST port, on the booth side | 2412TZ |
-| (new) Juicer status | 1 ST port, plus USB on the rack side | 2412TZ, USB-UART |
+| (new) Juicer status | 1 ST port | 2412TZ; LVC541 (U7) to CM5 GPIO19, PIO UART (since Task 5b, ruling 162 (b)) |
 | `J29A`, `J29B` (misc 2, 3) | internal audio taps, or freed: builder's call | none |
 | `J13`, `J15`, `J17A` (camera sync ×5) | electrical BNC, **moved to the rack side** | none |
 | (new) eye-box barcode | 1 ST port | 1414TZ |
@@ -108,7 +108,7 @@ The PI wants every crossing of the booth wall on fiber except the Intan and Neur
   - the RP2350;
   - the DAC;
   - the audio ADC;
-  - the USB-UART.
+  - the status line: LVC541 (U7) to CM5 GPIO19, PIO UART (since Task 5b, ruling 162 (b); a USB-UART before).
 
   The datasheets go in the git-ignored prefab folder. Each download needs the user's per-file yes.
 
@@ -129,7 +129,7 @@ The PI wants every crossing of the booth wall on fiber except the Intan and Neur
 
 ## 7. What is left to the builder
 
-- The exact DAC (8 channels, bipolar, reaching the −5.0 V sentinel, into the existing stages, or with a level stage), the audio ADC, the USB-UART, the microcontroller's support parts, and their places on the sheets.
+- The exact DAC (8 channels, bipolar, reaching the −5.0 V sentinel, into the existing stages, or with a level stage), the audio ADC, the status path (LVC541 (U7) to CM5 GPIO19, PIO UART, since Task 5b, ruling 162 (b)), the microcontroller's support parts, and their places on the sheets.
 - Whether J29's freed ports are dropped or kept as spare analog inputs.
 - The order of the fiber ports along the booth side.
 

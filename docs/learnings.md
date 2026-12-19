@@ -417,3 +417,24 @@ The AFBR parts' VCC sits behind Figure 2's 1 uH, on a net that only passives dri
 reported power_pin_not_driven on each one even though the rail itself is flagged. A power_in
 pin's net needs its own flag once anything in series separates it from the flagged rail. Place
 `power_flag()` on the filtered node in the generator, and do not leave it to a waiver.
+
+## Images start at the slowest rate in the chain, and the interpolator is part of the filter (rev B three-sided, task 5b fix round 1, 2026-12-19)
+
+The hub DACs update at 100 kS/s, so the first image analysis put images at n x 100 kHz +- f and
+the ZOH's sinc against them. But the samples arrive in 50 kS/s frames, and the 2x step from 50 to
+100 kS/s is firmware: images of the frame content sit at m x 50 kHz +- f, and the odd ones are
+removed only by that interpolator. Sample repetition leaves the photodiodes 35.6 dB down, under
+the 40 dB target; linear interpolation reaches it only once the second pole moved from 10k to 15k.
+Even the review missed one image: it took 60 kHz as the worst for PD, but 70 kHz (50 + 20 kHz,
+folding to the passband's 10 kHz edge) was 2.5 dB worse. Model images from the rate the data is
+born at. Put every rate change, firmware included, in the model as a stated obligation. Then let
+the test sweep every image, not the one you expect.
+
+## A check that asserts a shortfall entrenches it (rev B three-sided, task 5b fix round 1, 2026-12-19)
+
+`test_fib_spares_fitted` first asserted that fitting every spare put F6 under its 1.5x floor, to
+keep a note accurate. It kept the note true, but it also made the shortfall the specified
+behaviour. The fix cost one resistor value: the spare ST transmitter carries an edge line, not the
+reward, so it needs AV02-0176EN p.15's 43 mA design point, not the 60 mA rows. 59 ohm gives
+44 mA and F6 1.51x. When a check finds a floor missed, write the check to require the floor, and
+size the part for the job it actually does.

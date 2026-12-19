@@ -207,7 +207,8 @@ ONE_OFF_SOURCING = {
 # 75 since Task 5b item 5 (2026-12-19, ruling 162 (f)): the reconstruction filters' U115 (OPA4192IDR),
 # R349-R358 (RC0603FR-0710KL), and the C0G rows C257/C259/C261/C263 (GRM1885C1H222JA01D),
 # C258/C260/C262/C264 (GRM1885C1H102JA01D) and C265/C266 (GRM1885C1H471JA01D).
-SOURCED_ROW_COUNT = 75
+# 76 since Task 5b fix round 1: R357/R358 at 15k on their own row (RC0603FR-0715KL).
+SOURCED_ROW_COUNT = 76
 
 
 def _sourcing(row: dict[str, str]) -> tuple[str, str, str]:

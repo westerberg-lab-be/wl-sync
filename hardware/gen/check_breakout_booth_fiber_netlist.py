@@ -213,7 +213,7 @@ PASSIVES: dict[str, tuple[str, set[str]]] = {
     "C251": ("10uF", {"U112_VCC", "DGND"}),
     "C252": ("100nF", {"U112_VCC", "DGND"}),
     "C253": ("10uF", {"+3V3_FIB", "DGND"}),
-    "R346": ("43", {"+5V_FIB", "U113_A"}),
+    "R346": ("59", {"+5V_FIB", "U113_A"}),   # fix round 1: an edge/level line's drive, [fiber_spares]
     "R347": ("100k", {"SPARE_ST_TX", "DGND"}),
     "C254": ("100nF", {"+5V_FIB", "DGND"}),
     "R348": ("470", {"SPARE_ST_RX", "+3V3_FIB"}),
