@@ -392,6 +392,11 @@ def _check_buffer_ic_count(values: dict[str, str], nets: dict[str, list[Node]] |
     # OPA4192 too, but no buffer; it is the one package with a pin on an AADC_* net, and is
     # checked by check_breakout_booth_fiber_netlist.py. Set aside here by that, not by its ref.
     audio = {n.ref for name, nl in (nets or {}).items() if name.startswith("AADC_") for n in nl}
+    # Rev B task 5b item 5: the analog-frontend sheet's reconstruction filters (U115) are an
+    # OPA4192 too, the one package with a pin on a *_RCF net, checked by
+    # check_breakout_analog_frontend_netlist.py. Set aside the same way.
+    audio |= {n.ref for name, nl in (nets or {}).items() if name.endswith("_RCF") for n in nl
+              if values.get(n.ref) == BUFFER_VALUE}
     ic_refs = {ref for ref, v in values.items() if v == BUFFER_VALUE and ref not in audio}
     check(
         len(ic_refs) == 7,

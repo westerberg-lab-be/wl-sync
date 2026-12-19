@@ -785,16 +785,19 @@ u2_in_typ_ma = 38.6              # 20 + 2 x 15 x 6.1 / (0.82 x 12)
 # (Task 4: U83, the audio ADC's OPA4192, adds 4 amplifiers; the DACs 2 x 8 mA; outputs 42 -> 52.)
 # Task 5 (ruling 160): U76, the frame-time LM339 on +12V, left with the camera strobes' BNC front
 # end: -2.5 mA max, -1.0 mA typical. (Its +12V-side divider and pull-ups were on +5V.)
-p12_typ_ma = 120.14
-p12_max_ma = 218.29
+# Task 5b item 5 (ruling 162 (f)): U115, the reconstruction filters' OPA4192, adds 4 amplifiers
+# (6.0 mA max, 4.0 typical, a rail) and its 4 outputs, each into an INA105's 50 k (2.0 mA max):
+# +8.0 mA max, +4.0 typical, on each rail.
+p12_typ_ma = 124.14
+p12_max_ma = 226.29
 # Task 4 fix round 3: U91 (the ACC clamp amplifier) moved from -12V to its own V- rail, so its
 # 1.5 mA and its output's 0.5 mA leave -12V; R313 (4.7k from -12V to that rail, [acc_clamp]
 # vn_v) joins it: (13.2 - 0.3) / (4.7k x 0.99) = 2.77 mA max, (12 - 0.6) / 4.7k = 2.43 mA typical.
-n12_typ_ma = 82.72
-n12_max_ma = 139.85
+n12_typ_ma = 86.72
+n12_max_ma = 147.85
 f2_f3_hold_35c_a = 0.4435        # [polyfuse_1206l050] i_hold_vs_ambient_a, interpolated 23 C 0.50 and 40 C 0.42 at 35 C
-f2_margin = 2.03                 # 0.4435 / 0.2183
-f3_margin = 3.17                 # 0.4435 / 0.1399
+f2_margin = 1.96                 # 0.4435 / 0.2263
+f3_margin = 3.00                 # 0.4435 / 0.1479
 margin_floor = 1.5               # AMD2 section 8's floor for any added load
 # What changed against e7f0248 (the contract before Task 2): removed U22 (OPA2197, 2 amplifiers,
 # 3.0 mA a rail), U28 (INA105, 2.0 mA), their 2 + 1 outputs' signal loads and MISC1's task-PC
@@ -2536,14 +2539,79 @@ ni_accuracy_v = 0.001201         # [ni_x_ai] accuracy_single_reading_uv_5v, +-5 
 # [lm4040] source_error_mv) and the DAC writing code 0 through the closed gate (11 mV plus its
 # 25 ohm). The worse of the two, per channel, sentinel / clamp (V): A_MIC and A_MIC2 -4.9390 /
 # -4.7736 (the 0.1 % difference receiver, +-0.2 % gain, and three OPA4197 stages); A_ACC, A_AMB,
-# A_JOY_X, A_JOY_Y -4.9501 / -4.7652 (INA105 gain error and offset); A_PD1, A_PD2 -4.9546 /
-# -4.7623. The reference sets every sentinel figure. Each includes the switch's on-resistance into
-# the stage's load (20 k, 50 k or none) and the PXIe-6353's 1.20 mV for one reading.
+# A_JOY_X, A_JOY_Y -4.9515 / -4.7653 (INA105 gain error and offset; task 5b item 5: the Sallen-Key
+# follower ahead of the INA105 takes away the switch's 50 k load and adds its offset, from
+# -4.9501 / -4.7652); A_PD1, A_PD2 -4.9546 / -4.7623 (the second pole's 10k adds 50 uV). The reference sets every sentinel figure. Each includes the switch's on-resistance into
+# the stage's load (20 k for the mics, none since task 5b item 5 for the rest) and the
+# PXIe-6353's 1.20 mV for one reading.
 # Margins: 39.0 mV under the threshold for the sentinel, 126.4 mV over it for a clamped sample.
 # (Fix round 1, the DAC alone: -4.9698, 69.8 mV.)
 sentinel_worst_reading_v = -4.939
 clamp_worst_reading_v = -4.774
 feeds = ["AMD2 goal 2", "Task 6", "firmware plan"]
+
+[hub_reconstruction]
+# Rev B task 5b item 5 (ruling 162 (f)): the reconstruction filters between each hub channel's
+# DAC and its NI pin. Read by tests/hardware/test_booth_fiber.py section 3c.
+#
+# The rates are the controller's (task-5b brief, item 5), not a datasheet's: the recording NI
+# samples every channel at exactly 60 kS/s; the board's firmware updates the hub DACs at 100 kS/s,
+# a 2x interpolation of the hub's 50 kS/s frames, so the DAC is a zero-order hold at 100 kS/s and
+# its images sit at n x 100 kHz +- f, folding at the NI to |n x 100 kHz +- f - k x 60 kHz|.
+dac_update_hz = 100000.0
+frame_hz = 50000.0               # the image's f spans the frame's band, 0 .. 25 kHz: whatever the
+                                 # frames hold there (quantisation, noise) is imaged ([engineering judgment])
+ni_rate_hz = 60000.0
+image_orders = 10                # n = 1..10: past 1 MHz the sinc's envelope alone is > 30 dB down
+grid_points = 40                 # points across each folding interval, ends included
+target_db = 40.0                 # the brief's target, ZOH sinc and filter together
+# The passband each image must not land in (brief, item 5): ACC ~10 Hz and DC-flat; joystick X/Y
+# 200 Hz; ambient <= 50 Hz; PD1/PD2 ~10 kHz; the mics the PI's 20 kHz (AMD1 goal 1, unchanged).
+passband_hz = { A_ACC = 10.0, A_JOY_X = 200.0, A_JOY_Y = 200.0, A_AMB = 50.0, A_PD1 = 10000.0, A_PD2 = 10000.0, A_MIC = 20000.0, A_MIC2 = 20000.0 }
+# Capacitor tolerance where the netlist value does not mark one: C0G parts are 5 % ("J" in the
+# Murata GRM1885C1H...J part numbers the BOM names, the C0G class; [engineering judgment], as
+# [sentinel_gate] cap_tol). C49/C51 (6.8nF, unmarked, Task 2's survivors) are taken at 10 %
+# (an X7R "K" part; [engineering judgment]). Resistors are 1 % unless their value marks 0.1 %.
+c0g_tol = 0.05
+cap_tol_unmarked = 0.10
+# The sentinel's time to the threshold (`_check_sentinel_settling`). Backward Euler on the
+# netlist's own nodes; 0.1 us is 1/100 of the fastest time constant on any path (R39/C49, 10.9 us).
+sim_dt_us = 0.1
+sim_horizon_us = 1000.0
+tmux_t_tran_max_us = 0.24        # [tmux6234] TI SCDS442C tTRAN max over its four supply tables,
+                                 # pp.7, 9, 11, 13 (190 / 200 / 230 / 230 ns; tON(EN) 240 ns on p.13)
+# Slew rate per active part, V/us: the whole step at this rate is added for every active stage
+# on the path (conservative: the filter already limits the slope each stage sees).
+slew_v_per_us = { "INA105KU" = 2.0, "OPA4192IDR" = 20.0, "OPA4197IDR" = 14.0 }
+# INA105KU: TI SBOS145B p.6 (PDF), SR 2 min / 3 typ (CSO SHE). OPA4192: TI SBOS620E p.9 (PDF),
+# 20 V/us (G = 1, 10 V step; typical, no minimum given). OPA4197: TI SBOS737C p.10 (PDF), 14 V/us
+# (G = 1, 1 V step, the lower of its two tables; p.8 gives 20 at +-18 V; typical only).
+acc_level_v = 0.25               # the brief's highest accelerometer level that must stay exact
+acc_dc_error_limit_mv = 2.5      # "well under the 25 mV": a tenth of it ([engineering judgment])
+# Results (reproduced by the tests to the stated tolerance):
+# The least attenuation of any image folding into the passband, ZOH and filter, every R and C at
+# the tolerance edge that lifts the poles (dB; to 0.05). Nominal parts: 58.1 / 58.1 / 58.1 / 58.1,
+# 45.3, 56.7. Where: ACC 120.01 kHz (a 20.01 kHz frame component), JOY 120.20, AMB 120.05, PD
+# 125.00 (25 kHz, folding to 5 kHz), the mics 75.00 (25 kHz below 100 kHz, folding to 15 kHz).
+# Without the filters: 16.1 dB on ACC, JOY and AMB (the sinc alone at 120 kHz); 33.6 dB nominal on
+# the photodiodes with R39/C49 alone. Task 4's mics were already filtered and are unchanged.
+worst_image_db = { A_ACC = 57.01, A_JOY_X = 56.98, A_JOY_Y = 56.98, A_AMB = 57.00, A_PD1 = 43.83, A_PD2 = 43.83, A_MIC = 54.86, A_MIC2 = 54.86 }
+# Droop at the passband edge, every R and C at the tolerance edge that lowers the poles (dB; to
+# 0.01). Nominal: ACC, AMB 0.0000, JOY 0.0003, PD -2.28 (R39/C49 alone: -1.67), mics -3.07 (the
+# 20 kHz Butterworth's own corner, unchanged). The ACC/JOY/AMB filter is a 10.7 kHz Sallen-Key
+# against passbands of 10-200 Hz: flat to < 0.001 dB.
+droop_db = { A_ACC = 0.0, A_JOY_X = 0.0, A_JOY_Y = 0.0, A_AMB = 0.0, A_PD1 = -2.652, A_PD2 = -2.652, A_MIC = -4.060, A_MIC2 = -4.060 }
+# When the sentinel reaches -4.90 V at the NI after a POR (ms; to 0.002): the 4.58 ms exposure,
+# the switch's 0.24 us, the filter's settling into the margin (ACC/JOY/AMB 46.0 us, overshoot
+# 5.6 %; PD 68.6 us; mics 87.0 us) and the step at each active stage's slew rate (6.0 / 0.5 /
+# 2.6 us). The gate's limit is 5.0 ms ([sentinel_gate] t_w_limit_ms): 0.33 ms to spare at worst.
+sentinel_reached_ms = { A_ACC = 4.6319, A_JOY_X = 4.6319, A_JOY_Y = 4.6319, A_AMB = 4.6319, A_PD1 = 4.6490, A_PD2 = 4.6490, A_MIC = 4.6696, A_MIC2 = 4.6696 }
+# The accelerometer at 0.25 V, worst case: INA105 gain error 0.025 % (0.06 mV) and the path's
+# offset 1.95 mV (the INA105's offset and drift 1.70, the new OPA4192 Sallen-Key 75 uV and 5 nA
+# through 20k, the NI buffer 75 uV). The new stage adds 0.18 mV. Not the NI's own accuracy,
+# which the firmware's levels share with every channel.
+acc_dc_error_mv = 2.0125
+feeds = ["Task 5b item 5", "firmware plan"]
 
 [audio_adc]
 part = "Texas Instruments PCM1808PW, stereo 24-bit audio ADC, I2S, TSSOP-14"

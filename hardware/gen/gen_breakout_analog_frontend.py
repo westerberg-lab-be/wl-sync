@@ -490,6 +490,30 @@ MIC2_REF_WINDOW = {"R": 265, "C": 164, "D": 49, "U": 76}
 MISC1_BURN = {"J": 2, "R": 6, "D": 1, "U": 1, "C": 2}
 # One BNC front end consumed one J (the port), two R (1k, 10 ohm) and one D (the clamp).
 BNC_FRONT_END_BURN = {"J": 1, "R": 2, "D": 1}
+# Rev B task 5b item 5 (ruling 162 (f)): the hub channels' reconstruction filters. Their parts
+# take out-of-band refs from the board-wide maximum at 51afc11 (U114, R348, C254), through
+# ref_window(), so no counter here or on another sheet moves.
+TASK5B_REF_START = {"U": 114, "R": 348, "C": 254}
+# ACC, JOY_X, JOY_Y, AMB: a unity-gain Sallen-Key on one OPA4192 quad (the NI buffers' part,
+# TI SBOS620E), between `{name}_DAC` and the INA105's +In (`{name}_RCF`). Equal 10k, Ca (to the
+# output) 2.2nF, Cb (to AGND) 1nF: f0 = 1/(2 pi R sqrt(Ca Cb)) = 10.7 kHz, Q = sqrt(Ca/Cb)/2 =
+# 0.742. f0 is set by the sentinel, not the passbands: the step to -5.0 V must reach -4.90 V at
+# the NI inside the gate's 5 ms less the 4.58 ms already spent ([hub_reconstruction]).
+RCF_R = "10k"
+RCF_CA = "2.2nF C0G"
+RCF_CB = "1nF C0G"
+X_RCF_OP = GRID(62)       # the Sallen-Key unit, in the plain rows' free front-end space
+X_RCF_R = GRID(30)
+X_RCF_PWR = GRID(30)      # the quad's power unit, above the first plain row
+# A_PD1/A_PD2: a second pole behind R39/C49 (R41/C51), 10k / 470pF C0G (33.9 kHz): the single
+# pole leaves the 125 kHz image 33.6 dB down, the pair 43.8 dB at the tolerance corner.
+PD_POLE2_R = "10k"
+PD_POLE2_C = "470pF C0G"
+X_PD2R = GRID(144)
+X_PD2C = GRID(160)
+# Unit pins of the quad, in row order: (unit, +, -, out).
+RCF_UNITS = {"A_AMB": (1, "3", "2", "1"), "A_ACC": (2, "5", "6", "7"),
+             "A_JOY_X": (3, "10", "9", "8"), "A_JOY_Y": (4, "12", "13", "14")}
 # The eight DAC input nets Task 4 drives (the DAC sheet does not exist yet).
 DAC_INPUT_NETS = (
     "A_MIC_DAC", "A_MIC2_DAC", "A_ACC_DAC", "A_JOY_X_DAC", "A_JOY_Y_DAC",
@@ -675,9 +699,10 @@ def plain_bnc_channel(sch, y, name, desc):
     """ACC, JOY_X, JOY_Y and AMB (rev B three-sided, Task 2): one INA105 whose + input is
     the stage's DAC net `{name}_DAC` and whose - input is AGND. The BNC, 1k, clamp, 10 ohm
     shell bond and the shield leg (R231-R234) are removed. `{name}_DAC` is driven by the
-    booth-fiber sheet (Task 4)."""
+    booth-fiber sheet (Task 4). Task 5b item 5: the +In is `{name}_RCF`, the reconstruction
+    filter's output (`_task5b_reconstruction`), which takes `{name}_DAC`."""
     burn_bnc_front_end(sch)
-    diffamp_ina105(sch, X_DIFFAMP, y, f"{name}_DAC", "AGND", name)
+    diffamp_ina105(sch, X_DIFFAMP, y, f"{name}_RCF", "AGND", name)
 
 
 def _atten_divider(sch, x_div, y, raw_net, tag):
@@ -896,8 +921,40 @@ def _pd_reconstruction_filter(sch, y, name):
     AGND. 14.6 kHz, unchanged. The ref counters step over the TIA's Rf and Cf (R38/R40,
     C48/C50), which are removed, so R39/C49 and R41/C51 hold their numbers."""
     sch.burn_refs({"R": 1, "C": 1})
-    two_pin(sch, "Device", "R", "R", "1.6k", X_AAR, y, f"{name}_DAC", name, footprint=FOOTPRINT_R)
-    two_pin(sch, "Device", "C", "C", "6.8nF", X_AAC, y, name, "AGND", footprint=FOOTPRINT_C_SMALL)
+    # Task 5b item 5: the node after R39/C49 is `{name}_RC1`; the second pole
+    # (`_task5b_reconstruction`) takes it on to `name`.
+    two_pin(sch, "Device", "R", "R", "1.6k", X_AAR, y, f"{name}_DAC", f"{name}_RC1", footprint=FOOTPRINT_R)
+    two_pin(sch, "Device", "C", "C", "6.8nF", X_AAC, y, f"{name}_RC1", "AGND", footprint=FOOTPRINT_C_SMALL)
+
+
+def _task5b_reconstruction(sch):
+    """Rev B task 5b item 5 (ruling 162 (f)): the hub channels' reconstruction filters.
+
+    The DACs update at 100 kS/s (a zero-order hold) and the NI samples every channel at 60 kS/s,
+    so the image of a 20 kHz frame component at 120 kHz folds onto DC with only the hold's own
+    16 dB against it. ACC, JOY_X, JOY_Y and AMB each get a unity-gain Sallen-Key (one OPA4192
+    quad, U115 in row order) between `{name}_DAC` and the INA105's +In; the photodiodes get a
+    second RC pole behind R39/C49 and R41/C51, into the NI buffers' high-impedance + inputs."""
+    y_first = Y0 + 9 * ROW_DY
+    ref = sch.next_ref("U")
+    y_pwr = y_first - GRID(15.24)
+    pinsp = sch.place("Amplifier_Operational", "OPA4197xD", ref, "OPA4192IDR", X_RCF_PWR, y_pwr,
+                      unit=5, footprint=FOOTPRINT_SOIC14)
+    lbl(sch, X_RCF_PWR, y_pwr, pinsp, "4", "+12V")
+    lbl(sch, X_RCF_PWR, y_pwr, pinsp, "11", "-12V")
+    decouple(sch, X_RCF_PWR - DECOUPLE_DX, y_pwr - DECOUPLE_DY, "+12V")
+    decouple(sch, X_RCF_PWR - DECOUPLE_DX, y_pwr + DECOUPLE_DY, "-12V")
+    for i, (name, _desc) in enumerate(PLAIN_BNC_MAP):
+        y = Y0 + (9 + i) * ROW_DY
+        unit, plus, minus, out = RCF_UNITS[name]
+        pins = sch.place("Amplifier_Operational", "OPA4197xD", ref, "OPA4192IDR", X_RCF_OP, y,
+                         unit=unit, footprint=FOOTPRINT_SOIC14)
+        _sallen_key_unity(sch, X_RCF_OP, y, X_RCF_R, pins, plus, minus, out,
+                          f"{name}_DAC", f"{name}_RCF", RCF_R, RCF_R, RCF_CA, RCF_CB)
+    for i, name in enumerate(("A_PD1", "A_PD2")):
+        y = Y0 + (6 + i) * ROW_DY
+        two_pin(sch, "Device", "R", "R", PD_POLE2_R, X_PD2R, y, f"{name}_RC1", name, footprint=FOOTPRINT_R)
+        two_pin(sch, "Device", "C", "C", PD_POLE2_C, X_PD2C, y, name, "AGND", footprint=FOOTPRINT_C_SMALL)
 
 
 def photodiode_channels(sch, y_pd1, y_pd2):
@@ -1069,6 +1126,9 @@ def build() -> tuple[Sch, dict]:
     for i, (name, desc) in enumerate(MISC_MAP):
         misc_channel(sch, Y0 + (13 + i) * ROW_DY, name, desc)
 
+    with sch.ref_window(TASK5B_REF_START):
+        _task5b_reconstruction(sch)
+
     for line_idx, line in enumerate([
         "Analog front end (Task 10a) -- 16 sources, every one received DIFFERENTIALLY.",
         "Consumes +12V/-12V/AGND (Task 7). Produces the 16 A_* nets below; Tasks 10b/10c/",
@@ -1123,8 +1183,10 @@ def build() -> tuple[Sch, dict]:
         "Photodiodes (A_PD1/A_PD2), REV B THREE-SIDED (AMD2 goal 5): the TIAs, U22 and the",
         "coax side are gone. The hub amplifies both photodiodes in the booth and the board's",
         "DAC drives A_PD1_DAC / A_PD2_DAC, which reach A_PD1 / A_PD2 through the surviving",
-        "1.6k/6.8nF low-pass (R39/C49, R41/C51, fc 14.6 kHz), now the DAC's reconstruction",
-        "filter. A_PD1/A_PD2 and everything downstream of them are unchanged.",
+        "1.6k/6.8nF low-pass (R39/C49, R41/C51, fc 14.6 kHz) and, since task 5b item 5, a second",
+        "pole of 10k/470pF C0G: the DAC's reconstruction filter. Everything downstream is unchanged.",
+        "ACC, JOY_X, JOY_Y, AMB (task 5b item 5): a unity-gain Sallen-Key on U115 (OPA4192),",
+        "10k/10k, 2.2nF/1nF C0G (10.7 kHz, Q 0.74), between <src>_DAC and the INA105's +In.",
         "",
         "Every *_DAC net on this sheet is driven by the booth-fiber sheet (plan Task 4).",
         "The eight inputs: A_MIC_DAC, A_MIC2_DAC, A_ACC_DAC, A_JOY_X_DAC, A_JOY_Y_DAC,",

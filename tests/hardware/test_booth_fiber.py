@@ -690,6 +690,333 @@ def test_oneshot_timeout_fires_on_a_fast_rc(nets, values, params):
 
 
 # ---------------------------------------------------------------------------
+# 3c. the hub channels' reconstruction filters (Task 5b item 5, ruling 162 (f))
+# ---------------------------------------------------------------------------
+def _solve(a: list[list[complex]], b: list[complex]) -> list[complex]:
+    """Gaussian elimination with partial pivoting; the filter networks are 3 nodes at most."""
+    n = len(b)
+    m = [list(row) + [b[i]] for i, row in enumerate(a)]
+    for c in range(n):
+        p = max(range(c, n), key=lambda r: abs(m[r][c]))
+        assert abs(m[p][c]) > 1e-30, "singular filter network"
+        m[c], m[p] = m[p], m[c]
+        for r in range(c + 1, n):
+            k = m[r][c] / m[c][c]
+            for j in range(c, n + 1):
+                m[r][j] -= k * m[c][j]
+    x = [0j] * n
+    for r in reversed(range(n)):
+        x[r] = (m[r][n] - sum(m[r][j] * x[j] for j in range(r + 1, n))) / m[r][r]
+    return x
+
+
+def _part_value(values, params, ref: str, corner: int) -> float:
+    """A resistor's ohms or a capacitor's farads, at its tolerance edge when `corner` is -1 or +1:
+    resistors at their marked tolerance (1 % unmarked, `_tol`), C0G capacitors at [hub_reconstruction]
+    c0g_tol and any other capacitor at cap_tol_unmarked."""
+    v, hr = values[ref], params["hub_reconstruction"]
+    if ref.startswith("R"):
+        return _ohms(v) * (1 + corner * _tol(v))
+    tol = hr["c0g_tol"] if "C0G" in v else hr["cap_tol_unmarked"]
+    return _farads(v) * (1 + corner * tol)
+
+
+def _filter_stages(nets, values, params, path, corner: int = 0) -> list[dict]:
+    """The traced path cut into its passive stages, each ended by an active part (an op-amp's +
+    input or an INA105's +In) or by the NI pin. Per stage: the nodes between the stage's driven
+    input and that active input, the R and C parts among them read from the netlist, and the one
+    node the stage hands on. A part from a stage node to the op-amp's output is a Sallen-Key
+    feedback path, allowed only on a follower (output = + input). An INA105's +In loads its node
+    with 2 x 25 kohm ([ina105] internal_resistor_kohm). A part from a stage node to any other net is
+    a branch the model does not see, and fails."""
+    pm = _pinmap(nets)
+    ina_load = 2 * params["ina105"]["internal_resistor_kohm"] * 1e3
+    stages, start, region = [], path[0][2] if path[0][0] in ("R", "INA") else path[0][3], []
+    for e in path + [("END",)]:
+        if e[0] == "R":
+            region.append(e[3])
+            continue
+        if e[0] == "OP":
+            _, ref, plus, plus_net, out_net = e
+            follower = pm[ref][PLUS_TO_OUT[plus][1]] == out_net
+            hand_on = plus_net
+        elif e[0] == "INA":
+            _, ref, plus_net, out_net = e
+            follower, hand_on = False, plus_net
+        else:
+            ref, out_net, follower, hand_on = None, None, False, (region[-1] if region else start)
+        nodes = [n for n in dict.fromkeys(region) if n != start]
+        idx = {n: i for i, n in enumerate(nodes)}
+        size = len(nodes)
+        g = [[0.0] * size for _ in range(size)]
+        c = [[0.0] * size for _ in range(size)]
+        gs, cs = [0.0] * size, [0.0] * size
+        seen = set()
+        for n in nodes:
+            for r, _p, _f in nets[n]:
+                if r in seen or r[0] not in "RC" or len(pm[r]) != 2:
+                    continue
+                seen.add(r)
+                a, b = pm[r].values()
+                if a not in idx:
+                    a, b = b, a
+                y = _part_value(values, params, r, corner)
+                mat, src = (g, gs) if r[0] == "R" else (c, cs)
+                y = 1 / y if r[0] == "R" else y
+                for x, other in ((a, b), (b, a)):
+                    if x not in idx:
+                        continue
+                    i = idx[x]
+                    mat[i][i] += y
+                    if other in idx:
+                        mat[i][idx[other]] -= y
+                    elif other == start:
+                        src[i] += y
+                    elif other == out_net:
+                        assert follower, f"{r}: a part to {ref}'s output, which is not a follower"
+                        mat[i][idx[hand_on]] -= y
+                    else:
+                        assert other in GROUNDS, f"{r}: {x} reaches {other}, a branch the filter model does not see"
+        if e[0] == "INA" and hand_on in idx:
+            g[idx[hand_on]][idx[hand_on]] += 1 / ina_load
+        stages.append({"nodes": nodes, "g": g, "c": c, "gs": gs, "cs": cs,
+                       "out": idx.get(hand_on), "active": e[0] if e[0] != "END" else None, "ref": ref})
+        start, region = out_net, []
+        if e[0] == "END":
+            break
+    return stages
+
+
+def _stage_h(st, f: float) -> complex:
+    """One stage's transfer from its driven input to the node it hands on, at f (Hz)."""
+    if st["out"] is None:
+        return 1.0
+    s = 2j * math.pi * f
+    n = len(st["nodes"])
+    a = [[st["g"][i][j] + s * st["c"][i][j] for j in range(n)] for i in range(n)]
+    b = [st["gs"][i] + s * st["cs"][i] for i in range(n)]
+    return _solve(a, b)[st["out"]]
+
+
+def _path_h(stages, f: float) -> complex:
+    """The path's transfer at f, each stage normalised to its own DC gain: the DC gain of the
+    whole path is `_stage_model`'s business (it is 1, test_every_channel_reaches_the_ni_at_unity)."""
+    h = 1.0
+    for st in stages:
+        h *= _stage_h(st, f) / _stage_h(st, 0.0)
+    return h
+
+
+def _zoh(f: float, fs: float) -> float:
+    x = math.pi * f / fs
+    return 1.0 if x == 0 else abs(math.sin(x) / x)
+
+
+def _image_bands(params, band_hz: float):
+    """Every DAC image n x f_dac +- f (f inside the hub frame's band, 0 .. frame/2) that folds,
+    sampled at the NI's rate, to within `band_hz` of DC: yields the image frequencies (Hz) on a
+    grid across each such interval, ends included."""
+    hr = params["hub_reconstruction"]
+    fd, fn, fmax = hr["dac_update_hz"], hr["ni_rate_hz"], hr["frame_hz"] / 2
+    for n in range(1, hr["image_orders"] + 1):
+        for k in range(0, int((n * fd + fmax) / fn) + 2):
+            for sign in (1, -1):
+                # sign = +1: image n*fd + f near k*fn  -> f in [k*fn - n*fd - B, k*fn - n*fd + B]
+                # sign = -1: image n*fd - f near k*fn  -> f in [n*fd - k*fn - B, n*fd - k*fn + B]
+                mid = sign * (k * fn - n * fd)
+                lo, hi = max(0.0, mid - band_hz), min(fmax, mid + band_hz)
+                if lo > hi:
+                    continue
+                for i in range(hr["grid_points"] + 1):
+                    f = lo + (hi - lo) * i / hr["grid_points"]
+                    yield n * fd + sign * f
+
+
+def _image_attenuation_db(nets, values, params, src: str, corner: int = -1) -> tuple[float, float]:
+    """The least attenuation (dB, ZOH sinc times the path's filter) of any image that folds into
+    `src`'s passband, and the image frequency where it falls. Corner -1: every R and C at the low
+    edge of its tolerance, which lifts every pole of these all-pole low-passes."""
+    hr = params["hub_reconstruction"]
+    stages = _filter_stages(nets, values, params, _trace_to_ni(nets, values, src), corner)
+    worst = (math.inf, 0.0)
+    for fi in _image_bands(params, hr["passband_hz"][src]):
+        mag = _zoh(fi, hr["dac_update_hz"]) * abs(_path_h(stages, fi))
+        db = -20 * math.log10(max(mag, 1e-30))
+        worst = min(worst, (db, fi))
+    return worst
+
+
+def _check_hub_reconstruction(nets, values, params) -> dict[str, float]:
+    hr = params["hub_reconstruction"]
+    out = {}
+    for src in DAC_SRCS:
+        db, fi = _image_attenuation_db(nets, values, params, src)
+        assert db >= hr["target_db"], (
+            f"{src}: the image at {fi / 1e3:.2f} kHz folds into the {hr['passband_hz'][src]:g} Hz passband "
+            f"only {db:.1f} dB down (ZOH and filter), under the {hr['target_db']} dB target")
+        out[src] = db
+    for src, db in out.items():
+        assert hr["worst_image_db"][src] == pytest.approx(db, abs=0.05), (
+            f"[hub_reconstruction] worst_image_db.{src}: the netlist gives {db:.2f}")
+    return out
+
+
+def test_hub_reconstruction_image_attenuation(nets, values, params):
+    """Ruling 162 (f): every image of the 100 kS/s DAC that the NI's 60 kS/s sampling folds into
+    a hub channel's passband is >= 40 dB down, the ZOH's sinc and the netlist's own filter
+    together, with every R and C at the tolerance edge that lifts the poles."""
+    _check_hub_reconstruction(nets, values, params)
+
+
+def _unfiltered(nets, values, src: str) -> dict:
+    """`src`'s netlist with its reconstruction filter taken out: the INA105's +In moved onto
+    `<src>_DAC` and the filter's parts dropped (the Task 4 netlist)."""
+    pm = _pinmap(nets)
+    path = _trace_to_ni(nets, values, src)
+    ina = next(e for e in path if e[0] == "INA")
+    dac = f"{src}_DAC"
+    filt = {e[1] for e in path[: path.index(ina)] if e[0] in ("R", "OP")}
+    filt |= {r for n in {e[3] for e in path[: path.index(ina)] if e[0] == "R"} for r, _p, _f in nets[n] if r[0] == "C"}
+    bad = {n: [x for x in nodes if x[0] not in filt and not (x[0] == ina[1] and x[1] == "3")] for n, nodes in nets.items()}
+    bad[dac] = bad[dac] + [(ina[1], "3", "+In")]
+    assert pm[ina[1]]["3"] != dac
+    return bad
+
+
+def test_hub_reconstruction_fires_on_the_unfiltered_acc(nets, values, params):
+    """The Task 4 path, the INA105 straight on A_ACC_DAC: the image at 120 kHz folds onto DC
+    with only the sinc's 16 dB against it."""
+    with pytest.raises(AssertionError, match=r"A_ACC: the image at 120\.\d\d kHz .* only 1\d\.\d dB down"):
+        _check_hub_reconstruction(_unfiltered(nets, values, "A_ACC"), values, params)
+
+
+def test_hub_reconstruction_fires_on_a_single_pole_pd(nets, values, params):
+    """The photodiode channels as Task 2 left them, 1.6k / 6.8 nF alone (14.6 kHz): the image of
+    25 kHz at 125 kHz folds to 5 kHz, 33 dB down at nominal, short of 40 (why the second pole)."""
+    pm = _pinmap(nets)
+    bad = dict(nets)
+    for pd in INTAN_SRCS:
+        path = _trace_to_ni(nets, values, pd)
+        r1, r2 = [e for e in path if e[0] == "R"][:2]
+        (c2,) = [r for r, _p, _f in nets[r2[3]] if r[0] == "C"]
+        bad[r1[3]] = [x for x in bad[r1[3]] if x[0] != r2[1]] + [x for x in nets[r2[3]] if x[0] not in (r2[1], c2)]
+        bad[r2[3]] = []
+        assert pm[r2[1]]
+    with pytest.raises(AssertionError, match=r"A_PD1: the image at 12\d\.\d\d kHz .* only 3\d\.\d dB down"):
+        _check_hub_reconstruction(bad, values, params)
+
+
+def _step_response(stages, dt_s: float, horizon_s: float) -> list[float]:
+    """The path's response to a unit step at t = 0, backward Euler at dt, stage by stage: each
+    stage's handed-on node drives the next stage as an ideal source, every stage normalised to
+    its own DC gain."""
+    steps = int(round(horizon_s / dt_s))
+    u = [0.0] + [1.0] * steps
+    for st in stages:
+        if st["out"] is None:
+            continue
+        n = len(st["nodes"])
+        a = [[st["g"][i][j] + st["c"][i][j] / dt_s for j in range(n)] for i in range(n)]
+        inv = [_solve(a, [1.0 if r == j else 0.0 for r in range(n)]) for j in range(n)]   # columns
+        dc = _stage_h(st, 0.0).real
+        v, y = [0.0] * n, [0.0]
+        for k in range(1, steps + 1):
+            rhs = [sum(st["c"][i][j] * v[j] for j in range(n)) / dt_s + st["gs"][i] * u[k]
+                   + st["cs"][i] * (u[k] - u[k - 1]) / dt_s for i in range(n)]
+            v = [sum((inv[j][i] * rhs[j]).real for j in range(n)) for i in range(n)]
+            y.append(v[st["out"]] / dc)
+        u = y
+    return u
+
+
+def _check_sentinel_settling(nets, values, params, latency_ms: float | None = None) -> dict[str, float]:
+    """Ruling 162 (f): from the moment the gate's one-shot selects the reference, each channel's
+    NI pin must reach the -4.90 V threshold inside the gate's 5 ms with the exposure already spent
+    (the POR's 4.58 ms, test_dac_readback). The step starts at the DAC's +5 V through the path's
+    largest gain and ends at that channel's worst sentinel reading (test_sentinel_threshold_margins),
+    the two combined although the 4.58 ms case starts from 0 V (conservative). On top of the
+    filter's settling: the switch's transition time and, for every active stage on the path, the
+    whole step at its slew rate."""
+    hr, h, g = params["hub_reconstruction"], params["hub_dac"], params["sentinel_gate"]
+    if latency_ms is None:
+        latency_ms = _check_dac_readback(nets, values, params)
+    worst = _worst_readings(nets, values, params)
+    out = {}
+    for src in DAC_SRCS:
+        path = _trace_to_ni(nets, values, src)
+        m = _stage_model(nets, values, params, path)
+        start = h["range_v"][1] * m["g_max"] + m["offset"]
+        final = worst[src][0]
+        need = (start - h["threshold_v"]) / (start - final)
+        y = _step_response(_filter_stages(nets, values, params, path), hr["sim_dt_us"] * 1e-6, hr["sim_horizon_us"] * 1e-6)
+        late = [k for k, yk in enumerate(y) if yk < need]
+        settle_us = (late[-1] + 1) * hr["sim_dt_us"] if late else 0.0
+        assert settle_us < hr["sim_horizon_us"], f"{src}: still above {h['threshold_v']} V at the {hr['sim_horizon_us']} us horizon"
+        slew_us = sum((start - final) / hr["slew_v_per_us"][values[e[1]]] for e in path if e[0] in ("OP", "INA"))
+        total = latency_ms + (hr["tmux_t_tran_max_us"] + settle_us + slew_us) * 1e-3
+        assert total <= g["t_w_limit_ms"], (
+            f"{src}: the sentinel reaches {h['threshold_v']} V at the NI {total:.3f} ms after a POR "
+            f"({latency_ms:.2f} ms exposure, {settle_us:.0f} us filter, {slew_us:.1f} us slew), past {g['t_w_limit_ms']} ms")
+        out[src] = total
+    for src, t in out.items():
+        assert hr["sentinel_reached_ms"][src] == pytest.approx(t, abs=0.002), (
+            f"[hub_reconstruction] sentinel_reached_ms.{src}: the netlist gives {t:.3f}")
+    return out
+
+
+def test_sentinel_settles_within_the_gate_budget(nets, values, params):
+    _check_sentinel_settling(nets, values, params)
+
+
+def test_sentinel_settling_fires_on_a_slow_filter(nets, values, params):
+    """The Sallen-Key resistors at 100k (fc 1 kHz): the sentinel takes about 1.2 ms to settle."""
+    path = _trace_to_ni(nets, values, "A_ACC")
+    sk = {e[1]: "100k" for e in path[: next(i for i, e in enumerate(path) if e[0] == "OP")] if e[0] == "R"}
+    with pytest.raises(AssertionError, match=r"A_ACC: the sentinel reaches -4\.9 V at the NI 5\.\d+ ms after a POR"):
+        _check_sentinel_settling(nets, dict(values) | sk, params)
+
+
+def _check_hub_passband(nets, values, params) -> dict[str, float]:
+    """Each channel's droop at its passband edge with every R and C at the tolerance edge that
+    lowers the poles (corner +1), and the accelerometer's DC error at its 0.25 V level: the
+    path's worst gain error and offset (`_stage_model`), well under the 25 mV the levels are
+    told apart by."""
+    hr = params["hub_reconstruction"]
+    out = {}
+    for src in DAC_SRCS:
+        stages = _filter_stages(nets, values, params, _trace_to_ni(nets, values, src), corner=1)
+        d = 20 * math.log10(abs(_path_h(stages, hr["passband_hz"][src])))
+        assert hr["droop_db"][src] == pytest.approx(d, abs=0.01), f"[hub_reconstruction] droop_db.{src}: the netlist gives {d:.3f}"
+        out[src] = d
+    m = _stage_model(nets, values, params, _trace_to_ni(nets, values, "A_ACC"))
+    lvl = hr["acc_level_v"]
+    err_mv = (max(abs(m["g_max"] - 1), abs(1 - m["g_min"])) * lvl + m["offset"]) * 1e3
+    assert hr["acc_dc_error_mv"] == pytest.approx(err_mv, abs=0.005), f"[hub_reconstruction] acc_dc_error_mv: the netlist gives {err_mv:.3f}"
+    assert err_mv <= hr["acc_dc_error_limit_mv"], f"A_ACC: {err_mv:.2f} mV of DC error at {lvl} V, over {hr['acc_dc_error_limit_mv']} mV"
+    out["acc_dc_error_mv"] = err_mv
+    return out
+
+
+def test_hub_passband(nets, values, params):
+    _check_hub_passband(nets, values, params)
+
+
+def test_hub_passband_fires_on_a_stale_droop(nets, values, params):
+    hr = dict(params["hub_reconstruction"]) | {"droop_db": dict(params["hub_reconstruction"]["droop_db"]) | {"A_PD1": -1.67}}
+    with pytest.raises(AssertionError, match=r"droop_db\.A_PD1"):
+        _check_hub_passband(nets, values, dict(params) | {"hub_reconstruction": hr})
+
+
+def test_filter_model_fires_on_an_unseen_branch(nets, values, params):
+    """A resistor from a filter node to +12V is a branch the model would otherwise drop."""
+    path = _trace_to_ni(nets, values, "A_ACC")
+    node = path[0][3]
+    bad = dict(nets) | {node: list(nets[node]) + [("R9999", "1", "")], "+12V": list(nets["+12V"]) + [("R9999", "2", "")]}
+    with pytest.raises(AssertionError, match=r"R9999: .* reaches \+12V"):
+        _filter_stages(bad, dict(values) | {"R9999": "10k"}, params, path)
+
+
+# ---------------------------------------------------------------------------
 # 4. ACC_TRIG at the sentinel
 # ---------------------------------------------------------------------------
 def _vf_max(rows, i_ma: float) -> float:

@@ -149,6 +149,15 @@ MIC_SK2_R_VALUE = "14.0k 0.1%"   # R50, R51 and mic 2's twins
 MIC_SK_CAPS = {"1.2nF C0G", "1.0nF C0G", "1.5nF C0G", "220pF C0G"}
 PD_FILTER_R_VALUE = "1.6k"
 PD_FILTER_C_VALUE = "6.8nF"
+# Rev B task 5b item 5 (ruling 162 (f)), restated from the design (not imported): the photodiodes'
+# second pole behind R39/C49 (R41/C51), and the Sallen-Key between each DAC-fed INA105 channel's
+# `{name}_DAC` and its +In (`{name}_RCF`), all four on one OPA4192.
+PD_POLE2_R_VALUE = "10k"
+PD_POLE2_C_VALUE = "470pF C0G"
+RCF_R_VALUE = "10k"
+RCF_CA_VALUE = "2.2nF C0G"   # Ra/Rb node to the output
+RCF_CB_VALUE = "1nF C0G"     # + input to AGND
+RCF_OPAMP_VALUE = "OPA4192IDR"
 
 
 def _inn_net(name: str) -> str:
@@ -471,7 +480,8 @@ def _check_no_direct_agnd_reference(nets: dict[str, list[Node]], values: dict[st
         (A_EYE_xx_INN, or the tap's SHLD_DIV) and must NOT be AGND (spec Sec.5.6). Pin 1 (REF)
         is the one pin allowed on AGND.
     (2) The four DAC-fed INA105 channels (AMB, ACC, JOY_X, JOY_Y; rev B three-sided, Task 2)
-        have nothing to reject, so the opposite holds: "+" is on `{name}_DAC` and "-" IS AGND.
+        have nothing to reject, so the opposite holds: "+" is on `{name}_RCF` (the DAC's
+        reconstruction filter, task 5b item 5) and "-" IS AGND.
     (3) The two mics' discrete difference receivers: the + leg's resistor (R44 / its twin)
         joins `{name}_DAC` to the non-inverting node, and the - leg's (R46 / its twin) joins
         AGND to the inverting node.
@@ -492,8 +502,8 @@ def _check_no_direct_agnd_reference(nets: dict[str, list[Node]], values: dict[st
                 f"{name}: {ref}'s own '-' pin must be AGND (a DAC-fed channel has no cable "
                 f"reference) -- rev B three-sided, Task 2",
             )
-            plus = [n for n in nets.get(f"{name}_DAC", []) if n.ref == ref and n.pin == INA105["plus"]]
-            check(len(plus) == 1, f"{name}: {ref}'s own '+' pin is not on {name}_DAC")
+            plus = [n for n in nets.get(f"{name}_RCF", []) if n.ref == ref and n.pin == INA105["plus"]]
+            check(len(plus) == 1, f"{name}: {ref}'s own '+' pin is not on {name}_RCF (the reconstruction filter's output)")
             continue
         check(
             not any(n.pin == INA105["minus"] for n in agnd_nodes),
@@ -544,30 +554,70 @@ def _check_photodiode_tia_topology(nets: dict[str, list[Node]], values: dict[str
                                    dnp_refs: set[str] | None = None) -> str:
     """The photodiode stages after rev B three-sided, Task 2 (AMD2 goal 5): the TIAs are gone
     and what is left is the DAC's reconstruction filter. For each of A_PD1/A_PD2:
-    `{name}_DAC` -> 1.6k -> `name` -> 6.8nF -> AGND, and nothing else on `{name}_DAC` and `name`
-    except the filter and the downstream consumers. U22 (OPA2197), the feedback R/C, the DNP
-    trim positions and the clamp are gone."""
+    `{name}_DAC` -> 1.6k -> `{name}_RC1` -> 6.8nF -> AGND, then (task 5b item 5, the second pole)
+    `{name}_RC1` -> 10k -> `name` -> 470pF C0G -> AGND, and nothing else on those nets except the
+    filter and the downstream consumers. U22 (OPA2197), the feedback R/C, the DNP trim positions
+    and the clamp are gone."""
     for name in PHOTODIODE_CHANNELS:
-        dac = f"{name}_DAC"
-        check(dac in nets and name in nets, f"missing net: {dac!r} or {name!r}")
-        r_ref = _find_bridging_resistor(nets, dac, name)
-        check(
-            values.get(r_ref) == PD_FILTER_R_VALUE,
-            f"{name}: reconstruction resistor {r_ref} should be {PD_FILTER_R_VALUE!r}, found {values.get(r_ref)!r}",
-        )
-        c_refs = ({n.ref for n in nets[name] if n.ref.startswith("C")}
-                  & {n.ref for n in nets["AGND"] if n.ref.startswith("C")})
-        check(
-            len(c_refs) == 1 and values.get(next(iter(c_refs))) == PD_FILTER_C_VALUE,
-            f"{name}: expected exactly one {PD_FILTER_C_VALUE!r} shunt capacitor from {name!r} to AGND, found {sorted(c_refs)}",
-        )
+        dac, rc1 = f"{name}_DAC", f"{name}_RC1"
+        check(dac in nets and rc1 in nets and name in nets, f"missing net: {dac!r}, {rc1!r} or {name!r}")
+        for a, b, rv, cnet, cv in ((dac, rc1, PD_FILTER_R_VALUE, rc1, PD_FILTER_C_VALUE),
+                                   (rc1, name, PD_POLE2_R_VALUE, name, PD_POLE2_C_VALUE)):
+            r_ref = _find_bridging_resistor(nets, a, b)
+            check(
+                values.get(r_ref) == rv,
+                f"{name}: reconstruction resistor {r_ref} ({a} -> {b}) should be {rv!r}, found {values.get(r_ref)!r}",
+            )
+            c_refs = ({n.ref for n in nets[cnet] if n.ref.startswith("C")}
+                      & {n.ref for n in nets["AGND"] if n.ref.startswith("C")})
+            check(
+                len(c_refs) == 1 and values.get(next(iter(c_refs))) == cv,
+                f"{name}: expected exactly one {cv!r} shunt capacitor from {cnet!r} to AGND, found {sorted(c_refs)}",
+            )
+        rest = {n.ref for n in nets[rc1]} - {_find_bridging_resistor(nets, dac, rc1), _find_bridging_resistor(nets, rc1, name)}
+        check(len(rest) == 1, f"{rc1}: {sorted(rest)} besides the two resistors, expected the one capacitor")
         for gone in (f"{name}_CLAMP", f"{name}_RAWOUT", f"{name}_RAW", f"{name}_SHLD"):
             check(gone not in nets, f"{gone!r} survives: the photodiode TIA and coax side are removed")
     tia = sorted(r for r, v in values.items() if v.startswith("OPA2197"))
     check(not tia, f"an OPA2197 survives on the board: {tia} (the PD TIA op-amp, U22, is removed)")
     return (
-        "Both photodiode channels are the DAC's reconstruction RC (1.6k / 6.8nF, 14.6 kHz) and "
-        "nothing else: no TIA, no OPA2197, no clamp, no coax net."
+        "Both photodiode channels are the DAC's reconstruction RC-RC (1.6k / 6.8nF, then 10k / 470pF "
+        "C0G) and nothing else: no TIA, no OPA2197, no clamp, no coax net."
+    )
+
+
+def _check_reconstruction_sallen_key(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
+    """Rev B task 5b item 5 (ruling 162 (f)): each DAC-fed INA105 channel's `{name}_DAC` reaches
+    the INA105's +In through a unity-gain Sallen-Key: Ra (10k) `{name}_DAC` -> `{name}_RCF_SKN`,
+    Rb (10k) -> `{name}_RCF_SKP` (an OPA4192 + input and Cb 1nF C0G to AGND), Ca 2.2nF C0G from
+    SKN to `{name}_RCF`, which holds that unit's output and - input (a follower) and the INA105's
+    +In. All four sections on one OPA4192."""
+    quads = set()
+    for name in DAC_INA_CHANNELS:
+        dac, skn, skp, out = f"{name}_DAC", f"{name}_RCF_SKN", f"{name}_RCF_SKP", f"{name}_RCF"
+        for net in (dac, skn, skp, out):
+            check(net in nets, f"missing net: {net!r} ({name}'s reconstruction filter)")
+        for a, b in ((dac, skn), (skn, skp)):
+            r = _find_bridging_resistor(nets, a, b)
+            check(values.get(r) == RCF_R_VALUE, f"{name}: Sallen-Key resistor {r} ({a} -> {b}) should be {RCF_R_VALUE!r}, found {values.get(r)!r}")
+        ca = {n.ref for n in nets[skn] if n.ref.startswith("C")} & {n.ref for n in nets[out] if n.ref.startswith("C")}
+        check(len(ca) == 1 and values.get(next(iter(ca))) == RCF_CA_VALUE,
+              f"{name}: expected one {RCF_CA_VALUE!r} from {skn} to {out}, found {sorted((c, values.get(c)) for c in ca)}")
+        cb = {n.ref for n in nets[skp] if n.ref.startswith("C")} & {n.ref for n in nets["AGND"] if n.ref.startswith("C")}
+        check(len(cb) == 1 and values.get(next(iter(cb))) == RCF_CB_VALUE,
+              f"{name}: expected one {RCF_CB_VALUE!r} from {skp} to AGND, found {sorted((c, values.get(c)) for c in cb)}")
+        amp_plus = [n for n in nets[skp] if values.get(n.ref) == RCF_OPAMP_VALUE]
+        check(len(amp_plus) == 1, f"{skp}: expected one {RCF_OPAMP_VALUE} + input, found {amp_plus}")
+        amp = amp_plus[0].ref
+        follower = {n.pin for n in nets[out] if n.ref == amp}
+        check(len(follower) == 2, f"{out}: expected {amp}'s output and - input (a unity-gain follower), found pins {sorted(follower)}")
+        ina = [n for n in nets[out] if values.get(n.ref) == "INA105KU"]
+        check(len(ina) == 1 and ina[0].pin == INA105["plus"], f"{out}: expected one INA105 +In, found {ina}")
+        quads.add(amp)
+    check(len(quads) == 1, f"the four Sallen-Key sections sit on {sorted(quads)}, expected one OPA4192")
+    return (
+        "ACC, JOY_X, JOY_Y, AMB: a unity-gain Sallen-Key (10k/10k, 2.2nF/1nF C0G) on one OPA4192 between "
+        "<src>_DAC and the INA105's +In."
     )
 
 
@@ -647,8 +697,8 @@ def _check_mic_4th_order(nets: dict[str, list[Node]], values: dict[str, str]) ->
 def _check_dac_inputs(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
     """Each of the eight `<src>_DAC` labels is the ONLY input to its stage: the net carries one
     pin of the stage's own input part and no other part's pin (no clamp, no series 1k, no
-    connector, no test point). The stage's input part is R44 / R266 (the mics' + leg), U24-U27
-    pin 3 (the INA105s) or R39 / R41 (the PD reconstruction resistors). Task 4's DAC81404s
+    connector, no test point). The stage's input part is R44 / R266 (the mics' + leg), the
+    Sallen-Key's Ra ahead of U24-U27 (task 5b item 5) or R39 / R41 (the PD reconstruction resistors). Task 4's DAC81404s
     drive each label: one OUT pin and its SENSEP pin per net, checked pin by pin in
     check_breakout_booth_fiber_netlist.py and tests/hardware/test_booth_fiber.py, so they are
     set aside here."""
@@ -657,8 +707,9 @@ def _check_dac_inputs(nets: dict[str, list[Node]], values: dict[str, str]) -> st
         "A_PD1_DAC": {("R39", "1")}, "A_PD2_DAC": {("R41", "1")},
     }
     for name in DAC_INA_CHANNELS:
-        ina = next(n.ref for n in nets[name] if values.get(n.ref) == "INA105KU")
-        expect[f"{name}_DAC"] = {(ina, "3")}
+        ra = _find_bridging_resistor(nets, f"{name}_DAC", f"{name}_RCF_SKN")
+        pin = next(n.pin for n in nets[f"{name}_DAC"] if n.ref == ra)
+        expect[f"{name}_DAC"] = {(ra, pin)}
     for net in DAC_NETS:
         check(net in nets, f"missing DAC input net {net!r}")
         # Task 4 fix round 2: the net is the D of a sentinel-gate TMUX6234 channel, which
@@ -706,6 +757,7 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str],
     summary.append(_check_no_direct_agnd_reference(nets, values))
     summary.append(_check_photodiode_tia_topology(nets, values, dnp_refs))
     summary.append(_check_mic_4th_order(nets, values))
+    summary.append(_check_reconstruction_sallen_key(nets, values))
     summary.append(_check_dac_inputs(nets, values))
     summary.append(_check_no_coax_side(nets, values))
 
@@ -785,8 +837,8 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str],
     results.append(f"Eye-channel diff-amp '-' pin silently AGND-referenced instead of cable-referenced: caught -- {msg}")
 
     # (1b) The DAC-fed mirror image: a DAC-fed INA105's '-' pin must BE AGND. Moved onto its own
-    # DAC net (inputs shorted), it fires.
-    moved = _move_pin(good_nets, ina("A_AMB"), INA105["minus"], "AGND", "A_AMB_DAC")
+    # filtered input (inputs shorted), it fires.
+    moved = _move_pin(good_nets, ina("A_AMB"), INA105["minus"], "AGND", "A_AMB_RCF")
     msg = _assert_fails(moved, good_values, "must be AGND", "A_AMB's INA105 '-' pin moved off AGND onto its own DAC net", dnp_refs=good_dnp)
     results.append(f"DAC-fed INA105 '-' pin off AGND (inputs shorted together): caught -- {msg}")
 
@@ -874,11 +926,28 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str],
 
     # (5) A photodiode channel's reconstruction resistor deleted (the DAC no longer reaches A_PD2).
     no_r = copy.deepcopy(good_nets)
-    r_pd = _find_bridging_resistor(good_nets, "A_PD2_DAC", "A_PD2")
+    r_pd = _find_bridging_resistor(good_nets, "A_PD2_DAC", "A_PD2_RC1")
     no_r["A_PD2_DAC"] = [n for n in no_r["A_PD2_DAC"] if n.ref != r_pd]
-    no_r["A_PD2"] = [n for n in no_r["A_PD2"] if n.ref != r_pd]
+    no_r["A_PD2_RC1"] = [n for n in no_r["A_PD2_RC1"] if n.ref != r_pd]
     msg = _assert_fails(no_r, good_values, "expected exactly 1 resistor bridging", "A_PD2's reconstruction resistor deleted", dnp_refs=good_dnp)
     results.append(f"Photodiode reconstruction resistor deleted (the DAC no longer reaches A_PD2): caught -- {msg}")
+
+    # (5a) Task 5b item 5: the photodiode's second pole taken out (R and C gone, A_PD1 back on
+    # R39/C49's node), and a Sallen-Key capacitor at the wrong value.
+    one_pole = copy.deepcopy(good_nets)
+    r2 = _find_bridging_resistor(good_nets, "A_PD1_RC1", "A_PD1")
+    c2 = next(n.ref for n in good_nets["A_PD1"] if n.ref.startswith("C"))
+    one_pole["A_PD1"] = [n for n in good_nets["A_PD1_RC1"] if n.ref != r2] + [n for n in good_nets["A_PD1"] if n.ref not in (r2, c2)]
+    del one_pole["A_PD1_RC1"]
+    one_pole["AGND"] = [n for n in good_nets["AGND"] if n.ref != c2]
+    msg = _assert_fn_fails(lambda n, v: _check_photodiode_tia_topology(n, v), one_pole, good_values, "missing net", "A_PD1's second pole removed")
+    results.append(f"Photodiode second pole removed (the single 14.6 kHz pole, images 33.6 dB down): caught -- {msg}")
+    ca_ref = next(n.ref for n in good_nets["A_ACC_RCF_SKN"] if n.ref.startswith("C"))
+    msg = _assert_fails(good_nets, dict(good_values) | {ca_ref: "1nF C0G"}, RCF_CA_VALUE, f"{ca_ref} (A_ACC's Ca) at 1nF (Q 0.5)", dnp_refs=good_dnp)
+    results.append(f"Sallen-Key Ca at the wrong value ({ca_ref} 2.2nF -> 1nF): caught -- {msg}")
+    bypass_sk = _move_pin(good_nets, ina("A_JOY_X"), INA105["plus"], "A_JOY_X_RCF", "A_JOY_X_DAC")
+    msg = _assert_fails(bypass_sk, good_values, "pin is not on A_JOY_X_RCF", "A_JOY_X's INA105 +In back on A_JOY_X_DAC (the filter bypassed)", dnp_refs=good_dnp)
+    results.append(f"Reconstruction filter bypassed (INA105 +In on the DAC net): caught -- {msg}")
 
     # (5b) A TIA op-amp put back on the board.
     tia = dict(good_values)

@@ -3818,19 +3818,22 @@ def test_mic2_not_to_task_pc_fires_on_a_copy(nodes):
 
 
 def _stage_input_pin(nodes, values, stage: str) -> tuple[str, str]:
-    """The one pin of the stage's own input part: the + leg's resistor (mics), the INA105's +
-    pin (ACC, JOY_X, JOY_Y, AMB) or the 1.6k reconstruction resistor (PD1, PD2)."""
+    """The one pin of the stage's own input part: the + leg's resistor (mics), the Sallen-Key's
+    first 10k ahead of the INA105's + pin (ACC, JOY_X, JOY_Y, AMB; task 5b item 5) or the 1.6k
+    reconstruction resistor (PD1, PD2)."""
     if stage in MIC_NAMES:
         r = _mic_resistor(nodes, f"{stage}_DAC", f"{stage}_DAP")
         pin = next(p for r2, p, *_ in nodes[f"{stage}_DAC"] if r2 == r)
         return r, pin
     if stage in ("A_PD1", "A_PD2"):
-        r = _mic_resistor(nodes, f"{stage}_DAC", stage)
+        r = _mic_resistor(nodes, f"{stage}_DAC", f"{stage}_RC1")
         assert values[r] == "1.6k", f"{stage}: reconstruction resistor {r} is {values[r]!r}"
         return r, next(p for r2, p, *_ in nodes[f"{stage}_DAC"] if r2 == r)
     ina = next(r for r, p, *_ in nodes[stage] if values.get(r) == "INA105KU" and p == "6")
     assert _pin_is_on(nodes, "AGND", ina, "2"), f"{stage}: the INA105's - input is not AGND"
-    return ina, "3"
+    assert _pin_is_on(nodes, f"{stage}_RCF", ina, "3"), f"{stage}: the INA105's + input is not the reconstruction filter's output"
+    r = _mic_resistor(nodes, f"{stage}_DAC", f"{stage}_RCF_SKN")
+    return r, next(p for r2, p, *_ in nodes[f"{stage}_DAC"] if r2 == r)
 
 
 def _check_dac_inputs_are_the_only_inputs(nodes, values) -> None:
@@ -4338,6 +4341,10 @@ REVB3_ADDED = (
     # and U114 HFBR-2412TZ (C254, R348).
     | {f"U{n}" for n in range(111, 115)} | {"L5", "L6", "Q11"} | {f"R{n}" for n in range(345, 349)}
     | {f"C{n}" for n in range(248, 255)}
+    # Task 5b item 5 (ruling 162 (f)), on analog-frontend: the reconstruction filters -- U115
+    # (OPA4192) with its decouplers C255/C256, the four Sallen-Keys R349-R356 / C257-C264, and the
+    # photodiodes' second poles R357/R358, C265/C266.
+    | {"U115"} | {f"R{n}" for n in range(349, 359)} | {f"C{n}" for n in range(255, 267)}
 ) - (REVB3_BURNED_T5B := {
     # Task 5b item 1 (ruling 162 (b)): the status line goes to the CM5's GPIO19 through U7, so its
     # USB adapter leaves: U99 (MCP2221A) and its caps C233/C234, J61 (USB-B), the reset stage
@@ -4372,7 +4379,7 @@ def _check_revb3_ref_delta(contract_values: dict[str, str]) -> None:
     assert added == REVB3_ADDED, f"new refs differ: unexpected {sorted(added - REVB3_ADDED)}, missing {sorted(REVB3_ADDED - added)}"
     burned = sorted(REVB3_BURNED_T5B & set(contract_values))
     assert not burned, f"{burned} are burned (Task 5b) and must not be reused"
-    assert len(added) == 23 + 83 + 1 + 26 + 3 + 3 + 56 + 4 + 2 - 11 + 3 - 7 + 11 + 18
+    assert len(added) == 23 + 83 + 1 + 26 + 3 + 3 + 56 + 4 + 2 - 11 + 3 - 7 + 11 + 18 + 23
 
 
 def test_revb3_ref_delta(values):
@@ -4431,7 +4438,9 @@ def _pm12v_loads(nodes, values, params) -> dict[str, float]:
         bufs = len([n for n in nodes if n.endswith("_NI_BUF") or n.endswith("_TPC_BUF")])
         aadc = len([n for n in nodes if n.startswith("AADC_") and n.endswith("_AMP")])
         gated = len([n for n in nodes if n.endswith("_DACO")])
-        outputs = n_ina + 3 * n_97 + bufs + 4 * n_dac + aadc + gated + n_192
+        # (task 5b item 5) the four reconstruction Sallen-Keys, each into an INA105's 50 k
+        rcf = len([n for n in nodes if n.endswith("_RCF")])
+        outputs = n_ina + 3 * n_97 + bufs + 4 * n_dac + aadc + gated + n_192 + rcf
         amps = b["amps_per_quad"] * (n_97 + n_92) + n_192
         dac_max = b["dac81404_aidd_max_ma"] if rail == "+12V" else b["dac81404_aiss_max_ma"]
         dac_typ = b["dac81404_aidd_typ_ma"] if rail == "+12V" else b["dac81404_aiss_typ_ma"]
