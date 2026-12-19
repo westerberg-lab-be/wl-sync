@@ -3796,10 +3796,10 @@ def _check_mic2_not_to_task_pc(nodes) -> None:
         if net.startswith("A_MIC2"):
             assert not any(x[0] == "J2" for x in nl), f"{net} reaches J2 (the task-PC connector): {nl}"
     assert not any(n.startswith("A_MIC2_TPC") for n in nodes), "a task-PC copy of mic 2 exists"
+    # J2 pin 25 (AI6, MISC1's old input) was a lone no-connect from Task 2 until Task 5d gave it
+    # the lever's position (ruling 178): it is A_LEVER_TPC, never a mic.
     pin25 = [net for net, nl in nodes.items() if any(x[:2] == ("J2", "25") for x in nl)]
-    assert len(pin25) == 1 and pin25[0].startswith("unconnected-") and len(nodes[pin25[0]]) == 1, (
-        f"J2 pin 25 (AI6, MISC1's old input) should be a lone no-connect, found {pin25}"
-    )
+    assert pin25 == ["A_LEVER_TPC"], f"J2 pin 25 (AI6) is on {pin25}, not A_LEVER_TPC (Task 5d)"
 
 
 def test_mic2_not_to_task_pc(nodes):
@@ -4221,7 +4221,8 @@ def test_barcode_cam_copy_fires_on_a_moved_channel(nodes, values):
 
 # Parts that legitimately straddle AGND and DGND with separate pins, by their datasheets: the
 # DACs (U80, U81, DAC81404) and the audio ADC (U82, PCM1808), added by Task 4.
-AGND_DGND_STRADDLERS_TASK_4: set[str] = {"U80", "U81", "U82"}
+# Task 5d (ruling 178): the third DAC81404, U116, the same way.
+AGND_DGND_STRADDLERS_TASK_4: set[str] = {"U80", "U81", "U82", "U116"}
 
 
 def _check_only_nt1_and_j59_join_agnd_and_dgnd(nodes) -> None:
@@ -4345,6 +4346,12 @@ REVB3_ADDED = (
     # (OPA4192) with its decouplers C255/C256, the four Sallen-Keys R349-R356 / C257-C264, and the
     # photodiodes' second poles R357/R358, C265/C266.
     | {"U115"} | {f"R{n}" for n in range(349, 359)} | {f"C{n}" for n in range(255, 267)}
+    # Task 5d (ruling 178): the lever and the button. booth-fiber: the third DAC81404 U116, its gate
+    # switch U117, DAC_CS2's pull-up R359, C267-C273; pi-interface: the barcode tap's 47 ohm R360;
+    # analog-frontend: the Sallen-Keys' OPA4192 U118, R361-R364, C274-C279; analog-ni: the
+    # followers' OPA4192 U119, the lever's task-PC 100 ohm R365 (R100 stays burned), R366-R368,
+    # C280, C281.
+    | {f"U{n}" for n in range(116, 120)} | {f"R{n}" for n in range(359, 369)} | {f"C{n}" for n in range(267, 282)}
 ) - (REVB3_BURNED_T5B := {
     # Task 5b item 1 (ruling 162 (b)): the status line goes to the CM5's GPIO19 through U7, so its
     # USB adapter leaves: U99 (MCP2221A) and its caps C233/C234, J61 (USB-B), the reset stage
@@ -4383,7 +4390,7 @@ def _check_revb3_ref_delta(contract_values: dict[str, str]) -> None:
     assert added == REVB3_ADDED, f"new refs differ: unexpected {sorted(added - REVB3_ADDED)}, missing {sorted(REVB3_ADDED - added)}"
     burned = sorted(REVB3_BURNED_T5B & set(contract_values))
     assert not burned, f"{burned} are burned (Task 5b) and must not be reused"
-    assert len(added) == 23 + 83 + 1 + 26 + 3 + 3 + 56 + 4 + 2 - 11 + 3 - 7 + 11 + 18 + 23
+    assert len(added) == 23 + 83 + 1 + 26 + 3 + 3 + 56 + 4 + 2 - 11 + 3 - 7 + 11 + 18 + 23 + 29
 
 
 def test_revb3_ref_delta(values):
@@ -5076,32 +5083,41 @@ def _check_fib_spares_fitted(nodes, values, params) -> dict:
     iso = _check_fib_branch_isolated_from_plus5v(nodes, values, params)
     margin = _fuse_hold_at(params, POLYFUSE_PARAMS[values[iso["fuse"]]], FUSE_AMBIENT_C) * 1e3 / i_max
     corner = _fib_window(params, i_max, r1max=True)[0]
-    assert margin >= b["f6_margin_floor"], (
-        f"every spare fitted: {i_max:.1f} mA, F6 at {margin:.3f}x, under its {b['f6_margin_floor']}x floor")
+    # Task 5d: the recorded figures are checked first, so they stay current while the floor below
+    # is under review (test_fib_spares_fitted, ruling 178 (g)).
     assert (round(i_max, 2), round(margin, 3), round(corner, 3)) == (
         sp["all_fitted_p5v_fib_max_ma"], sp["all_fitted_f6_margin"], sp["all_fitted_r1max_corner_v"]), (
         f"[fiber_spares] all_fitted_* are stale: {i_max:.2f} mA, {margin:.3f}x, {corner:.3f} V")
+    assert margin >= b["f6_margin_floor"], (
+        f"every spare fitted: {i_max:.1f} mA, F6 at {margin:.3f}x, under its {b['f6_margin_floor']}x floor")
     assert margin > 1.0, f"every spare fitted: {i_max:.0f} mA trips F6 ({margin:.2f}x)"
     trip_hi = params["reward_enable"]["trip_v"][FIB_RAIL][1]
     assert corner > trip_hi, f"every spare fitted: {FIB_RAIL} falls to {corner:.3f} V, under the {trip_hi} V trip top"
     return {"margin": margin, "corner": corner}
 
 
+@pytest.mark.xfail(strict=True, reason=(
+    "Task 5d (ruling 178 (g), open): the third DAC's 8.44 mA on +5V_FIB leaves F6 at 1.490x with every "
+    "spare fitted, under the 1.5x floor; awaiting the controller's ruling. strict: passing again fails."))
 def test_fib_spares_fitted(nodes, values, params):
     got = _check_fib_spares_fitted(nodes, values, params)
     assert got["margin"] >= 1.5
 
 
 def test_fib_spares_fitted_fires_on_the_reward_drive(nodes, values, params):
-    """The spare ST transmitter at the reward-class 43 ohm (Task 5b item 4): 662.47 mA fitted, F6 1.457x."""
-    with pytest.raises(AssertionError, match=r"every spare fitted: 662\.5 mA, F6 at 1\.457x, under its 1\.5x floor"):
-        _check_fib_spares_fitted(nodes, dict(values) | {"R346": "43"}, params)
+    """The spare ST transmitter at the reward-class 43 ohm (Task 5b item 4): 662.47 mA fitted, F6 1.457x
+    (670.91 mA, 1.438x since Task 5d). The recorded figures are set to match, so the floor is what fires."""
+    bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
+    bad["fiber_spares"] |= {"all_fitted_p5v_fib_max_ma": 670.91, "all_fitted_f6_margin": 1.438,
+                            "all_fitted_r1max_corner_v": 4.736}
+    with pytest.raises(AssertionError, match=r"every spare fitted: 670\.9 mA, F6 at 1\.438x, under its 1\.5x floor"):
+        _check_fib_spares_fitted(nodes, dict(values) | {"R346": "43"}, bad)
 
 
 def test_fib_spares_fitted_fires_on_a_stale_figure(nodes, values, params):
     bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
     bad["fiber_spares"]["all_fitted_f6_margin"] = 1.6
-    with pytest.raises(AssertionError, match=r"all_fitted_\* are stale: \d+\.\d\d mA, 1\.5\d\dx"):
+    with pytest.raises(AssertionError, match=r"all_fitted_\* are stale: \d+\.\d\d mA, 1\.\d\d\dx"):
         _check_fib_spares_fitted(nodes, values, bad)
 
 

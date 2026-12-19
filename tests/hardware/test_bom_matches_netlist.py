@@ -210,7 +210,10 @@ ONE_OFF_SOURCING = {
 # 76 since Task 5b fix round 1: R357/R358 at 15k on their own row (RC0603FR-0715KL).
 # Still 76 after Task 5c (ruling 174): R39/R41 (10k) and C49/C51 (1nF C0G) join the locked
 # RC0603FR-0710KL and GRM1885C1H102JA01D rows; their generic 1.6k and 6.8nF rows go.
-SOURCED_ROW_COUNT = 76
+# 82 since Task 5d (ruling 178): U116 (DAC81404), U117 (TMUX6234), U118/U119 (OPA4192), R359 with
+# R361-R364 (RC0603FR-0710KL), C276/C278 (GRM1885C1H222JA01D) and C277/C279 (GRM1885C1H102JA01D),
+# each on its own Task 5d row.
+SOURCED_ROW_COUNT = 82
 
 
 def _sourcing(row: dict[str, str]) -> tuple[str, str, str]:

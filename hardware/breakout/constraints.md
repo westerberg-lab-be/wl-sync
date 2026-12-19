@@ -575,6 +575,19 @@ to 175 mm at `BOARD_W` = 320. Its nets (`*_DAC`, `*_DACO`, `*_RCF`, `A_*`) run i
 over L2's `AGND`, 3W from any other ground's nets, `J19`'s `ACCESIO_AGND` group included. The
 corridor's digital crossings meet the lane only at right angles.
 
+## 16. Task 5d: the lever and the button (rev B three-sided Task 5d, 2026-12-19)
+
+Ruling 178 of `docs/superpowers/plans/2026-11-22-breakout-routing-rulings.md`. Appended notes;
+no rule above changes except where a row below says so.
+
+| Rule | What Task 5d adds | Rule for Task 9 |
+|---|---|---|
+| G-16 | `J45` (the recording NI's Connector 1) carries two analog inputs: AI16 pin 68 `A_LEVER_NI`, AI17 pin 33 `A_BUTTON_NI`, read NRSE against AI SENSE 2, pin 62, on `AGND` (PXIe-6353 specification p.4, p.7) | **Exception to G-16's "both NI analog connectors":** on `J45` the only pin on `AGND` is pin 62; its eight AI GND pins (24, 27, 29, 32, 56, 59, 64, 67) stay unconnected, no thermal relief, no pour contact; its D GND pins stay on `NI_GND`. `J45` straddles `NI_GND` and `AGND` through pin 62 alone (`check_breakout_opto_ni_netlist.py`) |
+| J45 analog route | three traces from `U119` to `J45` | **The trio** `A_LEVER_NI`, the `AGND` sense trace to pin 62, `A_BUTTON_NI`, side by side on one layer, the sense trace between the signals. From `U119` in the `AGND` lane, across the split in the corridor at y ≈ 80 by `NT1`, on **L3**; north in the `DGND` strip on L3 at x ≈ 221–223, inside the neck's x 214.25–224.4 at y 27.5–51.3 (R176: L1 the `A_ACC_CAM` pair, L6 the barcode family, L3/L4 empty); below `J59`'s pads (y > 16); into the NI island across x = 213 at y ≈ 18–20; about 15–20 mm to `J45`'s pads (68 at x ≈ 200.0, 33 at ≈ 198.7, 62 at ≈ 192.3). `NI_GND`'s pour clears the trio by B-7's 2.5 mm; no NI-domain trace east of x ≈ 188 near it |
+| G-11, G-10 | `U116`'s SPI, `DAC_CS2` and control; the trio of the row above | At the straddler (no trace crosses): `U116`'s SPI, `DAC_CS2`, `DAC_LDAC`, `DAC_RST_N`, `DAC_FAULT`, `DAC_MISO`. In the corridor: the trio, at right angles to the lane |
+| K-2 | `BARCODE_MCU_BUF` / `BARCODE_MCU_IN` (`U74` Y5, `R360`, `U108` A3) | A barcode-family net: `DGND` only, on L6 with the family where it shares the strip; `R360` at `U74` (K-7) |
+| analog run (ruling 172 (b)) | `A_LEVER_DAC(O)`, `A_BUTTON_DAC(O)`, `A_LEVER`, `A_BUTTON`, `A_*_NI_BUF`, `A_*_TPC(_BUF)` | In the lane at x ≥ 236 as the other hub channels; `A_LEVER_TPC` and `A_BUTTON_TPC` to `J2` pins 25 and 66 with the bank's other `_TPC` nets |
+
 ## Open questions for the designer
 
 1. **Where the domains go under the corrected faces.** The plan's Step 1 put `NI_GND` and

@@ -206,7 +206,8 @@ STRADDLERS: dict[str, dict[str, str]] = {
     # separate analog and digital grounds sit across the AGND/DGND split, pin by pin. Task 9
     # places them, gives them their line and decides the crossings their supplies make
     # (+5V_FIB reaches U82's VCC, an analog pin decoupled to AGND, TI SLES177B p.19).
-    **{u: _dac81404() for u in ("U80", "U81")},
+    # Task 5d (ruling 178 (e)): U116, the third DAC81404, in the same slot (floorplan §S, Task 5d).
+    **{u: _dac81404() for u in ("U80", "U81", "U116")},
     "U82": _pcm1808(),
 }
 # The barrier line each straddler is on: ("x" or "y", coordinate). Rev B: U62 is on the NI

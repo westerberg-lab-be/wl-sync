@@ -533,7 +533,7 @@ envelope_nom_v = 5.0
 #   +5V     = [4.90 - 0.610 A x (F4 R_min 0.040 + Q10 0.019 x 1.81 hot), 5.10]: no drop at no load
 #   +5V_FIB = [4.90 - 0.5523 A x (F6 R_min 0.040 + Q9 0.019 x 1.81 hot), 5.10]
 plus5v_v = [4.855, 5.10]
-plus5v_fib_v = [4.863, 5.10]
+plus5v_fib_v = [4.862, 5.10]     # Task 5d: 4.863 before (U116, R359)
 # The one-hour corner: for up to an hour after reflow or a trip, a polyfuse may sit at its R_1max,
 # 0.210 ohm ([polyfuse_1206l110thyr]). Then +5V can fall to 4.90 - 0.610 x (0.210 + 0.034) = 4.751 V (over the AHCT 4.5 V and the enable's 4.594 V: the reward
 # stays available), and +5V_FIB to 4.90 - 0.4983 x (0.210 + 0.034) = 4.778 V (over the enable's
@@ -543,7 +543,7 @@ plus5v_fib_v = [4.863, 5.10]
 # the enable's window, over its top, so the trip needs no hysteresis there (the controller's fix
 # round 1 minor); the window is crossed only on the way up and down.
 plus5v_r1max_corner_v = 4.751
-plus5v_fib_r1max_corner_v = 4.778
+plus5v_fib_r1max_corner_v = 4.776   # Task 5d: 4.778 before; over the HFBR receivers' 4.75 V by 26 mV
 # Brown-out residual (ruling 161 (c), kept as the controller asked): the enable's +5V trip low end,
 # 4.466 V, is under the AHCT parts' 4.5 V minimum. In a brown-out that holds +5V between 4.466 and
 # 4.5 V, U10 runs under its recommended VCC while the enable is still released. With the supply at
@@ -788,16 +788,20 @@ u2_in_typ_ma = 38.6              # 20 + 2 x 15 x 6.1 / (0.82 x 12)
 # Task 5b item 5 (ruling 162 (f)): U115, the reconstruction filters' OPA4192, adds 4 amplifiers
 # (6.0 mA max, 4.0 typical, a rail) and its 4 outputs, each into an INA105's 50 k (2.0 mA max):
 # +8.0 mA max, +4.0 typical, on each rail.
-p12_typ_ma = 124.14
-p12_max_ma = 226.29
+# Task 5d (ruling 178): the third DAC81404 (U116, 8 mA a rail), its TMUX6234 (U117), two OPA4192
+# (U118 the lever and button Sallen-Keys, U119 their followers: 8 amplifiers, 12.0 mA max, 8.0
+# typical, a rail) and 10 more loaded outputs (U116's 4 channels, 2 _DACO nets, 4 _NI_BUF/_TPC_BUF
+# nets: 5.0 mA): +25.08 mA max, +16.04 typical on +12V; +25.03 / +16.01 on -12V.
+p12_typ_ma = 140.18
+p12_max_ma = 251.37
 # Task 4 fix round 3: U91 (the ACC clamp amplifier) moved from -12V to its own V- rail, so its
 # 1.5 mA and its output's 0.5 mA leave -12V; R313 (4.7k from -12V to that rail, [acc_clamp]
 # vn_v) joins it: (13.2 - 0.3) / (4.7k x 0.99) = 2.77 mA max, (12 - 0.6) / 4.7k = 2.43 mA typical.
-n12_typ_ma = 86.72
-n12_max_ma = 147.85
+n12_typ_ma = 102.72
+n12_max_ma = 172.88
 f2_f3_hold_35c_a = 0.4435        # [polyfuse_1206l050] i_hold_vs_ambient_a, interpolated 23 C 0.50 and 40 C 0.42 at 35 C
-f2_margin = 1.96                 # 0.4435 / 0.2263
-f3_margin = 3.00                 # 0.4435 / 0.1479
+f2_margin = 1.76                 # 0.4435 / 0.2514 (Task 5d; 1.96 before)
+f3_margin = 2.57                 # 0.4435 / 0.1729 (Task 5d; 3.00 before)
 margin_floor = 1.5               # AMD2 section 8's floor for any added load
 # What changed against e7f0248 (the contract before Task 2): removed U22 (OPA2197, 2 amplifiers,
 # 3.0 mA a rail), U28 (INA105, 2.0 mA), their 2 + 1 outputs' signal loads and MISC1's task-PC
@@ -1131,7 +1135,7 @@ pin_map = { "1" = "P12_RAW", "2" = "N12_RAW", "3" = "P5_RAW", "4" = "AGND", "5" 
 # ground pins are checked as if one carried every return (1.72 A; 1.78 A before Task 5b). [engineering judgment] the
 # fuses' 1.5x floor.
 contact_margin_floor = 1.5
-p5_contact_ma = 1108.6
+p5_contact_ma = 1117.09          # Task 5d: + U116 and R359 on +5V_FIB (1108.6 before)
 contact_plating = "Au over CuZn"
 standard = "IEC 61076-2-101"
 feeds = ["R1"]
@@ -2399,7 +2403,7 @@ dropout_max_v = 1.15             # at 500 mA; the branch draws under 100 mA
 stock = "DigiKey 15888 (2026-12-16); Newark 0"
 
 [hub_dac]
-part = "Texas Instruments DAC81404RHBT, quad 16-bit, +-5 V range, internal 2.5 V reference, x2"
+part = "Texas Instruments DAC81404RHBT, quad 16-bit, +-5 V range, internal 2.5 V reference, x3 (Task 5d: U116)"
 document = "TI SLASEH2A, DAC81404/DAC61404, November 2020, revised May 2021, 53 pages"
 document_sha256 = "68fb0f5dcdc3272c4d01e6dfcce589f2b0dd7c06c7f5d4ea08ca1e193935e13f"
 document_file = "dac81404/dac81404.pdf"
@@ -2408,7 +2412,7 @@ retrieved = "2026-12-16"
 stock = "DigiKey 976 (296-DAC81404RHBTCT-ND), 2026-12-16; Newark carries no TI parts"
 mpn = "DAC81404RHBT"
 footprint = "Package_DFN_QFN:Texas_RHB0032E_VQFN-32-1EP_5x5mm_P0.5mm_EP3.45x3.45mm"   # p.50 RHB0032E
-channels = 8
+channels = 10                    # Task 5d (ruling 178): 8 + the lever and the button on U116 A, B; U116 C, D spare
 range_v = [-5.0, 5.0]            # p.8, VOUT, the +-5 V range; 20 % overrange +-6 V is not used
 overrange_v = [-6.0, 6.0]
 headroom_v = 1.5                 # p.8, to AVSS and AVDD for 5.5 V < AVDD, +-15 mA
@@ -2513,6 +2517,9 @@ syncs_never_both_low = true      # ruling 159 (o), fix round 4: a firmware rule,
 # an undriven line holds 2.089 V with the pad pull-down on (89 mV over VIH) and 3.14 V with it
 # off; it reaches VIH in 0.74 us (pull-down off) or 1.52 us (on), inside 2.125 us. R315/R316 10k
 # hold each SYNC at 2.503 V at the least against the pull-down, 238 mV over VIH.
+# Task 5d (ruling 178): a third SDO (U116) on DAC_MISO: the line holds 2.065 V with the pull-down on
+# (65 mV over VIH) and 3.108 V off, and reaches VIH in 0.84 us (off) or 1.88 us (on), still inside
+# 2.125 us. R359 10k holds DAC_CS2 as R315/R316 do, 238 mV over VIH.
 clear_code = "midscale, 0 V in bipolar ranges (p.29)"
 sequencing = "There is no sequencing requirement for the power supplies (p.43)"
 # Channel map (ruling 159 (c)): U80 A-D = A_MIC, A_MIC2, A_ACC, A_JOY_X; U81 A-D = A_JOY_Y,
@@ -2594,7 +2601,7 @@ target_db = 40.0                 # the brief's target, interpolator, ZOH sinc an
 # the frame sample; its 0.87 dB at 10 kHz is nothing against their 10-200 Hz passbands.
 interpolator = "per channel: half-band (19 taps, equiripple) or linear (3 taps), 2x, Q15"
 interpolator_taps_q15 = { half_band = [874, 0, -1534, 0, 2985, 0, -6095, 0, 20154, 32768, 20154, 0, -6095, 0, 2985, 0, -1534, 0, 874], linear = [16384, 32768, 16384] }
-interpolator_of = { A_MIC = "half_band", A_MIC2 = "half_band", A_PD1 = "half_band", A_PD2 = "half_band", A_ACC = "linear", A_JOY_X = "linear", A_JOY_Y = "linear", A_AMB = "linear" }
+interpolator_of = { A_MIC = "half_band", A_MIC2 = "half_band", A_PD1 = "half_band", A_PD2 = "half_band", A_ACC = "linear", A_JOY_X = "linear", A_JOY_Y = "linear", A_AMB = "linear", A_LEVER = "linear", A_BUTTON = "linear" }   # Task 5d (ruling 178): the lever and the button take the joysticks' linear
 interpolator_q15_one = 32768
 interpolator_taps = { half_band = 19, linear = 3 }   # checked: each obligation's length
 interpolator_group_delay_us = { half_band = 90.0, linear = 10.0 }   # (N - 1) / 2 updates at 100 kS/s; linear phase
@@ -2613,7 +2620,7 @@ interpolator_cpu_fraction = 0.0533
 interpolator_cpu_limit = 0.25
 # The passband each image must not land in (brief, item 5): ACC ~10 Hz and DC-flat; joystick X/Y
 # 200 Hz; ambient <= 50 Hz; PD1/PD2 ~10 kHz; the mics the PI's 20 kHz (AMD1 goal 1, unchanged).
-passband_hz = { A_ACC = 10.0, A_JOY_X = 200.0, A_JOY_Y = 200.0, A_AMB = 50.0, A_PD1 = 10000.0, A_PD2 = 10000.0, A_MIC = 20000.0, A_MIC2 = 20000.0 }
+passband_hz = { A_ACC = 10.0, A_JOY_X = 200.0, A_JOY_Y = 200.0, A_AMB = 50.0, A_PD1 = 10000.0, A_PD2 = 10000.0, A_MIC = 20000.0, A_MIC2 = 20000.0, A_LEVER = 200.0, A_BUTTON = 200.0 }   # Task 5d: the lever and the button at the joysticks' 200 Hz [engineering judgment]
 # Capacitor tolerance where the netlist value does not mark one: C0G parts are 5 % ("J" in the
 # Murata GRM1885C1H...J part numbers the BOM names, the C0G class; [engineering judgment], as
 # [sentinel_gate] cap_tol). Any other capacitor is taken at 10 % (an X7R "K" part; [engineering
@@ -2650,7 +2657,7 @@ acc_dc_error_limit_mv = 2.5      # "well under the 25 mV": a tenth of it ([engin
 # Task 5b's PD filter (RC-RC) had 40.63 with linear. Without the filters: 16.1 dB on ACC, JOY and
 # AMB (the sinc alone at 120 kHz); 33.7 dB on the photodiodes with Task 2's 1.6k/6.8nF alone
 # (34.7 nominal).
-worst_image_db = { A_ACC = 55.14, A_JOY_X = 54.93, A_JOY_Y = 54.93, A_AMB = 55.10, A_PD1 = 47.30, A_PD2 = 47.30, A_MIC = 58.77, A_MIC2 = 58.77 }
+worst_image_db = { A_ACC = 55.14, A_JOY_X = 54.93, A_JOY_Y = 54.93, A_AMB = 55.10, A_PD1 = 47.30, A_PD2 = 47.30, A_MIC = 58.77, A_MIC2 = 58.77, A_LEVER = 54.93, A_BUTTON = 54.93 }
 # Droop of the filter alone at the passband edge, every R and C at the tolerance edge that lowers
 # the poles (dB; to 0.01). Nominal: ACC, AMB 0.0000, JOY 0.0003, PD -0.277 (Task 5c's Sallen-Key;
 # Task 5b's RC-RC was -2.70 nominal, -3.12 slow), mics -3.07 (the 20 kHz Butterworth's own corner,
@@ -2658,7 +2665,7 @@ worst_image_db = { A_ACC = 55.14, A_JOY_X = 54.93, A_JOY_Y = 54.93, A_AMB = 55.1
 # to < 0.001 dB. The mics' whole path (half-band, hold, filter) is -4.83 dB at 20 kHz at the slow
 # corner (half-band -0.20, hold -0.58); with the linear interpolator it was -8.32 (cos^2(pi/5) is
 # -3.68 dB on its own).
-droop_db = { A_ACC = 0.0, A_JOY_X = 0.0, A_JOY_Y = 0.0, A_AMB = 0.0, A_PD1 = -0.354, A_PD2 = -0.354, A_MIC = -4.060, A_MIC2 = -4.060 }
+droop_db = { A_ACC = 0.0, A_JOY_X = 0.0, A_JOY_Y = 0.0, A_AMB = 0.0, A_PD1 = -0.354, A_PD2 = -0.354, A_MIC = -4.060, A_MIC2 = -4.060, A_LEVER = 0.0, A_BUTTON = 0.0 }
 # PD FLATNESS (Task 5c, the user's decision of 2026-12-19, ruling 174): each photodiode channel's
 # response from the hub's frames to the NI pin, the interpolator, the hold's sinc and the filter
 # together, within pd_flatness_limit_db of DC over 0 .. 10 kHz at every tolerance corner. The least
@@ -2687,7 +2694,7 @@ pd_delay_us = { nominal = 19.09, slow = 20.08 }
 # 5.6 %; PD 27.4 us, overshoot 4.5 %, since Task 5c's Sallen-Key (Task 5b's RC-RC took 74.2 us);
 # mics 87.0 us) and the step at each active stage's slew rate (6.0 / 0.5 / 2.6 us). The gate's
 # limit is 5.0 ms ([sentinel_gate] t_w_limit_ms): 0.33 ms to spare at worst (the mics).
-sentinel_reached_ms = { A_ACC = 4.6319, A_JOY_X = 4.6319, A_JOY_Y = 4.6319, A_AMB = 4.6319, A_PD1 = 4.6078, A_PD2 = 4.6078, A_MIC = 4.6696, A_MIC2 = 4.6696 }
+sentinel_reached_ms = { A_ACC = 4.6319, A_JOY_X = 4.6319, A_JOY_Y = 4.6319, A_AMB = 4.6319, A_PD1 = 4.6078, A_PD2 = 4.6078, A_MIC = 4.6696, A_MIC2 = 4.6696, A_LEVER = 4.627, A_BUTTON = 4.627 }
 # The accelerometer at 0.25 V, worst case: INA105 gain error 0.025 % (0.06 mV) and the path's
 # offset 1.95 mV (the INA105's offset and drift 1.70, the new OPA4192 Sallen-Key 75 uV and 5 nA
 # through 20k, the NI buffer 75 uV). The new stage adds 0.18 mV. Not the NI's own accuracy,
@@ -2710,9 +2717,17 @@ hub_convert_us = 5.0             # [engineering judgment]: the hub's conversion 
                                  # frame starts: one ADS8588S conversion at its 200 kSPS (xhub §6, TI's
                                  # product page as xhub read it 2026-12-19; not in prefab) is <= 5 us,
                                  # read out by PIO
-frame_wire_us = 9.2              # xhub §8.3 (ARITH): 23 bytes at 25 MBd. The whole frame: the board may
-                                 # not write a channel before the CRC at its end checks (the joysticks'
-                                 # own bytes end earlier, so 8.8 us is not the bound)
+# Task 5d (ruling 178): link format v1.2 (wl-xhub design at 8028b95, §8.3: "9 + 2·n_ch bytes; 27
+# bytes with 9 channels ... 10.8 µs on the wire"), the lever's position as channel 8, so n_ch 9.
+# The lever and the button are in the target's scope (the lever takes the joystick's front end,
+# §5.6, and both take the joysticks' filter and interpolator here).
+scope = ["A_JOY_X", "A_JOY_Y", "A_LEVER", "A_BUTTON"]
+n_ch = 9
+frame_bytes = 27                 # 9 + 2 x n_ch
+baud_mbd = 25.0                  # LINK_BAUD, 8N1: 10 bits a byte
+frame_wire_us = 10.8             # xhub §8.3 (ARITH): 27 bytes at 25 MBd (9.2 us, 23 bytes, in v1.1). The
+                                 # whole frame: the board may not write a channel before the CRC at
+                                 # its end checks
 board_decode_us = 5.0            # [engineering judgment]: the CRC (the RP2350's DMA sniffer, xhub §8.3)
                                  # and the DAC81404 SPI write, 24 bits at up to 50 MHz ([hub_dac]
                                  # f_sclk_max_mhz, p.13) = 0.48 us a channel, with the firmware around it
@@ -2724,9 +2739,58 @@ settle_tol = 3.05e-5             # 2 LSB of 16 bits, the DAC's own settling defi
                                  # [engineering judgment] that the interpolator is held to the same)
 interpolator_us = 20.0
 # DAC settling: [hub_dac] settling_10v_us, 8 us (p.9, the 10-V span the +-5 V range uses; the brief's
-# 7 us is p.9's 5-V span). Total: 20 + 5 + 9.2 + 5 + 20 + 8 = 67.2 us, 32.8 us inside the target.
-total_us = 67.2
-feeds = ["Task 5c fix round 1 (ruling 177)", "firmware plan", "wl-xhub L4"]
+# 7 us is p.9's 5-V span). Total: 20 + 5 + 10.8 + 5 + 20 + 8 = 68.8 us, 31.2 us inside the target
+# (Task 5d; 67.2 us with v1.1's 9.2 us frame).
+total_us = 68.8
+feeds = ["Task 5c fix round 1 (ruling 177)", "Task 5d (ruling 178)", "firmware plan", "wl-xhub L4"]
+
+[lever_button]
+# Rev B three-sided Task 5d (2026-12-19, ruling 178): the lever's position and the button's three
+# levels, two more hub DAC channels (U116 A and B) through the sentinel gate (U117), a joystick
+# Sallen-Key (U118) and a follower and 100 ohm to each reader: the recording NI's Connector 1 (J45
+# AI16 pin 68, AI17 pin 33, NRSE against AI SENSE 2 on AGND) and the task PC's Connector 0 (J2 AI6
+# pin 25, AI9 pin 66, NRSE against AI SENSE on AGND). tests/hardware/test_booth_fiber.py
+# test_button_levels re-derives every figure.
+#
+# The button's levels at the DAC [engineering judgment, chosen here]: not measured is the hub
+# channels' sentinel, -5.0 V, so the hardware forces it whatever U78 does (the gate's selects are
+# LINK_VALID alone, which falls with U78's heartbeat or the hub's link; U78 off or in reset takes
+# the heartbeat with it); the firmware writes it too while hub bit 9 is set. Released +2.0 V and
+# pressed +4.5 V: both positive, so 0 V (an unpowered board, every output within a diode drop of
+# its unpowered rails) is never a valid level and reads as not measured.
+button_levels_v = { not_measured = -5.0, released = 2.0, pressed = 4.5 }
+# The engine's thresholds, volts at the NI (both readers): v < +1.0 not measured; +1.0 <= v <= +3.25
+# released; v > +3.25 pressed. A class change is accepted on 2 consecutive samples that agree
+# (an edge's transit through the released band is under one sample, below).
+threshold_not_measured_v = 1.0
+threshold_pressed_v = 3.25
+guard_v = 0.25                   # [engineering judgment]: every worst-case window clears its thresholds by this
+not_measured_max_v = -4.90       # [hub_dac] threshold_v: the sentinel also reads as every hub channel's
+board_off_max_v = 0.7            # [engineering judgment]: an unpowered OPA4192's output, one diode drop
+engine_samples_to_accept = 2
+# The task PC's reader: the PCIe-6343, ruled by the PXIe-6343 specification in prefab (the same
+# analog front end; NI_PXIe-6343_specs_2026-01-12.pdf, sha256 9c594e57...87b3), p.11 Table 3 at
+# +-5 V, and its equation with [ni_x_ai]'s temperatures (1 C from internal, 10 C from external
+# calibration). One reading: 5 V x (72 + 7.3 x 1 + 5 x 10) ppm + 5 V x (13 + 23 x 1 + 60) ppm
+# + 3 x 135 uV = 1,531.5 uV (Table 3's 1,130 uV averages 10,000 readings).
+tpc_residual_gain_error_ppm_5v = 72.0
+tpc_residual_offset_error_ppm_5v = 13.0
+tpc_offset_tempco_ppm_per_c_5v = 23.0
+tpc_random_noise_uvrms_5v = 135.0
+tpc_gain_tempco_ppm_per_c = 7.3
+tpc_reference_tempco_ppm_per_c = 5.0
+tpc_inl_error_ppm = 60.0
+tpc_accuracy_fs_uv_5v = 1130.0
+tpc_accuracy_single_reading_uv_5v = 1531.5
+# Worst-case readings, V: [released low, released high, pressed low, pressed high, sentinel's least
+# negative], at J45 (ni_*) and J2 (tpc_*): the DAC's error, the path's gain and offset, the reader.
+ni_windows_v = [1.988, 2.012, 4.488, 4.512, -4.954]
+tpc_windows_v = [1.987, 2.013, 4.487, 4.513, -4.954]
+# A pressed -> not-measured edge (the linear interpolator's mid-point -0.25 V, then -5.0 V, through
+# the Sallen-Key at its slow corner) spends this long between the thresholds: under one sample at
+# 60 kS/s (16.7 us), so two samples never both read released.
+transit_us = 9.3
+feeds = ["Task 5d (ruling 178)", "firmware plan", "the engine's thresholds"]
 
 [audio_adc]
 part = "Texas Instruments PCM1808PW, stereo 24-bit audio ADC, I2S, TSSOP-14"
@@ -3211,17 +3275,19 @@ regulator = "U79"
 switch = "U104"
 inside = { R280 = "U78", R305 = "U90", R306 = "U90", R308 = "U90" }
 p3v3_fib_typ_v = 3.3
-p3v3_fib_ma = { L3 = [21.000, 31.000], L4 = [20.000, 30.000], R280 = [0.000, 0.000], R283 = [0.000, 0.340], R284 = [0.000, 0.340], R285 = [0.000, 0.340], R314 = [0.000, 0.189], R315 = [0.000, 0.340], R316 = [0.000, 0.340], U78 = [15.867, 62.445], U80 = [0.100, 0.100], U81 = [0.100, 0.100], U82 = [5.900, 8.000], U108 = [0.010, 0.010] }
-p5v_fib_ma = { R301 = [76.744, 85.992], R305 = [0.000, 0.000], R306 = [0.000, 0.000], R307 = [0.000, 0.052], R308 = [0.000, 0.000], R322 = [76.744, 85.992], R329 = [0.280, 0.286], U79 = [67.977, 143.543], U80 = [8.000, 8.000], U81 = [8.000, 8.000], U82 = [8.600, 11.000], U90 = [0.142, 0.555], U92 = [6.200, 10.000], U93 = [6.200, 10.000], U94 = [6.200, 10.000], U95 = [6.200, 10.000], U96 = [6.200, 10.000], U97 = [6.200, 10.000], U104 = [84.631, 94.828] }
+p3v3_fib_ma = { L3 = [21.000, 31.000], L4 = [20.000, 30.000], R280 = [0.000, 0.000], R283 = [0.000, 0.340], R284 = [0.000, 0.340], R285 = [0.000, 0.340], R314 = [0.000, 0.189], R315 = [0.000, 0.340], R316 = [0.000, 0.340], U78 = [15.867, 62.445], U80 = [0.100, 0.100], U81 = [0.100, 0.100], U82 = [5.900, 8.000], U108 = [0.010, 0.010], R359 = [0.000, 0.340], U116 = [0.100, 0.100] }
+p5v_fib_ma = { R301 = [76.744, 85.992], R305 = [0.000, 0.000], R306 = [0.000, 0.000], R307 = [0.000, 0.052], R308 = [0.000, 0.000], R322 = [76.744, 85.992], R329 = [0.280, 0.286], U79 = [68.077, 143.983], U80 = [8.000, 8.000], U81 = [8.000, 8.000], U116 = [8.000, 8.000], U82 = [8.600, 11.000], U90 = [0.142, 0.555], U92 = [6.200, 10.000], U93 = [6.200, 10.000], U94 = [6.200, 10.000], U95 = [6.200, 10.000], U96 = [6.200, 10.000], U97 = [6.200, 10.000], U104 = [84.631, 94.828] }
 # Task 5b item 1 (ruling 162 (b)): U99 (MCP2221A, 12 mA), U106, R337, R338 and R321 (now on +3V3) leave
 # +3V3_FIB: 36.18 / 91.62 -> 25.23 / 77.36 mA, and U79's share of +5V_FIB falls with it.
-p3v3_fib_typ_ma = 62.98          # +3V3_FIB, the sum of p3v3_fib_ma
-p3v3_fib_max_ma = 133.54
-p5v_fib_typ_ma = 368.32          # +5V_FIB, the sum of p5v_fib_ma (U79 carries +3V3_FIB); 360.45 with R324 at 43 ohm (416.58 before Task 5b)
-p5v_fib_max_ma = 498.25          # 489.43 with R324 at 43 ohm (543.48 before Task 5b; ruling 161 (m))
+# Task 5d (ruling 178): the third DAC81404 (U116: IOVDD 0.1 mA, DVDD 8 mA, as U80/U81) and DAC_CS2's
+# pull-up R359: +3V3_FIB 62.98 / 133.54 -> 63.08 / 133.98, +5V_FIB 368.32 / 498.25 -> 376.42 / 506.69.
+p3v3_fib_typ_ma = 63.08          # +3V3_FIB, the sum of p3v3_fib_ma
+p3v3_fib_max_ma = 133.98
+p5v_fib_typ_ma = 376.42          # +5V_FIB, the sum of p5v_fib_ma (U79 carries +3V3_FIB); 360.45 with R324 at 43 ohm (416.58 before Task 5b)
+p5v_fib_max_ma = 506.69          # 489.43 with R324 at 43 ohm (543.48 before Task 5b; ruling 161 (m))
 # F6 (1206L110THYR, the F4 part): 0.965 A at 35 C ([plus5v_budget]'s interpolation).
 f6_margin_floor = 1.5            # the board's floor for every fuse
-f6_margin = 1.937               # 0.965 / 0.49825
+f6_margin = 1.905               # 0.965 / 0.50669 (Task 5d; 1.937 before)
 # With the fiber branch off, the RP2350's fail-safe pads on I2C may lower the bus's high level by
 # at most this [engineering judgment]; 2 x 1 uA into 2.2k is 2.2 mV.
 i2c_leak_drop_max_mv = 10.0
@@ -3587,9 +3653,13 @@ mating_loss_db = 0.75            # per mated ST pair, the TIA-568 bound (not a d
 st_tx_i_min_ma = 44.02
 st_tx = { if_typ_ma = 55.9, if_max_ma = 65.3, if_min_ma = 44.02, r_drive_dissipation_max_w = 0.246 }   # (5.00 - 1.70) / 59; the top, the corner and 65.3 mA^2 x 57.76 ohm
 st_tx_link_margin_db = 0.13      # at 100 m and 1 mating
-all_fitted_p5v_fib_max_ma = 639.15
-all_fitted_f6_margin = 1.51
-all_fitted_r1max_corner_v = 4.744
+# Task 5d (ruling 178 (g), OPEN): the third DAC81404's DVDD (8 mA, SLASEH2A p.12) and DAC_CS2's
+# pull-up add 8.44 mA to +5V_FIB. With every spare fitted F6 falls to 1.490x, under its 1.5x floor
+# (639.15 mA and 1.510x before). test_fib_spares_fitted is marked an expected failure until the
+# controller rules (a larger F6, a weaker spare drive, or the floor). The figures below are current.
+all_fitted_p5v_fib_max_ma = 647.59
+all_fitted_f6_margin = 1.49
+all_fitted_r1max_corner_v = 4.742
 refs = ["U111", "L5", "C248", "C249", "C250", "R345", "U112", "L6", "C251", "C252", "C253",
         "U113", "R346", "Q11", "R347", "U114", "C254", "R348"]
 gpio = { SPARE_VL_TX = 9, SPARE_VL_RX = 14, SPARE_ST_TX = 15, SPARE_ST_RX = 23 }
@@ -3625,8 +3695,24 @@ feeds = ["Task 5b"]
 buffer = "SN74LVC541APW"
 buffer_rail = "+3V3_FIB"
 mcu_iovdd_pins = ["1", "11", "20", "30", "38", "45"]   # RP2354A IOVDD (the symbol's pins on +3V3_FIB)
-gpio = { RWD_AVAIL = 3, PD1_EDGE = 7, PD2_EDGE = 8 }
-sources = { RWD_AVAIL = "RWD_TX_VOUT", PD1_EDGE = "PD1_FIB", PD2_EDGE = "PD2_FIB" }
+# Task 5d (ruling 178 (d)): the barcode, from a spare channel of the barcode bank (U74 Y5, an
+# SN74AHCT541 on +5V with A5 on BARCODE_RAW) through R360 47 ohm, a source termination as R279,
+# into U108 A3 -> BARCODE_MCU -> GPIO24. U74 high at its least: +5V's 4.454 V less (4.5 - 4.4) V
+# at -50 uA (SCLS269Q p.5, VOH 4.4 V at VCC 4.5 V; VCC - 0.1 V below 4.5 V [engineering judgment])
+# = 4.354 V; low 0.1 V at 50 uA. U108 takes 5.5 V at any VCC with Ioff 10 uA, so U74 never
+# back-powers +3V3_FIB. The added load is one '541 input (Ci 10 pF max, II 1 uA, p.5) on
+# BARCODE_RAW (13 -> 14 inputs), which delays every barcode output alike: no skew between them.
+gpio = { RWD_AVAIL = 3, PD1_EDGE = 7, PD2_EDGE = 8, BARCODE = 24 }
+sources = { RWD_AVAIL = "RWD_TX_VOUT", PD1_EDGE = "PD1_FIB", PD2_EDGE = "PD2_FIB", BARCODE = "BARCODE_MCU_BUF" }
+barcode_series_ohms = 47.0
+ahct_voh_50ua_v = 4.4            # SCLS269Q p.5, IOH -50 uA, VCC 4.5 V, -40..125 C
+ahct_vol_50ua_v = 0.1            # SCLS269Q p.5, IOL 50 uA
+ahct_ci_max_pf = 10.0            # SCLS269Q p.5
+ahct_ii_max_ua = 1.0             # SCLS269Q p.5, -40..125 C
+barcode_raw_inputs = 14          # '541 inputs on BARCODE_RAW: U15 x 8, U74 x 6 (13 before Task 5d)
+barcode_levels_v = [4.354, 0.1]
+# U78's GPIOs after Task 5d: GPIO24 BARCODE_MCU, GPIO25 DAC_CS2; GPIO26-29 (the ADC pins) spare.
+spare_gpio = [26, 27, 28, 29]
 lvc_voh_drop_v = 0.2             # SCAS298O p.7, VOH = VCC - 0.2 V at IOH -100 uA
 lvc_vol_v = 0.2                  # SCAS298O p.7, IOL 100 uA
 lvc_ci_pf = 4.0                  # SCAS298O p.7, typical (no maximum is given)

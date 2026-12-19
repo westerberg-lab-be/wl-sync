@@ -209,12 +209,17 @@ TASKPC_DIGITAL_SHEETFILE = "sheets/taskpc-digital.kicad_sch"  # exactly as break
 # REV B THREE-SIDED, TASK 2: A_MISC1_TPC is gone with MISC1 (AMD1 goal 3). Its pin, AI6 =
 # MDR68 pin 25, now carries no net and gets a no-connect marker; AI7 and AI8 keep their
 # pins (the AI channel numbers below skip 6 rather than renumber).
+# REV B THREE-SIDED, TASK 5D (ruling 178): AI6 (pin 25) carries the lever's position,
+# A_LEVER_TPC, and AI9 (pin 66) the button's three levels, A_BUTTON_TPC (370784K Figure A-5:
+# Connector 0, "AI 9 (AI 1-)" at pin 66; NRSE against AI SENSE, pin 62, so the primary name holds).
 ANALOG_CONTRACT_NETS = (
     [f"A_EYE_{s}_TPC" for s in ("LX", "LY", "RX", "RY")]
     + ["A_JOY_X_TPC", "A_JOY_Y_TPC"]
+    + ["A_LEVER_TPC"]
     + [f"A_MISC{n}_TPC" for n in (2, 3)]
+    + ["A_BUTTON_TPC"]
 )
-assert len(ANALOG_CONTRACT_NETS) == 8
+assert len(ANALOG_CONTRACT_NETS) == 10
 
 CONTRACT_NETS = (
     [f"EVT_D{i}_TPC" for i in range(16)] + ["EVT_STROBE_TPC"]
@@ -245,7 +250,7 @@ CONTRACT_NETS = (
     + ["JUICER_STATUS_PI"]
     + ANALOG_CONTRACT_NETS
 )
-assert len(CONTRACT_NETS) == 16 + 1 + 16 + 1 + 16 + 1 + 6 + 4 + 4 + 1 + 1 + 1 + 1 + 8 == 77
+assert len(CONTRACT_NETS) == 16 + 1 + 16 + 1 + 16 + 1 + 6 + 4 + 4 + 1 + 1 + 1 + 1 + 10 == 79
 
 # ---------------------------------------------------------------------------
 # Real physical MDR68 pin assignment, SOURCED (fix round 1; task-8-report.md's own "Fix
@@ -285,8 +290,9 @@ assert len(MDR1_DGND_PINS) == 12
 # alternative this design does not use, not a second physical pin.
 MDR0_AI_PIN = {
     0: "68", 1: "33", 2: "65", 3: "30", 4: "28", 5: "60", 6: "25", 7: "57", 8: "34",
+    9: "66",   # Task 5d: AI 9 (AI 1-), Figure A-5 Connector 0
 }
-assert set(MDR0_AI_PIN) == set(range(9))
+assert set(MDR0_AI_PIN) == set(range(10))
 MDR0_AISENSE_PIN = "62"  # Connector 0's own "AI SENSE" (not "AI SENSE 2", which is
 # Connector 0 pins the line-out and the PFI copy use -- NI X Series User Manual
 # (370784K-01) Figure A-5: AO 0 = 22, AO 1 = 21, AO GND = 55/54, PFI 7 = 38.
@@ -304,9 +310,9 @@ MDR0_LINE_OUT_AND_PFI_PINS = {
 # The 9 task-PC analog channels in the fixed order they consume MDR0_AI_PIN's AI0..AI8
 # (this sheet's own arbitrary channel-number assignment, declared here once rather than
 # implied positionally) -- (contract net name, AI channel number).
-MDR0_AI_FREE = (6,)   # AI6, pin 25: was A_MISC1_TPC; unconnected, no_connect
-ANALOG_CHANNELS = list(zip(ANALOG_CONTRACT_NETS, [i for i in range(9) if i not in MDR0_AI_FREE]))
-assert len(ANALOG_CHANNELS) == 8
+MDR0_AI_FREE = ()   # AI6, pin 25, was A_MISC1_TPC's and is A_LEVER_TPC's since Task 5d
+ANALOG_CHANNELS = list(zip(ANALOG_CONTRACT_NETS, [i for i in range(10) if i not in MDR0_AI_FREE]))
+assert len(ANALOG_CHANNELS) == 10
 
 # ---------------------------------------------------------------------------
 # Footprints -- picked from the part actually being ordered (same discipline
@@ -1206,7 +1212,7 @@ def _place_connector0(sch, refs):
             sch.no_connect(x, y)
 
     for line_idx, line in enumerate([
-        "Connector 0 (analog + AISENSE): 8 task-PC analog channels + AISENSE wired here",
+        "Connector 0 (analog + AISENSE): 10 task-PC analog channels + AISENSE wired here",
         "(fix round 1, finding 3); Task 10 drives these SAME contract net names from its",
         "own front-end/buffer outputs (plan.md Task 10 Step 3) -- no buffer/series-R/",
         "clamp circuitry lives on THIS sheet, only the labelled connection point does.",
@@ -1215,14 +1221,15 @@ def _place_connector0(sch, refs):
         "generator's own MDR0_AI_PIN/MDR0_AISENSE_PIN and task-8-report.md \"Fix round 1\".",
         "AI0=pin68=A_EYE_LX_TPC  AI1=pin33=A_EYE_LY_TPC  AI2=pin65=A_EYE_RX_TPC",
         "AI3=pin30=A_EYE_RY_TPC  AI4=pin28=A_JOY_X_TPC   AI5=pin60=A_JOY_Y_TPC",
-        "AI6=pin25=free (MISC1 removed, no_connect)  AI7=pin57=A_MISC2_TPC  AI8=pin34=A_MISC3_TPC",
+        "AI6=pin25=A_LEVER_TPC (Task 5d)  AI7=pin57=A_MISC2_TPC  AI8=pin34=A_MISC3_TPC",
+        "AI9=pin66=A_BUTTON_TPC (Task 5d, ruling 178; NRSE, so AI 9, not AI 1-)",
         "AISENSE=pin62 -> AGND (NRSE reference -- spec Decision 5; the easiest wire on",
         "this board to omit by accident, so check_taskpc_digital_netlist.py asserts it).",
         "Line-out and PFI copy (2026-10-18): AO0=pin22=AO_L_TPC  AO1=pin21=AO_R_TPC",
         "AO GND=pins55,54=AO_GND_TPC (own net, no board plane)  PFI7=pin38=PD1_COMP_PFI",
         "No D GND pin here: AISENSE is already on AGND, and one connector on both grounds",
         "breaks the single star point. All 16 PFI lines are on THIS connector (NI A-5).",
-        "Remaining 53 pins (spare AI9-15, P0.0-7, other PFI, D GND, +5V, NC) stay",
+        "Remaining 51 pins (spare AI10-15, P0.0-7, other PFI, D GND, +5V, NC) stay",
         "no_connect -- see _place_connector0()'s own docstring.",
     ]):
         sch.text(line, X_NOTE2, Y_NOTE2 + line_idx * NOTE_DY)

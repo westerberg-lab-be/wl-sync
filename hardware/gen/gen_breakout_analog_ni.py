@@ -222,12 +222,17 @@ assert len(set(ALL_16_NETS)) == 16
 # REV B THREE-SIDED, TASK 2: MISC1 is removed, so its task-PC slot (AI6, J2 pin 25) is
 # None: the buffer unit is tied off (U36 unit 3) and the 100 ohm's ref (R100) is burned.
 # Mic 2 does NOT go to the task PC: mic 1 does not either (module docstring).
+# REV B THREE-SIDED, TASK 5D (ruling 178): AI6's unit (U36 unit 3) takes the lever's position,
+# A_LEVER, the analog-frontend Sallen-Key's output, to J2 pin 25. Its 100 ohm takes an explicit
+# out-of-band ref (TPC_LEVER_R_REF); R100 stays burned, and the counter still steps over it.
 TPC_CHANNEL_NAMES = [
     "A_EYE_LX", "A_EYE_LY", "A_EYE_RX", "A_EYE_RY",
-    "A_JOY_X", "A_JOY_Y", None, "A_MISC2", "A_MISC3",
+    "A_JOY_X", "A_JOY_Y", "A_LEVER", "A_MISC2", "A_MISC3",
 ]
 assert len(TPC_CHANNEL_NAMES) == 9
-assert all(n is None or n in ALL_16_NETS for n in TPC_CHANNEL_NAMES)
+LEVER_BUTTON_NETS = ["A_LEVER", "A_BUTTON"]
+assert all(n is None or n in ALL_16_NETS + LEVER_BUTTON_NETS for n in TPC_CHANNEL_NAMES)
+TPC_LEVER_POSITION, TPC_LEVER_R_REF = 6, "R365"
 
 # REV B THREE-SIDED, TASK 3: the camera-PC copies. U37's units 2-4 (the task-PC bank's slots
 # 9-11, until now tied-off spares) buffer the mic 1, mic 2 and ACC sources for the camera
@@ -244,6 +249,13 @@ assert all(n in ALL_16_NETS for n in CAM_CHANNEL_NAMES)
 # pinned and its range spent; R276-R278 follow R275). None entries mint normally.
 CAM_SERIES_R_REFS = ["R276", "R277", "R278"]
 TPC_BANK_R_REFS = [None] * 9 + CAM_SERIES_R_REFS
+TPC_BANK_R_REFS[TPC_LEVER_POSITION] = TPC_LEVER_R_REF
+# Task 5d: U119, a new OPA4192 quad: the lever and the button to the recording NI's Connector 1
+# (J45 AI16, AI17, on opto-ni) and the button to the task PC (J2 AI9, pin 66). Unit 4 is tied off.
+# Refs out of band after Task 5d's other parts (U118, R365, C279).
+TASK5D_REF_START = {"U": 118, "R": 365, "C": 279}
+TASK5D_UNITS = [("A_LEVER", "_NI"), ("A_BUTTON", "_NI"), ("A_BUTTON", "_TPC"), None]
+X_BUF_5D, X_R_5D, Y_5D = GRID(300), GRID(325), GRID(40)
 # The two camera-copy bodies, on explicit refs above the board-wide J maximum (J57 was
 # the highest; it is gone, and removed refs are not reused, so J58 and J59 are new).
 CAM_BODY_REFS = ("J58", "J59")
@@ -316,7 +328,8 @@ def decouple(sch, x, y, rail):
 # ---------------------------------------------------------------------------
 
 
-def buffer_bank(sch, x_buf, x_r, y0, channels, suffix, spare_tag, r_refs=None, suffix_for=None):
+def buffer_bank(sch, x_buf, x_r, y0, channels, suffix, spare_tag, r_refs=None, suffix_for=None,
+                burn_r_at=()):
     """One bank of unity-gain buffer channels, 4 real op-amp units per OPA4192-value quad
     IC package, `ceil(len(channel_names)/4)` packages total. Each real channel: source net
     (`channel_names[i]`) -> op-amp `"+"` (unity-gain follower -- `"-"` shorted directly to
@@ -336,6 +349,9 @@ def buffer_bank(sch, x_buf, x_r, y0, channels, suffix, spare_tag, r_refs=None, s
 
     `suffix_for` maps a source net to its own final-net suffix where it differs from the
     bank's `suffix` (the camera copies in the task-PC bank end in `_CAM`, not `_TPC`).
+
+    `burn_r_at` lists positions whose minted R ref is burned before the explicit one is used
+    (Task 5d: AI6's unit came back with a new ref, and R100 stays burned).
 
     Returns the list of IC references placed, in package order.
     """
@@ -366,6 +382,8 @@ def buffer_bank(sch, x_buf, x_r, y0, channels, suffix, spare_tag, r_refs=None, s
                 continue
             final_net = f"{name}{suffix_for.get(name, suffix)}"
             buf_net = f"{final_net}_BUF"
+            if 4 * k + i in burn_r_at:
+                sch.burn_refs({"R": 1})
             lbl(sch, x_buf, y, pins, roles["plus"], name)
             lbl(sch, x_buf, y, pins, roles["minus"], buf_net)
             lbl(sch, x_buf, y, pins, roles["out"], buf_net)
@@ -401,6 +419,40 @@ def buffer_bank(sch, x_buf, x_r, y0, channels, suffix, spare_tag, r_refs=None, s
         decouple(sch, x_buf - DECOUPLE_DX, y_power + DECOUPLE_DY, "-12V")
         ic_refs.append(ref)
     return ic_refs
+
+
+def _task5d_buffers(sch):
+    """Rev B task 5d (ruling 178): U119's followers, each source -> unit + -> unit - shorted to its
+    OUT -> 100 ohm -> `<src><suffix>`: A_LEVER_NI and A_BUTTON_NI (J45 pins 68 and 33) and
+    A_BUTTON_TPC (J2 pin 66). One follower per cable, as every bank here. Unit 4 tied off."""
+    ref = sch.next_ref("U")
+    for i, chan in enumerate(TASK5D_UNITS):
+        unit = i + 1
+        y = GRID(Y_5D + i * ROW_DY)
+        roles = QUAD_UNIT[unit]
+        pins = sch.place("Amplifier_Operational", "OPA4197xD", ref, "OPA4192IDR", X_BUF_5D, y,
+                         unit=unit, footprint=FOOTPRINT_SOIC14)
+        if chan is None:
+            spare = f"NI5D_SPARE{unit}_FB"
+            lbl(sch, X_BUF_5D, y, pins, roles["plus"], "AGND")
+            lbl(sch, X_BUF_5D, y, pins, roles["minus"], spare)
+            lbl(sch, X_BUF_5D, y, pins, roles["out"], spare)
+            continue
+        src, suffix = chan
+        final_net = f"{src}{suffix}"
+        buf_net = f"{final_net}_BUF"
+        lbl(sch, X_BUF_5D, y, pins, roles["plus"], src)
+        lbl(sch, X_BUF_5D, y, pins, roles["minus"], buf_net)
+        lbl(sch, X_BUF_5D, y, pins, roles["out"], buf_net)
+        two_pin(sch, "Device", "R", "R", "100", X_R_5D, y, buf_net, final_net, footprint=FOOTPRINT_R)
+    y_power = GRID(Y_5D - 0.5 * ROW_DY)
+    pinsp = sch.place("Amplifier_Operational", "OPA4197xD", ref, "OPA4192IDR", X_BUF_5D, y_power,
+                      unit=QUAD_POWER_UNIT, footprint=FOOTPRINT_SOIC14)
+    lbl(sch, X_BUF_5D, y_power, pinsp, QUAD_VPOS_PIN, "+12V")
+    lbl(sch, X_BUF_5D, y_power, pinsp, QUAD_VNEG_PIN, "-12V")
+    decouple(sch, X_BUF_5D - DECOUPLE_DX, y_power - DECOUPLE_DY, "+12V")
+    decouple(sch, X_BUF_5D - DECOUPLE_DX, y_power + DECOUPLE_DY, "-12V")
+    return ref
 
 
 def place_camera_bodies(sch):
@@ -503,8 +555,11 @@ def build() -> tuple[Sch, dict]:
     refs["tpc_ic"] = buffer_bank(
         sch, X_BUF_TPC, X_R_TPC, Y0, TPC_BANK_CHANNELS, "_TPC", "TPC",
         r_refs=TPC_BANK_R_REFS, suffix_for={n: CAM_SUFFIX for n in CAM_CHANNEL_NAMES},
+        burn_r_at=(TPC_LEVER_POSITION,),
     )
     refs["cam_bodies"] = place_camera_bodies(sch)
+    with sch.ref_window(TASK5D_REF_START):
+        refs["t5d_ic"] = _task5d_buffers(sch)
 
     for line_idx, line in enumerate([
         "Analog NI fan-out (Task 10b) -- every one of the 16 A_* sources (Task 10a) gets",

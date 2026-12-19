@@ -67,10 +67,14 @@ def _dac_pins(cs: str, refio: str, a: str, b: str, c: str, d: str) -> dict[str, 
     return _DAC_COMMON | {"12": cs, "26": refio, "1": a, "3": a, "8": b, "6": b, "17": c, "19": c, "24": d, "22": d}
 
 
-def _tmux_pins(a: str, b: str, c: str, d: str) -> dict[str, str | None]:
+def _tmux_pins(a: str, b: str, c: str | None, d: str | None) -> dict[str, str | None]:
+    """A None channel is unused (Task 5d, U117): S, D and SEL all on GND (SCDS442C p.27, 7.4)."""
     out: dict[str, str | None] = {"15": "AGND", "16": "+12V", "5": "-12V", "6": "AGND"}
     for (sa, sb, dx, sel), src in zip((("2", "4", "3", "1"), ("9", "7", "8", "10"), ("12", "14", "13", "11"),
                                        ("19", "17", "18", "20")), (a, b, c, d)):
+        if src is None:
+            out |= {sa: "AGND", sb: "AGND", dx: "AGND", sel: "AGND"}
+            continue
         out |= {sa: f"{src}_DACO", sb: "SENT_N5V", dx: f"{src}_DAC", sel: "LINK_VALID"}
     return out
 
@@ -114,6 +118,13 @@ IC_PINS: dict[str, tuple[str, dict[str, str | None]]] = {
     # every SELx on LINK_VALID, EN on AGND (enabled), VDD +12V, VSS -12V, GND AGND.
     "U88": ("TMUX6234PWR", _tmux_pins("A_MIC", "A_MIC2", "A_ACC", "A_JOY_X")),
     "U89": ("TMUX6234PWR", _tmux_pins("A_JOY_Y", "A_PD1", "A_PD2", "A_AMB")),
+    # Task 5d (ruling 178): the third DAC, A = the lever's position, B = the button's levels,
+    # C and D spare (each OUT on its own SENSEP, powered at midscale by the firmware), and its
+    # gate switch, channels 3 and 4 unused.
+    "U116": ("DAC81404RHBT", {k: (v.replace("A_C_SPARE_DACO", "DAC2_C_SPARE").replace("A_D_SPARE_DACO", "DAC2_D_SPARE") if v else v)
+                              for k, v in _dac_pins("DAC_CS2", "DAC2_REFIO", "A_LEVER_DACO", "A_BUTTON_DACO",
+                                                    "A_C_SPARE_DACO", "A_D_SPARE_DACO").items()}),
+    "U117": ("TMUX6234PWR", _tmux_pins("A_LEVER", "A_BUTTON", None, None)),
     # 74HCT123 SO16 (Nexperia 74HC_HCT123 Rev. 10, Table 2 p.4; Fig 13 p.15): unit 1 on HUB_RX,
     # unit 2 on the heartbeat; A low, B the trigger, RD on the power-up RC, CEXT pins on GND.
     "U90": ("74HCT123D", {
@@ -151,6 +162,7 @@ _MCU_GPIO = {
     6: "MCU_HEARTBEAT",        # fix round 2: the sentinel gate's heartbeat
     3: "RWD_AVAIL_MCU", 7: "PD1_EDGE_MCU", 8: "PD2_EDGE_MCU",   # Task 5b items 2, 6 (U108)
     9: "SPARE_VL_TX", 14: "SPARE_VL_RX", 15: "SPARE_ST_TX", 23: "SPARE_ST_RX",   # Task 5b item 4, DNP
+    24: "BARCODE_MCU", 25: "DAC_CS2",   # Task 5d (ruling 178): U108 channel 3; the third DAC's SYNC
 }
 _MCU_GPIO_PIN = {
     0: "2", 1: "3", 2: "4", 3: "5", 4: "7", 5: "8", 6: "9", 7: "10", 8: "12", 9: "13", 10: "14",
@@ -221,6 +233,7 @@ PASSIVES: dict[str, tuple[str, set[str]]] = {
     "C189": ("15pF C0G", {"MCU_XOSC", "DGND"}),
     "C194": ("150nF", {"DAC0_REFIO", "AGND"}),            # SLASEH2A p.4
     "C199": ("150nF", {"DAC1_REFIO", "AGND"}),
+    "C271": ("150nF", {"DAC2_REFIO", "AGND"}),            # Task 5d
     "C202": ("1nF C0G", {"AADC_L_F", "AGND"}),
     "C203": ("1uF", {"AADC_L_F", "AADC_VINL"}),
     "C204": ("1nF C0G", {"AADC_R_F", "AGND"}),
@@ -247,19 +260,20 @@ PASSIVES: dict[str, tuple[str, set[str]]] = {
     "R314": ("18k", {"DAC_MISO", "+3V3_FIB"}),
     "R315": ("10k", {"DAC_CS0", "+3V3_FIB"}),
     "R316": ("10k", {"DAC_CS1", "+3V3_FIB"}),
+    "R359": ("10k", {"DAC_CS2", "+3V3_FIB"}),             # Task 5d: the third SYNC's pull-up
 }
 
 # Decoupling: (rail, ground) -> the refs on this sheet across it, by value.
 DECOUPLING: dict[tuple[str, str], dict[str, int]] = {
-    ("+12V", "AGND"): {"100nF": 5, "10uF": 1},      # U80, U81 AVDD, U83, U88, U89; one bulk
-    ("-12V", "AGND"): {"100nF": 5, "10uF": 1},
-    ("+5V_FIB", "DGND"): {"100nF": 3, "10uF": 1},   # U80, U81 DVDD, U90; U79 input (U86's C214 burned, Task 5b)
+    ("+12V", "AGND"): {"100nF": 7, "10uF": 1},      # U80, U81, U116 AVDD, U83, U88, U89, U117; one bulk
+    ("-12V", "AGND"): {"100nF": 7, "10uF": 1},
+    ("+5V_FIB", "DGND"): {"100nF": 4, "10uF": 1},   # U80, U81, U116 DVDD, U90; U79 input (U86's C214 burned, Task 5b)
     ("+5V_FIB", "AGND"): {"100nF": 1, "10uF": 1},   # U82 VCC
-    ("+3V3_FIB", "DGND"): {"100nF": 12, "10uF": 2, "4.7uF": 1},
+    ("+3V3_FIB", "DGND"): {"100nF": 13, "10uF": 2, "4.7uF": 1},   # Task 5d: + U116 IOVDD
     ("+1V1_FIB", "DGND"): {"100nF": 3, "4.7uF": 1},
     ("MCU_VREG_AVDD", "DGND"): {"4.7uF": 1},
 }
-SHEET_CAPS = {f"C{n}" for n in range(171, 223)} - {"C214"}   # C214 burned, Task 5b item 3
+SHEET_CAPS = ({f"C{n}" for n in range(171, 223)} - {"C214"}) | {f"C{n}" for n in range(267, 274)}   # C214 burned, Task 5b item 3; C267-C273 Task 5d
 
 
 def _pinmap(nets: dict[str, list[Node]]) -> dict[str, dict[str, str]]:

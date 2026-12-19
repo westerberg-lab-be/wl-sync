@@ -433,6 +433,13 @@ BARCODE_CAM_CHANNEL = 3
 BARCODE_EYE_CHANNEL = 4   # rev B three-sided Task 5: the eye-box barcode's fiber transmitter
 BARCODE_CAM_SERIES_REF = "R279"
 X_BARCODE_CAM_R, Y_BARCODE_CAM_R = GRID(345), GRID(300)
+# REV B THREE-SIDED, TASK 5D (ruling 178 (d)): the barcode tap for U78. U74 channel 5 (A5 pin 7
+# on BARCODE_RAW, Y5 pin 13) -> BARCODE_MCU_BUF -> 47 ohm source termination (R360, out of band
+# after Task 5d's R359; K-7 places it at U74) -> BARCODE_MCU_IN, which booth-fiber's U108 channel 3
+# takes to U78 GPIO24. Channels 6 and 7 stay spare.
+BARCODE_MCU_CHANNEL = 5
+BARCODE_MCU_SERIES_REF = "R360"
+X_BARCODE_MCU_R, Y_BARCODE_MCU_R = GRID(345), GRID(320)
 
 X_BNC, Y_BNC0 = GRID(360), GRID(210)       # 5 camera-trigger BNC positions
 X_NOTE4, Y_NOTE4 = GRID(300), GRID(280)    # barcode/camera fan-out note
@@ -810,18 +817,24 @@ def _place_trigger_buffer_and_fanout(sch, refs):
     # U74: the three extra behaviour camera-sync channels, all from the SAME BARCODE_RAW
     # input channel 2 already takes, plus channel 3, the camera-PC barcode copy (Task 3).
     # Channel 4 (rev B three-sided Task 5): the eye-box barcode, BARCODE_EYE_BUF, the gate of
-    # booth-fiber's HFBR-1414TZ switch (ruling 160). 5-7 spare.
+    # booth-fiber's HFBR-1414TZ switch (ruling 160). Channel 5 (Task 5d, ruling 178 (d)): the
+    # barcode into U78 through R360 and U108. 6-7 spare.
     place_octal_buffer(
         sch, "74xx", "74AHCT541", "SN74AHCT541PW", X_TRIGBUF2, Y_TRIGBUF2, "+5V",
         {**{i: ("BARCODE_RAW", f"CAM_SYNC_BEH{i + 2}_BUF") for i in range(3)},
          BARCODE_CAM_CHANNEL: ("BARCODE_RAW", "BARCODE_CAM_BUF"),
-         BARCODE_EYE_CHANNEL: ("BARCODE_RAW", "BARCODE_EYE_BUF")},
+         BARCODE_EYE_CHANNEL: ("BARCODE_RAW", "BARCODE_EYE_BUF"),
+         BARCODE_MCU_CHANNEL: ("BARCODE_RAW", "BARCODE_MCU_BUF")},
         refs, "trigger_buf2", FOOTPRINT_TSSOP20,
         ref=CAM_BEH_EXTRA_BUF_REF, cap_ref=CAM_BEH_EXTRA_BUF_CAP,
     )
     refs["barcode_cam_series_r"] = two_pin(
         sch, "Device", "R", "R", CAM_SERIES_OHMS, X_BARCODE_CAM_R, Y_BARCODE_CAM_R,
         "BARCODE_CAM_BUF", "BARCODE_CAM", footprint=FOOTPRINT_R, ref=BARCODE_CAM_SERIES_REF,
+    )
+    refs["barcode_mcu_series_r"] = two_pin(
+        sch, "Device", "R", "R", CAM_SERIES_OHMS, X_BARCODE_MCU_R, Y_BARCODE_MCU_R,
+        "BARCODE_MCU_BUF", "BARCODE_MCU_IN", footprint=FOOTPRINT_R, ref=BARCODE_MCU_SERIES_REF,
     )
 
     for line_idx, line in enumerate([

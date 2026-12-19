@@ -31,7 +31,15 @@ CONTRACT = REPO / "hardware" / "breakout" / "netlist-contract.json"
 PARAMS = REPO / "hardware" / "datasheet-params.toml"
 RULINGS = REPO / "docs" / "superpowers" / "plans" / "2026-11-22-breakout-routing-rulings.md"
 
-DAC_SRCS = ["A_MIC", "A_MIC2", "A_ACC", "A_JOY_X", "A_JOY_Y", "A_PD1", "A_PD2", "A_AMB"]
+DAC_SRCS = ["A_MIC", "A_MIC2", "A_ACC", "A_JOY_X", "A_JOY_Y", "A_PD1", "A_PD2", "A_AMB",
+            "A_LEVER", "A_BUTTON"]       # Task 5d (ruling 178): the lever and the button, a third DAC
+# Task 5d (ruling 178): the recording NI pin each channel is traced to. The eight analog channels
+# land on J36 (Connector 0); the lever and the button on J45 (Connector 1) AI16 and AI17, NRSE
+# against AI SENSE 2. Each also reaches the task PC (J2) where TPC_PIN names its pin.
+NI_REF = {"A_LEVER": "J45", "A_BUTTON": "J45"}
+NI_PIN = {"A_LEVER": "68", "A_BUTTON": "33"}          # PXIe-6353 spec p.4: AI 16, AI 17
+TPC_PIN = {"A_LEVER": "25", "A_BUTTON": "66"}         # 370784K Figure A-5 (PDF p.214): AI 6, AI 9
+J45_AI_SENSE_2, J45_AI_GND = "62", ("24", "27", "29", "32", "56", "59", "64", "67")
 INTAN_SRCS = ("A_PD1", "A_PD2")         # the channels that also reach the Intan (J43)
 DAC_VALUE, ADC_VALUE, MCU_VALUE = "DAC81404RHBT", "PCM1808PW", "RP2354A"
 OPAMPS = {"OPA4192IDR", "OPA4197IDR"}
@@ -158,7 +166,7 @@ def _check_dac_drives_each_input(nets, values, params) -> dict[str, tuple[str, s
     SENSEP on <src>_DACO with that channel's high-select throw and nothing else, the channel's D on
     <src>_DAC with the stage input and nothing else, and its low-select throw on the reference."""
     dacs = _refs(values, DAC_VALUE)
-    assert len(dacs) == 2, f"expected two {DAC_VALUE}, found {dacs}"
+    assert len(dacs) == 3, f"expected three {DAC_VALUE}, found {dacs}"
     sws = set(_refs(values, TMUX_VALUE))
     tm = params["tmux6234"]
     pm = _pinmap(nets)
@@ -190,7 +198,20 @@ def _check_dac_drives_each_input(nets, values, params) -> dict[str, tuple[str, s
         ok = (rr.startswith("R")) or (values.get(rr) == "INA105KU" and pp == "3")
         assert ok, f"{net}: {rr} pin {pp} ({values.get(rr)}) is not a stage input"
         driven[src] = (r, p)
-    assert len(seen) == 8
+    assert len(seen) == len(DAC_SRCS)
+    # Task 5d: a channel that drives no source is a spare: OUT and SENSEP alone on their own net
+    # (the amplifier's loop closed at the part), SENSEN on AGND, CCOMP open.
+    pm = _pinmap(nets)
+    for u in dacs:
+        for out, sensep in DAC_OUT_SENSE.items():
+            if (u, out) in seen:
+                continue
+            net = pm[u][out]
+            assert {(r, p) for r, p, _f in nets[net]} == {(u, out), (u, sensep)}, (
+                f"{u} OUT pin {out} ({net}) is neither a channel's _DACO nor a spare closed on its own SENSEP: "
+                f"{sorted((r, p) for r, p, _f in nets[net])}")
+            sensen = {"1": "4", "8": "5", "17": "20", "24": "21"}[out]
+            assert pm[u][sensen] == "AGND", f"{u} spare channel: SENSEN pin {sensen} on {pm[u][sensen]}"
     return driven
 
 
@@ -223,10 +244,11 @@ def test_dac_drives_each_input_fires_on_swapped_throws(nets, values, params):
 # ---------------------------------------------------------------------------
 # 3. the path from each <src>_DAC to its recording-NI pin, read from the netlist
 # ---------------------------------------------------------------------------
-def _trace_to_ni(nets, values, src: str, end_ref: str = "J36") -> list[tuple]:
+def _trace_to_ni(nets, values, src: str, end_ref: str | None = None) -> list[tuple]:
     """Breadth-first from <src>_DAC through series resistors, op-amp + inputs and INA105
-    +In pins to a net holding an `end_ref` pin (J36, the recording NI, unless told otherwise).
-    Returns the edges taken."""
+    +In pins to a net holding an `end_ref` pin (the recording NI's connector, NI_REF, unless told
+    otherwise: J36, or J45 for the lever and the button). Returns the edges taken."""
+    end_ref = end_ref or NI_REF.get(src, "J36")
     pm = _pinmap(nets)
     dacs = set(_refs(values, DAC_VALUE))
     start = f"{src}_DAC"
@@ -499,7 +521,7 @@ def _check_sentinel_reference(nets, values, params) -> dict:
     others = {(x, y) for x, y, _f in nets[SENT_NET]} - {(ref, out), (ref, minus)}
     assert all(values.get(x) == TMUX_VALUE and _tmux_channel(y)[1] == y for x, y in others), (
         f"{SENT_NET}: {sorted(others)} besides the follower, expected switch SxB throws only")
-    assert len(others) == 8, f"{SENT_NET} reaches {len(others)} throws, not 8"
+    assert len(others) == len(DAC_SRCS), f"{SENT_NET} reaches {len(others)} throws, not {len(DAC_SRCS)}"
     return {"i_ma": (i_lo, i_hi)}
 
 
@@ -528,13 +550,21 @@ def _check_gate_defaults_to_reference(nets, values, params) -> None:
     tm = params["tmux6234"]
     assert tm["en_low_enables"] and tm["sel_low_throw"] == "B"
     sws = _refs(values, TMUX_VALUE)
-    assert len(sws) == 2, f"expected two {TMUX_VALUE}, found {sws}"
+    assert len(sws) == 3, f"expected three {TMUX_VALUE}, found {sws}"
+    sels, used = set(), 0
     for sw in sws:
         assert pm[sw][TMUX_EN] == "AGND", f"{sw} EN on {pm[sw][TMUX_EN]}: a high EN opens every switch"
         for ch in TMUX_CHANNELS:
-            assert pm[sw][ch[3]] == LINK_VALID, f"{sw} SEL pin {ch[3]} on {pm[sw][ch[3]]}, not {LINK_VALID}"
+            if pm[sw][ch[2]] in {f"{s}_DAC" for s in DAC_SRCS}:
+                assert pm[sw][ch[3]] == LINK_VALID, f"{sw} SEL pin {ch[3]} on {pm[sw][ch[3]]}, not {LINK_VALID}"
+                sels.add((sw, ch[3]))
+                used += 1
+            else:
+                # Task 5d: an unused channel, every pin on GND (SCDS442C p.27, 7.4).
+                got = {pm[sw][x] for x in ch}
+                assert got == {"AGND"}, f"{sw} unused channel {ch}: on {sorted(got)}, not AGND (SCDS442C 7.4)"
+    assert used == len(DAC_SRCS), f"{used} gate channels carry a source, not {len(DAC_SRCS)}"
     members = {(r, p) for r, p, _f in nets[LINK_VALID]}
-    sels = {(sw, ch[3]) for sw in sws for ch in TMUX_CHANNELS}
     rest = members - sels
     anodes = {(r, p) for r, p in rest if values.get(r) == "BAT54S" and p == "1"}
     pullups = {(r, p) for r, p in rest if r in _bridge(nets, pm, LINK_VALID, "+5V_FIB")}
@@ -1028,7 +1058,8 @@ def _check_joystick_latency(params, of=None) -> dict[str, float]:
     of = hr["interpolator_of"] if of is None else of
     period_us = 1e6 / hr["dac_update_hz"]
     out = {}
-    for src in ("A_JOY_X", "A_JOY_Y"):
+    assert "A_LEVER" in jl["scope"] and set(jl["scope"]) <= set(DAC_SRCS), f"[joystick_latency] scope {jl['scope']}"
+    for src in jl["scope"]:
         taps = [t / hr["interpolator_q15_one"] for t in hr["interpolator_taps_q15"][of[src]]]
         interp_us = _settle_updates(taps, jl["settle_tol"]) * period_us + period_us
         terms = {"hub anti-alias": jl["hub_antialias_us"], "hub conversion": jl["hub_convert_us"],
@@ -1722,14 +1753,15 @@ def _check_miso_pullup(nets, values, params, line: str) -> dict:
         f"{h['sdo_iol_spec_ma']} mA its VOL is specified at")
     r_max = r * (1 + tol)
     rpd = rp["rpd_kohm"][0] * 1e3
-    i_leak = (rp["i_in_leak_max_ua"] + 2 * h["sdo_hiz_leak_ua"]) * 1e-6
+    n_sdo = len([1 for x, p, _f in nets[line] if values.get(x) == DAC_VALUE and p == h["sdo_pin"]])
+    i_leak = (rp["i_in_leak_max_ua"] + n_sdo * h["sdo_hiz_leak_ua"]) * 1e-6
     r_th = r_max * rpd / (r_max + rpd)
     v_off = v_lo - i_leak * r_max                                   # pad pull-down off
     v_on = v_lo * rpd / (r_max + rpd) - i_leak * r_th               # pad pull-down on, at its minimum
     assert v_on >= vih, (
         f"with GPIO16's pull-down on, an undriven {line} sits at {v_on:.3f} V through {ref} ({values[ref]}), "
         f"under the RP2350's VIH {vih} V: it would read zeros")
-    c = (2 * h["dac_out_pin_pf"] + h["mcu_pad_pf"] + h["trace_pf"]) * 1e-12
+    c = (n_sdo * h["dac_out_pin_pf"] + h["mcu_pad_pf"] + h["trace_pf"]) * 1e-12
     t_off = r_max * c * math.log(v_off / (v_off - vih))
     t_on = r_th * c * math.log(v_on / (v_on - vih))
     t_avail = (24 + (23 - h["miso_reply_bit"]) + 0.5) / (h["f_sclk_read_max_mhz"] * 1e6)
@@ -1767,7 +1799,7 @@ def _check_dac_sync_pullups(nets, values, params) -> dict[str, float]:
             lows.append(held - h["dac_vih_frac"] * v)
         assert rp["vol_max_v"] <= h["dac_vil_frac"] * h["iovdd_window_v"][0], f"the MCU cannot drive {sync} under the DAC's VIL"
         out[sync] = min(lows)
-    assert len(out) == 2, f"expected two SYNCs, found {sorted(out)}"
+    assert len(out) == 3, f"expected three SYNCs, found {sorted(out)}"
     assert h["syncs_never_both_low"], "ruling 159 (o) no longer forbids both SYNCs low at once"
     return out
 
@@ -1785,7 +1817,7 @@ def _check_dac_readback(nets, values, params) -> float:
     pm = _pinmap(nets)
     mcu = _one(values, MCU_VALUE)
     dacs = _refs(values, DAC_VALUE)
-    assert len(dacs) == 2, dacs
+    assert len(dacs) == 3, dacs
     sdo = {pm[u].get(h["sdo_pin"]) for u in dacs}
     assert len(sdo) == 1 and None not in sdo, f"the DACs' SDOs are on {sorted(map(str, sdo))}, not one line to the MCU"
     (line,) = sdo
@@ -1853,7 +1885,7 @@ def test_miso_pullup(nets, values, params):
     r = _check_miso_pullup(nets, values, params, "DAC_MISO")
     assert r["ref"] == "R314"
     assert r["i_sink_ma"] == pytest.approx(0.166, abs=0.001)
-    assert r["v_on"] == pytest.approx(2.089, abs=0.001)
+    assert r["v_on"] == pytest.approx(2.065, abs=0.001)   # Task 5d: three SDOs' leakage (2.089 V with two)
     assert max(r["t_on_us"], r["t_off_us"]) < r["t_avail_us"]
 
 
@@ -1878,7 +1910,7 @@ def test_miso_pullup_fires_on_a_heavy_line(nets, values, params):
 
 def test_dac_sync_pullups(nets, values, params):
     r = _check_dac_sync_pullups(nets, values, params)
-    assert set(r) == {"DAC_CS0", "DAC_CS1"}
+    assert set(r) == {"DAC_CS0", "DAC_CS1", "DAC_CS2"}
     assert min(r.values()) == pytest.approx(0.238, abs=0.001)
 
 
@@ -4018,3 +4050,355 @@ def test_sheet_dnp_refs_reads_the_flag():
     text = BOOTH_SHEET.read_text()
     got = _sheet_dnp_refs(text)
     assert "U95" in got and "U78" not in got
+
+
+# ---------------------------------------------------------------------------
+# Task 5d (ruling 178): the lever and the button, and the barcode into U78
+# ---------------------------------------------------------------------------
+LEVER_BUTTON = ("A_LEVER", "A_BUTTON")
+AHCT541 = "SN74AHCT541PW"
+
+
+def _buffered_pin(nets, values, src: str, conn: str, pin: str, suffix: str) -> str:
+    """`conn` pin `pin` is `<src><suffix>`, which holds only that pin and one 100 ohm from
+    `<src><suffix>_BUF`, an op-amp follower of `src`. Returns the follower's ref."""
+    pm = _pinmap(nets)
+    net = f"{src}{suffix}"
+    got = pm.get(conn, {}).get(pin)
+    assert got == net, f"{conn} pin {pin} is on {got}, not {net}"
+    members = {(r, p) for r, p, _f in nets[net]}
+    others = members - {(conn, pin)}
+    assert len(others) == 1 and next(iter(others))[0].startswith("R"), (
+        f"{net}: {sorted(members)}, expected {conn} pin {pin} and one series resistor")
+    ((r, _rp),) = others
+    assert _ohms(values[r]) == 100.0, f"{r} ({values[r]}) in series with {net}, not 100 ohm"
+    buf = _other(pm, r, net)
+    assert buf == f"{net}_BUF", f"{r} reaches {buf}, not {net}_BUF"
+    fol = [(x, p) for x, p, _f in nets[buf] if values.get(x) in OPAMPS]
+    outs = [(x, p) for x, p in fol if p in {o for o, _m in PLUS_TO_OUT.values()}]
+    assert len(outs) == 1, f"{buf}: {fol}, expected one op-amp output"
+    (u, out), = outs
+    (plus,) = [pl for pl, (o, _m) in PLUS_TO_OUT.items() if o == out]
+    assert pm[u][PLUS_TO_OUT[plus][1]] == buf and pm[u][plus] == src, (
+        f"{u} unit at pin {out}: not a follower of {src} (+ on {pm[u][plus]}, - on {pm[u][PLUS_TO_OUT[plus][1]]})")
+    return u
+
+
+def _check_lever_button_paths(nets, values, params) -> dict:
+    """Revision 1 items 1, 3 and 4: each of the lever and the button is a hub DAC channel through
+    the sentinel gate and a Sallen-Key (`_check_dac_drives_each_input`, `_trace_to_ni`) to its own
+    follower and 100 ohm at the recording NI's Connector 1 (J45 AI16 pin 68, AI17 pin 33; PXIe-6353
+    specification p.4) and at the task PC's Connector 0 (J2 AI6 pin 25, AI9 pin 66; 370784K Figure
+    A-5, PDF p.214). J45 is read NRSE: AI SENSE 2 (pin 62) on AGND, as G-16 ties J36's and J2's pin
+    62, and every AI GND pin of J45 unconnected (G-16); its D GND pins stay on NI_GND. The other AI
+    pins of J45 stay unconnected."""
+    pm = _pinmap(nets)
+    _check_dac_drives_each_input(nets, values, params)
+    out = {}
+    for src in LEVER_BUTTON:
+        path = _trace_to_ni(nets, values, src)
+        m = _stage_model(nets, values, params, path)
+        assert m["g"] == pytest.approx(1.0, abs=1e-9), f"{src}: DC gain {m['g']} to J45"
+        assert not any(e[0] == "INA" for e in path), f"{src}: an INA105 on the path"
+        out[src] = {"ni": _buffered_pin(nets, values, src, "J45", NI_PIN[src], "_NI"),
+                    "tpc": _buffered_pin(nets, values, src, "J2", TPC_PIN[src], "_TPC")}
+        tp = _trace_to_ni(nets, values, src, end_ref="J2")
+        assert _stage_model(nets, values, params, tp)["g"] == pytest.approx(1.0, abs=1e-9)
+    assert pm["J45"][J45_AI_SENSE_2] == "AGND", f"J45 AI SENSE 2 (pin 62) on {pm['J45'][J45_AI_SENSE_2]}, not AGND: NRSE needs it"
+    grounds = {p: pm["J45"].get(p, "") for p in J45_AI_GND}
+    tied = {p: n for p, n in grounds.items() if not n.startswith("unconnected-")}
+    assert not tied, f"J45 AI GND pins {tied} are connected: G-16 leaves every AI GND pin open"
+    dgnd = {pm["J45"][p] for p in ("4", "7", "9", "12", "13", "15", "18", "35", "36", "44", "50", "53")}
+    assert dgnd == {"NI_GND"}, f"J45's D GND pins are on {sorted(dgnd)}"
+    ai_pins = {"68", "33", "65", "30", "28", "60", "25", "57", "34", "66", "31", "63", "61", "26", "58", "23"}
+    stray = {p: pm["J45"][p] for p in ai_pins - {NI_PIN[s] for s in LEVER_BUTTON}
+             if not pm["J45"][p].startswith("unconnected-")}
+    assert not stray, f"J45 AI pins {stray} carry a net: only AI16 and AI17 are used"
+    for net in ("AGND",):
+        assert not any(r == "J45" and p != J45_AI_SENSE_2 for r, p, _f in nets[net]), "J45 has another AGND pin"
+    return out
+
+
+def test_lever_button_paths(nets, values, params):
+    got = _check_lever_button_paths(nets, values, params)
+    assert set(got) == set(LEVER_BUTTON)
+
+
+def test_lever_button_paths_fire_on_ai_sense_2_on_ni_gnd(nets, values, params):
+    bad = _rewire_pin(nets, "J45", "62", "NI_GND", "AGND")
+    with pytest.raises(AssertionError, match=r"AI SENSE 2 \(pin 62\) on NI_GND"):
+        _check_lever_button_paths(bad, values, params)
+
+
+def test_lever_button_paths_fire_on_an_ai_gnd_pin_tied(nets, values, params):
+    old = _pinmap(nets)["J45"]["67"]
+    bad = _rewire_pin(nets, "J45", "67", "AGND", old)
+    with pytest.raises(AssertionError, match=r"AI GND pins \{'67': 'AGND'\} are connected"):
+        _check_lever_button_paths(bad, values, params)
+
+
+def test_lever_button_paths_fire_on_the_differential_partner(nets, values, params):
+    """The lever on AI24 (pin 34), AI16's differential partner, instead of AI16 (pin 68)."""
+    old = _pinmap(nets)["J45"]["34"]
+    bad = _rewire_pin(nets, "J45", "68", old, "A_LEVER_NI")
+    bad = _rewire_pin(bad, "J45", "34", "A_LEVER_NI", old)
+    with pytest.raises(AssertionError, match=r"J45 pin 68 is on unconnected"):
+        _check_lever_button_paths(bad, values, params)
+
+
+def _reader_accuracy_v(params, reader: str) -> float:
+    """One reading's worst error at +-5 V: the recording NI (PXIe-6353, [ni_x_ai]) or the task
+    PC (PCIe-6343, [lever_button] tpc_accuracy_single_reading_uv_5v, recomputed here from the
+    PXIe-6343 specification's Table 3, p.11, the same equation as `_ni_single_reading_uv`)."""
+    if reader == "J45":
+        return _ni_single_reading_uv(params["ni_x_ai"]) * 1e-6
+    lb = params["lever_button"]
+    fs = 5.0e6
+    gain = lb["tpc_residual_gain_error_ppm_5v"] + lb["tpc_gain_tempco_ppm_per_c"] * 1 + lb["tpc_reference_tempco_ppm_per_c"] * 10
+    offset = lb["tpc_residual_offset_error_ppm_5v"] + lb["tpc_offset_tempco_ppm_per_c_5v"] * 1 + lb["tpc_inl_error_ppm"]
+    averaged = fs * (gain + offset) * 1e-6 + 3 * lb["tpc_random_noise_uvrms_5v"] / 100
+    assert abs(averaged - lb["tpc_accuracy_fs_uv_5v"]) < 10, f"{averaged:.0f} uV against Table 3's {lb['tpc_accuracy_fs_uv_5v']:g}"
+    single = fs * (gain + offset) * 1e-6 + 3 * lb["tpc_random_noise_uvrms_5v"]
+    assert single == pytest.approx(lb["tpc_accuracy_single_reading_uv_5v"], abs=0.5)
+    return single * 1e-6
+
+
+def _reading_window(nets, values, params, src: str, reader: str, level_v: float) -> tuple[float, float]:
+    """The lowest and highest reading `reader` (J45 or J2) can return for a DAC level `level_v` on
+    `src`: the DAC's error, the path's gain and offset at their worst (`_stage_model`), and the
+    reader's one-reading accuracy."""
+    h = params["hub_dac"]
+    m = _stage_model(nets, values, params, _trace_to_ni(nets, values, src, end_ref=reader))
+    err = _reader_accuracy_v(params, reader)
+    vals = [g * (level_v + s * h["dac_error_v"]) for g in (m["g_min"], m["g_max"]) for s in (-1, 1)]
+    return min(vals) - m["offset"] - err, max(vals) + m["offset"] + err
+
+
+def _sentinel_reading(nets, values, params, src: str, reader: str) -> float:
+    """The least negative reading of the -5.0 V sentinel at `reader`, from either source (the gate's
+    reference, or the DAC writing code 0 through the closed gate), as `_worst_readings` does for J36."""
+    h, tm = params["hub_dac"], params["tmux6234"]
+    m = _stage_model(nets, values, params, _trace_to_ni(nets, values, src, end_ref=reader))
+    s = abs(h["sentinel_v"])
+    leak = tm["r_on_max_ohms"] * tm["i_on_leak_max_na"] * 1e-9
+    drop_dac = (h["z_out_negative_fs_ohms"] + tm["r_on_max_ohms"]) * s / m["load"] + leak
+    drop_ref = tm["r_on_max_ohms"] * s / m["load"] + leak
+    err = _reader_accuracy_v(params, reader)
+    return max(m["g_min"] * (h["sentinel_v"] + h["dac_error_v"] + drop_dac),
+               m["g_min"] * (h["sentinel_v"] + _reference_error_v(params) + drop_ref)) + m["offset"] + err
+
+
+def _check_button_levels(nets, values, params, *, levels=None) -> dict:
+    """Revision 1 item 2: the button is three levels on its own DAC channel. Not measured is the
+    hub channels' sentinel, -5.0 V, which the hardware forces whatever U78 does: the channel sits on
+    the sentinel gate (`_check_dac_drives_each_input`), whose selects are LINK_VALID alone
+    (`_check_gate_defaults_to_reference`), which falls with U78's heartbeat or the hub's link
+    (`_check_link_valid_needs_both`); the firmware writes it for hub bit 9. Released and pressed are
+    two positive levels. At both readers (J45 and J2), with the DAC's, the path's and the reader's
+    errors at their worst, each level's window lies inside its band by `guard_v`; the sentinel reads
+    under `not_measured_max_v`; an unpowered board (every output at 0 V within a diode drop,
+    `board_off_max_v`) reads as not measured, never released; and pressed stays inside the DAC's and
+    the readers' +-5 V. The transit a pressed -> not-measured edge makes through the released band
+    (the linear interpolator's mid-point and the Sallen-Key's step, slow corner) is shorter than one
+    sample at the recording NI's 60 kS/s, so the engine's two-sample rule never accepts it.
+    `levels` replaces [lever_button]'s levels (controls)."""
+    lb, h, ni = params["lever_button"], params["hub_dac"], params["ni_x_ai"]
+    lv = dict(lb["button_levels_v"]) | (levels or {})
+    t_nm, t_pr, guard = lb["threshold_not_measured_v"], lb["threshold_pressed_v"], lb["guard_v"]
+    assert lv["not_measured"] == h["sentinel_v"], "the button's not-measured level is not the hub sentinel"
+    assert lb["not_measured_max_v"] == h["threshold_v"], "not_measured_max_v is not the hub channels' -4.90 V"
+    drv = _check_dac_drives_each_input(nets, values, params)
+    assert "A_BUTTON" in drv and "A_LEVER" in drv, "the lever or the button is not a gated DAC channel"
+    _check_gate_defaults_to_reference(nets, values, params)
+    lo_r, hi_r = h["range_v"]
+    assert lo_r <= min(lv.values()) and max(lv.values()) <= hi_r, f"a level outside the DAC's {h['range_v']} V"
+    out = {}
+    for reader in ("J45", "J2"):
+        sent = _sentinel_reading(nets, values, params, "A_BUTTON", reader)
+        assert sent <= lb["not_measured_max_v"], f"{reader}: the sentinel reads {sent:.4f} V, above {lb['not_measured_max_v']} V"
+        assert sent <= t_nm - guard
+        rel = _reading_window(nets, values, params, "A_BUTTON", reader, lv["released"])
+        pre = _reading_window(nets, values, params, "A_BUTTON", reader, lv["pressed"])
+        off = lb["board_off_max_v"] + _reader_accuracy_v(params, reader)
+        assert off <= t_nm - guard, (
+            f"{reader}: an unpowered board reads up to {off:.3f} V, not under the not-measured threshold "
+            f"{t_nm} V by {guard} V: it could read as released")
+        assert rel[0] >= t_nm + guard and rel[1] <= t_pr - guard, (
+            f"{reader}: released reads {rel[0]:.3f} to {rel[1]:.3f} V, not inside {t_nm} .. {t_pr} V by {guard} V")
+        assert pre[0] >= t_pr + guard, f"{reader}: pressed reads down to {pre[0]:.3f} V, not over {t_pr} V by {guard} V"
+        assert pre[1] < ni["range_used_v"], f"{reader}: pressed reads up to {pre[1]:.3f} V, past the +-{ni['range_used_v']} V range"
+        out[reader] = {"sentinel": sent, "released": rel, "pressed": pre, "off": off}
+    # The transit through the released band on a pressed -> not-measured edge, slow corner.
+    hr = params["hub_reconstruction"]
+    path = _trace_to_ni(nets, values, "A_BUTTON")
+    dt = 0.1e-6
+    y = _step_response(_filter_stages(nets, values, params, path, corner=1), dt, 200e-6)
+    period = round(1e6 / hr["dac_update_hz"] / 0.1)
+    a, b = lv["pressed"], lv["not_measured"]
+    mid = (a + b) / 2                         # the linear interpolator's one mid-point
+    v = [a + (mid - a) * y[k] + (b - mid) * (y[k - period] if k >= period else 0.0) for k in range(len(y))]
+    inside = [k for k, x in enumerate(v) if t_nm < x < t_pr]
+    transit_us = (inside[-1] - inside[0] + 1) * dt * 1e6 if inside else 0.0
+    sample_us = 1e6 / hr["ni_rate_hz"]
+    assert transit_us < sample_us, (
+        f"a pressed -> not-measured edge spends {transit_us:.1f} us in the released band, not under one "
+        f"{sample_us:.2f} us sample: two samples could read released")
+    out["transit_us"] = transit_us
+    return out
+
+
+def test_button_levels(nets, values, params):
+    got = _check_button_levels(nets, values, params)
+    lb = params["lever_button"]
+    for reader, key in (("J45", "ni"), ("J2", "tpc")):
+        r = got[reader]
+        assert [round(r["released"][0], 3), round(r["released"][1], 3), round(r["pressed"][0], 3),
+                round(r["pressed"][1], 3), round(r["sentinel"], 3)] == lb[f"{key}_windows_v"], f"[lever_button] {key}_windows_v"
+    assert got["transit_us"] == pytest.approx(lb["transit_us"], abs=0.15)
+
+
+def test_button_levels_fire_on_released_at_the_board_off_level(nets, values, params):
+    """Released at 0.5 V: an unpowered board (0 V within a diode drop) would read as released."""
+    with pytest.raises(AssertionError, match=r"released reads .* not inside"):
+        _check_button_levels(nets, values, params, levels={"released": 0.5})
+
+
+def test_button_levels_fire_on_pressed_too_close(nets, values, params):
+    with pytest.raises(AssertionError, match=r"pressed reads down to 3\.\d+ V"):
+        _check_button_levels(nets, values, params, levels={"pressed": 3.4})
+
+
+def test_button_levels_fire_on_pressed_past_the_range(nets, values, params):
+    with pytest.raises(AssertionError, match=r"a level outside the DAC's"):
+        _check_button_levels(nets, values, params, levels={"pressed": 5.5})
+
+
+def test_button_levels_fire_when_the_button_skips_the_gate(nets, values, params):
+    """The button's gate select on DAC_CS2, a U78 pin: U78 in reset could hold it released."""
+    pm = _pinmap(nets)
+    (sw, sel), = [(r, ch[3]) for r in _refs(values, TMUX_VALUE) for ch in TMUX_CHANNELS if pm[r][ch[2]] == "A_BUTTON_DAC"]
+    bad = _rewire_pin(nets, sw, sel, "DAC_CS2", LINK_VALID)
+    with pytest.raises(AssertionError, match=rf"{sw} SEL pin {sel} on DAC_CS2"):
+        _check_button_levels(bad, values, params)
+
+
+def test_button_levels_fire_on_a_slow_filter(nets, values, params):
+    """The button's Sallen-Key at 100k (f0 about 1 kHz): the edge lingers in the released band."""
+    path = _trace_to_ni(nets, values, "A_BUTTON")
+    sk = {e[1]: "100k" for e in path[: next(i for i, e in enumerate(path) if e[0] == "OP")] if e[0] == "R"}
+    with pytest.raises(AssertionError, match=r"spends \d+\.\d us in the released band"):
+        _check_button_levels(nets, dict(values) | sk, params)
+
+
+def _check_frame_length(params) -> float:
+    """Revision 1 item 1: the hub frame is 9 + 2 x n_ch bytes (wl-xhub design §8.3) with the lever
+    at channel 8, n_ch 9; at 25 MBd and 10 bits a byte, [joystick_latency] frame_wire_us."""
+    jl = params["joystick_latency"]
+    assert jl["n_ch"] == 9 and jl["frame_bytes"] == 9 + 2 * jl["n_ch"], f"[joystick_latency] frame {jl['frame_bytes']} B, n_ch {jl['n_ch']}"
+    wire = jl["frame_bytes"] * 10 / jl["baud_mbd"]
+    assert jl["frame_wire_us"] == pytest.approx(wire, abs=0.005), f"[joystick_latency] frame_wire_us: {jl['frame_bytes']} bytes give {wire:.2f}"
+    return wire
+
+
+def test_frame_length(params):
+    assert _check_frame_length(params) == pytest.approx(10.8)
+
+
+def test_frame_length_fires_on_v1_1s_frame(params):
+    jl = dict(params["joystick_latency"]) | {"frame_wire_us": 9.2}
+    with pytest.raises(AssertionError, match=r"27 bytes give 10\.80"):
+        _check_frame_length(dict(params) | {"joystick_latency": jl})
+
+
+def _check_barcode_tap(nets, values, params) -> dict:
+    """Revision 1 item 5 (original requirement 4): the barcode reaches U78 GPIO24 through a spare
+    channel of the existing barcode bank (U74, an SN74AHCT541 on +5V, A5 on BARCODE_RAW), a 47 ohm
+    source termination and a spare channel of U108 (the SN74LVC541A on +3V3_FIB that Task 5b put
+    in front of U78). U108's output never exceeds U78's IOVDD and is off while U78's rail is
+    (`_check_mcu_status_inputs`); its input takes 5.5 V at any VCC with Ioff 10 uA, so the 5 V
+    channel cannot back-power +3V3_FIB. The tap adds one '541 input to BARCODE_RAW and nothing to
+    any existing barcode output."""
+    m, lvc, ah = params["mcu_status_inputs"], params["sn74lvc541a"], params["sn74ahct541"]
+    pm = _pinmap(nets)
+    lo, hi = params["st_rx_pullups"]["rail_v"]["+5V"]
+    assert hi <= lvc["v_i_max_v"], f"BARCODE: +5V at {hi} V is over the buffer's {lvc['v_i_max_v']} V input limit"
+    tap = _check_mcu_status_inputs(nets, values, params)["BARCODE"]
+    assert tap["series"], "BARCODE: no source termination between the '541 and U108"
+    src = m["sources"]["BARCODE"]
+    drv = [(r, p) for r, p, _f in nets[src] if values.get(r) == AHCT541 and 11 <= int(p) <= 18]
+    assert len(drv) == 1 and {r for r, _p, _f in nets[src]} == {drv[0][0], tap["series"]}, (
+        f"{src}: {sorted((r, p) for r, p, _f in nets[src])}, not one {AHCT541} output and the series resistor")
+    (u, y), = drv
+    a_pin = str(20 - int(y))
+    assert pm[u][a_pin] == "BARCODE_RAW", f"{u} pin {a_pin} (the input of {src}) is on {pm[u][a_pin]}, not BARCODE_RAW"
+    assert pm[u]["20"] == "+5V" and pm[u]["1"] == pm[u]["19"] == pm[u]["10"] == "DGND", f"{u}: not a +5V '541 with OE on DGND"
+    r = _ohms(values[tap["series"]])
+    assert r == m["barcode_series_ohms"], f"{tap['series']} is {values[tap['series']]}"
+    guard = params["st_rx_pullups"]["guard_v"]
+    v_oh = lo - (ah["vcc_min_v"] - m["ahct_voh_50ua_v"]) - r * 1.01 * lvc["ii_max_ua"] * 1e-6
+    v_ol = m["ahct_vol_50ua_v"] + r * 1.01 * lvc["ii_max_ua"] * 1e-6
+    assert v_oh >= lvc["v_ih_min_v"] + guard, f"BARCODE: high reaches U108 at {v_oh:.3f} V, under VIH"
+    assert v_ol <= lvc["v_il_max_v"] - guard, f"BARCODE: low reaches U108 at {v_ol:.3f} V, over VIL"
+    # The added load is one '541 input on BARCODE_RAW; every existing barcode output net is untouched.
+    loads = sorted(x for x, p, _f in nets["BARCODE_RAW"] if values.get(x) == AHCT541)
+    n_inputs = len(loads)
+    assert n_inputs == m["barcode_raw_inputs"], f"BARCODE_RAW feeds {n_inputs} '541 inputs, [mcu_status_inputs] says {m['barcode_raw_inputs']}"
+    assert [round(v_oh, 3), round(v_ol, 3)] == m["barcode_levels_v"], "[mcu_status_inputs] barcode_levels_v is stale"
+    return {"v_oh": v_oh, "v_ol": v_ol, "buffer": u, "channel": a_pin, "inputs": n_inputs}
+
+
+def test_barcode_tap(nets, values, params):
+    got = _check_barcode_tap(nets, values, params)
+    assert got["buffer"] == "U74" and got["channel"] == "7"
+
+
+def test_barcode_tap_fires_on_barcode_raw_straight_into_u78(nets, values, params):
+    """BARCODE_RAW wired to GPIO24 directly: the Pi's 3.3 V line on a pin whose IOVDD may be off."""
+    old = _pinmap(nets)["U78"]["36"]
+    bad = _rewire_pin(nets, "U78", "36", "BARCODE_RAW", old)
+    with pytest.raises(AssertionError, match=r"GPIO24 \(BARCODE_RAW\) is driven by .*not by one SN74LVC541APW"):
+        _check_barcode_tap(bad, values, params)
+
+
+def test_barcode_tap_fires_on_a_hot_rail(nets, values, params):
+    bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
+    bad["st_rx_pullups"]["rail_v"] = dict(bad["st_rx_pullups"]["rail_v"]) | {"+5V": [4.454, 5.6]}
+    with pytest.raises(AssertionError, match=r"over the buffer's 5\.5 V input limit"):
+        _check_barcode_tap(nets, values, bad)
+
+
+def test_barcode_tap_fires_on_another_input(nets, values, params):
+    """U74 A5 on DGND, as before Task 5d: the tap would carry nothing."""
+    bad = _rewire_pin(nets, "U74", "7", "DGND", "BARCODE_RAW")
+    with pytest.raises(AssertionError, match=r"U74 pin 7 .* is on DGND, not BARCODE_RAW"):
+        _check_barcode_tap(bad, values, params)
+
+
+def _check_mcu_gpio_budget(nets, values, params) -> dict:
+    """Revision 1 item 5 (original requirement 5): U78's GPIOs after Task 5d. DAC_CS2 is GPIO25 and
+    the barcode tap GPIO24, both FT pins ([rp2350] ft_gpio_max); GPIO26-29, the ADC pins, are the
+    spares and stay unconnected."""
+    rp, m = params["rp2350"], params["mcu_status_inputs"]
+    mcu = _one(values, MCU_VALUE)
+    on = {}
+    for n, nodes in nets.items():
+        for r, _p, f in nodes:
+            hit = re.fullmatch(r"GPIO(\d+)(/ADC\d)?", f) if r == mcu else None
+            if hit:
+                on[int(hit.group(1))] = n
+    spare = sorted(g for g, n in on.items() if n.startswith("unconnected-"))
+    assert on[25] == "DAC_CS2" and on[24] == "BARCODE_MCU", f"GPIO24 {on.get(24)}, GPIO25 {on.get(25)}"
+    assert max(24, 25) <= rp["ft_gpio_max"]
+    assert spare == m["spare_gpio"], f"spare GPIOs {spare}, [mcu_status_inputs] spare_gpio {m['spare_gpio']}"
+    return {"spare": spare}
+
+
+def test_mcu_gpio_budget(nets, values, params):
+    assert _check_mcu_gpio_budget(nets, values, params)["spare"] == [26, 27, 28, 29]
+
+
+def test_mcu_gpio_budget_fires_on_a_spare_used(nets, values, params):
+    old = _pinmap(nets)["U78"]["40"]
+    bad = _rewire_pin(nets, "U78", "40", "DAC_FAULT", old)
+    with pytest.raises(AssertionError, match=r"spare GPIOs \[27, 28, 29\]"):
+        _check_mcu_gpio_budget(bad, values, params)

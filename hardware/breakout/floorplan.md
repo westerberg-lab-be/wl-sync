@@ -1256,3 +1256,21 @@ crossings meeting it only at right angles, and `PD1_COMP_PFI` crossing it on L6 
   not in the sources: nothing taller than 7 mm goes within 40 mm inside it. `AGND`'s density
   is still the open risk, now 27.4 % by §R.3's metric (S.3). The post's wire is to be checked
   at bring-up (R166 (c)).
+
+### S.8 Task 5d notes (rev B three-sided Task 5d, 2026-12-19)
+
+Ruling 178. Appended; §S.1 to §S.7 stand.
+
+- **The straddler slot** (§S.1, R166 (d)) gains `U116`, the third DAC81404, below `U81`: the
+  slot on x = 232 runs y 130 to about 180, `U82` at about 134, `U80` 147, `U81` 160, `U116`
+  about 173 (courtyard about x 228.5 to 235.5, y 169.5 to 176.5). It clears the ACCES bank
+  (x ≥ 240) and `H9`'s keep-out at (222, 182). Its pin map is `U80`'s
+  (`check_breakout_placement.STRADDLERS`).
+- **The hub chain** (§S.3, x 236 to 268, y 130 to 172) gains `U117` (the third TMUX6234) and
+  `U118` (the lever's and the button's Sallen-Keys) with their passives. `U119` (the lever's
+  and the button's followers) sits at the chain's top or the corridor's bottom, where the `J45`
+  trio starts [engineering judgment]. `U36` unit 3 drives `A_LEVER_TPC` again (`R365`).
+- **`J45`'s analog trio** runs as `constraints.md` §16 states: corridor at y ≈ 80 on L3, the
+  `DGND` strip at x ≈ 221 to 223 on L3, into the NI island at y ≈ 18 to 20.
+- **`R360`** (the barcode tap's 47 ohm) sits at `U74` Y5, beside `R279`.
+

@@ -256,7 +256,10 @@ RAIL_BYPASS_EXPECTED = {
     # LM339): the camera strobes arrive on fiber receivers (ruling 160). 33 -> 32.
     # Task 5b item 5 (ruling 162 (f)): +1 on each of +12V/AGND and -12V/AGND, C255 / C256, the
     # reconstruction filters' OPA4192 (U115). 32 -> 33 and 29 -> 30.
-    ("+12V", "AGND"): 33,          # C1 (10uF), C2 (100nF) -- entry bulk+small, brief Step
+    # Task 5d (ruling 178): +4 on each of +12V/AGND and -12V/AGND: the third DAC (C267/C268), its
+    # gate switch (C272/C273), the lever and button Sallen-Keys' OPA4192 (U118, C274/C275) and
+    # their followers' OPA4192 (U119, C280/C281). 33 -> 37 and 30 -> 34.
+    ("+12V", "AGND"): 37,          # C1 (10uF), C2 (100nF) -- entry bulk+small, brief Step
                                    # 1; +15 from analog-frontend.kicad_sch's own 15 op-amp
                                    # packages (Task 10a); +7 from analog-ni.kicad_sch's own
                                    # 7 quad-buffer packages (Task 10b); +8 from
@@ -266,7 +269,7 @@ RAIL_BYPASS_EXPECTED = {
                                    # decouplers now sit here -- see the -12V/AGND entry);
                                    # +1 (C159) from that same sheet's SECOND LM339, U76,
                                    # the frame-time input pair (2026-08-16)
-    ("-12V", "AGND"): 30,  # rev B: 32 -> 24, see +12V/AGND; three-sided Task 2: 24 -> 23; Task 4: 23 -> 27; fix round 2: 27 -> 30; fix round 3: 30 -> 29 (C225 now decouples U91's V- on ACC_CLAMP_VN); task 5b item 5: 29 -> 30 (C256, U115)          # C3, C4 -- ditto, -12V rail; +15 (Task 10a) +7 (Task
+    ("-12V", "AGND"): 34,  # Task 5d: 30 -> 34 (C268, C273, C275, C281); rev B: 32 -> 24, see +12V/AGND; three-sided Task 2: 24 -> 23; Task 4: 23 -> 27; fix round 2: 27 -> 30; fix round 3: 30 -> 29 (C225 now decouples U91's V- on ACC_CLAMP_VN); task 5b item 5: 29 -> 30 (C256, U115)          # C3, C4 -- ditto, -12V rail; +15 (Task 10a) +7 (Task
                                    # 10b) +8 (Task 10c), same reasoning as +12V/AGND above.
                                    # NOTHING from comparators.kicad_sch (Task 10d): that
                                    # sheet's own LM339 originally ran on +-12V, which was a
@@ -356,13 +359,15 @@ RAIL_BYPASS_EXPECTED = {
     # item 1, which removed that MCP2221A (U99) and burned C233 and C234 with it.
     # -1 since Task 5b item 3 (ruling 162 (d)): C214 burned with the hub's HFBR-2412TZ (U86).
     # +1 since Task 5b item 4 (ruling 162 (e)): C254, the spare ST receiver's (U114) VCC bypass, DNP.
-    ("+5V_FIB", "DGND"): 13,
+    # +1 since Task 5d: C269, the third DAC's DVDD.
+    ("+5V_FIB", "DGND"): 14,
     ("+5V_FIB", "AGND"): 2,
     # +1 since Task 5b items 2 and 6: C241, U108's (the U78 taps' SN74LVC541A) VCC bypass.
     # +2 since Task 5b item 3: C244 and C247, the rail-side 10 uF of the AFBR pair's 1 uH filters
     # (AV02-4369EN p.7 Figure 2, C5 and C6); their pin-side caps are on U109_VCC and U110_VCC.
     # +2 since Task 5b item 4: C250 and C253, the spare AFBR pair's rail-side 10 uF, DNP.
-    ("+3V3_FIB", "DGND"): 20,
+    # +1 since Task 5d: C270, the third DAC's IOVDD.
+    ("+3V3_FIB", "DGND"): 21,
     ("+1V1_FIB", "DGND"): 4,
     ("MCU_VREG_AVDD", "DGND"): 1,
 }
@@ -484,7 +489,8 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str]) -> list[str]:
     # "any internal PCB ground plane") on AGND, the digital GND (14) on DGND. PCM1808 (TI
     # SLES177B p.3): AGND (2) and DGND (5).
     _dac_gnd = (["4", "5", "20", "21", "25", "29", "33"], ["14"])
-    CONVERTER_GROUND_PINS = {"U80": _dac_gnd, "U81": _dac_gnd, "U82": (["2"], ["5"])}
+    # Task 5d (ruling 178): U116, the third DAC81404, the same pins.
+    CONVERTER_GROUND_PINS = {"U80": _dac_gnd, "U81": _dac_gnd, "U116": _dac_gnd, "U82": (["2"], ["5"])}
     bridging_refs = (agnd_refs & dgnd_refs) - ISOLATED_SHELL_BODIES - set(CONVERTER_GROUND_PINS)
     for body in ISOLATED_SHELL_BODIES:
         check(

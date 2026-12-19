@@ -512,3 +512,16 @@ processing step common to channels, list each channel's latency and flatness tar
 the ones other repositories own, and give each channel the cheapest step that meets its own.
 `_check_joystick_latency` now sums the budget, term by term, and its control is the half-band
 on the joysticks.
+
+## A margin left at the floor binds every later task on that rail (rev B three-sided, task 5d, 2026-12-19)
+
+Task 5b sized the spare fiber positions so that, all fitted, F6 held 1.510x against its 1.5x
+floor, and the controller ruled a spare must fit without a re-budget. Task 5d's third DAC adds
+8.44 mA to +5V_FIB and leaves that case at 1.490x: a ruling made against a 0.7 % margin had
+quietly become a limit on every later load on the branch, and the brief for the next task did
+not say so. When a check passes by less than a few percent, record the headroom left in
+milliamps next to the figure, and read it before adding anything to that rail. Two smaller
+lessons from the same task: the brief called A_MISC2/A_MISC3 "spare inputs" when they were the
+task PC's line-out taps, which one read of their nets showed (read a net's ends before reusing
+it); and the wl-xhub commit named in the brief predated the frame change it was cited for (cite
+the commit whose text you read, here 8028b95, not the one you were given).

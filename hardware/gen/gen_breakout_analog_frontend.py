@@ -518,6 +518,16 @@ PD_POLE2_R = "15k"
 PD_POLE2_C = "470pF C0G"
 X_PD2R = GRID(144)
 X_PD2C = GRID(160)
+# Rev B task 5d (ruling 178): the lever's position and the button's levels, two more hub
+# channels from the third DAC (U116, booth-fiber). Each takes the joysticks' unity-gain
+# Sallen-Key (RCF_R/RCF_CA/RCF_CB) on a new OPA4192 quad, U118, units 1 and 2 (3 and 4 tied off
+# as followers of AGND), from `{name}_DAC` straight to `name`: there is no INA105 behind them,
+# since nothing on a BNC ever fed them. Refs out of band after Task 5d's booth-fiber and
+# pi-interface parts (U117, R360, C273).
+TASK5D_REF_START = {"U": 117, "R": 360, "C": 273}
+TASK5D_SK = {"A_LEVER": (1, "3", "2", "1"), "A_BUTTON": (2, "5", "6", "7")}
+TASK5D_SPARE = {3: ("10", "9", "8"), 4: ("12", "13", "14")}
+X_T5D_OP, X_T5D_R, Y_T5D = GRID(330), GRID(298), GRID(60)
 # Unit pins of the quad, in row order: (unit, +, -, out).
 RCF_UNITS = {"A_AMB": (1, "3", "2", "1"), "A_ACC": (2, "5", "6", "7"),
              "A_JOY_X": (3, "10", "9", "8"), "A_JOY_Y": (4, "12", "13", "14")}
@@ -967,6 +977,35 @@ def _task5b_reconstruction(sch):
         two_pin(sch, "Device", "C", "C", PD_POLE2_C, X_PD2C, y, name, "AGND", footprint=FOOTPRINT_C_SMALL)
 
 
+def _task5d_reconstruction(sch):
+    """Rev B task 5d (ruling 178): U118's two Sallen-Keys, `A_LEVER_DAC` -> `A_LEVER` and
+    `A_BUTTON_DAC` -> `A_BUTTON`, the joysticks' values (f0 10.7 kHz, Q 0.742); units 3 and 4
+    tied off, + on AGND and - on their own output."""
+    ref = sch.next_ref("U")
+    y_pwr = Y_T5D - GRID(15.24)
+    pinsp = sch.place("Amplifier_Operational", "OPA4197xD", ref, "OPA4192IDR", X_T5D_OP, y_pwr,
+                      unit=5, footprint=FOOTPRINT_SOIC14)
+    lbl(sch, X_T5D_OP, y_pwr, pinsp, "4", "+12V")
+    lbl(sch, X_T5D_OP, y_pwr, pinsp, "11", "-12V")
+    decouple(sch, X_T5D_OP - DECOUPLE_DX, y_pwr - DECOUPLE_DY, "+12V")
+    decouple(sch, X_T5D_OP - DECOUPLE_DX, y_pwr + DECOUPLE_DY, "-12V")
+    for i, (name, (unit, plus, minus, out)) in enumerate(TASK5D_SK.items()):
+        y = Y_T5D + (i + 1) * ROW_DY
+        pins = sch.place("Amplifier_Operational", "OPA4197xD", ref, "OPA4192IDR", X_T5D_OP, y,
+                         unit=unit, footprint=FOOTPRINT_SOIC14)
+        _sallen_key_unity(sch, X_T5D_OP, y, X_T5D_R, pins, plus, minus, out,
+                          f"{name}_DAC", name, RCF_R, RCF_R, RCF_CA, RCF_CB)
+    for unit, (plus, minus, out) in TASK5D_SPARE.items():
+        y = Y_T5D + (unit + 1) * ROW_DY
+        pins = sch.place("Amplifier_Operational", "OPA4197xD", ref, "OPA4192IDR", X_T5D_OP, y,
+                         unit=unit, footprint=FOOTPRINT_SOIC14)
+        fb = f"RCF5D_SPARE{unit}_FB"
+        lbl(sch, X_T5D_OP, y, pins, plus, "AGND")
+        lbl(sch, X_T5D_OP, y, pins, minus, fb)
+        lbl(sch, X_T5D_OP, y, pins, out, fb)
+    return ref
+
+
 def photodiode_channels(sch, y_pd1, y_pd2):
     """A_PD1 and A_PD2 (rev B three-sided, Task 2; AMD2 goal 5): the TIAs are gone. The hub
     amplifies the photodiodes in the booth and the DAC drives `A_PD1_DAC`/`A_PD2_DAC`,
@@ -1139,6 +1178,8 @@ def build() -> tuple[Sch, dict]:
 
     with sch.ref_window(TASK5B_REF_START):
         _task5b_reconstruction(sch)
+    with sch.ref_window(TASK5D_REF_START):
+        _task5d_reconstruction(sch)
 
     for line_idx, line in enumerate([
         "Analog front end (Task 10a) -- 16 sources, every one received DIFFERENTIALLY.",

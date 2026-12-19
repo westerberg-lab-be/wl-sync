@@ -102,9 +102,11 @@ TASKPC_SHEETFILE = "sheets/taskpc-digital.kicad_sch"  # exactly as breakout.kica
 ANALOG_CONTRACT_NETS = (
     [f"A_EYE_{s}_TPC" for s in ("LX", "LY", "RX", "RY")]
     + ["A_JOY_X_TPC", "A_JOY_Y_TPC"]
+    + ["A_LEVER_TPC"]   # rev B three-sided Task 5d (ruling 178): AI6, where A_MISC1_TPC was
     + [f"A_MISC{n}_TPC" for n in (2, 3)]   # A_MISC1_TPC is gone with MISC1 (rev B three-sided, Task 2)
+    + ["A_BUTTON_TPC"]  # Task 5d: AI9, pin 66
 )
-assert len(ANALOG_CONTRACT_NETS) == 8
+assert len(ANALOG_CONTRACT_NETS) == 10
 
 CONTRACT_NETS = (
     [f"EVT_D{i}_TPC" for i in range(16)] + ["EVT_STROBE_TPC"]
@@ -127,7 +129,7 @@ CONTRACT_NETS = (
     + ["RWD_WIT_PI"]
     + ANALOG_CONTRACT_NETS
 )
-assert len(CONTRACT_NETS) == 75  # rev B: 78 - the 3 *_INTAN_BUF legs U64 took with it, + RWD_WIT_PI, - A_MISC1_TPC
+assert len(CONTRACT_NETS) == 77  # rev B: 78 - the 3 *_INTAN_BUF legs U64 took with it, + RWD_WIT_PI, - A_MISC1_TPC; Task 5d + A_LEVER_TPC, A_BUTTON_TPC
 
 # Real physical MDR68 pin assignment -- redefined here from gen_breakout_taskpc_digital.py
 # (same discipline as CONTRACT_NETS above), sourced from NI's own "X Series User Manual:
@@ -142,6 +144,7 @@ MDR1_PIN_BY_P0 = {
 MDR1_DGND_PINS = ["4", "7", "9", "12", "13", "15", "18", "35", "36", "44", "50", "53"]
 MDR0_AI_PIN = {
     0: "68", 1: "33", 2: "65", 3: "30", 4: "28", 5: "60", 6: "25", 7: "57", 8: "34",
+    9: "66",   # Task 5d: Figure A-5 Connector 0, "AI 9 (AI 1-)"
 }
 MDR0_AISENSE_PIN = "62"
 
@@ -169,9 +172,9 @@ AUDIO_ADC_GND_PINS = {("R288", "1"), ("R293", "1")}
 LINE_OUT_SERIES_VALUE = "1k"   # R221/R222: 100 ohm until fix round 1; see gen_breakout_taskpc_digital.py
 MDR0_PFI7_PIN = "38"
 PFI_SERIES = "R223"
-MDR0_AI_FREE = (6,)   # AI6, pin 25: was A_MISC1_TPC, now unconnected (no_connect)
-ANALOG_CHANNELS = list(zip(ANALOG_CONTRACT_NETS, [i for i in range(9) if i not in MDR0_AI_FREE]))
-assert len(ANALOG_CHANNELS) == 8
+MDR0_AI_FREE = ()   # AI6, pin 25: A_MISC1_TPC's until Task 2, A_LEVER_TPC's since Task 5d
+ANALOG_CHANNELS = list(zip(ANALOG_CONTRACT_NETS, [i for i in range(10) if i not in MDR0_AI_FREE]))
+assert len(ANALOG_CHANNELS) == 10
 
 # The 19 inbound channels, exactly as gen_breakout_taskpc_digital.py's own
 # INBOUND_CHANNELS/_inbound_channel_specs() build them -- redefined here rather than
@@ -274,7 +277,7 @@ PENDING_DOWNSTREAM_NETS = (
 )
 PENDING_ANALOG_NETS = set(ANALOG_CONTRACT_NETS)
 PENDING_NETS = PENDING_UPSTREAM_NETS | PENDING_DOWNSTREAM_NETS | PENDING_ANALOG_NETS
-assert len(PENDING_NETS) == 49, len(PENDING_NETS)
+assert len(PENDING_NETS) == 51, len(PENDING_NETS)   # Task 5d: + A_LEVER_TPC, A_BUTTON_TPC
 
 CHAN_A = {i: str(2 + i) for i in range(8)}
 CHAN_Y = {i: str(18 - i) for i in range(8)}
@@ -1152,17 +1155,11 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str], footprints: dict
             f"User Manual 370784K-01) -- a permuted analog-channel assignment",
         )
         conn0_ref = mdr_nodes[0].ref
-    # AI6 (pin 25) carries no net since MISC1 left: it must sit alone on a no-connect net.
-    free_nodes = [(name, n) for name, nl in nets.items() for n in nl
-                  if n.ref == conn0_ref and n.pin == MDR0_AI_PIN[6]]
-    check(
-        len(free_nodes) == 1 and free_nodes[0][0].startswith("unconnected-") and len(nets[free_nodes[0][0]]) == 1,
-        f"Connector 0 pin {MDR0_AI_PIN[6]} (AI6, once A_MISC1_TPC) must be a lone no-connect, "
-        f"found {free_nodes}",
-    )
+    # AI6 (pin 25) carried no net from MISC1's removal (Task 2) until Task 5d gave it the lever's
+    # position (A_LEVER_TPC, checked in the loop above). MISC1's own net must not come back.
     check("A_MISC1_TPC" not in nets, "A_MISC1_TPC survives: MISC1 is removed")
     summary.append(
-        f"All 8 Connector-0 analog channels ({[c[0] for c in ANALOG_CHANNELS]}) land on "
+        f"All {len(ANALOG_CHANNELS)} Connector-0 analog channels ({[c[0] for c in ANALOG_CHANNELS]}) land on "
         f"their own sourced MDR68 pins on {conn0_ref} (MDR0_AI_PIN, NI Figure A-5) -- "
         f"single-node for now, awaiting Task 10's own front-end/buffer sheets."
     )
@@ -1623,8 +1620,8 @@ def self_test(
     pin25 = copy.deepcopy(good_nets)
     pin25["A_MISC1_TPC"] = [Node(ref=conn0, pin=MDR0_AI_PIN[6], pinfunction="", pintype="passive")]
     pin25 = {k: [n for n in v if not (n.ref == conn0 and n.pin == MDR0_AI_PIN[6]) or k == "A_MISC1_TPC"] for k, v in pin25.items()}
-    msg = _assert_fails(pin25, good_values, "pin 25", "Connector 0 pin 25 given a net again", good_footprints)
-    results.append(f"Connector 0 pin 25 (AI6) given a net again: caught -- {msg}")
+    msg = _assert_fails(pin25, good_values, "A_LEVER_TPC", "Connector 0 pin 25 back on A_MISC1_TPC", good_footprints)
+    results.append(f"Connector 0 pin 25 (AI6) back on A_MISC1_TPC instead of A_LEVER_TPC: caught -- {msg}")
 
     moved = copy.deepcopy(good_nets)
     moved["PD1_COMP_PFI"] = [

@@ -157,6 +157,13 @@ MDR1_DGND_PINS = ["4", "7", "9", "12", "13", "15", "18", "35", "36", "44", "50",
 MDR1_5V_PINS = ["8", "14"]
 
 NON_ISOLATED_RAILS = {"+5V", "+3V3", "+12V", "-12V", "AGND", "DGND"}
+# Rev B three-sided Task 5d (ruling 178 (c)): the connector carries two analog inputs, AI16 (pin
+# 68) and AI17 (pin 33), read NRSE against AI SENSE 2 (pin 62) on AGND (PXIe-6353 specification
+# p.4, p.7). AI SENSE 2 is a high-impedance input on the card (>10 GOhm on, 820 Ohm off, spec
+# p.5), the same join J36's AI SENSE already makes to the same card, so the connector straddles
+# NI_GND and AGND through pin 62 alone and by design. No other pin of it may touch a
+# non-isolated net.
+MDR1_AI_PINS = {"68": "A_LEVER_NI", "33": "A_BUTTON_NI", "62": "AGND"}
 ISOLATED_RAILS = {"NI_5V", "NI_GND"}
 SOURCE_NETS = {c[0] for c in NI_CHANNELS}  # DGND-domain nets this sheet consumes
 FINAL_NETS = {c[1] for c in NI_CHANNELS}   # NI-isolated-domain nets this sheet produces
@@ -325,7 +332,14 @@ def _check_domain_pin_disjoint(nets: dict[str, list[Node]], values: dict[str, st
     straddling = isolated_refs & non_isolated_refs
 
     dcdc_refs = {r for r, v in values.items() if v == TMA0505S_VALUE}
-    expected_straddlers = acsl_refs | dcdc_refs
+    mdr_ref = _mdr68_ref(values)
+    mdr_non_iso = {pin for ref, pin in non_isolated_nodes if ref == mdr_ref}
+    check(
+        mdr_non_iso <= {p for p, n in MDR1_AI_PINS.items() if n in NON_ISOLATED_RAILS},
+        f"{mdr_ref} pins {sorted(mdr_non_iso)} are on non-isolated nets: only AI SENSE 2 (pin 62, "
+        f"AGND) may be (Task 5d, ruling 178 (c))",
+    )
+    expected_straddlers = acsl_refs | dcdc_refs | ({mdr_ref} if mdr_non_iso else set())
 
     check(
         straddling == expected_straddlers,
@@ -354,12 +368,14 @@ def _check_connector1_completeness(nets: dict[str, list[Node]], values: dict[str
         check(any(n.ref == mdr_ref and n.pin == pin for n in nets.get("NI_GND", [])), f"{mdr_ref} pin {pin} (D GND) not on NI_GND")
     for pin in MDR1_5V_PINS:
         check(any(n.ref == mdr_ref and n.pin == pin for n in nets.get("NI_5V", [])), f"{mdr_ref} pin {pin} (+5V) not on NI_5V")
+    for pin, net in MDR1_AI_PINS.items():
+        check(any(n.ref == mdr_ref and n.pin == pin for n in nets.get(net, [])), f"{mdr_ref} pin {pin} not on {net} (Task 5d)")
 
-    used_pins = set(MDR1_DGND_PINS) | set(MDR1_5V_PINS) | {MDR1_PIN_BY_P0[p0] for _s, _f, p0 in NI_CHANNELS}
-    check(len(used_pins) == 24 + 12 + 2, f"expected 38 distinct used physical pins, computed {len(used_pins)} -- a collision in the sourced pin table")
+    used_pins = set(MDR1_DGND_PINS) | set(MDR1_5V_PINS) | {MDR1_PIN_BY_P0[p0] for _s, _f, p0 in NI_CHANNELS} | set(MDR1_AI_PINS)
+    check(len(used_pins) == 24 + 12 + 2 + 3, f"expected 41 distinct used physical pins, computed {len(used_pins)} -- a collision in the sourced pin table")
     return (
-        f"Connector 1 ({mdr_ref}): all 24 P0.x + 12 D GND + 2 +5V roles confirmed on "
-        f"their own sourced physical pin (38 distinct pins, no overlap)."
+        f"Connector 1 ({mdr_ref}): all 24 P0.x + 12 D GND + 2 +5V roles, and Task 5d's AI16, AI17 "
+        f"and AI SENSE 2, confirmed on their own sourced physical pin (41 distinct pins, no overlap)."
     )
 
 
@@ -546,6 +562,13 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str]) -> 
     leak.setdefault("NI_GND", []).append(stray_leak_node)
     msg = _assert_fails(leak, good_values, "unexpected straddling references", f"non-isolated ref {dgnd_only_ref} (already on +5V) leaked onto NI_GND")
     results.append(f"Domain leak (a +5V-side reference, {dgnd_only_ref}, also wired onto NI_GND): caught -- {msg}")
+
+    # (7) Task 5d: the connector's AI GND pin 67 on AGND, a second join besides AI SENSE 2.
+    mdr = _mdr68_ref(good_values)
+    gnd67 = copy.deepcopy(good_nets)
+    gnd67.setdefault("AGND", []).append(Node(mdr, "67", "AI_GND", "passive"))
+    msg = _assert_fails(gnd67, good_values, "only AI SENSE 2", f"{mdr} AI GND pin 67 tied to AGND")
+    results.append(f"{mdr} AI GND (pin 67) on AGND besides AI SENSE 2: caught -- {msg}")
 
     return results
 

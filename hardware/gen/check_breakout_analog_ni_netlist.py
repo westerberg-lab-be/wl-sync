@@ -110,16 +110,22 @@ assert ALL_16_NETS[MIC2_AI] == "A_MIC2"
 
 # MISC1's task-PC slot (AI6, J2 pin 25) is gone: the buffer unit is tied off and R100 is not
 # placed. The other eight keep their slots.
+# REV B THREE-SIDED, TASK 5D (ruling 178): AI6 comes back for the lever's position (A_LEVER, on
+# U36 unit 3 with a new 100 ohm; R100 stays unplaced) and AI9 (J2 pin 66) takes the button
+# (A_BUTTON, on U119 unit 3). Both reach the recording NI on Connector 1 too (J45, opto-ni).
 TPC_CHANNEL_NAMES = [
     "A_EYE_LX", "A_EYE_LY", "A_EYE_RX", "A_EYE_RY",
-    "A_JOY_X", "A_JOY_Y", "A_MISC2", "A_MISC3",
+    "A_JOY_X", "A_JOY_Y", "A_MISC2", "A_MISC3", "A_LEVER", "A_BUTTON",
 ]
-assert len(TPC_CHANNEL_NAMES) == 8
+assert len(TPC_CHANNEL_NAMES) == 10
+LEVER_BUTTON = ("A_LEVER", "A_BUTTON")
+NI_CONN1_REF = "J45"
 NOT_TO_TPC = [n for n in ALL_16_NETS if n not in TPC_CHANNEL_NAMES]
 assert sorted(NOT_TO_TPC) == sorted(
     ["A_EYE_LP", "A_EYE_RP", "A_PD1", "A_PD2", "A_AMB", "A_ACC", "A_MIC", "A_MIC2"]
 ), "the task-PC bank must NOT gain pupil/photodiode/ambient/accelerometer/mic channels"
-TPC_TIED_OFF_SPARE_NET = "TPC_SPARE6_FB"   # U36 unit 3, where A_MISC1's buffer was
+TPC_TIED_OFF_SPARE_NET = "NI5D_SPARE4_FB"   # Task 5d: U119 unit 4, the sheet's one tied-off unit
+LEVER_TPC_UNIT = ("U36", "10")   # U36 unit 3's '+', where A_MISC1's buffer was; A_LEVER since Task 5d
 REMOVED_MISC1_RESISTOR = "R100"
 
 # Recording NI Connector 0's own AI0-AI15 physical pins -- NI's X Series User Manual
@@ -281,7 +287,7 @@ def _check_aisense(nets: dict[str, list[Node]], conn_ref: str) -> str:
 
 
 def _check_9_tpc_channels(nets: dict[str, list[Node]], values: dict[str, str], ni_conn_ref: str) -> str:
-    """The 8 task-PC channels reach the CORRECT PRE-EXISTING labels Task 8 already placed
+    """The 10 task-PC channels reach the CORRECT PRE-EXISTING labels Task 8 already placed
     on taskpc-digital.kicad_sch, through this sheet's own genuine buffer + 100R series --
     and land on Task 8's own single, shared connector reference (proving they are all
     driving the SAME real connector, not 9 different stray nets)."""
@@ -300,7 +306,7 @@ def _check_9_tpc_channels(nets: dict[str, list[Node]], values: dict[str, str], n
         check(
             cref == tpc_conn_ref,
             f"{final_net}: lands on connector {cref}, but other TPC channels land on "
-            f"{tpc_conn_ref} -- all 8 must reach the SAME physical task-PC Connector 0",
+            f"{tpc_conn_ref} -- all {len(TPC_CHANNEL_NAMES)} must reach the SAME physical task-PC Connector 0",
         )
     check(
         tpc_conn_ref != ni_conn_ref,
@@ -309,7 +315,7 @@ def _check_9_tpc_channels(nets: dict[str, list[Node]], values: dict[str, str], n
         f"physically distinct MDR68 connectors on two different sheets",
     )
     return (
-        f"All 8 task-PC channels ({TPC_CHANNEL_NAMES}) drive Task 8's own pre-existing "
+        f"All {len(TPC_CHANNEL_NAMES)} task-PC channels ({TPC_CHANNEL_NAMES}) drive Task 8's own pre-existing "
         f"labels through a genuine {BUFFER_VALUE} buffer + {SERIES_R_VALUE} ohm series "
         f"resistor, all landing on the SAME real task-PC connector ({tpc_conn_ref}), "
         f"distinct from the recording-NI connector ({ni_conn_ref})."
@@ -360,19 +366,31 @@ def _check_asymmetry_preserved(nets: dict[str, list[Node]]) -> str:
 
 def _check_misc1_removed(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
     """Rev B three-sided, Task 2 (AMD1 goal 3): MISC1 is gone from this sheet's contract.
-    No net names it, R100 (its task-PC 100 ohm) is not placed, and its task-PC buffer unit is
-    tied off on a private spare net with '+' on AGND."""
+    No net names it and R100 (its task-PC 100 ohm) is not placed. Since Task 5d its task-PC
+    buffer unit (U36 unit 3) follows A_LEVER, behind a 100 ohm with a new ref."""
     named = sorted(n for n in nets if "MISC1" in n)
     check(not named, f"nets naming MISC1 survive: {named}")
     check(REMOVED_MISC1_RESISTOR not in values, f"{REMOVED_MISC1_RESISTOR} (A_MISC1's task-PC 100 ohm) is still placed")
-    check(TPC_TIED_OFF_SPARE_NET in nets, f"the tied-off unit's net {TPC_TIED_OFF_SPARE_NET!r} is missing")
-    ref = next(iter({n.ref for n in nets[TPC_TIED_OFF_SPARE_NET]}))
-    check(ref == "U36", f"{TPC_TIED_OFF_SPARE_NET} should be on U36's unit 3, found {ref}")
+    ref, pin = LEVER_TPC_UNIT
     check(
-        any(n.ref == ref and n.pin == "10" for n in nets["AGND"]),
-        f"U36 unit 3 ('+' pin 10) is not tied to AGND",
+        any(n.ref == ref and n.pin == pin for n in nets.get("A_LEVER", [])),
+        f"U36 unit 3 ('+' pin 10) does not follow A_LEVER (Task 5d)",
     )
-    return "MISC1 is gone: no net names it, R100 is not placed, U36 unit 3 is tied off ('+' on AGND)."
+    return "MISC1 is gone: no net names it, R100 is not placed; U36 unit 3 follows A_LEVER (Task 5d)."
+
+
+def _check_lever_button_conn1(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
+    """Task 5d (ruling 178): A_LEVER and A_BUTTON each reach the recording NI's Connector 1 (J45,
+    AI16 pin 68 and AI17 pin 33; PXIe-6353 specification p.4) through their own follower and
+    100 ohm onto `<src>_NI`, and J45's AI SENSE 2 (pin 62) is on AGND (NRSE)."""
+    for src, pin in zip(LEVER_BUTTON, ("68", "33")):
+        _bref, cref = _check_one_buffered_channel(nets, values, src, f"{src}_NI", f"{src} (NI Connector 1)")
+        check(cref == NI_CONN1_REF, f"{src}_NI reaches {cref}, expected {NI_CONN1_REF}")
+        check(any(n.ref == NI_CONN1_REF and n.pin == pin for n in nets[f"{src}_NI"]),
+              f"{src}_NI is not on {NI_CONN1_REF} pin {pin}")
+    check(any(n.ref == NI_CONN1_REF and n.pin == "62" for n in nets["AGND"]),
+          f"{NI_CONN1_REF} AI SENSE 2 (pin 62) is not on AGND")
+    return "Task 5d: A_LEVER and A_BUTTON reach J45 AI16/AI17 (pins 68/33), AI SENSE 2 on AGND."
 
 
 def _check_mic2_on_ai13(nets: dict[str, list[Node]], values: dict[str, str], ni_conn_ref: str) -> str:
@@ -397,27 +415,31 @@ def _check_buffer_ic_count(values: dict[str, str], nets: dict[str, list[Node]] |
     # check_breakout_analog_frontend_netlist.py. Set aside the same way.
     audio |= {n.ref for name, nl in (nets or {}).items() if name.endswith("_RCF") for n in nl
               if values.get(n.ref) == BUFFER_VALUE}
+    # Task 5d (ruling 178): analog-frontend's lever and button Sallen-Keys (U118) are an OPA4192
+    # too, the one package whose outputs are A_LEVER and A_BUTTON themselves. Set aside the same way.
+    audio |= {n.ref for name in ("A_LEVER", "A_BUTTON") for n in (nets or {}).get(name, [])
+              if values.get(n.ref) == BUFFER_VALUE and n.pin in ("1", "7")}
     ic_refs = {ref for ref, v in values.items() if v == BUFFER_VALUE and ref not in audio}
     check(
-        len(ic_refs) == 7,
-        f"expected exactly 7 {BUFFER_VALUE} packages (4 for the 16-channel NI bank + 3 for "
-        f"the 9-channel task-PC bank, 4 real channels per quad package), found "
-        f"{len(ic_refs)}: {sorted(ic_refs)}",
+        len(ic_refs) == 8,
+        f"expected exactly 8 {BUFFER_VALUE} packages (4 for the 16-channel NI bank + 3 for "
+        f"the task-PC bank + 1 for Task 5d's lever and button followers, 4 real channels per "
+        f"quad package), found {len(ic_refs)}: {sorted(ic_refs)}",
     )
-    return f"Exactly 7 {BUFFER_VALUE} quad-buffer packages placed (4 NI-bank + 3 task-PC-bank)."
+    return f"Exactly 8 {BUFFER_VALUE} quad-buffer packages placed (4 NI-bank + 3 task-PC-bank + Task 5d's U119)."
 
 
 def _check_spare_tieoff(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
-    """The task-PC bank has 1 tied-off unit: MISC1's removed position (TPC_SPARE6_FB, rev B
-    three-sided Task 2). Its 3rd package's three formerly spare units are the camera-PC
-    copies since Task 3. Each tied-off unit must be safely tied off: '+' to AGND (never
+    """The sheet has 1 tied-off unit: U119 unit 4 (NI5D_SPARE4_FB, Task 5d). MISC1's removed
+    position (TPC_SPARE6_FB, Task 2) follows A_LEVER since Task 5d, and the task-PC bank's 3rd
+    package's three formerly spare units are the camera-PC copies since Task 3. Each tied-off unit must be safely tied off: '+' to AGND (never
     floating), '-'/OUT shorted together on a PRIVATE, uniquely-named net (never shared across
     spares, which would short two independent op-amp outputs together)."""
-    spare_nets = sorted(n for n in nets if re.fullmatch(r"TPC_SPARE\d+_FB", n))
+    spare_nets = sorted(n for n in nets if re.fullmatch(r"(TPC|NI|NI5D)_SPARE\d+_FB", n))
     check(
         spare_nets == [TPC_TIED_OFF_SPARE_NET],
-        f"expected exactly 1 TPC spare tie-off net (MISC1's removed unit, {TPC_TIED_OFF_SPARE_NET}; "
-        f"the other three units are the camera copies), found {len(spare_nets)}: {spare_nets}",
+        f"expected exactly 1 spare tie-off net (U119 unit 4, {TPC_TIED_OFF_SPARE_NET}; "
+        f"U36 unit 3 follows A_LEVER), found {len(spare_nets)}: {spare_nets}",
     )
     for net in spare_nets:
         nodes = nets[net]
@@ -439,7 +461,7 @@ def _check_spare_tieoff(nets: dict[str, list[Node]], values: dict[str, str]) -> 
             f"{net}: {ref}'s own '+' input (pin {plus_pin}) is not tied to AGND -- a spare "
             f"buffer unit left with a floating, undefined input",
         )
-    return "The spare task-PC buffer unit safely tied off ('+' to AGND, '-'/OUT shorted on their own private net)."
+    return "The spare buffer unit (U119 unit 4) safely tied off ('+' to AGND, '-'/OUT shorted on their own private net)."
 
 
 _GLOBAL_LABEL_RE = re.compile(r'\(global_label "([^"]+)"\s*\(shape \w+\)\s*\(at ([\-0-9.]+) ([\-0-9.]+)')
@@ -479,6 +501,7 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str]) -> list[str]:
     summary.append(_check_aisense(nets, ni_conn_ref))
     summary.append(_check_9_tpc_channels(nets, values, ni_conn_ref))
     summary.append(_check_misc1_removed(nets, values))
+    summary.append(_check_lever_button_conn1(nets, values))
     summary.append(_check_mic2_on_ai13(nets, values, ni_conn_ref))
     summary.append(_check_cam_copies(nets, values))
     summary.append(_check_asymmetry_preserved(nets))
@@ -593,7 +616,7 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str]) -> 
     value_drift = dict(good_values)
     extra_ref = next(r for r, v in good_values.items() if r.startswith("R") and v != BUFFER_VALUE)
     value_drift[extra_ref] = BUFFER_VALUE
-    msg = _assert_fails(good_nets, value_drift, "expected exactly 7", f"{extra_ref} (an unrelated resistor) Value relabelled to {BUFFER_VALUE}, simulating a miscounted package")
+    msg = _assert_fails(good_nets, value_drift, "expected exactly 8", f"{extra_ref} (an unrelated resistor) Value relabelled to {BUFFER_VALUE}, simulating a miscounted package")
     results.append(f"Buffer package count drifted from 7 (stray relabelled component): caught -- {msg}")
 
     # (8b) Task 3: a camera copy's 100 ohm drifted, and a copy moved to the wrong body.
@@ -624,11 +647,18 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str]) -> 
     msg = _assert_fails(mic2_tpc, good_values, "A_MIC2_TPC", "A_MIC2 given a _TPC net")
     results.append(f"Mic 2 leaking to the task PC (A_MIC2_TPC): caught -- {msg}")
 
-    # (12) The tied-off MISC1 unit's '+' input left floating (AGND tie removed).
-    floating = copy.deepcopy(good_nets)
-    floating["AGND"] = [n for n in good_nets["AGND"] if not (n.ref == "U36" and n.pin == "10")]
-    msg = _assert_fails(floating, good_values, "is not tied to AGND", "U36 unit 3 ('+' pin 10) tie to AGND removed")
-    results.append(f"MISC1's tied-off buffer unit left with a floating input: caught -- {msg}")
+    # (12) Task 5d: the lever's task-PC unit (U36 unit 3, MISC1's once) back on AGND.
+    lever_off = copy.deepcopy(good_nets)
+    lever_off["A_LEVER"] = [n for n in good_nets["A_LEVER"] if not (n.ref == "U36" and n.pin == "10")]
+    msg = _assert_fails(lever_off, good_values, "A_LEVER", "U36 unit 3 ('+' pin 10) taken off A_LEVER")
+    results.append(f"The lever's task-PC unit (U36 unit 3) not following A_LEVER: caught -- {msg}")
+
+    # (13) Task 5d: the lever on J45 pin 34 (AI24, AI16's differential partner) instead of 68.
+    j45 = copy.deepcopy(good_nets)
+    j45["A_LEVER_NI"] = [n if not (n.ref == NI_CONN1_REF and n.pin == "68") else Node(n.ref, "34", n.pinfunction, n.pintype)
+                         for n in good_nets["A_LEVER_NI"]]
+    msg = _assert_fails(j45, good_values, "pin 68", "A_LEVER_NI on J45 pin 34")
+    results.append(f"The lever on J45 pin 34 (AI24) instead of AI16: caught -- {msg}")
 
     return results
 

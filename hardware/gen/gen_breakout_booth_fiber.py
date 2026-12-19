@@ -50,6 +50,13 @@ on 2026-12-16 (C170, J59, L1, R279, U77, D49; no Q, Y or SW existed), so the fir
 are C171, J60, L2, R280, U78, Q1, Y1 and SW1 and no survivor elsewhere moves. Fix round 2
 appends the gate after every earlier part (R304-R309, C215-C222, U87-U90) and starts D at 50,
 past comparators.kicad_sch's out-of-band D50, so its diodes are D51 and D52.
+
+Task 5d (ruling 178): the lever's position and the button's three levels are two more hub DAC
+channels on a third DAC81404 (U116, channels A and B; C and D spare, each closed on its own
+SENSEP) behind a third TMUX6234 (U117, channels 1 and 2; 3 and 4 unused, every pin on AGND,
+SCDS442C p.27), selected by DAC_CS2 (GPIO25, its own 10k pull-up R359). The barcode reaches GPIO24
+through U74 channel 5 (pi-interface), a 47 ohm and U108 channel 3 (BARCODE_MCU). Refs from
+TASK5D_REF_START, past every board-wide maximum after Task 5c.
 """
 from __future__ import annotations
 
@@ -121,6 +128,9 @@ DAC_CHANNELS = {
     0: ["A_MIC", "A_MIC2", "A_ACC", "A_JOY_X"],
     1: ["A_JOY_Y", "A_PD1", "A_PD2", "A_AMB"],
 }
+# Task 5d (ruling 178): the third DAC (U116) and its gate (U117), placed by _task5d. None is a
+# spare channel: on the DAC, OUT and SENSEP on their own net; on the gate, every pin on AGND.
+DAC2_CHANNELS = ["A_LEVER", "A_BUTTON", None, None]
 # DAC81404 channel pins: (OUT, CCOMP, SENSEP, SENSEN), SLASEH2A p.3-4.
 DAC_CH_PINS = {"A": ("1", "2", "3", "4"), "B": ("8", "7", "6", "5"),
                "C": ("17", "18", "19", "20"), "D": ("24", "23", "22", "21")}
@@ -141,6 +151,8 @@ MCU_GPIO = {
     # Task 5b item 4 (ruling 162 (e)): the spare fiber positions, all DNP; FT GPIOs (p.1335).
     9: "SPARE_VL_TX", 14: "SPARE_VL_RX", 15: "SPARE_ST_TX", 23: "SPARE_ST_RX",
     7: "PD1_EDGE_MCU", 8: "PD2_EDGE_MCU",              # the PD edge receivers' DATA (LOW = light)
+    # Task 5d (ruling 178): the third DAC's SYNC, and the barcode through U108 channel 3.
+    24: "BARCODE_MCU", 25: "DAC_CS2",
 }
 MCU_GPIO_PIN = {0: "2", 1: "3", 2: "4", 3: "5", 4: "7", 5: "8", 6: "9", 7: "10", 8: "12",
                 9: "13", 10: "14", 11: "15", 12: "16", 13: "17", 14: "18", 15: "19",
@@ -402,37 +414,49 @@ DAC_CS_PULLUPS = (("R315", "10k"), ("R316", "10k"))
 def _dacs(sch: Sch, refs: dict) -> None:
     refs["dac"] = []
     for i, srcs in DAC_CHANNELS.items():
-        x, y = GRID(520.7), GRID(76.2 + i * 101.6)
-        u = sch.next_ref("U")
-        refs["dac"].append(u)
-        pins = sch.place("wl-sync", "DAC81404", u, "DAC81404RHBT", x, y, footprint=FP_DAC)
-        fixed = {
-            "10": "DAC_SCLK", "11": "DAC_MOSI", "12": f"DAC_CS{i}", "13": "DAC_LDAC",
-            "16": P3, "32": "DAC_RST_N", "31": "DAC_FAULT",
-            "15": P3, "30": P5, "14": DGND,
-            "28": "+12V", "27": "-12V", "26": f"DAC{i}_REFIO", "25": AGND, "29": AGND, "33": AGND,
-        }
-        for num, net in fixed.items():
-            lbl(sch, x, y, pins, num, net)
-        # SDO (fix round 3, ruling 159 (o)): both DACs on DAC_MISO, SPI0 RX. Separate SYNCs, and
-        # SDO is Hi-Z while SYNC is high (SLASEH2A p.31, 8.5.1; tSDOZ <= 20 ns, p.15), so the two
-        # never drive at once; SDO-EN is 1 from reset (p.36), so a DAC the POR has reset still
-        # answers, and its SPICONFIG and DACPWDWN read back at their reset values. Fix round 4:
-        # DAC_MISO has its own pull-up and each SYNC its own (DAC_MISO_PULLUP, DAC_CS_PULLUPS).
-        lbl(sch, x, y, pins, "9", "DAC_MISO")
-        for (ch, (out, ccomp, sensep, sensen)), src in zip(DAC_CH_PINS.items(), srcs):
-            lbl(sch, x, y, pins, out, f"{src}_DACO")      # to the gate's SxA (fix round 2)
-            lbl(sch, x, y, pins, sensep, f"{src}_DACO")
-            lbl(sch, x, y, pins, sensen, AGND)
-            nc(sch, x, y, pins, ccomp)              # CCOMPx floating: loads under 2 nF (p.8)
-        row = Row(x - 38.1, y + 33.02)
-        refs.setdefault("dac_caps", []).extend([
-            C(sch, row, "100nF", "+12V", AGND),
-            C(sch, row, "100nF", AGND, "-12V"),
-            C(sch, row, "100nF", P5, DGND),
-            C(sch, row, "100nF", P3, DGND),
-            C(sch, row, "150nF", f"DAC{i}_REFIO", AGND),
-        ])
+        _dac(sch, refs, i, srcs)
+    _dacs_shared(sch, refs)
+
+
+def _dac(sch: Sch, refs: dict, i: int, srcs: list, at: tuple[float, float] | None = None) -> str:
+    """One DAC81404 at slot i: channel k drives srcs[k] (None: a spare). Returns its ref."""
+    x, y = (GRID(at[0]), GRID(at[1])) if at else (GRID(520.7), GRID(76.2 + i * 101.6))
+    u = sch.next_ref("U")
+    refs["dac"].append(u)
+    pins = sch.place("wl-sync", "DAC81404", u, "DAC81404RHBT", x, y, footprint=FP_DAC)
+    fixed = {
+        "10": "DAC_SCLK", "11": "DAC_MOSI", "12": f"DAC_CS{i}", "13": "DAC_LDAC",
+        "16": P3, "32": "DAC_RST_N", "31": "DAC_FAULT",
+        "15": P3, "30": P5, "14": DGND,
+        "28": "+12V", "27": "-12V", "26": f"DAC{i}_REFIO", "25": AGND, "29": AGND, "33": AGND,
+    }
+    for num, net in fixed.items():
+        lbl(sch, x, y, pins, num, net)
+    # SDO (fix round 3, ruling 159 (o)): both DACs on DAC_MISO, SPI0 RX. Separate SYNCs, and
+    # SDO is Hi-Z while SYNC is high (SLASEH2A p.31, 8.5.1; tSDOZ <= 20 ns, p.15), so the two
+    # never drive at once; SDO-EN is 1 from reset (p.36), so a DAC the POR has reset still
+    # answers, and its SPICONFIG and DACPWDWN read back at their reset values. Fix round 4:
+    # DAC_MISO has its own pull-up and each SYNC its own (DAC_MISO_PULLUP, DAC_CS_PULLUPS).
+    lbl(sch, x, y, pins, "9", "DAC_MISO")
+    for (ch, (out, ccomp, sensep, sensen)), src in zip(DAC_CH_PINS.items(), srcs):
+        # Task 5d: a spare channel (src None) closes its loop at the part on its own net.
+        onet = f"{src}_DACO" if src else f"DAC{i}_{ch}_SPARE"
+        lbl(sch, x, y, pins, out, onet)      # to the gate's SxA (fix round 2)
+        lbl(sch, x, y, pins, sensep, onet)
+        lbl(sch, x, y, pins, sensen, AGND)
+        nc(sch, x, y, pins, ccomp)              # CCOMPx floating: loads under 2 nF (p.8)
+    row = Row(x - 38.1, y + 33.02)
+    refs.setdefault("dac_caps", []).extend([
+        C(sch, row, "100nF", "+12V", AGND),
+        C(sch, row, "100nF", AGND, "-12V"),
+        C(sch, row, "100nF", P5, DGND),
+        C(sch, row, "100nF", P3, DGND),
+        C(sch, row, "150nF", f"DAC{i}_REFIO", AGND),
+    ])
+    return u
+
+
+def _dacs_shared(sch: Sch, refs: dict) -> None:
     row = Row(436.88, 256.54)
     refs["dac_bulk"] = [C(sch, row, "10uF", "+12V", AGND, FP_C_BULK),
                         C(sch, row, "10uF", AGND, "-12V", FP_C_BULK)]
@@ -551,6 +575,30 @@ TMUX_FIXED = {"15": AGND, "16": "+12V", "5": "-12V", "6": AGND}     # EN, VDD, V
 GATE_REXT, GATE_CEXT = "220k", "22nF C0G"
 
 
+def _gate_switch(sch: Sch, refs: dict, i: int, srcs: list, at: tuple[float, float] | None = None) -> str:
+    """One TMUX6234 of the gate: channel k carries srcs[k]; a None channel is unused, every one
+    of its pins on GND (AGND), as SCDS442C p.27, 7.4 asks (Task 5d)."""
+    x, y = (GRID(at[0]), GRID(at[1])) if at else (GRID(660.4), GRID(76.2 + i * 101.6))
+    u = sch.next_ref("U")
+    refs["gate_sw"].append(u)
+    pins = sch.place("wl-sync", "TMUX6234", u, "TMUX6234PWR", x, y, footprint=FP_TSSOP20)
+    for ch, src in zip(TMUX_CH, srcs):
+        a, b, d = TMUX_CH[ch]
+        if src is None:
+            for num in (a, b, d, TMUX_SEL[ch]):
+                lbl(sch, x, y, pins, num, AGND)
+            continue
+        lbl(sch, x, y, pins, a, f"{src}_DACO")
+        lbl(sch, x, y, pins, b, SENT)
+        lbl(sch, x, y, pins, d, f"{src}_DAC")
+        lbl(sch, x, y, pins, TMUX_SEL[ch], LINK_VALID)
+    for num, net in TMUX_FIXED.items():
+        lbl(sch, x, y, pins, num, net)
+    row = Row(x - 7.62, y + 33.02)
+    refs["gate_sw_caps"] += [C(sch, row, "100nF", "+12V", AGND), C(sch, row, "100nF", AGND, "-12V")]
+    return u
+
+
 def _gate(sch: Sch, refs: dict) -> None:
     """Each <src>_DAC is the D of a TMUX6234 channel: SxA is the DAC's output, SxB a -5.0 V
     reference (LM4040 A grade, 5.0 V, buffered by U83 unit 3). SELx is LINK_VALID, the AND of
@@ -571,20 +619,7 @@ def _gate(sch: Sch, refs: dict) -> None:
     # The switches.
     refs["gate_sw"], refs["gate_sw_caps"] = [], []
     for i, srcs in DAC_CHANNELS.items():
-        x, y = GRID(660.4), GRID(76.2 + i * 101.6)
-        u = sch.next_ref("U")
-        refs["gate_sw"].append(u)
-        pins = sch.place("wl-sync", "TMUX6234", u, "TMUX6234PWR", x, y, footprint=FP_TSSOP20)
-        for ch, src in zip(TMUX_CH, srcs):
-            a, b, d = TMUX_CH[ch]
-            lbl(sch, x, y, pins, a, f"{src}_DACO")
-            lbl(sch, x, y, pins, b, SENT)
-            lbl(sch, x, y, pins, d, f"{src}_DAC")
-            lbl(sch, x, y, pins, TMUX_SEL[ch], LINK_VALID)
-        for num, net in TMUX_FIXED.items():
-            lbl(sch, x, y, pins, num, net)
-        row = Row(x - 7.62, y + 33.02)
-        refs["gate_sw_caps"] += [C(sch, row, "100nF", "+12V", AGND), C(sch, row, "100nF", AGND, "-12V")]
+        _gate_switch(sch, refs, i, srcs)
 
     # The one-shots: unit 1 on HUB_RX, unit 2 on the heartbeat. A low, B the trigger (rising
     # edge), RD on an RC (p.15, Fig 14), CEXT pins on GND with CEXT from REXT/CEXT to GND (p.15,
@@ -895,6 +930,9 @@ MCU_TAP_BUFFER = {
     "3": ("PD1_FIB", None, "PD1_EDGE_MCU"),            # A1 (pin 3) -> Y1 (pin 17) -> GPIO7
     "4": ("PD2_FIB", None, "PD2_EDGE_MCU"),            # A2 (pin 4) -> Y2 (pin 16) -> GPIO8
 }
+# Task 5d (ruling 178 (d)): A3 (pin 5) <- BARCODE_MCU_IN (U74 Y5 through R360 47 ohm on
+# pi-interface) -> Y3 (pin 15) -> BARCODE_MCU -> GPIO24.
+MCU_TAP_BARCODE = ("5", "BARCODE_MCU_IN", "BARCODE_MCU")
 
 
 def _task5b_mcu_taps(sch: Sch, refs: dict) -> None:
@@ -916,15 +954,19 @@ def _task5b_mcu_taps(sch: Sch, refs: dict) -> None:
             refs["t5b_rwd_avail_r"] = R(sch, row, series, src, a_net)
         lbl(sch, x, y, pins, a, a_net)
         lbl(sch, x, y, pins, str(20 - int(a)), y_net)
-    for a in ("5", "6", "7", "8", "9"):
+    a, a_net, y_net = MCU_TAP_BARCODE
+    lbl(sch, x, y, pins, a, a_net)
+    lbl(sch, x, y, pins, str(20 - int(a)), y_net)
+    for a in ("6", "7", "8", "9"):
         lbl(sch, x, y, pins, a, DGND)
-    for yp in ("15", "14", "13", "12", "11"):
+    for yp in ("14", "13", "12", "11"):
         nc(sch, x, y, pins, yp)
     for num, net in {"1": DGND, "19": DGND, "10": DGND, "20": P3}.items():
         lbl(sch, x, y, pins, num, net)
     notes(sch, ['Task 5b items 2, 6 (ruling 162 (c)): U108 SN74LVC541A on +3V3_FIB (U78 IOVDD).',
                 'RWD_TX_VOUT -> 47k -> A0 -> RWD_AVAIL_MCU -> GPIO3 (reward available; CM5 reads it over I2C).',
-                'PD1_FIB, PD2_FIB -> A1, A2 -> PD1_EDGE_MCU, PD2_EDGE_MCU -> GPIO7, GPIO8 (LOW = light).'],
+                'PD1_FIB, PD2_FIB -> A1, A2 -> PD1_EDGE_MCU, PD2_EDGE_MCU -> GPIO7, GPIO8 (LOW = light).',
+                'Task 5d (ruling 178 (d)): BARCODE_MCU_IN (U74 Y5, R360 47R) -> A3 -> BARCODE_MCU -> GPIO24.'],
           GRID(647.7), GRID(660.4))
 
 
@@ -1024,6 +1066,32 @@ def _task5b(sch: Sch, refs: dict) -> None:
         _task5b_spares(sch, refs)
 
 
+# ---------------------------------------------------------------------------
+# Rev B three-sided, Task 5d (ruling 178): the lever and the button
+# ---------------------------------------------------------------------------
+# Refs: out of band above every maximum after Task 5c (U115, R358, C266), through ref_window().
+TASK5D_REF_START = {"U": 115, "R": 358, "C": 266}   # the last used: next is +1
+DAC_CS2_PULLUP = "10k"
+
+
+def _task5d(sch: Sch, refs: dict) -> None:
+    """The third DAC81404 (U116) and its gate switch (U117), wired as U80/U81 and U88/U89 are:
+    channel A the lever's position, channel B the button's three levels, both through the gate to
+    `A_LEVER_DAC` and `A_BUTTON_DAC`. SYNC is DAC_CS2 (GPIO25) with its own 10k pull-up (R359), as
+    DAC_CS0/1 have (ruling 159 (o)); SDO joins DAC_MISO."""
+    with sch.ref_window(TASK5D_REF_START):
+        # A free corner of the sheet (x 850 to 950, y 50 to 250), clear of every earlier part.
+        refs["dac2"] = _dac(sch, refs, 2, DAC2_CHANNELS, at=(889.0, 76.2))
+        refs["gate_sw2"] = _gate_switch(sch, refs, 2, DAC2_CHANNELS, at=(889.0, 177.8))
+        row = Row(850.9, 142.24)
+        refs["dac_cs2_pullup"] = R(sch, row, DAC_CS2_PULLUP, "DAC_CS2", P3)
+    notes(sch, ['Task 5d (ruling 178): U116 (DAC81404) ch A = A_LEVER, ch B = A_BUTTON (released +2.0 V,',
+                'pressed +4.5 V, not measured -5.0 V); ch C, D spare (OUT on SENSEP, powered, midscale).',
+                'U117 (TMUX6234) ch 1, 2 gate them on LINK_VALID; ch 3, 4 unused, every pin on AGND.',
+                'SYNC = DAC_CS2 (GPIO25), R359 10k to +3V3_FIB; SDO on DAC_MISO.'],
+          GRID(850.9), GRID(236.22))
+
+
 def build() -> tuple[Sch, dict]:
     root = BREAKOUT_ROOT_SCH.read_text()
     instance_path = find_sheet_instance_path(root, find_root_uuid(root), SHEETFILE)
@@ -1036,6 +1104,7 @@ def build() -> tuple[Sch, dict]:
     _gate(sch, refs)
     _task5(sch, refs)
     _task5b(sch, refs)
+    _task5d(sch, refs)
     # +1V1_FIB is made through L2 from VREG_LX; MCU_VREG_AVDD through the 33 ohm (ruling 159
     # (j)). +5V_FIB's flag, transitional since Task 4, moved to power.kicad_sch with the fused
     # branch that feeds it (Task 6, ruling 161); these two keep their places.
