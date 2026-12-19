@@ -267,9 +267,12 @@ PASSIVES: dict[str, tuple[str, set[str]]] = {
 DECOUPLING: dict[tuple[str, str], dict[str, int]] = {
     ("+12V", "AGND"): {"100nF": 7, "10uF": 1},      # U80, U81, U116 AVDD, U83, U88, U89, U117; one bulk
     ("-12V", "AGND"): {"100nF": 7, "10uF": 1},
-    ("+5V_FIB", "DGND"): {"100nF": 3, "10uF": 1},   # U80, U81 DVDD, U90; U79 input (U86's C214 burned, Task 5b)
-    ("+5V", "DGND"): {"100nF": 1},                  # U116 DVDD (fix round 1, ruling 178 (i))
-    ("+5V_FIB", "AGND"): {"100nF": 1, "10uF": 1},   # U82 VCC
+    ("+5V_FIB", "DGND"): {"100nF": 1, "10uF": 1},   # U90; U79 input (U86's C214 burned, Task 5b)
+    # Task 9 fix round 2 (ruling 179 (b)): each DAC's DVDD 100 nF returns to AGND, its pin's
+    # own ground (pin 29, pad 33), as U82's VCC does.
+    ("+5V", "DGND"): {},                            # U116 DVDD's moved to +5V/AGND
+    ("+5V", "AGND"): {"100nF": 1},                  # U116 DVDD (ruling 178 (i), 179 (b))
+    ("+5V_FIB", "AGND"): {"100nF": 3, "10uF": 1},   # U80, U81 DVDD; U82 VCC
     ("+3V3_FIB", "DGND"): {"100nF": 13, "10uF": 2, "4.7uF": 1},   # Task 5d: + U116 IOVDD
     ("+1V1_FIB", "DGND"): {"100nF": 3, "4.7uF": 1},
     ("MCU_VREG_AVDD", "DGND"): {"4.7uF": 1},

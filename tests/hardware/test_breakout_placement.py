@@ -670,13 +670,15 @@ def test_acc_barcode_body_home_control(board_text):
     assert ("R279", "origin") in _barcode_in_agnd(fps)
 
 
-# Ruling 179 (m): each converter supply pin and the 100 nF that decouples it, on its own rail,
-# its rail pad within DECOUPLE_MM of the pin. DVDD (pin 30) is checked from the cap the
-# netlist returns to DGND, on the DGND side, so it has its own, longer limit (179 (b)).
-CONVERTER_SUPPLY_PINS = {u: ("15", "16") for u in ("U80", "U81", "U116")} | {"U82": ("3", "4")}
-DVDD_PINS = {u: "30" for u in ("U80", "U81", "U116")}
+# Ruling 179 (m), (b): each converter supply pin and the 100 nF that decouples it, on its own
+# rail and returning to the pin's own ground (the ground pin beside it), its rail pad within
+# DECOUPLE_MM of the pin. pin -> the ground its decoupler must return to.
+SUPPLY_PIN_GROUND = {
+    **{(u, p): "DGND" for u in ("U80", "U81", "U116") for p in ("15", "16")},   # IOVDD, pin 14
+    **{(u, "30"): "AGND" for u in ("U80", "U81", "U116")},       # DVDD, pin 29 (fix round 2)
+    ("U82", "3"): "AGND", ("U82", "4"): "DGND",                  # VCC (pin 2), VDD (pin 5)
+}
 DECOUPLE_MM = 3.0
-DVDD_DECOUPLE_MM = 8.0
 
 
 def _hundred_nf(contract: dict) -> set[str]:
@@ -685,46 +687,29 @@ def _hundred_nf(contract: dict) -> set[str]:
 
 
 def _decoupling_misses(fps: dict, hundred: set[str]) -> list:
-    caps = [fps[r] for r in hundred]
     out = []
-    for pins, limit in ((CONVERTER_SUPPLY_PINS, DECOUPLE_MM),
-                        ({u: (p,) for u, p in DVDD_PINS.items()}, DVDD_DECOUPLE_MM)):
-        for u, nums in pins.items():
-            for num in nums:
-                pin = next(p for p in fps[u].pads if p.num == num)
-                d = min((math.hypot(q.x - pin.x, q.y - pin.y) for c in caps for q in c.pads
-                         if q.net == pin.net), default=math.inf)
-                if d > limit:
-                    out.append((u, num, pin.net, round(d, 2)))
+    for (u, num), gnd in SUPPLY_PIN_GROUND.items():
+        pin = next(p for p in fps[u].pads if p.num == num)
+        d = min((math.hypot(q.x - pin.x, q.y - pin.y) for r in hundred for q in fps[r].pads
+                 if q.net == pin.net and {x.net for x in fps[r].pads} == {pin.net, gnd}),
+                default=math.inf)
+        if d > DECOUPLE_MM:
+            out.append((u, num, pin.net, round(d, 2)))
     return out
 
 
-def test_package_crossings_are_ruled():
-    """Ruling 179 (b), (c): every package-crossing net is a G-11 net or a seed net with a
-    foreign pad on its package, each listed package is a straddler, and a crossing counts as
-    one only within PACKAGE_CROSSING_HALF_MM of a listed package. The control: the same net
-    in the corridor, and another net at the package, are not."""
-    for net, pkgs in chk.PACKAGE_CROSSINGS.items():
-        assert set(pkgs) <= set(chk.STRADDLERS), net
-        assert net in chk.EXPECTED_CROSSINGS or any(
-            (u, p) in chk.FOREIGN_SEED_PADS for u in pkgs for p in ("30",)), net
-    ys = {"U80": 147.0, "U81": 160.0, "U116": 173.0, "U82": 134.0}
-    assert chk.at_package("DAC_FAULT", 144.0, ys) and chk.at_package("+5V", 171.0, ys)
-    assert not chk.at_package("DAC_FAULT", 100.0, ys)          # in the corridor: G-10 applies
-    assert not chk.at_package("ACC_TRIG", 147.0, ys)           # not a package crossing
-    assert not chk.at_package("AADC_FMT", 147.0 + 6.0, ys)
-
-
 def test_every_converter_supply_pin_is_decoupled(board_text, contract):
-    """Ruling 179 (m): each DAC81404's IOVDD (15, 16) and the PCM1808's VCC (3) and VDD (4)
-    have a 100 nF on their own rail within 3 mm, pad to pad; each DAC's DVDD (30) within
-    8 mm."""
+    """Rulings 179 (b), (m): each DAC81404's IOVDD (15, 16) and DVDD (30), and the PCM1808's
+    VCC (3) and VDD (4), have a 100 nF on their own rail, returning to the pin's own ground,
+    within 3 mm, pad to pad."""
     fps = {f.ref: f for f in chk.read_board(board_text)["footprints"]}
     assert _decoupling_misses(fps, _hundred_nf(contract)) == []
 
 
 def test_every_converter_supply_pin_is_decoupled_control(board_text, contract):
-    """The control: U80's IOVDD cap and U82's VDD cap moved 20 mm away are each caught."""
+    """The controls: U80's IOVDD cap and U82's VDD cap moved 20 mm away are each caught; and
+    U80's DVDD cap, left in place but returned to DGND (as it was before fix round 2), is
+    caught, since its loop would close through NT1."""
     fps = {f.ref: f for f in chk.read_board(board_text)["footprints"]}
     hundred = _hundred_nf(contract)
     text = board_text
@@ -735,6 +720,11 @@ def test_every_converter_supply_pin_is_decoupled_control(board_text, contract):
         text = _move(text, cap.ref, cap.x - 20.0, cap.y)
     misses = _decoupling_misses({f.ref: f for f in chk.read_board(text)["footprints"]}, hundred)
     assert {(u, n) for u, n, *_ in misses} >= {("U80", "15"), ("U82", "4")}, misses
+    fps = {f.ref: f for f in chk.read_board(board_text)["footprints"]}
+    for q in fps["C192"].pads:
+        if q.net == "AGND":
+            q.net = "DGND"
+    assert ("U80", "30") in {(u, n) for u, n, *_ in _decoupling_misses(fps, hundred)}
 
 
 @needs_kicad

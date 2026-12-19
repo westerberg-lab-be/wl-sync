@@ -451,7 +451,11 @@ def _dac(sch: Sch, refs: dict, i: int, srcs: list, at: tuple[float, float] | Non
     refs.setdefault("dac_caps", []).extend([
         C(sch, row, "100nF", "+12V", AGND),
         C(sch, row, "100nF", AGND, "-12V"),
-        C(sch, row, "100nF", dvdd, DGND),
+        # Task 9 fix round 2 (ruling 179 (b)): DVDD's 100 nF returns to AGND, the pin's own
+        # ground (pin 29 beside it, the exposed pad 33), as U82's VCC does: on the board it
+        # stands beside pins 29/30 on the package's AGND side; a DGND return there would
+        # close its loop through NT1 and decouple nothing.
+        C(sch, row, "100nF", dvdd, AGND),
         C(sch, row, "100nF", P3, DGND),
         C(sch, row, "150nF", f"DAC{i}_REFIO", AGND),
     ])

@@ -354,9 +354,9 @@ horizontal, and each has its own free box.
 
 The rev B fiber board is 320 × 240 mm with four connector sides: the rack at y = 0, the
 rack-end at x = 320, the booth at y = 240 and the Pi side at x = 0 (`floorplan.md` §S,
-rulings 163 to 179). It places 740 footprints: 29 panel parts, 182 anchors, 516 by the rules
+rulings 163 to 179). It places 740 footprints: 29 panel parts, 185 anchors, 513 by the rules
 above, 2 IO Board standoff holes, 8 mounting holes and 3 fiducials. Regions: NI 47 parts,
-INTAN 55, `DGND` 333, `AGND` 276; 15 straddlers. The subsections below this one are rev B's
+INTAN 55, `DGND` 330, `AGND` 279; 15 straddlers. The subsections below this one are rev B's
 and rev A's record; where they name a coordinate, it is theirs, not this board's.
 
 **How the panel parts are placed.** `panel_anchor()` gives each family its rack-frame
@@ -386,6 +386,7 @@ Intan supply rows are rev B's, turned a quarter about `U2`.
 | `U54`, `U55`, `U91`, `U87` | (242, 104), (242, 116), (252, 110), (252, 119) | The corridor's `AGND` side (G-12). |
 | `U82`; `U80`, `U81`, `U116` | (231.675, 134), rot 270; x 233.94, y 147, 160, 173, rot 270 | The straddler slot on the split, rulings 166 (d), 179 (b), (c). `U82`'s line between pins 3/12 and 4/11; each DAC's bottom row on `DGND`. |
 | `C212`, `C210`, `C208` | x 230.25, 233.75, 235.75, y 128.4, rot 90 | Ruling 179 (m): `U82`'s `VDD`, `VCC` and `VREF` 100 nF against its pin 1 to 4 edge, 2.4 mm pad to pin. |
+| `C192`, `C197`, `C269` | x 238.05, y 146.5, 159.5, 172.5, rot 270 | Ruling 179 (b), fix round 2: each DAC's `DVDD` 100 nF, returned to `AGND`, beside pins 30 and 29. |
 | Hub chain `U88`, `U89`, `U117`, `U83`, `U115`, `U118`, `U119` | x 247 and 260, y 147 to 173; `U119` (250, 133) | Ruling 172 (a), 178 (f): each gate beside its DAC, the Sallen-Keys behind. |
 | `U23`, `U77` | (282, 150), (282, 165) | Ruling 172: the mic detour, away from the fans (K-17/X-10). |
 | ACCES grid (`U16`–`U30`) | x 250 + 13·col, y 186 + 13·row | The `AGND` column's foot. |
@@ -403,9 +404,10 @@ breaks an ordered group). The full list is in the ruling.
 
 **Decoupling (ruling 179 (m)).** `owner_of` reads `+3V3_FIB`, `+5V_FIB` and `+1V1_FIB` as rails
 (`OWNER_RAILS`), and `OWNER_OVERRIDE` sends each booth-fiber decoupler to the IC the sheet draws
-it beside. Each converter's `IOVDD`/`VDD`/`VCC` 100 nF is within 3 mm of its pin (1.7 to 2.4
-mm); each DAC's `DVDD` cap is 6.6 mm off, on the `DGND` side, because the netlist returns it
-to `DGND` (a concern in the ruling).
+it beside. Each converter's supply 100 nF returns to the pin's own ground and is within 3 mm
+of its pin (1.7 to 2.4 mm). Since fix round 2 each DAC's `DVDD` cap (`C192`, `C197`, `C269`)
+returns to `AGND` (pin 29, the exposed pad) and is anchored beside pins 29/30 on the package's
+`AGND` side, 1.75 mm from each (ruling 179 (b)).
 
 **`U82` split (carry 9, ruling 179 (c)).** Pins 1–3 and 12–14 on `AGND`, 4–11 on `DGND`.
 `AADC_FMT` (pin 12 to `R298`) crosses at the package; pin 3 (`VCC`, `+5V_FIB`) is foreign.

@@ -563,3 +563,9 @@ one question (which region seeds a domain) to answer another (which nets are rai
 placement that passes every structural check can still put a bypass capacitor 150 mm from
 its pin: check it directly, pin to cap, with a stated distance
 (`test_every_converter_supply_pin_is_decoupled`).
+
+Fix round 2 added a third lesson. A decoupler is measured by its loop, not by its distance:
+the DACs' DVDD caps were ruled "near" at 6.6 mm on the DGND side, but they returned to DGND
+while the pin's own ground (pin 29 beside it, and the exposed pad) is AGND, so each loop
+closed through NT1. When a supply pin sits across a split, decouple it to the ground pin
+beside it, on its own side, and make the check require that return, not only the distance.

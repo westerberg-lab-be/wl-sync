@@ -276,6 +276,10 @@ DECLARED_HOME: dict[str, tuple[str, str]] = {
     "TP22": ("AGND", "ruling 175 (e); K-25, G-11: on a comparator output, beside the comparator"),
     **{c: ("AGND", "G-11 (ruling 175 (c), (e)): U82's VCC decoupling, at pin 3 on AGND")
        for c in ("C210", "C211")},
+    # ruling 179 (b), task 9 fix round 2: each DAC's DVDD 100 nF returns to its pin's own
+    # ground, AGND (pin 29, pad 33), beside pins 29/30 on the package's AGND side
+    **{c: ("AGND", "G-11 (ruling 179 (b)): a DAC81404's DVDD decoupling, at pins 29/30 on AGND")
+       for c in ("C192", "C197", "C269")},
     # B-24 (ruling 178 (c), constraints.md §16): J45 is wholly in the NI island, with pin 62
     # (AI SENSE 2) on AGND and pins 68, 33 (AI16, AI17) on AGND-domain nets. Not a STRADDLERS
     # entry: every J45 pad lies in the island. Home NI, the AGND pad a foreign seed pad, the two
@@ -305,6 +309,7 @@ FOREIGN_SEED_PADS: dict[tuple[str, str], str] = {
        for u in ("U80", "U81", "U116") for p in ("30", "31", "32")},
     ("U82", "12"): "G-11 (ruling 179 (c)): PCM1808's FMT strap, beside VCC on the AGND side",
     ("U82", "3"): "ruling 175 (c): PCM1808's VCC on +5V_FIB, decoupled to AGND",
+    ("C269", "1"): "G-11 (rulings 178 (i), 179 (b)): U116's DVDD on +5V, decoupled to AGND",
 }
 TIE_ON_SPLIT = "NT1"  # G-1, G-2
 

@@ -281,7 +281,9 @@ RAIL_BYPASS_EXPECTED = {
                                    # moved from this pair to +12V/AGND (33/33 -> 34/32).
                                    # See gen_breakout_comparators.py's own "THE SECOND
                                    # DESTROY-HARDWARE CONSTRAINT".
-    ("+5V", "DGND"): 22,          # Task 5d fix round 1 (ruling 178 (i)): 21 -> 22,
+    ("+5V", "DGND"): 21,          # Task 9 fix round 2 (ruling 179 (b)): 22 -> 21, C269
+                                   # returns to AGND (below). Task 5d fix round 1 (ruling
+                                   # 178 (i)): 21 -> 22,
                                    # C269 (U116's DVDD). C5, C6 -- entry bulk+small
                                    # (power.kicad_sch); + 6 from taskpc-digital.kicad_sch's
                                    # own +5V-powered ICs (Task 8);
@@ -363,8 +365,12 @@ RAIL_BYPASS_EXPECTED = {
     # +1 since Task 5b item 4 (ruling 162 (e)): C254, the spare ST receiver's (U114) VCC bypass, DNP.
     # +1 since Task 5d: C269, the third DAC's DVDD; -1 again in its fix round 1 (ruling 178 (i)),
     # U116's DVDD and C269 moved to +5V.
-    ("+5V_FIB", "DGND"): 13,
-    ("+5V_FIB", "AGND"): 2,
+    # -2 since Task 9 fix round 2 (ruling 179 (b)): C192 and C197, the DACs' DVDD 100 nF,
+    # return to AGND, their pins' own ground (pin 29, pad 33), as U82's VCC (C210) does: +2 on
+    # +5V_FIB/AGND. C269, U116's, likewise moves from +5V/DGND to +5V/AGND.
+    ("+5V_FIB", "DGND"): 11,
+    ("+5V_FIB", "AGND"): 4,
+    ("+5V", "AGND"): 1,
     # +1 since Task 5b items 2 and 6: C241, U108's (the U78 taps' SN74LVC541A) VCC bypass.
     # +2 since Task 5b item 3: C244 and C247, the rail-side 10 uF of the AFBR pair's 1 uH filters
     # (AV02-4369EN p.7 Figure 2, C5 and C6); their pin-side caps are on U109_VCC and U110_VCC.

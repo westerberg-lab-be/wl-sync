@@ -402,6 +402,11 @@ ANCHORS["C208"] = (SPLIT_X + 3.75, 128.4, 90)
 ANCHOR_LABEL.update({"C212": (229.6, 126.2), "C210": (234.6, 126.2), "C208": (238.3, 128.4)})
 for _ref, _y in (("U80", 147.0), ("U81", 160.0), ("U116", 173.0)):
     ANCHORS[_ref] = (SPLIT_X + 1.94, _y, 270)
+# Each DAC's DVDD 100 nF (task 9 fix round 2, ruling 179 (b)) returns to AGND, the pin's own
+# ground, as U82's VCC does: on the package's AGND side beside pins 30 (DVDD, its pad 1, to
+# the north) and 29 (AGND, its pad 2, to the south), 0.25 mm off the DAC's courtyard.
+for _ref, _dac in (("C192", "U80"), ("C197", "U81"), ("C269", "U116")):
+    ANCHORS[_ref] = (SPLIT_X + 6.05, ANCHORS[_dac][1] - 0.5, 270)
 
 # -- the hub chain beside the slot, AGND (ruling 172 (a), 178 (f)): x 236 to 268, y 130 to
 #    172. The gates (TMUX6234) beside their DACs, the Sallen-Keys behind them; U119 (the lever's
@@ -747,8 +752,8 @@ OWNER_OVERRIDE: dict[str, list[str]] = {
     # booth-fiber.kicad_sch draws it beside. Rule 5 deals one value on one rail round the
     # sheet's ICs in reference order, which on this sheet's 7 ICs on +3V3_FIB gave no
     # converter its own. The converters' IOVDD/VDD and DVDD caps:
-    "C192": ["U80"], "C193": ["U80"], "C197": ["U81"], "C198": ["U81"],
-    "C269": ["U116"], "C270": ["U116"], "C212": ["U82"], "C213": ["U82"],
+    # (the DVDD caps C192, C197, C269 are anchors: ruling 179 (b), fix round 2)
+    "C193": ["U80"], "C198": ["U81"], "C270": ["U116"], "C213": ["U82"],
     # the MCU's (C174-C179, C183, C184 on +3V3_FIB; C180-C182, C186 on +1V1_FIB; C185 bulk)
     **{f"C{n}": ["U78"] for n in (*range(174, 187),)},
     "C171": ["U79"], "C172": ["U79"], "C173": ["U79"], "C219": ["U90"],
