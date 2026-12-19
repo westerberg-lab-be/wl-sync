@@ -920,7 +920,7 @@ def _check_hub_reconstruction(nets, values, params, taps=None) -> dict[str, floa
 
 def test_hub_reconstruction_image_attenuation(nets, values, params):
     """Ruling 162 (f): every image m x 50 kHz +- f of the hub's 50 kS/s frames (m odd, the 2x
-    interpolator's; m even, the 100 kS/s DAC's n x 100 kHz) that the NI's 60 kS/s sampling folds
+    interpolator's; m even, the 100 kS/s DAC's n x 100 kHz) that the NI's 50 kS/s sampling folds
     into a hub channel's passband is >= 40 dB down: the stated interpolator, the ZOH's sinc and
     the netlist's own filter together, with every R and C at the tolerance edge that lifts the
     poles (fix round 1)."""
@@ -930,15 +930,17 @@ def test_hub_reconstruction_image_attenuation(nets, values, params):
 def test_hub_reconstruction_fires_on_sample_repetition(nets, values, params):
     """Fix round 1: a 2x interpolator that repeats each frame sample fails the photodiodes (and,
     since Task 5c, the mics): the images at 50 kHz + f meet only |cos(pi f / 100 kHz)|."""
-    with pytest.raises(AssertionError, match=r"A_PD1: the image at \d+\.\d\d kHz .* only 3\d\.\d dB down"):
+    with pytest.raises(AssertionError, match=r"A_PD1: the image at 40\.00 kHz .* only 2\d\.\d dB down"):
         _check_hub_reconstruction(nets, values, params, taps=[1.0, 1.0])
 
 
 def test_hub_reconstruction_fires_on_a_too_short_fir(nets, values, params):
-    """Task 5c (ruling 174): the 3-tap linear interpolator, ruling 162 (f)'s obligation, is too
-    short for the Sallen-Key photodiode filter: its image of a 20 kHz frame component at 70 kHz
-    (folding to the 10 kHz edge) is 39.56 dB down at the corner, under 40."""
-    with pytest.raises(AssertionError, match=r"A_PD1: the image at 70\.00 kHz .* only 39\.\d dB down"):
+    """Task 5c (ruling 174), re-derived at 50 kS/s (Task 5e, ruling 180): the 3-tap linear
+    interpolator, ruling 162 (f)'s obligation, is too short for the Sallen-Key photodiode filter.
+    At 60 kS/s the control was the 70 kHz image (39.56 dB); at 50 kS/s every image folds onto f
+    itself, 70 kHz folds to 20 kHz, outside the PD's 10 kHz band, and the worst is the 40 kHz image
+    (50 kHz - 10 kHz, folding to the 10 kHz edge), 34.96 dB down at the corner, under 40."""
+    with pytest.raises(AssertionError, match=r"A_PD1: the image at 40\.00 kHz .* only 35\.0 dB down"):
         _check_hub_reconstruction(nets, values, params, taps=[0.5, 1.0, 0.5])
 
 
@@ -1108,11 +1110,15 @@ def _unfiltered(nets, values, src: str) -> dict:
     return bad
 
 
-def test_hub_reconstruction_fires_on_the_unfiltered_acc(nets, values, params):
-    """The Task 4 path, the INA105 straight on A_ACC_DAC: the image at 120 kHz folds onto DC
-    with only the sinc's 16 dB against it."""
-    with pytest.raises(AssertionError, match=r"A_ACC: the image at \d+\.\d\d kHz .* only 1\d\.\d dB down"):
-        _check_hub_reconstruction(_unfiltered(nets, values, "A_ACC"), values, params)
+def test_hub_reconstruction_unfiltered_acc_no_longer_fires(nets, values, params):
+    """Task 5e (ruling 180): the old control, the INA105 straight on A_ACC_DAC (16 dB at 60 kS/s,
+    the 120 kHz image onto DC), does not fire at 50 kS/s: every image folds onto f itself, the
+    50 kHz linear null and the 100 kHz sinc null leave the 10-200 Hz band 80 dB down with no
+    filter at all. Pinned so a rate change back is seen; the firing controls are the PD and mic
+    ones above."""
+    db, _fi = _image_attenuation_db(_unfiltered(nets, values, "A_ACC"), values, params, "A_ACC")
+    assert db == pytest.approx(80.0, abs=0.1)
+    assert db >= params["hub_reconstruction"]["target_db"]
 
 
 def _pd_filter_as(nets, values, kind: str) -> tuple[dict, dict]:
@@ -4199,7 +4205,7 @@ def _check_button_levels(nets, values, params, *, levels=None) -> dict:
     `board_off_max_v`) reads as not measured, never released; and pressed stays inside the DAC's and
     the readers' +-5 V. The transit a pressed -> not-measured edge makes through the released band
     (the linear interpolator's mid-point and the Sallen-Key's step, slow corner) is shorter than one
-    sample at the recording NI's 60 kS/s, so the engine's two-sample rule never accepts it.
+    sample at the recording NI's 50 kS/s (20 us), so the engine's two-sample rule never accepts it.
     `levels` replaces [lever_button]'s levels (controls)."""
     lb, h, ni = params["lever_button"], params["hub_dac"], params["ni_x_ai"]
     lv = dict(lb["button_levels_v"]) | (levels or {})
@@ -4401,3 +4407,54 @@ def test_mcu_gpio_budget_fires_on_a_spare_used(nets, values, params):
     bad = _rewire_pin(nets, "U78", "40", "DAC_FAULT", old)
     with pytest.raises(AssertionError, match=r"spare GPIOs \[27, 28, 29\]"):
         _check_mcu_gpio_budget(bad, values, params)
+
+
+def _recording_ni_ai_channels(nets) -> list[str]:
+    """The recording NI's analog inputs the netlist uses: every J36 and J45 pad on an `A_*_NI` net
+    (J36's 16; J45's AI16 and AI17, the lever and the button). J45's other pads are digital lines
+    (`EVT_*_NI`) and grounds."""
+    pm = _pinmap(nets)
+    return sorted(f"{ref}.{pad}" for ref in ("J36", "J45") for pad, net in pm[ref].items()
+                  if net.startswith("A_") and net.endswith("_NI"))
+
+
+def _check_ni_aggregate(nets, params, rate_hz: float | None = None) -> dict:
+    """Task 5e (ruling 180): the PXIe-6353's multichannel limits against the rate the recording NI
+    runs. N analog inputs at `rate_hz` each must fit the spec's aggregate (p.9, 1.00 MS/s; the
+    1.25 MS/s is a single channel's), and the conversion interval 1 / (N x rate) must be at least
+    the multichannel settling to +-4 LSB at +-5 V (p.10, 1 us). `rate_hz` replaces ni_rate_hz
+    (controls)."""
+    ni, hr = params["ni_x_ai"], params["hub_reconstruction"]
+    rate = hr["ni_rate_hz"] if rate_hz is None else rate_hz
+    chans = _recording_ni_ai_channels(nets)
+    n = len(chans)
+    agg, conv_us = n * rate, 1e6 / (n * rate)
+    assert agg <= ni["aggregate_max_sps"], (
+        f"{n} recording-NI analog inputs at {rate / 1e3:g} kS/s are {agg / 1e6:.3f} MS/s, over the "
+        f"{ni['aggregate_max_sps'] / 1e6:.2f} MS/s aggregate")
+    assert conv_us >= ni["settling_4lsb_us"], (
+        f"{n} inputs at {rate / 1e3:g} kS/s leave {conv_us:.3f} us a conversion, under the "
+        f"{ni['settling_4lsb_us']:g} us multichannel settling")
+    return {"channels": n, "aggregate_sps": agg, "conversion_us": conv_us}
+
+
+def test_recording_ni_rate_fits_the_aggregate(nets, params):
+    got = _check_ni_aggregate(nets, params)
+    assert got["channels"] == 18, "the recording NI reads 16 on J36 and AI16, AI17 on J45"
+    assert got["aggregate_sps"] == pytest.approx(900e3)
+    assert got["conversion_us"] == pytest.approx(1.111, abs=0.001)
+
+
+def test_recording_ni_rate_fires_at_60_ks_per_s(nets, params):
+    """The old rate: 18 x 60 kS/s = 1.08 MS/s, over the 1.00 MS/s aggregate (and 0.926 us a
+    conversion, under the 1 us settling)."""
+    with pytest.raises(AssertionError, match=r"18 recording-NI analog inputs at 60 kS/s are 1\.080 MS/s, over the 1\.00 MS/s aggregate"):
+        _check_ni_aggregate(nets, params, rate_hz=60000.0)
+
+
+def test_recording_ni_settling_fires_on_its_own(nets, params):
+    """The settling limit alone: with the aggregate raised past 1.08 MS/s, 60 kS/s still leaves
+    0.926 us a conversion."""
+    ni = dict(params["ni_x_ai"]) | {"aggregate_max_sps": 1.25e6}
+    with pytest.raises(AssertionError, match=r"0\.926 us a conversion, under the 1 us multichannel settling"):
+        _check_ni_aggregate(dict(nets), dict(params) | {"ni_x_ai": ni}, rate_hz=60000.0)

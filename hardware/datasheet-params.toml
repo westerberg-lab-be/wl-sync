@@ -2577,15 +2577,16 @@ feeds = ["AMD2 goal 2", "Task 6", "firmware plan"]
 # DAC and its NI pin. Read by tests/hardware/test_booth_fiber.py section 3c.
 #
 # The rates are the controller's (task-5b brief, item 5), not a datasheet's: the recording NI
-# samples every channel at exactly 60 kS/s; the board's firmware updates the hub DACs at 100 kS/s,
+# samples every channel at exactly 50 kS/s (Task 5e, ruling 180: the PXIe-6353's aggregate is
+# 1.00 MS/s, 18 channels x 60 kS/s does not fit); the board's firmware updates the hub DACs at 100 kS/s,
 # a 2x interpolation of the hub's 50 kS/s frames, then a zero-order hold at 100 kS/s. The images
 # sit at m x 50 kHz +- f (fix round 1): m odd, the interpolator's at 50, 150 .. kHz, removed only
 # by the interpolator (below); m even, the DAC's at n x 100 kHz. Each folds at the NI to
-# |m x 50 kHz +- f - k x 60 kHz|. The model multiplies interpolator, ZOH sinc and filter.
+# |m x 50 kHz +- f - k x 50 kHz|, which is f itself. The model multiplies interpolator, ZOH sinc and filter.
 dac_update_hz = 100000.0
 frame_hz = 50000.0               # the image's f spans the frame's band, 0 .. 25 kHz: whatever the
                                  # frames hold there (quantisation, noise) is imaged ([engineering judgment])
-ni_rate_hz = 60000.0
+ni_rate_hz = 50000.0
 image_orders = 10                # m = 1..20 (n = 1..10): past 1 MHz the sinc's envelope alone is > 30 dB down
 grid_points = 40                 # points across each folding interval, ends included
 target_db = 40.0                 # the brief's target, interpolator, ZOH sinc and filter together
@@ -2603,7 +2604,8 @@ target_db = 40.0                 # the brief's target, interpolator, ZOH sinc an
 # Its images sit at 50 kHz +- f, and its stopband takes 33.1 dB off every one of them that a
 # 0..20 kHz frame component makes (30..50 kHz after the 100 kHz periodicity); its passband ripple
 # is 0.20 dB to 20 kHz and 0.0001 dB at 10 kHz. Linear, the old obligation, droops 0.87 dB at
-# 10 kHz on its own and leaves the 70 kHz image 39.56 dB down with today's PD filter (the controls).
+# 10 kHz on its own and, at the old 60 kS/s, left the 70 kHz image 39.56 dB down with today's PD
+# filter; at 50 kS/s the same linear leaves the 40 kHz image 34.96 dB down (the controls).
 # Linear, on A_ACC, A_JOY_X, A_JOY_Y, A_AMB: the mid-point is (a + b) / 2, settled one update after
 # the frame sample; its 0.87 dB at 10 kHz is nothing against their 10-200 Hz passbands.
 interpolator = "per channel: half-band (19 taps, equiripple) or linear (3 taps), 2x, Q15"
@@ -2653,18 +2655,22 @@ acc_dc_error_limit_mv = 2.5      # "well under the 25 mV": a tenth of it ([engin
 # Results (reproduced by the tests to the stated tolerance):
 # The least attenuation of any image folding into the passband, each channel's interpolator
 # (ruling 177), ZOH and filter, every R and C at the tolerance edge that lifts the poles (dB; to
-# 0.05). PD (half-band) 47.30 at 119.38 kHz (the DAC's 100 kHz + 19.38 kHz, folding to 0.62 kHz;
-# the half-band passes 19 kHz and cannot help there; 48.4 nominal); the all-low corner is also the
-# worst of the 16 mixed ones. Mics (half-band) 58.77 at 78.00 kHz (100 kHz - 22 kHz, folding to
-# 18 kHz; the half-band gives -1.3 dB at 22 kHz; 60.6 nominal). ACC, JOY and AMB (linear, as ruling
-# 162 (f) left them): 55.14 at 60.01 kHz (50 kHz + 10.01 kHz, onto DC), 54.93 at 60.20, 55.10 at
-# 60.05 (56.2, 56.0, 56.2 nominal); the half-band would give them 57.2, which their 100 us target
-# forbids ([joystick_latency]). The linear interpolator on PD gives 39.56 at 70 kHz (under 40: the
-# too-short FIR control) and on the mics 45.37. Sample repetition: PD 34.43 (65 kHz), mics 35.17.
-# Task 5b's PD filter (RC-RC) had 40.63 with linear. Without the filters: 16.1 dB on ACC, JOY and
-# AMB (the sinc alone at 120 kHz); 33.7 dB on the photodiodes with Task 2's 1.6k/6.8nF alone
-# (34.7 nominal).
-worst_image_db = { A_ACC = 55.14, A_JOY_X = 54.93, A_JOY_Y = 54.93, A_AMB = 55.10, A_PD1 = 47.30, A_PD2 = 47.30, A_MIC = 58.77, A_MIC2 = 58.77, A_LEVER = 54.93, A_BUTTON = 54.93 }
+# 0.05). Re-derived at the NI's 50 kS/s (Task 5e, ruling 180; was 60 kS/s). At 50 kS/s every image
+# m x 50 kHz +- f folds to exactly f, onto the signal's own band, so the images that matter are
+# the ones nearest the band's top edge, where the interpolator and the filter have not yet cut:
+# PD (half-band) 45.22 at 90.00 kHz (2 x 50 kHz - 10 kHz, folding to 10 kHz, the PD's passband
+# edge). Mics (half-band) 47.13 at 30.00 kHz (50 kHz - 20 kHz, folding to 20 kHz, the mics' edge;
+# the half-band's stopband begins at 30 kHz). ACC, JOY and AMB (linear): 117.70, 91.63 and 103.71
+# (JOY, and the lever and the button on the joysticks' filter, 91.63 at 99.80 kHz): the 100 kHz
+# sinc null and the 50 kHz linear null leave only their 10-200 Hz edges to fill. All above the
+# 40 dB target; the controller's model run gave PD 45.22, mics 47.13, the rest >= 91. Controls: the linear
+# interpolator on PD gives 34.96 at 40.00 kHz (too-short FIR; it gave 39.56 at 70 kHz at 60 kS/s,
+# an image that folds outside the passband now) and on the mics 23.30 at 30.00 kHz; sample
+# repetition PD 24.76 (40.00 kHz), mics 18.69 (30.00 kHz); Task 2's single-pole PD filter 34.15
+# (90.00 kHz). The unfiltered ACC (the old control, 16.1 dB at 60 kS/s) now reads 80.0 dB and no
+# longer fails: at 50 kS/s the images land on the signal itself, so the filter's work on ACC is
+# gone from this check (its other jobs, [hub_reconstruction] droop and the settle times, remain).
+worst_image_db = { A_ACC = 117.70, A_JOY_X = 91.63, A_JOY_Y = 91.63, A_AMB = 103.71, A_PD1 = 45.22, A_PD2 = 45.22, A_MIC = 47.13, A_MIC2 = 47.13, A_LEVER = 91.63, A_BUTTON = 91.63 }
 # Droop of the filter alone at the passband edge, every R and C at the tolerance edge that lowers
 # the poles (dB; to 0.01). Nominal: ACC, AMB 0.0000, JOY 0.0003, PD -0.277 (Task 5c's Sallen-Key;
 # Task 5b's RC-RC was -2.70 nominal, -3.12 slow), mics -3.07 (the 20 kHz Butterworth's own corner,
@@ -2804,7 +2810,7 @@ ni_windows_v = [1.988, 2.012, 4.488, 4.512, -4.954]
 tpc_windows_v = [1.987, 2.013, 4.487, 4.513, -4.954]
 # A pressed -> not-measured edge (the linear interpolator's mid-point -0.25 V, then -5.0 V, through
 # the Sallen-Key at its slow corner) spends this long between the thresholds: under one sample at
-# 60 kS/s (16.7 us), so two samples never both read released.
+# 50 kS/s (20.0 us, ruling 180; was 60 kS/s, 16.7 us), so two samples never both read released.
 transit_us = 9.3
 feeds = ["Task 5d (ruling 178)", "firmware plan", "the engine's thresholds"]
 
@@ -3347,7 +3353,11 @@ inl_error_ppm = 46.0                 # p.12
 accuracy_single_reading_uv_5v = 1201.0   # the line above; tests/hardware/test_booth_fiber.py recomputes it
 overrange_fraction = 0.05        # manual p.44: "typically about 5% of the codes" outside the range
 clip = "manual p.45: If Vs is greater than the range selected, the signal clips"
-feeds = ["AMD2 goal 2"]
+# Task 5e (ruling 180): the multichannel rate. The single-channel 1.25 MS/s is not the aggregate.
+aggregate_max_sps = 1.0e6            # p.9, Multichannel maximum (aggregate) 1.00 MS/s (single channel 1.25 MS/s)
+settling_4lsb_us = 1.0               # p.10, multichannel settling at +-5 V: 1 us to +-60 ppm of a step (+-4 LSB); 1.5 us to +-1 LSB
+settling_1lsb_us = 1.5               # p.10, the same, to +-1 LSB (not tested: the lever, the button and the mics read to 4 LSB)
+feeds = ["AMD2 goal 2", "[hub_reconstruction] ni_rate_hz"]
 
 
 # ---------------------------------------------------------------------------

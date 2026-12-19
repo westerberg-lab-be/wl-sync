@@ -569,3 +569,16 @@ the DACs' DVDD caps were ruled "near" at 6.6 mm on the DGND side, but they retur
 while the pin's own ground (pin 29 beside it, and the exposed pad) is AGND, so each loop
 closed through NT1. When a supply pin sits across a split, decouple it to the ground pin
 beside it, on its own side, and make the check require that return, not only the distance.
+
+## A datasheet's single-channel rate is not its aggregate (rev B three-sided, task 5e, 2026-12-19)
+
+The 2026-08-13 design sized the recording NI by the PXIe-6353's "1.25 MS/s" and the rev B work then
+ran 18 inputs at 60 kS/s (1.08 MS/s). The spec's p.9 gives 1.25 MS/s for a single channel and
+**1.00 MS/s** multichannel aggregate; the settling (p.10) needs 1 µs a conversion on top. Nothing
+caught it for four months because no test held the card's limit: the rate was an input to the
+image check, never checked against the card. When a part has a "maximum rate", read the line
+for the case you use (multichannel, all channels), and put its limit in the TOML with a test that
+multiplies it out against the netlist (`test_recording_ni_rate_fits_the_aggregate`, ruling 180).
+A second, smaller lesson: when a rate changes, a control built on one folded frequency (the 70 kHz
+image) can stop firing or fold out of band; re-derive controls, do not copy their strings.
+

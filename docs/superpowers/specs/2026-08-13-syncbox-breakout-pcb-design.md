@@ -753,7 +753,7 @@ on eight. This is a benefit: analog and digital ride physically separate shielde
 
 | | Card | Each | AI rate | Load |
 |---|---|---|---|---|
-| Recording | **PXIe-6353** | $2,999 | 1.25 MS/s | 640 kS/s = 51% |
+| Recording | **PXIe-6353** | $2,999 | 1.25 MS/s (single channel; **amended 2026-12-19, ruling 180: the multichannel aggregate is 1.00 MS/s**, spec p.9) | 640 kS/s = 51% (of 1.25; 64% of the aggregate) |
 | Task PC | **PCIe-6343** | $1,880 | 500 kS/s | ~18 kS/s = 4% |
 
 Both carry 48 DIO with **32 hardware-timed lines on P0.<0..31>** and two 68-pin connectors —
@@ -1062,7 +1062,7 @@ cross-correlation per session, which is a better reason to keep the channels tha
 | # | Item | Blocking |
 |---|---|---|
 | 1 | ~~+5 V current budget on the NI 68-pin connector~~ **Closed 2026-08-13** — **250 mA per connector**. Feasible at ~151–199 mA with **3.9 kΩ** pull-ups (24 optocoupler output stages at 5–7 mA each, plus ~31 mA of pull-up current); 1 kΩ would not be (~240–288 mA, at or over budget). 10 kΩ, the original figure here, also fit the budget but exceeded the ACSL-6400's own R\_L maximum — see §8.1 | ~~Schematic~~ |
-| 2 | **Whether SpikeGLX exposes NRSE** as an NI terminal configuration. Decision 5 depends on it | Schematic |
+| 2 | ~~**Whether SpikeGLX exposes NRSE** as an NI terminal configuration. Decision 5 depends on it~~ **Closed 2026-12-19 (ruling 180)** from SpikeGLX source (github.com/billkarsh/SpikeGLX at 64b2b33): `niAiTermConfig` takes NRSE, one `termCfg` is passed to every AI channel, and the `.meta` records `niAiTermination`. The PXIe-6353 is not on SpikeGLX's tested list; NI-only mode on it is a bench check (UNVERIFIED) | Schematic |
 | 3 | ~~Connector 0 / Connector 1 pin split~~ **Closed 2026-08-13** — Connector 0 carries AI 0–15 + P0.0–7 + P1; Connector 1 carries AI 16–31 + P0.8–31 + P2. Analog fits entirely on 0, digital entirely on 1. See §9.2. **Corrected 2026-10-18: P2 is on Connector 0 as well, with P1, so Connector 1 has no PFI line; the split itself stands** (§9.2's note) | ~~Layout~~ |
 | 4 | **MDR68 and BNC stock and lead time** — the widest schedule error bar (§10.2) | Immediately |
 | 5 | ~~Accelerometer output range~~ **Closed 2026-08-15 by `wl-shook` §3's output contract.** 0–5.000 V single-ended on BNC, non-inverted, with a **0.250 V resting pedestal** so 0 V means the device is absent rather than still — the NI record proves liveness sample by sample. Floating, battery-only, no rig supply, which is exactly what the differential receive assumes. Inside this board's ±5 V convention, so **the input stage is a unity buffer with nothing to derive and the board is correct as built.** No scaling network, no respin | ~~Schematic~~ |
