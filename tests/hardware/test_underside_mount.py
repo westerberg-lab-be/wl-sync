@@ -214,10 +214,8 @@ def test_underside_pads_match_pcbnew_flip(flipped, name):
         assert seen["pads"] == want["pads"]
         assert seen["texts"] == want["texts"]
         assert max(abs(a - c) for a, c in zip(seen["courtyard"], want["courtyard"])) < TOL
-        assert seen["fields"]["Value"] == want["fields"]["Value"]
-        assert seen["fields"]["Reference"] == want["fields"]["Reference"]
-        for f in ("Datasheet", "Description"):
-            assert seen["fields"][f][:2] == want["fields"][f][:2]
+        for f in ("Value", "Reference", "Datasheet", "Description"):
+            assert seen["fields"][f] == want["fields"][f], (f, seen["fields"][f], want["fields"][f])
         # the file, as stored
         pcbnew_ref = _footprint_children(ref_text, ref)
         assert _signatures(gen_text, ref) == _signatures(ref_text, ref), rot
@@ -339,6 +337,27 @@ def _edge_up(edge: str, x: float, y: float) -> tuple[float, float]:
 
 def _from_edge(edge: str, p: chk.Pad) -> float:
     return abs(p.y - EDGES[edge])
+
+
+@pytest.mark.parametrize("form", [
+    '(fp_text user "X" (at 0 0) (layer "F.SilkS" knockout) (effects (font (size 1 1))))',
+    '(fp_line (start 0 0) (end 1 0) (layer F.SilkS) (width 0.12))',
+    '(pad "1" smd rect (at 0 0) (size 1 1) (layers F.Cu "F.Mask"))',
+])
+def test_flip_refuses_a_layer_form_it_would_miss(form):
+    """Carry 1 (task 9): a sided layer form the flip's pattern does not match (a trailing
+    keyword, an unquoted name, a list mixing both) is refused, not left on the wrong side."""
+    with pytest.raises(AssertionError, match="layer form the flip does not handle"):
+        kp._flip_layers(form)
+
+
+def test_flip_layers_control():
+    """The control: the quoted forms pcbnew writes are flipped, and a form naming no side
+    (a through-hole pad's "*.Cu") is left as it is."""
+    assert kp._flip_layers('(fp_line (layer "F.SilkS"))') == '(fp_line (layer "B.SilkS"))'
+    assert kp._flip_layers('(pad (layers "F.Cu" "F.Paste" "F.Mask"))') == \
+        '(pad (layers "B.Cu" "B.Paste" "B.Mask"))'
+    assert kp._flip_layers('(pad (layers "*.Cu" "*.Mask"))') == '(pad (layers "*.Cu" "*.Mask"))'
 
 
 @pytest.mark.parametrize("edge", ["top", "bottom"])

@@ -281,7 +281,9 @@ RAIL_BYPASS_EXPECTED = {
                                    # moved from this pair to +12V/AGND (33/33 -> 34/32).
                                    # See gen_breakout_comparators.py's own "THE SECOND
                                    # DESTROY-HARDWARE CONSTRAINT".
-    ("+5V", "DGND"): 22,          # Task 5d fix round 1 (ruling 178 (i)): 21 -> 22, C269 (U116's DVDD). C5, C6 -- entry bulk+small (power.kicad_sch); + 6 from
+    ("+5V", "DGND"): 22,          # Task 5d fix round 1 (ruling 178 (i)): 21 -> 22,
+                                   # C269 (U116's DVDD). C5, C6 -- entry bulk+small
+                                   # (power.kicad_sch); + 6 from
                                    # taskpc-digital.kicad_sch's own +5V-powered ICs (Task 8);
                                    # + 1 from pi-interface.kicad_sch's own trigger buffer
                                    # (Task 9); + 1 from opto-intan.kicad_sch's own

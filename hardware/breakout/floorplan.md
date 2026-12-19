@@ -1161,7 +1161,7 @@ Rev B's `AGND` without bodies is §R.3's own split of rev A's kept parts: 2,478 
 4,160 of bodies, plus 137 added, over 44,340 − 4,160: 2,615 ÷ 40,180 = 6.5 %. Its bodies were
 rev A's top-side connectors, not underside tail fields, so the two "without" figures compare
 the free board, not the same bodies. At the first issue's 300.5 mm the same method gives
-`AGND` 37.5 % and 26.1 %.
+`AGND` 37.5 % and 26.2 %.
 
 **`AGND` is still the tight region**, at about 1.8 times rev B's density by §R.3's metric and
 2.8 times without bodies. The split is pinned at 232 by the rack edge (`J59` must be left of
@@ -1205,7 +1205,7 @@ star (`F4`, `F6`, `Q9`, `Q10`, `D44`). SMD parts may go under the IO Board's sha
 
 From the DAC pins (on the split, y 147 to 160) to `J36`'s nearest contact (about (309, 57))
 is **about 165 to 175 mm Manhattan** at `BOARD_W` = 320. `A_MIC` and `A_MIC2` add the detour
-through `U23`/`U77` (R172). The other runs are about 75 to 90 mm to `J2` and 135 mm to `J58`.
+through `U23`/`U77` (R172). The other runs are about 75 to 90 mm to `J2` and about 137 to 150 mm to `J58`.
 Rev B's front-edge `J36` was the end of a 180 mm deep board. G-10 and K-18 already require
 the run over `AGND` for its whole length. R172 (b) adds a lane: x ≥ 236, L1 or L3 over L2's
 `AGND`, 3W from any other ground's nets including `J19`'s group, the corridor's digital

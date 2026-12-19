@@ -65,9 +65,9 @@ that on purpose: rev B mounts some through-hole connectors on the underside (the
 J19's DB37, AMD1 §3.3), and AMD1 §4 asks the CPL's side column to say so. So each through-hole
 part the position file puts on the bottom is listed too, with Layer Bottom; its BOM line's
 Type stays THT, and a through-hole part on the top stays off, as PCBWay's page asks. The
-centroid is measured from the board's lower-left corner: "The board's origin is defined as the (0, 0) value" and "Even the
-reverse side of the board uses the lower left corner as the origin's reference point" (help
-center, "How to create a Centroid File", as wl-shook's exporter quotes it, read there
+centroid is measured from the board's lower-left corner: "The board's origin is defined as
+the (0, 0) value" and "Even the reverse side of the board uses the lower left corner as the
+origin's reference point" (help center, "How to create a Centroid File", as wl-shook's exporter quotes it, read there
 2026-12-07). The Gerbers, drill files and KiCad's position file keep the board's own frame:
 the committed board sets no drill/place origin, and the board does not change for its
 exports (ruling 144).
@@ -79,8 +79,8 @@ components" (its help page "Will you recommend substitutes when you quote?", rea
 row's `Spec` is the specification a substitute must meet, which becomes the line's
 Description (a No row's Spec, when set, describes the part the same way: J19's). Two rows on
 one MPN line must give the same Spec, or the run stops (a fix from wl-shook 22a401d: the
-first row's was kept and the other's dropped silently). `PCBWay` "off" leaves a fitted part off the turnkey order (J56, the chassis
-stud: hardware chosen with the panel); JLCPCB's files do not read it. The rule that sets
+first row's was kept and the other's dropped silently). `PCBWay` "off" leaves a fitted part
+off the turnkey order (J56, the chassis stud: hardware chosen with the panel); JLCPCB's files do not read it. The rule that sets
 Substitutes is in fab/README.md §1b.
 
 The KiCad tools stamp each file with the time it was written; this rewrites those stamps to
@@ -117,7 +117,8 @@ LAYERS = COPPER + ["F.Paste", "B.Paste", "F.Silkscreen", "B.Silkscreen", "F.Mask
                    "Edge.Cuts"]
 # what kicad-cli names each layer's file, with Protel extensions
 GERBERS = {"F.Cu": "F_Cu.gtl", "In1.Cu": "In1_Cu.g1", "In2.Cu": "In2_Cu.g2",
-           "In3.Cu": "In3_Cu.g3", "In4.Cu": "In4_Cu.g4", "B.Cu": "B_Cu.gbl", "F.Paste": "F_Paste.gtp", "B.Paste": "B_Paste.gbp",
+           "In3.Cu": "In3_Cu.g3", "In4.Cu": "In4_Cu.g4", "B.Cu": "B_Cu.gbl",
+           "F.Paste": "F_Paste.gtp", "B.Paste": "B_Paste.gbp",
            "F.Silkscreen": "F_Silkscreen.gto", "B.Silkscreen": "B_Silkscreen.gbo",
            "F.Mask": "F_Mask.gts", "B.Mask": "B_Mask.gbs", "Edge.Cuts": "Edge_Cuts.gm1"}
 DRILLS = ["PTH.drl", "NPTH.drl", "PTH-drl_map.gbr", "NPTH-drl_map.gbr"]

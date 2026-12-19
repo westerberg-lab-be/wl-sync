@@ -337,7 +337,19 @@ _FLIP_PASS_TAGS = frozenset({
 _FLIP_PAD_REFUSE_RE = re.compile(r'\((?:primitives|chamfer|rect_delta|offset)\b')
 
 
+# Any layer form that names a side: what _FLIP_LAYERS_RE flips, and any it would miss.
+_ANY_SIDED_LAYER_RE = re.compile(r'\((?:layer|layers)\b[^()]*[FB]\.')
+
+
 def _flip_layers(child: str) -> str:
+    """The child with every quoted F./B. layer name in its `(layer ...)`/`(layers ...)`
+    forms moved to the other side. A layer form naming a side that the flip would not match
+    (an unquoted name, or a trailing keyword such as `knockout`) is refused: left as it is,
+    it would leave that item on the wrong side of a flipped part, silently."""
+    flippable = {m.start() for m in _FLIP_LAYERS_RE.finditer(child)}
+    for m in _ANY_SIDED_LAYER_RE.finditer(child):
+        assert m.start() in flippable, \
+            f"a layer form the flip does not handle: {child[m.start():m.start() + 60]!r}"
     return _FLIP_LAYERS_RE.sub(
         lambda m: _FLIP_SIDE_RE.sub(lambda n: '"' + ("B" if n.group(1) == "F" else "F") + ".",
                                     m.group(0)),
