@@ -63,8 +63,8 @@ _DAC_COMMON = {
 }
 
 
-def _dac_pins(cs: str, refio: str, a: str, b: str, c: str, d: str) -> dict[str, str | None]:
-    return _DAC_COMMON | {"12": cs, "26": refio, "1": a, "3": a, "8": b, "6": b, "17": c, "19": c, "24": d, "22": d}
+def _dac_pins(cs: str, refio: str, a: str, b: str, c: str, d: str, dvdd: str = "+5V_FIB") -> dict[str, str | None]:
+    return _DAC_COMMON | {"30": dvdd, "12": cs, "26": refio, "1": a, "3": a, "8": b, "6": b, "17": c, "19": c, "24": d, "22": d}
 
 
 def _tmux_pins(a: str, b: str, c: str | None, d: str | None) -> dict[str, str | None]:
@@ -121,9 +121,9 @@ IC_PINS: dict[str, tuple[str, dict[str, str | None]]] = {
     # Task 5d (ruling 178): the third DAC, A = the lever's position, B = the button's levels,
     # C and D spare (each OUT on its own SENSEP, powered at midscale by the firmware), and its
     # gate switch, channels 3 and 4 unused.
-    "U116": ("DAC81404RHBT", {k: (v.replace("A_C_SPARE_DACO", "DAC2_C_SPARE").replace("A_D_SPARE_DACO", "DAC2_D_SPARE") if v else v)
-                              for k, v in _dac_pins("DAC_CS2", "DAC2_REFIO", "A_LEVER_DACO", "A_BUTTON_DACO",
-                                                    "A_C_SPARE_DACO", "A_D_SPARE_DACO").items()}),
+    # Fix round 1 (ruling 178 (i)): U116's DVDD on +5V, not +5V_FIB (F6's spare-fit floor).
+    "U116": ("DAC81404RHBT", _dac_pins("DAC_CS2", "DAC2_REFIO", "A_LEVER_DACO", "A_BUTTON_DACO",
+                                       "DAC2_C_SPARE", "DAC2_D_SPARE", dvdd="+5V")),
     "U117": ("TMUX6234PWR", _tmux_pins("A_LEVER", "A_BUTTON", None, None)),
     # 74HCT123 SO16 (Nexperia 74HC_HCT123 Rev. 10, Table 2 p.4; Fig 13 p.15): unit 1 on HUB_RX,
     # unit 2 on the heartbeat; A low, B the trigger, RD on the power-up RC, CEXT pins on GND.
@@ -267,7 +267,8 @@ PASSIVES: dict[str, tuple[str, set[str]]] = {
 DECOUPLING: dict[tuple[str, str], dict[str, int]] = {
     ("+12V", "AGND"): {"100nF": 7, "10uF": 1},      # U80, U81, U116 AVDD, U83, U88, U89, U117; one bulk
     ("-12V", "AGND"): {"100nF": 7, "10uF": 1},
-    ("+5V_FIB", "DGND"): {"100nF": 4, "10uF": 1},   # U80, U81, U116 DVDD, U90; U79 input (U86's C214 burned, Task 5b)
+    ("+5V_FIB", "DGND"): {"100nF": 3, "10uF": 1},   # U80, U81 DVDD, U90; U79 input (U86's C214 burned, Task 5b)
+    ("+5V", "DGND"): {"100nF": 1},                  # U116 DVDD (fix round 1, ruling 178 (i))
     ("+5V_FIB", "AGND"): {"100nF": 1, "10uF": 1},   # U82 VCC
     ("+3V3_FIB", "DGND"): {"100nF": 13, "10uF": 2, "4.7uF": 1},   # Task 5d: + U116 IOVDD
     ("+1V1_FIB", "DGND"): {"100nF": 3, "4.7uF": 1},

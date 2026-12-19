@@ -162,6 +162,12 @@ RCF_R_VALUE = "10k"
 RCF_CA_VALUE = "2.2nF C0G"   # Ra/Rb node to the output
 RCF_CB_VALUE = "1nF C0G"     # + input to AGND
 RCF_OPAMP_VALUE = "OPA4192IDR"
+# Rev B three-sided Task 5d (ruling 178 (a), (b)), restated from the ruling (not imported): the
+# lever's and the button's reconstruction, the joysticks' Sallen-Key values, on units 1 and 2 of
+# one OPA4192 (U118): (unit, +, -, out). Units 3 and 4 are tied off: + on AGND, - on the output,
+# on their own net. The stage's input is Ra alone, besides the gate switch's D pin.
+LEVER_BUTTON_SK = {"A_LEVER": ("1", "3", "2", "1"), "A_BUTTON": ("2", "5", "6", "7")}
+LEVER_BUTTON_SPARE = {"RCF5D_SPARE3_FB": ("10", "9", "8"), "RCF5D_SPARE4_FB": ("12", "13", "14")}
 
 
 def _inn_net(name: str) -> str:
@@ -630,6 +636,47 @@ def _check_reconstruction_sallen_key(nets: dict[str, list[Node]], values: dict[s
     )
 
 
+def _check_lever_button_sallen_key(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
+    """Task 5d fix round 1 (the reviewer's minor): `A_LEVER_DAC` -> `A_LEVER` and `A_BUTTON_DAC` ->
+    `A_BUTTON` through the joysticks' unity-gain Sallen-Key (Ra, Rb 10k; Ca 2.2nF C0G from SKN to
+    the output; Cb 1nF C0G from SKP to AGND), each on its own unit of one OPA4192, pin by pin; the
+    `_DAC` net carries Ra and the gate switch alone; the quad's units 3 and 4 tied off."""
+    quads = set()
+    for name, (_unit, plus, minus, outp) in LEVER_BUTTON_SK.items():
+        dac, skn, skp, out = f"{name}_DAC", f"{name}_SKN", f"{name}_SKP", name
+        for net in (dac, skn, skp, out):
+            check(net in nets, f"missing net: {net!r} ({name}'s reconstruction filter)")
+        for a, b in ((dac, skn), (skn, skp)):
+            r = _find_bridging_resistor(nets, a, b)
+            check(values.get(r) == RCF_R_VALUE, f"{name}: Sallen-Key resistor {r} ({a} -> {b}) should be {RCF_R_VALUE!r}, found {values.get(r)!r}")
+        ca = {n.ref for n in nets[skn] if n.ref.startswith("C")} & {n.ref for n in nets[out] if n.ref.startswith("C")}
+        check(len(ca) == 1 and values.get(next(iter(ca))) == RCF_CA_VALUE,
+              f"{name}: expected one {RCF_CA_VALUE!r} from {skn} to {out}, found {sorted((c, values.get(c)) for c in ca)}")
+        cb = {n.ref for n in nets[skp] if n.ref.startswith("C")} & {n.ref for n in nets["AGND"] if n.ref.startswith("C")}
+        check(len(cb) == 1 and values.get(next(iter(cb))) == RCF_CB_VALUE,
+              f"{name}: expected one {RCF_CB_VALUE!r} from {skp} to AGND, found {sorted((c, values.get(c)) for c in cb)}")
+        amp = [n for n in nets[skp] if values.get(n.ref) == RCF_OPAMP_VALUE]
+        check(len(amp) == 1 and amp[0].pin == plus, f"{skp}: expected one {RCF_OPAMP_VALUE} + input on pin {plus}, found {amp}")
+        ref = amp[0].ref
+        follower = {n.pin for n in nets[out] if n.ref == ref}
+        check(follower == {minus, outp}, f"{out}: expected {ref} pins {sorted({minus, outp})} (output and - input, a follower), found {sorted(follower)}")
+        ra = _find_bridging_resistor(nets, dac, skn)
+        stage = {(n.ref, n.pin) for n in nets[dac] if values.get(n.ref) != "TMUX6234PWR"}
+        check(stage == {(ra, next(n.pin for n in nets[dac] if n.ref == ra))},
+              f"{dac}: expected Ra ({ra}) and the gate switch alone, found {sorted(stage)}")
+        quads.add(ref)
+    check(len(quads) == 1, f"the lever's and the button's Sallen-Keys sit on {sorted(quads)}, expected one OPA4192")
+    (quad,) = quads
+    for fb, (plus, minus, outp) in LEVER_BUTTON_SPARE.items():
+        check({n.pin for n in nets.get(fb, []) if n.ref == quad} == {minus, outp} and len(nets.get(fb, [])) == 2,
+              f"{quad}: unit with pins {minus}/{outp} is not tied to its own output net {fb!r}")
+        check(any(n.ref == quad and n.pin == plus for n in nets["AGND"]), f"{quad}: spare unit's + pin ({plus}) is not on AGND")
+    return (
+        f"A_LEVER, A_BUTTON: the joysticks' Sallen-Key (10k/10k, 2.2nF/1nF C0G) on units 1, 2 of {quad}, "
+        f"Ra alone on each _DAC net besides the gate; units 3, 4 tied off."
+    )
+
+
 def _check_mic_4th_order(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
     """Each mic's own low-pass is 4th order: two CASCADED Sallen-Key sections (4 frequency-
     setting capacitors total), in series, on three DISTINCT op-amp units of ONE OPA4197xD
@@ -767,6 +814,7 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str],
     summary.append(_check_photodiode_tia_topology(nets, values, dnp_refs))
     summary.append(_check_mic_4th_order(nets, values))
     summary.append(_check_reconstruction_sallen_key(nets, values))
+    summary.append(_check_lever_button_sallen_key(nets, values))
     summary.append(_check_dac_inputs(nets, values))
     summary.append(_check_no_coax_side(nets, values))
 
@@ -1033,6 +1081,22 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str],
     vals2["J22"] = "Dual panel BNC: Microphone | Ambient"
     msg = _assert_fn_fails(_check_no_coax_side, good_nets, vals2, "J22", "J22 BNC body returns")
     results.append(f"J22 BNC body returns: caught -- {msg}")
+
+    # (T5d) Task 5d fix round 1: the lever's and the button's Sallen-Keys and U118's spare units.
+    lb = _check_lever_button_sallen_key
+    cb = next(n.ref for n in good_nets["A_BUTTON_SKP"] if n.ref.startswith("C"))
+    msg = _assert_fn_fails(lb, good_nets, dict(good_values) | {cb: "2.2nF C0G"}, RCF_CB_VALUE, f"{cb} (A_BUTTON's Cb) at 2.2nF")
+    results.append(f"A_BUTTON's Cb at the wrong value ({cb}): caught -- {msg}")
+    quad = next(n.ref for n in good_nets["A_LEVER_SKP"] if good_values.get(n.ref) == RCF_OPAMP_VALUE)
+    nets2 = _move_pin(good_nets, quad, "2", "A_LEVER", "A_LEVER_SKN")
+    msg = _assert_fn_fails(lb, nets2, good_values, "a follower", f"{quad} pin 2 (A_LEVER's - input) off its output")
+    results.append(f"A_LEVER's follower broken ({quad} pin 2 off A_LEVER): caught -- {msg}")
+    nets2 = _move_pin(good_nets, quad, "12", "AGND", "RCF5D_SPARE4_FB")
+    msg = _assert_fn_fails(lb, nets2, good_values, "RCF5D_SPARE4_FB", f"{quad} pin 12 (unit 4's +) on its output net")
+    results.append(f"{quad} unit 4's + off AGND: caught -- {msg}")
+    nets2 = _move_pin(good_nets, quad, "10", "AGND", "RCF5D_STRAY")
+    msg = _assert_fn_fails(lb, nets2, good_values, "pin (10) is not on AGND", f"{quad} pin 10 (unit 3's +) floating")
+    results.append(f"{quad} unit 3's + off AGND, floating: caught -- {msg}")
 
     return results
 

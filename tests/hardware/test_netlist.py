@@ -5072,53 +5072,71 @@ def test_fib_fuse_margin_fires_on_an_unpriced_ic(nodes, values, params):
         _check_fib_fuse_margin(bad, dict(values) | {"U9999": "SN74AHCT541PW"}, params)
 
 
-def _check_fib_spares_fitted(nodes, values, params) -> dict:
-    """Task 5b item 4 (ruling 162 (e)): the spare fiber positions are DNP and out of the budget. If
-    every one were fitted: F6 still holds its 1.5x floor (fix round 1, the controller's ruling:
-    a spare must be fittable without a re-budget), the recorded figures, and +5V_FIB's R_1max
-    corner still over the reward enable's trip top."""
-    sp, b = params["fiber_spares"], params["plus5v_fib_budget"]
+def _fib_spares_fitted_figures(nodes, values, params) -> tuple[float, float, float]:
+    """+5V_FIB's maximum, F6's margin and the R_1max corner with every spare fiber position fitted."""
     got = _fib_budget(nodes, values, params, fitted=True)
     i_max = got["p5v_fib"][1]
     iso = _check_fib_branch_isolated_from_plus5v(nodes, values, params)
     margin = _fuse_hold_at(params, POLYFUSE_PARAMS[values[iso["fuse"]]], FUSE_AMBIENT_C) * 1e3 / i_max
-    corner = _fib_window(params, i_max, r1max=True)[0]
-    # Task 5d: the recorded figures are checked first, so they stay current while the floor below
-    # is under review (test_fib_spares_fitted, ruling 178 (g)).
+    return i_max, margin, _fib_window(params, i_max, r1max=True)[0]
+
+
+def _check_fib_spares_fitted_recorded(nodes, values, params) -> None:
+    """Task 5d fix round 1 (the reviewer's finding 3): [fiber_spares]' recorded all-fitted figures,
+    checked on their own so a stale figure and a broken floor are told apart."""
+    sp = params["fiber_spares"]
+    i_max, margin, corner = _fib_spares_fitted_figures(nodes, values, params)
     assert (round(i_max, 2), round(margin, 3), round(corner, 3)) == (
         sp["all_fitted_p5v_fib_max_ma"], sp["all_fitted_f6_margin"], sp["all_fitted_r1max_corner_v"]), (
         f"[fiber_spares] all_fitted_* are stale: {i_max:.2f} mA, {margin:.3f}x, {corner:.3f} V")
+
+
+def _check_fib_spares_fitted(nodes, values, params) -> dict:
+    """Task 5b item 4 (ruling 162 (e)): the spare fiber positions are DNP and out of the budget. If
+    every one were fitted: F6 still holds its 1.5x floor (fix round 1, the controller's ruling:
+    a spare must be fittable without a re-budget), and +5V_FIB's R_1max corner is still over the
+    reward enable's trip top. Since Task 5d fix round 1 (ruling 178 (i)) it holds with U116's DVDD
+    on +5V: 1.509x."""
+    b = params["plus5v_fib_budget"]
+    i_max, margin, corner = _fib_spares_fitted_figures(nodes, values, params)
     assert margin >= b["f6_margin_floor"], (
         f"every spare fitted: {i_max:.1f} mA, F6 at {margin:.3f}x, under its {b['f6_margin_floor']}x floor")
-    assert margin > 1.0, f"every spare fitted: {i_max:.0f} mA trips F6 ({margin:.2f}x)"
     trip_hi = params["reward_enable"]["trip_v"][FIB_RAIL][1]
     assert corner > trip_hi, f"every spare fitted: {FIB_RAIL} falls to {corner:.3f} V, under the {trip_hi} V trip top"
     return {"margin": margin, "corner": corner}
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "Task 5d (ruling 178 (g), open): the third DAC's 8.44 mA on +5V_FIB leaves F6 at 1.490x with every "
-    "spare fitted, under the 1.5x floor; awaiting the controller's ruling. strict: passing again fails."))
 def test_fib_spares_fitted(nodes, values, params):
     got = _check_fib_spares_fitted(nodes, values, params)
     assert got["margin"] >= 1.5
 
 
+def test_fib_spares_fitted_recorded(nodes, values, params):
+    _check_fib_spares_fitted_recorded(nodes, values, params)
+
+
 def test_fib_spares_fitted_fires_on_the_reward_drive(nodes, values, params):
     """The spare ST transmitter at the reward-class 43 ohm (Task 5b item 4): 662.47 mA fitted, F6 1.457x
-    (670.91 mA, 1.438x since Task 5d). The recorded figures are set to match, so the floor is what fires."""
-    bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
-    bad["fiber_spares"] |= {"all_fitted_p5v_fib_max_ma": 670.91, "all_fitted_f6_margin": 1.438,
-                            "all_fitted_r1max_corner_v": 4.736}
-    with pytest.raises(AssertionError, match=r"every spare fitted: 670\.9 mA, F6 at 1\.438x, under its 1\.5x floor"):
-        _check_fib_spares_fitted(nodes, dict(values) | {"R346": "43"}, bad)
+    (670.91 mA, 1.438x in Task 5d; 662.91 mA, 1.456x since its fix round 1 moved U116's DVDD to +5V)."""
+    with pytest.raises(AssertionError, match=r"every spare fitted: 662\.9 mA, F6 at 1\.456x, under its 1\.5x floor"):
+        _check_fib_spares_fitted(nodes, dict(values) | {"R346": "43"}, params)
+
+
+def test_fib_spares_fitted_fires_on_u116_dvdd_back_on_fib(nodes, values, params):
+    """Control for ruling 178 (i): U116's DVDD back on +5V_FIB (Task 5d as committed, 6d0ea7c) puts
+    its 8 mA through F6: 647.59 mA with every spare fitted, 1.490x, under the floor."""
+    bad = {k: list(v) for k, v in nodes.items()}
+    bad["+5V"] = [n for n in bad["+5V"] if not (n[0] == "U116" and n[1] == "30")]
+    bad[FIB_RAIL] = bad[FIB_RAIL] + [n for n in nodes["+5V"] if n[0] == "U116" and n[1] == "30"]
+    with pytest.raises(AssertionError, match=r"every spare fitted: 647\.6 mA, F6 at 1\.490x, under its 1\.5x floor"):
+        _check_fib_spares_fitted(bad, values, params)
 
 
 def test_fib_spares_fitted_fires_on_a_stale_figure(nodes, values, params):
     bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
     bad["fiber_spares"]["all_fitted_f6_margin"] = 1.6
     with pytest.raises(AssertionError, match=r"all_fitted_\* are stale: \d+\.\d\d mA, 1\.\d\d\dx"):
-        _check_fib_spares_fitted(nodes, values, bad)
+        _check_fib_spares_fitted_recorded(nodes, values, bad)
 
 
 def test_fib_budget_leaves_the_spares_out(nodes, values, params):
@@ -5290,6 +5308,12 @@ def _check_plus5v_budget(nodes, values, params) -> dict:
     corner = sup["v_v"][0] - b["rail_max_a"] * r1
     assert round(corner, 3) == sup["plus5v_r1max_corner_v"], f"[external_supply_5v] plus5v_r1max_corner_v is stale: {corner:.3f}"
     assert corner > trip_hi, f"+5V at {fuse}'s R_1max falls to {corner:.3f} V, under the enable's {trip_hi} V"
+    # Task 5d fix round 1 (ruling 178 (i)): a DAC81404's DVDD on +5V stays inside its recommended
+    # range at the rail's top and at F4's R_1max corner.
+    d_lo, d_hi = params["hub_dac"]["dvdd_v"]
+    for ref in sorted({r for r, *_ in nodes["+5V"] if values.get(r) == "DAC81404RHBT"}):
+        assert d_lo <= corner and hi <= d_hi, (
+            f"{ref} DVDD on +5V: {corner:.3f}-{hi:.3f} V leaves its {d_lo}-{d_hi} V range")
     return {"plus5v_v": (lo, hi), "r1max_corner": corner}
 
 
@@ -5311,13 +5335,22 @@ def test_plus5v_budget_fires_on_d3_back(nodes, values, params):
         _check_plus5v_budget(nodes, dict(values) | {"Q10": "SS14"}, params)
 
 
+def test_plus5v_budget_fires_on_a_dac_dvdd_out_of_range(nodes, values, params):
+    """Control: with DVDD's recommended minimum at 4.8 V, U116 on +5V's 4.749 V corner fails."""
+    bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
+    bad["hub_dac"]["dvdd_v"] = [4.8, 5.5]
+    with pytest.raises(AssertionError, match=r"U116 DVDD on \+5V: 4\.749-5\.100 V leaves its 4\.8-5\.5 V range"):
+        _check_plus5v_budget(nodes, values, bad)
+
+
 def test_plus5v_budget_fires_on_a_lossy_pfet(nodes, values, params):
-    """Q10 at 0.5 ohm hot, about D3's drop: +5V falls to 4.324 V, under the AHCT minimum."""
+    """Q10 at 0.5 ohm hot, about D3's drop: +5V falls to 4.316 V (4.324 V before Task 5d fix round 1
+    moved U116's DVDD onto +5V), under the AHCT minimum."""
     bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
     bad["sqd50p04"] |= {"rds_on_max_ohm_vgs_4v5": 0.5, "rds_hot_factor": 1.81}
     lo = bad["external_supply_5v"]["v_v"][0] - _rail_series_drop_v(bad, nodes, values)["+5V"][1]
     bad["external_supply_5v"]["plus5v_v"] = [round(lo, 3), bad["external_supply_5v"]["v_v"][1]]
-    with pytest.raises(AssertionError, match=r"\+5V falls to 4\.324 V, under the AHCT parts' 4\.5 V"):
+    with pytest.raises(AssertionError, match=r"\+5V falls to 4\.316 V, under the AHCT parts' 4\.5 V"):
         _check_plus5v_budget(nodes, values, bad)
 
 
@@ -5363,8 +5396,14 @@ def _check_plus5v_budget_led_figures(nodes, values, params) -> dict:
     assert b["logic_max_ma"] == pytest.approx(logic, abs=0.06), (
         f"[plus5v_budget] logic_max_ma {b['logic_max_ma']}: rev A's {b['logic_max_rev_a_ma']} mA plus {len(res)} "
         f"resistive loads at {b['logic_top_v']} V give {logic:.2f}")
-    rail_max = led_max + b["logic_max_ma"] + b["tmr_input_max_ma"]
-    rail_typ = led_typ + b["logic_typ_ma"] + b["tmr_input_typ_ma"]
+    # Task 5d fix round 1 (ruling 178 (i)): a DAC81404's DVDD moved off +5V_FIB onto +5V (U116), at
+    # [hub_dac] didd_max_ma each, typical = maximum as on +5V_FIB ([engineering judgment], ruling 159 (c)).
+    dacs = sorted({r for r, *_ in nodes["+5V"] if values.get(r) == "DAC81404RHBT"})
+    dvdd = len(dacs) * params["hub_dac"]["didd_max_ma"]
+    assert b["dac_dvdd_refs"] == dacs and b["dac_dvdd_ma"] == pytest.approx([dvdd, dvdd], abs=0.006), (
+        f"[plus5v_budget] dac_dvdd_*: the netlist has {dacs} on +5V, {dvdd:.1f} mA")
+    rail_max = led_max + b["logic_max_ma"] + b["tmr_input_max_ma"] + b["dac_dvdd_ma"][1]
+    rail_typ = led_typ + b["logic_typ_ma"] + b["tmr_input_typ_ma"] + b["dac_dvdd_ma"][0]
     assert b["rail_max_a"] == pytest.approx(rail_max / 1e3, abs=6e-4), (
         f"[plus5v_budget] rail_max_a {b['rail_max_a']}: the drop is evaluated at {rail_max / 1e3:.4f} A")
     each = sorted({round(h, 2) for _l, h in bounds.values()})
@@ -5384,8 +5423,9 @@ def test_plus5v_budget_led_figures(nodes, values, params):
 
 
 def test_plus5v_budget_led_figures_fire_on_the_d3_era_resistor(nodes, values, params):
-    """R179 back at 237 R, D3's value: 16.3 mA best case, outside the 257.1-291.4 R window."""
-    with pytest.raises(AssertionError, match=r"R179 \(237 R\) is outside its window 257\.1-291\.4 R"):
+    """R179 back at 237 R, D3's value: 16.3 mA best case, outside the 257.1-291.3 R window
+    (291.4 R before Task 5d fix round 1 put U116's 8 mA on +5V)."""
+    with pytest.raises(AssertionError, match=r"R179 \(237 R\) is outside its window 257\.1-291\.3 R"):
         _check_plus5v_budget_led_figures(nodes, dict(values) | {"R179": "237"}, params)
 
 
@@ -5398,7 +5438,7 @@ def test_plus5v_budget_logic_share_fires_on_a_stiffer_pullup(nodes, values, para
 def test_plus5v_budget_led_figures_fire_on_a_stale_rail(nodes, values, params):
     bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
     bad["plus5v_budget"]["rail_max_ma"] = 642.2
-    with pytest.raises(AssertionError, match=r"rail_max_ma = 642\.2 but the netlist gives 610\.4"):
+    with pytest.raises(AssertionError, match=r"rail_max_ma = 642\.2 but the netlist gives 618\.38"):
         _check_plus5v_budget_led_figures(nodes, values, bad)
 
 

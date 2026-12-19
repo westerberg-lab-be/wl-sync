@@ -498,7 +498,7 @@ by this section, the part the BOMs order (1206L110THYR), since task 13's check a
 v_nom_v = 5.0
 tol_v = 0.10
 v_v = [4.90, 5.10]
-i_min_a = 1.5                    # from 0 to at least 1.5 A: [plus5v_budget] 0.610 A + [plus5v_fib_budget] 0.498 A = 1.109 A, 1.35x (0.552 A, 1.29x, before Task 5b)
+i_min_a = 1.5                    # from 0 to at least 1.5 A: [plus5v_budget] 0.618 A + [plus5v_fib_budget] 0.499 A = 1.117 A, 1.34x (Task 5d fix round 1; 1.109 A, 1.35x before) (0.552 A, 1.29x, before Task 5b)
 # The supply's current limit (ruling 161 (m), Task 6 concern 7; fix round 1 per the controller): a
 # foldback or hiccup limit, whose average current into a short is at most [sqd50p04]
 # steady_short_max_a, 1.2 A, the steady body-diode current Q9 and Q10 carry from 85 C on 1 in^2 of
@@ -530,25 +530,25 @@ fet_short_ambient_c = 85.0
 envelope_v = [4.90, 5.10]
 envelope_nom_v = 5.0
 # The rails that follow at the rating, V [min, max], reproduced by tests/hardware/test_netlist.py:
-#   +5V     = [4.90 - 0.610 A x (F4 R_min 0.040 + Q10 0.019 x 1.81 hot), 5.10]: no drop at no load
+#   +5V     = [4.90 - 0.618 A x (F4 R_min 0.040 + Q10 0.019 x 1.81 hot), 5.10]: no drop at no load
 #   +5V_FIB = [4.90 - 0.5523 A x (F6 R_min 0.040 + Q9 0.019 x 1.81 hot), 5.10]
-plus5v_v = [4.855, 5.10]
-plus5v_fib_v = [4.862, 5.10]     # Task 5d: 4.863 before (U116, R359)
+plus5v_v = [4.854, 5.10]
+plus5v_fib_v = [4.863, 5.10]     # Task 5d: 4.862 with U116's DVDD on +5V_FIB; back to 4.863 since its fix round 1
 # The one-hour corner: for up to an hour after reflow or a trip, a polyfuse may sit at its R_1max,
-# 0.210 ohm ([polyfuse_1206l110thyr]). Then +5V can fall to 4.90 - 0.610 x (0.210 + 0.034) = 4.751 V (over the AHCT 4.5 V and the enable's 4.594 V: the reward
+# 0.210 ohm ([polyfuse_1206l110thyr]). Then +5V can fall to 4.90 - 0.618 x (0.210 + 0.034) = 4.749 V (4.751 V before Task 5d fix round 1; over the AHCT 4.5 V and the enable's 4.594 V: the reward
 # stays available), and +5V_FIB to 4.90 - 0.4983 x (0.210 + 0.034) = 4.778 V (over the enable's
 # 4.717 V trip top since fix round 1: the reward stays available; over the HFBR receivers' 4.75 V
 # by 28 mV; task 5b: 4.765 V and 15 mV before the hub link left +5V_FIB). Since fix round 1 +5V_FIB's availability is designed to this corner, not reported:
 # test_fib_fuse_margin asserts it. At every in-service corner of the rating +5V_FIB is then out of
 # the enable's window, over its top, so the trip needs no hysteresis there (the controller's fix
 # round 1 minor); the window is crossed only on the way up and down.
-plus5v_r1max_corner_v = 4.751
-plus5v_fib_r1max_corner_v = 4.776   # Task 5d: 4.778 before; over the HFBR receivers' 4.75 V by 26 mV
+plus5v_r1max_corner_v = 4.749     # Task 5d fix round 1: 4.751 before U116's DVDD (8 mA) moved onto +5V
+plus5v_fib_r1max_corner_v = 4.778   # Task 5d: 4.776 with U116's DVDD on +5V_FIB; 4.778 again since its fix round 1; over the HFBR receivers' 4.75 V by 28 mV
 # Brown-out residual (ruling 161 (c), kept as the controller asked): the enable's +5V trip low end,
 # 4.466 V, is under the AHCT parts' 4.5 V minimum. In a brown-out that holds +5V between 4.466 and
 # 4.5 V, U10 runs under its recommended VCC while the enable is still released. With the supply at
 # its rating +5V never sits there: its minimum, 4.855 V, is 355 mV over 4.5 V, and the R_1max
-# corner, 4.751 V, 251 mV over (with D3 the minimum was 104 mV over and the corner 5 mV under).
+# corner, 4.749 V, 249 mV over (with D3 the minimum was 104 mV over and the corner 5 mV under).
 # Since Q10 the trip could move up over 4.5 V and close the residual; that is [reward_enable]'s,
 # not done here, and ruling 161 (m)'s +5V_FIB path does not touch it (Task 6 concern 8).
 feeds = ["ruling 161", "fab/README.md item 10", "Task 6"]
@@ -575,7 +575,7 @@ led_source_count = 1             # R179 274 R (237 R with D3), sourced by U10/U7
 #   typ   = (5.00 - drop_typ - V_F typ 1.52 - V_OL max 0.44 (or 0.70)) / R
 # drop = F4 + Q10 at rail_max_a, iterated to it: 0.0317 typ, 0.0453 max (with D3: SS14 at its
 # 450 mA estimate, 0.35 typ / 0.42 max, + F4: 0.376 / 0.446).
-led_max_ma_each = [12.81, 14.08]          # 301 R sunk, 274 R sourced (with D3: 249 R 14.09, 237 R 14.81)
+led_max_ma_each = [12.81, 14.07]          # 301 R sunk, 274 R sourced (14.08 before Task 5d fix round 1) (with D3: 249 R 14.09, 237 R 14.81)
 led_max_ma = 334.4                        # 25 x 12.814 + 14.076 = 334.42 (367.2 with D3)
 led_typ_ma = 259.9                        # 25 x 9.994 + 10.030 = 259.89 (277.6 with D3)
 # Everything else on +5V, carried from rev A as an upper bound: audit-handoff.md's split of
@@ -600,15 +600,20 @@ logic_typ_ma = 70.3
 # upper bound; rev B's ISO_5V loses U64's VDD2 side and gains D47's 4.4 mA.
 tmr_input_typ_ma = 83.0
 tmr_input_max_ma = 120.0
-rail_typ_ma = 413.2                       # 259.9 + 70.3 + 83.0 (430.9 with D3)
-rail_max_ma = 610.4                       # 334.4 + 156.0 + 120.0 (609.4 with logic at 155.0; 642.2 with D3)
-rail_max_a = 0.610                        # the current the series drop is evaluated at (0.609 before fix round 1, 0.643 with D3)
+# Task 5d fix round 1 (ruling 178 (i), 2026-12-19): the third DAC81404's DVDD (U116 pin 30) moved
+# here from +5V_FIB, so a fiber spare stays fittable inside F6's 1.5x floor. [hub_dac] didd_max_ma,
+# 8 mA (SLASEH2A p.12), typical = maximum as on +5V_FIB ([engineering judgment], ruling 159 (c)).
+dac_dvdd_refs = ["U116"]
+dac_dvdd_ma = [8.0, 8.0]
+rail_typ_ma = 421.2                       # 259.9 + 70.3 + 83.0 + 8.0 (413.2 before Task 5d fix round 1; 430.9 with D3)
+rail_max_ma = 618.4                       # 334.4 + 156.0 + 120.0 + 8.0 (610.4 before Task 5d fix round 1; 609.4 with logic at 155.0; 642.2 with D3)
+rail_max_a = 0.618                        # the current the series drop is evaluated at (0.609 before fix round 1, 0.643 with D3)
 # F4 (1206L110THYR, [polyfuse_1206l110thyr], the 2022 sheet): hold at FUSE_AMBIENT_C 35 C,
 # interpolated between its 20 C (1.10 A) and 40 C (0.92 A) columns: 1.10 - 0.18 x 15/20 =
 # 0.965 A. (Task 13 first used the older 1206L110-C sheet's 23 C column: 0.973 A, 1.52x.)
 # test_netlist.py checks f4_hold_35c_a against its own interpolation of that table.
 f4_hold_35c_a = 0.965
-f4_margin = 1.58                          # 0.965 / 0.61042 (1.58 at 0.60942, 1.50 with D3 at 0.64215)
+f4_margin = 1.56                          # 0.965 / 0.61838 (1.58 at 0.61042 before Task 5d fix round 1; 1.58 at 0.60942, 1.50 with D3 at 0.64215)
 f4_rerated = false
 # Task 5 (ruling 160, 2026-12-16) on +5V, against the maxima above (rail_max_ma stands): added
 # U98 (SN74AHCT540, ICC 0.04 mA), U102 (LM339B, IQ 1.2 mA, SLCS006Z p.7), the LM4040's bias
@@ -628,18 +633,19 @@ f4_rerated = false
 # R179 (U65's sourced stim LED, task 4): 8 mA guardbanded floor to 15 mA absolute maximum.
 # With Q10 (ruling 161 (l)):
 #   window: (5.10 - 0.0317 - 1.25) / (0.015 x 0.99) = 257.1 R  to  (4.90 - 0.0453 - 1.80 - 0.70) /
-#   (0.008 x 1.01) = 291.4 R. 237 R is out (16.3 mA best case); 274 R (E96), near the window's
+#   (0.008 x 1.01) = 291.4 R (291.3 R since Task 5d fix round 1: U116's 8 mA on +5V, the drop
+#   0.0460 V max; the sunk window's top 323.6 -> 323.5 R, R179's best 14.08 -> 14.07 mA). 237 R is out (16.3 mA best case); 274 R (E96), near the window's
 #   geometric middle: worst (4.90 - 0.0453 - 2.50) / (274 x 1.01) = 8.51 mA, best 3.818 / (274 x
 #   0.99) = 14.08 mA. The 25 sunk LEDs' window is 257.1 to (4.90 - 0.0453 - 2.24) / 0.00808 =
 #   323.6 R: 301 R, the ISO_5V LEDs' value, 8.60 to 12.81 mA.
 # With D3 (task 13): worst (4.90 - 0.446 - 1.80 - 0.70) / (237 x 1.01) = 8.16 mA, best (5.10 - 0.376
 # - 1.25) / (237 x 0.99) = 14.81 mA, window 234.0 to 241.9 R.
-r179_window_ohm = [257.1, 291.4]          # 274 R (237 R and [234.0, 241.9] with D3)
+r179_window_ohm = [257.1, 291.3]          # 274 R (237 R and [234.0, 241.9] with D3)
 r179_worst_ma = 8.51
-sink_window_ohm = [257.1, 323.6]          # 301 R
+sink_window_ohm = [257.1, 323.5]          # 301 R
 # A corner outside the method above, reported and not designed to: F4 at 1206L110THYR's R_1max
-# 0.210 ohm, up to an hour after reflow or a trip, drop 0.610 x 0.244 = 0.149 V: R179 8.13 mA, the
-# 301 R LEDs 8.26 mA, both over 8 mA. (With D3, R179 7.71 mA; and SS14 at its 1.0 A maximum, 0.50 V,
+# 0.210 ohm, up to an hour after reflow or a trip, drop 0.618 x 0.244 = 0.151 V: R179 8.13 mA, the
+# 301 R LEDs 8.25 mA (8.26 at 0.610 A), both over 8 mA. (With D3, R179 7.71 mA; and SS14 at its 1.0 A maximum, 0.50 V,
 # R179 7.83 mA. That corner went with D3.)
 r179_worst_post_reflow_ma = 8.13
 feeds = ["M7", "F1", "F5"]
@@ -655,7 +661,8 @@ this section was derived at, with the same maximum, so every figure here stands.
 2026-12-19, ruling 161 (l): Q10 in D3's place; the rail's maximum was 609 mA and F4 held 1.58x.
 The envelope is still 5.0 V +-2 %; the rating, 5.0 V +-1 %, lies inside it. Since ruling 161 (m) the
 rating is 5.0 V +-2 %, the envelope itself. Fix round 1: the logic share re-derived at 5.10 V,
-156 mA, so the rail's maximum is 610.4 mA; F4 still 1.58x.]
+156 mA, so the rail's maximum is 610.4 mA; F4 still 1.58x. Task 5d fix round 1 (ruling 178 (i)): U116's
+DVDD, 8 mA, moved here from +5V_FIB (dac_dvdd_ma): the rail's maximum is 618.4 mA, F4 1.56x.]
 Rev B three-sided, Task 3 (2026-12-16): U74 channel 3 now drives BARCODE_CAM through R279 (47
 ohm) into the camera PC's DAQ. The load is AC-coupled in effect: a DAQ input draws no DC from a
 0 to 5 V logic line, and the buffer's quiescent current is the same with or without it. As a
@@ -1130,12 +1137,12 @@ rated_voltage_v = 60.0
 # ground (parametric-audit.md, the ruling that the shield bonds through the metal shell). Five
 # positions, all used. tests/hardware/test_netlist.py test_m12_contact_current checks J1 against it.
 pin_map = { "1" = "P12_RAW", "2" = "N12_RAW", "3" = "P5_RAW", "4" = "AGND", "5" = "AGND" }
-# Pin 3 carries both +5 V branches: [plus5v_budget] 610.4 mA (609.4 before fix round 1, 642.2 with D3) + [plus5v_fib_budget] 498.25 mA
+# Pin 3 carries both +5 V branches: [plus5v_budget] 618.4 mA (610.4 before Task 5d fix round 1, 609.4 before Task 6 fix round 1, 642.2 with D3) + [plus5v_fib_budget] 498.69 mA (498.25 before Task 5d)
 # = p5_contact_ma 1108.6 mA (552.3 mA of +5V_FIB, 1162.7 in all, before Task 5b moved the hub link to the AFBR pair). The
 # ground pins are checked as if one carried every return (1.72 A; 1.78 A before Task 5b). [engineering judgment] the
 # fuses' 1.5x floor.
 contact_margin_floor = 1.5
-p5_contact_ma = 1117.09          # Task 5d: + U116 and R359 on +5V_FIB (1108.6 before)
+p5_contact_ma = 1117.09          # Task 5d: + U116 and R359 (1108.6 before); its fix round 1 only moves U116's DVDD between the two branches
 contact_plating = "Au over CuZn"
 standard = "IEC 61076-2-101"
 feeds = ["R1"]
@@ -2418,7 +2425,7 @@ overrange_v = [-6.0, 6.0]
 headroom_v = 1.5                 # p.8, to AVSS and AVDD for 5.5 V < AVDD, +-15 mA
 avdd_v = 12.0                    # +12V and -12V (AMD2 section 8: the budgets take the DACs)
 avss_v = -12.0
-dvdd_v = [4.5, 5.5]              # p.6, recommended; DVDD on +5V_FIB
+dvdd_v = [4.5, 5.5]              # p.6, recommended; DVDD on +5V_FIB (U80, U81) and on +5V (U116, Task 5d fix round 1)
 iovdd_v = [1.7, 5.5]             # IOVDD on +3V3_FIB
 tue_pct_fsr = 0.05               # p.7, bipolar ranges, -40..125 C
 offset_error_pct_fsr = 0.05      # p.7
@@ -2753,26 +2760,35 @@ feeds = ["Task 5c fix round 1 (ruling 177)", "Task 5d (ruling 178)", "firmware p
 # test_button_levels re-derives every figure.
 #
 # The button's levels at the DAC [engineering judgment, chosen here]: not measured is the hub
-# channels' sentinel, -5.0 V, so the hardware forces it whatever U78 does (the gate's selects are
-# LINK_VALID alone, which falls with U78's heartbeat or the hub's link; U78 off or in reset takes
-# the heartbeat with it); the firmware writes it too while hub bit 9 is set. Released +2.0 V and
+# channels' sentinel, -5.0 V. The hardware forces it in three cases only: U78 off or in reset (its
+# heartbeat stops), the hub's link lost, and +5V_FIB off (U90 unpowered); in each LINK_VALID is
+# low and the gate (selects on LINK_VALID alone) puts the sentinel on the line. Hub bit 9 (the
+# button not measured, with the link up) is firmware-forced: the firmware writes -5.0 V while it
+# is set, and no hardware enforces it (fix round 1). Released +2.0 V and
 # pressed +4.5 V: both positive, so 0 V (an unpowered board, every output within a diode drop of
 # its unpowered rails) is never a valid level and reads as not measured.
 button_levels_v = { not_measured = -5.0, released = 2.0, pressed = 4.5 }
 # The engine's thresholds, volts at the NI (both readers): v < +1.0 not measured; +1.0 <= v <= +3.25
 # released; v > +3.25 pressed. A class change is accepted on 2 consecutive samples that agree
 # (an edge's transit through the released band is under one sample, below).
+# +3.25 V is the midpoint of released (+2.0) and pressed (+4.5), so each valid level clears it
+# by 1.25 V (fix round 1).
 threshold_not_measured_v = 1.0
 threshold_pressed_v = 3.25
 guard_v = 0.25                   # [engineering judgment]: every worst-case window clears its thresholds by this
 not_measured_max_v = -4.90       # [hub_dac] threshold_v: the sentinel also reads as every hub channel's
 board_off_max_v = 0.7            # [engineering judgment]: an unpowered OPA4192's output, one diode drop
 engine_samples_to_accept = 2
-# The task PC's reader: the PCIe-6343, ruled by the PXIe-6343 specification in prefab (the same
-# analog front end; NI_PXIe-6343_specs_2026-01-12.pdf, sha256 9c594e57...87b3), p.11 Table 3 at
+# The task PC's reader: the PCIe-6343, ruled by the PXIe-6343 specification in prefab, a stand-in
+# [engineering judgment]: the same X Series analog front end is taken to hold, and no PCIe-6343
+# sheet is in prefab (NI_PXIe-6343_specs_2026-01-12.pdf, sha256 9c594e57...87b3), p.11 Table 3 at
 # +-5 V, and its equation with [ni_x_ai]'s temperatures (1 C from internal, 10 C from external
 # calibration). One reading: 5 V x (72 + 7.3 x 1 + 5 x 10) ppm + 5 V x (13 + 23 x 1 + 60) ppm
 # + 3 x 135 uV = 1,531.5 uV (Table 3's 1,130 uV averages 10,000 readings).
+# CONFIGURATION OBLIGATION (task PC, fix round 1): AI6 and AI9 are read on the +-5 V range. At
+# +-10 V (Table 3: 65 ppm, 13 ppm, 23 ppm/C, 270 uV) one reading is 10 V x (65 + 7.3 + 50) ppm +
+# 10 V x (13 + 23 + 60) ppm + 3 x 270 uV = 2,993 uV, about 1.5 mV wider a side: the windows still
+# clear their thresholds by more than guard_v, so the wrong range degrades but does not fail.
 tpc_residual_gain_error_ppm_5v = 72.0
 tpc_residual_offset_error_ppm_5v = 13.0
 tpc_offset_tempco_ppm_per_c_5v = 23.0
@@ -3276,18 +3292,20 @@ switch = "U104"
 inside = { R280 = "U78", R305 = "U90", R306 = "U90", R308 = "U90" }
 p3v3_fib_typ_v = 3.3
 p3v3_fib_ma = { L3 = [21.000, 31.000], L4 = [20.000, 30.000], R280 = [0.000, 0.000], R283 = [0.000, 0.340], R284 = [0.000, 0.340], R285 = [0.000, 0.340], R314 = [0.000, 0.189], R315 = [0.000, 0.340], R316 = [0.000, 0.340], U78 = [15.867, 62.445], U80 = [0.100, 0.100], U81 = [0.100, 0.100], U82 = [5.900, 8.000], U108 = [0.010, 0.010], R359 = [0.000, 0.340], U116 = [0.100, 0.100] }
-p5v_fib_ma = { R301 = [76.744, 85.992], R305 = [0.000, 0.000], R306 = [0.000, 0.000], R307 = [0.000, 0.052], R308 = [0.000, 0.000], R322 = [76.744, 85.992], R329 = [0.280, 0.286], U79 = [68.077, 143.983], U80 = [8.000, 8.000], U81 = [8.000, 8.000], U116 = [8.000, 8.000], U82 = [8.600, 11.000], U90 = [0.142, 0.555], U92 = [6.200, 10.000], U93 = [6.200, 10.000], U94 = [6.200, 10.000], U95 = [6.200, 10.000], U96 = [6.200, 10.000], U97 = [6.200, 10.000], U104 = [84.631, 94.828] }
+p5v_fib_ma = { R301 = [76.744, 85.992], R305 = [0.000, 0.000], R306 = [0.000, 0.000], R307 = [0.000, 0.052], R308 = [0.000, 0.000], R322 = [76.744, 85.992], R329 = [0.280, 0.286], U79 = [68.077, 143.983], U80 = [8.000, 8.000], U81 = [8.000, 8.000], U82 = [8.600, 11.000], U90 = [0.142, 0.555], U92 = [6.200, 10.000], U93 = [6.200, 10.000], U94 = [6.200, 10.000], U95 = [6.200, 10.000], U96 = [6.200, 10.000], U97 = [6.200, 10.000], U104 = [84.631, 94.828] }
 # Task 5b item 1 (ruling 162 (b)): U99 (MCP2221A, 12 mA), U106, R337, R338 and R321 (now on +3V3) leave
 # +3V3_FIB: 36.18 / 91.62 -> 25.23 / 77.36 mA, and U79's share of +5V_FIB falls with it.
 # Task 5d (ruling 178): the third DAC81404 (U116: IOVDD 0.1 mA, DVDD 8 mA, as U80/U81) and DAC_CS2's
 # pull-up R359: +3V3_FIB 62.98 / 133.54 -> 63.08 / 133.98, +5V_FIB 368.32 / 498.25 -> 376.42 / 506.69.
+# Its fix round 1 (ruling 178 (i)): U116's DVDD moved to +5V ([plus5v_budget] dac_dvdd_*), so +5V_FIB
+# keeps only U116's IOVDD and R359 (through U79): 376.42 / 506.69 -> 368.42 / 498.69.
 p3v3_fib_typ_ma = 63.08          # +3V3_FIB, the sum of p3v3_fib_ma
 p3v3_fib_max_ma = 133.98
-p5v_fib_typ_ma = 376.42          # +5V_FIB, the sum of p5v_fib_ma (U79 carries +3V3_FIB); 360.45 with R324 at 43 ohm (416.58 before Task 5b)
-p5v_fib_max_ma = 506.69          # 489.43 with R324 at 43 ohm (543.48 before Task 5b; ruling 161 (m))
+p5v_fib_typ_ma = 368.42          # +5V_FIB, the sum of p5v_fib_ma (U79 carries +3V3_FIB); 360.45 with R324 at 43 ohm (416.58 before Task 5b)
+p5v_fib_max_ma = 498.69          # 489.43 with R324 at 43 ohm (543.48 before Task 5b; ruling 161 (m))
 # F6 (1206L110THYR, the F4 part): 0.965 A at 35 C ([plus5v_budget]'s interpolation).
 f6_margin_floor = 1.5            # the board's floor for every fuse
-f6_margin = 1.905               # 0.965 / 0.50669 (Task 5d; 1.937 before)
+f6_margin = 1.935               # 0.965 / 0.49869 (Task 5d fix round 1; 1.905 in Task 5d, 1.937 before)
 # With the fiber branch off, the RP2350's fail-safe pads on I2C may lower the bus's high level by
 # at most this [engineering judgment]; 2 x 1 uA into 2.2k is 2.2 mV.
 i2c_leak_drop_max_mv = 10.0
@@ -3592,6 +3610,22 @@ feeds = ["Task 8", "Task 16", "Task 17"]
 # so the 10 bits' crystal walk costs 0.05 ns). At the 12.5 MBd fallback, 16.51 ns. A clock pair
 # would have to be off by about 8,200 ppm in sum to close the 25 MBd margin. A bench item: the
 # PIO's own edge detection is taken as one sample, [engineering judgment].
+# Task 5d fix round 1 (the controller's ruling, 2026-12-19): the hub's crystal is taken at +-100 ppm,
+# wl-xhub's figure (its plan, at 8028b95, tests the receiver at relative clock offsets of +-100 ppm;
+# its design section 8.3 prices the fallback's drift at 100 ppm), not the +-65 ppm assumed above.
+# Stop-bit sample: (57 + 1) x 6.667 x (1 + 100e-6) = 386.71 ns against 400 x (1 - 65e-6) - 10.05, the
+# board the sender (and the converse): margin 3.22 ns at 25 MBd, 16.49 ns at 12.5 MBd.
+# FRAME PACING (wl-xhub design section 8, at 8028b95): frames are paced by the board's tick, one
+# board -> hub tick byte per 20 us frame from the board's crystal, so the hub's data frames ride the
+# board's clock, not the hub's. At 25 MBd a v1.2 frame is 27 bytes, 10.8 us, with 9.2 us idle. At
+# the 12.5 MBd fallback either layout with 9 channels is 25 bytes, 250 bits, 20.0 us: the whole
+# tick, no idle, and a hub slower than the board falls behind (100 ppm: 2 ns a frame, a whole
+# frame in 0.2 s; wl-xhub section 8.3). wl-xhub XH-008 decides after its test L1 among: (a) the
+# hub's bit clock set fast so that it is fast in net at every crystal corner (at least 165 ppm,
+# 100 + 65), through a fractional PIO divider, about +1000 ppm: margin 9.02 ns, idle 16.7 ns a
+# frame (the controller's figures); (a') a shortened last stop bit, 3.15 ns on that byte; or drop
+# the 12.5 MBd fallback. Neither (a) nor (a') changes this board's receiver; fallback_margin_ns
+# is for an integer divider at both ends.
 line_rate_mbd = 25.0
 fallback_rate_mbd = 12.5
 pio_clock_mhz = 150.0
@@ -3600,11 +3634,11 @@ sample_after_edge = 3
 resync = "start bit only"
 bits_per_char = 10
 crystal_ppm_board = 65.0
-crystal_ppm_hub = 65.0
+crystal_ppm_hub = 100.0          # Task 5d fix round 1 (the controller's ruling): 65 before
 pwd_late_ns = 11.05
 pwd_early_ns = 10.05
-margin_ns = 3.23
-fallback_margin_ns = 16.51
+margin_ns = 3.22                 # 3.23 with the hub at +-65 ppm
+fallback_margin_ns = 16.49       # 16.51 with the hub at +-65 ppm
 margin_floor_ns = 0.0
 feeds = ["Task 5b"]
 
@@ -3653,13 +3687,15 @@ mating_loss_db = 0.75            # per mated ST pair, the TIA-568 bound (not a d
 st_tx_i_min_ma = 44.02
 st_tx = { if_typ_ma = 55.9, if_max_ma = 65.3, if_min_ma = 44.02, r_drive_dissipation_max_w = 0.246 }   # (5.00 - 1.70) / 59; the top, the corner and 65.3 mA^2 x 57.76 ohm
 st_tx_link_margin_db = 0.13      # at 100 m and 1 mating
-# Task 5d (ruling 178 (g), OPEN): the third DAC81404's DVDD (8 mA, SLASEH2A p.12) and DAC_CS2's
-# pull-up add 8.44 mA to +5V_FIB. With every spare fitted F6 falls to 1.490x, under its 1.5x floor
-# (639.15 mA and 1.510x before). test_fib_spares_fitted is marked an expected failure until the
-# controller rules (a larger F6, a weaker spare drive, or the floor). The figures below are current.
-all_fitted_p5v_fib_max_ma = 647.59
-all_fitted_f6_margin = 1.49
-all_fitted_r1max_corner_v = 4.742
+# Task 5d (ruling 178): the third DAC81404's DVDD (8 mA, SLASEH2A p.12) and DAC_CS2's pull-up added
+# 8.44 mA to +5V_FIB, and with every spare fitted F6 fell to 1.490x (647.59 mA), under its 1.5x floor.
+# Its fix round 1 (ruling 178 (i), the controller's ruling) moved U116's DVDD to +5V; +5V_FIB keeps
+# the 0.44 mA of U116's IOVDD and R359 (through U79): all fitted 639.59 mA, F6 1.509x, the R_1max
+# corner 4.744 V. test_fib_spares_fitted_recorded checks these figures, test_fib_spares_fitted the
+# floor. The spare's worst-corner drive is then 44.02 mA again (st_tx_i_min_ma; 43.99 mA at 4.742 V).
+all_fitted_p5v_fib_max_ma = 639.59
+all_fitted_f6_margin = 1.509
+all_fitted_r1max_corner_v = 4.744
 refs = ["U111", "L5", "C248", "C249", "C250", "R345", "U112", "L6", "C251", "C252", "C253",
         "U113", "R346", "Q11", "R347", "U114", "C254", "R348"]
 gpio = { SPARE_VL_TX = 9, SPARE_VL_RX = 14, SPARE_ST_TX = 15, SPARE_ST_RX = 23 }
@@ -3842,9 +3878,12 @@ en_filter_vil_rise_us = 86.5     # tests/hardware/test_booth_fiber.py recomputes
 # (fix round 1, Task 5b): at today's 498.25 mA the rail falls at (610.4 + 498.25) / 57.7 = 19.21 V/ms, slower, so
 # the trip leads the valid level by more than the 20.15 V/ms figure prices. With every spare fitted ([fiber_spares],
 # 639.15 mA) it is 21.66 V/ms, over the bound: the lit tail would be 5.55 us, not 5.5 (inside t_kill; refit the
-# figure if a spare is fitted). Q9 and Q10 conduct both ways once
+# figure if a spare is fitted). Task 5d fix round 1 (ruling 178 (i)): U116's DVDD (8 mA) and its
+# 100 nF (C269) move from +5V_FIB to +5V; the two rails' sum is unchanged (1117.1 mA over 57.7 uF,
+# 19.36 V/ms), +5V alone is 618.4 mA / 26.6 uF = 23.25 V/ms, taken as 23.3 (23.0 before), and with
+# every spare fitted the shared fall is (618.4 + 639.59) / 57.7 = 21.80 V/ms. Q9 and Q10 conduct both ways once
 # on, so with the supply gone the two rails feed each other through P5_RAW and fall together
-# (+5V_FIB alone, F6 open, would fall at 17.7 V/ms; +5V alone, F4 open, at 23.0 V/ms, its faster
+# (+5V_FIB alone, F6 open, would fall at 16.0 V/ms, 17.7 at Task 6's 552.3 mA; +5V alone, F4 open, at 23.3 V/ms, its faster
 # case; with D3, 642.2 mA gave 24.23 and 20.55). Statically the LED is level-held;
 # dynamically a lit LED can stay lit for up to t_kill less the trip's lead over the level at the
 # design slew after its rail passes under its level (lit_tail_us: +5V 5.68 us, +5V_FIB 5.50 us since ruling 161 (m) fix round 1, +3V3 2.07 us), and
@@ -3866,7 +3905,7 @@ en_filter_vil_rise_us = 86.5     # tests/hardware/test_booth_fiber.py recomputes
 # 195 to 252 us). Whether the LED is then lit depends on +5V_FIB and on Q4's gate, which U10 (on
 # +5V) drives and which falls with +5V, so there the data path, not the enable, darkens the LED.
 t_kill_us = 6.2
-fall_slew_v_per_ms = { "+5V" = 23.0, "+5V_FIB" = 20.15, "+3V3" = 91.6 }
+fall_slew_v_per_ms = { "+5V" = 23.3, "+5V_FIB" = 20.15, "+3V3" = 91.6 }
 # t_kill_us - (trip_v low - valid_level_v) / fall_slew, from the figures above as written (Task 5b
 # item 0; the re-review's minor (i) found the +5V_FIB figure stale at 5.48). The simulation's own
 # lag, from the unrounded trips, is 0.01-0.02 us under these.

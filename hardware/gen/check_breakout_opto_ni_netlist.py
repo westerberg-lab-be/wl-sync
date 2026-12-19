@@ -160,10 +160,14 @@ NON_ISOLATED_RAILS = {"+5V", "+3V3", "+12V", "-12V", "AGND", "DGND"}
 # Rev B three-sided Task 5d (ruling 178 (c)): the connector carries two analog inputs, AI16 (pin
 # 68) and AI17 (pin 33), read NRSE against AI SENSE 2 (pin 62) on AGND (PXIe-6353 specification
 # p.4, p.7). AI SENSE 2 is a high-impedance input on the card (>10 GOhm on, 820 Ohm off, spec
-# p.5), the same join J36's AI SENSE already makes to the same card, so the connector straddles
+# p.10), the same join J36's AI SENSE already makes to the same card, so the connector straddles
 # NI_GND and AGND through pin 62 alone and by design. No other pin of it may touch a
 # non-isolated net.
 MDR1_AI_PINS = {"68": "A_LEVER_NI", "33": "A_BUTTON_NI", "62": "AGND"}
+# Task 5d fix round 1 (the reviewer's minor): A_LEVER_NI and A_BUTTON_NI are AGND-domain nets
+# (U119's followers through R366, R367) despite the suffix, so they join the non-isolated set and
+# J45 may touch that set at pins 62, 68 and 33 only.
+NON_ISOLATED_SIGNALS = {"A_LEVER_NI", "A_BUTTON_NI"}
 ISOLATED_RAILS = {"NI_5V", "NI_GND"}
 SOURCE_NETS = {c[0] for c in NI_CHANNELS}  # DGND-domain nets this sheet consumes
 FINAL_NETS = {c[1] for c in NI_CHANNELS}   # NI-isolated-domain nets this sheet produces
@@ -325,7 +329,7 @@ def _check_domain_pin_disjoint(nets: dict[str, list[Node]], values: dict[str, st
     (opto-intan.kicad_sch's own package A shares the identical "ACSL-6400-00TE" MPN, so
     such a scan would silently pull in a reference this sheet never placed)."""
     isolated_nodes = _all_pin_domain_nodes(nets, ISOLATED_RAILS | FINAL_NETS)
-    non_isolated_nodes = _all_pin_domain_nodes(nets, NON_ISOLATED_RAILS | SOURCE_NETS)
+    non_isolated_nodes = _all_pin_domain_nodes(nets, NON_ISOLATED_RAILS | SOURCE_NETS | NON_ISOLATED_SIGNALS)
 
     isolated_refs = {ref for ref, _pin in isolated_nodes}
     non_isolated_refs = {ref for ref, _pin in non_isolated_nodes}
@@ -335,9 +339,9 @@ def _check_domain_pin_disjoint(nets: dict[str, list[Node]], values: dict[str, st
     mdr_ref = _mdr68_ref(values)
     mdr_non_iso = {pin for ref, pin in non_isolated_nodes if ref == mdr_ref}
     check(
-        mdr_non_iso <= {p for p, n in MDR1_AI_PINS.items() if n in NON_ISOLATED_RAILS},
+        mdr_non_iso <= set(MDR1_AI_PINS),
         f"{mdr_ref} pins {sorted(mdr_non_iso)} are on non-isolated nets: only AI SENSE 2 (pin 62, "
-        f"AGND) may be (Task 5d, ruling 178 (c))",
+        f"AGND), AI16 (pin 68) and AI17 (pin 33) may be (Task 5d, ruling 178 (c))",
     )
     expected_straddlers = acsl_refs | dcdc_refs | ({mdr_ref} if mdr_non_iso else set())
 
@@ -569,6 +573,13 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str]) -> 
     gnd67.setdefault("AGND", []).append(Node(mdr, "67", "AI_GND", "passive"))
     msg = _assert_fails(gnd67, good_values, "only AI SENSE 2", f"{mdr} AI GND pin 67 tied to AGND")
     results.append(f"{mdr} AI GND (pin 67) on AGND besides AI SENSE 2: caught -- {msg}")
+
+    # (8) Task 5d fix round 1: A_LEVER_NI also on pin 30, an AGND-domain signal on a pin outside
+    # {62, 68, 33}.
+    lever30 = copy.deepcopy(good_nets)
+    lever30["A_LEVER_NI"].append(Node(mdr, "30", "P0.4", "passive"))
+    msg = _assert_fails(lever30, good_values, "only AI SENSE 2", f"{mdr} pin 30 on A_LEVER_NI")
+    results.append(f"{mdr} pin 30 on A_LEVER_NI: caught -- {msg}")
 
     return results
 

@@ -525,3 +525,9 @@ lessons from the same task: the brief called A_MISC2/A_MISC3 "spare inputs" when
 task PC's line-out taps, which one read of their nets showed (read a net's ends before reusing
 it); and the wl-xhub commit named in the brief predated the frame change it was cited for (cite
 the commit whose text you read, here 8028b95, not the one you were given).
+Fix round 1 resolved it by moving the third DAC's DVDD to the other branch (+5V, F4 1.581x ->
+1.560x), which costs nothing the review could find, because DVDD has no sequencing requirement
+and the gate already isolates an unpowered DAC's outputs. Before adding a part to a rail at its
+floor, ask whether any of its supply pins can come from a rail with headroom. And split a check
+that asserts both "the recorded figures" and "the floor": the review could not tell a stale
+number from a broken floor while one strict-xfail test held both.

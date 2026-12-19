@@ -250,10 +250,18 @@ DECLARED_HOME: dict[str, tuple[str, str]] = {
     # so the derivation gives them no home. AGND, beside the comparators, where the nets start.
     **{tp: ("AGND", "ruling 86; K-25, G-11: on a comparator output, beside the comparator")
        for tp in ("TP20", "TP21", "TP22")},  # TP23 left with A_MISC1_COMP
+    # Task 5d fix round 1 (ruling 178 (c), constraints.md §16 B-24): J45 is wholly in the NI island,
+    # with pin 62 (AI SENSE 2) on AGND and pins 68, 33 (AI16, AI17) on AGND-domain nets. It is not a
+    # STRADDLERS entry: a straddler's pads must lie in the region of their side, and every J45 pad
+    # lies in the island. Declared as U39/U41 are (B-17): home NI, the AGND pad a foreign seed pad,
+    # the two signals declared crossings.
+    "J45": ("NI", "B-24 (ruling 178 (c)): the recording NI's Connector 1, AI16/AI17 NRSE against "
+                  "AI SENSE 2 on AGND; its other pins on NI_GND or NI-domain nets"),
 }
 # A seed-net pad that is, by a named constraint, in another domain's region.
 FOREIGN_SEED_PADS: dict[tuple[str, str], str] = {
     **{(u, "2"): "B-17 rev B (ruling 83)" for u in ("U39", "U41")},
+    ("J45", "62"): "B-24 (ruling 178 (c)): AI SENSE 2's AGND sense trace",
     ("U55", "1"): "G-12", ("C120", "1"): "G-12",
     ("U2", "3"): "P-3", ("C9", "1"): "P-3",
 }
@@ -272,6 +280,10 @@ EXPECTED_CROSSINGS: dict[str, str] = {
     # B-17 rev B (ruling 83): the mux bank is gone; U39 and U41 tap the NI buffers' outputs.
     "A_PD1_NI_BUF": "B-17 rev B (ruling 83): U32's output to U39 pin 3, across y = 120",
     "A_PD2_NI_BUF": "B-17 rev B (ruling 83): U32's output to U41 pin 3, across y = 120",
+    # B-24 (ruling 178 (c), Task 5d fix round 1): the trio into the NI island, with the AGND sense
+    # trace to J45 pin 62 between them, across x = 213 at y 18 to 20.
+    "A_LEVER_NI": "B-24 (ruling 178 (c)): R366 to J45 pin 68, across x = 213 at y 18-20",
+    "A_BUTTON_NI": "B-24 (ruling 178 (c)): R367 to J45 pin 33, across x = 213 at y 18-20",
     # G-11 as amended 2026-11-20. J1's two ground pins are both AGND (G-15), so J1 is on
     # the AGND side of the star and the digital side's supply crosses beside NT1.
     "P5_RAW": "G-11 as amended: J1 pin 3 to F4, crossing at NT1 (G-15, P-2)",

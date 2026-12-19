@@ -3824,10 +3824,10 @@ def test_hub_timing(params):
 
 def test_hub_timing_fires_at_4x_oversampling_late(params):
     """Sampling 5 of 6 samples after the edge: every bit fails; the stop bit's sample, up to
-    400.03 ns, is past its 389.92 ns end by the most."""
+    400.04 ns (400.03 with the hub at +-65 ppm), is past its 389.92 ns end by the most."""
     bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
     bad["hub_link_timing"]["sample_after_edge"] = 5
-    with pytest.raises(AssertionError, match=r"at 25 MBd, bit 9: the PIO samples up to 400\.03 ns after the start edge, past the bit's end \(389\.92 ns\)"):
+    with pytest.raises(AssertionError, match=r"at 25 MBd, bit 9: the PIO samples up to 400\.04 ns after the start edge, past the bit's end \(389\.92 ns\)"):
         _check_hub_timing(bad)
 
 
@@ -4114,8 +4114,7 @@ def _check_lever_button_paths(nets, values, params) -> dict:
     stray = {p: pm["J45"][p] for p in ai_pins - {NI_PIN[s] for s in LEVER_BUTTON}
              if not pm["J45"][p].startswith("unconnected-")}
     assert not stray, f"J45 AI pins {stray} carry a net: only AI16 and AI17 are used"
-    for net in ("AGND",):
-        assert not any(r == "J45" and p != J45_AI_SENSE_2 for r, p, _f in nets[net]), "J45 has another AGND pin"
+    assert not any(r == "J45" and p != J45_AI_SENSE_2 for r, p, _f in nets["AGND"]), "J45 has another AGND pin"
     return out
 
 

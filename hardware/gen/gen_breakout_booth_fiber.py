@@ -418,8 +418,10 @@ def _dacs(sch: Sch, refs: dict) -> None:
     _dacs_shared(sch, refs)
 
 
-def _dac(sch: Sch, refs: dict, i: int, srcs: list, at: tuple[float, float] | None = None) -> str:
-    """One DAC81404 at slot i: channel k drives srcs[k] (None: a spare). Returns its ref."""
+def _dac(sch: Sch, refs: dict, i: int, srcs: list, at: tuple[float, float] | None = None,
+         dvdd: str = P5) -> str:
+    """One DAC81404 at slot i: channel k drives srcs[k] (None: a spare); DVDD (pin 30) on dvdd,
+    with its decoupler. Returns its ref."""
     x, y = (GRID(at[0]), GRID(at[1])) if at else (GRID(520.7), GRID(76.2 + i * 101.6))
     u = sch.next_ref("U")
     refs["dac"].append(u)
@@ -427,7 +429,7 @@ def _dac(sch: Sch, refs: dict, i: int, srcs: list, at: tuple[float, float] | Non
     fixed = {
         "10": "DAC_SCLK", "11": "DAC_MOSI", "12": f"DAC_CS{i}", "13": "DAC_LDAC",
         "16": P3, "32": "DAC_RST_N", "31": "DAC_FAULT",
-        "15": P3, "30": P5, "14": DGND,
+        "15": P3, "30": dvdd, "14": DGND,
         "28": "+12V", "27": "-12V", "26": f"DAC{i}_REFIO", "25": AGND, "29": AGND, "33": AGND,
     }
     for num, net in fixed.items():
@@ -449,7 +451,7 @@ def _dac(sch: Sch, refs: dict, i: int, srcs: list, at: tuple[float, float] | Non
     refs.setdefault("dac_caps", []).extend([
         C(sch, row, "100nF", "+12V", AGND),
         C(sch, row, "100nF", AGND, "-12V"),
-        C(sch, row, "100nF", P5, DGND),
+        C(sch, row, "100nF", dvdd, DGND),
         C(sch, row, "100nF", P3, DGND),
         C(sch, row, "150nF", f"DAC{i}_REFIO", AGND),
     ])
@@ -1072,6 +1074,7 @@ def _task5b(sch: Sch, refs: dict) -> None:
 # Refs: out of band above every maximum after Task 5c (U115, R358, C266), through ref_window().
 TASK5D_REF_START = {"U": 115, "R": 358, "C": 266}   # the last used: next is +1
 DAC_CS2_PULLUP = "10k"
+DAC2_DVDD = "+5V"
 
 
 def _task5d(sch: Sch, refs: dict) -> None:
@@ -1081,13 +1084,17 @@ def _task5d(sch: Sch, refs: dict) -> None:
     DAC_CS0/1 have (ruling 159 (o)); SDO joins DAC_MISO."""
     with sch.ref_window(TASK5D_REF_START):
         # A free corner of the sheet (x 850 to 950, y 50 to 250), clear of every earlier part.
-        refs["dac2"] = _dac(sch, refs, 2, DAC2_CHANNELS, at=(889.0, 76.2))
+        # Fix round 1 (ruling 178 (i)): U116's DVDD on +5V, not +5V_FIB. Its 8 mA held F6 under
+        # the 1.5x floor with every fiber spare fitted (1.490x); on +5V, F4 goes 1.581x -> 1.560x.
+        # DVDD has no sequencing requirement against IOVDD or AVDD (SLASEH2A p.43), and the
+        # outputs reach the readers only through U117, which LINK_VALID holds on the sentinel.
+        refs["dac2"] = _dac(sch, refs, 2, DAC2_CHANNELS, at=(889.0, 76.2), dvdd=DAC2_DVDD)
         refs["gate_sw2"] = _gate_switch(sch, refs, 2, DAC2_CHANNELS, at=(889.0, 177.8))
         row = Row(850.9, 142.24)
         refs["dac_cs2_pullup"] = R(sch, row, DAC_CS2_PULLUP, "DAC_CS2", P3)
     notes(sch, ['Task 5d (ruling 178): U116 (DAC81404) ch A = A_LEVER, ch B = A_BUTTON (released +2.0 V,',
                 'pressed +4.5 V, not measured -5.0 V); ch C, D spare (OUT on SENSEP, powered, midscale).',
-                'U117 (TMUX6234) ch 1, 2 gate them on LINK_VALID; ch 3, 4 unused, every pin on AGND.',
+                'DVDD (pin 30) on +5V, not +5V_FIB (fix round 1, 178 (i)). U117 (TMUX6234) ch 1, 2 gate them on LINK_VALID; ch 3, 4 unused, every pin on AGND.',
                 'SYNC = DAC_CS2 (GPIO25), R359 10k to +3V3_FIB; SDO on DAC_MISO.'],
           GRID(850.9), GRID(236.22))
 

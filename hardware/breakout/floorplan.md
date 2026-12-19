@@ -1265,12 +1265,17 @@ Ruling 178. Appended; §S.1 to §S.7 stand.
   slot on x = 232 runs y 130 to about 180, `U82` at about 134, `U80` 147, `U81` 160, `U116`
   about 173 (courtyard about x 228.5 to 235.5, y 169.5 to 176.5). It clears the ACCES bank
   (x ≥ 240) and `H9`'s keep-out at (222, 182). Its pin map is `U80`'s
-  (`check_breakout_placement.STRADDLERS`).
+  (`check_breakout_placement.STRADDLERS`); its DVDD (pin 30) is on `+5V`, not `+5V_FIB`, with
+  `C269` (fix round 1, ruling 178 (i)), still a DGND-side pin.
 - **The hub chain** (§S.3, x 236 to 268, y 130 to 172) gains `U117` (the third TMUX6234) and
   `U118` (the lever's and the button's Sallen-Keys) with their passives. `U119` (the lever's
   and the button's followers) sits at the chain's top or the corridor's bottom, where the `J45`
   trio starts [engineering judgment]. `U36` unit 3 drives `A_LEVER_TPC` again (`R365`).
 - **`J45`'s analog trio** runs as `constraints.md` §16 states: corridor at y ≈ 80 on L3, the
-  `DGND` strip at x ≈ 221 to 223 on L3, into the NI island at y ≈ 18 to 20.
+  `DGND` strip at x ≈ 221 to 223 on L3, into the NI island at y ≈ 18 to 20. Fix round 1: that
+  crossing is B-24 (`constraints.md` §16), B-6's one exception on the NI line: x = 213, y 18 to
+  20, no slot or B-9 keep-out within 70 mm; inside the island `NI_GND` (L2) and all NI copper are
+  cleared 2.5 mm each side of the trio to `J45`'s pads. `J45` is declared wholly in the island
+  (`DECLARED_HOME`, pin 62 a foreign seed pad, the two signals expected crossings).
 - **`R360`** (the barcode tap's 47 ohm) sits at `U74` Y5, beside `R279`.
 
