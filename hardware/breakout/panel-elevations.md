@@ -652,7 +652,7 @@ box at all is the builder's (DESIGN §4 item 3, `constraints.md` Open question 1
 
 **This section supersedes §R for the rev B fiber board.** The board is 320.0 × 240.0 mm
 (`floorplan.md` §S, which has the arithmetic; fix round 1 of 2026-12-19 widened it from
-300.5, the user's decision, and only the rack-end's x and the blank spans changed here). The judgment calls are rulings 163 to 173 of
+300.5, the user's decision, and only the rack-end's x and the blank spans changed here). The judgment calls are rulings 163 to 179 of
 `docs/superpowers/plans/2026-11-22-breakout-routing-rulings.md`. Positions are in the board
 frame (x right, y down). A panel seen from outside the box may be mirrored, so draw each
 panel from the board frame, not from these tables' reading order. Unchanged from §3 to §8:

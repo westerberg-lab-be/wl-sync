@@ -65,9 +65,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_breakout_placement as chk  # noqa: E402
 import silk_art  # noqa: E402
 from check_breakout_placement import (  # noqa: E402
-    BACK_Y, BAND_MM, BOARD_H, BOARD_W, COPPER_LAYERS, FRONT_Y, INTAN_LINE_Y, INTAN_X0,
-    INNER_LAYERS, INTAN_X1, KEEPOUT_MARGIN_MM, NI_BACK_Y, NI_X, SLOT_C162_MM, SLOT_MM, SLOT_OPTO_MM,
-    SPLIT_GAP_MM,
+    BAND_MM, BOARD_H, BOARD_W, COPPER_LAYERS, INTAN_LINE_Y, INTAN_X0,
+    INNER_LAYERS, INTAN_X1, KEEPOUT_MARGIN_MM, NI_BACK_Y, NI_X, NI_X1, SLOT_C162_MM, SLOT_MM,
+    SLOT_OPTO_MM, SPLIT_GAP_MM,
     SPLIT_X,
 )
 from gen_breakout_netlist_contract import (  # noqa: E402
@@ -118,14 +118,15 @@ STACKUP = stackup_block(
 SILK_STROKE_MIN_MM = 0.15
 
 # ===========================================================================
-# 1. Panel connectors. Centre X along each face, mm: check_breakout_placement.PANEL, which is
-#    floorplan.md §R.1's table (one source for both). panel-elevations.md §2 for the 18.0 mm
-#    BNC pitch (M-4). Recorded in placement.md §2.
+# 1. Panel parts. Each part's side, its centre along that side and its layer:
+#    check_breakout_placement.PANEL, which is floorplan.md §S.1's table (one source for both).
+#    Recorded in placement.md §7, "Rev B fiber anchors (task 9)".
 # ===========================================================================
 BNC_PITCH = chk.BNC_PITCH_MM
 
-FRONT_CENTRES: dict[str, float] = {r: x for r, (f, x) in chk.PANEL.items() if f == "front"}
-BACK_CENTRES: dict[str, float] = {r: x for r, (f, x) in chk.PANEL.items() if f == "back"}
+PANEL_CENTRES: dict[str, float] = {r: c for r, (_s, c, _l) in chk.PANEL.items()}
+# the underside parts (ruling 164 (a)): the four MDR68s, written as pcbnew's Flip stores them
+BACK_REFS: frozenset = frozenset(r for r, (_s, _c, lay) in chk.PANEL.items() if lay == "B")
 
 # Where each connector family's footprint origin is, relative to its body. Read from the
 # footprints themselves (the two custom ones are generated from datasheet-params.toml).
@@ -134,30 +135,53 @@ MDR_ORIGIN_TO_CENTRE = 20.955  # the footprint's x = 0 (contacts 34 and 68) to t
                                # the 34-wide mating row: 16.5 x 1.27
 DSUB_ORIGIN_TO_CENTRE = 24.93  # pin 1 to the midpoint of the shell holes: (-6.82 + 56.68) / 2
 # pin 1's row to the PCB edge: 1.42 + 11.64 = 13.06, by Wurth 618037231421's EDGE OF PCB line
-# (ruling 156, R38; the check's constants read datasheet-params.toml). It was the stock
-# footprint's 1.42 + 11.32 = 12.74 until 2026-12-13: J19 stands 0.32 mm farther in.
+# (ruling 156, R38; the check's constants read datasheet-params.toml).
 DSUB_ORIGIN_TO_EDGE = round(chk.DSUB_SHELL_TO_EDGE_MM + chk.DSUB_SHELL_TO_ROW1_MM, 3)
 # Depth per family, from the manufacturers' drawings: the check's constants, where the
 # reasoning is. The MDR68's y = 0 is the PCB edge by its drawing; the BNC's body face is
 # put on the edge, which is inferred from its drawing.
 BNC_BEYOND = chk.BNC_BODY_FACE_BEYOND_EDGE_MM
+VL_PAD1_TO_AXIS = 3.81         # a Versatile Link's port axis, midway along its four-pin row
+# Each side's turn from the rack's frame (place_point's rotation): the rack-frame placement
+# of a part, turned about its edge point, is its placement on that side.
+SIDE_TURN = {"rack": 0, "rack-end": 270, "booth": 180, "pi": 90}
 
 
-def panel_anchor(ref: str, lib_id: str) -> tuple[float, float, int]:
-    """(x, y, rot) of a panel connector's footprint origin."""
-    front = ref in FRONT_CENTRES
-    cx = FRONT_CENTRES[ref] if front else BACK_CENTRES[ref]
+def _edge_point(side: str, c: float) -> tuple[float, float]:
+    axis, line, _n = chk.SIDES[side]
+    return (c, line) if axis == "y" else (line, c)
+
+
+def panel_anchor(ref: str, lib_id: str) -> tuple[float, float, int, bool]:
+    """(x, y, rot, on the underside) of a panel part's footprint origin. Worked out on the rack
+    (edge y = 0, inward +y), then turned to the part's own side about its edge point."""
+    side, c, layer = chk.PANEL[ref]
+    back = layer == "B"
     if lib_id.endswith("BNC_Dual_RA_Isolated"):
-        d = round(BNC_ORIGIN_TO_FACE - BNC_BEYOND, 3)
-        return (cx, FRONT_Y - d, 180) if front else (cx, BACK_Y + d, 0)
-    if lib_id.endswith("MDR68_Male_RightAngle"):
-        if front:
-            return (round(cx + MDR_ORIGIN_TO_CENTRE, 3), FRONT_Y, 180)
-        return (round(cx - MDR_ORIGIN_TO_CENTRE, 3), BACK_Y, 0)
-    if "DSUB-37" in lib_id:
-        assert not front
-        return (round(cx + DSUB_ORIGIN_TO_CENTRE, 3), BACK_Y + DSUB_ORIGIN_TO_EDGE, 180)
-    raise AssertionError(f"{ref}: no panel rule for {lib_id}")
+        assert not back, ref
+        rot, dx, dy = 0, 0.0, round(BNC_ORIGIN_TO_FACE - BNC_BEYOND, 3)
+    elif lib_id.endswith("MDR68_Male_RightAngle"):
+        # On the underside the stored local y is mirrored, so the half turn keeps the body on
+        # the board and puts contact 1 at the left, seen from the top (check 3's handedness).
+        rot, dx, dy = (180, MDR_ORIGIN_TO_CENTRE, 0.0) if back else (0, -MDR_ORIGIN_TO_CENTRE, 0.0)
+    elif "DSUB-37" in lib_id:
+        assert not back, ref
+        rot, dx, dy = 180, DSUB_ORIGIN_TO_CENTRE, DSUB_ORIGIN_TO_EDGE
+    elif "HFBR_ST" in lib_id:
+        # local +x (from pin column A toward the port) outward; the axis is local y = 0
+        assert not back, ref
+        rot, dx, dy = 90, 0.0, chk.ST_COLUMN_A_TO_EDGE_MM
+    elif "AFBR-16" in lib_id:
+        # local +x (from the pin row to the housing pins) outward; pad 1 is VL_PAD1_TO_AXIS
+        # before the axis, so the pin row runs toward the rack-end (ruling 179 (d))
+        assert not back, ref
+        rot, dx, dy = 90, -VL_PAD1_TO_AXIS, chk.VL_PIN_ROW_TO_EDGE_MM
+    else:
+        raise AssertionError(f"{ref}: no panel rule for {lib_id}")
+    turn = SIDE_TURN[side]
+    ox, oy = place_point(0.0, 0.0, turn, dx, dy)
+    ex, ey = _edge_point(side, c)
+    return (round(ex + ox, 3), round(ey + oy, 3), (rot + turn) % 360, back)
 
 
 # ===========================================================================
@@ -169,12 +193,13 @@ _GEOM: dict[str, dict] = {}
 
 
 def geom(lib_id: str) -> dict:
-    """{'pads': [(num, lx, ly, w, h)], 'box': local keep-clear box} for a library footprint.
-    The box is the courtyard; a footprint that draws none (the net tie) gets its pads'
-    extent plus the courtyard gap, so nothing is placed on its copper."""
+    """{'pads': [(num, lx, ly, w, h)], 'box': local keep-clear box, 'tht': pad numbers with a
+    drill} for a library footprint. The box is the courtyard; a footprint that draws none (the
+    net tie) gets its pads' extent plus the courtyard gap, so nothing is placed on its copper."""
     if lib_id not in _GEOM:
         lib, mod = lib_id.split(":", 1)
         pads = []
+        tht = []
         for child in _split_children(extract_footprint(lib, mod)):
             if _child_tag(child) != "pad":
                 continue
@@ -185,6 +210,8 @@ def geom(lib_id: str) -> dict:
             w, h = float(sm.group(1)), float(sm.group(2))
             if ang % 180 == 90:
                 w, h = h, w
+            if "thru_hole" in m.group(2):
+                tht.append(len(pads))
             pads.append((m.group(1), lx, ly, w, h))
         box = footprint_courtyard_bbox(lib, mod)
         if box is None:
@@ -192,172 +219,252 @@ def geom(lib_id: str) -> dict:
                    min(p[2] - p[4] / 2 for p in pads) - COURTYARD_GAP_MM,
                    max(p[1] + p[3] / 2 for p in pads) + COURTYARD_GAP_MM,
                    max(p[2] + p[4] / 2 for p in pads) + COURTYARD_GAP_MM)
-        _GEOM[lib_id] = {"pads": pads, "box": box}
+        _GEOM[lib_id] = {"pads": pads, "box": box, "tht": tht}
     return _GEOM[lib_id]
 
 
-def placed_box(lib_id: str, x: float, y: float, rot: int) -> tuple[float, float, float, float]:
+def placed_box(lib_id: str, x: float, y: float, rot: int,
+               back: bool = False) -> tuple[float, float, float, float]:
+    """The courtyard's box on the board. On the underside the local y is mirrored first, as
+    Board.place(layer="B.Cu") stores it."""
     b = geom(lib_id)["box"]
+    if back:
+        b = (b[0], -b[3], b[2], -b[1])
     pts = [place_point(x, y, rot, cx, cy) for cx in (b[0], b[2]) for cy in (b[1], b[3])]
     return (min(p[0] for p in pts), min(p[1] for p in pts),
             max(p[0] for p in pts), max(p[1] for p in pts))
 
 
-def placed_pads(lib_id: str, x: float, y: float, rot: int) -> dict[str, list[tuple[float, float, float, float]]]:
+def placed_pads(lib_id: str, x: float, y: float, rot: int,
+                back: bool = False) -> dict[str, list[tuple[float, float, float, float]]]:
     """{pad number: [(x, y, half_w, half_h), ...]} in board coordinates."""
     out: dict[str, list] = {}
     for num, lx, ly, w, h in geom(lib_id)["pads"]:
-        px, py = place_point(x, y, rot, lx, ly)
+        px, py = place_point(x, y, rot, lx, -ly if back else ly)
         if rot % 180 == 90:
             w, h = h, w
         out.setdefault(num, []).append((px, py, w / 2, h / 2))
     return out
 
 
+def placed_tht(lib_id: str, x: float, y: float, rot: int, back: bool = False):
+    """The boxes of a footprint's drilled pads on the board: what of an underside part comes up
+    through the top (ruling 164 (a))."""
+    g = geom(lib_id)
+    out = []
+    for k in g["tht"]:
+        _num, lx, ly, w, h = g["pads"][k]
+        px, py = place_point(x, y, rot, lx, -ly if back else ly)
+        if rot % 180 == 90:
+            w, h = h, w
+        out.append((px - w / 2, py - h / 2, px + w / 2, py + h / 2))
+    return out
+
+
 # ===========================================================================
 # 2. Anchors: straddlers, ICs, board connectors. ref -> (x, y, rot), board frame.
-#    Rev B (task 6, 2026-12-07): each group's reason is in placement.md §7, "Rev B anchors",
-#    and floorplan.md §R. Where a group keeps rev A's arrangement, it is written relative to
-#    the part or line it serves, so that the arrangement moves with it.
+#    Rev B fiber (task 9, 2026-12-19): each group's reason is in placement.md §7, "Rev B fiber
+#    anchors (task 9)", floorplan.md §S and rulings 163 to 179. Where a group keeps rev B's
+#    arrangement round the part it serves, it is written relative to that part and turned
+#    with it (_turn), so that the arrangement moves as a whole.
 # ===========================================================================
 ANCHORS: dict[str, tuple[float, float, int]] = {}
+# Reference text for an anchor that has no free space above, below or beside it.
+# ref -> (x, y) of the text's centre.
+ANCHOR_LABEL: dict[str, tuple[float, float]] = {}
 
-# -- NI barrier, side line x = NI_X (floorplan §R.4, ruling 76). B-10: long axis along the
-#    line, pins 1-8 on the DGND side, which at this line is +x, so rot 180. One slot under
-#    all six (B-2c, B-5). Rev A's 12.0 mm pitch and order; U60, the barcode opto, the
-#    front-most, nearest J45 pin 3 (K-4).
-NI_OPTO_Y = {"U56": 103.0, "U57": 115.0, "U58": 127.0, "U59": 139.0, "U61": 151.0,
-             "U60": 163.0}
+
+def _turn(pivot_old, pivot_new, quarter: int, x: float, y: float, rot: int = 0):
+    """(x, y, rot) of rev B's arrangement about `pivot_old`, turned `quarter` x 90 degrees
+    (place_point's sense) and set down about `pivot_new`: a rigid move, so every relative
+    position and every part's own pin order are kept."""
+    dx, dy = x - pivot_old[0], y - pivot_old[1]
+    tx, ty = place_point(0.0, 0.0, 90 * quarter, dx, dy)
+    return (round(pivot_new[0] + tx, 3), round(pivot_new[1] + ty, 3), (rot + 90 * quarter) % 360)
+
+
+# -- NI barrier, side line x = NI_X (ruling 165 (b)). B-10: long axis along the line, pins
+#    1-8 on the DGND side, which at this line is -x, so rot 0. One slot under all six (B-2c,
+#    B-5), rev B's 12.0 mm pitch from y = 16. Rev B's arrangement turned a half turn about the
+#    line (its NI side was -x): the order along the line reverses with it, so U60, the barcode
+#    opto, is nearest the rack edge and J45 (K-4), and every event link from the pairs keeps
+#    its order (ruling 117; check 8).
+NI_OPTO_Y = {"U60": 16.0, "U61": 28.0, "U59": 40.0, "U58": 52.0, "U57": 64.0, "U56": 76.0}
 for _ref, _y in NI_OPTO_Y.items():
-    ANCHORS[_ref] = (NI_X, _y, 180)
-# -- NI barrier, back line y = NI_BACK_Y (ruling 76). U62 (DNP, B-22): the slot passes between
-#    pin 2 and pin 4, 5.08 mm apart, so its origin (pin 1) is 5.08 mm on the DGND side of the
-#    line, which at this line is -y; rot 0 runs its pin row across the line. Its DGND half
-#    is under the IO Board's outline (X-3: the underside is 29.25 mm up). x = 40, about the
-#    middle of the line, away from the corner (§R.4).
-ANCHORS["U62"] = (40.0, NI_BACK_Y - 5.08, 0)
+    ANCHORS[_ref] = (NI_X, _y, 0)
+# -- NI barrier, back line y = NI_BACK_Y. U62 (DNP, B-22): the slot passes between pin 2 and
+#    pin 4, 5.08 mm apart, so its origin (pin 1) is 5.08 mm on the DGND side of the line,
+#    which at this line is +y; rot 180 runs its pin row across the line. x = 180, the line's
+#    middle, away from both corners (ruling 165 (b)).
+ANCHORS["U62"] = (180.0, NI_BACK_Y + 5.08, 180)
 
-# -- Intan barrier, DGND-facing part (floorplan §R.4, ruling 77). Rev A's order and offsets
-#    without U64: U65 (the barcode opto, K-4 rev B: the line's left end, farthest from the
-#    INA105s), U63 with C162, U2, then the T. rot 270 puts pins 1-8 (and C162's pad 1, and
-#    U63's pins 1-2) on the DGND side, which at this line is -y.
-ANCHORS["U65"] = (124.0, INTAN_LINE_Y, 270)
-ANCHORS["U63"] = (136.5, INTAN_LINE_Y - 5.08, 270)  # the line midway between pins 2 and 4
-ANCHORS["C162"] = (141.0, INTAN_LINE_Y, 270)        # B-13: beside U63
-ANCHORS["U2"] = (145.5, INTAN_LINE_Y - 3.81, 0)     # midway between the y=0 and y=7.62 rows
+# -- Intan barrier, the DGND-facing side x = SPLIT_X, y 0 to 70 (ruling 165 (c)): from the
+#    rack edge U65 (below J59's courtyard), U63, C162, U2. Each puts its DGND pins (pins 1-8;
+#    C162's pad 1; U63's pins 1-2; U2's pins 1 and 3) at -x.
+ANCHORS["U65"] = (SPLIT_X, 21.7, 0)
+ANCHORS["U63"] = (SPLIT_X - 5.08, 30.25, 0)     # the line midway between pins 2 and 4
+ANCHORS["C162"] = (SPLIT_X, 37.6, 0)            # B-13: beside U63
+ANCHORS["U2"] = (SPLIT_X - 3.81, 49.28, 90)     # midway between its two pin columns
+ANCHOR_LABEL["C162"] = (SPLIT_X - 5.0, 37.6)    # on the DGND side, between U63 and U2
 
-# -- the Intan-side INA105s (B-17 rev B, ruling 83): wholly on the island, pins 1-4 facing
-#    the AGND-facing part of the line (x 172 to 192), 6 mm behind it as in rev A. Their
-#    inputs A_PD1_NI_BUF / A_PD2_NI_BUF and AGND sense traces cross there.
-ANCHORS["U39"] = (177.0, INTAN_LINE_Y + 6.0, 270)
-ANCHORS["U41"] = (185.2, INTAN_LINE_Y + 6.0, 270)
+# -- the Intan-side INA105s (B-17, ruling 83): wholly on the island, pins 1-4 facing the back
+#    line y = INTAN_LINE_Y (the AGND-facing segment, ruling 165 (c)), away from both corners.
+#    Their inputs A_PD1_NI_BUF / A_PD2_NI_BUF and AGND sense traces cross there.
+ANCHORS["U39"] = (262.0, INTAN_LINE_Y - 6.0, 90)
+ANCHORS["U41"] = (271.0, INTAN_LINE_Y - 6.0, 90)
 
-# -- Intan island supply (P-4). Each pi filter in line and in order, right to left from U2,
-#    at rev A's offsets from U2: the positive rail 18.5 mm behind the line, the negative
-#    27 mm (floorplan §R.3: "U3/U4 about 18 to 27 behind it as in rev A").
-_U2X = ANCHORS["U2"][0]
-for _y, _c_raw, _fb, _c_filt, _ldo in ((INTAN_LINE_Y + 18.5, "C10", "FB1", "C11", "U3"),
-                                       (INTAN_LINE_Y + 27.0, "C16", "FB2", "C17", "U4")):
-    ANCHORS[_c_raw] = (_U2X + 7.5, _y, 0)
-    ANCHORS[_fb] = (_U2X + 2.8, _y, 0)
-    ANCHORS[_c_filt] = (_U2X - 1.9, _y, 0)
-    ANCHORS[_ldo] = (_U2X - 8.5, _y, 0)    # U4 is rev B's ADP7182, TSOT-23-5 (task 2)
-# P-5 rev B (task 7, ruling 89): the ADP7182's VIN and EN (pins 2, 3) are on one side of the
-# TSOT-23-5 and VOUT (pin 5) on the other (ADI Rev. M Table 5, p.7). Turned 180 degrees, VIN
-# faces C17 and the input filter row, as rev A's IN pin 8 did; at 0 degrees C17 was 6.79 mm
-# from VIN, over P-5's 6 mm reading.
-ANCHORS["U4"] = (ANCHORS["U4"][0], ANCHORS["U4"][1], 180)
-# G-6: NT4 at U63's secondary pins, at rev A's offset from U63
-ANCHORS["NT4"] = (ANCHORS["U63"][0] + 2.5, round(ANCHORS["U63"][1] + 17.58, 3), 0)
-# P-15: TP5, TP7, TP6 together on the island, left of U3's row, clear of U65's isolated side
-for _ref, _x in (("TP5", 119.0), ("TP7", 124.0), ("TP6", 129.0)):
-    ANCHORS[_ref] = (_x, INTAN_LINE_Y + 23.0, 0)
-# U75 (rev B: SN74AHCT540, same footprint): between U65, whose RHS_STIM input and stim
-# trigger it buffers, and J46/J50, whose ports they are. [engineering judgment]
-ANCHORS["U75"] = (124.0, INTAN_LINE_Y + 33.0, 0)
+# -- Intan island supply (P-4, P-5): rev B's pi filters, LDOs and U3's output capacitors,
+#    written relative to U2 and the line there, turned a quarter (rev B's line ran along x with
+#    the island at +y; this one runs along y with the island at +x).
+_REVB_U2 = (145.5, 70.0)      # rev B's U2 x and its line y: the pivot
+_INTAN_PIVOT = (SPLIT_X, ANCHORS["U2"][1])
 
-# -- the star (floorplan §R.1 guidance, ruling 75; G-1, G-2, G-5, G-15, P-1). The M12 inlet
-#    is in the back row at x = 164.3 on the split, so the star is at the back edge. J1 on the
-#    AGND side (its two ground pins are AGND, G-15), clear of J57's body (to y 16.0); NT1 on
-#    the split below it. The protection chain keeps rev A's arrangement round J1 (P-2): the
-#    +/-12 V parts on the AGND side, the +5 V and fan parts on the DGND side (G-14, G-24).
-_J1 = (175.5, 23.0)
-ANCHORS["J1"] = (_J1[0], _J1[1], 0)
-ANCHORS["NT1"] = (SPLIT_X, _J1[1] + 14.5, 180)    # pad 1 (AGND) at +x, pad 2 (DGND) at -x
-ANCHORS["NT2"] = (_J1[0] - 8.0, _J1[1] + 18.5, 0)  # G-4: beside NT1
-ANCHORS["NT3"] = (_J1[0] - 8.0, _J1[1] + 21.5, 0)  # G-5 rev B: at the back-edge star
-ANCHORS["J56"] = (166.0, 50.0, 0)   # G-5 rev B: the ground post's lug, DGND side, x > 160
-ANCHORS["F1"] = (_J1[0] + 5.5, _J1[1] - 5.0, 180)
-ANCHORS["F2"] = (_J1[0] + 5.5, _J1[1] - 1.0, 0)
-ANCHORS["F3"] = (_J1[0] + 5.5, _J1[1] + 3.0, 0)
-ANCHORS["D1"] = (_J1[0] + 14.5, _J1[1] - 1.0, 180)
-ANCHORS["D2"] = (_J1[0] + 14.5, _J1[1] + 3.0, 0)
-ANCHORS["F4"] = (_J1[0] - 8.0, _J1[1] + 5.08, 180)    # in line with J1 pin 3 (P5_RAW)
-ANCHORS["D3"] = (_J1[0] - 16.5, _J1[1] + 5.08, 0)
-ANCHORS["D44"] = (_J1[0] - 16.5, _J1[1] - 0.5, 0)
-ANCHORS["U1"] = (_J1[0] - 14.0, _J1[1] + 12.5, 0)    # P-13: beside the +5V entry capacitors
-# P-14 rev B (ruling 84): the two fan headers in DGND near the left side wall, under the IO
-# Board's outline (rev A's J54/J55 place), clear of FID1 by 12 mm.
-ANCHORS["J52"] = (4.0, 60.0, 90)
-ANCHORS["J53"] = (4.0, 66.0, 90)
 
-# -- sync module interface (M-17, floorplan §6.6): J7 just inboard of the IO Board's
-#    shadow. The DGND region behind the NI island is unchanged by rev B, so these keep rev
-#    A's places.
-ANCHORS["J7"] = (103.0, 97.0, 90)
-ANCHORS["J18"] = (158.0, 103.5, 0)
-ANCHORS["U66"] = (164.5, 109.0, 0)      # K-30: beside J18
-ANCHORS["U15"] = (113.0, 84.0, 0)       # K-6: beside J7
-ANCHORS["U74"] = (124.0, 84.0, 0)
-ANCHORS["U14"] = (140.0, 84.0, 0)
-for _i, _ref in enumerate(("J8", "J9", "J10", "J11", "J12")):   # K-8: grouped at U15
-    ANCHORS[_ref] = (82.0 + 5.0 * _i, 82.5, 0)
+def _intan(x, y, rot=0):
+    return _turn(_REVB_U2, _INTAN_PIVOT, 1, x, y, rot)
 
-# -- task-PC digital (G-23): U5-U7 and their clamps at J3, which rev B keeps in place.
-ANCHORS["U5"] = (88.0, 34.0, 270)
-ANCHORS["U6"] = (107.0, 34.0, 270)
-ANCHORS["U7"] = (126.0, 34.0, 270)
-# K-33: each LED-driver pair side by side, 14 and 23 mm from the NI line as in rev A, in the
-# DGND tongue between the NI line and the Intan island. rot 180 turns the outputs toward the
-# line. Rev B's tongue also holds J4's pads (ruling 79) and H8 and H10 (ruling 81), so the
-# pairs are not each level with their optocouplers as in rev A: U8/U70 (U56, U57), U9/U71
-# (U58, U59) and U11/U73 (U61, and J3) are behind J4, and U10/U72 (U60, U61) in front of it.
-# [engineering judgment]
-# Task 11b, ruling 108 (the user's decision of 2026-12-08, "re-space the pair stacks"): the
-# three pairs behind J4 were 11 mm apart, their pads 4.7 mm apart, too close for each pair's
-# own copper (K-33's in-body construction, its input joins and its LED branches). In rev A
-# that copper reached 5.45 mm south of a pair's pads and up to 7.15 mm north of the next
-# pair's, in gaps of 17.7, 11.7 and 8.2 mm (rev A's routed board, b6fbd70). Now they are
-# PAIR_PITCH apart, pads 11.7 mm apart (rev A's U9-to-U11 gap; a TSSOP-20's pads span
-# 6.3 mm), and U11/U73's pads end PAIR_SOUTH north of J4's north pads (y 142.55), room for
-# the 5.45 mm join arcs and their 0.2 mm clearance. U8/U70, 18 mm further north, would meet
-# J7's courtyard (from x 101.17, to y 98.81) at U70's east end, so that pair alone stands
-# PAIR_WEST further west. U10/U72 stay in front of J4. placement.md §7, "Buffer pairs
-# re-spaced by task 11b".
-PAIR_PITCH = 18.0
-PAIR_SOUTH = 5.9
-PAIR_WEST = 1.0
-# K-33's in-body construction (rev A's, task 11) puts each output's first via 1.75 to 3.25 mm
-# west of U_a's output pin, on the pin's row; that column is reserved (via_columns()).
-VIA_COLUMN = (3.25 + 0.3 + 0.2, 0.65)   # west of the pin centre: the far via's edge + N-16's
+
+for _y, _c_raw, _fb, _c_filt, _ldo, _lrot in ((70.0 + 18.5, "C10", "FB1", "C11", "U3", 0),
+                                              (70.0 + 27.0, "C16", "FB2", "C17", "U4", 180)):
+    ANCHORS[_c_raw] = _intan(145.5 + 7.5, _y)
+    ANCHORS[_fb] = _intan(145.5 + 2.8, _y)
+    ANCHORS[_c_filt] = _intan(145.5 - 1.9, _y)
+    ANCHORS[_ldo] = _intan(145.5 - 8.5, _y, _lrot)   # U4 turned so VIN faces C17 (P-5, ruling 89)
+# U3's output capacitors (placement.md §7, "U3/U4 output capacitors moved by task R6"): rev B's
+# offsets from U3, turned with it.
+_U3 = ANCHORS["U3"]
+for _ref, (_dx, _dy, _rot, _ldx, _ldy) in {
+    "C14": (-0.85, -3.1, 0, -0.85, -7.85),
+    "C15": (2.72, -3.1, 180, 5.67, -3.1),
+    "R1": (-4.0, -6.1, 90, -5.8, -4.5),
+    "C12": (2.25, 3.5, 270, 4.68, 3.5),
+    "C13": (-4.25, -0.75, 90, -4.25, -3.03),
+}.items():
+    ANCHORS[_ref] = _turn((0.0, 0.0), _U3[:2], 1, _dx, _dy, _rot)
+# G-6: NT4 at U63's secondary pins, rev B's offset from U63 in U63's own frame
+ANCHORS["NT4"] = _turn((0.0, 0.0), ANCHORS["U63"][:2], 1, 2.5, 17.58, 0)
+# P-15: TP5, TP7, TP6 together on the island, beyond the supply rows. [engineering judgment]
+for _ref, _x in (("TP5", 270.0), ("TP7", 275.0), ("TP6", 280.0)):
+    ANCHORS[_ref] = (_x, 40.0, 0)
+# U75 (SN74AHCT540): between U65, whose RHS_STIM input and stim trigger it buffers, and
+# J46/J50, whose ports they are. [engineering judgment]
+ANCHORS["U75"] = (256.0, 24.0, 0)
+
+# -- the star (ruling 166 (a), each within its +/-10 mm; G-1, G-2, G-5, G-15, P-1). NT1 on the
+#    split at the top of its AGND/DGND length; J1 on the AGND side (its two ground pins are
+#    AGND, G-15); NT2, NT3 and J56 on the DGND side. The protection chain as rev B arranged it
+#    (P-2): the +/-12 V parts on the AGND side by J1, the +5 V and fan parts on the DGND side
+#    (G-14, G-24, ruling 175 (e)).
+ANCHORS["NT1"] = (SPLIT_X, 82.0, 180)     # pad 1 (AGND) at +x, pad 2 (DGND) at -x
+ANCHORS["J1"] = (238.0, 82.0, 0)          # pins 1-5 down y: P12_RAW, N12_RAW, P5_RAW, AGND, AGND
+ANCHORS["NT2"] = (224.5, 84.0, 0)         # G-4: beside NT1
+ANCHORS["NT3"] = (224.5, 87.0, 0)         # G-5: at the star
+ANCHORS["J56"] = (216.0, 98.0, 0)         # G-5: the ground post's lug, DGND
+ANCHORS["F1"] = (243.0, 82.0, 0)          # FAN_12V_RAW from P12_RAW, AGND (G-24)
+ANCHORS["F2"] = (243.0, 85.5, 0)
+ANCHORS["F3"] = (243.0, 89.0, 0)
+ANCHORS["D1"] = (253.0, 85.5, 0)
+ANCHORS["D2"] = (253.0, 90.0, 0)
+ANCHORS["F4"] = (228.5, 93.5, 90)         # P5_RAW -> P5_FUSED, DGND (ruling 175 (e))
+ANCHORS["F6"] = (225.0, 93.5, 90)         # P5_RAW -> P5_FIB_FUSED, DGND
+ANCHORS["Q10"] = (226.0, 104.5, 270)      # P5_FUSED -> +5V
+ANCHORS["Q9"] = (226.0, 117.0, 270)       # P5_FIB_FUSED -> +5V_FIB (ruling 161)
+ANCHORS["D44"] = (221.0, 79.0, 0)         # FAN_12V_RAW -> FAN_12V, DGND (G-24)
+ANCHORS["U1"] = (216.0, 118.0, 0)         # P-13: +5V -> +3V3
+# P-14, ruling 172 (c): the two fan headers in DGND under the IO Board's outline, centres
+# x <= 130 and y <= 60, so that K-17's 150 mm floor to U23/U77 holds.
+ANCHORS["J52"] = (40.0, 50.0, 90)
+ANCHORS["J53"] = (40.0, 55.0, 90)
+
+# -- the corridor's AGND side (ruling 172 (b), floorplan §S.3: x 236 to 250, y 74 to 126):
+#    the comparators, the DAC for their thresholds and the ACC clamp. [engineering judgment]
+ANCHORS["U54"] = (242.0, 104.0, 0)
+ANCHORS["U55"] = (242.0, 116.0, 0)
+ANCHORS["U91"] = (252.0, 110.0, 0)
+ANCHORS["U87"] = (252.0, 119.0, 0)
+
+# -- the straddler slot on x = SPLIT_X (rulings 166 (d), 175 (c), 178 (f); 179 (b), (c)): U82
+#    first, then U80, U81, U116. No slot is cut under them: their pins are split by the line
+#    itself (STRADDLERS), and the split's gap is on the inner layers only (G-9).
+#    U82, the PCM1808 (TSSOP-14): rot 270 puts pins 1-7 at +y and the line between pin 4/11's
+#    column (local y 0) and pin 3/12's (+0.65): pins 1-3 and 12-14 at +x (AGND), 4-11 at -x
+#    (DGND). Ruling 179 (c).
+#    The DAC81404s (VQFN-32, 5 x 5): rot 270 puts pins 9-16 at -x (DGND) and every other pad
+#    at +x of the line: the bottom row's pads end 0.06 mm short of it, the side rows' first
+#    pads 0.065 mm past it. Ruling 179 (b).
+ANCHORS["U82"] = (SPLIT_X - 0.325, 134.0, 270)
+for _ref, _y in (("U80", 147.0), ("U81", 160.0), ("U116", 173.0)):
+    ANCHORS[_ref] = (SPLIT_X + 1.94, _y, 270)
+
+# -- the hub chain beside the slot, AGND (ruling 172 (a), 178 (f)): x 236 to 268, y 130 to
+#    172. The gates (TMUX6234) beside their DACs, the Sallen-Keys behind them; U119 (the lever's
+#    and the button's followers) at the chain's top, where J45's trio starts.
+ANCHORS["U88"] = (247.0, 147.0, 0)     # U80's gate
+ANCHORS["U89"] = (247.0, 160.0, 0)     # U81's gate
+ANCHORS["U117"] = (247.0, 173.0, 0)    # U116's gate
+ANCHORS["U83"] = (260.0, 147.0, 0)
+ANCHORS["U115"] = (260.0, 160.0, 0)
+ANCHORS["U118"] = (260.0, 173.0, 0)
+ANCHORS["U119"] = (250.0, 133.0, 0)
+# -- the mic filters (K-17, X-10, ruling 172 (c)): centres x 270 to 300, y 145 to 175.
+ANCHORS["U23"] = (282.0, 150.0, 0)
+ANCHORS["U77"] = (282.0, 165.0, 0)
+
+# -- the NI and camera buffers (ruling 172 (d)): U31-U34 in the strip x 288.5 to 307, y 4 to
+#    68, between the Intan island's band and J36's tail field; U37 left of J58; U35 and U36
+#    beside J2.
+for _i, _ref in enumerate(("U31", "U32", "U33", "U34")):
+    ANCHORS[_ref] = (297.0, 12.0 + 14.0 * _i, 0)
+ANCHORS["U37"] = (296.0, 80.0, 0)
+ANCHORS["U35"] = (297.0, 102.0, 0)
+ANCHORS["U36"] = (297.0, 124.0, 0)
+
+# -- the ACCES receivers behind J19 (ruling 172 (d): x 240 to 302, y 175 to 235), below the
+#    mic filters' box: the eye channels, the photodiodes', the accelerometer's and the misc
+#    channels', each row nearest the buffer it feeds. [engineering judgment]
+for _row, _refs in enumerate((("U16", "U17", "U18", "U19"), ("U20", "U21", "U24", "U25"),
+                              ("U26", "U27", "U29", "U30"))):
+    for _col, _ref in enumerate(_refs):
+        ANCHORS[_ref] = (250.0 + 13.0 * _col, 186.0 + 13.0 * _row, 0)
+# K-23: each misc channel's divide header beside its difference amplifier
+ANCHORS["J30"] = (274.0, 222.0, 0)
+ANCHORS["J32"] = (286.0, 222.0, 0)
+
+# -- task-PC digital (G-23): the input buffers U5-U7 south of J3, the clamp chain between
+#    (place_chain, ruling 111), and the four LED-driver pairs between the chain and the NI
+#    line. [engineering judgment]
+ANCHORS["U5"] = (84.0, 58.0, 270)
+ANCHORS["U6"] = (101.0, 58.0, 270)
+ANCHORS["U7"] = (116.0, 58.0, 270)
+# The place_chain series row's centre along x: J3's tail field less the BNC bodies' and the
+# LED column's ends (ruling 179 (e)).
+CHAIN_ROW_X = 106.75
+# K-33: each LED-driver pair side by side, U_a nearest the NI line, its outputs (pins 11-18)
+# facing it, rot 0. Rev B's re-spaced stack (ruling 108) turned a half turn with the
+# optocouplers, so north to south U10, U11, U9, U8: every event link (ruling 117) then runs
+# between two columns in the same order, and none crosses (check 8).
+PAIR_X_A = NI_X - 14.0
+U11_TO_U73 = 9.0
+PAIR_PITCH = 13.0
+PAIR_TOP = 68.0
+PAIRS = (("U10", "U72"), ("U11", "U73"), ("U9", "U71"), ("U8", "U70"))
+for _k, (_a, _b) in enumerate(PAIRS):
+    _y = PAIR_TOP + PAIR_PITCH * _k
+    ANCHORS[_a] = (PAIR_X_A, _y, 0)
+    ANCHORS[_b] = (PAIR_X_A - U11_TO_U73, _y, 0)
+PAIR_NORTH = 6.0     # rev A: a pair's own copper reached 7.15 mm north of its pads at most
+# K-33's in-body construction puts each output's first via 1.75 to 3.25 mm beyond U_a's output
+# pin, on the pin's row; that column is reserved (via_columns()).
+VIA_COLUMN = (3.25 + 0.3 + 0.2, 0.65)   # beyond the pin centre: the far via's edge + N-16's
 VIA_COLUMN_ROWS = 0.5                   # web; to the pad's own end. And past the end rows.
-VIA_COLUMN_PAIRS = ("U8", "U9", "U10", "U11")  # U11: its K-33 pins and its panel pins'
-#                                               fan-out (ruling 104), pins 11 to 19
-# Ruling 116 (the user's approval of 2026-12-10): under each pair's U_a, between its two pad
-# columns, the outputs' LED branches and the inputs leave south and fan out (rev A's staggered
-# construction: four turns TURN_PITCH apart, the first BOT_DY past the end row's centre, each
-# ending in a via). That strip is reserved before the capacitors are placed, so a bypass
-# capacitor stands beside it, not on the exits (C25 and C26 had). Its depth, past the pads'
-# end (half a pad, PAD_HH, short of the end row's centre): BOT_DY + 3 turns + the via's radius.
+VIA_COLUMN_PAIRS = ("U8", "U9", "U10", "U11")
+# Ruling 116: under each pair's U_a, between its two pad columns, the exits leave south.
 EXIT_BOT_DY, EXIT_TURN_PITCH, EXIT_VIA_R, PAD_HH = 0.6, 0.8, 0.3, 0.225   # s11's figures
 EXIT_SOUTH = round(EXIT_BOT_DY - PAD_HH + 3 * EXIT_TURN_PITCH + EXIT_VIA_R, 3)
-# U8 and U9 only: U10's bypass (C27, PAIR_LATE_CAPS) already stands south of its strip, and
-# U11's outputs leave by their own construction.
 EXIT_STRIP_PAIRS = ("U8", "U9")
-# The pairs' buffers and J4, by the netlist's footprints (build() asserts them), so that the
-# pairs' places come from the libraries' pads rather than typed figures (task 11c).
 PAIR_FOOTPRINT = "Package_SO:Texas_PW0020A_TSSOP-20_4.4x6.5mm_P0.65mm"
 J4_FOOTPRINT = "Button_Switch_THT:SW_PUSH-12mm"
+PAIR_LATE_CAPS = ("C27",)
 
 
 def _pads_extent(pads) -> tuple[float, float, float, float]:
@@ -369,180 +476,64 @@ def _pads_extent(pads) -> tuple[float, float, float, float]:
 
 def _via_column(ref, pads) -> tuple[float, float, float, float]:
     """K-33's via column beside U_a `ref` with `pads` ({num: [(x, y, hw, hh)]}): VIA_COLUMN
-    west of the output pins 11 to 18 (the west column, rot 180; U11's to 19),
-    VIA_COLUMN_ROWS beyond the end rows."""
+    beyond its output pins 11 to 18 (U11's to 19), on the side away from the part's other
+    column, VIA_COLUMN_ROWS beyond the end rows."""
     pins = [pads[str(n)][0] for n in range(11, 20 if ref == "U11" else 19)]
     x = pins[0][0]
     assert all(abs(p[0] - x) < 1e-6 for p in pins), (ref, pins)
+    other = pads["1"][0][0]
+    s = 1.0 if x > other else -1.0
     ys = [p[1] for p in pins]
-    return (round(x - VIA_COLUMN[0], 3), round(min(ys) - VIA_COLUMN_ROWS, 3),
-            round(x - VIA_COLUMN[1], 3), round(max(ys) + VIA_COLUMN_ROWS, 3))
+    xa, xb = x + s * VIA_COLUMN[1], x + s * VIA_COLUMN[0]
+    return (round(min(xa, xb), 3), round(min(ys) - VIA_COLUMN_ROWS, 3),
+            round(max(xa, xb), 3), round(max(ys) + VIA_COLUMN_ROWS, 3))
 
 
-# J4's pads' centre is J4_PAD_CENTRE (build() asserts it); the footprint's origin is its
-# first pad's, short of that centre by the pads' own mean offset.
+# J4's pads, the Pi panel button's wire (ruling 79, §S.1): the footprint's origin is its first
+# pad's, short of J4_PAD_CENTRE by the pads' own mean offset; build() asserts the centre.
 _J4_OFF = tuple(sum(q[i] for q in geom(J4_FOOTPRINT)["pads"]) / len(geom(J4_FOOTPRINT)["pads"])
                 for i in (1, 2))
 J4_ANCHOR = (chk.J4_PAD_CENTRE[0] - _J4_OFF[0], chk.J4_PAD_CENTRE[1] - _J4_OFF[1], 0)
-# U11/U73's pads end PAIR_SOUTH north of J4's north pads.
-_Y11 = (_pads_extent(placed_pads(J4_FOOTPRINT, *J4_ANCHOR))[1] - PAIR_SOUTH
-        - _pads_extent(placed_pads(PAIR_FOOTPRINT, 0.0, 0.0, 180))[3])
-for _k, (_a, _b) in enumerate((("U11", "U73"), ("U9", "U71"), ("U8", "U70"))):
-    if _a == "U11":                     # ruling 119: placed below, out of the tongue
-        continue
-    _dx = -PAIR_WEST if _a == "U8" else 0.0
-    _y = round(_Y11 - PAIR_PITCH * _k, 3)
-    ANCHORS[_a] = (NI_X + 14.0 + _dx, _y, 180)
-    ANCHORS[_b] = (NI_X + 23.0 + _dx, _y, 180)
-# Ruling 119 (the user's approval of 2026-12-10, task 11i): U11/U73 leave the tongue. In it,
-# U11's four J3 outputs (N-13 panel nets) ran about 130 mm north through the pairs' bands and
-# took the space the pair outputs need (task 11h's corridor trial, 14 of 17). They stand in
-# the DGND area under the IO Board instead (X-3: low parts), north of J7 and east of the fan
-# of J7's legs from U5-U7 (its east edge, U7 at (128, 37) to J7.36 at (146.2, 94.5), is at
-# x 132 at y 50), so that the J3 outputs run north past U7's east end and the inputs face
-# the comparator outputs' stage-7 copper. U73 stays U11_TO_U73 east (K-33). The chain above
-# still places U9/U71 and U8/U70 from _Y11, J4's north pads less PAIR_SOUTH.
-U11_AT = (141.5, 53.5)
-U11_TO_U73 = 9.0       # rev A's and ruling 108's: NI_X + 23 against NI_X + 14
-ANCHORS["U11"] = (U11_AT[0], U11_AT[1], 180)
-ANCHORS["U73"] = (U11_AT[0] + U11_TO_U73, U11_AT[1], 180)
-ANCHORS["U10"] = (NI_X + 14.0, 158.75, 180)
-ANCHORS["U72"] = (NI_X + 23.0, 158.75, 180)
-PAIR_NORTH = 6.0     # rev A: a pair's own copper reached 7.15 mm north of its pads at most
-# U10's bypass goes after the other capacitors (ruling 108): placed among them, with U10's
-# via column reserved, it took the strip under U10's south pins (where its in-body
-# construction's exits leave) and pushed C153 off it. K-35's deal, which picks its IC, is
-# unchanged, so no capacitor is renamed.
-PAIR_LATE_CAPS = ("C27",)
-# Ruling 108 (controller ruling R20): the LED resistors of U56-U59 (+5V to each LED's anode,
-# pins 1, 3, 5, 7), which pass 3 had spread round the pairs, stand in one column by the NI
-# line beside their optocoupler, as the pull-ups stand on the NI side: in the satellite
-# column the re-spaced pairs leave open, west of the pairs' via columns. Each is level, in
-# order, with the anode it feeds (pin 7, the northmost, first), pad 2 (the anode) west
-# toward it, its reference text just above it. LED_PITCH holds a courtyard, the text and
-# the gap between them; four to an optocoupler fill its 12 mm. The column starts below U8's
-# via column (LED_TOP), and U56-U59's own texts move to the east of it. ref -> (opto, pin).
+ANCHORS["J4"] = J4_ANCHOR
+
+# Ruling 108: the LED resistors (+5V to each LED's anode, pins 1, 3, 5, 7), one column by the
+# NI line beside their optocouplers, each level with the anode it feeds, pad 2 (the anode)
+# toward it, its reference text just above it. ref -> (opto, pin).
 LED_RESISTORS: dict[str, tuple[str, int]] = {
     f"R{122 + 2 * (4 * i + k)}": (u, 1 + 2 * k)
     for i, u in enumerate(("U56", "U57", "U58", "U59")) for k in range(4)}
-# Ruling 109: and U61's four, south of them in the same column (their references do not
-# follow the optocouplers' order, so they are listed), and of U60's, R156 (U60.3), next in
-# the column, where it stood before ruling 108 (80.5, 161.25), north-east of U60: H10's
-# keep-out (3.6 mm round (84, 166)) leaves less than a courtyard's width east of U60.1 to
-# U60.4. Pass 3 had put U60's beside U61 and U61's round U10, then C27 (placed late, ruling
-# 108) in R156's place, which walled U60.4 from stage 6's BARCODE_BUF; and R156, put south
-# of U60, walled U60.2 with BARCODE_NI_LEDA's run.
 LED_RESISTORS.update({"R162": ("U61", 1), "R164": ("U61", 3), "R166": ("U61", 5),
                       "R168": ("U61", 7), "R156": ("U60", 3)})
-LED_SLOT = {"R156": 20}    # the slot after U61's four, not U60.3's own (H10)
-LED_OPTOS = ("U56", "U57", "U58", "U59", "U61", "U60")    # north to south
-# the column is one of the placement check's ordered groups (ruling 110): the same parts
+LED_OPTOS = ("U56", "U57", "U58", "U59", "U61", "U60")
 assert sorted(LED_RESISTORS) == sorted(chk.ORDERED_GROUPS["LED column"]["parts"])
 assert LED_OPTOS == chk.ORDERED_GROUPS["LED column"]["served"]
-LED_COL_X = NI_X + 5.6     # courtyard 79.07-82.13: 0.32 east of the optocouplers' (78.75)
+LED_COL_X = NI_X - 5.6     # courtyard to 140.88: 0.37 short of the optocouplers' (141.25)
 LED_PITCH = 2.96           # text 1.2 + 0.2 to the courtyard + courtyard 1.56
-# The column starts below U8's via column's south end, on the routes' 0.05 mm grid.
-LED_TOP = round(math.ceil(round(_via_column("U8", placed_pads(PAIR_FOOTPRINT, *ANCHORS["U8"]))[3]
-                                / 0.05, 6)) * 0.05, 3)
 for _ref, (_u, _pin) in LED_RESISTORS.items():
-    _slot = LED_SLOT.get(_ref, 4 * LED_OPTOS.index(_u) + (7 - _pin) // 2)
-    _cy = round(LED_TOP + LED_PITCH * _slot + 1.4 + 0.78, 3)
-    ANCHORS[_ref] = (LED_COL_X, _cy, 180)
-# U11's four input pull-ups (ruling 108): east of U73, on the side its inputs arrive from
-# (stage 7's comparator outputs), out of the U9-U11 band. Ruling 109: east of
-# stage 10's "main" copper (from 3 mm east of U73's pads, x 104.6), which each input leaves
-# west for U11, with the rail pad (1) east, away from those legs, and the input pad (2) west:
-# at x 103.75, rail pads west, the legs walled R116.1 and R184.1. LED_PITCH apart, each
-# reference text just above it, as in the LED resistors' column.
-# Ruling 119: they move with U11, at the same offsets (18 mm east of it, from 4.5 mm north).
-U11_PULLUPS = ("R119", "R113", "R116", "R184")
+    ANCHORS[_ref] = (LED_COL_X, round(NI_OPTO_Y[_u] + LED_PITCH * (_pin - 4) / 2, 3), 0)
+    ANCHOR_LABEL[_ref] = (LED_COL_X, round(ANCHORS[_ref][1] - 0.78 - 0.8, 3))
+# U11's four input pull-ups (ruling 108): beyond U73, on the side its inputs arrive from,
+# LED_PITCH apart, rev B's arrangement turned a half turn with the pair.
+U11_PULLUPS = ("R119", "R184")   # rev B's R113 and R116 left with PD1/2_COMP (ruling 160)
 for _k, _ref in enumerate(U11_PULLUPS):
-    ANCHORS[_ref] = (U11_AT[0] + 18.0, round(U11_AT[1] - 4.5 + LED_PITCH * _k, 3), 180)
+    _x, _y, _r = ANCHORS["U11"]
+    ANCHORS[_ref] = (_x - 18.0, round(_y + 4.5 - LED_PITCH * _k, 3), 0)
+    ANCHOR_LABEL[_ref] = (ANCHORS[_ref][0], round(ANCHORS[_ref][1] - 0.78 - 0.8, 3))
 
-# The reward logic (U13 debounce, U69 one-shot, U12 OR with RWD_CMD): rev A's tongue behind
-# J5 has no room left in rev B, so it goes in the DGND strip between J7 and the Intan line,
-# between J7 (RWD_CMD) and the tongue (J4, U10/U72). [engineering judgment]
-ANCHORS["U13"] = (110.0, 105.5, 0)
-ANCHORS["U69"] = (120.0, 105.5, 0)
-ANCHORS["U12"] = (130.0, 105.5, 0)
-# The reward-witness input (task 6b, 2026-12-07, ruling R15): J5B -> R264 100R -> clamp
-# node (D49 BAT54S, R265 15k pull-up to +3V3) -> U7 A3. The protection at the connector,
-# between the panel and the silicon (K-28, K-36): R264 behind J5's pad 3 and D49 beside
-# it. The pull-up at its reader, U7, beside C24 (a pull-up goes with the part it serves,
-# K-34's reading). Each at the position pass 3's rules gave it, written relative to the
-# part it serves, so no other part moves and the stage 02/03 modules carry over.
-ANCHORS["R264"] = (FRONT_CENTRES["J5"] + 3.0, FRONT_Y - 19.75, 90)
-ANCHORS["D49"] = (FRONT_CENTRES["J5"] + 7.5, FRONT_Y - 22.5, 180)
-ANCHORS["R265"] = (ANCHORS["U7"][0] + 5.25, ANCHORS["U7"][1] - 0.25, 0)
-# J4's pads, the panel button's wire (ruling 79): pad centre J4_PAD_CENTRE, at J4_ANCHOR
-# (from the footprint's pads, above); build() asserts the centre.
-ANCHORS["J4"] = J4_ANCHOR
-
-# -- the status LEDs under the two front LED windows (ruling 80): rot 90, so that each 0603's
-#    courtyard is 1.46 mm across and two fit at the ruling's 3.0 mm.
-for _ref, (_x, _y, _w) in chk.FRONT_LEDS.items():
-    ANCHORS[_ref] = (_x, _y, 90)
-
-# -- comparators and DAC (K-25, G-12, G-13): at the AGND side of the split, inside G-10's
-#    corridor (CORRIDOR_Y, ruling 75), in front of the star.
-ANCHORS["U54"] = (178.0, 50.0, 0)
-ANCHORS["U76"] = (178.0, 62.0, 0)
-ANCHORS["U55"] = (188.0, 46.0, 0)
-
-# -- buffer banks (K-18, K-19), at rev A's offsets from their connectors: U31-U34 behind
-#    J36 (front), U35-U37 behind J2 (back).
-for _i, _ref in enumerate(("U31", "U32", "U33", "U34")):
-    ANCHORS[_ref] = (FRONT_CENTRES["J36"] - 24.0 + 14.0 * _i, FRONT_Y - 28.0, 90)
-for _i, _ref in enumerate(("U35", "U36", "U37")):
-    ANCHORS[_ref] = (round(BACK_CENTRES["J2"] - 20.0 + 16.0 * _i, 3), 26.0, 90)
-
-# -- analog front ends (K-11, K-14, K-16): each behind its own connector, at rev A's offsets.
-for _i, _ref in enumerate(("U16", "U17", "U18", "U19", "U20", "U21")):
-    ANCHORS[_ref] = (round(BACK_CENTRES["J19"] - 22.5 + 9.0 * _i, 3), 31.0, 0)
-FE_Y = 34.0   # the BNC bodies end 15.5 mm in from the edge (Amphenol drawing)
-for _j, _a, _b in (("J29", "U29", "U30"), ("J26", "U27", "U28"),
-                   ("J24", "U25", "U26"), ("J22", "U23", "U24")):
-    ANCHORS[_a] = (BACK_CENTRES[_j] - 4.5, FE_Y + (3.0 if _a == "U23" else 0.0), 0)
-    ANCHORS[_b] = (BACK_CENTRES[_j] + 4.5, FE_Y, 0)
-ANCHORS["U22"] = (BACK_CENTRES["J20"], FE_Y, 0)       # K-11: directly behind J20
-# K-23: the three divide-by-1/2 headers, each beside its own difference amplifier.
-ANCHORS["J28"] = (BACK_CENTRES["J26"] + 4.5 - 1.27, 47.0, 0)
-ANCHORS["J30"] = (BACK_CENTRES["J29"] - 4.5 - 1.27, 47.0, 0)
-ANCHORS["J32"] = (BACK_CENTRES["J29"] + 4.5 - 1.27, 47.0, 0)
-
-# Reference text for an anchor that has no free space above, below or beside it.
-# ref -> (x, y) of the text's centre.
-ANCHOR_LABEL: dict[str, tuple[float, float]] = {
-    # between U63 and U2, on the DGND side, clear of the slot (rev A's offset from C162)
-    "C162": (ANCHORS["C162"][0] + 0.4, INTAN_LINE_Y - 4.0),
-}
-
-# -- the NI optocouplers' 3.9 kOhm pull-ups (placement.md §7, "Pull-ups anchored by task
-#    J2" and "Pin-13 pull-ups moved by task J3"; 2026-11-21 and -22). Rev B keeps the
-#    arrangement those two tasks reached round each optocoupler, written relative to it:
-#    (optocoupler, dx from NI_X, dy from its y, rot, label dx, label dy). In rev A's words:
-#    N-13 keeps 0.6 mm on the outer layers between each optocoupler output and every other
-#    net, and pass 3 put the pin-14 pull-up 0.825 mm in front of pins 11 to 13, so no F.Cu
-#    track could leave them; each pin-14 pull-up is _J2_WEST (1.0 mm) farther west, which
-#    opens a via window for pins 11 to 14. The pin-13 pull-up below each pin-15/16 capacitor
-#    is _J3_SOUTH (0.5 mm) farther south, so pin 16's 0.6 mm NI_GND track (N-4) passes
-#    between the two NI_5V pads. _J2_WEST IS NOT A FREE PARAMETER: at 1.0, R163's text has an
-#    explicit place and R169 is 0.5 mm west (see placement.md §7). The other pull-ups are held
-#    where rev A's pass 3 put them, since pass 3 shares an IC's two NI_5V pins out among its
-#    satellites in turn and anchoring one pull-up would reshuffle its siblings.
+# -- the NI optocouplers' 3.9 kOhm pull-ups (placement.md §7, "Pull-ups anchored by task J2"
+#    and "Pin-13 pull-ups moved by task J3"): rev B's arrangement round each optocoupler,
+#    turned a half turn with it. (optocoupler, dx from NI_X, dy from its y, rot, label dx,
+#    label dy) in rev B's frame. _J2_WEST and _J3_SOUTH are as rev B ruled them.
 _J3_SOUTH = 0.5
 _J2_WEST = 1.0
 NI_PULLUPS: dict[str, tuple[str, float, float, int, float, float]] = {
-    # moved by task J2: the pin-14 pull-up of each optocoupler, in front of pins 11-13
     **{r: (u, -4.75 - _J2_WEST, -0.75, 270, -7.58 - _J2_WEST, -0.75)
        for r, u in (("R123", "U56"), ("R131", "U57"), ("R139", "U58"), ("R147", "U59"),
                     ("R155", "U60"))},
-    "R163": ("U61", -4.75 - _J2_WEST, -0.75, 270, -8.38, -0.75),     # text: see above
-    # moved by task J3: the pin-13 pull-up below each pin-15/16 capacitor, except U61's R159
+    "R163": ("U61", -4.75 - _J2_WEST, -0.75, 270, -8.38, -0.75),
     **{r: (u, -5.5, 5.0 + _J3_SOUTH, 180, -9.08, 5.0 + _J3_SOUTH)
        for r, u in (("R125", "U56"), ("R133", "U57"), ("R141", "U58"), ("R149", "U59"))},
     "R157": ("U60", -5.5, 5.0 + _J3_SOUTH, 180, -5.5, 6.53 + _J3_SOUTH),
-    # held where rev A's pass 3 put them, except R169: 0.5 mm west, to make room for R163's text
     **{r: (u, -8.5, -3.25, 270, -11.33, -3.25)
        for r, u in (("R127", "U56"), ("R135", "U57"), ("R143", "U58"), ("R151", "U59"),
                     ("R167", "U61"))},
@@ -555,95 +546,72 @@ NI_PULLUPS: dict[str, tuple[str, float, float, int, float, float]] = {
 }
 for _ref, (_u, _dx, _dy, _rot, _ldx, _ldy) in NI_PULLUPS.items():
     _oy = NI_OPTO_Y[_u]
-    ANCHORS[_ref] = (round(NI_X + _dx, 3), round(_oy + _dy, 3), _rot)
-    ANCHOR_LABEL[_ref] = (round(NI_X + _ldx, 3), round(_oy + _ldy, 3))
+    ANCHORS[_ref] = (round(NI_X - _dx, 3), round(_oy - _dy, 3), (_rot + 180) % 360)
+    ANCHOR_LABEL[_ref] = (round(NI_X - _ldx, 3), round(_oy - _ldy, 3))
+# R157's text, rev B's below it, would now stand on J45's boardlock pad: it goes below R157
+ANCHOR_LABEL["R157"] = (ANCHORS["R157"][0], round(ANCHORS["R157"][1] + 1.53, 3))
+# the optocouplers' own texts: between the LED column and the pairs' via columns
+for _u, _y in NI_OPTO_Y.items():
+    ANCHOR_LABEL[_u] = (NI_X - 8.65, _y + 1.4)
 
-# -- U3's output capacitors (placement.md §7, "U3/U4 output capacitors moved by task R6";
-#    2026-11-26, the user's decision "Move the caps"). P-5's source, TI SBVS121E §9.1.3
-#    (TPS7A49, U3): "Place the input and output capacitors as close to the pin as possible,
-#    on the same side as the device; do not use vias between the capacitor and the pin."
-#    The 10 uF output capacitor C14 sits directly north of U3 with pad 1 (OUT) over pin 1 and
-#    pad 2 (GND) over the PowerPAD; C15 east of it, turned so the two ground pads face; R1
-#    (the FB top resistor) vertical beside them; C12 and C13 where rev A's pass 3 put them
-#    beside that arrangement. Rev B keeps it, relative to U3: ref -> (dx, dy, rot, label dx,
-#    label dy) from U3. Rev A's matching arrangement for U4 (C20, C21, R3, R4) does not apply:
-#    rev B's U4 is the ADP7182 (task 2), a TSOT-23-5 with another pinout, and pass 3 places
-#    its parts.
-_U3 = ANCHORS["U3"]
-for _ref, (_dx, _dy, _rot, _ldx, _ldy) in {
-    "C14": (-0.85, -3.1, 0, -0.85, -7.85),
-    "C15": (2.72, -3.1, 180, 5.67, -3.1),
-    "R1": (-4.0, -6.1, 90, -5.8, -4.5),
-    "C12": (2.25, 3.5, 270, 4.68, 3.5),
-    "C13": (-4.25, -0.75, 90, -4.25, -3.03),
-}.items():
-    ANCHORS[_ref] = (round(_U3[0] + _dx, 3), round(_U3[1] + _dy, 3), _rot)
-    ANCHOR_LABEL[_ref] = (round(_U3[0] + _ldx, 3), round(_U3[1] + _ldy, 3))
-ANCHOR_LABEL["U3"] = (round(_U3[0] - 4.2, 3), round(_U3[1] + 1.4, 3))
-# Ruling 108: U56-U59's reference texts stood in the column the LED resistors now fill; each
-# stands east of it, level with its body's middle, except U57's, which goes to the body's
-# south end, clear of U9's via column, and U59's, 1 mm north, clear of J4; and each LED
-# resistor's text is just above it.
-for _u, _dx, _dy in (("U56", 9.0, 0.0), ("U57", 9.0, 4.7), ("U58", 9.0, 0.0),
-                    ("U59", 9.0, -1.0), ("U61", 9.3, 3.0)):
-    ANCHOR_LABEL[_u] = (NI_X + _dx, round(NI_OPTO_Y[_u] + _dy, 3))
-# Ruling 139: U60's text, which label_anchors() had put east of its body, stood 3.21 mm from
-# H10's centre, inside the washer's 3.5 mm and the keep-out's MOUNTING_KEEPOUT_R_MM. It stands
-# in the column ruling 108 gave the others' texts, 1.5 mm north of the body's middle: between
-# R156's courtyard and U10's, and its nearest corner 3.77 mm from H10's centre. Nothing else
-# moves.
-ANCHOR_LABEL["U60"] = (NI_X + 8.6, round(NI_OPTO_Y["U60"] - 1.5, 3))
-for _ref in [*LED_RESISTORS, *U11_PULLUPS]:
-    ANCHOR_LABEL[_ref] = (ANCHORS[_ref][0], round(ANCHORS[_ref][1] - 0.78 - 0.8, 3))
-ANCHOR_LABEL["NT4"] = (ANCHORS["NT4"][0], round(ANCHORS["NT4"][1] - 1.85, 3))
+# -- the reward logic (U13 debounce, U69 one-shot, U12 OR with RWD_CMD), between J7
+#    (RWD_CMD) and the pairs (U10/U72); and the sync module interface (M-17, ruling 168 (a)):
+#    J7 just inboard of the IO Board's outline, facing its 40-pin header (y 98.5 to 156.5);
+#    the pi-interface group by it (floorplan §S.3: x 92 to 140, y 95 to 175). U74 beside J7
+#    (K-6; carry 10, ruling 179 (f)), U14 at (125, 150), above the lockup (ruling 179 (h);
+#    175 (d) had about (125, 168)).
+ANCHORS["J7"] = (95.0, 100.0, 0)
+ANCHORS["U13"] = (106.0, 108.0, 0)
+ANCHORS["U69"] = (106.0, 120.0, 0)
+ANCHORS["U12"] = (106.0, 132.0, 0)
+ANCHORS["U74"] = (106.0, 145.0, 0)
+ANCHORS["U14"] = (125.0, 150.0, 0)   # ruling 179 (h): above the lockup
+# -- U15 below the NI island, between U60's approach and the DGND strip's bottom (floorplan
+#    §S.3), with its headers grouped at it (K-8); the USB bridge and its header (K-30) by the
+#    corridor's DGND side, where U55's I2C crosses.
+ANCHORS["U15"] = (196.0, 100.0, 0)
+for _i, _ref in enumerate(("J8", "J9", "J10", "J11", "J12")):
+    ANCHORS[_ref] = (158.0 + 5.0 * _i, 100.0, 0)
+ANCHORS["U66"] = (222.0, 132.0, 0)
+ANCHORS["J18"] = (213.0, 128.0, 0)
 
-# -- the dividers' shield-leg top resistors (placement.md §7, "Divider resistors moved by task
-#    R9"; 2026-11-28, the user's decision "Move the 3 resistors"). K-23: "both legs' matched
-#    divider pairs are laid out symmetrically". Each shield leg's top resistor (R64, R70,
-#    R76: A_MISCn_SHLD_IN to A_MISCn_SHLD_MID in rev B) mirrors its signal-leg twin (R62, R68,
-#    R74) across its header's centre line, pad 1 north and pad 2 south; R70 3.4 mm south of
-#    its mirror place, which is R74's own. The clamps D35 to D38 and R71 are held where rev A's
-#    pass 3 put them. Rev B keeps the arrangement relative to the connectors, which moved
-#    2.5 mm left (K-15 rev B): ref -> (connector, dx, y, rot, label dx, label y).
-for _ref, (_j, _dx, _y, _rot, _ldx, _ly) in {
-    "R64": ("J26", 8.75, 49.5, 270, 11.18, 49.5),
-    "R70": ("J29", -0.25, 52.9, 270, -0.25, 55.35),
-    "R76": ("J29", 9.0, 49.5, 270, 9.0, 47.22),
-    "D35": ("J26", -3.5, 23.0, 90, -3.5, 25.73),
-    "D36": ("J26", 3.5, 23.0, 90, 3.5, 25.73),
-    "D37": ("J29", -3.5, 23.0, 90, -3.5, 25.73),
-    "D38": ("J29", 3.5, 23.0, 90, 3.5, 25.73),
-    "R71": ("J29", -3.25, 55.75, 270, -2.9, 58.1),
-    # K-15 (ruling 106, 2026-12-08, the user's decision "Move them now"): each MISC shield's
-    # 1k (A_MISCn_SHLD to A_MISCn_SHLD_IN) on its header's pin-2 column, just north of the
-    # header, pad 1 (the shield) north, so its leg runs straight south into pin 2 and the
-    # centre, coming down to pin 1, runs beside it. Pin 2 is J28/J32's 4.5 + 1.27 east of
-    # its BNC body's centre and J30's 4.5 - 1.27 west.
-    "R235": ("J26", 5.77, 42.25, 270, 8.6, 42.25),
-    "R236": ("J29", -3.23, 42.25, 270, -0.4, 42.25),
-    "R237": ("J29", 5.77, 42.25, 270, 8.6, 42.25),
-}.items():
-    ANCHORS[_ref] = (round(BACK_CENTRES[_j] + _dx, 3), _y, _rot)
-    ANCHOR_LABEL[_ref] = (round(BACK_CENTRES[_j] + _ldx, 3), _ly)
+# -- the booth band (floorplan §S.3, ruling 169 (b)): each port's driver behind it. y 200
+#    to 226; the ports' courtyards start at 226.8.
+ANCHORS["Q3"] = (43.1, 221.0, 0)          # U100, the eye barcode Tx
+ANCHORS["U102"] = (84.0, 212.0, 0)        # the reward enable's window comparator
+ANCHORS["U103"] = (77.0, 220.0, 0)
+ANCHORS["U105"] = (84.0, 221.0, 0)
+ANCHORS["U104"] = (98.0, 213.0, 0)        # the reward Tx's switch
+ANCHORS["Q4"] = (92.0, 221.0, 0)          # U101, the reward Tx
+ANCHORS["U98"] = (116.5, 214.0, 0)        # behind U92/U93 (PD edges)
+ANCHORS["Q2"] = (140.9, 221.0, 0)         # U85, the speaker Tx
+ANCHORS["Q11"] = (157.2, 221.0, 0)        # U113, the ST spare Tx
+ANCHORS["U78"] = (212.0, 195.0, 0)        # behind the hub pair (ruling 169 (b))
+ANCHORS["U108"] = (199.0, 196.0, 0)       # by U78
+ANCHORS["U90"] = (224.0, 197.0, 0)
+ANCHORS["U79"] = (212.0, 208.0, 0)        # +5V_FIB -> +3V3_FIB
+
+# -- the status LEDs under their windows (ruling 171): long axis perpendicular to the edge.
+for _ref, (_x, _y, _w) in chk.PANEL_LEDS.items():
+    ANCHORS[_ref] = (_x, _y, 90 if chk.LED_WINDOWS[_w][0] == "rack" else 0)
+# D47 stands in the 2.6 mm between J46's and J50's bodies: its text goes behind them
+ANCHOR_LABEL["D47"] = (chk.PANEL_LEDS["D47"][0], 17.4)
 
 # Silkscreen notes beside each slot, as the mule has: (text, centre, height).
 BARRIER_TEXT = [
-    ("NI ISOLATION BARRIER", (18.0, NI_BACK_Y + 5.0), 1.0),
-    ("INTAN ISOLATION BARRIER", (172.0, INTAN_LINE_Y + 38.0), 1.0),
+    ("NI ISOLATION BARRIER", (164.0, 85.5), 1.0),
+    ("INTAN ISOLATION BARRIER", (271.0, 32.0), 1.0),
 ]
 
-# M-20: the board's port labels match the panel's (panel-elevations.md §4, §R.1). The ports
-# whose labels differ from their body's use: the lower holes (port B, pad 3) of J5 (front,
-# the reward witness input since task 6b, 2026-12-07, ruling R15) and J50 (front, "spare";
-# rev B's one spare, panel-elevations §R.1) and of J17 and J6 (back, the frame-time
-# inputs). Each label is behind its body. They are reserved before pass 3, so no part is
-# put on them. (text, centre, height)
+# M-20: the board's port labels match the panel's (panel-elevations.md §4, §S). The ports whose
+# labels differ from their body's use: the lower holes (port B, pad 3) of J5 and J17 (rack,
+# spares since the witness and the camera frame times arrive on fiber) and J50 (rack, rev B's
+# spare). Each label is behind its body, right of its reference text. They are reserved before pass 3, so no part is put
+# on them. (text, centre, height)
 PORT_LABELS = [
-    # each right of its body's centre, beside the body's own reference text
-    ("J5B RWD WITNESS", (FRONT_CENTRES["J5"] + 8.5, FRONT_Y - 17.0), 0.8),
-    ("J50B spare", (FRONT_CENTRES["J50"] + 6.5, FRONT_Y - 17.0), 0.8),
-    ("J17B CAM FRAME EYE", (BACK_CENTRES["J17"], 23.7), 0.8),
-    ("J6B CAM FRAME BEH", (BACK_CENTRES["J6"], 27.4), 0.8),
+    ("J5B spare", (PANEL_CENTRES["J5"] + 6.5, 17.6), 0.8),
+    ("J17B spare", (PANEL_CENTRES["J17"] + 6.5, 17.6), 0.8),
+    ("J50B spare", (PANEL_CENTRES["J50"] + 6.5, 17.6), 0.8),
 ]
 
 # The lab's mark on the back silkscreen (fab, the user's decision of 2026-12-06: no
@@ -660,9 +628,9 @@ PORT_LABELS = [
 #   italic strokes meet, about 0.83 units) 0.17 mm: over JLCPCB's and PCBWay's 0.15 mm.
 #   The open circle's ring is 0.75 mm.
 #   LOCKUP_AT: where the art's top-left corner, as seen from the back, lands. Mirrored, so
-#   it is the art box's top right on the board. Rev B (task 6): the box is x 278.1-412.0,
-#   y 104.0-133.5, in the AGND region between the back analog section and the NI buffer
-#   bank, clear of H6 (its keep-out 7.6 mm from the clear space) and FID2. The clear space
+#   it is the art box's top right on the board. Rev B fiber (task 9, ruling 179 (h)): the
+#   box is x 43.4-177.3, y 160.4-189.9, in DGND below the IO Board's outline and the
+#   pi-interface group, above the booth band, clear of H2, H10 and J4's pads. The clear space
 #   (BRAND.md §1: one item diameter, 22 units, 4.4 mm, all round) and the caption under it
 #   are reserved before pass 3 (lockup_reserve()), so no pad is placed in it.
 #   CAPTION: the board's name, which the lockup does not say. Lower case like the
@@ -670,7 +638,7 @@ PORT_LABELS = [
 #   wordmark's (art x 71), as seen from the back.
 LOCKUP_SVG = OUT / "art" / "westerberg-lab-domain-black.svg"
 LOCKUP_SCALE = 0.2
-LOCKUP_AT = (412.0, 104.0)
+LOCKUP_AT = (177.3, 160.4)
 LOCKUP_TOL_MM = 0.005           # chord error of the flattened curves on the board
 CAPTION = "wl-sync breakout"
 CAPTION_SIZE = 2.5
@@ -708,72 +676,71 @@ def hole_keepout(x: float, y: float) -> list[tuple[float, float]]:
 OWNER_OVERRIDE: dict[str, list[str]] = {
     # K-19: the 100 ohm at the op-amp output, not at the connector.
     **{f"R{n}": [o] for n, o in zip(range(78, 94), ["U31"] * 4 + ["U32"] * 4 + ["U33"] * 4 + ["U34"] * 4)},
-    **{f"R{n}": [o] for n, o in zip(range(94, 103), ["U35"] * 4 + ["U36"] * 4 + ["U37"])},
+    **{f"R{n}": [o] for n, o in zip(range(94, 103), ["U35"] * 4 + ["U36"] * 4 + ["U37"])
+       if n != 100},                              # R100 is burned (ruling 178 (f))
     # K-19: each Intan INA105's 100 ohm at its output pin (rev B: two INA105s, ruling 83).
     "R103": ["U39"], "R104": ["U41"],
     # K-7: the 47 ohm source terminations at the buffer outputs, not at the BNCs.
     "R198": ["U15"], "R199": ["U15"], "R200": ["U74"], "R201": ["U74"], "R202": ["U74"],
-    # K-21, K-22: beside J2, between it and J57.
-    "R221": ["J2", "J57"], "R222": ["J2", "J57"],
-    # G-14, P-2: entry capacitors, each group on its own side of NT1, after its diode.
-    "C1": ["D1"], "C2": ["D1"], "C3": ["D2"], "C4": ["D2"], "C5": ["D3"], "C6": ["D3"],
+    # K-21, K-22: beside J2 (ruling 175 (d): R221 and R222, on the AO lines, stay beside J2).
+    "R221": ["J2"], "R222": ["J2"],
+    # G-14, P-2: entry capacitors, each group on its own side of NT1, after its diode or
+    # switch.
+    "C1": ["D1"], "C2": ["D1"], "C3": ["D2"], "C4": ["D2"], "C5": ["Q10"], "C6": ["Q10"],
     "C7": ["U1"], "C8": ["U1"],
-    "TP1": ["D1"], "TP2": ["D2"], "TP3": ["D3"], "TP4": ["U1"],
+    "TP1": ["D1"], "TP2": ["D2"], "TP3": ["Q10"], "TP4": ["U1"],
     "C9": ["U2"],                                   # P-3
     "C147": ["D44"], "C148": ["D44"],
     # P-7, P-9: C161 on the source side of L1; C155, C156 beside C161, not beside pin 2.
     "L1": ["U63"], "C161": ["L1"], "C155": ["C161"], "C156": ["C161"],
     "C137": ["U63"], "C138": ["U63"],               # G-6: the loop closes at the part
-    # K-35: rev A's owners from rule 5's dealing, kept (U64 and its C139, C140 are gone).
+    # K-35: rev A's owners from rule 5's dealing, kept.
     "C142": ["U65"], "C158": ["U75"],
     # P-5: output capacitors and the FB / NR parts at the LDO pins.
     "C14": ["U3"], "C15": ["U3"], "C20": ["U4"], "C21": ["U4"],
-    # rev B's U4 (ADP7182, task 2): its noise-reduction pair R262, C164 on U4_NR, which no IC
-    # touches, at U4 (P-5's FB / NR parts at the LDO pins).
     "R262": ["U4"], "C164": ["U4"],
     # opto-ni: the bulk pair at the connector's NI_5V pins; B-22: U62's companions at U62.
     "C133": ["J45"], "C134": ["J45"],
     "C135": ["U62"], "C136": ["FB3"], "FB3": ["C135"], "R170": ["FB3"],
-    # K-10: the heartbeat LED's resistor at its own buffer leg (the LED is under the front
-    # window, ruling 80).
+    # K-10: the heartbeat LED's resistor at its own buffer leg.
     "R195": ["U15"],
     # K-37: at J7.
     "R25": ["J7"], "R26": ["J7"],
     # K-26: each hysteresis network at its comparator.
-    "R111": ["U54"], "R114": ["U54"], "R117": ["U54"], "R190": ["U54"],
-    "R120": ["U54"], "R121": ["R120"],
+    "R117": ["U54"],
     # the pull-ups are DGND parts (+3V3); each at the first DGND load of its output.
-    "R113": ["U11"], "R116": ["U11"], "R119": ["U11"], "R215": ["J7"], "R220": ["J7"],
-    # G-22, FT: the CAM_FRAME_THR divider is DGND-referenced.
-    "R209": ["R210"], "R210": ["C160"], "C160": ["J7"],
-    # K-28: the frame-time pull-ups with their clamps, at the connector.
-    "R212": ["R211"], "R217": ["R216"],
-    # The power-good LEDs are under the front windows (ruling 80); their resistors go with
-    # them by rule 4.
+    "R119": ["U11"],
     # K-29: the bus pull-ups at the bridge.
     "R188": ["U66"], "R189": ["U66"],
     # the reward button's debounce parts at the logic, not at the panel.
     "C29": ["U13"], "R24": ["U13"], "C149": ["U69"], "R191": ["U69"],
-    # the photodiode filter after the TIA goes with the TIA (K-11 keeps the junction short).
-    "R39": ["U22"], "C49": ["R39"], "R41": ["U22"], "C51": ["R41"],
+    # Ruling 174 (g), 172 (d): the PD Sallen-Key group by U32, C49 and C51 on its outputs
+    # (pins 8 and 14). Carry 6 of task 9: R39/R41 were owned by U22, which is gone.
+    "R39": ["U32"], "R41": ["U32"], "C49": ["U32"], "C51": ["U32"],
+    "R357": ["U32"], "R358": ["U32"], "C265": ["U32"], "C266": ["U32"],
     # the Intan-side buffer's protection at J50
     "R187": ["J50"],
-    # K-15 rev B (ruling 86): each shield leg's 1k (task 3) at the receiver, beside the centre
-    # leg's; rule 3 would put it at the connector, its other net's end.
+    # K-15 rev B (ruling 86): each shield leg's 1k at the receiver, beside the centre leg's.
     **{f"R{225 + i}": [f"U{16 + i}"] for i in range(6)},          # the eye channels
-    "R231": ["U24"], "R232": ["U25"], "R233": ["U26"], "R234": ["U27"],
-    # (R235 to R237, the MISC channels', are anchored at their headers: ruling 106)
-    # The new test points (task 2). A ground-only part has no rule; each is placed at the
-    # part its net meets the board at. TP8, TP9 at the star; TP10, TP11 at J45, where NI's
-    # ground and supply enter; TP12 at U63's ISO_5V; TP20 to TP23 at U54 (ruling 86).
+    # The test points (task 2). A ground-only part has no rule; each is placed at the part
+    # its net meets the board at. TP8, TP9 at the star; TP10, TP11 at J45, where NI's ground
+    # and supply enter; TP12 at U63's ISO_5V; TP20, TP21 at U14 (ruling 175 (g)); TP22 at U54.
     "TP8": ["NT1"], "TP9": ["NT1"], "TP10": ["J45"], "TP11": ["J45"], "TP12": ["U63"],
-    **{f"TP{n}": ["U54"] for n in range(20, 24)},
+    "TP20": ["U14"], "TP21": ["U14"], "TP22": ["U54"],
+    # Ruling 175 (d): R223 at U14 pin 17, a source termination.
+    "R223": ["U14"],
+    # Ruling 176 (b), carry 10: R279 by U74 (K-7), R360 beside it (ruling 178 (d)).
+    "R279": ["U74"], "R360": ["U74"],
+    # Ruling 175 (e): C210, C211 on AGND at U82 pin 3; D51, D52, R308 on DGND by U90.
+    "C210": ["U82"], "C211": ["U82"], "D51": ["U90"], "D52": ["U90"], "R308": ["U90"],
+    # parts whose only signal net reaches no IC: each beside the part it is in line with
+    "C189": ["Y1"], "C202": ["R290"], "C204": ["R295"], "SW1": ["R282"],
 }
 
 GROUND_NETS = {"AGND", "DGND", "NI_GND", "INTAN_GND"}
-# Panel connectors, for "a part on a net that reaches a panel connector goes at that
-# connector" (K-14, K-15, K-28, K-36).
-PANEL_REFS = set(FRONT_CENTRES) | set(BACK_CENTRES) | {"J4"}
+# Panel parts, for "a part on a net that reaches a panel connector goes at that connector"
+# (K-14, K-15, K-28, K-36).
+PANEL_REFS = set(chk.PANEL) | {"J4"}
 
 # ---------------------------------------------------------------------------
 # Search parameters. None is a dimension of the design: they shape where the generator
@@ -787,26 +754,25 @@ SEARCH_RADII_MM = (6.0, 12.0, 24.0, 48.0, 96.0)
 
 _BARRIER_CLEAR = BAND_MM / 2 + KEEPOUT_MARGIN_MM   # 2.25: a courtyard stays out of every
 _SPLIT_CLEAR = SPLIT_GAP_MM / 2 + 0.5              # barrier's keep-out, and off the gap
+_E = EDGE_MARGIN_MM
 # Where a part of each domain may be searched for: the region, shrunk by the margins
 # above. A courtyard and its label must lie wholly inside ONE of a domain's rectangles;
 # the rectangles overlap so that this loses nothing of the L-shaped regions.
 ALLOWED: dict[str, list[tuple[float, float, float, float]]] = {
-    "NI": [(EDGE_MARGIN_MM, NI_BACK_Y + _BARRIER_CLEAR, NI_X - _BARRIER_CLEAR,
-            BOARD_H - EDGE_MARGIN_MM)],
-    "INTAN": [(INTAN_X0 + _BARRIER_CLEAR, INTAN_LINE_Y + _BARRIER_CLEAR,
-               INTAN_X1 - _BARRIER_CLEAR, BOARD_H - EDGE_MARGIN_MM)],
+    "NI": [(NI_X + _BARRIER_CLEAR, _E, NI_X1 - _BARRIER_CLEAR, NI_BACK_Y - _BARRIER_CLEAR)],
+    "INTAN": [(INTAN_X0 + _BARRIER_CLEAR, _E, INTAN_X1 - _BARRIER_CLEAR,
+               INTAN_LINE_Y - _BARRIER_CLEAR)],
     "DGND": [
-        (EDGE_MARGIN_MM, EDGE_MARGIN_MM, SPLIT_X - _SPLIT_CLEAR, NI_BACK_Y - _BARRIER_CLEAR),
-        (NI_X + _BARRIER_CLEAR, EDGE_MARGIN_MM, SPLIT_X - _SPLIT_CLEAR,
-         INTAN_LINE_Y - _BARRIER_CLEAR),
-        (NI_X + _BARRIER_CLEAR, EDGE_MARGIN_MM, INTAN_X0 - _BARRIER_CLEAR,
-         BOARD_H - EDGE_MARGIN_MM),
+        (_E, _E, NI_X - _BARRIER_CLEAR, BOARD_H - _E),                 # left of the NI island
+        (_E, NI_BACK_Y + _BARRIER_CLEAR, SPLIT_X - _SPLIT_CLEAR, BOARD_H - _E),   # below it
+        # the strip between the islands (ruling 176), and below the Intan band
+        (NI_X1 + _BARRIER_CLEAR, _E, SPLIT_X - _BARRIER_CLEAR, NI_BACK_Y + _BARRIER_CLEAR),
+        (NI_X1 + _BARRIER_CLEAR, INTAN_LINE_Y + _BARRIER_CLEAR, SPLIT_X - _SPLIT_CLEAR,
+         BOARD_H - _E),
     ],
     "AGND": [
-        (SPLIT_X + _SPLIT_CLEAR, EDGE_MARGIN_MM, BOARD_W - EDGE_MARGIN_MM,
-         INTAN_LINE_Y - _BARRIER_CLEAR),
-        (INTAN_X1 + _BARRIER_CLEAR, EDGE_MARGIN_MM, BOARD_W - EDGE_MARGIN_MM,
-         BOARD_H - EDGE_MARGIN_MM),
+        (SPLIT_X + _SPLIT_CLEAR, INTAN_LINE_Y + _BARRIER_CLEAR, BOARD_W - _E, BOARD_H - _E),
+        (INTAN_X1 + _BARRIER_CLEAR, _E, BOARD_W - _E, BOARD_H - _E),
     ],
 }
 
@@ -895,6 +861,11 @@ class Placer:
         # circles no courtyard may come within: the mounting holes (task R0)
         self.discs: list[tuple[float, float, float, str]] = []
         self.no_label: list[tuple[float, float, float, float]] = []
+        # the underside parts (ruling 164 (a)): their courtyards are on B.Cu, so a top-side
+        # part may stand over one, but not a through-hole part (check 3), and not on the
+        # drilled pads that come up through the top
+        self.back: set[str] = set()
+        self.back_boxes: list[tuple[tuple[float, float, float, float], str]] = []
         self.owner_log: dict[str, list[str]] = {}
         self.target_use: dict[tuple[str, str], int] = {}
         self.nets: dict[str, list[tuple[str, str]]] = {}
@@ -920,14 +891,14 @@ class Placer:
         for c, items in self._cells.items():
             items[:] = [it for it in items if it[1] not in tags]
 
-    def _hit(self, box, gap: float, courtyard: bool = True) -> str | None:
+    def _hit(self, box, gap: float, courtyard: bool = True, skip=()) -> str | None:
         """What a box would land on: a reserved courtyard or text within `gap` of it, or,
         for a courtyard, a mounting hole's disc. Text is not kept out of a disc: it is not
         copper, and the reference text pass 3 had already put there stays (task R0)."""
         g = (box[0] - gap, box[1] - gap, box[2] + gap, box[3] + gap)
         for c in self._cells_of(g):
             for other, tag in self._cells.get(c, ()):
-                if chk.boxes_overlap(g, other):
+                if tag not in skip and chk.boxes_overlap(g, other):
                     return tag
         if courtyard:
             for cx, cy, r, tag in self.discs:
@@ -952,6 +923,10 @@ class Placer:
             return False
         if any(chk.boxes_overlap(lb, nb) for nb in self.no_label):
             return False
+        # ruling 143: no reference text under a hole's washer, the IO Board's included
+        if any(chk.dist_to_box(cx, cy, lb) < chk.MOUNTING_KEEPOUT_R_MM
+               for cx, cy, _r, tag in self.discs if tag not in chk.FIDUCIALS and tag != ref):
+            return False
         return self._hit(lb, 0.0, courtyard=False) is None
 
     def _commit(self, ref, x, y, rot, box, label_pos) -> None:
@@ -967,15 +942,37 @@ class Placer:
 
     # -- pass 1 and 2: a part at stated coordinates -------------------------
     def fixed(self, ref, x, y, rot, lib_id=None, label=None,
-              gap: float = COURTYARD_GAP_MM) -> None:
+              gap: float = COURTYARD_GAP_MM, back: bool = False, allow=()) -> None:
+        """A part at stated coordinates. `back`: on the underside (B.Cu), where it reserves
+        only its drilled pads on the top side. `allow`: parts whose courtyards it may overlap
+        by ruling (chk.INTERLOCKED_PAIRS, ruling 169 (c))."""
         lib_id = lib_id or self.comps[ref]["lib_id"]
-        box = placed_box(lib_id, x, y, rot)
-        hit = self._hit(box, gap)
-        assert hit is None, f"{ref} at ({x}, {y}, {rot}) lands on {hit}"
+        box = placed_box(lib_id, x, y, rot, back)
+        g = gap
+        if back:
+            for bb, tag in self.back_boxes:
+                assert not chk.boxes_overlap(box, bb), f"{ref} lands on {tag} on the underside"
+            tht = placed_tht(lib_id, x, y, rot, back)
+            for pb in tht:
+                hit = self._hit(pb, COURTYARD_GAP_MM)
+                assert hit is None, f"{ref}'s drilled pad {pb} lands on {hit}"
+        else:
+            hit = self._hit(box, g, skip=set(allow))
+            assert hit is None, f"{ref} at ({x}, {y}, {rot}) lands on {hit}"
+            if geom(lib_id)["tht"]:
+                for bb, tag in self.back_boxes:
+                    assert not chk.boxes_overlap(box, bb), (
+                        f"{ref}, a through-hole part, is over {tag} (ruling 164 (a))")
         self.at[ref] = (x, y, rot)
         self.boxes[ref] = box
-        self.pads[ref] = placed_pads(lib_id, x, y, rot)
-        self._reserve(box, ref)
+        self.pads[ref] = placed_pads(lib_id, x, y, rot, back)
+        if back:
+            self.back.add(ref)
+            self.back_boxes.append((box, ref))
+            for pb in placed_tht(lib_id, x, y, rot, back):
+                self._reserve(pb, ref)
+        else:
+            self._reserve(box, ref)
         self._pending_labels.append((ref, label))
 
     _pending_labels: list = []
@@ -1020,7 +1017,10 @@ class Placer:
                 if self._label_ok(ref, pos):
                     break
             else:
-                raise AssertionError(f"{ref}: no free place for its reference text")
+                w, h = label_size(ref)
+                why = [(pos, self._hit((pos[0] - w / 2, pos[1] - h / 2, pos[0] + w / 2,
+                                        pos[1] + h / 2), 0.0, courtyard=False)) for pos in options]
+                raise AssertionError(f"{ref}: no free place for its reference text: {why}")
             self.label_at[ref] = pos
             w, h = label_size(ref)
             self._reserve((pos[0] - w / 2, pos[1] - h / 2, pos[0] + w / 2, pos[1] + h / 2),
@@ -1141,6 +1141,7 @@ class Placer:
             cx, cy = (ob[0] + ob[2]) / 2, (ob[1] + ob[3]) / 2
         gx, gy = round(cx / GRID_MM) * GRID_MM, round(cy / GRID_MM) * GRID_MM
         b = geom(lib_id)["box"]
+        tht = bool(geom(lib_id)["tht"])
         symmetric = len(local) <= 1
         rots = (0,) if symmetric else (0, 90, 180, 270)
         tried = 0.0
@@ -1171,6 +1172,8 @@ class Placer:
                 if within is not None and not chk.box_in_box(box, within):
                     continue
                 if self._hit(box, COURTYARD_GAP_MM) is not None:
+                    continue
+                if tht and any(chk.boxes_overlap(box, bb) for bb, _t in self.back_boxes):
                     continue
                 for pos in self._label_options(ref, box):
                     w, h = label_size(ref)
@@ -1217,9 +1220,9 @@ def slot_profile(sections, line: float, axis: str, grow: float = 0.0):
     return out
 
 
-# Rev B's three slotted lines (B-2 rev B, ruling 76): name -> (axis, line).
+# Rev B fiber's three slotted lines (B-2, rulings 165 (b), (c)): name -> (axis, line).
 SLOTS: dict[str, tuple[str, float]] = {
-    "ni": ("x", NI_X), "ni_back": ("y", NI_BACK_Y), "intan": ("y", INTAN_LINE_Y),
+    "ni": ("x", NI_X), "ni_back": ("y", NI_BACK_Y), "intan": ("x", SPLIT_X),
 }
 assert sorted(SLOTS.values()) == chk.SLOTTED_LINES, (SLOTS, chk.SLOTTED_LINES)
 
@@ -1230,7 +1233,7 @@ def slot_sections(pl: Placer) -> dict[str, list[tuple[float, float, float]]]:
     One run per line under every straddler (B-2c, B-5), at 2.5 mm (B-3) except: 2.0 mm
     under the SOIC-16 optocouplers (B-11, ruling R6) and 1.5 mm under C162 (B-14, R5).
     A step between two parts is midway between their courtyards. No run reaches into the
-    band of an island's own corner, or past the T (B-2c).
+    band of an island's own corner, or past the T (B-2c), or to a board edge (B-5).
     """
     def mid(a: str, b: str, k: int) -> float:
         return (pl.boxes[a][k + 2] + pl.boxes[b][k]) / 2
@@ -1241,32 +1244,36 @@ def slot_sections(pl: Placer) -> dict[str, list[tuple[float, float, float]]]:
         return sorted((r for r, al in chk.STRADDLER_LINE.items() if al == (axis, line)),
                       key=lambda r: pl.at[r][k])
 
-    # the NI side line: the six optocouplers, 2.0 mm all along (B-11)
+    # the NI side line x = NI_X: the six optocouplers, 2.0 mm all along (B-11), from short of
+    # the rack edge to short of the island's corner band
     ni = on("ni")
     assert len(ni) == 6 and all(r in chk.RULED_SLOT_MM for r in ni), ni
-    y0 = max(pl.boxes[ni[0]][1] - SLOT_END_MM, NI_BACK_Y + BAND_MM / 2)
-    y1 = pl.boxes[ni[-1]][3] + SLOT_END_MM
+    y0 = pl.boxes[ni[0]][1] - SLOT_END_MM
+    y1 = min(pl.boxes[ni[-1]][3] + SLOT_END_MM, NI_BACK_Y - BAND_MM / 2)
+    assert y0 > 0, y0
     ni_sections = [(y0, y1, SLOT_OPTO_MM)]
 
-    # the NI back line: U62 alone, 2.5 mm (B-3)
+    # the NI back line y = NI_BACK_Y: U62 alone, 2.5 mm (B-3)
     nb = on("ni_back")
     assert nb == ["U62"], nb
-    x0 = max(pl.boxes["U62"][0] - SLOT_END_MM, BAND_MM / 2)
-    x1 = min(pl.boxes["U62"][2] + SLOT_END_MM, NI_X - BAND_MM / 2)
+    x0 = max(pl.boxes["U62"][0] - SLOT_END_MM, NI_X + BAND_MM / 2)
+    x1 = min(pl.boxes["U62"][2] + SLOT_END_MM, NI_X1 - BAND_MM / 2)
     ni_back_sections = [(x0, x1, SLOT_MM)]
 
+    # the Intan island's DGND-facing side x = SPLIT_X, y 0 to 70: U65, U63, C162, U2 from
+    # the rack edge, never past the T at (SPLIT_X, INTAN_LINE_Y) into its band (B-2c)
     it = on("intan")
     assert it == ["U65", "U63", "C162", "U2"], it
-    # ...never into the band of the island's own corner, or past the T (B-2c)
-    x0 = max(pl.boxes[it[0]][0] - SLOT_END_MM, INTAN_X0 + BAND_MM / 2)
-    x1 = min(pl.boxes[it[-1]][2] + SLOT_END_MM, SPLIT_X - BAND_MM / 2)
+    y0 = pl.boxes[it[0]][1] - SLOT_END_MM
+    y1 = min(pl.boxes[it[-1]][3] + SLOT_END_MM, INTAN_LINE_Y - BAND_MM / 2)
+    assert y0 > 0, y0
     # B-14, B-23: 1.5 mm under C162, for its land and C162_NARROW_PAST_PAD_MM beyond.
     c_pads = [p for ps in pl.pads["C162"].values() for p in ps]
-    nx0 = min(p[0] - p[2] for p in c_pads) - C162_NARROW_PAST_PAD_MM
-    nx1 = max(p[0] + p[2] for p in c_pads) + C162_NARROW_PAST_PAD_MM
-    step = mid("U65", "U63", 0)
-    intan_sections = [(x0, step, SLOT_OPTO_MM), (step, nx0, SLOT_MM),
-                      (nx0, nx1, SLOT_C162_MM), (nx1, x1, SLOT_MM)]
+    ny0 = min(p[1] - p[3] for p in c_pads) - C162_NARROW_PAST_PAD_MM
+    ny1 = max(p[1] + p[3] for p in c_pads) + C162_NARROW_PAST_PAD_MM
+    step = mid("U65", "U63", 1)
+    intan_sections = [(y0, step, SLOT_OPTO_MM), (step, ny0, SLOT_MM),
+                      (ny0, ny1, SLOT_C162_MM), (ny1, y1, SLOT_MM)]
     return {"ni": ni_sections, "ni_back": ni_back_sections, "intan": intan_sections}
 
 
@@ -1520,29 +1527,27 @@ def rules_for(contract: dict) -> tuple[str, str]:
 # Build.
 # ===========================================================================
 def pair_band(pl) -> tuple[float, float, float, float]:
-    """The pairs behind J4 and the bands between them (ruling 108): from U8's output pads
-    (the east edge of its via column) to the centres of U70's and U71's east pins (their
-    courtyards keep parts out beyond that; a text may still stand there, as R24's), from
-    PAIR_NORTH above U8's pads to J4's north pads (ruling 119: U11/U73, whose pads ended
-    PAIR_SOUTH short of them, are no longer in the tongue). Pass 3 places only capacitors in
-    it (the bypass capacitors beside their pairs, as in rev A)."""
-    x0 = via_columns(pl)[0][2]
-    x1 = max(pl.pads[r]["1"][0][0] for r in ("U70", "U71"))
-    top = min(p[1] - p[3] for ps in pl.pads["U8"].values() for p in ps)
-    # ruling 119: U11 has left the tongue; the band still ends at J4's north pads, where
-    # U11/U73's pads ended PAIR_SOUTH short of them
-    bot = min(p[1] - p[3] for ps in pl.pads["J4"].values() for p in ps)
-    return (round(x0, 3), round(top - PAIR_NORTH, 3), round(x1, 3),
-            round(bot - COURTYARD_GAP_MM, 3))
+    """The pair stack and the bands between its pairs (ruling 108): from the centres of the
+    U_b parts' far pins to U_a's via columns, from PAIR_NORTH above the first pair's pads to
+    PAIR_NORTH below the last's. Pass 3 places only capacitors in it (the bypass capacitors
+    beside their pairs, as in rev A)."""
+    a_refs = [a for a, _b in PAIRS]
+    b_refs = [b for _a, b in PAIRS]
+    x0 = min(pl.pads[r]["1"][0][0] for r in b_refs)
+    x1 = min(c[0] for c in via_columns(pl))
+    top = min(p[1] - p[3] for r in a_refs + b_refs for ps in pl.pads[r].values() for p in ps)
+    bot = max(p[1] + p[3] for r in a_refs + b_refs for ps in pl.pads[r].values() for p in ps)
+    return (round(x0, 3), round(top - PAIR_NORTH, 3), round(x1, 3), round(bot + PAIR_NORTH, 3))
 
 
 def _exit_strip(ref, pads) -> tuple[float, float, float, float]:
     """Ruling 116: the strip south of U_a `ref` with `pads` ({num: [(x, y, hw, hh)]}) where
-    its exits leave: between the inner ends of its two pad columns (pins 11 to 20 west, 1 to
-    10 east, rot 180), from the pads' south end EXIT_SOUTH further."""
-    west = [pads[str(n)][0] for n in range(11, 21)]
-    east = [pads[str(n)][0] for n in range(1, 11)]
-    assert all(abs(p[3] - PAD_HH) < 1e-6 for p in west + east), (ref, west[0])
+    its exits leave: between the inner ends of its two pad columns, from the pads' south end
+    EXIT_SOUTH further."""
+    one = [pads[str(n)][0] for n in range(1, 11)]
+    two = [pads[str(n)][0] for n in range(11, 21)]
+    assert all(abs(p[3] - PAD_HH) < 1e-6 for p in one + two), (ref, one[0])
+    west, east = (one, two) if one[0][0] < two[0][0] else (two, one)
     x0 = max(p[0] + p[2] for p in west)
     x1 = min(p[0] - p[2] for p in east)
     y0 = max(p[1] + p[3] for p in west + east)
@@ -1558,6 +1563,17 @@ def exit_strips(pl) -> list[tuple[float, float, float, float]]:
 def via_columns(pl) -> list[tuple[float, float, float, float]]:
     """K-33's via column beside each pair's U_a (ruling 108; _via_column)."""
     return [_via_column(ref, pl.pads[ref]) for ref in VIA_COLUMN_PAIRS]
+
+
+def chain_field(pl) -> tuple[float, float, float, float]:
+    """The clamp chain's field (ruling 179 (e)): from J3's courtyard to the input buffers'
+    courtyards, from J5's body to the LED column, COURTYARD_GAP_MM inside each."""
+    bufs = chk.INPUT_CHAINS["input clamps"]["served"]
+    led = min(pl.boxes[r][0] for r in LED_RESISTORS)
+    return (round(pl.boxes["J5"][2] + COURTYARD_GAP_MM, 3),
+            round(pl.boxes["J3"][3] + COURTYARD_GAP_MM, 3),
+            round(led - COURTYARD_GAP_MM, 3),
+            round(min(pl.boxes[u][1] for u in bufs) - COURTYARD_GAP_MM, 3))
 
 
 def _pass3(pl, todo: list[str], partial: bool = False) -> list[str]:
@@ -1750,7 +1766,7 @@ def place_chain(pl) -> dict[str, list[tuple[str, float, float, int]]]:
     - the diodes, one row midway between the pulldowns and the series resistors, each as near
       the midpoint of its pulldown and its series resistor as the order allows;
     - the series resistors, one row just south of J3 (COURTYARD_GAP_MM off J3's courtyard and
-      its text), centred where pass 3's 19 slots stood.
+      its text), centred on CHAIN_ROW_X (ruling 179 (e)).
 
     Resistors lie along the row (one text height a part, each text beside it); the diodes,
     nearly square, stand across it, so 19 fit between the NI line and the board's east parts.
@@ -1783,7 +1799,7 @@ def place_chain(pl) -> dict[str, list[tuple[str, float, float, int]]]:
     domain = {pl.dom["home"][r] for st in stages for r in parts[st]}
     assert len(domain) == 1, domain
     domain = domain.pop()
-    row_x = sum(pl.at[r][0] for r in series) / len(series)   # pass 3's series slots' middle
+    row_x = CHAIN_ROW_X        # ruling 179 (e): between J5's body and the LED column
     allref = [r for st in stages for r in parts[st]]
     pl._unreserve(allref + [r + " label" for r in allref])
     for r in allref:
@@ -1907,18 +1923,25 @@ def build(net_path: Path = NET_PATH, contract_path: Path = CONTRACT_PATH):
                             rect[2] + KEEPOUT_MARGIN_MM, rect[3] + KEEPOUT_MARGIN_MM))
     pl.no_label.append(chk.SPLIT_STRIP)
 
-    # --- pass 1: panel connectors, at their panel positions -----------------
-    # The panel decides these positions (M-2, floorplan §R.2), so between two of them only
-    # an overlap is refused, not the search's courtyard gap: rev B's J2 and J19 courtyards
-    # are 0.07 mm apart at their table positions (their allotments meet at x = 261.7).
-    for ref in list(FRONT_CENTRES) + list(BACK_CENTRES):
-        pl.fixed(ref, *panel_anchor(ref, comps[ref]["lib_id"]), gap=0.0)
+    # --- pass 1: panel parts, at their panel positions -------------------------
+    # The panel decides these positions (M-2, floorplan §S.1), so between two of them only
+    # an overlap is refused, not the search's courtyard gap; the interlocked Versatile Link
+    # pairs overlap by ruling (169 (c)). The underside MDR68s (ruling 164 (a)) go first, so
+    # that no top-side through-hole part is put over one.
+    pairs = {b: a for a, b in chk.INTERLOCKED_PAIRS}
+    for ref in sorted(chk.PANEL, key=lambda r: chk.PANEL[r][2] != "B"):
+        x, y, rot, back = panel_anchor(ref, comps[ref]["lib_id"])
+        pl.fixed(ref, x, y, rot, gap=0.0, back=back,
+                 allow=(pairs[ref],) if ref in pairs else ())
     # --- pass 2: straddlers, ICs and board connectors -----------------------
     for ref, (x, y, rot) in ANCHORS.items():
         assert ref in comps, f"{ref} is anchored and is not in the netlist"
         pl.fixed(ref, x, y, rot, label=ANCHOR_LABEL.get(ref))
+    # ruling 168 (b), (c): H1 and H2 and the IO Board's port-edge row get ruling 81's keep-out
     for ref, (x, y) in CM5_HOLES.items():
-        pl.fixed(ref, x, y, 0, lib_id=CM5_HOLE_FOOTPRINT)
+        pl.hole(ref, x, y, CM5_HOLE_FOOTPRINT, None)
+    for name, (x, y) in chk.IO_EDGE_POINTS.items():
+        pl.discs.append((x, y, chk.MOUNTING_KEEPOUT_R_MM, name))
     for ref, (x, y) in chk.MOUNTING_HOLES.items():
         pl.hole(ref, x, y, BOARD_HOLE_FOOTPRINT, None)
     for ref, (x, y) in chk.FIDUCIALS.items():
@@ -1931,9 +1954,10 @@ def build(net_path: Path = NET_PATH, contract_path: Path = CONTRACT_PATH):
     j4 = [pt for ps in pl.pads["J4"].values() for pt in ps]
     assert (round(sum(p[0] for p in j4) / len(j4), 3),
             round(sum(p[1] for p in j4) / len(j4), 3)) == chk.J4_PAD_CENTRE, j4
-    # every anchor that is not a straddler, a tie or a panel connector is in its region
+    # every anchor that is not a straddler, a tie or a panel LED (ruling 171 puts those at the
+    # edge, inside the search's margin) is in its region
     for ref in ANCHORS:
-        if ref in chk.STRADDLERS or ref == chk.TIE_ON_SPLIT:
+        if ref in chk.STRADDLERS or ref == chk.TIE_ON_SPLIT or ref in chk.PANEL_LEDS:
             continue
         home = domains["home"][ref]
         assert any(chk.box_in_box(pl.boxes[ref], r) for r in ALLOWED[home]), (
@@ -1968,6 +1992,10 @@ def build(net_path: Path = NET_PATH, contract_path: Path = CONTRACT_PATH):
         hit = [r for r, b in pl.boxes.items() if r != ref and chk.boxes_overlap(b, box)]
         assert not hit, f"{ref}'s exit strip {box} lands on {hit}"
         pl._reserve(box, f"{ref}'s exit strip")
+    # ruling 179 (e): the clamp chain's rows (place_chain) stand between J3 and the input
+    # buffers; that field is kept for them, so no other part of pass 3 is put in it
+    field = chain_field(pl)
+    pl._reserve(field, "the clamp chain's field")
     todo = sorted((r for r in comps if r not in pl.at), key=_natural_key)
     left = _pass3(pl, [r for r in todo if r.startswith("C") and r not in PAIR_LATE_CAPS],
                   partial=True)
@@ -1980,6 +2008,7 @@ def build(net_path: Path = NET_PATH, contract_path: Path = CONTRACT_PATH):
     # rulings 110 and 111: the repeated, ordered groups in the order of the pins they serve,
     # and the input chains as rows
     order_groups(pl)
+    pl._unreserve(["the clamp chain's field"])
     place_chain(pl)
 
     # --- the board ----------------------------------------------------------
@@ -1999,13 +2028,13 @@ def build(net_path: Path = NET_PATH, contract_path: Path = CONTRACT_PATH):
     s = chk.SPLIT_STRIP
     b.keepout_poly([(s[0], s[1]), (s[2], s[1]), (s[2], s[3]), (s[0], s[3])],
                    "agnd_dgnd_gap", layers=INNER_LAYERS)
-    for ref, (x, y) in chk.MOUNTING_HOLES.items():
-        b.keepout_poly(hole_keepout(x, y), f"mh_{ref}", layers=COPPER_LAYERS)
+    for name, (x, y) in chk.KEEPOUT_DISCS.items():
+        b.keepout_poly(hole_keepout(x, y), name, layers=COPPER_LAYERS)
 
     # The IO Board is over the board, not on it: its outline is a drawing (floorplan §6.3).
     b.drawing_rect(*CM5_SHADOW, layer="Cmts.User")
-    b.silk_text("CM5 IO Board above (160 x 90), port edge at the back panel; "
-                "floorplan.md 6.3", 80.0, 86.0, size=1.5, layer="Cmts.User")
+    b.silk_text("CM5 IO Board above (90 x 160), port edge at the Pi panel; "
+                "floorplan.md S", 45.0, 80.0, size=1.5, layer="Cmts.User")
     for _text, (tx, ty), size in BARRIER_TEXT:
         b.silk_text(_text, tx, ty, size=size)
 
@@ -2026,6 +2055,7 @@ def build(net_path: Path = NET_PATH, contract_path: Path = CONTRACT_PATH):
         c = comps[ref]
         lib, mod = c["lib_id"].split(":", 1)
         b.place(lib, mod, ref, c["value"], x, y, rot=rot, pad_nets=pin_nets[ref],
+                layer="B.Cu" if ref in pl.back else "F.Cu",
                 ref_at=pl.label_at[ref], ref_angle=0, sch_path=c["path"],
                 sheetname=f"/{c['sheet']}/", sheetfile=c["sheetfile"], dnp=c["dnp"])
     # after the footprints, so that their seeded uuids are unchanged
@@ -2117,7 +2147,7 @@ def main(argv: list[str] | None = None) -> int:
     dru_path.write_text(dru_text)
     print(f"wrote {pcb_path} ({pcb_path.stat().st_size} bytes)")
     print(f"{len(b.net_codes) - 1} nets, {len(b.footprints_text)} footprints placed "
-          f"({len(FRONT_CENTRES) + len(BACK_CENTRES)} panel connectors, "
+          f"({len(chk.PANEL)} panel parts, "
           f"{len(ANCHORS)} anchors, {len(pl.owner_log)} beside the part they serve, "
           f"{len(CM5_HOLES)} IO Board standoff holes, {len(chk.MOUNTING_HOLES)} mounting holes, "
           f"{len(chk.FIDUCIALS)} fiducials)")

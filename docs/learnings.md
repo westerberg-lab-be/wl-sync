@@ -531,3 +531,22 @@ and the gate already isolates an unpowered DAC's outputs. Before adding a part t
 floor, ask whether any of its supply pins can come from a rail with headroom. And split a check
 that asserts both "the recorded figures" and "the floor": the review could not tell a stale
 number from a broken floor while one strict-xfail test held both.
+
+## Read a QFN's pin map before promising it straddles a line (rev B three-sided, task 9, 2026-12-19)
+
+Ruling 166 (d) said the DACs' control lines "do not cross the split on a trace": each DAC81404
+would straddle x = 232 with its digital pins on `DGND`. The datasheet's pin table lists eleven
+digital pins, which reads as "one side". The package drawing does not: three of them (DVDD,
+FAULT, RST) sit on the top edge between two analog pins, with the analog thermal pad between
+them and the bottom row, so no line puts all eleven on one side, and three nets cross at the
+package (ruling 179 (b)). Before ruling that a part straddles a line, place it on the line and
+list each pad's side from the footprint, not from the pin table's grouping.
+`STRADDLERS` now holds the per-pin map (`_dac81404`), so the check reads the same thing.
+
+Two cheaper lessons from the same task. Turning a whole group (the optocouplers, their LED
+column and the driver pairs) a half turn about the line it serves kept every event link's
+order without re-deriving one position: when a side moves, turn the group, don't re-place it.
+And the generator's label pass, not the courtyard pass, was where most of the new board's
+failures were. A fixed text position copied with its group lands on whatever the new
+neighbours are. Drop the fixed position and let the free-spot search choose, and fix it only
+where the search has nowhere to go.

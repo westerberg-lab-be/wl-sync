@@ -212,7 +212,19 @@
       },
       {
         "netclass": "ANALOG",
-        "pattern": "A_ACC_CLAMP"
+        "pattern": "A_ACC_CAM"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_ACC_CAM_BUF"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_ACC_DAC"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_ACC_DACO"
       },
       {
         "netclass": "ANALOG",
@@ -224,15 +236,15 @@
       },
       {
         "netclass": "ANALOG",
-        "pattern": "A_ACC_RAW"
+        "pattern": "A_ACC_RCF"
       },
       {
         "netclass": "ANALOG",
-        "pattern": "A_ACC_SHLD"
+        "pattern": "A_ACC_RCF_SKN"
       },
       {
         "netclass": "ANALOG",
-        "pattern": "A_ACC_SHLD_IN"
+        "pattern": "A_ACC_RCF_SKP"
       },
       {
         "netclass": "ANALOG",
@@ -240,7 +252,11 @@
       },
       {
         "netclass": "ANALOG",
-        "pattern": "A_AMB_CLAMP"
+        "pattern": "A_AMB_DAC"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_AMB_DACO"
       },
       {
         "netclass": "ANALOG",
@@ -252,15 +268,51 @@
       },
       {
         "netclass": "ANALOG",
-        "pattern": "A_AMB_RAW"
+        "pattern": "A_AMB_RCF"
       },
       {
         "netclass": "ANALOG",
-        "pattern": "A_AMB_SHLD"
+        "pattern": "A_AMB_RCF_SKN"
       },
       {
         "netclass": "ANALOG",
-        "pattern": "A_AMB_SHLD_IN"
+        "pattern": "A_AMB_RCF_SKP"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_BUTTON"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_BUTTON_DAC"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_BUTTON_DACO"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_BUTTON_NI"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_BUTTON_NI_BUF"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_BUTTON_SKN"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_BUTTON_SKP"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_BUTTON_TPC"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_BUTTON_TPC_BUF"
       },
       {
         "netclass": "ANALOG",
@@ -444,7 +496,11 @@
       },
       {
         "netclass": "ANALOG",
-        "pattern": "A_JOY_X_CLAMP"
+        "pattern": "A_JOY_X_DAC"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_JOY_X_DACO"
       },
       {
         "netclass": "ANALOG",
@@ -456,15 +512,15 @@
       },
       {
         "netclass": "ANALOG",
-        "pattern": "A_JOY_X_RAW"
+        "pattern": "A_JOY_X_RCF"
       },
       {
         "netclass": "ANALOG",
-        "pattern": "A_JOY_X_SHLD"
+        "pattern": "A_JOY_X_RCF_SKN"
       },
       {
         "netclass": "ANALOG",
-        "pattern": "A_JOY_X_SHLD_IN"
+        "pattern": "A_JOY_X_RCF_SKP"
       },
       {
         "netclass": "ANALOG",
@@ -480,7 +536,11 @@
       },
       {
         "netclass": "ANALOG",
-        "pattern": "A_JOY_Y_CLAMP"
+        "pattern": "A_JOY_Y_DAC"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_JOY_Y_DACO"
       },
       {
         "netclass": "ANALOG",
@@ -492,15 +552,15 @@
       },
       {
         "netclass": "ANALOG",
-        "pattern": "A_JOY_Y_RAW"
+        "pattern": "A_JOY_Y_RCF"
       },
       {
         "netclass": "ANALOG",
-        "pattern": "A_JOY_Y_SHLD"
+        "pattern": "A_JOY_Y_RCF_SKN"
       },
       {
         "netclass": "ANALOG",
-        "pattern": "A_JOY_Y_SHLD_IN"
+        "pattern": "A_JOY_Y_RCF_SKP"
       },
       {
         "netclass": "ANALOG",
@@ -512,15 +572,127 @@
       },
       {
         "netclass": "ANALOG",
+        "pattern": "A_LEVER"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_LEVER_DAC"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_LEVER_DACO"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_LEVER_NI"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_LEVER_NI_BUF"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_LEVER_SKN"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_LEVER_SKP"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_LEVER_TPC"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_LEVER_TPC_BUF"
+      },
+      {
+        "netclass": "ANALOG",
         "pattern": "A_MIC"
       },
       {
         "netclass": "ANALOG",
-        "pattern": "A_MIC_CLAMP"
+        "pattern": "A_MIC2"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_MIC2_CAM"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_MIC2_CAM_BUF"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_MIC2_DA"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_MIC2_DAC"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_MIC2_DACO"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_MIC2_DAN"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_MIC2_DAP"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_MIC2_NI"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_MIC2_NI_BUF"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_MIC2_S1"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_MIC2_S1_SKN"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_MIC2_S1_SKP"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_MIC2_SKN"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_MIC2_SKP"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_MIC2_SPARE_FB"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_MIC_CAM"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_MIC_CAM_BUF"
       },
       {
         "netclass": "ANALOG",
         "pattern": "A_MIC_DA"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_MIC_DAC"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_MIC_DACO"
       },
       {
         "netclass": "ANALOG",
@@ -540,10 +712,6 @@
       },
       {
         "netclass": "ANALOG",
-        "pattern": "A_MIC_RAW"
-      },
-      {
-        "netclass": "ANALOG",
         "pattern": "A_MIC_S1"
       },
       {
@@ -553,10 +721,6 @@
       {
         "netclass": "ANALOG",
         "pattern": "A_MIC_S1_SKP"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "A_MIC_SHLD"
       },
       {
         "netclass": "ANALOG",
@@ -572,75 +736,11 @@
       },
       {
         "netclass": "ANALOG",
-        "pattern": "A_MISC1"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "A_MISC1_CLAMP"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "A_MISC1_COMP"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "A_MISC1_COMP_FB"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "A_MISC1_COMP_THR"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "A_MISC1_DIV"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "A_MISC1_MID"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "A_MISC1_NI"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "A_MISC1_NI_BUF"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "A_MISC1_RAW"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "A_MISC1_SHLD"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "A_MISC1_SHLD_DIV"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "A_MISC1_SHLD_IN"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "A_MISC1_SHLD_MID"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "A_MISC1_TPC"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "A_MISC1_TPC_BUF"
-      },
-      {
-        "netclass": "ANALOG",
         "pattern": "A_MISC2"
       },
       {
         "netclass": "ANALOG",
-        "pattern": "A_MISC2_CLAMP"
+        "pattern": "A_MISC2_AOG"
       },
       {
         "netclass": "ANALOG",
@@ -660,19 +760,7 @@
       },
       {
         "netclass": "ANALOG",
-        "pattern": "A_MISC2_RAW"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "A_MISC2_SHLD"
-      },
-      {
-        "netclass": "ANALOG",
         "pattern": "A_MISC2_SHLD_DIV"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "A_MISC2_SHLD_IN"
       },
       {
         "netclass": "ANALOG",
@@ -692,7 +780,7 @@
       },
       {
         "netclass": "ANALOG",
-        "pattern": "A_MISC3_CLAMP"
+        "pattern": "A_MISC3_AOG"
       },
       {
         "netclass": "ANALOG",
@@ -712,19 +800,7 @@
       },
       {
         "netclass": "ANALOG",
-        "pattern": "A_MISC3_RAW"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "A_MISC3_SHLD"
-      },
-      {
-        "netclass": "ANALOG",
         "pattern": "A_MISC3_SHLD_DIV"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "A_MISC3_SHLD_IN"
       },
       {
         "netclass": "ANALOG",
@@ -744,7 +820,11 @@
       },
       {
         "netclass": "ANALOG",
-        "pattern": "A_PD1_CLAMP"
+        "pattern": "A_PD1_DAC"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_PD1_DACO"
       },
       {
         "netclass": "ANALOG",
@@ -756,15 +836,7 @@
       },
       {
         "netclass": "ANALOG",
-        "pattern": "A_PD1_RAW"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "A_PD1_RAWOUT"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "A_PD1_SHLD"
+        "pattern": "A_PD1_RC1"
       },
       {
         "netclass": "ANALOG",
@@ -772,7 +844,11 @@
       },
       {
         "netclass": "ANALOG",
-        "pattern": "A_PD2_CLAMP"
+        "pattern": "A_PD2_DAC"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_PD2_DACO"
       },
       {
         "netclass": "ANALOG",
@@ -784,15 +860,7 @@
       },
       {
         "netclass": "ANALOG",
-        "pattern": "A_PD2_RAW"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "A_PD2_RAWOUT"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "A_PD2_SHLD"
+        "pattern": "A_PD2_RC1"
       },
       {
         "netclass": "FAN",
@@ -885,14 +953,6 @@
       {
         "netclass": "INLET",
         "pattern": "P12_RAW"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "PD1_COMP_THR"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "PD2_COMP_THR"
       },
       {
         "netclass": "ISO_PWR",

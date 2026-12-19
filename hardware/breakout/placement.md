@@ -22,6 +22,10 @@ that has routed items unless it is given `--force`.
 > changed; the rest of this note is rev A's record, kept for the reasoning that rev B
 > reuses, and its coordinates are rev A's. The committed board file stays rev A until the
 > plan's Task 12.
+>
+> **2026-12-19: rev B fiber (task 9).** The generator now places the rev B fiber board:
+> 320 × 240 mm, four connector sides, the split at x = 232 (`floorplan.md` §S, rulings 163
+> to 179). §7 opens with its anchors; everything below that is rev B's or rev A's record.
 
 ## 1. The frame
 
@@ -345,6 +349,76 @@ proposals. A person who wants a part elsewhere moves it in the generator, by add
 Search parameters, none of which is a dimension of the design: 0.25 mm between courtyards,
 1.0 mm from a courtyard to a board edge, a 0.25 mm grid. Reference text is 0.8 mm high and
 horizontal, and each has its own free box.
+
+### Rev B fiber anchors (task 9, 2026-12-19)
+
+The rev B fiber board is 320 × 240 mm with four connector sides: the rack at y = 0, the
+rack-end at x = 320, the booth at y = 240 and the Pi side at x = 0 (`floorplan.md` §S,
+rulings 163 to 179). It places 740 footprints: 29 panel parts, 179 anchors, 519 by the rules
+above, 2 IO Board standoff holes, 8 mounting holes and 3 fiducials. Regions: NI 47 parts,
+INTAN 55, `DGND` 333, `AGND` 276; 15 straddlers. The subsections below this one are rev B's
+and rev A's record; where they name a coordinate, it is theirs, not this board's.
+
+**How the panel parts are placed.** `panel_anchor()` gives each family its rack-frame
+rotation and offset from its edge datum (BNC 14.45 mm, MDR68 ±20.955 along the edge, DB37
+24.93 / its shell datum, HFBR ST column A + 8.89, Versatile Link pin row + 9.55), then turns
+the whole by its side (rack 0°, rack-end 270°, booth 180°, Pi 90°). The four MDR68s (`J2`,
+`J3`, `J36`, `J45`) go on B.Cu (ruling 164 (a)); a B part reserves only its drilled pads on
+the top side, and no top-side through-hole part may stand over its courtyard.
+
+**Where a group keeps rev B's arrangement**, it is written relative to the part or line it
+serves and turned with it, as task 6 did: the NI optocouplers, their pull-ups, the LED column
+and the four LED-driver pairs are rev B's, turned a half turn about the NI side line; the
+Intan supply rows are rev B's, turned a quarter about `U2`.
+
+| Anchors | Where (board frame) | Reason |
+|---|---|---|
+| `U60`, `U61`, `U59`, `U58`, `U57`, `U56` | x = 145 (the NI side line), y 16, 28, 40, 52, 64, 76; rot 0 | B-10 (pins 1 to 8 on the `DGND` side, −x). Rev B's 12 mm pitch, turned a half turn so `U60` (the barcode) is nearest `J45` (K-4). |
+| `U62` | (180, 95.08), rot 180 | The NI back line y = 90 (ruling 165). |
+| LED column (`R126` … `R168`) | x = 139.4, beside each optocoupler's pins 2 to 8 | Ruling 110's order; the column's y follows its optocoupler. |
+| Pairs `U10`/`U72`, `U11`/`U73`, `U9`/`U71`, `U8`/`U70` | `U_a` x = 131, north to south from y = 68, 13 mm pitch, rot 0 | K-33, ruling 108. Stacked in the optocouplers' order, every event link (ruling 117) runs monotone between two columns: none crosses (check 8). |
+| `U5`, `U6`, `U7`; the clamp chain | (84, 58), (101, 58), (116, 58), rot 270; rows y 15.0 / 34.0 / 51.5 centred on x = 106.75 | Rulings 110, 111, 179 (e). The chain's field is reserved during pass 3. |
+| `U65`, `U63`, `C162`, `U2` | x = 232 (the Intan side line), y 21.7, 30.25, 37.6, 49.28 | Ruling 165 (c): rev B's order from the rack edge, below `J59`. |
+| `U39`, `U41` | (262, 64), (271, 64), rot 90 | The Intan back line y = 70 (B-17). |
+| `U31`–`U34`, `U37`, `U35`, `U36` | x ≈ 297, y 12, 26, 40, 54, 80, 102, 124 | Ruling 172 (d). The PD filter group (`R39`, `R41`, `C49`, `C51`, `R357`, `R358`, `C265`, `C266`) goes to `U32` (carry 6). |
+| `NT1`, `J1`, `NT2`, `NT3`, `J56` | (232, 82), (238, 82), (224.5, 84), (224.5, 87), (216, 98) | Ruling 166 (a), within its ±10 mm. `J1` 1 mm further from the line than 166's x 237, so its courtyard clears `NT1`'s. |
+| `F1`–`F3`, `D1`, `D2`, `F4`, `F6`, `Q9`, `Q10` | x 243–253, y 82–90; `F4`/`F6` at y 93.5; `Q9`/`Q10` at x 226 | The inlet's fuses on `AGND` beside `J1`; `F4`, `F6` on `DGND` (ruling 175 (e)), `Q9`, `Q10` with them. |
+| `U54`, `U55`, `U91`, `U87` | (242, 104), (242, 116), (252, 110), (252, 119) | The corridor's `AGND` side (G-12). |
+| `U82`; `U80`, `U81`, `U116` | (231.675, 134), rot 270; x 233.94, y 147, 160, 173, rot 270 | The straddler slot on the split, rulings 166 (d), 179 (b), (c). `U82`'s line between pins 3/12 and 4/11; each DAC's bottom row on `DGND`. |
+| Hub chain `U88`, `U89`, `U117`, `U83`, `U115`, `U118`, `U119` | x 247 and 260, y 147 to 173; `U119` (250, 133) | Ruling 172 (a), 178 (f): each gate beside its DAC, the Sallen-Keys behind. |
+| `U23`, `U77` | (282, 150), (282, 165) | Ruling 172: the mic detour, away from the fans (K-17/X-10). |
+| ACCES grid (`U16`–`U30`) | x 250 + 13·col, y 186 + 13·row | The `AGND` column's foot. |
+| `J52`, `J53` (fans) | (40, 50), (40, 55), rot 90 | Ruling 172 (c)'s box. |
+| `J7`, `U13`, `U69`, `U12`, `U74`, `U14` | `J7` (95, 100); the rest at x 106, y 108 to 145; `U14` (125, 150) | M-17: `J7` inside the IO Board's outline by its 40-pin header. `U74` beside `J7` (K-6, carry 10), so `BARCODE_CAM` runs about 253 mm to `J59` (ruling 179 (f)). `U14` above the lockup (179 (h)). |
+| `U15`, `J8`–`J12`; `U66`, `J18` | (196, 100), x 158–178 at y 100; (222, 132), (213, 128) | Below the NI island (K-8); the USB bridge by the corridor's `DGND` side (K-30). |
+| Booth drivers `Q3`, `U102`–`U105`, `Q4`, `U98`, `Q2`, `Q11` | y 212–221, each behind its ST port | Ruling 169 (b): each line's driver nearest its port. |
+| `U78`, `U108`, `U90`, `U79` | (212, 195), (199, 196), (224, 197), (212, 208) | Ruling 169 (b): the MCU behind the hub pair, between it and the DAC slot. |
+
+**Long lines by choice (ruling 179 (f)).** `U7` stays in the clamp chain and `U10` in the pair
+stack, so `RWD_WIT_CLAMP` (about 241 mm), `JUICER_STATUS` (220 mm) and `RWD_DLVR_FIB` (206 mm)
+run the length of `DGND` to the booth. Moving either breaks an ordered group.
+
+**`U82` split (carry 9, ruling 179 (c)).** Pins 1–3 and 12–14 on `AGND`, 4–11 on `DGND`.
+`AADC_FMT` (pin 12 to `R298`) crosses at the package; pin 3 (`VCC`, `+5V_FIB`) is foreign.
+
+**Recorded for the person who routes (ruling 179 (i)–(l)).** `PD1_COMP_PFI` reaches `J2` pin 38
+at y ≈ 105.9 (corridor, or an L6 jog); `+12V` crosses `A_ACC_CAM` at right angles between x
+232 and 238, L4 against L3/L1 with L2 between; `J45`'s trio fans in at `J45` (pad 62 is not
+between 33 and 68) after its L3 run north in the `DGND` strip; `NT1` ≥ 1.5 A (G-8) and
+`P5_RAW` for 2.2 A (N-1).
+
+**Moved or added by this task, beyond the anchors.** `FID2` to (135, 21) (179 (g)). The lockup
+to x 43.4–177.3, y 160.4–189.9 (179 (h)). `OWNER_OVERRIDE` lost the refs that no longer exist
+and gained: `C5`, `C6`, `TP3` → `Q10`; `R221`, `R222` → `J2`; the PD filter group → `U32`;
+`TP20`, `TP21`, `R223` → `U14`; `TP22`, `R117` → `U54`; `R279`, `R360` → `U74`; `C210`, `C211`
+→ `U82`; `D51`, `D52`, `R308` → `U90`; `R119` → `U11`; and four parts whose one signal net
+reaches no IC, each to the part it is in line with: `C189` → `Y1`, `C202` → `R290`, `C204` →
+`R295`, `SW1` → `R282`. Reference text no longer lands inside a hole's 3.6 mm keep-out
+(ruling 143), checked as each text is placed. `R157`'s text is below it (above was `J45`'s
+boardlock pad); `D47`'s is behind the BNC row (it stands in the 2.6 mm between `J46` and
+`J50`); the optocouplers' texts sit between the LED column's texts. The barrier texts are at
+(164, 85.5) and (271, 32); the "spare" port labels 6.5 mm right of each BNC's centre.
+**[engineering judgment]** for every text position.
 
 ### Rev B anchors (task 6, 2026-12-07)
 

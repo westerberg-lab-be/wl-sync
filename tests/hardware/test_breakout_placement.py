@@ -74,28 +74,38 @@ def contract() -> dict:
 
 
 def _move(text: str, ref: str, x: float, y: float) -> str:
-    """The board text with one footprint's own `(at ...)` rewritten."""
+    """The board text with one footprint's own `(at ...)` rewritten, its rotation kept."""
     prop = text.index(f'(property "Reference" "{ref}"')
     start = text.rindex("(footprint ", 0, prop)
     head = text[start:prop]
-    moved, n = re.subn(r"\(at [^)]*\)", f"(at {x} {y})", head, count=1)
+    rot = re.search(r"\(at [-\d.]+ [-\d.]+((?: [-\d.]+)?)\)", head).group(1)
+    moved, n = re.subn(r"\(at [^)]*\)", f"(at {x} {y}{rot})", head, count=1)
     assert n == 1
     return text[:start] + moved + text[prop:]
 
 
-# ---- the geometry: floorplan.md §R.1, rulings 73 to 87 ---------------------------------------
-def test_outline_is_rev_b():
-    assert (chk.BOARD_W, chk.BOARD_H) == (425.0, 180.0)        # §R.1, ruling 73
+# ---- the geometry: floorplan.md §S.1, rulings 163 to 179 --------------------------------------
+def test_outline_is_four_sided():
+    """S-2 rev B fiber (ruling 164 (d), (f)): 320 x 240, four connector sides."""
+    assert (chk.BOARD_W, chk.BOARD_H) == (320.0, 240.0)
+    assert {s: (a, c) for s, (a, c, _n) in chk.SIDES.items()} == {
+        "rack": ("y", 0.0), "rack-end": ("x", 320.0), "booth": ("y", 240.0), "pi": ("x", 0.0)}
 
 
-def test_regions_are_rev_b():
-    assert chk.SPLIT_X == 172.0                                 # ruling 74
-    assert (chk.NI_X, chk.NI_BACK_Y) == (75.0, 94.0)            # ruling 76
-    assert (chk.INTAN_X0, chk.INTAN_X1, chk.INTAN_LINE_Y) == (113.0, 192.0, 120.0)  # ruling 77
-    assert chk.CORRIDOR_Y == (16.0, 70.0)                       # ruling 75
-    assert chk.IO_BOARD_OUTLINE == (0.0, 0.0, 160.0, 90.0)
-    assert chk.STRADDLER_LINE["U62"] == ("y", chk.NI_BACK_Y)    # ruling 76
-    assert not hasattr(chk, "FAN_STRIP_X")                      # ruling 84
+def test_regions_are_rev_b_fiber():
+    assert chk.SPLIT_X == 232.0                                             # ruling 165
+    assert chk.REGIONS["NI"] == [(145.0, 0.0, 213.0, 90.0)]
+    assert chk.REGIONS["INTAN"] == [(232.0, 0.0, 286.5, 70.0)]
+    assert chk.CORRIDOR_Y == (74.0, 126.0)                                  # ruling 166 (b)
+    assert chk.IO_BOARD_OUTLINE == (0.0, 0.0, 90.0, 160.0)                  # ruling 168 (a)
+    assert chk.STRADDLER_LINE["U62"] == ("y", 90.0)
+    assert {chk.STRADDLER_LINE[r] for r in ("U65", "U63", "C162", "U2")} == {("x", 232.0)}
+    assert chk.SLOTTED_LINES == [("x", 145.0), ("x", 232.0), ("y", 90.0)]
+    # every point of the board is in exactly one region
+    for x in range(0, 321, 4):
+        for y in range(0, 241, 4):
+            got = chk.region_of_point(x + 0.3, y + 0.3)
+            assert len(got) == 1 or x + 0.3 > 320 or y + 0.3 > 240, (x, y, got)
 
 
 def test_io_board_over_dgnd_only_geometry():
@@ -105,62 +115,173 @@ def test_io_board_over_dgnd_only_geometry():
             assert not chk.boxes_overlap(chk.IO_BOARD_OUTLINE, r), (dom, r)
 
 
-def test_each_edge_one_ground_change():
-    """Walking each edge's connectors, AGND and DGND change exactly once (islands ignored)."""
-    for order, face in ((chk.FRONT_ORDER, "front"), (chk.BACK_ORDER, "back")):
-        y = chk.BOARD_H - 1.0 if face == "front" else 1.0
-        doms = []
-        for ref in order:
-            f, cx = chk.PANEL[ref]
-            assert f == face, ref
-            (d,) = chk.region_of_point(cx, y)
-            doms.append(d)
-        walked = [d for d in doms if d in ("AGND", "DGND")]
-        changes = sum(a != b for a, b in zip(walked, walked[1:]))
-        assert changes == 1, (face, list(zip(order, doms)))
+def test_sides_carry_what_the_floorplan_lists():
+    """M-3 rev B fiber and §S.1: each side's panel parts, centres and layers, in order."""
+    want = {
+        "rack": [("J13", 13.7, "F"), ("J15", 31.7, "F"), ("J17", 49.7, "F"), ("J5", 67.7, "F"),
+                 ("J3", 111.2, "B"), ("J45", 179.0, "B"), ("J59", 222.5, "F"),
+                 ("J46", 241.4, "F"), ("J50", 259.4, "F"), ("J43", 277.4, "F")],
+        "rack-end": [("J36", 36.0, "B"), ("J58", 79.5, "F"), ("J2", 123.0, "B"),
+                     ("J19", 190.7, "F")],
+        "booth": [("U94", 10.5, "F"), ("U95", 26.8, "F"), ("U100", 43.1, "F"),
+                  ("U96", 59.4, "F"), ("U97", 75.7, "F"), ("U101", 92.0, "F"),
+                  ("U92", 108.3, "F"), ("U93", 124.6, "F"), ("U85", 140.9, "F"),
+                  ("U113", 157.2, "F"), ("U114", 173.5, "F"), ("U109", 189.41, "F"),
+                  ("U110", 199.57, "F"), ("U111", 213.73, "F"), ("U112", 223.89, "F")],
+    }
+    got = {}
+    for ref, (side, c, layer) in chk.PANEL.items():
+        got.setdefault(side, []).append((ref, c, layer))
+    assert {s: sorted(v, key=lambda r: r[1]) for s, v in got.items()} == want
+    assert chk.SIDE_ORDERS["rack"] == [r for r, _c, lay in want["rack"] if lay == "F"]
+    assert chk.SIDE_ORDERS["rack-bottom"] == ["J3", "J45"]
+    assert chk.SIDE_ORDERS["rack-end"] == [r for r, *_ in want["rack-end"]]
+    assert chk.SIDE_ORDERS["booth"] == [r for r, *_ in want["booth"]]
+    assert chk.BNC_GROUPS == [["J13", "J15", "J17", "J5"], ["J59", "J46", "J50", "J43"], ["J58"]]
+    assert chk.IO_BOARD_PORTS == {"microSD": 38.75, "USB-C": 52.0, "USB3": 67.0,
+                                  "Ethernet": 86.0, "HDMI1": 112.0, "HDMI0": 137.0}
+    assert chk.J4_PAD_CENTRE == (30.0, 196.0)
 
 
-def test_back_order_board_frame():
-    """§R.1, read in the board frame: x increasing, J13 at x = 9.5."""
-    assert chk.BACK_ORDER == ["J13", "J15", "J17", "J6", "J3", "J57", "J2", "J19",
-                              "J29", "J26", "J24", "J22", "J20"]
-    back = {"J13": 9.5, "J15": 27.5, "J17": 45.5, "J6": 63.5, "J3": 107.0, "J57": 185.0,
-            "J2": 228.7, "J19": 296.4, "J29": 343.5, "J26": 361.5, "J24": 379.5,
-            "J22": 397.5, "J20": 415.5}
-    assert {r: chk.PANEL[r] for r in back} == {r: ("back", x) for r, x in back.items()}
-    xs = [chk.PANEL[r][1] for r in chk.BACK_ORDER]
-    assert xs == sorted(xs)
+def test_booth_side_is_fiber_only(contract):
+    """M-3 rev B fiber (ruling 163): the booth carries the eleven ST positions and the four
+    Versatile Link positions, and no copper-cable connector."""
+    booth = [r for r, (s, *_r) in chk.PANEL.items() if s == "booth"]
+    values = contract["component_values"]
+    st = [r for r in booth if values[r] in ("HFBR-1414TZ", "HFBR-2412TZ")]
+    vl = [r for r in booth if re.fullmatch(r"AFBR-[12]6\d\dZ", values[r])]
+    assert len(st) == 11 and len(vl) == 4 and len(booth) == 15, {r: values[r] for r in booth}
+    assert not any(r.startswith("J") for r in booth)
 
 
-def test_front_order_board_frame():
-    """§R.1 and ruling 78 (the user, 2026-12-07: "J45 first"). J4 is above the row (R79)."""
-    assert chk.FRONT_ORDER == ["J45", "J5", "J46", "J50", "J43", "J36"]
-    front = {"J45": 34.5, "J5": 100.0, "J46": 125.0, "J50": 143.0, "J43": 161.0, "J36": 238.5}
-    assert {r: chk.PANEL[r] for r in front} == {r: ("front", x) for r, x in front.items()}
-    assert set(chk.PANEL) == set(chk.FRONT_ORDER) | set(chk.BACK_ORDER)
-    assert chk.BNC_GROUPS == [["J46", "J50", "J43"], ["J13", "J15", "J17", "J6"],
-                              ["J29", "J26", "J24", "J22", "J20"]]
+def test_side_domain_sequences():
+    """R163 (b): each side, read 0.5 mm inside its edge with the bands dropped, crosses its
+    grounds in the ruled order, changing at the ruled places."""
+    for side, want in chk.SIDE_SEQUENCES.items():
+        runs = chk.side_runs(side)
+        assert [d for d, *_ in runs] == want, (side, runs)
+    rack = chk.side_runs("rack")
+    # the changes at 145, 213, 232 and 286.5, each inside its band
+    for (d0, _a, end), (d1, start, _b), at in zip(rack, rack[1:], (145.0, 213.0, 232.0, 286.5)):
+        assert end < at < start and start - end <= chk.BAND_MM + 0.2, (d0, d1, end, start)
 
 
-def test_mounting_holes_and_fiducials_are_rev_b():
-    assert chk.MOUNTING_HOLES == {                              # ruling 81
-        "H3": (200.0, 26.0), "H4": (419.0, 26.0), "H5": (419.0, 174.0), "H6": (300.0, 92.0),
-        "H7": (285.0, 174.0), "H8": (105.5, 150.0), "H9": (215.0, 92.0), "H10": (84.0, 166.0)}
-    assert chk.FIDUCIALS == {"FID1": (5.0, 80.0), "FID2": (420.0, 100.0),   # ruling 82
-                             "FID3": (380.0, 176.0)}
+def test_side_domain_sequences_control():
+    """The control: the Intan island widened to x = 320 ends the rack in INTAN, and fails."""
+    regions = dict(chk.REGIONS)
+    regions["INTAN"] = [(232.0, 0.0, 320.0, 70.0)]
+    got = [d for d, *_ in chk.side_runs("rack", regions)]
+    assert got == ["DGND", "NI", "DGND", "INTAN"]
+    assert got != chk.SIDE_SEQUENCES["rack"]
+
+
+def test_io_board_ports_face_the_pi_side():
+    """Ruling 168 (a): the port edge is the Pi edge, x = 0; every port inside the outline's
+    span, in order, and the Pi side all DGND; the 40-pin header's run faces J7 (M-17)."""
+    x0, y0, x1, y1 = chk.IO_BOARD_OUTLINE
+    assert x0 == chk.SIDES["pi"][1] == 0.0
+    ys = list(chk.IO_BOARD_PORTS.values())
+    assert ys == sorted(ys) and all(y0 < y < y1 for y in ys)
+    assert [d for d, *_ in chk.side_runs("pi")] == ["DGND"]
+    assert all(y1 < y < chk.BOARD_H for y in chk.PI_PANEL_PARTS.values())
+
+
+def test_h1_h2_keepouts_declared():
+    """Ruling 168 (b), (c): H1 and H2, and the port-edge row, each get ruling 81's keep-out."""
+    assert chk.IO_BOARD_HOLES == {"H1": (77.0, 27.5), "H2": (77.0, 149.0)}
+    assert chk.IO_EDGE_POINTS == {"io_edge_1": (8.0, 27.5), "io_edge_2": (8.0, 149.0)}
+    assert {"mh_H1", "mh_H2", "io_edge_1", "io_edge_2"} <= set(chk.KEEPOUT_DISCS)
+
+
+def test_mounting_holes_and_fiducials_are_rev_b_fiber():
+    assert chk.MOUNTING_HOLES == {                              # ruling 173 (b)
+        "H3": (95.0, 22.0), "H4": (210.0, 108.0), "H5": (296.0, 232.0), "H6": (8.0, 214.0),
+        "H7": (120.0, 120.0), "H8": (180.0, 130.0), "H9": (222.0, 182.0), "H10": (150.0, 205.0)}
+    assert chk.FIDUCIALS == {"FID1": (5.0, 100.0), "FID2": (135.0, 21.0),  # rulings 173 (c), 179 (g)
+                             "FID3": (310.0, 237.0)}
+    for h, xy in chk.MOUNTING_HOLES.items():
+        assert chk.region_of_point(*xy) == ({"AGND"} if h == "H5" else {"DGND"}), h
+    assert chk.region_of_point(*chk.FIDUCIALS["FID2"]) == {"DGND"}
+    assert chk.region_of_point(*chk.FIDUCIALS["FID3"]) == {"AGND"}
+
+
+def test_converters_are_declared_across_the_split():
+    """Ruling 179 (b), (c): each DAC81404's bottom row on DGND, the rest on AGND; the PCM1808's
+    pins 1-3 and 12-14 on AGND. The digital pins on the AGND side are declared, and their nets
+    are crossings."""
+    for u in ("U80", "U81", "U116"):
+        m = chk.STRADDLERS[u]
+        assert {p for p, s in m.items() if s == "DGND"} == {str(p) for p in range(9, 17)}
+        for p in ("30", "31", "32"):
+            assert (u, p) in chk.FOREIGN_SEED_PADS
+    m = chk.STRADDLERS["U82"]
+    assert {p for p, s in m.items() if s == "AGND"} == {"1", "2", "3", "12", "13", "14"}
+    assert ("U82", "12") in chk.FOREIGN_SEED_PADS
+    assert {"DAC_FAULT", "DAC_RST_N", "AADC_FMT"} <= set(chk.EXPECTED_CROSSINGS)
+
+
+def test_declarations_close_the_derivation(contract, monkeypatch):
+    """Carry 2: without J59's and U54's declarations, the derivation leaves exactly those two
+    with rails of two domains; with them, nothing is undeclared or undecided, J45 stays NI, and
+    the crossings are EXPECTED_CROSSINGS exactly."""
+    d = chk.derive_domains(contract)
+    assert d["undeclared_multi"] == [] and d["undecided"] == []
+    assert d["home"]["J45"] == "NI"
+    assert d["crossing"] == set(chk.EXPECTED_CROSSINGS)
+    for r in ("R213", "R214", "R218", "R219"):
+        assert r not in chk.DECLARED_HOME
+    for r in ("J59", "U54"):
+        monkeypatch.delitem(chk.DECLARED_HOME, r)
+    assert chk.derive_domains(contract)["undeclared_multi"] == ["J59", "U54"]
+
+
+def test_crossing_parts_sides_are_ruled(contract):
+    """Ruling 175 (e) and carry 4: the small parts that decide a crossing are on their ruled
+    sides; R221, R222 (beside J2) and R274, R275 (on AO_GND_TPC, ruling 167) are AGND."""
+    home = chk.derive_domains(contract)["home"]
+    for r in ("F4", "F6", "D44", "D51", "D52", "R308", "C9", "R223"):
+        assert home[r] == "DGND", r
+    for r in ("F1", "R118", "TP22", "C120", "C210", "C211", "R221", "R222", "R274", "R275"):
+        assert home[r] == "AGND", r
+
+
+# Task 9: the two-edge board's literals (rev B, task 6) may not survive the four-sided one.
+# Extend the list, not the test.
+TWO_EDGE_GREP_FILES = [
+    REPO / "hardware" / "gen" / "check_breakout_placement.py",
+    REPO / "hardware" / "gen" / "gen_breakout_pcb.py",
+    REPO / "hardware" / "gen" / "judge_layout.py",
+    *sorted((REPO / "hardware" / "gen" / "route" / "stages").glob("*.py")),
+]
+TWO_EDGE_LITERALS = [
+    r"(?<![\d.])425\.0(?!\d)", r"BOARD_H\s*=\s*180\b", r"425\.0\s*,\s*180\.0",
+    r"SPLIT_X\s*=\s*172\b", r"CORRIDOR_Y\s*=\s*\(\s*16\.0\s*,\s*70\.0\s*\)",
+    r"IO_BOARD_OUTLINE\s*=\s*\(\s*0\.0\s*,\s*0\.0\s*,\s*160\.0\s*,\s*90\.0\s*\)",
+    r"\(\s*27\.5\s*,\s*77\.0\s*\)", r"\(\s*149\.0\s*,\s*77\.0\s*\)",
+    r"LOCKUP_AT\s*=\s*\(\s*412\.0\s*,\s*104\.0\s*\)",
+    # rev B's MOUNTING_HOLES (ruling 81)
+    *[re.escape(f"({x}, {y})") for x, y in (
+        (200.0, 26.0), (419.0, 26.0), (419.0, 174.0), (300.0, 92.0), (285.0, 174.0),
+        (105.5, 150.0), (215.0, 92.0), (84.0, 166.0))],
+]
+
+
+def test_no_two_edge_geometry_left():
+    found = []
+    for path in TWO_EDGE_GREP_FILES:
+        for n, line in enumerate(path.read_text().splitlines(), 1):
+            for pat in TWO_EDGE_LITERALS:
+                if re.search(pat, line):
+                    found.append(f"{path.name}:{n}: {line.strip()}")
+    assert not found, "\n".join(found)
 
 
 # Controller ruling R2 (2026-12-07): task 6 greps these two; task 7 adds judge_layout.py and
 # task 11 hardware/gen/route/stages/*.py. Extend the list, not the test.
-REV_A_GREP_FILES = [
-    REPO / "hardware" / "gen" / "check_breakout_placement.py",
-    REPO / "hardware" / "gen" / "gen_breakout_pcb.py",
-    REPO / "hardware" / "gen" / "judge_layout.py",          # task 7
-    # task 11 (controller ruling R2): the route stage modules too
-    *sorted((REPO / "hardware" / "gen" / "route" / "stages").glob("*.py")),
-]
+REV_A_GREP_FILES = TWO_EDGE_GREP_FILES
 REV_A_LITERALS = [
-    r"(?<![\d.])430\.0(?!\d)", r"(?<![\d.])240\.0(?!\d)",
+    # rev A's 430 x 240 (Task 9: 240.0 alone is rev B fiber's BOARD_H)
+    r"(?<![\d.])430\.0(?!\d)", r"430\.0\s*,\s*240\.0",
     r"SPLIT_X\s*=\s*170\b", r"CORRIDOR_Y\s*=\s*\(\s*50\.0\s*,\s*165\.0\s*\)",
     r"FAN_STRIP_X\s*=\s*310\b",
     # task 7: the judge's own rev-A copies (NT1's fallback mid-board, the eight INA105s)
@@ -182,16 +303,18 @@ def test_no_rev_a_geometry_left():
     assert not found, "\n".join(found)
 
 
+# Rev B fiber: the eye channels' inverting legs and the two misc dividers' shield legs remain;
+# the AMB, ACC, JOY and MISC1 BNC shield legs left with their BNCs (the ACCES and hub inputs).
 SHIELD_LEGS = [f"A_EYE_{c}_INN" for c in ("LX", "LY", "RX", "RY", "LP", "RP")] + \
-    [f"A_{c}_SHLD_IN" for c in ("AMB", "ACC", "JOY_X", "JOY_Y", "MISC1", "MISC2", "MISC3")]
+    [f"A_MISC{n}_SHLD_{s}" for n in (2, 3) for s in ("MID", "DIV")]
 
 
 def test_shield_legs_are_analog(contract):
-    """Task 7: task 3's 13 shield-leg nets are in the ANALOG class (N-7), for the router and
-    for DRC's 0.25 mm minimum, as the signal legs they pair with are."""
+    """Task 7: the shield-leg nets are in the ANALOG class (N-7), for the router and for
+    DRC's 0.25 mm minimum, as the signal legs they pair with are."""
     sys.path.insert(0, str(REPO / "hardware" / "gen"))
     import gen_breakout_pcb as gen
-    assert set(SHIELD_LEGS) <= set(contract["nets"])
+    assert set(SHIELD_LEGS) == {n for n in contract["nets"] if "_SHLD_" in n or n.endswith("_INN")}
     assert {n: gen.net_class_of(n) for n in SHIELD_LEGS} == {n: "ANALOG" for n in SHIELD_LEGS}
 
 
@@ -216,7 +339,13 @@ def test_declarations_name_only_parts_that_exist(contract):
 # A's: the check reads the board file as text.
 @pytest.fixture(scope="module")
 def committed_text() -> str:
-    return (HW / "breakout.kicad_pcb").read_text()
+    """The committed board. Until Task 14 commits the four-sided routed board, the committed
+    file is rev B's two-edge board, which no four-sided check can pass: these tests skip."""
+    text = (HW / "breakout.kicad_pcb").read_text()
+    edges = chk.read_board(text)["edges"]
+    if not any(chk.bbox(e) == (0.0, 0.0, chk.BOARD_W, chk.BOARD_H) for e in edges):
+        pytest.skip("Task 14 commits the routed board")
+    return text
 
 
 def test_committed_board_passes_the_placement_check(committed_text, contract):
@@ -372,7 +501,7 @@ def test_built_board_passes_the_placement_check(built, board_text, contract):
 
 @needs_kicad
 def test_io_board_over_dgnd_only(board_text, contract):
-    """No AGND-domain part's courtyard is under the CM5 IO Board (X-2)."""
+    """No AGND-domain part's courtyard is under the CM5 IO Board (X-2 rev B fiber)."""
     home = chk.derive_domains(contract)["home"]
     under = [f.ref for f in chk.read_board(board_text)["footprints"]
              if home.get(f.ref) == "AGND" and f.crtyd
@@ -403,25 +532,177 @@ def test_fiducials(board_text):
 
 
 @needs_kicad
-def test_leds_under_their_windows(board_text):
-    """Ruling 80: each status LED under its front-panel window, in its own domain's region."""
+def test_leds_under_their_windows(board_text, contract):
+    """Ruling 171: each status LED under its panel window, its long axis perpendicular to its
+    edge, in its own domain's region."""
     fps = {f.ref: f for f in chk.read_board(board_text)["footprints"]}
-    for ref, (x, y, window) in chk.FRONT_LEDS.items():
+    home = chk.derive_domains(contract)["home"]
+    for ref, (x, y, window) in chk.PANEL_LEDS.items():
         f = fps[ref]
         assert (f.x, f.y) == (x, y), ref
-        x0, x1 = chk.LED_WINDOWS[window]
-        assert x0 <= f.crtyd[0] and f.crtyd[2] <= x1, (ref, f.crtyd, window)
+        side, a, b = chk.LED_WINDOWS[window]
+        lo = chk.along(side, f.crtyd[0], f.crtyd[1])
+        hi = chk.along(side, f.crtyd[2], f.crtyd[3])
+        assert a <= lo and hi <= b, (ref, f.crtyd, window)
+        p1, p2 = sorted(f.pads, key=lambda p: p.num)
+        # the two pads lie across the edge (long axis perpendicular to it)
+        assert abs(chk.along(side, p1.x, p1.y) - chk.along(side, p2.x, p2.y)) < 1e-6, ref
+        assert chk.box_in_region(f.crtyd, home[ref]), (ref, home[ref])
 
 
 @needs_kicad
 def test_j4_pads(board_text):
-    """Ruling 79: J4's pads at (92.0, 146.0), in DGND, off the front face's order."""
+    """J4's pads at J4_PAD_CENTRE, in DGND, clear of the IO Board; wired to the Pi panel's
+    button (§S.1)."""
     j4 = next(f for f in chk.read_board(board_text)["footprints"] if f.ref == "J4")
     cx = sum(p.x for p in j4.pads) / len(j4.pads)
     cy = sum(p.y for p in j4.pads) / len(j4.pads)
     assert (round(cx, 3), round(cy, 3)) == chk.J4_PAD_CENTRE
     assert chk.box_in_region(j4.crtyd, "DGND")
-    assert "J4" not in chk.FRONT_ORDER
+    assert not chk.boxes_overlap(j4.crtyd, chk.IO_BOARD_OUTLINE)
+    assert "J4" not in chk.PANEL
+
+
+@needs_kicad
+def test_every_panel_connector_on_its_edge_datum(board_text, contract):
+    """M-9 rev B fiber: every panel part on its edge datum and its panel position, facing out,
+    on its layer, in order along its side (check 3 passes and counts them all)."""
+    fails, report = chk.run_checks(board_text, contract)
+    assert not [f for f in fails if f.startswith("3:")], fails
+    assert report["panel_connectors"] == len(chk.PANEL)
+    assert report["panel_worst_error_mm"] <= chk.PANEL_TOL_MM
+
+
+@needs_kicad
+@pytest.mark.parametrize("ref,dx,dy", [("J2", 0.0, 0.5), ("U92", 0.5, 0.0), ("J3", 0.0, 0.5),
+                                       ("U110", 0.0, -0.5)])
+def test_a_panel_connector_off_its_position_fails(board_text, contract, ref, dx, dy):
+    """The controls: an underside MDR68 on the rack-end moved along its edge, an ST port
+    along the booth, J3 off the rack's datum, a Versatile Link pulled in from the booth."""
+    f = next(fp for fp in chk.read_board(board_text)["footprints"] if fp.ref == ref)
+    fails, _ = chk.run_checks(_move(board_text, ref, f.x + dx, f.y + dy), contract)
+    assert any(x.startswith("3:") and ref in x for x in fails), fails[:5]
+
+
+@needs_kicad
+def test_rack_rows_through_holes_clear(board_text, contract):
+    """Ruling 164 (a): the rack's two rows share the edge, J3 and J45 underneath: no through-hole
+    pad of a part on one side is in a courtyard on the other side."""
+    fails, _ = chk.run_checks(board_text, contract)
+    assert not [f for f in fails if "on the other side" in f], fails
+
+
+@needs_kicad
+def test_rack_rows_through_holes_clear_control(board_text, contract):
+    """The control: J3, an underside MDR68, moved 5 mm toward J5: the two parts' drilled pads
+    and courtyards meet across the board (J5's shell pegs in J3's courtyard, on the fiber
+    board's spacing), and J3 leaves its panel position."""
+    f = next(fp for fp in chk.read_board(board_text)["footprints"] if fp.ref == "J3")
+    fails, _ = chk.run_checks(_move(board_text, "J3", f.x - 5.0, f.y), contract)
+    assert any(x.startswith(("3: J3's through-hole pads", "3: J5's through-hole pads"))
+               and ("J5's courtyard" in x or "J3's courtyard" in x)
+               for x in fails), [x for x in fails if x.startswith("3:")][:5]
+    assert any(x.startswith("3: J3 is centred at") for x in fails)
+
+
+@needs_kicad
+def test_underside_parts_are_on_b(board_text):
+    """Ruling 164 (a), M-7: the four MDR68s on the underside, and nothing else."""
+    back = sorted(f.ref for f in chk.read_board(board_text)["footprints"] if f.layer == "B.Cu")
+    assert back == sorted(r for r, (_s, _c, lay) in chk.PANEL.items() if lay == "B") \
+        == ["J2", "J3", "J36", "J45"]
+    assert '(layer "B.Cu")' in _footprint_block(board_text, "J3")
+
+
+@needs_kicad
+def test_h1_h2_keepouts(board_text, contract):
+    """Ruling 168 (b), (c): H1's, H2's and the port-edge row's keep-outs on the board, covering
+    the 3.6 mm disc on every copper layer, with no courtyard in them."""
+    board = chk.read_board(board_text)
+    zones = {z["name"]: z for z in board["zones"]}
+    for name in ("mh_H1", "mh_H2", "io_edge_1", "io_edge_2"):
+        x, y = chk.KEEPOUT_DISCS[name]
+        z = zones[name]
+        assert set(chk.COPPER_LAYERS) <= z["layers"], name
+        assert chk.point_in_poly(x, y, z["pts"]), name
+        assert all(chk.seg_dist(x, y, a, b) >= chk.MOUNTING_KEEPOUT_R_MM - 1e-3
+                   for a, b in zip(z["pts"], z["pts"][1:] + z["pts"][:1])), name
+    fails, _ = chk.run_checks(board_text, contract)
+    assert not [f for f in fails if f.startswith("6:")], fails
+
+
+@needs_kicad
+def test_h1_keepout_control(board_text, contract):
+    """The control: mh_H1 renamed away fails check 6 by name."""
+    i = board_text.index('(name "mh_H1")')
+    bad = board_text[:i] + '(name "not_h1")' + board_text[i + len('(name "mh_H1")'):]
+    fails, _ = chk.run_checks(bad, contract)
+    assert "6: no rule area mh_H1 for mounting hole H1 (M-16, ruling 168)" in fails, fails[:5]
+
+
+@needs_kicad
+def test_acc_barcode_body_home(board_text, contract):
+    """K-2 (ruling 176): J59, the barcode's and the accelerometer's camera-PC body, is a DGND
+    part wholly in the DGND strip, and no barcode-family part stands in AGND."""
+    fps = {f.ref: f for f in chk.read_board(board_text)["footprints"]}
+    home = chk.derive_domains(contract)["home"]
+    assert home["J59"] == "DGND"
+    assert all(chk.box_in_region(p.box, "DGND") for p in fps["J59"].pads)
+    assert 213.0 < fps["J59"].crtyd[0] and fps["J59"].crtyd[2] < chk.SPLIT_X
+    barcode = {r for n, nodes in contract["nets"].items() if n.startswith("BARCODE")
+               for r, *_ in nodes}
+    assert not [r for r in barcode if home.get(r) == "AGND"]
+
+
+@needs_kicad
+def test_converters_straddle_the_split(board_text):
+    """Rulings 166 (d), 179 (b), (c): each DAC's and the audio ADC's pins on the side their map
+    gives, in y 130 to 180 of the split, with no slot."""
+    fps = {f.ref: f for f in chk.read_board(board_text)["footprints"]}
+    for u in ("U80", "U81", "U116", "U82"):
+        f = fps[u]
+        for p in f.pads:
+            if p.num:
+                assert chk.box_in_region(p.box, chk.STRADDLERS[u][p.num]), (u, p)
+        assert f.crtyd[0] < chk.SPLIT_X < f.crtyd[2] and 128.0 < f.y < 182.0, (u, f.x, f.y)
+        assert u not in chk.STRADDLER_LINE
+
+
+@needs_kicad
+def test_mic_filters_far_from_fans(board_text):
+    """K-17 and X-10 rev B fiber (ruling 172 (c)): centre to centre, the mic filters U23/U77
+    100 mm or more from U2/U63 and 150 from J52/J53; the DACs, the ADC and the hub chain 80
+    from U2/U63; U32's PD filter group 50 from U2/U63."""
+    fps = {f.ref: f for f in chk.read_board(board_text)["footprints"]}
+
+    def far(a, b, floor):
+        for r in a:
+            for s in b:
+                d = math.hypot(fps[r].x - fps[s].x, fps[r].y - fps[s].y)
+                assert d >= floor, (r, s, round(d, 2), floor)
+    conv = ("U2", "U63")
+    far(("U23", "U77"), conv, 100.0)
+    far(("U23", "U77"), ("J52", "J53"), 150.0)
+    far(("U80", "U81", "U116", "U82", "U88", "U89", "U83", "U115", "U117", "U118"), conv, 80.0)
+    far(("U32", "C49", "C51", "R357", "R358", "C265", "C266", "R39", "R41"), conv, 50.0)
+
+
+@needs_kicad
+def test_interlocked_pairs_overlap_only_by_ruling(board_text, contract, monkeypatch):
+    """Carry 5 (ruling 169 (c)): the Versatile Link pairs' courtyards overlap and check 3 lets
+    them; without the exception it names them, and two ST ports pushed together are refused."""
+    fps = {f.ref: f for f in chk.read_board(board_text)["footprints"]}
+    for a, b in chk.INTERLOCKED_PAIRS:
+        assert chk.boxes_overlap(fps[a].crtyd, fps[b].crtyd), (a, b)
+    fails, _ = chk.run_checks(board_text, contract)
+    assert not [f for f in fails if "courtyards overlap" in f], fails
+    monkeypatch.setattr(chk, "INTERLOCKED_PAIRS", [])
+    fails, _ = chk.run_checks(board_text, contract)
+    assert "3: U109's and U110's courtyards overlap" in fails, [f for f in fails if "overlap" in f]
+    monkeypatch.undo()
+    f = fps["U96"]
+    fails, _ = chk.run_checks(_move(board_text, "U96", f.x - 6.0, f.y), contract)
+    assert "3: U100's and U96's courtyards overlap" in fails, [f for f in fails if f.startswith("3:")]
 
 
 @needs_kicad
@@ -454,15 +735,8 @@ def test_a_part_moved_across_a_barrier_fails(board_text, contract):
 @needs_kicad
 def test_a_part_dropped_into_a_slot_fails(board_text, contract):
     # C6 is a DGND bypass capacitor. Put it on the NI line, over the slot.
-    fails, _ = chk.run_checks(_move(board_text, "C6", chk.NI_X, 130.0), contract)
+    fails, _ = chk.run_checks(_move(board_text, "C6", chk.NI_X, 40.0), contract)
     assert any(f.startswith("5:") and "C6" in f and "slot" in f for f in fails), fails[:5]
-
-
-@needs_kicad
-def test_a_panel_connector_off_its_position_fails(board_text, contract):
-    f = next(fp for fp in chk.read_board(board_text)["footprints"] if fp.ref == "J20")
-    fails, _ = chk.run_checks(_move(board_text, "J20", f.x + 0.5, f.y), contract)
-    assert any(x.startswith("3:") and "J20" in x for x in fails), fails[:5]
 
 
 @needs_kicad
@@ -676,8 +950,9 @@ def test_two_optocouplers_swapped_cross_the_event_links(board_text, contract):
 @needs_kicad
 def test_a_diode_moved_in_y_alone_fails(board_text, contract):
     """The negative control the 1-D check missed (ruling 111): one of U6's clamp diodes moved
-    12 mm north, its x unchanged, keeps the group's order along x (order_crossings finds
-    nothing), and its input's chain now crosses its neighbours'."""
+    25 mm north, past the series row, its x unchanged, keeps the group's order along x
+    (order_crossings finds nothing), and its input's chain now crosses its neighbours'. (Rev B
+    fiber's rows lean alike, so a 12 mm move between the rows, rev B's, crosses nothing.)"""
     board = chk.read_board(board_text)
     fps = {f.ref: f for f in board["footprints"]}
     g = chk.ORDERED_GROUPS["clamp diodes"]
@@ -685,7 +960,7 @@ def test_a_diode_moved_in_y_alone_fails(board_text, contract):
     mine = sorted((r for r in g["parts"] if any(p.net in u6 for p in fps[r].pads)),
                   key=lambda r: fps[r].x)
     d = mine[len(mine) // 2]
-    text = _move(board_text, d, fps[d].x, fps[d].y - 12.0)
+    text = _move(board_text, d, fps[d].x, fps[d].y - 25.0)
     pin_x = {p.net: p.x for u in g["served"] for p in fps[u].pads}
     moved = {f.ref: f for f in chk.read_board(text)["footprints"]}
     rows = [(r, moved[r].x, next(pin_x[p.net] for p in moved[r].pads if p.net in pin_x

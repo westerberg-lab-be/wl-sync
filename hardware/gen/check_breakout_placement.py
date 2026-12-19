@@ -13,15 +13,22 @@ one):
    hole with no net (M-16), and the three fiducials, each at its FIDUCIALS position with no
    net, off the BOM (ruling 82).
 2. Every pad carries the net the contract gives its pin, and no other.
-3. Each panel connector sits at its panel position (PANEL below) within PANEL_TOL_MM, faces
-   outward, and the connectors of each face are in the floorplan's order (floorplan.md §R.1).
+3. Each panel part (PANEL below: BNC, MDR68, DB37, ST and Versatile Link, on the rack, the
+   rack-end and the booth) sits at its panel position along its edge and at its family's edge
+   datum within PANEL_TOL_MM, on its layer (the underside MDR68s on B.Cu, mirrored as
+   pcbnew's Flip stores them), faces outward, with an MDR68's contact 1 on the side its drawing
+   and its layer give; each side's parts are in the floorplan's order (floorplan.md §S.1); no
+   two panel parts' courtyards overlap but the interlocked Versatile Link pairs; and no
+   underside part's through-hole pad is in a top-side courtyard, or the reverse.
 4. No part is in the wrong domain region. This is the check that matters most: a part on
    the wrong side of a barrier defeats the barrier with a clean netlist and a clean DRC.
 5. No copper is in any slot or in any barrier's copper-free band, and the slots themselves
    are where the constraints put them, at the widths they rule.
 6. The keep-outs that guard the barriers exist as rule areas on every copper layer, and
    so does each mounting hole's, `mh_<ref>`, a circle of MOUNTING_KEEPOUT_R_MM that no
-   courtyard enters, outside the NI and Intan islands and the IO Board's outline. No
+   courtyard enters, outside the NI and Intan islands and the IO Board's outline and over no
+   underside body; and so do H1's, H2's and the IO Board's port-edge row's (KEEPOUT_DISCS,
+   ruling 168). No
    reference text enters that circle either, about any mounting hole or IO Board standoff
    (rev B task 13, ruling 143): the label pass keeps courtyards out of a hole's disc but not
    text, and U60's text once stood 3.21 mm from H10 (ruling 139).
@@ -60,17 +67,13 @@ What is left over is the set of nets that cross between two domains. It is compa
 EXPECTED_CROSSINGS, which is constraints.md G-11 and B-17 written out, so a net that
 crosses a boundary without a constraint behind it fails the check.
 
-Coordinates. The board file's frame is KiCad's: x to the right, y DOWN, y = 0 on the back
-edge and y = BOARD_H on the front. floorplan.md §R (rev B, 2026-12-07) writes its table in
-this frame; its "front Y" (and §1 to §7's Y, rev A's) is measured from the front edge, so
-board y = BOARD_H - front Y, and pcbnew shows the board from above with the back at the top,
-nothing mirrored. Every number below is in the BOARD frame; `fy()` converts a front-Y figure.
-
-Rev B (task 6 of docs/superpowers/plans/2026-12-07-breakout-rev-b.md). The geometry below is
-floorplan.md §R.1's table, with the rulings it cites (73 to 87 of
-docs/superpowers/plans/2026-11-22-breakout-routing-rulings.md, "Rn") and the rules
-constraints.md §12 re-derives. Rev A's handedness is kept: DGND at x = 0, AGND at the right,
-the CM5 IO Board at the back-left, so the regions keep their shape.
+Coordinates. The board file's frame is KiCad's: x to the right, y DOWN. Rev B fiber (task 9,
+floorplan.md §S, rulings 163 to 178, "Rn") has four connector sides: the RACK edge y = 0, the
+RACK-END edge x = BOARD_W, the BOOTH edge y = BOARD_H (optical ports only) and the PI edge
+x = 0 (the CM5 IO Board's ports). pcbnew shows the board from above with the rack at the top,
+nothing mirrored. DGND is at the left, the NI island on the rack edge at x 145 to 213, the
+Intan island on the rack edge at x 232 to 286.5 with its left side on the split, and AGND
+the column x >= 232 outside it (R165).
 """
 from __future__ import annotations
 
@@ -91,41 +94,42 @@ CONTRACT_PATH = REPO / "hardware" / "breakout" / "netlist-contract.json"
 PRO_PATH = REPO / "hardware" / "breakout" / "breakout.kicad_pro"
 DRU_PATH = REPO / "hardware" / "breakout" / "breakout.kicad_dru"
 
-BOARD_W, BOARD_H = 425.0, 180.0  # floorplan.md §R.1, §R.2, §R.3; S-2 rev B; R73
+BOARD_W, BOARD_H = 320.0, 240.0  # S-2 rev B fiber: the user's BOARD_W (2026-12-19), ruling 164
 
-
-def fy(front_y: float) -> float:
-    """A front Y (0 at the front edge) as a board-file y (0 at the back edge)."""
-    return BOARD_H - front_y
-
-
-FRONT_Y, BACK_Y = fy(0.0), fy(BOARD_H)  # BOARD_H and 0 in the board frame
+# The four sides (floorplan.md §S, ruling 163): name -> (axis, coordinate of the edge line,
+# the outward normal). The rack and booth edges are lines y = c, the rack-end and Pi edges x = c.
+SIDES: dict[str, tuple[str, float, tuple[float, float]]] = {
+    "rack": ("y", 0.0, (0.0, -1.0)),
+    "rack-end": ("x", BOARD_W, (1.0, 0.0)),
+    "booth": ("y", BOARD_H, (0.0, 1.0)),
+    "pi": ("x", 0.0, (-1.0, 0.0)),
+}
 
 # ---------------------------------------------------------------------------
-# The floorplan, as geometry. floorplan.md §R.1 (the table) and §R.4 (barriers, islands and
-# the split). Rectangles are (x0, y0, x1, y1) in the board frame.
+# The floorplan, as geometry. floorplan.md §S.1 (the table) and §S.4 (barriers, islands and
+# the split); rulings 163 to 166. Rectangles are (x0, y0, x1, y1) in the board frame.
 # ---------------------------------------------------------------------------
-NI_X = 75.0           # the NI island's right-hand side, and its slotted side line (R76)
-NI_BACK_Y = 94.0      # the NI island's back, front Y 86, and U62's slotted back line (R76)
-INTAN_X0, INTAN_X1 = 113.0, 192.0   # the Intan island's sides (R77)
-INTAN_LINE_Y = 120.0  # the Intan island's back, front Y 60, one straight line with the T on it
-SPLIT_X = 172.0       # the AGND/DGND split, from the back edge to the T (B-1, R74)
-# G-10's crossing corridor on the split (R75): every G-11 net crosses at y 16 to 70, beside
-# the star at the back edge. The judge holds the copper to it (task 7); here it is the one
-# definition.
-CORRIDOR_Y = (16.0, 70.0)
+NI_X = 145.0          # the NI island's left side, its slotted line (the six optocouplers)
+NI_X1 = 213.0         # the NI island's right side, toward the DGND strip (B-24 crosses it)
+NI_BACK_Y = 90.0      # the NI island's inboard side, and U62's slotted line
+INTAN_X0, INTAN_X1 = 232.0, 286.5   # the Intan island's sides; x = 232 is on the split
+INTAN_LINE_Y = 70.0   # the Intan island's inboard side, where B-17's INA105 traces cross
+SPLIT_X = 232.0       # the AGND/DGND split, from the Intan island's corner to the booth edge
+# G-10's crossing corridor on the split (ruling 166): every G-11 net crosses at y 74 to 126,
+# by NT1 at y about 82. The judge holds the copper to it; here it is the one definition.
+CORRIDOR_Y = (74.0, 126.0)
 
 REGIONS: dict[str, list[tuple[float, float, float, float]]] = {
-    "NI": [(0.0, NI_BACK_Y, NI_X, FRONT_Y)],
-    "INTAN": [(INTAN_X0, INTAN_LINE_Y, INTAN_X1, FRONT_Y)],
+    "NI": [(NI_X, 0.0, NI_X1, NI_BACK_Y)],
+    "INTAN": [(INTAN_X0, 0.0, INTAN_X1, INTAN_LINE_Y)],
     "DGND": [
-        (0.0, BACK_Y, SPLIT_X, NI_BACK_Y),
-        (NI_X, NI_BACK_Y, SPLIT_X, INTAN_LINE_Y),
-        (NI_X, INTAN_LINE_Y, INTAN_X0, FRONT_Y),
+        (0.0, 0.0, NI_X, BOARD_H),
+        (NI_X, NI_BACK_Y, SPLIT_X, BOARD_H),
+        (NI_X1, 0.0, SPLIT_X, NI_BACK_Y),       # the DGND strip between the islands
     ],
     "AGND": [
-        (SPLIT_X, BACK_Y, BOARD_W, INTAN_LINE_Y),
-        (INTAN_X1, INTAN_LINE_Y, BOARD_W, FRONT_Y),
+        (SPLIT_X, INTAN_LINE_Y, BOARD_W, BOARD_H),
+        (INTAN_X1, 0.0, BOARD_W, INTAN_LINE_Y),
     ],
 }
 
@@ -136,18 +140,25 @@ SLOT_C162_MM = 1.5   # B-14, ruling R5 (2026-11-20): under C162 only
 KEEPOUT_MARGIN_MM = 1.0  # B-8: the keep-out beyond each cutout
 SPLIT_GAP_MM = 1.0   # G-9: the AGND/DGND gap on L2 and L3
 _H = BAND_MM / 2
+# B-24 (ruling 178 (c)): the lever/button trio's window in the NI island's right-hand band
+B24_WINDOW_Y = (18.0, 20.0)
 
-# Each barrier segment: (name, band rectangle, whether tracks may cross it).
-# B-17: the AGND-facing part of the Intan line is crossed by the INA105s' 16 traces.
+# Each barrier segment: (name, band rectangle, whether tracks may cross it). The islands'
+# sides on the rack edge run to the edge itself (B-9 rev B fiber: no slot reaches it).
+# B-17: the Intan island's inboard side is crossed by the INA105s' traces (A_PD*_NI_BUF and
+# their AGND sense). B-24: the NI island's right side, at y 18 to 20, by J45's trio.
 BANDS: list[tuple[str, tuple[float, float, float, float], bool]] = [
-    ("ni_band_side", (NI_X - _H, NI_BACK_Y - _H, NI_X + _H, FRONT_Y), False),
-    ("ni_band_back", (0.0, NI_BACK_Y - _H, NI_X + _H, NI_BACK_Y + _H), False),
-    ("intan_band_dgnd", (INTAN_X0 - _H, INTAN_LINE_Y - _H, SPLIT_X, INTAN_LINE_Y + _H), False),
-    ("intan_band_agnd", (SPLIT_X, INTAN_LINE_Y - _H, INTAN_X1 + _H, INTAN_LINE_Y + _H), True),
-    ("intan_band_left", (INTAN_X0 - _H, INTAN_LINE_Y - _H, INTAN_X0 + _H, FRONT_Y), False),
-    ("intan_band_right", (INTAN_X1 - _H, INTAN_LINE_Y - _H, INTAN_X1 + _H, FRONT_Y), False),
+    ("ni_band_left", (NI_X - _H, 0.0, NI_X + _H, NI_BACK_Y + _H), False),
+    ("ni_band_back", (NI_X - _H, NI_BACK_Y - _H, NI_X1 + _H, NI_BACK_Y + _H), False),
+    ("ni_band_right", (NI_X1 - _H, 0.0, NI_X1 + _H, B24_WINDOW_Y[0]), False),
+    ("ni_band_b24", (NI_X1 - _H, B24_WINDOW_Y[0], NI_X1 + _H, B24_WINDOW_Y[1]), True),
+    ("ni_band_right_in", (NI_X1 - _H, B24_WINDOW_Y[1], NI_X1 + _H, NI_BACK_Y + _H), False),
+    ("intan_band_left", (INTAN_X0 - _H, 0.0, INTAN_X0 + _H, INTAN_LINE_Y + _H), False),
+    ("intan_band_back", (INTAN_X0 + _H, INTAN_LINE_Y - _H, INTAN_X1 + _H, INTAN_LINE_Y + _H), True),
+    ("intan_band_right", (INTAN_X1 - _H, 0.0, INTAN_X1 + _H, INTAN_LINE_Y - _H), False),
 ]
-SPLIT_STRIP = (SPLIT_X - SPLIT_GAP_MM / 2, BACK_Y, SPLIT_X + SPLIT_GAP_MM / 2, INTAN_LINE_Y - _H)
+# G-9: the AGND/DGND gap, from the Intan island's band to the booth edge
+SPLIT_STRIP = (SPLIT_X - SPLIT_GAP_MM / 2, INTAN_LINE_Y + _H, SPLIT_X + SPLIT_GAP_MM / 2, BOARD_H)
 # S-1 as amended 2026-12-12 (ruling 122): L1 signal, L2 the ground planes, L3 and L4 signal,
 # L5 the power planes, L6 signal. The names are in physical order; every other module takes
 # a layer's role from here.
@@ -177,18 +188,30 @@ def _opto(isolated: str) -> dict[str, str]:
     return {str(p): ("DGND" if p <= 8 else isolated) for p in range(1, 17)}
 
 
+# The pins of the two converter families whose datasheets give them separate analog and digital
+# grounds, by the datasheets' own sides (Task 4, ruling 159 (q)).
+DAC81404_DIGITAL = (9, 10, 11, 12, 13, 14, 15, 16, 30, 31, 32)   # TI SLASEH2A p.3-4
+PCM1808_ANALOG = (1, 2, 3, 13, 14)                                # TI SLES177B p.3
+
+
 def _dac81404() -> dict[str, str]:
-    """TI SLASEH2A p.3-4: pins 9-16 (SDO, SCLK, SDIN, SYNC, LDAC, GND, IOVDD, CLR), 30 DVDD,
-    31 FAULT and 32 RST are the digital side; the outputs, sense pins, AVDD, AVSS, REFIO,
-    REFGND, AGND and the thermal pad (33) the analog."""
-    digital = {9, 10, 11, 12, 13, 14, 15, 16, 30, 31, 32}
-    return {str(p): ("DGND" if p in digital else "AGND") for p in range(1, 34)}
+    """The side of x = 232 each DAC81404 pin stands on (ruling 179 (b)). TI SLASEH2A p.3-4 makes
+    pins 9-16 (SDO, SCLK, SDIN, SYNC, LDAC, GND, IOVDD, CLR), 30 DVDD, 31 FAULT and 32 RST the
+    digital side, but on the RHB package 30 to 32 stand on the top edge between pin 1 and
+    pin 29, both analog, with the analog thermal pad (33) between them and the bottom row: no
+    line, straight or stepped, puts all eleven on one side. The bottom row (9-16) faces DGND;
+    30 to 32 stand on the AGND side and their nets cross at the package (FOREIGN_SEED_PADS,
+    EXPECTED_CROSSINGS)."""
+    return {str(p): ("DGND" if 9 <= p <= 16 else "AGND") for p in range(1, 34)}
 
 
 def _pcm1808() -> dict[str, str]:
-    """TI SLES177B p.3: VREF, AGND, VCC, VINL, VINR analog (1-3, 13, 14); VDD, DGND and the
-    clock, data and mode pins digital (4-12)."""
-    return {str(p): ("AGND" if p in (1, 2, 3, 13, 14) else "DGND") for p in range(1, 15)}
+    """The side of x = 232 each PCM1808 pin stands on (ruling 179 (c)). TI SLES177B p.3: VREF,
+    AGND, VCC, VINL, VINR analog (1-3, 13, 14); VDD, DGND and the clock, data and mode pins
+    digital (4-12). TSSOP-14 turned 270 degrees puts pins 3 and 12 level with each other across
+    the package, so the line between pins 3/12 and 4/11 puts pin 3 (VCC) on AGND (ruling 175
+    (c)) and FMT, pin 12, a strap to R298, with it; AADC_FMT crosses at the package."""
+    return {str(p): ("AGND" if p in (1, 2, 3, 12, 13, 14) else "DGND") for p in range(1, 15)}
 
 
 # Every part that sits ACROSS a galvanic barrier, with the side each pin is on.
@@ -202,21 +225,20 @@ STRADDLERS: dict[str, dict[str, str]] = {
     # treated as Intan-side.
     "U2": {"1": "DGND", "3": "DGND", "2": "INTAN", "4": "INTAN", "5": "INTAN", "6": "INTAN"},
     "C162": {"1": "DGND", "2": "INTAN"},
-    # Rev B three-sided, Task 4 (ruling 159 (q)): the converters whose datasheets give them
-    # separate analog and digital grounds sit across the AGND/DGND split, pin by pin. Task 9
-    # places them, gives them their line and decides the crossings their supplies make
-    # (+5V_FIB reaches U82's VCC, an analog pin decoupled to AGND, TI SLES177B p.19).
-    # Task 5d (ruling 178 (e)): U116, the third DAC81404, in the same slot (floorplan §S, Task 5d).
+    # Rev B three-sided, Task 4 (ruling 159 (q)) and Task 5d (ruling 178 (e)): the converters
+    # whose datasheets give them separate analog and digital grounds sit across the AGND/DGND
+    # split, pin by pin, in their own run of it, y 130 to 180 (ruling 166 (d)). Not in
+    # STRADDLER_LINE: the split has no slot, only G-9's plane gap (ruling 179 (b)).
     **{u: _dac81404() for u in ("U80", "U81", "U116")},
     "U82": _pcm1808(),
 }
-# The barrier line each straddler is on: ("x" or "y", coordinate). Rev B: U62 is on the NI
-# island's back line, not its side (B-2 rev B, ruling 76): the side line holds the six
-# optocouplers and has 77.5 mm for the 78.6 U62 would need there too.
+# The barrier line each straddler is on: ("x" or "y", coordinate). The NI island's six
+# optocouplers on its left side x = 145, U62 on its inboard side y = 90; the Intan island's four
+# on its left side, which is the split's line x = 232 (floorplan §S.1, ruling 165).
 STRADDLER_LINE: dict[str, tuple[str, float]] = {
     **{f"U{n}": ("x", NI_X) for n in range(56, 62)},
     "U62": ("y", NI_BACK_Y),
-    **{r: ("y", INTAN_LINE_Y) for r in ("U65", "U63", "U2", "C162")},
+    **{r: ("x", INTAN_X0) for r in ("U65", "U63", "C162", "U2")},
 }
 # Each slotted line is its own cutout (B-2c, B-5: one run per line, never to an edge).
 SLOTTED_LINES = sorted(set(STRADDLER_LINE.values()))
@@ -233,108 +255,171 @@ DECLARED_HOME: dict[str, tuple[str, str]] = {
                 "island, with A_PD1_NI_BUF / A_PD2_NI_BUF and AGND reaching pins 3 and 2")
        for u in ("U39", "U41")},
     "U55": ("AGND", "G-12: VSS is AGND although VDD is +3V3"),
-    "C120": ("AGND", "G-12: directly across U55's VDD and VSS"),
-    "C9": ("DGND", "P-3: at U2's primary pins, +12V to DGND"),
-    # Rev B three-sided, Task 2: R112 and R115 (PD1/PD2 hysteresis) and R120 (the DNP fourth
-    # channel's) are removed with their comparator sections.
-    "R118": ("AGND", "K-26: hysteresis network at the comparator pins"),
-    "R213": ("AGND", "K-26; G-13: U76's passives at U76"),
-    "R214": ("AGND", "K-26"),
-    "R218": ("AGND", "K-26; G-13"),
-    "R219": ("AGND", "K-26"),
-    "R223": ("AGND", "K-21: R221 to R223 beside J2"),
+    "C120": ("AGND", "G-12: directly across U55's VDD and VSS; ruling 175 (e)"),
+    "C9": ("DGND", "P-3: at U2's primary pins, +12V to DGND; ruling 175 (b)"),
+    "R118": ("AGND", "K-26: hysteresis network at the comparator pins; ruling 175 (e)"),
+    # K-21 for the fiber board (ruling 175 (d)): R223 is U14's source termination, at pin 17
+    "R223": ("DGND", "K-21 (ruling 175 (d)): PD1_COMP_PFI's source termination at U14 pin 17"),
     "F4": ("DGND", "[engineering judgment], after P-2 and G-14: the +5V chain is kept "
-                   "together on the DGND side of NT1; no row says which side F4 is on"),
-    "D44": ("DGND", "G-24: the fan pair stays out of the AGND region"),
-    # Ruling 86: the test points on the comparator outputs touch nets that cross the split,
-    # so the derivation gives them no home. AGND, beside the comparators, where the nets start.
-    **{tp: ("AGND", "ruling 86; K-25, G-11: on a comparator output, beside the comparator")
-       for tp in ("TP20", "TP21", "TP22")},  # TP23 left with A_MISC1_COMP
-    # Task 5d fix round 1 (ruling 178 (c), constraints.md §16 B-24): J45 is wholly in the NI island,
-    # with pin 62 (AI SENSE 2) on AGND and pins 68, 33 (AI16, AI17) on AGND-domain nets. It is not a
-    # STRADDLERS entry: a straddler's pads must lie in the region of their side, and every J45 pad
-    # lies in the island. Declared as U39/U41 are (B-17): home NI, the AGND pad a foreign seed pad,
-    # the two signals declared crossings.
+                   "together on the DGND side of NT1; ruling 175 (e)"),
+    "D44": ("DGND", "G-24: the fan pair stays out of the AGND region; ruling 175 (e)"),
+    # Ruling 175 (e): the side of each small part that decides a crossing
+    "F6": ("DGND", "G-11 (ruling 175 (e)): the +5V_FIB chain's fuse, DGND side of NT1"),
+    **{r: ("DGND", "G-11 (ruling 175 (e)): LINK_VALID's source, DGND side; it crosses to the "
+                   "hub chain's gates in the corridor")
+       for r in ("D51", "D52", "R308")},
+    "Q9": ("DGND", "G-11 (ruling 175 (e)): the +5V_FIB switch at F6, DGND side of NT1"),
+    **{tp: ("DGND", "ruling 175 (e); K-25, G-11: on a comparator output's DGND end")
+       for tp in ("TP20", "TP21")},
+    "TP22": ("AGND", "ruling 175 (e); K-25, G-11: on a comparator output, beside the comparator"),
+    **{c: ("AGND", "G-11 (ruling 175 (c), (e)): U82's VCC decoupling, at pin 3 on AGND")
+       for c in ("C210", "C211")},
+    # B-24 (ruling 178 (c), constraints.md §16): J45 is wholly in the NI island, with pin 62
+    # (AI SENSE 2) on AGND and pins 68, 33 (AI16, AI17) on AGND-domain nets. Not a STRADDLERS
+    # entry: every J45 pad lies in the island. Home NI, the AGND pad a foreign seed pad, the two
+    # signals declared crossings.
     "J45": ("NI", "B-24 (ruling 178 (c)): the recording NI's Connector 1, AI16/AI17 NRSE against "
                   "AI SENSE 2 on AGND; its other pins on NI_GND or NI-domain nets"),
+    # K-1, K-2 (ruling 176): J59, the camera PC's accelerometer and barcode copies on one body,
+    # in the DGND strip; its shell (pin 2) is on AGND, its A_ACC_CAM centre crosses (G-11).
+    "J59": ("DGND", "K-2 (ruling 176): the barcode's body in the DGND strip; A_ACC_CAM and the "
+                    "AGND shell trace cross in the corridor (G-11)"),
+    # G-12: U54, the comparator, is AGND with its VDD on +3V3, as U55
+    "U54": ("AGND", "G-12: VSS is AGND although VDD is +3V3 (U54's pins 4, 6, 8)"),
+    # with U54 and U55 both declared, nothing derives ACC_TRIG_THR's test point
+    "TP18": ("AGND", "K-25, G-12: on ACC_TRIG_THR between U55 and U54, both AGND"),
 }
-# A seed-net pad that is, by a named constraint, in another domain's region.
+# A seed-net pad that is, by a named constraint, in another domain's region, or a straddler pin
+# that stands on the other side from its net's domain.
 FOREIGN_SEED_PADS: dict[tuple[str, str], str] = {
     **{(u, "2"): "B-17 rev B (ruling 83)" for u in ("U39", "U41")},
     ("J45", "62"): "B-24 (ruling 178 (c)): AI SENSE 2's AGND sense trace",
     ("U55", "1"): "G-12", ("C120", "1"): "G-12",
     ("U2", "3"): "P-3", ("C9", "1"): "P-3",
+    ("J59", "2"): "K-2 (ruling 176): the shell on AGND, the body in the DGND strip",
+    **{("U54", p): "G-12: U54's +3V3 pins" for p in ("4", "6", "8")},
+    # ruling 179 (b), (c): the converters' digital pins that stand on the AGND side
+    **{(u, p): "G-11 (ruling 179 (b)): a DAC81404's top-edge digital pin, on the AGND side"
+       for u in ("U80", "U81", "U116") for p in ("30", "31", "32")},
+    ("U82", "12"): "G-11 (ruling 179 (c)): PCM1808's FMT strap, beside VCC on the AGND side",
+    ("U82", "3"): "ruling 175 (c): PCM1808's VCC on +5V_FIB, decoupled to AGND",
 }
 TIE_ON_SPLIT = "NT1"  # G-1, G-2
 
-# The nets that cross between two domains' regions, and why each may.
+# The nets that cross between two domains' regions, and why each may. Ruling 175 (f)'s list,
+# the corridor's (G-10, y 74 to 126), and the straddlers' (ruling 179). +12V to U2 and +3V3 to
+# U54/U55 cross as well, but they are seed nets, which the derivation never counts as crossing:
+# FOREIGN_SEED_PADS holds their pads, and the judge adds them to G-11's list (ruling 179 (a)).
 EXPECTED_CROSSINGS: dict[str, str] = {
-    **{n: "G-11: comparator output, LM339 on AGND, loads on DGND"
-       for n in ("PD1_COMP", "PD2_COMP", "ACC_TRIG", "CAM_FRAME_EYE", "CAM_FRAME_BEH")},
-    "I2C_SCL": "G-11: to U55", "I2C_SDA": "G-11: to U55",
-    "CAM_FRAME_EYE_CLAMP": "G-11: frame-time input into U76",
-    "CAM_FRAME_BEH_CLAMP": "G-11: frame-time input into U76",
-    "CAM_FRAME_THR": "G-11",
-    "PD1_COMP_PFI_BUF": "G-11 (PD1_COMP_PFI to J2 pin 38); the net that crosses is the "
-                        "buffer's output, because R223 is beside J2 (K-21)",
-    # B-17 rev B (ruling 83): the mux bank is gone; U39 and U41 tap the NI buffers' outputs.
-    "A_PD1_NI_BUF": "B-17 rev B (ruling 83): U32's output to U39 pin 3, across y = 120",
-    "A_PD2_NI_BUF": "B-17 rev B (ruling 83): U32's output to U41 pin 3, across y = 120",
-    # B-24 (ruling 178 (c), Task 5d fix round 1): the trio into the NI island, with the AGND sense
-    # trace to J45 pin 62 between them, across x = 213 at y 18 to 20.
+    "ACC_TRIG": "G-11: comparator output, U54 on AGND, its load on DGND (ruling 175 (f))",
+    "I2C_SCL": "G-11: to U55 (ruling 175 (f))", "I2C_SDA": "G-11: to U55 (ruling 175 (f))",
+    "PD1_COMP_PFI": "K-21 (ruling 175 (d)): R223 at U14 pin 17 to J2 pin 38, on L6 over AGND",
+    # B-17 rev B (ruling 83): U39 and U41 tap the NI buffers' outputs
+    "A_PD1_NI_BUF": "B-17 rev B (ruling 83): U32's output to U39 pin 3, across y = 70",
+    "A_PD2_NI_BUF": "B-17 rev B (ruling 83): U32's output to U41 pin 3, across y = 70",
+    # B-24 (ruling 178 (c)): the trio into the NI island, across x = 213 at y 18 to 20
     "A_LEVER_NI": "B-24 (ruling 178 (c)): R366 to J45 pin 68, across x = 213 at y 18-20",
     "A_BUTTON_NI": "B-24 (ruling 178 (c)): R367 to J45 pin 33, across x = 213 at y 18-20",
     # G-11 as amended 2026-11-20. J1's two ground pins are both AGND (G-15), so J1 is on
     # the AGND side of the star and the digital side's supply crosses beside NT1.
     "P5_RAW": "G-11 as amended: J1 pin 3 to F4, crossing at NT1 (G-15, P-2)",
     "FAN_12V_RAW": "G-11 as amended: F1 to D44, crossing at NT1 (G-24, P-2)",
+    "LINK_VALID": "G-11 (ruling 159 (q), (r); 175 (f)): D51/D52/R308 to the hub chain's gates",
+    "+5V_FIB": "G-11 (ruling 175 (c), (f)): to U82's VCC and the DACs' DVDD (ruling 179 (b))",
+    "A_ACC_CAM": "G-11, K-2 (ruling 176): J59's accelerometer copy, from the strip to R278",
+    # ruling 179 (b), (c): the converters' digital pins on the AGND side cross at the package
+    "DAC_FAULT": "G-11 (ruling 179 (b)): DAC81404 pin 31, on the AGND side of its package",
+    "DAC_RST_N": "G-11 (ruling 179 (b)): DAC81404 pin 32, on the AGND side of its package",
+    "AADC_FMT": "G-11 (ruling 179 (c)): PCM1808 pin 12 to R298, across the package",
 }
 
 # ---------------------------------------------------------------------------
-# Panel positions: floorplan.md §R.1 and §R.2 (the order, x increasing in the board frame,
-# and each centre), panel-elevations.md §R.2. M-2 makes them the panel's: "the panel is
-# drawn from the placed footprints". Recorded in hardware/breakout/placement.md §2.
-# ref -> (face, centre X along the edge)
+# Panel positions: floorplan.md §S.1 and §S.2, panel-elevations.md §S, rulings 163, 164, 169.
+# M-2 makes them the panel's: "the panel is drawn from the placed footprints". Recorded in
+# hardware/breakout/placement.md §7. ref -> (side, centre along the edge, layer "F" or "B").
+# The rack and booth sides run in x, the rack-end and Pi sides in y.
+#   BNC: pad 1's position along the edge. MDR68: its contacts' centre. DB37: its shell
+#   holes' midpoint. ST (HFBR-1414TZ / -2412TZ): the port's axis, the footprint's y = 0. Versatile
+#   Link (AFBR-16xxZ): midway along its pin row, pad 1 + 3.81.
 # ---------------------------------------------------------------------------
 PANEL_TOL_MM = 0.1  # constraints M-2
 
-PANEL: dict[str, tuple[str, float]] = {
-    # front (§R.1; ruling 78, confirmed by the user 2026-12-07: "J45 first")
-    "J45": ("front", 34.5), "J5": ("front", 100.0),
-    "J46": ("front", 125.0), "J50": ("front", 143.0), "J43": ("front", 161.0),
-    "J36": ("front", 238.5),
-    # back (§R.1, §R.2; J13 to J3 are rev A's, so the IO Board keeps its place over them)
-    "J13": ("back", 9.5), "J15": ("back", 27.5), "J17": ("back", 45.5), "J6": ("back", 63.5),
-    "J3": ("back", 107.0), "J57": ("back", 185.0), "J2": ("back", 228.7),
-    "J19": ("back", 296.4),
-    "J29": ("back", 343.5), "J26": ("back", 361.5), "J24": ("back", 379.5),
-    "J22": ("back", 397.5), "J20": ("back", 415.5),
+PANEL: dict[str, tuple[str, float, str]] = {
+    # rack, x increasing (§S.1 RACK_ORDER; ruling 164 (b), (c))
+    "J13": ("rack", 13.7, "F"), "J15": ("rack", 31.7, "F"), "J17": ("rack", 49.7, "F"),
+    "J5": ("rack", 67.7, "F"), "J3": ("rack", 111.2, "B"), "J45": ("rack", 179.0, "B"),
+    "J59": ("rack", 222.5, "F"), "J46": ("rack", 241.4, "F"), "J50": ("rack", 259.4, "F"),
+    "J43": ("rack", 277.4, "F"),
+    # rack-end, y increasing from the rack corner (§S.1 RACK_END_ORDER)
+    "J36": ("rack-end", 36.0, "B"), "J58": ("rack-end", 79.5, "F"),
+    "J2": ("rack-end", 123.0, "B"), "J19": ("rack-end", 190.7, "F"),
+    # booth, x increasing: ST ports at 16.3 mm, Versatile Link pairs interlocked (ruling 169)
+    "U94": ("booth", 10.5, "F"), "U95": ("booth", 26.8, "F"), "U100": ("booth", 43.1, "F"),
+    "U96": ("booth", 59.4, "F"), "U97": ("booth", 75.7, "F"), "U101": ("booth", 92.0, "F"),
+    "U92": ("booth", 108.3, "F"), "U93": ("booth", 124.6, "F"), "U85": ("booth", 140.9, "F"),
+    "U113": ("booth", 157.2, "F"), "U114": ("booth", 173.5, "F"),
+    "U109": ("booth", 189.41, "F"), "U110": ("booth", 199.57, "F"),
+    "U111": ("booth", 213.73, "F"), "U112": ("booth", 223.89, "F"),
 }
-# J4 is not in the front's order (ruling 79): the button is on the panel above the row, and
-# J4's pads are the wire's, at J4_PAD_CENTRE in DGND, on no edge.
-FRONT_ORDER = ["J45", "J5", "J46", "J50", "J43", "J36"]
-BACK_ORDER = ["J13", "J15", "J17", "J6", "J3", "J57", "J2", "J19",
-              "J29", "J26", "J24", "J22", "J20"]
+# Each side's panel parts in order along it (x for rack and booth, y for rack-end and Pi). The
+# rack has two rows (ruling 164 (a)): the top-side parts and the underside MDR68s.
+SIDE_ORDERS: dict[str, list[str]] = {
+    "rack": ["J13", "J15", "J17", "J5", "J59", "J46", "J50", "J43"],
+    "rack-bottom": ["J3", "J45"],
+    "rack-end": ["J36", "J58", "J2", "J19"],
+    "booth": ["U94", "U95", "U100", "U96", "U97", "U101", "U92", "U93", "U85", "U113", "U114",
+              "U109", "U110", "U111", "U112"],
+    "pi": [],     # the IO Board's ports, the Pi button and J4's button: panel parts only
+}
+# What each side's edge crosses, read 0.5 mm inside the edge with the bands dropped
+# (floorplan §S.1 SIDE_SEQUENCES, ruling 163 (b)): its grounds in order along the side.
+SIDE_SEQUENCES: dict[str, list[str]] = {
+    "rack": ["DGND", "NI", "DGND", "INTAN", "AGND"],
+    "rack-end": ["AGND"],
+    "booth": ["DGND", "AGND"],
+    "pi": ["DGND"],
+}
+# The booth's Versatile Link housings interlock in pairs, so each pair's courtyards overlap by
+# design (ruling 169 (c), F-1); no other two panel parts' courtyards may.
+INTERLOCKED_PAIRS: list[tuple[str, str]] = [("U109", "U110"), ("U111", "U112")]
 BNC_PITCH_MM = 18.0  # panel-elevations.md §2; M-4 rev B
+BNC_GROUND_PITCH_MM = 18.9   # M-4 rev B fiber: between bodies of two grounds on one plate
 BNC_GROUPS = [
-    ["J46", "J50", "J43"],
-    ["J13", "J15", "J17", "J6"],
-    ["J29", "J26", "J24", "J22", "J20"],
+    ["J13", "J15", "J17", "J5"],
+    ["J59", "J46", "J50", "J43"],
+    ["J58"],
 ]
-# Rev A's FAN_STRIP_X (M-6, the front fan strip) is retired with the front fans (ruling 84).
+# the pitch from each BNC group's first body to its second (the rest are BNC_PITCH_MM)
+BNC_FIRST_PITCH = {"J59": BNC_GROUND_PITCH_MM}
+ST_PITCH_MM = 16.3            # M-4 rev B fiber: the HFBR-4411Z nut, 14.66 across corners, + 1.64
+VL_PAIR_PITCH_MM = 10.16      # ruling 169: the interlocked Versatile Link housings
 
-# J4's board pads, the panel button's wire (§R.1, ruling 79): the mean of its four pads.
-J4_PAD_CENTRE = (92.0, 146.0)
-# The status LEDs under the front panel's two LED windows (ruling 80, §R.1): ref -> (x, y,
-# window), and each window's x extent. Each LED in its own domain's region.
-LED_WINDOWS = {"L": (69.0, 86.0), "R": (180.0, 202.0)}
-FRONT_LEDS: dict[str, tuple[float, float, str]] = {
-    "D48": (71.0, 177.0, "L"),    # NI_5V, NI
-    "D42": (79.0, 177.0, "L"),    # +5V power good, DGND
-    "D43": (82.0, 177.0, "L"),    # heartbeat, DGND (K-10)
-    "D47": (188.0, 177.0, "R"),   # ISO_5V, INTAN
-    "D40": (196.0, 177.0, "R"),   # +12V power good, AGND
-    "D41": (199.0, 177.0, "R"),   # -12V power good, AGND
+# The CM5 IO Board's ports on the Pi side, centres along y (ruling 168 (a)), behind blank panel.
+IO_BOARD_PORTS: dict[str, float] = {
+    "microSD": 38.75, "USB-C": 52.0, "USB3": 67.0, "Ethernet": 86.0, "HDMI1": 112.0,
+    "HDMI0": 137.0,
+}
+PI_PANEL_PARTS: dict[str, float] = {"Pi power button": 185.0, "J4's panel button": 213.0}
+
+# J4's board pads, the Pi panel button's wire (§S.1, ruling 79): the mean of its four pads.
+J4_PAD_CENTRE = (30.0, 196.0)
+# The status-LED windows (ruling 171, §S.1): name -> (side, from, to) along the side. The rack's
+# Intan sight hole is a 2.5 mm hole centred at x 250.4.
+LED_WINDOWS: dict[str, tuple[str, float, float]] = {
+    "rack NI": ("rack", 145.5, 150.5),
+    "rack Intan": ("rack", 249.15, 251.65),
+    "rack-end AGND": ("rack-end", 229.5, 235.5),
+    "pi DGND": ("pi", 164.0, 171.0),
+}
+# The status LEDs (ruling 171): ref -> (x, y, window), each with its long axis perpendicular
+# to its edge, each in its own domain's region.
+PANEL_LEDS: dict[str, tuple[float, float, str]] = {
+    "D48": (148.0, 2.5, "rack NI"),          # NI_5V, NI
+    "D47": (250.4, 2.5, "rack Intan"),       # ISO_5V, INTAN
+    "D40": (317.5, 231.0, "rack-end AGND"),  # +12V power good, AGND
+    "D41": (317.5, 234.0, "rack-end AGND"),  # -12V power good, AGND
+    "D42": (3.0, 166.0, "pi DGND"),          # +5V power good, DGND
+    "D43": (3.0, 169.0, "pi DGND"),          # heartbeat, DGND (K-10)
 }
 
 # How each connector family is located from its own pads, so the check does not depend on
@@ -394,16 +479,70 @@ DSUB_SHELL_TO_ROW1_MM = _WURTH_J19["harpoon_to_far_row_mm"]
 # Until 2026-11-20 both the BNC and the MDR68 were placed by guesswork (first with a
 # "face" on the edge that was the jack's tip and a mis-read datum, then 3.4 mm beyond it).
 BNC_BODY_FACE_BEYOND_EDGE_MM = 0.0
+#   ST (HFBR-1414TZ, HFBR-2412TZ): the panel's inner face at pin column A + 8.89 (ruling 159 (n),
+#        M-9 rev B fiber), the courtyard's own outboard edge.
+#   Versatile Link (AFBR-16xxZ): the pin row + 9.55, the housing pins' 7.70 + the 1.85 mm minimum
+#        of AV02-4369EN p.4 and AN1035 p.12 (ruling 169 (d)).
+ST_COLUMN_A_TO_EDGE_MM = 8.89
+VL_PIN_ROW_TO_EDGE_MM = 9.55
+
+
+def along(side: str, x: float, y: float) -> float:
+    """A board point's position along a side: x on the rack and booth, y on the rack-end and Pi."""
+    return x if SIDES[side][0] == "y" else y
+
+
+def depth(side: str, x: float, y: float) -> float:
+    """How far a board point is in from a side's edge."""
+    axis, c, n = SIDES[side]
+    return (y - c) * -n[1] if axis == "y" else (x - c) * -n[0]
+
+
+def handedness(side: str, a, b) -> float:
+    """(a - b) along a side's right-hand direction, seen from the board's top with that edge up:
+    for the outward normal n, right is (-n_y, n_x). a, b have .x and .y."""
+    n = SIDES[side][2]
+    return (a.x - b.x) * -n[1] + (a.y - b.y) * n[0]
+
+
+def side_runs(side: str, regions=None, step: float = 0.1, inset: float = 0.5):
+    """What a side's edge crosses (ruling 163 (b)): sampled every `step` mm, `inset` inside the
+    edge, samples in a barrier band or the split's gap dropped, runs of one region collapsed.
+    [(region, from, to)] along the side."""
+    regions = REGIONS if regions is None else regions
+    axis, c, n = SIDES[side]
+    length = BOARD_W if axis == "y" else BOARD_H
+    gaps = [r for _n, r, _t in BANDS] + [SPLIT_STRIP]
+    runs: list[list] = []
+    k = 0
+    while k * step <= length + 1e-9:
+        s = min(k * step, length)
+        k += 1
+        x, y = (s, c - n[1] * inset) if axis == "y" else (c - n[0] * inset, s)
+        if any(g[0] < x < g[2] and g[1] < y < g[3] for g in gaps):
+            continue
+        doms = sorted(d for d, rects in regions.items()
+                      if any(r[0] <= x < r[2] and r[1] <= y < r[3] for r in rects)
+                      or (x == BOARD_W or y == BOARD_H)
+                      and any(r[0] <= x <= r[2] and r[1] <= y <= r[3] for r in rects))
+        # an island over another region is the island (a control widens one over AGND)
+        isl = [d for d in doms if d in ("NI", "INTAN")]
+        dom = isl[0] if len(isl) == 1 else doms[0] if len(doms) == 1 else "|".join(doms) or "none"
+        if runs and runs[-1][0] == dom:
+            runs[-1][2] = s
+        else:
+            runs.append([dom, s, s])
+    return [tuple(r) for r in runs]
 PANEL_THICKNESS_MM = 3.0   # d3-panel-thickness.md
 
-# The board's own mounting holes (M-16 rev B, ruling 81, floorplan.md §R.1). Rev A's eight
-# (the user's, 2026-11-22) are off rev B's board or on its connectors. At each, the keep-out's
-# radius clears every courtyard; none has its keep-out in the NI or Intan island or under
-# the IO Board; and an M3 washer's edge (3.5 mm) is 2.5 mm or more (B-7) from island copper,
-# since the screw and standoff are chassis metal. Board frame, mm.
+# The board's own mounting holes (M-16 rev B fiber, ruling 173 (b), floorplan.md §S.1). At each,
+# the keep-out's radius clears every courtyard; none has its keep-out in the NI or Intan island
+# or under the IO Board; and an M3 washer's edge (3.5 mm) is 2.5 mm or more (B-7) from island
+# copper, since the screw and standoff are chassis metal; none is over an underside body. All
+# are in DGND but H5, which holds the booth/rack-end corner. Board frame, mm.
 MOUNTING_HOLES: dict[str, tuple[float, float]] = {
-    "H3": (200.0, 26.0), "H4": (419.0, 26.0), "H5": (419.0, 174.0), "H6": (300.0, 92.0),
-    "H7": (285.0, 174.0), "H8": (105.5, 150.0), "H9": (215.0, 92.0), "H10": (84.0, 166.0),
+    "H3": (95.0, 22.0), "H4": (210.0, 108.0), "H5": (296.0, 232.0), "H6": (8.0, 214.0),
+    "H7": (120.0, 120.0), "H8": (180.0, 130.0), "H9": (222.0, 182.0), "H10": (150.0, 205.0),
 }
 MOUNTING_HOLE_DRILL_MM = 3.2   # M3 clearance, unplated and with no net (M-16)
 # [engineering judgment]: an M3 washer is 7 mm across; 3.6 mm is its radius plus margin. The
@@ -419,16 +558,30 @@ KEEPOUT_R_TOL_MM = 0.05   # how far beyond the radius an edge of the polygon may
 REF_TEXT_W_PER_CHAR = 0.96
 REF_TEXT_W_PAD_MM = 0.4
 REF_TEXT_H_PER_SIZE = 1.83
-IO_BOARD_OUTLINE = (0.0, 0.0, 160.0, 90.0)   # the CM5 IO Board, User.Comments (§R.1, §6.3)
-# its two inboard standoff holes (floorplan §6.6, unchanged in §R.1)
-IO_BOARD_HOLES: dict[str, tuple[float, float]] = {"H1": (27.5, 77.0), "H2": (149.0, 77.0)}
+# The CM5 IO Board (ruling 168 (a), X-2 rev B fiber): its port edge on the Pi side, x = 0, the
+# HDMI corner at (0, 160); a drawing on Cmts.User, over DGND only.
+IO_BOARD_OUTLINE = (0.0, 0.0, 90.0, 160.0)
+# its two inboard standoff holes (ruling 168 (b)), each with ruling 81's keep-out now
+IO_BOARD_HOLES: dict[str, tuple[float, float]] = {"H1": (77.0, 27.5), "H2": (77.0, 149.0)}
+# Ruling 168 (c): the port-edge standoffs' row, (8.0, 27.5) and (8.0, 149.0), kept clear by the
+# same keep-out, so the IO Board's own two port-edge holes can take a standoff.
+IO_EDGE_POINTS: dict[str, tuple[float, float]] = {"io_edge_1": (8.0, 27.5),
+                                                  "io_edge_2": (8.0, 149.0)}
+# Every keep-out disc of MOUNTING_KEEPOUT_R_MM: rule-area name -> centre
+KEEPOUT_DISCS: dict[str, tuple[float, float]] = {
+    **{f"mh_{r}": xy for r, xy in MOUNTING_HOLES.items()},
+    **{f"mh_{r}": xy for r, xy in IO_BOARD_HOLES.items()},
+    **IO_EDGE_POINTS,
+}
 POS_TOL_MM = 0.01
 
-# Three fiducials (ruling 82, §R.1): Fiducial_1mm_Mask3mm, no net, off the BOM, not on one
-# line. FID1 is under the IO Board's outline, where the board is bare at assembly. No
-# courtyard comes within FIDUCIAL_CLEAR_MM of a fiducial's centre (ruling 82: 3 mm).
+# Three fiducials (ruling 82; ruling 173 (c)): Fiducial_1mm_Mask3mm, no net, off the BOM, not
+# on one line. FID1 is under the IO Board's outline, where the board is bare at assembly. No
+# courtyard comes within FIDUCIAL_CLEAR_MM of a fiducial's centre (ruling 82: 3 mm). FID2 is in
+# DGND, FID3 in the AGND corner. FID2 moved 3.2 mm from ruling 173 (c)'s (138.0, 20.0), off
+# the LED column beside U61 (ruling 179 (g)).
 FIDUCIALS: dict[str, tuple[float, float]] = {
-    "FID1": (5.0, 80.0), "FID2": (420.0, 100.0), "FID3": (380.0, 176.0),
+    "FID1": (5.0, 100.0), "FID2": (135.0, 21.0), "FID3": (310.0, 237.0),
 }
 FIDUCIAL_CLEAR_MM = 3.0
 
@@ -577,11 +730,11 @@ class Pad:
 
 
 class Footprint:
-    __slots__ = ("ref", "lib_id", "x", "y", "rot", "pads", "attr", "crtyd")
+    __slots__ = ("ref", "lib_id", "x", "y", "rot", "pads", "attr", "crtyd", "layer")
 
-    def __init__(self, ref, lib_id, x, y, rot, pads, attr, crtyd=None):
+    def __init__(self, ref, lib_id, x, y, rot, pads, attr, crtyd=None, layer="F.Cu"):
         self.ref, self.lib_id, self.x, self.y, self.rot = ref, lib_id, x, y, rot
-        self.pads, self.attr = pads, attr
+        self.pads, self.attr, self.layer = pads, attr, layer
         # the courtyard's bounding box in board coordinates (F.CrtYd and B.CrtYd), or None:
         # a superset of the courtyard, so a distance to it is never more than the true one
         self.crtyd = crtyd
@@ -602,9 +755,12 @@ def read_board(text: str) -> dict:
             kids = _split_children(child)
             ref = attr = None
             at = None
+            layer = "F.Cu"
             for k in kids:
                 t = _child_tag(k)
-                if t == "property" and ref is None:
+                if t == "layer":
+                    layer = re.match(r'\(layer\s+"([^"]+)"', k).group(1)
+                elif t == "property" and ref is None:
                     m = _REF_RE.match(k)
                     if m:
                         ref = m.group(1)
@@ -654,7 +810,7 @@ def read_board(text: str) -> dict:
                 cpts += [place_point(fx, fy_, rot, x, y) for x, y in local]
             crtyd = bbox(cpts) if cpts else None
             footprints.append(Footprint(ref, _FP_RE.match(child).group(1),
-                                        fx, fy_, rot % 360, pads, attr or [], crtyd))
+                                        fx, fy_, rot % 360, pads, attr or [], crtyd, layer))
         elif tag in ("gr_rect", "gr_poly", "gr_line") and '(layer "Edge.Cuts")' in child:
             if tag == "gr_rect":
                 m = _START_END_RE.search(child)
@@ -968,61 +1124,116 @@ def run_checks(pcb_text: str, contract: dict,
     # -- 3. panel positions -----------------------------------------------------
     centres: dict[str, float] = {}
     worst = 0.0
-    for ref, (face, cx) in PANEL.items():
+    for ref, (side, cx, layer) in PANEL.items():
         f = by_ref.get(ref)
         if f is None:
             continue
-        edge = FRONT_Y if face == "front" else BACK_Y
-        inward = -1.0 if face == "front" else 1.0   # +y is toward the front edge
+        want_layer = "B.Cu" if layer == "B" else "F.Cu"
+        if f.layer != want_layer:
+            fails.append(f"3: {ref} is on {f.layer}, the panel puts it on {want_layer}")
         pad = {}
         for p in f.pads:
             pad.setdefault(p.num, []).append(p)
+
+        def al(q, s=side):
+            return along(s, q.x, q.y)
+
+        def dp(q, s=side):
+            return depth(s, q.x, q.y)
         if f.lib_id.endswith("BNC_Dual_RA_Isolated"):
-            got_x = pad["1"][0].x
-            depth = (pad["1"][0].y - edge) * inward
+            got = al(pad["1"][0])
+            d = dp(pad["1"][0])
             want_depth = BNC_PAD1_TO_BODY_FACE_MM - BNC_BODY_FACE_BEYOND_EDGE_MM
-            outward_ok = (pad["3"][0].y - pad["1"][0].y) * inward < 0
+            outward_ok = dp(pad["3"][0]) < d
         elif f.lib_id.endswith("MDR68_Male_RightAngle"):
-            got_x = (pad["1"][0].x + pad["34"][0].x) / 2
-            depth = (pad["36"][0].y - edge) * inward
+            got = (al(pad["1"][0]) + al(pad["34"][0])) / 2
+            d = dp(pad["36"][0])
             want_depth = MDR_ROW1_TO_EDGE_MM
-            outward_ok = (pad["1"][0].y - pad["36"][0].y) * inward > 0
+            outward_ok = dp(pad["1"][0]) > d
             # Handedness (the drawing's PCB Layout (B)): seen from the component side with
-            # the connector's edge up, contact 1 is at the right. At the back edge that is
-            # +x; at the front edge the part is turned half round and it is -x.
-            if (pad["1"][0].x - pad["34"][0].x) * inward <= 0:
-                fails.append(f"3: {ref} is mirrored: contact 1 is on the wrong side")
+            # the connector's edge up, contact 1 is at the right. Seen from the board's top, a
+            # part on the underside is mirrored, so there contact 1 is at the left.
+            sense = handedness(side, pad["1"][0], pad["34"][0])
+            if (sense <= 0) if layer == "F" else (sense >= 0):
+                fails.append(f"3: {ref} is mirrored: contact 1 is on the wrong side for a "
+                             f"{'top' if layer == 'F' else 'bottom'}-side part")
         elif "DSUB-37" in f.lib_id:
             sh = pad["SH"]
-            got_x = (sh[0].x + sh[1].x) / 2
-            depth = (sh[0].y - edge) * inward
+            got = (al(sh[0]) + al(sh[1])) / 2
+            d = dp(sh[0])
             want_depth = DSUB_SHELL_TO_EDGE_MM
-            outward_ok = (pad["1"][0].y - sh[0].y) * inward > 0
+            outward_ok = dp(pad["1"][0]) > d
+        elif "HFBR_ST" in f.lib_id:
+            # ruling 159 (n), 169 (d): the axis is the footprint's y = 0, midway between pins 1
+            # and 4 of column A; the edge is column A + 8.89, column B nearer the edge
+            got = (al(pad["1"][0]) + al(pad["4"][0])) / 2
+            d = dp(pad["1"][0])
+            want_depth = ST_COLUMN_A_TO_EDGE_MM
+            outward_ok = dp(pad["8"][0]) < d
+        elif "AFBR-16" in f.lib_id:
+            # ruling 169 (d): the axis midway along the pin row (pad 1 + 3.81), the edge the pin
+            # row + 9.55, the housing pins nearer the edge; ruling 179 (d): pad 1 toward the
+            # rack-end, the wide (interlock-tab) side with it
+            got = (al(pad["1"][0]) + al(pad["4"][0])) / 2
+            d = dp(pad["1"][0])
+            want_depth = VL_PIN_ROW_TO_EDGE_MM
+            outward_ok = dp(pad["8"][0]) < d
+            if handedness(side, pad["4"][0], pad["1"][0]) <= 0:
+                fails.append(f"3: {ref} is turned the wrong way: its pad 1 is not toward the "
+                             f"rack-end (ruling 179 (d))")
         else:
             fails.append(f"3: {ref}: no rule for locating a {f.lib_id}")
             continue
-        centres[ref] = got_x
-        err = max(abs(got_x - cx), abs(depth - want_depth))
+        centres[ref] = got
+        err = max(abs(got - cx), abs(d - want_depth))
         worst = max(worst, err)
-        if abs(got_x - cx) > PANEL_TOL_MM:
-            fails.append(f"3: {ref} is centred at X = {got_x:.3f}, panel position is {cx:.3f}")
-        if abs(depth - want_depth) > PANEL_TOL_MM:
-            fails.append(f"3: {ref} is {depth:.3f} mm in from the {face} edge at its "
+        if abs(got - cx) > PANEL_TOL_MM:
+            fails.append(f"3: {ref} is centred at {got:.3f} along the {side} edge, panel "
+                         f"position is {cx:.3f}")
+        if abs(d - want_depth) > PANEL_TOL_MM:
+            fails.append(f"3: {ref} is {d:.3f} mm in from the {side} edge at its "
                          f"locating pads, expected {want_depth:.3f}")
         if not outward_ok:
             fails.append(f"3: {ref} faces inward: its mating face is toward the board")
     report["panel_connectors"] = len(centres)
     report["panel_worst_error_mm"] = worst
-    for order, name in ((FRONT_ORDER, "front"), (BACK_ORDER, "back")):
+    for name, order in SIDE_ORDERS.items():
         have = [r for r in order if r in centres]
         if sorted(have, key=lambda r: centres[r]) != have:
-            fails.append(f"3: {name} face is out of the floorplan's order: "
+            fails.append(f"3: the {name} side is out of the floorplan's order: "
                          f"{sorted(have, key=lambda r: centres[r])}")
     for group in BNC_GROUPS:
-        for a, b in zip(group, group[1:]):
-            if a in centres and b in centres and abs(centres[b] - centres[a] - BNC_PITCH_MM) > PANEL_TOL_MM:
-                fails.append(f"3: {a} to {b} is {centres[b] - centres[a]:.3f} mm, "
-                             f"pitch is {BNC_PITCH_MM}")
+        for k, (a, b) in enumerate(zip(group, group[1:])):
+            want = BNC_FIRST_PITCH.get(a, BNC_PITCH_MM) if k == 0 else BNC_PITCH_MM
+            if a in centres and b in centres and abs(centres[b] - centres[a] - want) > PANEL_TOL_MM:
+                fails.append(f"3: {a} to {b} is {centres[b] - centres[a]:.3f} mm, pitch is {want}")
+    # no two panel parts' courtyards overlap on one side of the board, but the interlocked
+    # Versatile Link pairs (ruling 169 (c))
+    pairs = {frozenset(p) for p in INTERLOCKED_PAIRS}
+    panel_fps = [by_ref[r] for r in PANEL if r in by_ref and by_ref[r].crtyd]
+    for i, a in enumerate(panel_fps):
+        for b in panel_fps[i + 1:]:
+            if a.layer == b.layer and boxes_overlap(a.crtyd, b.crtyd) \
+                    and frozenset((a.ref, b.ref)) not in pairs:
+                fails.append(f"3: {a.ref}'s and {b.ref}'s courtyards overlap")
+    # the rack's two rows (ruling 164 (a)), and the rack-end's: an underside part's through-hole pads come up through
+    # the top, and a top part's go down through the bottom, so neither may stand in a courtyard of
+    # a part on the other side
+    for r in (r for r, (_s, _c, lay) in PANEL.items() if lay == "B"):
+        f = by_ref.get(r)
+        if f is None:
+            continue
+        for o in fps:
+            if o.ref == r or o.layer == f.layer:
+                continue
+            for x, y in ((f, o), (o, f)):
+                if y.crtyd is None:
+                    continue
+                hit = [p.num or "(unnumbered)" for p in x.pads if p.drill is not None
+                       and boxes_overlap(p.box, y.crtyd)]
+                if hit:
+                    fails.append(f"3: {x.ref}'s through-hole pads {hit[:4]} are in {y.ref}'s "
+                                 f"courtyard on the other side (ruling 164 (a))")
 
     # -- 4. domains ---------------------------------------------------------------
     for ref in dom["undeclared_multi"]:
@@ -1129,9 +1340,9 @@ def run_checks(pcb_text: str, contract: dict,
         if f is None:
             continue
         numbered = [p for p in f.pads if p.num]
-        along = [(p.y - p.hy, p.y + p.hy) if axis == "x" else (p.x - p.hx, p.x + p.hx)
-                 for p in numbered]
-        lo, hi = min(a for a, _ in along), max(b for _, b in along)
+        extent = [(p.y - p.hy, p.y + p.hy) if axis == "x" else (p.x - p.hx, p.x + p.hx)
+                  for p in numbered]
+        lo, hi = min(a for a, _ in extent), max(b for _, b in extent)
         want, rule = RULED_SLOT_MM.get(ref, (SLOT_MM, "B-3"))
         gap = math.inf
         for at in (lo, (lo + hi) / 2, hi):
@@ -1195,12 +1406,14 @@ def run_checks(pcb_text: str, contract: dict,
             or not box_in_box(SPLIT_STRIP, bbox(z["pts"])):
         fails.append("6: no rule area agnd_dgnd_gap on every inner layer covering the split (G-9)")
     R = MOUNTING_KEEPOUT_R_MM
-    for ref, (hx, hy) in MOUNTING_HOLES.items():
-        name = f"mh_{ref}"
-        disc = (hx - R, hy - R, hx + R, hy + R)
+    # every keep-out disc: the mounting holes', H1's and H2's (ruling 168 (b)) and the IO Board's
+    # port-edge row's (ruling 168 (c))
+    for name, (hx, hy) in KEEPOUT_DISCS.items():
+        ref = name[3:] if name.startswith("mh_") else name
         z = zones.get(name)
         if z is None:
-            fails.append(f"6: no rule area {name} for mounting hole {ref} (M-16)")
+            fails.append(f"6: no rule area {name} for {'mounting hole ' if ref != name else ''}"
+                         f"{ref} (M-16, ruling 168)")
         else:
             if not set(COPPER_LAYERS) <= z["layers"]:
                 fails.append(f"6: rule area {name} is not on every copper layer")
@@ -1221,19 +1434,27 @@ def run_checks(pcb_text: str, contract: dict,
                 continue
             d = dist_to_box(hx, hy, f.crtyd)
             if d < R:
-                fails.append(f"6: {f.ref}'s courtyard is {d:.3f} mm from mounting hole "
-                             f"{ref}'s centre, inside its {R} mm keep-out")
+                fails.append(f"6: {f.ref}'s courtyard is {d:.3f} mm from "
+                             f"{'mounting hole ' if ref in MOUNTING_HOLES else ''}{ref}'s "
+                             f"centre, inside its {R} mm keep-out")
+    for ref, (hx, hy) in MOUNTING_HOLES.items():
+        disc = (hx - R, hy - R, hx + R, hy + R)
         for dom in ("NI", "INTAN"):
             if any(boxes_overlap(disc, r) for r in REGIONS[dom]):
                 fails.append(f"6: mounting hole {ref}'s keep-out is in the {dom} region")
         if boxes_overlap(disc, IO_BOARD_OUTLINE):
             fails.append(f"6: mounting hole {ref}'s keep-out is under the CM5 IO Board")
+        # M-16 rev B fiber: none over an underside body
+        for f in fps:
+            if f.layer == "B.Cu" and f.crtyd and dist_to_box(hx, hy, f.crtyd) < R:
+                fails.append(f"6: mounting hole {ref}'s keep-out is over {f.ref}, an underside "
+                             f"body (M-16)")
     # no reference text under a hole's washer either, the IO Board's standoffs included
     # (ruling 143): the label pass keeps courtyards out of the disc, not text. Its own loop,
     # after the per-hole one: H1 and H2 are under the IO Board by design, so the region and
     # IO Board clauses above are the board's mounting holes' alone.
     texts = reference_texts(pcb_text)
-    for ref, (hx, hy) in {**MOUNTING_HOLES, **IO_BOARD_HOLES}.items():
+    for ref, (hx, hy) in {**MOUNTING_HOLES, **IO_BOARD_HOLES, **IO_EDGE_POINTS}.items():
         for tref, box in texts.items():
             d = dist_to_box(hx, hy, box)
             if tref != ref and d < R:
