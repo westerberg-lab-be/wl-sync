@@ -710,18 +710,20 @@ def _solve(a: list[list[complex]], b: list[complex]) -> list[complex]:
     return x
 
 
-def _part_value(values, params, ref: str, corner: int) -> float:
+def _part_value(values, params, ref: str, corner) -> float:
     """A resistor's ohms or a capacitor's farads, at its tolerance edge when `corner` is -1 or +1:
     resistors at their marked tolerance (1 % unmarked, `_tol`), C0G capacitors at [hub_reconstruction]
-    c0g_tol and any other capacitor at cap_tol_unmarked."""
+    c0g_tol and any other capacitor at cap_tol_unmarked. `corner` may be a {ref: -1/0/+1} map (a
+    mixed corner, Task 5c fix round 1); a part it does not name is nominal."""
     v, hr = values[ref], params["hub_reconstruction"]
+    corner = corner.get(ref, 0) if isinstance(corner, dict) else corner
     if ref.startswith("R"):
         return _ohms(v) * (1 + corner * _tol(v))
     tol = hr["c0g_tol"] if "C0G" in v else hr["cap_tol_unmarked"]
     return _farads(v) * (1 + corner * tol)
 
 
-def _filter_stages(nets, values, params, path, corner: int = 0) -> list[dict]:
+def _filter_stages(nets, values, params, path, corner=0) -> list[dict]:
     """The traced path cut into its passive stages, each ended by an active part (an op-amp's +
     input or an INA105's +In) or by the NI pin. Per stage: the nodes between the stage's driven
     input and that active input, the R and C parts among them read from the netlist, and the one
@@ -779,7 +781,7 @@ def _filter_stages(nets, values, params, path, corner: int = 0) -> list[dict]:
                         assert other in GROUNDS, f"{r}: {x} reaches {other}, a branch the filter model does not see"
         if e[0] == "INA" and hand_on in idx:
             g[idx[hand_on]][idx[hand_on]] += 1 / ina_load
-        stages.append({"nodes": nodes, "g": g, "c": c, "gs": gs, "cs": cs,
+        stages.append({"nodes": nodes, "g": g, "c": c, "gs": gs, "cs": cs, "parts": sorted(seen),
                        "out": idx.get(hand_on), "active": e[0] if e[0] != "END" else None, "ref": ref})
         start, region = out_net, []
         if e[0] == "END":
@@ -833,20 +835,21 @@ def _image_bands(params, band_hz: float):
                     yield m * ff + sign * f
 
 
-def _interpolator_taps(params) -> list[float]:
-    """The firmware obligation's taps (Task 5c, ruling 174): [hub_reconstruction]
-    interpolator_taps_q15 over interpolator_q15_one."""
+def _interpolator_taps(params, src: str) -> list[float]:
+    """The firmware obligation's taps for one hub channel (Task 5c, rulings 174 and 177):
+    [hub_reconstruction] interpolator_of names the channel's FIR, interpolator_taps_q15 holds it,
+    over interpolator_q15_one."""
     hr = params["hub_reconstruction"]
-    return [t / hr["interpolator_q15_one"] for t in hr["interpolator_taps_q15"]]
+    return [t / hr["interpolator_q15_one"] for t in hr["interpolator_taps_q15"][hr["interpolator_of"][src]]]
 
 
-def _interpolator(f: float, params, taps=None) -> float:
+def _interpolator(f: float, params, taps=None, src: str | None = None) -> float:
     """The firmware's 2x interpolator at f (Hz): zero insertion then the FIR `taps` at the DAC's
-    rate, normalised to its DC gain. The obligation is the 19-tap half-band of ruling 174
-    (Task 5c); linear, [0.5, 1, 0.5], was ruling 162 (f)'s and sample repetition is [1, 1].
-    Periodic in the DAC's rate."""
+    rate, normalised to its DC gain. Without `taps`, `src`'s obligation (ruling 177): the 19-tap
+    half-band on the photodiodes and the mics, ruling 162 (f)'s linear [0.5, 1, 0.5] on ACC,
+    JOY and AMB. Sample repetition is [1, 1]. Periodic in the DAC's rate."""
     hr = params["hub_reconstruction"]
-    taps = _interpolator_taps(params) if taps is None else taps
+    taps = _interpolator_taps(params, src) if taps is None else taps
     w = 2 * math.pi * f / hr["dac_update_hz"]
     h = sum(t * complex(math.cos(w * k), -math.sin(w * k)) for k, t in enumerate(taps))
     return abs(h) / abs(sum(taps))
@@ -861,7 +864,7 @@ def _image_attenuation_db(nets, values, params, src: str, corner: int = -1, taps
     stages = _filter_stages(nets, values, params, _trace_to_ni(nets, values, src), corner)
     worst = (math.inf, 0.0)
     for fi in _image_bands(params, hr["passband_hz"][src]):
-        mag = _interpolator(fi, params, taps) * _zoh(fi, hr["dac_update_hz"]) * abs(_path_h(stages, fi))
+        mag = _interpolator(fi, params, taps, src) * _zoh(fi, hr["dac_update_hz"]) * abs(_path_h(stages, fi))
         db = -20 * math.log10(max(mag, 1e-30))
         worst = min(worst, (db, fi))
     return worst
@@ -909,34 +912,50 @@ def test_hub_reconstruction_fires_on_a_too_short_fir(nets, values, params):
         _check_hub_reconstruction(nets, values, params, taps=[0.5, 1.0, 0.5])
 
 
-def _check_interpolator_obligation(params, taps_q15=None) -> dict[str, float]:
-    """Task 5c (ruling 174): the firmware's 2x interpolator as an exact, implementable obligation.
-    The taps are Q15 integers, a symmetric half-band of 4K - 1 taps: the centre tap is exactly one
-    (the even phase copies each frame sample through) and every other even-offset tap is zero; the
-    odd phase (the new mid-points) sums to exactly one, so the two phases have the same DC gain and
-    a DC level carries no 50 kHz tone. Symmetric means linear phase: one group delay, (N - 1) / 2
-    samples at the DAC's rate. The cost: 8 channels x 50,000 mid-points/s x the odd phase's
-    non-zero taps, at a stated cycles-per-tap, against one 150 MHz Cortex-M33."""
-    hr = params["hub_reconstruction"]
-    q = hr["interpolator_taps_q15"] if taps_q15 is None else taps_q15
-    one = hr["interpolator_q15_one"]
+def _fir_shape(q: list[int], one: int, name: str) -> None:
+    """One interpolator FIR as an implementable obligation: Q15 integers, a symmetric half-band of
+    4K - 1 taps; the centre tap is exactly one (the even phase copies each frame sample through)
+    and every other even-offset tap is zero; the odd phase (the new mid-points) sums to exactly
+    one, so the two phases have the same DC gain and a DC level carries no 50 kHz tone. Symmetric
+    means linear phase: one group delay, (N - 1) / 2 updates."""
     n = len(q)
     m = (n - 1) // 2
-    assert n % 4 == 3, f"interpolator: {n} taps is not a half-band's 4K - 1"
-    assert all(isinstance(t, int) for t in q), "interpolator: the taps are not integers"
-    assert q == q[::-1], "interpolator: the taps are not symmetric (not linear phase)"
-    assert q[m] == one, f"interpolator: the centre tap is {q[m]}, not {one}"
-    assert all(q[i] == 0 for i in range(n) if (i - m) % 2 == 0 and i != m), "interpolator: a non-zero even-phase tap"
+    assert n % 4 == 3, f"interpolator {name}: {n} taps is not a half-band's 4K - 1"
+    assert all(isinstance(t, int) for t in q), f"interpolator {name}: the taps are not integers"
+    assert q == q[::-1], f"interpolator {name}: the taps are not symmetric (not linear phase)"
+    assert q[m] == one, f"interpolator {name}: the centre tap is {q[m]}, not {one}"
+    assert all(q[i] == 0 for i in range(n) if (i - m) % 2 == 0 and i != m), f"interpolator {name}: a non-zero even-phase tap"
     odd = [q[i] for i in range(n) if (i - m) % 2]
-    assert sum(odd) == one, f"interpolator: the odd phase sums to {sum(odd)}, not {one} (a 50 kHz tone on DC)"
-    out = {"taps": n, "group_delay_us": m / hr["dac_update_hz"] * 1e6}
-    out["mac_per_s"] = len(DAC_SRCS) * hr["frame_hz"] * sum(1 for t in odd if t)
+    assert sum(odd) == one, f"interpolator {name}: the odd phase sums to {sum(odd)}, not {one} (a 50 kHz tone on DC)"
+
+
+def _check_interpolator_obligation(params, taps_q15=None) -> dict:
+    """Task 5c (rulings 174, 177): the firmware's 2x interpolators as exact obligations, one FIR
+    per hub channel (interpolator_of). Each FIR has `_fir_shape`; its tap count and group delay are
+    checked keys. The cost counts the half-band channels only: 50,000 mid-points/s each times the
+    odd phase's non-zero taps, at a stated cycles-per-tap, against one 150 MHz Cortex-M33. The
+    linear channels' mid-point is (a + b) / 2, an add and a shift, and is not counted.
+    `taps_q15` replaces the half-band (controls)."""
+    hr = params["hub_reconstruction"]
+    one = hr["interpolator_q15_one"]
+    sets = dict(hr["interpolator_taps_q15"]) | ({} if taps_q15 is None else {"half_band": taps_q15})
+    assert set(hr["interpolator_of"]) == set(DAC_SRCS), f"interpolator_of names {sorted(hr['interpolator_of'])}"
+    assert set(hr["interpolator_of"].values()) <= set(sets), "interpolator_of names an FIR the TOML does not hold"
+    out = {}
+    for name, q in sets.items():
+        _fir_shape(q, one, name)
+        out[name] = {"taps": len(q), "group_delay_us": (len(q) - 1) / 2 / hr["dac_update_hz"] * 1e6}
+    hb = sets["half_band"]
+    m = (len(hb) - 1) // 2
+    n_hb = sum(1 for v in hr["interpolator_of"].values() if v == "half_band")
+    out["mac_per_s"] = n_hb * hr["frame_hz"] * sum(1 for i, t in enumerate(hb) if (i - m) % 2 and t)
     out["cpu_fraction"] = out["mac_per_s"] * hr["interpolator_cycles_per_tap"] / hr["mcu_clock_hz"]
     if taps_q15 is not None:
         return out
-    assert hr["interpolator_taps"] == n, f"[hub_reconstruction] interpolator_taps: the obligation has {n}"
-    assert hr["interpolator_group_delay_us"] == pytest.approx(out["group_delay_us"], abs=0.005), (
-        f"[hub_reconstruction] interpolator_group_delay_us: the taps give {out['group_delay_us']:.2f}")
+    for name in sets:
+        assert hr["interpolator_taps"][name] == out[name]["taps"], f"[hub_reconstruction] interpolator_taps.{name}: the FIR has {out[name]['taps']}"
+        assert hr["interpolator_group_delay_us"][name] == pytest.approx(out[name]["group_delay_us"], abs=0.005), (
+            f"[hub_reconstruction] interpolator_group_delay_us.{name}: the taps give {out[name]['group_delay_us']:.2f}")
     assert hr["interpolator_mac_per_s"] == pytest.approx(out["mac_per_s"]), (
         f"[hub_reconstruction] interpolator_mac_per_s: the taps give {out['mac_per_s']:.0f}")
     assert hr["interpolator_cpu_fraction"] == pytest.approx(out["cpu_fraction"], abs=0.0005), (
@@ -953,7 +972,7 @@ def test_interpolator_obligation(params):
 def test_interpolator_obligation_fires_on_a_phase_gain_mismatch(params):
     """One LSB off the odd phase's sum: the mid-points' DC gain is not the copied samples', and a
     DC level would carry a 50 kHz tone."""
-    q = list(params["hub_reconstruction"]["interpolator_taps_q15"])
+    q = list(params["hub_reconstruction"]["interpolator_taps_q15"]["half_band"])
     m = len(q) // 2
     q[m - 1] += 1
     q[m + 1] += 1
@@ -962,7 +981,7 @@ def test_interpolator_obligation_fires_on_a_phase_gain_mismatch(params):
 
 
 def test_interpolator_obligation_fires_on_an_asymmetric_fir(params):
-    q = list(params["hub_reconstruction"]["interpolator_taps_q15"])
+    q = list(params["hub_reconstruction"]["interpolator_taps_q15"]["half_band"])
     q[0] += 2
     q[2] -= 2
     with pytest.raises(AssertionError, match=r"not symmetric"):
@@ -970,16 +989,74 @@ def test_interpolator_obligation_fires_on_an_asymmetric_fir(params):
 
 
 def test_interpolator_obligation_fires_on_a_stale_group_delay(params):
-    hr = dict(params["hub_reconstruction"]) | {"interpolator_group_delay_us": 10.0}
-    with pytest.raises(AssertionError, match=r"interpolator_group_delay_us"):
+    hr = dict(params["hub_reconstruction"])
+    hr["interpolator_group_delay_us"] = dict(hr["interpolator_group_delay_us"]) | {"half_band": 10.0}
+    with pytest.raises(AssertionError, match=r"interpolator_group_delay_us\.half_band"):
         _check_interpolator_obligation(dict(params) | {"hub_reconstruction": hr})
 
 
 def test_interpolator_obligation_fires_on_an_unaffordable_fir(params):
-    """The cost check bites: at 40 cycles a tap the 19-tap half-band would take 107 % of a core."""
-    hr = dict(params["hub_reconstruction"]) | {"interpolator_cycles_per_tap": 40.0, "interpolator_cpu_fraction": 1.0667}
+    """The cost check bites: at 80 cycles a tap the half-band on four channels would take 107 % of
+    a core."""
+    hr = dict(params["hub_reconstruction"]) | {"interpolator_cycles_per_tap": 80.0, "interpolator_cpu_fraction": 1.0667}
     with pytest.raises(AssertionError, match=r"of one core, over"):
         _check_interpolator_obligation(dict(params) | {"hub_reconstruction": hr})
+
+
+def _settle_updates(taps: list[float], tol: float) -> int:
+    """Updates (at the DAC's rate) from a full-scale step's first frame sample entering the causal
+    FIR, zero-stuffed, to the last output more than `tol` of the step away from its final value."""
+    dc = sum(taps) / 2
+    n = 4 * len(taps)
+    u = [1.0 if k % 2 == 0 else 0.0 for k in range(n)]
+    y = [sum(t * u[k - j] for j, t in enumerate(taps) if k - j >= 0) / dc for k in range(n)]
+    late = [k for k, v in enumerate(y) if abs(v - 1) > tol]
+    return late[-1] + 1 if late else 0
+
+
+def _check_joystick_latency(params, of=None) -> dict[str, float]:
+    """Ruling 177 (Task 5c fix round 1): the joystick channels' target, sample instant to the
+    board's DAC output settled, <= 100 us at the 99.9th percentile (wl-xhub design, e30ca1b, §5.3,
+    TARGET). The terms ([joystick_latency]): the hub's anti-alias filter's group delay (§5.3, <= 1
+    frame); the hub's conversion and readout to the frame's start ([engineering judgment]); the
+    whole frame on the wire, CRC included, which the board needs before it may write (§8.3); the
+    board's decode, CRC check and the DAC's SPI write ([engineering judgment]); the interpolator,
+    from the frame sample to its settled output (`_settle_updates` x 10 us) plus up to one update
+    period waiting for the next DAC slot; and the DAC's own settling on its 10-V span ([hub_dac] settling_10v_us).
+    `of` replaces interpolator_of (the control)."""
+    hr, jl = params["hub_reconstruction"], params["joystick_latency"]
+    of = hr["interpolator_of"] if of is None else of
+    period_us = 1e6 / hr["dac_update_hz"]
+    out = {}
+    for src in ("A_JOY_X", "A_JOY_Y"):
+        taps = [t / hr["interpolator_q15_one"] for t in hr["interpolator_taps_q15"][of[src]]]
+        interp_us = _settle_updates(taps, jl["settle_tol"]) * period_us + period_us
+        terms = {"hub anti-alias": jl["hub_antialias_us"], "hub conversion": jl["hub_convert_us"],
+                 "wire": jl["frame_wire_us"], "board decode": jl["board_decode_us"],
+                 "interpolator": interp_us, "DAC settling": params["hub_dac"]["settling_10v_us"]}
+        total = sum(terms.values())
+        assert total <= jl["target_us"], (
+            f"{src}: {total:.1f} us from sample instant to DAC settled, over the {jl['target_us']:g} us target "
+            f"({', '.join(f'{k} {v:.1f}' for k, v in terms.items())})")
+        out[src], out[f"{src}.interpolator"] = total, interp_us
+    if of is hr["interpolator_of"]:
+        assert jl["total_us"] == pytest.approx(out["A_JOY_X"], abs=0.05), f"[joystick_latency] total_us: the terms give {out['A_JOY_X']:.2f}"
+        assert jl["interpolator_us"] == pytest.approx(out["A_JOY_X.interpolator"], abs=0.05), (
+            f"[joystick_latency] interpolator_us: the taps give {out['A_JOY_X.interpolator']:.2f}")
+    return out
+
+
+def test_joystick_latency(params):
+    _check_joystick_latency(params)
+
+
+def test_joystick_latency_fires_on_the_half_band(params):
+    """The 19-tap half-band on the joysticks: 17 updates to settle plus the slot, 180 us of
+    interpolator alone and 227.2 us in all, past the 100 us target (why ruling 177 splits the
+    obligation)."""
+    of = dict(params["hub_reconstruction"]["interpolator_of"]) | {"A_JOY_X": "half_band", "A_JOY_Y": "half_band"}
+    with pytest.raises(AssertionError, match=r"A_JOY_X: 2\d\d\.\d us from sample instant to DAC settled, over the 100 us target"):
+        _check_joystick_latency(params, of)
 
 
 def _unfiltered(nets, values, src: str) -> dict:
@@ -1140,44 +1217,71 @@ def test_hub_passband_fires_on_a_stale_droop(nets, values, params):
         _check_hub_passband(nets, values, dict(params) | {"hub_reconstruction": hr})
 
 
-def _band_response_db(nets, values, params, src: str, corner: int, taps=None) -> tuple[float, float]:
+def _band_response_db(nets, values, params, src: str, corner, taps=None) -> tuple[float, float]:
     """The least and the greatest gain (dB) over `src`'s passband, 0 .. passband_hz on
     flat_grid_points + 1 points, of everything between the hub's frames and the NI pin: the
-    firmware's interpolator, the DAC's zero-order hold and the netlist's filter."""
+    firmware's interpolator, the DAC's zero-order hold and the netlist's filter. `corner` is
+    `_part_value`'s: -1, 0, +1 for every part, or a {ref: -1/0/+1} map."""
     hr = params["hub_reconstruction"]
     stages = _filter_stages(nets, values, params, _trace_to_ni(nets, values, src), corner)
     band, k = hr["passband_hz"][src], hr["flat_grid_points"]
     db = []
     for i in range(k + 1):
         f = band * i / k
-        db.append(20 * math.log10(_interpolator(f, params, taps) * _zoh(f, hr["dac_update_hz"]) * abs(_path_h(stages, f))))
+        db.append(20 * math.log10(_interpolator(f, params, taps, src) * _zoh(f, hr["dac_update_hz"]) * abs(_path_h(stages, f))))
     return min(db), max(db)
 
 
-def _check_pd_flatness(nets, values, params, taps=None) -> dict[str, float]:
-    """Task 5c (the user's decision of 2026-12-19, ruling 174): each photodiode channel's response
-    from the hub's frames to the NI pin stays within pd_flatness_limit_db of DC over 0 .. 10 kHz,
-    with the interpolator's ripple and droop, the hold's sinc and the filter all counted, at every
-    tolerance corner (-1 lifts the poles, +1 lowers them: the slow corner)."""
+def _filter_parts(nets, values, params, src: str) -> list[str]:
+    """The R and C parts of `src`'s filter stages (the stages that hold a capacitor), in
+    natural order: the parts whose tolerance moves the response."""
+    stages = _filter_stages(nets, values, params, _trace_to_ni(nets, values, src))
+    parts = {r for st in stages if any(any(row) for row in st["c"]) or any(st["cs"]) for r in st["parts"]}
+    return sorted(parts, key=lambda r: (r[0], int(r[1:])))
+
+
+def _corner_name(corner: dict) -> str:
+    return ", ".join(f"{r} {'+' if v > 0 else '-'}1" for r, v in corner.items())
+
+
+def _check_pd_flatness(nets, values, params, taps=None) -> dict:
+    """Task 5c (the user's decision of 2026-12-19, ruling 174; fix round 1): each photodiode
+    channel's response from the hub's frames to the NI pin stays within pd_flatness_limit_db of DC
+    over 0 .. 10 kHz, with the interpolator's ripple and droop, the hold's sinc and the filter all
+    counted, at nominal and at every one of the 2^n mixed tolerance corners of the filter's n parts
+    (16 for the Sallen-Key's Ra, Rb, Ca, Cb): the all-low and all-high corners are not the worst
+    for a two-pole section whose Q moves with the R and C ratios."""
     hr = params["hub_reconstruction"]
     lim = hr["pd_flatness_limit_db"]
     out, bad = {}, []
     for src in INTAN_SRCS:
-        for corner, name in ((-1, "fast"), (0, "nominal"), (1, "slow")):
+        parts = _filter_parts(nets, values, params, src)
+        lo_n, hi_n = _band_response_db(nets, values, params, src, 0, taps)
+        worst, peak = (lo_n, "nominal"), (hi_n, "nominal")
+        slow = _band_response_db(nets, values, params, src, 1, taps)[0]
+        for signs in itertools.product((-1, 1), repeat=len(parts)):
+            corner = dict(zip(parts, signs))
             lo, hi = _band_response_db(nets, values, params, src, corner, taps)
-            if lo < -lim or hi > lim:
-                bad.append(f"{src} ({name} corner): {lo:.2f} .. {hi:+.2f} dB over 0 .. {hr['passband_hz'][src] / 1e3:g} kHz, "
-                           f"outside +-{lim} dB")
-            out[f"{src}.{name}"], out[f"{src}.{name}.peak"] = lo, hi
+            worst = min(worst, (lo, _corner_name(corner)))
+            peak = max(peak, (hi, _corner_name(corner)))
+        if worst[0] < -lim or peak[0] > lim:
+            bad.append(f"{src} (worst corner {worst[1]}): {worst[0]:.2f} .. {peak[0]:+.2f} dB over 0 .. "
+                       f"{hr['passband_hz'][src] / 1e3:g} kHz, outside +-{lim} dB")
+        out[src] = {"nominal": lo_n, "slow": slow, "worst": worst[0], "worst_corner": worst[1],
+                    "peak": peak[0], "corners": 2 ** len(parts)}
     assert not bad, "; ".join(bad)
     if taps is not None:
         return out
-    for name in ("nominal", "slow"):
-        assert hr["pd_response_db"][name] == pytest.approx(out[f"A_PD1.{name}"], abs=0.005), (
-            f"[hub_reconstruction] pd_response_db.{name}: the netlist gives {out[f'A_PD1.{name}']:.3f}")
-    peak = max(v for k, v in out.items() if k.endswith(".peak"))
-    assert hr["pd_response_peak_db"] == pytest.approx(peak, abs=0.005), (
-        f"[hub_reconstruction] pd_response_peak_db: the netlist gives {peak:.4f}")
+    got = out["A_PD1"]
+    for name in ("nominal", "slow", "worst"):
+        assert hr["pd_response_db"][name] == pytest.approx(got[name], abs=0.005), (
+            f"[hub_reconstruction] pd_response_db.{name}: the netlist gives {got[name]:.3f}")
+    assert hr["pd_response_worst_corner"] == got["worst_corner"], (
+        f"[hub_reconstruction] pd_response_worst_corner: the netlist gives {got['worst_corner']!r}")
+    assert out["A_PD2"]["worst"] == pytest.approx(got["worst"], abs=0.001), "A_PD2's worst corner differs from A_PD1's"
+    assert hr["pd_response_peak_db"] == pytest.approx(max(o["peak"] for o in out.values()), abs=0.005), (
+        f"[hub_reconstruction] pd_response_peak_db: the netlist gives {max(o['peak'] for o in out.values()):.4f}")
+    assert got["corners"] == 16, f"A_PD1: {got['corners']} corners, expected the Sallen-Key's 16"
     return out
 
 
@@ -1187,8 +1291,8 @@ def test_pd_flatness(nets, values, params):
 
 def test_pd_flatness_fires_on_the_linear_interpolator(nets, values, params):
     """Ruling 162 (f)'s linear interpolator droops 0.87 dB at 10 kHz on its own (cos^2(pi/10)):
-    with the hold and today's filter the slow corner is -1.37 dB."""
-    with pytest.raises(AssertionError, match=r"A_PD1 \(slow corner\): -1\.3\d"):
+    with the hold and today's filter the slow corner is -1.37 dB, the worst mixed corner -1.53."""
+    with pytest.raises(AssertionError, match=r"A_PD1 \(worst corner .*\): -1\.\d\d"):
         _check_pd_flatness(nets, values, params, taps=[0.5, 1.0, 0.5])
 
 
@@ -1196,8 +1300,8 @@ def test_pd_flatness_fires_on_task_5bs_filter(nets, values, params):
     """The half-band cannot rescue Task 5b's RC-RC (1.6k / 6.8 nF, 15k / 470 pF): -3.12 dB of
     filter at the slow corner, -3.26 with the hold."""
     bad, vals = _pd_filter_as(nets, values, "rc_rc")
-    with pytest.raises(AssertionError, match=r"A_PD1 \(slow corner\): -3\.2\d"):
-        _check_pd_flatness(bad, vals, params, taps=_interpolator_taps(params))
+    with pytest.raises(AssertionError, match=r"A_PD1 \(worst corner .*\): -3\.\d\d"):
+        _check_pd_flatness(bad, vals, params, taps=_interpolator_taps(params, "A_PD1"))
 
 
 def _group_delay_us(stages, f: float, df: float = 1.0) -> float:
@@ -1208,18 +1312,19 @@ def _group_delay_us(stages, f: float, df: float = 1.0) -> float:
 
 
 def _check_pd_delay(nets, values, params) -> dict[str, float]:
-    """Task 5c (ruling 174): the photodiode board path's fixed delay at 10 kHz, the group delay
+    """Task 5c (ruling 174): each photodiode board path's fixed delay at 10 kHz, the group delay
     from a DAC update to the NI pin: the filter's, from the netlist at the nominal and the slow
     corner, plus the zero-order hold's half an update period (5 us at 100 kS/s). The firmware
     interpolator's delay is separate (`_check_interpolator_obligation`)."""
     hr = params["hub_reconstruction"]
     hold_us = 0.5 / hr["dac_update_hz"] * 1e6
     out = {}
-    for corner, name in ((0, "nominal"), (1, "slow")):
-        st = _filter_stages(nets, values, params, _trace_to_ni(nets, values, "A_PD1"), corner)
-        out[name] = _group_delay_us(st, hr["passband_hz"]["A_PD1"]) + hold_us
-        assert hr["pd_delay_us"][name] == pytest.approx(out[name], abs=0.05), (
-            f"[hub_reconstruction] pd_delay_us.{name}: the netlist gives {out[name]:.2f}")
+    for src in INTAN_SRCS:
+        for corner, name in ((0, "nominal"), (1, "slow")):
+            st = _filter_stages(nets, values, params, _trace_to_ni(nets, values, src), corner)
+            d = out[f"{src}.{name}"] = _group_delay_us(st, hr["passband_hz"][src]) + hold_us
+            assert hr["pd_delay_us"][name] == pytest.approx(d, abs=0.05), (
+                f"[hub_reconstruction] pd_delay_us.{name}: {src}'s netlist gives {d:.2f}")
     return out
 
 
@@ -1230,7 +1335,7 @@ def test_pd_delay(nets, values, params):
 def test_pd_delay_fires_on_task_5bs_filter(nets, values, params):
     """Task 5b's RC-RC has a different delay (13.06 us of filter nominal, 18.06 with the hold)."""
     bad, vals = _pd_filter_as(nets, values, "rc_rc")
-    with pytest.raises(AssertionError, match=r"pd_delay_us\.nominal: the netlist gives 18\.06"):
+    with pytest.raises(AssertionError, match=r"pd_delay_us\.nominal: A_PD1's netlist gives 18\.06"):
         _check_pd_delay(bad, vals, params)
 
 

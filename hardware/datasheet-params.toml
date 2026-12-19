@@ -2575,9 +2575,13 @@ ni_rate_hz = 60000.0
 image_orders = 10                # m = 1..20 (n = 1..10): past 1 MHz the sinc's envelope alone is > 30 dB down
 grid_points = 40                 # points across each folding interval, ends included
 target_db = 40.0                 # the brief's target, interpolator, ZOH sinc and filter together
-# FIRMWARE OBLIGATION (Task 5c, ruling 174; replaces ruling 162 (f)'s linear [0.5, 1, 0.5]): the
-# 2x interpolator from the 50 kS/s frames to the 100 kS/s DAC updates, on every hub channel, is
-# zero insertion and then exactly these 19 Q15 taps at 100 kS/s (an equiripple half-band, passband
+# FIRMWARE OBLIGATION (Task 5c, rulings 174 and 177): the 2x interpolator from the 50 kS/s frames
+# to the 100 kS/s DAC updates is zero insertion and then one of two exact Q15 FIRs per channel
+# (interpolator_of). Ruling 177 (fix round 1) splits it: the joysticks' 100 us sample-to-DAC target
+# ([joystick_latency]) cannot carry the half-band's 180 us to settle, so ACC, JOY_X, JOY_Y and AMB
+# keep ruling 162 (f)'s linear [0.5, 1, 0.5]; the photodiodes and the mics (not task-facing) take
+# the half-band.
+# The half-band, on A_PD1, A_PD2, A_MIC, A_MIC2: exactly these 19 Q15 taps at 100 kS/s (an equiripple half-band, passband
 # 0-20 kHz, stopband 30-50 kHz: scipy.signal.remez(10, [0, 0.4], [1], fs=1) as the odd phase,
 # normalised to sum 1 and rounded to Q15, which as rounded sum to 32768 exactly). The
 # even phase copies each frame sample through (centre tap = one, no multiply); the odd phase, the
@@ -2586,23 +2590,26 @@ target_db = 40.0                 # the brief's target, interpolator, ZOH sinc an
 # 0..20 kHz frame component makes (30..50 kHz after the 100 kHz periodicity); its passband ripple
 # is 0.20 dB to 20 kHz and 0.0001 dB at 10 kHz. Linear, the old obligation, droops 0.87 dB at
 # 10 kHz on its own and leaves the 70 kHz image 39.56 dB down with today's PD filter (the controls).
-interpolator = "half-band, 2x, equiripple, 19 taps, Q15"
-interpolator_taps_q15 = [874, 0, -1534, 0, 2985, 0, -6095, 0, 20154, 32768, 20154, 0, -6095, 0, 2985, 0, -1534, 0, 874]
+# Linear, on A_ACC, A_JOY_X, A_JOY_Y, A_AMB: the mid-point is (a + b) / 2, settled one update after
+# the frame sample; its 0.87 dB at 10 kHz is nothing against their 10-200 Hz passbands.
+interpolator = "per channel: half-band (19 taps, equiripple) or linear (3 taps), 2x, Q15"
+interpolator_taps_q15 = { half_band = [874, 0, -1534, 0, 2985, 0, -6095, 0, 20154, 32768, 20154, 0, -6095, 0, 2985, 0, -1534, 0, 874], linear = [16384, 32768, 16384] }
+interpolator_of = { A_MIC = "half_band", A_MIC2 = "half_band", A_PD1 = "half_band", A_PD2 = "half_band", A_ACC = "linear", A_JOY_X = "linear", A_JOY_Y = "linear", A_AMB = "linear" }
 interpolator_q15_one = 32768
-interpolator_taps = 19           # checked: the obligation's length
-interpolator_group_delay_us = 90.0   # (19 - 1) / 2 = 9 updates at 100 kS/s; linear phase, the same at every f
+interpolator_taps = { half_band = 19, linear = 3 }   # checked: each obligation's length
+interpolator_group_delay_us = { half_band = 90.0, linear = 10.0 }   # (N - 1) / 2 updates at 100 kS/s; linear phase
 # The cost on the RP2354A (RP2350 datasheet, prefab rp2350-datasheet.pdf, build date 19/11/2026: p.13 "Dual Cortex-M33 ... at
 # 150 MHz", p.33 the M33s "configured with the Security, DSP and FPU extensions", p.122 "All
-# instructions in the DSP Extension"): 8 channels x 50,000 mid-points/s x 10 non-zero taps =
-# 4.0 M multiply-accumulates/s (2.0 M multiplies with the symmetric taps pre-added). At 4 cycles a
-# tap (load sample, load tap, MLA, loop; [engineering judgment], the datasheet gives no cycle
-# counts; SMLAD does two 16 x 16 MACs in one instruction and would halve it), 16 M cycles/s: 10.7 %
-# of one core. The limit is a quarter of one core ([engineering judgment]): the other three
+# instructions in the DSP Extension"): the 4 half-band channels x 50,000 mid-points/s x 10 non-zero
+# taps = 2.0 M multiply-accumulates/s (1.0 M multiplies with the symmetric taps pre-added); the 4
+# linear channels' (a + b) / 2 is an add and a shift and is not counted. At 4 cycles a tap (load
+# sample, load tap, MLA, loop; [engineering judgment], the datasheet gives no cycle counts; SMLAD
+# does two 16 x 16 MACs in one instruction and would halve it), 8 M cycles/s: 5.3 % of one core. The limit is a quarter of one core ([engineering judgment]): the other three
 # quarters and the second core carry the link decoder, the DAC SPI writes and the sentinel.
-interpolator_mac_per_s = 4000000.0
+interpolator_mac_per_s = 2000000.0
 interpolator_cycles_per_tap = 4.0
 mcu_clock_hz = 150000000.0
-interpolator_cpu_fraction = 0.1067
+interpolator_cpu_fraction = 0.0533
 interpolator_cpu_limit = 0.25
 # The passband each image must not land in (brief, item 5): ACC ~10 Hz and DC-flat; joystick X/Y
 # 200 Hz; ambient <= 50 Hz; PD1/PD2 ~10 kHz; the mics the PI's 20 kHz (AMD1 goal 1, unchanged).
@@ -2630,18 +2637,20 @@ slew_v_per_us = { "INA105KU" = 2.0, "OPA4192IDR" = 20.0, "OPA4197IDR" = 14.0 }
 acc_level_v = 0.25               # the brief's highest accelerometer level that must stay exact
 acc_dc_error_limit_mv = 2.5      # "well under the 25 mV": a tenth of it ([engineering judgment])
 # Results (reproduced by the tests to the stated tolerance):
-# The least attenuation of any image folding into the passband, the half-band interpolator (Task
-# 5c), ZOH and filter, every R and C at the tolerance edge that lifts the poles (dB; to 0.05).
-# Nominal parts: ACC 58.3, JOY 58.3, AMB 58.3, PD 48.4, mics 60.6. Where: ACC 119.99 kHz (the
-# DAC's 100 kHz + a 19.99 kHz frame component, folding onto DC; the interpolator passes 20 kHz and
-# cannot help there), JOY 119.80, AMB 119.95, PD 119.38 (folding to 0.62 kHz), mics 78.00 (the
-# DAC's 100 kHz - 22 kHz, folding to 18 kHz; the half-band gives -1.3 dB at 22 kHz). The half-band moved every channel's worst image from the
-# interpolator's 50 kHz family to the DAC's 100 kHz one. With ruling 162 (f)'s linear interpolator
-# and today's filters: ACC 55.14, JOY 54.93, AMB 55.10, PD 39.56 (70 kHz, under 40: the too-short
-# FIR control), mics 45.37. Sample repetition: PD 34.43 (65 kHz), mics 35.17. Task 5b's PD filter
-# (RC-RC) had 40.63 with linear. Without the filters: 16.1 dB on ACC, JOY and AMB (the sinc alone
-# at 120 kHz); 33.7 dB on the photodiodes with Task 2's 1.6k/6.8nF alone (34.7 nominal).
-worst_image_db = { A_ACC = 57.21, A_JOY_X = 57.19, A_JOY_Y = 57.19, A_AMB = 57.20, A_PD1 = 47.30, A_PD2 = 47.30, A_MIC = 58.77, A_MIC2 = 58.77 }
+# The least attenuation of any image folding into the passband, each channel's interpolator
+# (ruling 177), ZOH and filter, every R and C at the tolerance edge that lifts the poles (dB; to
+# 0.05). PD (half-band) 47.30 at 119.38 kHz (the DAC's 100 kHz + 19.38 kHz, folding to 0.62 kHz;
+# the half-band passes 19 kHz and cannot help there; 48.4 nominal); the all-low corner is also the
+# worst of the 16 mixed ones. Mics (half-band) 58.77 at 78.00 kHz (100 kHz - 22 kHz, folding to
+# 18 kHz; the half-band gives -1.3 dB at 22 kHz; 60.6 nominal). ACC, JOY and AMB (linear, as ruling
+# 162 (f) left them): 55.14 at 60.01 kHz (50 kHz + 10.01 kHz, onto DC), 54.93 at 60.20, 55.10 at
+# 60.05 (56.2, 56.0, 56.2 nominal); the half-band would give them 57.2, which their 100 us target
+# forbids ([joystick_latency]). The linear interpolator on PD gives 39.56 at 70 kHz (under 40: the
+# too-short FIR control) and on the mics 45.37. Sample repetition: PD 34.43 (65 kHz), mics 35.17.
+# Task 5b's PD filter (RC-RC) had 40.63 with linear. Without the filters: 16.1 dB on ACC, JOY and
+# AMB (the sinc alone at 120 kHz); 33.7 dB on the photodiodes with Task 2's 1.6k/6.8nF alone
+# (34.7 nominal).
+worst_image_db = { A_ACC = 55.14, A_JOY_X = 54.93, A_JOY_Y = 54.93, A_AMB = 55.10, A_PD1 = 47.30, A_PD2 = 47.30, A_MIC = 58.77, A_MIC2 = 58.77 }
 # Droop of the filter alone at the passband edge, every R and C at the tolerance edge that lowers
 # the poles (dB; to 0.01). Nominal: ACC, AMB 0.0000, JOY 0.0003, PD -0.277 (Task 5c's Sallen-Key;
 # Task 5b's RC-RC was -2.70 nominal, -3.12 slow), mics -3.07 (the 20 kHz Butterworth's own corner,
@@ -2661,7 +2670,11 @@ droop_db = { A_ACC = 0.0, A_JOY_X = 0.0, A_JOY_Y = 0.0, A_AMB = 0.0, A_PD1 = -0.
 # half-band, -3.26 (the other control).
 pd_flatness_limit_db = 1.0
 flat_grid_points = 400           # 25 Hz steps across 0 .. 10 kHz, so the interpolator's ripple is seen
-pd_response_db = { nominal = -0.420, slow = -0.497 }
+# Fix round 1: every one of the 16 mixed corners of Ra, Ca, Rb, Cb is swept. The worst is not the
+# all-high corner: Ca low and Cb high (Q down to 0.68, f0 18.8 kHz) with both resistors high gives -0.662 dB,
+# 0.34 dB inside the limit. PD2's parts (C51, C266, R41, R358) give the same.
+pd_response_db = { nominal = -0.420, slow = -0.497, worst = -0.662 }
+pd_response_worst_corner = "C49 -1, C265 +1, R39 +1, R357 +1"
 pd_response_peak_db = 0.0
 # PD DELAY (Task 5c): the board path's fixed delay at 10 kHz, DAC update to NI pin (us; to 0.05):
 # the filter's group delay from the netlist plus the hold's half update period, 5.00 us. The
@@ -2681,6 +2694,39 @@ sentinel_reached_ms = { A_ACC = 4.6319, A_JOY_X = 4.6319, A_JOY_Y = 4.6319, A_AM
 # which the firmware's levels share with every channel.
 acc_dc_error_mv = 2.0125
 feeds = ["Task 5b item 5", "Task 5c (ruling 174)", "firmware plan"]
+
+[joystick_latency]
+# Ruling 177 (Task 5c fix round 1, the controller's ruling on the review of 3cf86c1): the joystick
+# channels' task-facing target, sample instant to the board's DAC output settled, <= 100 us at the
+# 99.9th percentile (wl-xhub docs/superpowers/specs/2026-12-19-wl-xhub-design.md at e30ca1b, §5.3:
+# "the bound from sample instant to the board's DAC settled is <= 100 us at the 99.9th percentile,
+# TARGET"; xhub test L4 in §13). Read by `_check_joystick_latency`. Every term is a bound, so their
+# sum bounds the 99.9th percentile too; the [engineering judgment] terms are allowances a bench
+# measurement (xhub L4) replaces.
+target_us = 100.0
+hub_antialias_us = 20.0          # xhub §5.3: the hub's joystick anti-alias filter, "second order, group
+                                 # delay <= 1 frame (20 us)" -- the hub's [call], a TARGET, not measured
+hub_convert_us = 5.0             # [engineering judgment]: the hub's conversion and readout before the
+                                 # frame starts: one ADS8588S conversion at its 200 kSPS (xhub §6, TI's
+                                 # product page as xhub read it 2026-12-19; not in prefab) is <= 5 us,
+                                 # read out by PIO
+frame_wire_us = 9.2              # xhub §8.3 (ARITH): 23 bytes at 25 MBd. The whole frame: the board may
+                                 # not write a channel before the CRC at its end checks (the joysticks'
+                                 # own bytes end earlier, so 8.8 us is not the bound)
+board_decode_us = 5.0            # [engineering judgment]: the CRC (the RP2350's DMA sniffer, xhub §8.3)
+                                 # and the DAC81404 SPI write, 24 bits at up to 50 MHz ([hub_dac]
+                                 # f_sclk_max_mhz, p.13) = 0.48 us a channel, with the firmware around it
+# The interpolator's term: the updates from the frame sample to the causal FIR's settled output
+# (to settle_tol of the step), x 10 us, plus up to one 10 us update period waiting for the next DAC
+# slot. Linear: 1 update + 1 period = 20 us. The 19-tap half-band: 17 updates + 1 period = 180 us,
+# 1.8x the whole target on its own; with the other terms 227.2 us (the control).
+settle_tol = 3.05e-5             # 2 LSB of 16 bits, the DAC's own settling definition ([hub_dac] p.9;
+                                 # [engineering judgment] that the interpolator is held to the same)
+interpolator_us = 20.0
+# DAC settling: [hub_dac] settling_10v_us, 8 us (p.9, the 10-V span the +-5 V range uses; the brief's
+# 7 us is p.9's 5-V span). Total: 20 + 5 + 9.2 + 5 + 20 + 8 = 67.2 us, 32.8 us inside the target.
+total_us = 67.2
+feeds = ["Task 5c fix round 1 (ruling 177)", "firmware plan", "wl-xhub L4"]
 
 [audio_adc]
 part = "Texas Instruments PCM1808PW, stereo 24-bit audio ADC, I2S, TSSOP-14"

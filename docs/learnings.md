@@ -501,3 +501,14 @@ returns, rather than diffing against the last list. A second lesson from the sam
 edge's ground rule written "islands ignored" contradicted the split it was meant to describe.
 State such a rule as the sequence of regions the edge actually passes through, islands
 included, so a test can read it.
+
+## A shared firmware filter inherits every channel's latency target (rev B three-sided, task 5c fix round 1, 2026-12-19)
+
+The half-band that flattened the photodiodes was first written as the obligation for all eight hub
+channels. On the joysticks its 90 us group delay, and the 180 us a step takes to settle through
+it, broke wl-xhub's 100 us sample-to-DAC target, which lives in another repository's design
+(§5.3), not in this one's TOML. The review caught it; no check here did. Before making a
+processing step common to channels, list each channel's latency and flatness targets, including
+the ones other repositories own, and give each channel the cheapest step that meets its own.
+`_check_joystick_latency` now sums the budget, term by term, and its control is the half-band
+on the joysticks.
