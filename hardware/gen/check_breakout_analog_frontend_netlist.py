@@ -147,8 +147,12 @@ MISC_SHIELD_LEG_REF = {"A_MISC2": "R274", "A_MISC3": "R275"}
 MIC_SK1_R_VALUE = "7.32k 0.1%"   # R48, R49 and mic 2's twins
 MIC_SK2_R_VALUE = "14.0k 0.1%"   # R50, R51 and mic 2's twins
 MIC_SK_CAPS = {"1.2nF C0G", "1.0nF C0G", "1.5nF C0G", "220pF C0G"}
-PD_FILTER_R_VALUE = "1.6k"
-PD_FILTER_C_VALUE = "6.8nF"
+# Task 5c (ruling 174), restated from the design (not imported): the photodiodes' filter is a
+# unity-gain Sallen-Key around the NI buffer: Ra 10k (R39/R41), Ca 1nF C0G to `{name}_NI_BUF`
+# (C49/C51), then Rb 15k (R357/R358) and Cb 470pF C0G (C265/C266). Until Task 5c, 1.6k and 6.8nF
+# to AGND.
+PD_FILTER_R_VALUE = "10k"
+PD_FILTER_C_VALUE = "1nF C0G"
 # Rev B task 5b item 5 (ruling 162 (f)), restated from the design (not imported): the photodiodes'
 # second pole behind R39/C49 (R41/C51), and the Sallen-Key between each DAC-fed INA105 channel's
 # `{name}_DAC` and its +In (`{name}_RCF`), all four on one OPA4192.
@@ -553,27 +557,31 @@ def _check_no_direct_agnd_reference(nets: dict[str, list[Node]], values: dict[st
 def _check_photodiode_tia_topology(nets: dict[str, list[Node]], values: dict[str, str],
                                    dnp_refs: set[str] | None = None) -> str:
     """The photodiode stages after rev B three-sided, Task 2 (AMD2 goal 5): the TIAs are gone
-    and what is left is the DAC's reconstruction filter. For each of A_PD1/A_PD2:
-    `{name}_DAC` -> 1.6k -> `{name}_RC1` -> 6.8nF -> AGND, then (task 5b item 5, the second pole)
-    `{name}_RC1` -> 15k -> `name` -> 470pF C0G -> AGND, and nothing else on those nets except the
-    filter and the downstream consumers. U22 (OPA2197), the feedback R/C, the DNP trim positions
-    and the clamp are gone."""
+    and what is left is the DAC's reconstruction filter, since Task 5c (ruling 174) a unity-gain
+    Sallen-Key around the NI buffer. For each of A_PD1/A_PD2: `{name}_DAC` -> Ra 10k ->
+    `{name}_RC1`, Ca 1nF C0G from `{name}_RC1` to `{name}_NI_BUF` (the buffer's follower output,
+    analog-ni), then Rb 15k -> `name` (the buffer's + input) and Cb 470pF C0G -> AGND, and nothing
+    else on those nets except the filter and the downstream consumers. U22 (OPA2197), the
+    feedback R/C, the DNP trim positions and the clamp are gone."""
     for name in PHOTODIODE_CHANNELS:
-        dac, rc1 = f"{name}_DAC", f"{name}_RC1"
-        check(dac in nets and rc1 in nets and name in nets, f"missing net: {dac!r}, {rc1!r} or {name!r}")
-        for a, b, rv, cnet, cv in ((dac, rc1, PD_FILTER_R_VALUE, rc1, PD_FILTER_C_VALUE),
-                                   (rc1, name, PD_POLE2_R_VALUE, name, PD_POLE2_C_VALUE)):
+        dac, rc1, buf = f"{name}_DAC", f"{name}_RC1", f"{name}_NI_BUF"
+        check(dac in nets and rc1 in nets and name in nets and buf in nets,
+              f"missing net: {dac!r}, {rc1!r}, {name!r} or {buf!r}")
+        for a, b, rv, cnet, cend, cv in ((dac, rc1, PD_FILTER_R_VALUE, rc1, buf, PD_FILTER_C_VALUE),
+                                         (rc1, name, PD_POLE2_R_VALUE, name, "AGND", PD_POLE2_C_VALUE)):
             r_ref = _find_bridging_resistor(nets, a, b)
             check(
                 values.get(r_ref) == rv,
                 f"{name}: reconstruction resistor {r_ref} ({a} -> {b}) should be {rv!r}, found {values.get(r_ref)!r}",
             )
             c_refs = ({n.ref for n in nets[cnet] if n.ref.startswith("C")}
-                      & {n.ref for n in nets["AGND"] if n.ref.startswith("C")})
+                      & {n.ref for n in nets[cend] if n.ref.startswith("C")})
             check(
                 len(c_refs) == 1 and values.get(next(iter(c_refs))) == cv,
-                f"{name}: expected exactly one {cv!r} shunt capacitor from {cnet!r} to AGND, found {sorted(c_refs)}",
+                f"{name}: expected exactly one {cv!r} capacitor from {cnet!r} to {cend!r}, found {sorted(c_refs)}",
             )
+        stray = {n.ref for n in nets[rc1] if n.ref.startswith("C")} & {n.ref for n in nets["AGND"]}
+        check(not stray, f"{rc1}: {sorted(stray)} to AGND -- Ca belongs on {buf!r} (the Sallen-Key's feedback)")
         rest = {n.ref for n in nets[rc1]} - {_find_bridging_resistor(nets, dac, rc1), _find_bridging_resistor(nets, rc1, name)}
         check(len(rest) == 1, f"{rc1}: {sorted(rest)} besides the two resistors, expected the one capacitor")
         for gone in (f"{name}_CLAMP", f"{name}_RAWOUT", f"{name}_RAW", f"{name}_SHLD"):
@@ -581,8 +589,9 @@ def _check_photodiode_tia_topology(nets: dict[str, list[Node]], values: dict[str
     tia = sorted(r for r, v in values.items() if v.startswith("OPA2197"))
     check(not tia, f"an OPA2197 survives on the board: {tia} (the PD TIA op-amp, U22, is removed)")
     return (
-        "Both photodiode channels are the DAC's reconstruction RC-RC (1.6k / 6.8nF, then 15k / 470pF "
-        "C0G) and nothing else: no TIA, no OPA2197, no clamp, no coax net."
+        "Both photodiode channels are the DAC's reconstruction Sallen-Key around the NI buffer (10k, "
+        "1nF C0G to <pd>_NI_BUF, 15k, 470pF C0G to AGND) and nothing else: no TIA, no OPA2197, no "
+        "clamp, no coax net."
     )
 
 
@@ -942,6 +951,14 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str],
     one_pole["AGND"] = [n for n in good_nets["AGND"] if n.ref != c2]
     msg = _assert_fn_fails(lambda n, v: _check_photodiode_tia_topology(n, v), one_pole, good_values, "missing net", "A_PD1's second pole removed")
     results.append(f"Photodiode second pole removed (the single 14.6 kHz pole, images 33.6 dB down): caught -- {msg}")
+    # (5a') Task 5c (ruling 174): Ca back on AGND, Task 5b's RC-RC (3.1 dB of droop at 10 kHz).
+    ca = next(n for n in good_nets["A_PD1_RC1"] if n.ref.startswith("C"))
+    rc_rc = copy.deepcopy(good_nets)
+    rc_rc["A_PD1_NI_BUF"] = [n for n in good_nets["A_PD1_NI_BUF"] if n.ref != ca.ref]
+    rc_rc["AGND"] = good_nets["AGND"] + [n for n in good_nets["A_PD1_NI_BUF"] if n.ref == ca.ref]
+    msg = _assert_fn_fails(lambda n, v: _check_photodiode_tia_topology(n, v), rc_rc, good_values, "capacitor from 'A_PD1_RC1' to 'A_PD1_NI_BUF'",
+                           f"{ca.ref} (A_PD1's Ca) back on AGND (Task 5b's RC-RC)")
+    results.append(f"Photodiode Ca back on AGND (Task 5b's RC-RC, -3.1 dB at 10 kHz): caught -- {msg}")
     ca_ref = next(n.ref for n in good_nets["A_ACC_RCF_SKN"] if n.ref.startswith("C"))
     msg = _assert_fails(good_nets, dict(good_values) | {ca_ref: "1nF C0G"}, RCF_CA_VALUE, f"{ca_ref} (A_ACC's Ca) at 1nF (Q 0.5)", dnp_refs=good_dnp)
     results.append(f"Sallen-Key Ca at the wrong value ({ca_ref} 2.2nF -> 1nF): caught -- {msg}")

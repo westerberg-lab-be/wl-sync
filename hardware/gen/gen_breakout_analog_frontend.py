@@ -253,7 +253,7 @@ Eight stages are driven by on-board DAC outputs (the booth-fiber sheet, plan Tas
 global labels A_MIC_DAC, A_MIC2_DAC, A_ACC_DAC, A_JOY_X_DAC, A_JOY_Y_DAC, A_PD1_DAC, A_PD2_DAC and
 A_AMB_DAC: the mics' difference receivers take the label on the + leg (R44, R266) and AGND on the -
 leg; the four INA105s take it on + and AGND on -; the photodiode stages keep the 1.6k/6.8nF RC as
-the DAC's reconstruction filter. Removed with them: every BNC body (J20, J22, J24, J26, J29, with
+the DAC's reconstruction filter (Task 5c: a 10k/15k, 1nF/470pF C0G Sallen-Key around the NI buffer). Removed with them: every BNC body (J20, J22, J24, J26, J29, with
 J28 and J57's ports), the 1k series parts, BAT54S/BAV199 clamps, 10 ohm shell bonds and shield
 legs, the photodiode TIAs and U22, and MISC1 with U28. Mic 1's Sallen-Key resistors move to 7.32k
 and 14.0k (0.1 %) for the PI's 20 kHz; mic 2 is the same chain in MISC1's place (refs from R266,
@@ -401,7 +401,7 @@ X_DIFFAMP_MISC = GRID(118)
 # REV B THREE-SIDED, TASK 2 (2026-12-13): the photodiode TIAs are gone (AMD2 goal 5). The
 # hub amplifies the photodiodes inside the booth and the board's DAC outputs A_PD1_DAC and
 # A_PD2_DAC arrive here; R39/C49 and R41/C51 stay as the DAC's reconstruction filter
-# (1.6k/6.8nF, 14.6 kHz), so the A_PD1 and A_PD2 nets, and everything downstream of them,
+# (1.6k/6.8nF, 14.6 kHz; since Task 5c a Sallen-Key, PD_SK_RA below), so the A_PD1 and A_PD2 nets, and everything downstream of them,
 # are unchanged. Removed with them: U22 (OPA2197) and its two decoupling capacitors, Rf
 # (R38, R40), Cf (C48, C50), the DNP trim positions (R196, R197), the 1k series parts
 # (R34, R36), the 10 ohm shell bonds (R35, R37), the BAV199 clamps (D29, D30) and J20.
@@ -505,10 +505,15 @@ RCF_CB = "1nF C0G"
 X_RCF_OP = GRID(62)       # the Sallen-Key unit, in the plain rows' free front-end space
 X_RCF_R = GRID(30)
 X_RCF_PWR = GRID(30)      # the quad's power unit, above the first plain row
-# A_PD1/A_PD2: a second pole behind R39/C49 (R41/C51), 15k / 470pF C0G (22.6 kHz). With the
-# firmware's linear 2x interpolator (fix round 1) the worst image is 70 kHz (a 20 kHz frame
-# component at 50 kHz + f), folding to the 10 kHz passband edge: 40.6 dB at the tolerance corner.
-# Task 5b's 10k left it 37.7 dB; the single pole alone 33.6 dB at 125 kHz (DAC images only).
+# A_PD1/A_PD2 (Task 5c, ruling 174): a unity-gain Sallen-Key around the NI buffer's follower
+# (U32C/U32D): R39/R41 (PD_SK_RA) from `{name}_DAC` to `{name}_RC1`, Ca C49/C51 (PD_SK_CA) from
+# `{name}_RC1` to the follower's output `{name}_NI_BUF`, R357/R358 (PD_POLE2_R) on to `name`, the
+# + input, and Cb C265/C266 (PD_POLE2_C) to AGND: f0 = 1 / (2 pi sqrt(10k 15k 1n 470p)) = 19.0 kHz,
+# Q = sqrt(10k 15k 1n 470p) / (25k 470p) = 0.715. Task 5b's RC-RC (1.6k / 6.8 nF X7R, 15k / 470 pF)
+# drooped 3.12 dB at 10 kHz at the slow corner; this one 0.35 dB, and with the firmware's 19-tap
+# half-band and the hold the PD path is within 0.50 dB of DC to 10 kHz ([hub_reconstruction]).
+PD_SK_RA = "10k"
+PD_SK_CA = "1nF C0G"
 PD_POLE2_R = "15k"
 PD_POLE2_C = "470pF C0G"
 X_PD2R = GRID(144)
@@ -918,15 +923,17 @@ def accesio_channel(sch, y, name, desc):
 
 
 def _pd_reconstruction_filter(sch, y, name):
-    """One photodiode channel's DAC reconstruction filter, the surviving half of its old
-    anti-alias stage: `{name}_DAC` -> 1.6k (R39/R41) -> `name`, then 6.8nF (C49/C51) to
-    AGND. 14.6 kHz, unchanged. The ref counters step over the TIA's Rf and Cf (R38/R40,
-    C48/C50), which are removed, so R39/C49 and R41/C51 hold their numbers."""
+    """One photodiode channel's DAC reconstruction filter, the first half of a Sallen-Key
+    (Task 5c, ruling 174): `{name}_DAC` -> Ra 10k (R39/R41) -> `{name}_RC1`, and Ca 1nF C0G
+    (C49/C51) from `{name}_RC1` to the NI buffer's follower output `{name}_NI_BUF` (analog-ni,
+    U32C/U32D). Until Task 5c these were the survivors of the old anti-alias stage, 1.6k and
+    6.8nF to AGND. The ref counters step over the TIA's Rf and Cf (R38/R40, C48/C50), which are
+    removed, so R39/C49 and R41/C51 hold their numbers."""
     sch.burn_refs({"R": 1, "C": 1})
-    # Task 5b item 5: the node after R39/C49 is `{name}_RC1`; the second pole
-    # (`_task5b_reconstruction`) takes it on to `name`.
-    two_pin(sch, "Device", "R", "R", "1.6k", X_AAR, y, f"{name}_DAC", f"{name}_RC1", footprint=FOOTPRINT_R)
-    two_pin(sch, "Device", "C", "C", "6.8nF", X_AAC, y, f"{name}_RC1", "AGND", footprint=FOOTPRINT_C_SMALL)
+    # Task 5b item 5: the node after R39 is `{name}_RC1`; `_task5b_reconstruction` takes it on to
+    # `name` through Rb, with Cb to AGND.
+    two_pin(sch, "Device", "R", "R", PD_SK_RA, X_AAR, y, f"{name}_DAC", f"{name}_RC1", footprint=FOOTPRINT_R)
+    two_pin(sch, "Device", "C", "C", PD_SK_CA, X_AAC, y, f"{name}_RC1", f"{name}_NI_BUF", footprint=FOOTPRINT_C_SMALL)
 
 
 def _task5b_reconstruction(sch):
@@ -935,8 +942,9 @@ def _task5b_reconstruction(sch):
     The DACs update at 100 kS/s (a zero-order hold) and the NI samples every channel at 60 kS/s,
     so the image of a 20 kHz frame component at 120 kHz folds onto DC with only the hold's own
     16 dB against it. ACC, JOY_X, JOY_Y and AMB each get a unity-gain Sallen-Key (one OPA4192
-    quad, U115 in row order) between `{name}_DAC` and the INA105's +In; the photodiodes get a
-    second RC pole behind R39/C49 and R41/C51, into the NI buffers' high-impedance + inputs."""
+    quad, U115 in row order) between `{name}_DAC` and the INA105's +In; the photodiodes get Rb and
+    Cb behind R39 and R41, into the NI buffers' + inputs, which with Ca (C49/C51, to the buffers'
+    outputs) make each a Sallen-Key around its buffer (Task 5c, ruling 174)."""
     y_first = Y0 + 9 * ROW_DY
     ref = sch.next_ref("U")
     y_pwr = y_first - GRID(15.24)
@@ -962,7 +970,8 @@ def _task5b_reconstruction(sch):
 def photodiode_channels(sch, y_pd1, y_pd2):
     """A_PD1 and A_PD2 (rev B three-sided, Task 2; AMD2 goal 5): the TIAs are gone. The hub
     amplifies the photodiodes in the booth and the DAC drives `A_PD1_DAC`/`A_PD2_DAC`,
-    through the surviving RC (R39/C49, R41/C51) into the existing A_PD1/A_PD2 nets.
+    through the reconstruction filter (R39/C49, R41/C51 and, since Task 5b, R357/C265 and
+    R358/C266: a Sallen-Key around the NI buffer since Task 5c) into the A_PD1/A_PD2 nets.
 
     Removed: J20, R34-R38, R40, C48, C50, D29, D30, R196, R197, U22 and U22's two
     decoupling capacitors. Burned here, in the order the parts were minted, so that every
@@ -1184,9 +1193,10 @@ def build() -> tuple[Sch, dict]:
     for line_idx, line in enumerate([
         "Photodiodes (A_PD1/A_PD2), REV B THREE-SIDED (AMD2 goal 5): the TIAs, U22 and the",
         "coax side are gone. The hub amplifies both photodiodes in the booth and the board's",
-        "DAC drives A_PD1_DAC / A_PD2_DAC, which reach A_PD1 / A_PD2 through the surviving",
-        "1.6k/6.8nF low-pass (R39/C49, R41/C51, fc 14.6 kHz) and, since task 5b item 5, a second",
-        "pole of 15k/470pF C0G: the DAC's reconstruction filter. Everything downstream is unchanged.",
+        "DAC drives A_PD1_DAC / A_PD2_DAC, which reach A_PD1 / A_PD2 through the DAC's",
+        "reconstruction filter, since task 5c a unity-gain Sallen-Key around the NI buffer",
+        "(U32C/U32D): R39/R41 10k, Ca C49/C51 1nF C0G to A_PDx_NI_BUF, R357/R358 15k, Cb C265/C266",
+        "470pF C0G (19.0 kHz, Q 0.71). The hub's interpolator is ruling 174's 19-tap half-band.",
         "ACC, JOY_X, JOY_Y, AMB (task 5b item 5): a unity-gain Sallen-Key on U115 (OPA4192),",
         "10k/10k, 2.2nF/1nF C0G (10.7 kHz, Q 0.74), between <src>_DAC and the INA105's +In.",
         "",

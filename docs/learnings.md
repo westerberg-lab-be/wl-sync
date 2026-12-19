@@ -471,3 +471,16 @@ adjacency is 43.5 mm, against 39.3 on the board alone. A second row relieves the
 not the board's edge. The edge came down only by moving connectors to a fourth side. Check
 any "overlap them on the other side" layout against the other side's bodies and the panel,
 not just the holes.
+
+## A passband budget counts every block between the data and the pin (rev B three-sided, task 5c, 2026-12-19)
+
+Task 5b stated the photodiodes' droop at 10 kHz as the board filter's, −3.12 dB at the slow
+corner. The PI's waveform also passes the firmware's 2x interpolator and the DAC's hold, and the
+linear interpolator alone drooped 0.87 dB at 10 kHz, the hold 0.14: the path was −4.13 dB. The
+check that now enforces "within 1 dB" (`_check_pd_flatness`) multiplies interpolator, hold and
+filter across the whole band at every tolerance corner, the same product the image check already
+used. If the rejection check models a block, the passband check must model it too. A second
+lesson from the same task: once the interpolator was sharp, every channel's worst image moved to
+the DAC's own 100 kHz family, which no interpolator reaches; past that point only the analog
+filter buys rejection, so size the interpolator to where it stops mattering (19 taps here), not
+longer.

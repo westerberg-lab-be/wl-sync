@@ -208,6 +208,8 @@ ONE_OFF_SOURCING = {
 # R349-R358 (RC0603FR-0710KL), and the C0G rows C257/C259/C261/C263 (GRM1885C1H222JA01D),
 # C258/C260/C262/C264 (GRM1885C1H102JA01D) and C265/C266 (GRM1885C1H471JA01D).
 # 76 since Task 5b fix round 1: R357/R358 at 15k on their own row (RC0603FR-0715KL).
+# Still 76 after Task 5c (ruling 174): R39/R41 (10k) and C49/C51 (1nF C0G) join the locked
+# RC0603FR-0710KL and GRM1885C1H102JA01D rows; their generic 1.6k and 6.8nF rows go.
 SOURCED_ROW_COUNT = 76
 
 

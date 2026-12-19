@@ -3819,15 +3819,15 @@ def test_mic2_not_to_task_pc_fires_on_a_copy(nodes):
 
 def _stage_input_pin(nodes, values, stage: str) -> tuple[str, str]:
     """The one pin of the stage's own input part: the + leg's resistor (mics), the Sallen-Key's
-    first 10k ahead of the INA105's + pin (ACC, JOY_X, JOY_Y, AMB; task 5b item 5) or the 1.6k
-    reconstruction resistor (PD1, PD2)."""
+    first 10k ahead of the INA105's + pin (ACC, JOY_X, JOY_Y, AMB; task 5b item 5) or the
+    reconstruction Sallen-Key's Ra, 10k since Task 5c (1.6k before; PD1, PD2)."""
     if stage in MIC_NAMES:
         r = _mic_resistor(nodes, f"{stage}_DAC", f"{stage}_DAP")
         pin = next(p for r2, p, *_ in nodes[f"{stage}_DAC"] if r2 == r)
         return r, pin
     if stage in ("A_PD1", "A_PD2"):
         r = _mic_resistor(nodes, f"{stage}_DAC", f"{stage}_RC1")
-        assert values[r] == "1.6k", f"{stage}: reconstruction resistor {r} is {values[r]!r}"
+        assert values[r] == "10k", f"{stage}: reconstruction resistor {r} is {values[r]!r}"
         return r, next(p for r2, p, *_ in nodes[f"{stage}_DAC"] if r2 == r)
     ina = next(r for r, p, *_ in nodes[stage] if values.get(r) == "INA105KU" and p == "6")
     assert _pin_is_on(nodes, "AGND", ina, "2"), f"{stage}: the INA105's - input is not AGND"
@@ -4358,7 +4358,11 @@ REVB3_ADDED = (
 # Task 6, fix before review (ruling 161 (l)): with Q10 in D3's place, +5V's 25 sunk LED resistors
 # 249 -> 301 and R179 237 -> 274 ([plus5v_budget]).
 REVB3_LED_RESISTORS = {f"R{n}" for n in range(122, 169, 2)} | {"R173", "R179"}
-REVB3_CHANGED = {"R47", "R48", "R49", "R50", "R51", "R221", "R222", "R265", "J5", "J17"} | REVB3_LED_RESISTORS
+# Task 5c (ruling 174): the photodiodes' filter becomes a Sallen-Key around the NI buffer, so R39/R41
+# (1.6k -> 10k, Ra) and C49/C51 (6.8nF -> 1nF C0G, Ca, now to <pd>_NI_BUF) keep their refs, new values.
+REVB3_PD_SALLEN_KEY = {"R39", "R41", "C49", "C51"}
+REVB3_CHANGED = ({"R47", "R48", "R49", "R50", "R51", "R221", "R222", "R265", "J5", "J17"} | REVB3_LED_RESISTORS
+                 | REVB3_PD_SALLEN_KEY)
 
 
 def _check_revb3_ref_delta(contract_values: dict[str, str]) -> None:
@@ -4394,7 +4398,7 @@ def test_revb3_ref_delta_fires_on_a_renumbered_survivor(values):
 
 
 def test_revb3_ref_delta_fires_on_a_changed_value(values):
-    with pytest.raises(AssertionError, match=r"values changed on \['J17', 'J5', 'R122', .*'R51', 'R91'\], expected only"):
+    with pytest.raises(AssertionError, match=r"values changed on \['C49', 'C51', 'J17', 'J5', 'R122', .*'R51', 'R91'\], expected only"):
         _check_revb3_ref_delta(dict(values) | {"R91": "1k"})
 
 
