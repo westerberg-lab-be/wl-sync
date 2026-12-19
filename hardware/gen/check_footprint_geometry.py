@@ -35,11 +35,15 @@ than a contact" is the executable form of "no panel connector's axis points at t
 it is the form that would have caught F6 on the day it was introduced.
 
 Regenerate the netlist this reads via:
-    kicad-cli sch export netlist --format kicadsexpr -o /tmp/breakout.net \\
+    kicad-cli sch export netlist --format kicadsexpr -o hardware/breakout/breakout.net \\
         hardware/breakout/breakout.kicad_sch
 
 Usage:
     python3 hardware/gen/check_footprint_geometry.py [path/to/breakout.net]
+
+With no argument it reads the repository's hardware/breakout/breakout.net. (Until 2026-12-19 it
+read /tmp/breakout.net, a copy nothing kept current: a stale one there made the checker fail on
+parts the stale copy did not have, while the same checker passed on the repository's netlist.)
 
 Exits 0 and prints a summary if every check (including the self-tests) passes; exits 1 with
 a description of the first failure otherwise.
@@ -62,7 +66,7 @@ from kicad_pcb import (  # noqa: E402
     extract_footprint,
 )
 
-DEFAULT_NET_PATH = Path("/tmp/breakout.net")
+DEFAULT_NET_PATH = Path(__file__).resolve().parent.parent / "breakout" / "breakout.net"
 PARAMS_PATH = Path(__file__).resolve().parent.parent / "datasheet-params.toml"
 
 # A panel connector's contacts are contact-sized. Anything materially larger is a barrel
@@ -857,12 +861,62 @@ def self_test_ac2010_land(params: dict) -> str:
     raise CheckFailure("self-test 'ac2010 land' did NOT raise -- the land check is vacuous")
 
 
+# ---------------------------------------------------------------------------
+# 8. Q9, +5V_FIB's reverse-polarity PFET (Task 6 fix before review, ruling 161 (e)): the
+#    SQD50P04-09L on KiCad's TO-252-2, against Vishay's TO-252AA outline ([sqd50p04] outline_mm)
+# ---------------------------------------------------------------------------
+DPAK_REFS = ("Q9",)
+
+
+def _dpak_pads_fit(params: dict, pads: list[Pad], where: str) -> str:
+    """The outer leads (G pad 1, S pad 3) sit at +-e1/2 and are at least as wide as a lead and as
+    long as its foot; the tab (D, pad 2) is at least as wide as the tab and as long as its exposed
+    length; and the land spans the part's overall length H. The centre lead is a stub (L4) with
+    no pad. Unnumbered pads are the tab's paste windows."""
+    o = params["sqd50p04"]["outline_mm"]
+    num = {q.number: q for q in pads if q.numbered}
+    check(sorted(num) == ["1", "2", "3"], f"{where}: numbered pads {sorted(num)}, expected 1, 2, 3")
+    g, d, s_ = num["1"], num["2"], num["3"]
+    check(_approx(g.x, s_.x, 1e-6) and _approx(g.y, -s_.y, 1e-6) and _approx(s_.y - g.y, o["e1"], 1e-3),
+          f"{where}: pads 1 and 3 at y {g.y:g} and {s_.y:g}, not +-e1/2 = +-{o['e1'] / 2:g} mm")
+    check(_approx(d.y, 0.0, 1e-6) and d.x > g.x, f"{where}: the tab pad 2 is not on the axis beyond the leads")
+    for q, nm in ((g, "1"), (s_, "3")):
+        check(q.h >= o["b_max"] and q.w >= o["l_max"],
+              f"{where}: pad {nm} is {q.w:g} x {q.h:g} mm, under a lead's {o['l_max']:g} x {o['b_max']:g}")
+    check(d.h >= o["b3_max"] and d.w >= o["d1_min"],
+          f"{where}: the tab pad is {d.w:g} x {d.h:g} mm, under the tab's {o['d1_min']:g} x {o['b3_max']:g}")
+    span = (d.x + d.w / 2) - (g.x - g.w / 2)
+    check(span >= o["h_max"], f"{where}: the land spans {span:.2f} mm, under the part's {o['h_max']:g} mm H")
+    return (f"SQD50P04-09L on {where} (Vishay TO-252AA 64424): leads {g.w:g} x {g.h:g} at +-{s_.y:g}, "
+            f"tab {d.w:g} x {d.h:g}, span {span:.2f} >= H {o['h_max']:g} mm.")
+
+
+def verify_dpak_land(params: dict, footprints: dict[str, str]) -> str:
+    mods = {footprints.get(r) for r in DPAK_REFS}
+    check(mods == {"Package_TO_SOT_SMD:TO-252-2"},
+          f"{', '.join(DPAK_REFS)}: footprints {mods}, expected Package_TO_SOT_SMD:TO-252-2")
+    return _dpak_pads_fit(params, footprint_pad_geometry("Package_TO_SOT_SMD", "TO-252-2"), "TO-252-2")
+
+
+def self_test_dpak_pitch(params: dict) -> str:
+    """Move pad 3 0.3 mm outward: the outer leads no longer sit at +-e1/2."""
+    pads = footprint_pad_geometry("Package_TO_SOT_SMD", "TO-252-2")
+    moved = [Pad(q.number, q.kind, q.shape, q.x, q.y + (0.3 if q.number == "3" else 0.0), q.w, q.h, q.drill)
+             for q in pads]
+    try:
+        _dpak_pads_fit(params, moved, "a moved copy")
+    except CheckFailure as e:
+        check("not +-e1/2" in str(e), f"self-test 'dpak pitch': wrong failure: {e}")
+        return str(e)
+    raise CheckFailure("self-test 'dpak pitch' did NOT raise -- the pitch check is vacuous")
+
+
 def main() -> int:
     net_path = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_NET_PATH
     if not net_path.exists():
         print(
             f"netlist not found: {net_path}\n"
-            "  kicad-cli sch export netlist --format kicadsexpr -o /tmp/breakout.net "
+            "  kicad-cli sch export netlist --format kicadsexpr -o hardware/breakout/breakout.net "
             "hardware/breakout/breakout.kicad_sch",
             file=sys.stderr,
         )
@@ -881,6 +935,7 @@ def main() -> int:
             verify_dsub37(params, footprints),
             verify_hfbr_st(params, HFBR_DIR),
             verify_ac2010_land(params, footprints),
+            verify_dpak_land(params, footprints),
         ]
         controls = [
             self_test_retired_footprint(footprints),
@@ -892,6 +947,7 @@ def main() -> int:
             self_test_dsub37_drill(params, footprints),
             self_test_hfbr_drill_moved(params),
             self_test_ac2010_land(params),
+            self_test_dpak_pitch(params),
         ]
     except CheckFailure as e:
         print(f"FAIL: {e}", file=sys.stderr)

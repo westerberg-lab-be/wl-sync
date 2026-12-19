@@ -1129,7 +1129,7 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str]) -> list[str]:
     summary.append(f"No two of the {len(all_named)} named nets checked collapsed onto the same physical net.")
 
     # --- Rev B three-sided Task 6 (ruling 161): the fused +5 V fiber branch. P5_RAW -> F6
-    # (1206L110-C, the F4 part) -> P5_FIB_FUSED -> Q9 (AO3401A, drain on the fuse side,
+    # (1206L110-C, the F4 part) -> P5_FIB_FUSED -> Q9 (SQD50P04-09L, drain on the fuse side,
     # source on +5V_FIB, gate to DGND through R341) -> +5V_FIB, with TP24 on the rail. By
     # ref and pin, so a reversed Q9 or a tap after F4 fails here and not only in
     # tests/hardware/test_netlist.py. ---
@@ -1138,11 +1138,11 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str]) -> list[str]:
 
     fib_want = {
         "F6": {"1": "P5_RAW", "2": "P5_FIB_FUSED"},
-        "Q9": {"1": "P5_FIB_G", "2": "+5V_FIB", "3": "P5_FIB_FUSED"},   # G, S, D ([ao3401a])
+        "Q9": {"1": "P5_FIB_G", "2": "P5_FIB_FUSED", "3": "+5V_FIB"},   # G, D (the tab), S ([sqd50p04])
         "R341": {"1": "P5_FIB_G", "2": "DGND"},
         "TP24": {"1": "+5V_FIB"},
     }
-    fib_vals = {"F6": "1206L110-C", "Q9": "AO3401A", "R341": "10k", "TP24": "+5V_FIB"}
+    fib_vals = {"F6": "1206L110-C", "Q9": "SQD50P04-09L", "R341": "10k", "TP24": "+5V_FIB"}
     for ref, want in fib_want.items():
         check(_on(ref) == want, f"{ref}: fiber branch pins expected {want}, found {_on(ref)}")
         check(values.get(ref) == fib_vals[ref], f"{ref}: expected Value {fib_vals[ref]!r}, found {values.get(ref)!r}")
@@ -1156,7 +1156,7 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str]) -> list[str]:
     )
     summary.append(
         "Fiber branch confirmed (ruling 161): P5_RAW -[F6, 1206L110-C]-> P5_FIB_FUSED -[Q9 "
-        "AO3401A, D on the fuse side, S on +5V_FIB, G 10k (R341) to DGND]-> +5V_FIB, TP24 on +5V_FIB."
+        "SQD50P04-09L, D on the fuse side, S on +5V_FIB, G 10k (R341) to DGND]-> +5V_FIB, TP24 on +5V_FIB."
     )
 
     return summary

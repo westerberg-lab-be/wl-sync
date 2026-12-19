@@ -4705,20 +4705,31 @@ def _power_edges(nodes, values) -> dict[str, set[str]]:
     return edges
 
 
+# The reverse-polarity PFET on +5V_FIB, by Value, and its datasheet-params.toml section. Task 6's
+# fix before review replaced the AO3401A, whose body diode does not carry a +5V_FIB short until F6
+# trips; it stays here so the short-circuit check's control can put it back.
+FIB_FET_SECTIONS = {"SQD50P04-09L": "sqd50p04", "AO3401A": "ao3401a"}
+
+
+def _fib_fet(nodes) -> str:
+    fets = [r for r, nets in _series_fet_channels(nodes).items() if FIB_RAIL in nets]
+    assert len(fets) == 1, f"{FIB_RAIL}: {len(fets)} series MOSFETs {fets}, expected one"
+    return fets[0]
+
+
 def _check_fib_branch_isolated_from_plus5v(nodes, values, params) -> dict:
     """+5V_FIB is its own fused branch off the inlet (AMD2 goal 8): J1's P5_RAW -> F6 -> Q9 ->
-    +5V_FIB, where Q9 is the [ao3401a] PFET with its drain toward the fuse, its source on the
+    +5V_FIB, where Q9 is a PFET (FIB_FET_SECTIONS) with its drain toward the fuse, its source on the
     rail and its gate pulled to DGND (reverse-polarity protection: the body diode's anode is the
     drain). No low-impedance path joins +5V_FIB to +5V except back through P5_RAW, so F4, D3
     and +5V's budget do not carry the fiber branch, and a fault on one rail opens only its own
     fuse."""
-    q = params["ao3401a"]
+    fet = _fib_fet(nodes)
+    assert values[fet] in FIB_FET_SECTIONS, f"{fet} ({values[fet]}): no section in FIB_FET_SECTIONS"
+    q = params[FIB_FET_SECTIONS[values[fet]]]
+    assert q["channel"] == "P", f"{fet} ({values[fet]}): not a P-channel part"
     pins, roles = _pin_nets(nodes), _pin_roles(nodes)
     edges = _power_edges(nodes, values)
-    fets = [r for r in _series_fet_channels(nodes) if FIB_RAIL in _series_fet_channels(nodes)[r]]
-    assert len(fets) == 1, f"{FIB_RAIL}: {len(fets)} series MOSFETs {fets}, expected one"
-    (fet,) = fets
-    assert values[fet] == q["mpn"], f"{fet}: {values[fet]}, not the [ao3401a] part"
     d, s, g = roles[fet]["D"], roles[fet]["S"], roles[fet]["G"]
     assert s == FIB_RAIL, f"{fet}: source on {s}, drain on {d}: reversed, the body diode would conduct a reversed supply"
     fuses = [r for r, nets in edges.items() if r.startswith("F") and d in nets]
@@ -4888,7 +4899,7 @@ def _fib_budget(nodes, values, params) -> dict:
 def _fib_window(params, i_max_ma, *, r1max=False) -> tuple[float, float]:
     """+5V_FIB's window: the supply's minimum less the maximum load through F6 (R_min, or its
     one-hour R_1max after a trip or reflow) and Q9 hot; the top is the supply's maximum."""
-    sup, q, f = params["external_supply_5v"], params["ao3401a"], params["polyfuse_1206l110thyr"]
+    sup, q, f = params["external_supply_5v"], params[params["plus5v_fib_budget"]["fet_section"]], params["polyfuse_1206l110thyr"]
     r = (f["r_1max_ohm"] if r1max else f["r_min_ohm"]) + q["rds_on_max_ohm_vgs_4v5"] * q["rds_hot_factor"]
     return sup["v_v"][0] - i_max_ma / 1e3 * r, sup["v_v"][1]
 
@@ -4907,7 +4918,10 @@ def _check_fib_fuse_margin(nodes, values, params) -> dict:
     for key, (typ, mx) in (("p3v3_fib", got["p3v3_fib"]), ("p5v_fib", got["p5v_fib"])):
         assert [b[f"{key}_typ_ma"], b[f"{key}_max_ma"]] == pytest.approx([typ, mx], abs=0.06), (
             f"[plus5v_fib_budget] {key}_max_ma = {b[f'{key}_max_ma']} but the parts sum to {mx:.2f}")
-    fuse = _check_fib_branch_isolated_from_plus5v(nodes, values, params)["fuse"]
+    iso = _check_fib_branch_isolated_from_plus5v(nodes, values, params)
+    fuse = iso["fuse"]
+    assert FIB_FET_SECTIONS[values[iso["fet"]]] == b["fet_section"], (
+        f"[plus5v_fib_budget] fet_section is {b['fet_section']} but {iso['fet']} is {values[iso['fet']]}")
     hold_a = _fuse_hold_at(params, POLYFUSE_PARAMS[values[fuse]], FUSE_AMBIENT_C)
     i_max = got["p5v_fib"][1]
     margin = hold_a * 1e3 / i_max
@@ -4918,6 +4932,8 @@ def _check_fib_fuse_margin(nodes, values, params) -> dict:
     # The drop at that current keeps every part on the rail inside its supply range.
     lo, hi = _fib_window(params, i_max)
     assert [round(lo, 3), round(hi, 3)] == sup["plus5v_fib_v"], f"[external_supply_5v] plus5v_fib_v is stale: {lo:.3f}-{hi:.3f}"
+    corner = _fib_window(params, i_max, r1max=True)[0]
+    assert round(corner, 3) == sup["plus5v_fib_r1max_corner_v"], f"[external_supply_5v] plus5v_fib_r1max_corner_v is stale: {corner:.3f}"
     for ref in sorted({r for r, *_ in nodes[FIB_RAIL]} | {r for r, *_ in nodes.get("RWD_TX_VOUT", [])}):
         val = values[ref]
         if not ref.startswith("U"):
@@ -4966,12 +4982,14 @@ def test_fib_fuse_margin_fires_on_an_unpriced_ic(nodes, values, params):
 
 
 def test_fib_fuse_margin_fires_on_a_low_supply(nodes, values, params):
-    """The supply's minimum at 4.95 V (5.0 V -1 %): +5V_FIB falls under the enable's 4.902 V."""
+    """The supply's minimum at 4.93 V: +5V_FIB falls to 4.890 V, under the enable's 4.902 V."""
     bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
-    bad["external_supply_5v"]["v_v"] = [4.95, 5.10]
-    lo = _fib_window(bad, params["plus5v_fib_budget"]["p5v_fib_max_ma"])[0]
+    bad["external_supply_5v"]["v_v"] = [4.93, 5.10]
+    i_max = params["plus5v_fib_budget"]["p5v_fib_max_ma"]
+    lo = _fib_window(bad, i_max)[0]
     bad["external_supply_5v"]["plus5v_fib_v"] = [round(lo, 3), 5.1]
-    with pytest.raises(AssertionError, match=r"under the reward enable's 4\.902 V trip top"):
+    bad["external_supply_5v"]["plus5v_fib_r1max_corner_v"] = round(_fib_window(bad, i_max, r1max=True)[0], 3)
+    with pytest.raises(AssertionError, match=r"\+5V_FIB falls to 4\.890 V, under the reward enable's 4\.902 V trip top"):
         _check_fib_fuse_margin(nodes, values, bad)
 
 
@@ -5173,3 +5191,76 @@ def test_audio_adc_backdrive_bounded(nodes, values, params):
 def test_audio_adc_backdrive_fires_on_a_small_series_resistor(nodes, values, params):
     with pytest.raises(AssertionError, match=r"R290: a 2\.\d\d V swing drives up to 2\d\.\d\d mA"):
         _check_audio_adc_backdrive(nodes, dict(values) | {"R290": "100"}, params)
+
+
+def _zth_c_per_w(table: dict, t_s: float) -> float:
+    """Single-pulse junction-to-ambient thermal impedance at t_s, log-log between the points
+    read off the datasheet's curve ({seconds: C/W}); outside them, refused."""
+    pts = sorted((float(k), v) for k, v in table.items())
+    assert pts[0][0] <= t_s <= pts[-1][0], f"{t_s} s is outside the table {pts}"
+    for (t0, z0), (t1, z1) in zip(pts, pts[1:]):
+        if t0 <= t_s <= t1:
+            f = math.log(t_s / t0) / math.log(t1 / t0) if t1 > t0 else 0.0
+            return math.exp(math.log(z0) + f * (math.log(z1) - math.log(z0)))
+    raise AssertionError("unreachable")
+
+
+def _check_fib_fet_survives_a_short(nodes, values, params) -> dict:
+    """Ruling 161 (e), the controller's ruling before review: Q9 survives a short on +5V_FIB
+    until F6 trips. Shorted, the source is at 0 V and so is the gate (R341 to DGND): VGS = 0, the
+    channel is off and the body diode carries the fault. Two points of F6's curve: its one
+    guaranteed time-to-trip (8 A, 0.1 s) and its trip current on the average curve (2.2 A,
+    2.6 s). At each, the current is within the diode's continuous rating, VSD is bounded by its
+    specified maximum at a higher current (it rises with current), and the junction rise is
+    that power times the single-pulse thermal impedance at that width, from the board's hottest
+    ambient to TJ(max), with short_margin_floor to spare."""
+    b = params["plus5v_fib_budget"]
+    fet = _fib_fet(nodes)
+    sec = FIB_FET_SECTIONS.get(values[fet])
+    assert sec, f"{fet} ({values[fet]}): no section in FIB_FET_SECTIONS"
+    q = params[sec]
+    fuse = _check_fib_branch_isolated_from_plus5v(nodes, values, params)["fuse"]
+    f = params[POLYFUSE_PARAMS[values[fuse]]]
+    ta = b["short_ambient_c"]
+    cases = (("F6's guaranteed trip", f["time_to_trip_test_a"], f["time_to_trip_s"]),
+             ("near F6's trip current", f["i_trip_a"], f["t_trip_at_i_trip_avg_s"]))
+    got = {}
+    for label, i_a, t_s in cases:
+        assert i_a <= q["is_max_a"], (
+            f"{fet} ({values[fet]}): {i_a:g} A in the body diode {label}, over its {q['is_max_a']:g} A continuous rating")
+        assert i_a <= q["vsd_max_at_a"], (
+            f"{fet} ({values[fet]}): VSD's maximum is given only to {q['vsd_max_at_a']:g} A, not {i_a:g} A ({label})")
+        rise = i_a * q["vsd_max_v"] * _zth_c_per_w(q["zth_ja_single_pulse_c_per_w"], t_s)
+        margin = (q["tj_max_c"] - ta) / rise
+        assert margin >= b["short_margin_floor"], (
+            f"{fet} ({values[fet]}): {label}, {i_a:g} A for {t_s:g} s raises the junction {rise:.0f} C "
+            f"from {ta:g} C: {margin:.2f}x to TJ(max) {q['tj_max_c']:g} C, under {b['short_margin_floor']}x")
+        got[label] = margin
+    assert q["short_soa_ok"] is True
+    assert q["short_margin"] == pytest.approx(min(got.values()), abs=0.01), f"[{sec}] short_margin is stale: {got}"
+    # Reported, not asserted: the steady fault current the diode carries at TJ(max) from the
+    # hottest ambient on its datasheet's 1 in^2 copper (a supply current limit between F6's hold
+    # and trip could hold a short there).
+    steady = (q["tj_max_c"] - ta) / (q["rth_ja_c_per_w"] * q["vsd_max_v"])
+    assert q["steady_short_max_a"] == pytest.approx(steady, abs=0.01), f"[{sec}] steady_short_max_a is stale: {steady:.2f}"
+    return got
+
+
+def test_fib_fet_survives_a_short(nodes, values, params):
+    got = _check_fib_fet_survives_a_short(nodes, values, params)
+    assert min(got.values()) >= 2.0
+
+
+def test_fib_fet_survives_a_short_fires_on_the_ao3401a(nodes, values, params):
+    """The part Task 6 first fitted: its body diode is rated 2 A continuous, and the fault is 8 A."""
+    with pytest.raises(AssertionError, match=r"Q9 \(AO3401A\): 8 A in the body diode F6's guaranteed trip, over its 2 A"):
+        _check_fib_fet_survives_a_short(nodes, dict(values) | {"Q9": "AO3401A"}, params)
+
+
+def test_fib_fet_survives_a_short_fires_without_thermal_margin(nodes, values, params):
+    """The SQD50P04-09L at a 150 C ambient: 25 C of headroom over a 36 C rise."""
+    bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
+    bad["plus5v_fib_budget"]["short_ambient_c"] = 150.0
+    with pytest.raises(AssertionError, match=r"F6's guaranteed trip, 8 A for 0\.1 s raises the junction 36 C from 150 C"):
+        _check_fib_fet_survives_a_short(nodes, values, bad)
+

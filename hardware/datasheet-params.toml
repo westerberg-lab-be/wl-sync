@@ -458,6 +458,10 @@ r_1max_ohm = 0.210               # at 20 C, one hour after a trip or reflow (120
 v_max_v = 8.0                    # 1206L110-C: 6.0
 time_to_trip_s = 0.10            # at 8.00 A (1206L110-C: 0.30)
 time_to_trip_test_a = 8.0
+# The average time-current curve's 1.1 A line at its 2.2 A trip current, read off the log plot:
+# about 2.6 s (Task 6, ruling 161 (e)). An average, not a maximum: time_to_trip_s at
+# time_to_trip_test_a is the one guaranteed point.
+t_trip_at_i_trip_avg_s = 2.6
 temp_range_c = [-40.0, 85.0]
 thickness_mm = [0.30, 0.60]      # "TH", thin profile; same 1206 length and width
 # The "Temperature Rerating" table's 1206L110TH row. Its columns are -40, -20, 0, 20, 40,
@@ -494,16 +498,17 @@ i_min_a = 1.2                    # at least: [plus5v_budget] 0.642 A + [plus5v_f
 # The rails that follow, V [min, max], reproduced by tests/hardware/test_netlist.py:
 #   +5V     = [5.05 - 0.446, 5.10 - 0.376]: drop at the rail's 0.643 A, F4 at R_min (the board's
 #             convention since rev A; the R_1max corner is below)
-#   +5V_FIB = [5.05 - 0.5435 A x (F6 R_min 0.040 + Q9 0.060 x 1.5 hot), 5.10]
+#   +5V_FIB = [5.05 - 0.5435 A x (F6 R_min 0.040 + Q9 [sqd50p04] 0.019 x 1.81 hot), 5.10]
 plus5v_v = [4.604, 4.724]
-plus5v_fib_v = [4.979, 5.1]
+plus5v_fib_v = [5.01, 5.1]
 # Reported, not designed to (as [plus5v_budget] reports F4's): for up to an hour after reflow or a
 # trip, a polyfuse may sit at its R_1max, 0.210 ohm ([polyfuse_1206l110thyr]). Then +5V can fall to
 # 5.05 - 0.42 - 0.643 x 0.210 = 4.495 V (under the AHCT 4.5 V by 5 mV, and under the enable's 4.594 V:
 # the reward is unavailable, dark, until the fuse recovers), and +5V_FIB to 5.05 - 0.5435 x (0.210 +
-# 0.090) = 4.887 V (under 4.902 V: likewise; over the HFBR parts' 4.75 V).
+# 0.034) = 4.917 V (over 4.902 V, by 15 mV: the reward stays available. With the AO3401A Q9 first
+# fitted, 0.090 ohm hot, it was 4.887 V, under it).
 plus5v_r1max_corner_v = 4.495
-plus5v_fib_r1max_corner_v = 4.887
+plus5v_fib_r1max_corner_v = 4.917
 # Brown-out residual (ruling 161, as the controller asked it recorded): the enable's +5V trip low
 # end, 4.466 V, is under the AHCT parts' 4.5 V minimum. In a brown-out that holds +5V between
 # 4.466 and 4.5 V, U10 runs under its recommended VCC while the enable is still released. With the
@@ -2756,11 +2761,14 @@ p5v_fib_max_ma = 546.81
 feeds = ["Task 6"]
 
 [ao3401a]
-# Rev B three-sided Task 6 (ruling 161): Q9, +5V_FIB's reverse-polarity protection, from F6's output
-# (drain) to +5V_FIB (source), gate through R341 10k to DGND. Read in the prefab copy the controller
-# supplied (2026-12-16); it is not in this repository.
+# Rev B three-sided Task 6 (ruling 161): Q9 as first fitted, REPLACED before review by [sqd50p04]
+# (2026-12-19): its body diode cannot carry a +5V_FIB short until F6 trips (the finding below).
+# Kept as the record, and as the part test_fib_fet_survives_a_short's control puts back.
+# Read in the prefab copy the controller supplied (2026-12-16); it is not in this repository.
 part = "Alpha & Omega AO3401A, 30 V P-channel MOSFET, SOT-23"
 mpn = "AO3401A"
+value = "AO3401A"
+channel = "P"
 document = "AOS AO3401A data sheet, Rev 3.1, December 2023"
 document_sha256 = "0d8e3261ae280e007b5837fff60c55142f2d92af71edc4d02aee6f7a760a785c"
 document_file = "aos-ao3401a/AO3401A.pdf"
@@ -2785,7 +2793,7 @@ is_max_a = 2.0                   # p.2, maximum body-diode continuous current
 rtheta_ja_c_per_w = [90.0, 125.0]   # p.1, t <= 10 s, steady state
 # p.3 Figure 10, single-pulse power rating junction to ambient, read off the log plot: about 13 W at
 # 10 ms, 3 to 4 W at 0.1 s, 1.7 W at 1 s.
-# THE SHORT-CIRCUIT FINDING (ruling 161, open): a short on +5V_FIB pulls the source to 0 V, so VGS is
+# THE SHORT-CIRCUIT FINDING (ruling 161 (e); resolved 2026-12-19 by replacing Q9 with [sqd50p04]): a short on +5V_FIB pulls the source to 0 V, so VGS is
 # 0 and the channel is off; the fault current flows in the body diode, at its VSD (0.7 V typical at
 # 1 A, more at 8 A). F6 guarantees only 0.10 s at 8 A ([polyfuse_1206l110thyr]): about 8 to 10 W for
 # 0.1 s, over Figure 10's 3 to 4 W, and over is_max_a. Near F6's 2.2 A trip current its average curve
@@ -2793,9 +2801,67 @@ rtheta_ja_c_per_w = [90.0, 125.0]   # p.1, t <= 10 s, steady state
 # trip would hold the diode there indefinitely. The AO3401A does not survive a hard short on
 # +5V_FIB until F6 trips. Fixing it needs a part with a body diode rated for F6's let-through (a
 # DPAK PFET; the controller decides, ruling 161), or a different protection. Steady state it is
-# fine: 0.5435 A^2 x 0.090 ohm = 27 mW.
+# fine: 0.5435 A^2 x 0.090 ohm = 27 mW. test_fib_fet_survives_a_short stops it at is_max_a.
 short_soa_ok = false
 stock = "DigiKey 354,294, Active (2026-12-16); Newark not listed"
+feeds = ["Task 6", "ruling 161"]
+
+[sqd50p04]
+# Rev B three-sided Task 6, fix before review (ruling 161 (e), 2026-12-19): Q9, +5V_FIB's reverse-
+# polarity PFET, from F6's output (drain, the tab) to +5V_FIB (source), gate through R341 10k to
+# DGND. Replaces [ao3401a]. Read in the prefab copy the controller supplied (2026-12-19); it is
+# not in this repository.
+part = "Vishay Siliconix SQD50P04-09L, automotive 40 V P-channel MOSFET, TO-252 (DPAK)"
+mpn = "SQD50P04-09L-GE3"         # p.1, Ordering Information (DigiKey lists it as SQD50P04-09L_GE3)
+value = "SQD50P04-09L"
+channel = "P"
+document = "Vishay SQD50P04-09L, Document Number 65018, S11-2065-Rev. C, 24-Oct-11 (package outline 64424, 12-May-2025)"
+document_sha256 = "3aa78ea77de10ca6ff373fbc379442cecbce60d4bfc63dbd11b96c6c771dba05"
+document_file = "vishay-sqd50p04/sqd50p04.pdf"
+# Pins (p.1, TO-252 top view): G, D, S left to right, "Drain Connected to Tab"; the centre lead is a
+# stub (the outline's L4). KiCad Transistor_FET:Q_PMOS_GDS (1 G, 2 D, 3 S) on
+# Package_TO_SOT_SMD:TO-252-2: pads 1 and 3 are the outer leads, pad 2 the tab. The p.1 symbol
+# draws the body diode with its anode at D and its cathode at S: drain to the supply blocks a
+# reversed supply, as [ao3401a] did.
+pins = { G = "1", D = "2", S = "3" }
+vds_max_v = -40.0                # p.1, Absolute Maximum Ratings
+vgs_max_v = 20.0                 # p.1, +-20 V; +5V_FIB puts at most 5.10 V across it
+vgs_th_v = [-2.5, -1.5]          # p.2, ID = -250 uA
+rds_on_max_ohm_vgs_10v = 0.0094  # p.2, 25 C
+rds_on_max_ohm_vgs_10v_175c = 0.017   # p.2, TJ = 175 C
+rds_on_max_ohm_vgs_4v5 = 0.019   # p.2, ID = -14 A, 25 C; +5V_FIB puts |VGS| at 4.98 V or more
+# [engineering judgment] the 175 C row's ratio at -10 V (0.017 / 0.0094 = 1.81; the normalized
+# RDS(on)-vs-TJ curve gives about 1.74 at 175 C) applied to the -4.5 V row: 0.0344 ohm hot.
+rds_hot_factor = 1.81
+is_max_a = 50.0                  # p.1, Continuous Source Current (Diode Conduction), package limited
+ism_max_a = 200.0                # p.2, pulsed
+vsd_max_v = 1.5                  # p.2, IF = -50 A, VGS = 0, maximum (0.95 typical)
+# [engineering judgment] VSD rises with current, so 1.5 V bounds it at every current to 50 A; the
+# typical Source-Drain Diode Forward Voltage curve gives about 0.8 V at 8 A and 0.72 V at 2.2 A, 25 C.
+vsd_max_at_a = 50.0
+tj_max_c = 175.0                 # p.1
+rth_ja_c_per_w = 50.0            # p.1, PCB mount on 1" square FR-4 (the thermal note: 2 oz copper)
+# Normalized Thermal Transient Impedance, Junction-to-Ambient, the single-pulse curve, read off the
+# log plot at 300 dpi and rounded up, times rth_ja_c_per_w: 0.06 at 0.1 s, 0.18 at 1 s, 0.25 at
+# 2.6 s, 0.35 at 10 s. Valid on the datasheet's 1 in^2 board.
+zth_ja_single_pulse_c_per_w = { "0.1" = 3.0, "1" = 9.0, "2.6" = 12.5, "10" = 17.5 }
+# TO-252AA outline (doc 64424, mm): b 0.64-0.88 lead width, b3 4.95-5.46 tab width, D1 >= 4.10 tab
+# length, e1 4.56 outer-lead pitch, L 1.40-1.78 foot, H 9.40-10.41 overall. KiCad's TO-252-2 pads
+# (1.2 x 2.2 leads at +-2.28, 5.8 x 6.4 tab) cover them; check_footprint_geometry checks it.
+outline_mm = { b_max = 0.88, b3_max = 5.46, d1_min = 4.10, e1 = 4.56, l_max = 1.78, h_max = 10.41 }
+# The short (ruling 161 (e)): VGS = 0, the body diode carries F6's fault, from [plus5v_fib_budget]
+# short_ambient_c 85 C to TJ(max) 175 C:
+#   F6's guaranteed trip, 8 A for 0.10 s:    8 x 1.5 = 12 W x 3.0 C/W = 36 C:  2.50x
+#   near F6's trip current, 2.2 A for 2.6 s: 2.2 x 1.5 = 3.3 W x 12.5 C/W = 41 C: 2.18x
+# Both well within is_max_a. test_fib_fet_survives_a_short reproduces them.
+short_soa_ok = true
+short_margin = 2.18
+# Outside the two points (reported, ruling 161 (e)): a supply that current-limits between F6's hold
+# and trip could hold a short indefinitely. At VSD's 1.5 V bound and rth_ja_c_per_w the diode then
+# reaches TJ(max) at (175 - 85) / (50 x 1.5) = 1.20 A (1.87 A from 35 C); at the typical VSD, about
+# 2.4 A. Both need the datasheet's 1 in^2 of 2 oz copper on the drain tab (constraints.md section 13).
+steady_short_max_a = 1.2
+stock = "DigiKey SQD50P04-09L_GE3: 4,883 (13,766 across packagings), Active (2026-12-19); Newark: not listed (its SUD50P04-09L-E3, 29X0563, no longer stocked)"
 feeds = ["Task 6", "ruling 161"]
 
 [plus5v_fib_budget]
@@ -2836,6 +2902,13 @@ f6_margin = 1.776               # 0.965 / 0.54348
 # With the fiber branch off, the RP2350's fail-safe pads on I2C may lower the bus's high level by
 # at most this [engineering judgment]; 2 x 1 uA into 2.2k is 2.2 mV.
 i2c_leak_drop_max_mv = 10.0
+# Q9's part (fix before review, ruling 161 (e)): its RDS(on) sets +5V_FIB's window, and its body
+# diode must carry a +5V_FIB short until F6 trips. short_ambient_c is the board's hottest ambient
+# ([yageo_ac2010] board_ambient_max_c) [engineering judgment]; short_margin_floor allows for curves
+# read off log plots [engineering judgment].
+fet_section = "sqd50p04"
+short_ambient_c = 85.0
+short_margin_floor = 1.5
 feeds = ["Task 6", "ruling 161", "[external_supply_5v]", "[m12_inlet]"]
 
 [ni_x_ai]

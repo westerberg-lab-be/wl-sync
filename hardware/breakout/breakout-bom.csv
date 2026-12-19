@@ -126,7 +126,7 @@
 "J60","SM03B-SRSS-TB","Connector_JST:JST_SH_SM03B-SRSS-TB_1x03-1MP_P1.00mm_Horizontal","SM03B-SRSS-TB(LF)(SN)","JST","1"
 "L2","3.3uH","Inductor_SMD:L_Murata_DFE201610P","AOTA-B201610S3R3-101-T","Abracon","1"
 "Q1-Q4,Q7,Q8","AO3400A","Package_TO_SOT_SMD:SOT-23","AO3400A","Alpha & Omega","6"
-"Q9","AO3401A","Package_TO_SOT_SMD:SOT-23","AO3401A","Alpha & Omega","1"
+"Q9","SQD50P04-09L","Package_TO_SOT_SMD:TO-252-2","SQD50P04-09L-GE3","Vishay Siliconix","1"
 "R280","33","Resistor_SMD:R_0603_1608Metric","","",""
 "R281,R282,R290,R295","1k","Resistor_SMD:R_0603_1608Metric","","",""
 "R283-R285,R296-R298","10k","Resistor_SMD:R_0603_1608Metric","","",""

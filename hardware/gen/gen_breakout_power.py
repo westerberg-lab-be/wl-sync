@@ -1250,8 +1250,11 @@ def _place_rail_test_points(sch, refs):
 FIB_FUSE_REF, FIB_FUSE_VALUE = "F6", "1206L110-C"   # the F4 part, [polyfuse_1206l110thyr]
 FIB_Q_REF, FIB_R_REF, FIB_TP_REF = "Q9", "R341", "TP24"
 FIB_Q_SYMBOL, FIB_Q_VALUE, FIB_Q_FOOTPRINT = (
-    "Q_PMOS_GSD", "AO3401A", "Package_TO_SOT_SMD:SOT-23")
-FIB_Q_PINS = {"G": "1", "S": "2", "D": "3"}         # [ao3401a] pins (AOS Rev 3.1, SOT-23 pinout)
+    "Q_PMOS_GDS", "SQD50P04-09L", "Package_TO_SOT_SMD:TO-252-2")
+# [sqd50p04] pins (Vishay 65018 Rev. C p.1, TO-252 top view "G D S", drain connected to the tab):
+# the footprint's pad 2 is the tab; the centre lead is a stub with no pad. Task 6's fix before
+# review replaced the AO3401A, whose body diode could not carry a +5V_FIB short until F6 trips.
+FIB_Q_PINS = {"G": "1", "D": "2", "S": "3"}
 FIB_R_VALUE = "10k"
 FIB_FUSED_NET, FIB_GATE_NET, FIB_RAIL = "P5_FIB_FUSED", "P5_FIB_G", "+5V_FIB"
 X_FIB, Y_FIB = GRID(45), GRID(380)
