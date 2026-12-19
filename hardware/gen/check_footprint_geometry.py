@@ -877,7 +877,7 @@ def self_test_afbr_housing_far(params: dict) -> str:
 #    with the hub's HFBR-1414TZ, Task 5b item 3): Yageo AC2010 on R_2010_5025Metric
 #    ([yageo_ac2010], p.4 Table 1; fix round 2 cont.)
 # ---------------------------------------------------------------------------
-AC2010_REFS = ("R301", "R322", "R324")
+AC2010_REFS = ("R301", "R322", "R324", "R346")   # R346: the spare ST Tx's, DNP (Task 5b item 4)
 
 
 def _ac2010_pads_fit(params: dict, pads: list[Pad], where: str) -> str:

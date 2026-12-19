@@ -138,6 +138,8 @@ MCU_GPIO = {
     6: "MCU_HEARTBEAT",                                # the sentinel gate's heartbeat (fix round 2)
     # Task 5b items 2 and 6 (ruling 162 (c)): through U108 (SN74LVC541A on +3V3_FIB).
     3: "RWD_AVAIL_MCU",                                # reward available (RWD_TX_VOUT), read over I2C by the CM5
+    # Task 5b item 4 (ruling 162 (e)): the spare fiber positions, all DNP; FT GPIOs (p.1335).
+    9: "SPARE_VL_TX", 14: "SPARE_VL_RX", 15: "SPARE_ST_TX", 23: "SPARE_ST_RX",
     7: "PD1_EDGE_MCU", 8: "PD2_EDGE_MCU",              # the PD edge receivers' DATA (LOW = light)
 }
 MCU_GPIO_PIN = {0: "2", 1: "3", 2: "4", 3: "5", 4: "7", 5: "8", 6: "9", 7: "10", 8: "12",
@@ -218,7 +220,7 @@ def C(sch, row, value, n1, n2, fp=FP_C):
 # ---------------------------------------------------------------------------
 def st_transmitter(sch: Sch, x: float, y: float, ref: str, in_net: str, r_ref: str, r_value: str,
                    *, vcc: str = P5, gnd: str = DGND, gate_pulldown: str = "100k",
-                   enables: tuple[str, ...] = ()) -> list[str]:
+                   enables: tuple[str, ...] = (), dnp: bool = False) -> list[str]:
     """An HFBR-1414TZ at (x, y) lit by `in_net` (ruling 159 (h); [hfbr_1414tz]).
 
     vcc -> r_ref (r_value) -> anode (pins 2, 6, 7; net `{ref}_A`); cathode (pin 3, `{ref}_K`)
@@ -231,32 +233,35 @@ def st_transmitter(sch: Sch, x: float, y: float, ref: str, in_net: str, r_ref: s
     `enables` (Task 5, ruling 160): one more AO3400A per net, in series below the switch
     (drain on the one above, source on the next; the last source on gnd), each gated by its
     net. The LED then lights only while the switch AND every enable conduct. They take the
-    next Q refs, in order. Returns the Q refs, the switch first."""
+    next Q refs, in order. Returns the Q refs, the switch first.
+
+    `dnp` (Task 5b item 4): the transmitter, its resistor, MOSFET(s) and pull-down all unfitted,
+    a spare position wired as the fitted ones are."""
     if not gate_pulldown:    # before anything is placed, so a refused call leaves the sheet alone
         raise ValueError(f"{ref}: st_transmitter's gate pull-down is mandatory (ruling 159 (h))")
     x, y = GRID(x), GRID(y)
-    pins = sch.place("wl-sync", "HFBR-1414TZ", ref, "HFBR-1414TZ", x, y, footprint=FP_ST_TX)
+    pins = sch.place("wl-sync", "HFBR-1414TZ", ref, "HFBR-1414TZ", x, y, footprint=FP_ST_TX, dnp=dnp)
     for num in ("2", "6", "7"):
         lbl(sch, x, y, pins, num, f"{ref}_A")
     lbl(sch, x, y, pins, "3", f"{ref}_K")
     for num in ("1", "4", "5", "8"):
         lbl(sch, x, y, pins, num, gnd)
     rx, ry = GRID(x - 22.86), GRID(y - 15.24)
-    two_pin(sch, "Device", "R", "R", r_value, rx, ry, vcc, f"{ref}_A", FP_R2010, ref=r_ref)
+    two_pin(sch, "Device", "R", "R", r_value, rx, ry, vcc, f"{ref}_A", FP_R2010, ref=r_ref, dnp=dnp)
     qx, qy = GRID(x - 22.86), GRID(y + 12.7)
     q = sch.next_ref("Q")
-    qp = sch.place("Transistor_FET", "Q_NMOS_GSD", q, "AO3400A", qx, qy, footprint=FP_SOT23)
+    qp = sch.place("Transistor_FET", "Q_NMOS_GSD", q, "AO3400A", qx, qy, footprint=FP_SOT23, dnp=dnp)
     lbl(sch, qx, qy, qp, "1", in_net)
     lbl(sch, qx, qy, qp, "3", f"{ref}_K")
     below = [f"{ref}_S{i + 1}" for i in range(len(enables))] + [gnd]
     lbl(sch, qx, qy, qp, "2", below[0])
     two_pin(sch, "Device", "R", "R", gate_pulldown, GRID(qx - 12.7), GRID(qy + 2.54),
-            in_net, gnd, FP_R)
+            in_net, gnd, FP_R, dnp=dnp)
     qs = [q]
     for i, en in enumerate(enables):
         ex, ey = qx, GRID(qy + 12.7 * (i + 1))
         qe = sch.next_ref("Q")
-        ep = sch.place("Transistor_FET", "Q_NMOS_GSD", qe, "AO3400A", ex, ey, footprint=FP_SOT23)
+        ep = sch.place("Transistor_FET", "Q_NMOS_GSD", qe, "AO3400A", ex, ey, footprint=FP_SOT23, dnp=dnp)
         lbl(sch, ex, ey, ep, "1", en)
         lbl(sch, ex, ey, ep, "3", below[i])
         lbl(sch, ex, ey, ep, "2", below[i + 1])
@@ -981,10 +986,36 @@ def _task5b_hub_link(sch: Sch, refs: dict) -> None:
           GRID(38.1), GRID(355.6))
 
 
+def _task5b_spares(sch: Sch, refs: dict) -> None:
+    """Item 4 (ruling 162 (e)): one spare of each fiber part on a spare U78 FT GPIO, wired as the
+    fitted ones are, every part of it DNP ("spare, DNP"). Unfitted, a spare net holds only U78's
+    pad, which from reset has its input buffer off and its pull-down on (PADS_BANK0, p.713)."""
+    x0, y0 = 1016.0, 152.4
+    refs["spare_vl_tx"] = sch.next_ref("U")
+    afbr_tx(sch, x0, y0, refs["spare_vl_tx"], "SPARE_VL_TX", dnp=True)
+    refs["spare_vl_rx"] = sch.next_ref("U")
+    afbr_rx(sch, x0, y0 + 76.2, refs["spare_vl_rx"], "SPARE_VL_RX", dnp=True)
+    refs["spare_st_tx"] = sch.next_ref("U")
+    st_transmitter(sch, x0, y0 + 152.4, refs["spare_st_tx"], "SPARE_ST_TX", sch.next_ref("R"),
+                   LED_DRIVE_OHMS, dnp=True)
+    refs["spare_st_rx"] = sch.next_ref("U")
+    st_receiver(sch, x0, y0 + 228.6, refs["spare_st_rx"], "SPARE_ST_RX", None, "470", P3, dnp=True)
+    for i, ref in enumerate((refs["spare_vl_tx"], refs["spare_vl_rx"])):
+        sch.power_flag(f"{ref}_VCC", GRID(139.7 + i * 12.7), GRID(25.4))
+    notes(sch, ['Task 5b item 4 (ruling 162 (e)): spare fiber positions, spare, DNP (every part below).',
+                f'{refs["spare_vl_tx"]} AFBR-1624Z on SPARE_VL_TX (GPIO9), {refs["spare_vl_rx"]} AFBR-2624Z on '
+                f'SPARE_VL_RX (GPIO14),',
+                f'{refs["spare_st_tx"]} HFBR-1414TZ on SPARE_ST_TX (GPIO15), {refs["spare_st_rx"]} HFBR-2412TZ on '
+                f'SPARE_ST_RX (GPIO23).',
+                'Unfitted, each line is U78 pad only: input off, pull-down on from reset (RP2350 p.713).'],
+          GRID(x0 - 38.1), GRID(y0 - 30.48))
+
+
 def _task5b(sch: Sch, refs: dict) -> None:
     with sch.ref_window(TASK5B_REF_START):
         _task5b_mcu_taps(sch, refs)
         _task5b_hub_link(sch, refs)
+        _task5b_spares(sch, refs)
 
 
 def build() -> tuple[Sch, dict]:

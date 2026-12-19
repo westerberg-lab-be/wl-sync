@@ -130,6 +130,14 @@ IC_PINS: dict[str, tuple[str, dict[str, str | None]]] = {
     "SW1": ("B3U-1000P", {"1": "MCU_BOOTSEL", "2": "DGND"}),
     "L2": ("3.3uH", {"1": "MCU_VREG_LX", "2": "+1V1_FIB"}),
 }
+# Task 5b item 4 (ruling 162 (e)): the spare positions, every part DNP, wired as the fitted ones.
+IC_PINS.update({
+    "U111": ("AFBR-1624Z", {"1": "U111_VCC", "2": NC, "3": "DGND", "4": "SPARE_VL_TX", "5": "DGND", "8": "DGND"}),
+    "U112": ("AFBR-2624Z", {"1": "SPARE_VL_RX", "2": "DGND", "3": "U112_VCC", "4": "DGND", "5": "DGND", "8": "DGND"}),
+    "U113": ("HFBR-1414TZ", {"1": "DGND", "2": "U113_A", "3": "U113_K", "4": "DGND", "5": "DGND", "6": "U113_A", "7": "U113_A", "8": "DGND"}),
+    "U114": ("HFBR-2412TZ", {"1": "DGND", "2": "+5V_FIB", "3": "DGND", "4": "DGND", "5": "DGND", "6": "SPARE_ST_RX", "7": "DGND", "8": "DGND"}),
+    "Q11": ("AO3400A", {"1": "SPARE_ST_TX", "2": "DGND", "3": "U113_K"}),
+})
 IC_PINS_T5B_BURNED = ("U84", "U86", "Q1")   # Task 5b item 3: must not reappear
 
 # RP2350 datasheet p.14 (QFN-60, RP2354A). GPIO map (ruling 159 (d)): GPIO0-2 the links (PIO),
@@ -142,6 +150,7 @@ _MCU_GPIO = {
     16: "DAC_MISO", 17: "DAC_CS0", 18: "DAC_SCLK", 19: "DAC_MOSI", 20: "DAC_CS1", 21: "DAC_FAULT", 22: "DAC_LDAC",
     6: "MCU_HEARTBEAT",        # fix round 2: the sentinel gate's heartbeat
     3: "RWD_AVAIL_MCU", 7: "PD1_EDGE_MCU", 8: "PD2_EDGE_MCU",   # Task 5b items 2, 6 (U108)
+    9: "SPARE_VL_TX", 14: "SPARE_VL_RX", 15: "SPARE_ST_TX", 23: "SPARE_ST_RX",   # Task 5b item 4, DNP
 }
 _MCU_GPIO_PIN = {
     0: "2", 1: "3", 2: "4", 3: "5", 4: "7", 5: "8", 6: "9", 7: "10", 8: "12", 9: "13", 10: "14",
@@ -194,6 +203,20 @@ PASSIVES: dict[str, tuple[str, set[str]]] = {
     "C245": ("10uF", {"U110_VCC", "DGND"}),
     "C246": ("100nF", {"U110_VCC", "DGND"}),
     "C247": ("10uF", {"+3V3_FIB", "DGND"}),
+    # Task 5b item 4: the spares' networks, DNP, as the fitted equivalents above and in Task 5.
+    "L5": ("1uH", {"+3V3_FIB", "U111_VCC"}),
+    "C248": ("10uF", {"U111_VCC", "DGND"}),
+    "C249": ("100nF", {"U111_VCC", "DGND"}),
+    "C250": ("10uF", {"+3V3_FIB", "DGND"}),
+    "R345": ("4.7k", {"SPARE_VL_TX", "DGND"}),
+    "L6": ("1uH", {"+3V3_FIB", "U112_VCC"}),
+    "C251": ("10uF", {"U112_VCC", "DGND"}),
+    "C252": ("100nF", {"U112_VCC", "DGND"}),
+    "C253": ("10uF", {"+3V3_FIB", "DGND"}),
+    "R346": ("43", {"+5V_FIB", "U113_A"}),
+    "R347": ("100k", {"SPARE_ST_TX", "DGND"}),
+    "C254": ("100nF", {"+5V_FIB", "DGND"}),
+    "R348": ("470", {"SPARE_ST_RX", "+3V3_FIB"}),
     "C188": ("15pF C0G", {"MCU_XIN", "DGND"}),
     "C189": ("15pF C0G", {"MCU_XOSC", "DGND"}),
     "C194": ("150nF", {"DAC0_REFIO", "AGND"}),            # SLASEH2A p.4

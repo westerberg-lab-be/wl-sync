@@ -2346,6 +2346,16 @@ rpd_kohm = [36.0, 113.0]         # Table 1683 p.1337, IOVDD = 3.3 V: the pads' p
 # datasheet gives no injection current limit: the limit is these voltages (Task 5b items 2, 4, 6).
 # Output (Table 1683, p.1336, IOVDD 3.3 V): VOH >= 2.62 V at IOH = the selected drive, 2/4/8/12 mA;
 # the pads reset to 4 mA (Table 1673, p.1331). The hub transmitter's Data In loads GPIO0 (Task 5b item 3).
+# Pad reset state (PADS_BANK0 GPIOn registers, e.g. Table 898, PDF p.713 = printed 712; every GPIO's
+# reads the same): ISO 1, OD 0, IE 0 (input buffer off), DRIVE 4 mA, PUE 0, PDE 1 (pull-down on),
+# SCHMITT 1. A pad nothing drives therefore sits at 0 V on RPD and toggles nothing. RP2350-E9
+# (Appendix D.5.1, printed p.1358, stepping A2 only; fixed in A3, C.2.1 printed p.1349; the
+# RP2354A's stepping is not pinned by this BOM): with IE set, a pad between VIL and VIH
+# sources about 120 uA and the pull-down cannot hold it low; with IE clear (the reset state) the
+# pull-down works. So an undriven pad must keep IE clear, or carry an external pull of 8.2 kohm or
+# less (Task 5b item 4: the spare fiber lines).
+pad_reset = { ISO = 1, IE = 0, PUE = 0, PDE = 1, DRIVE_MA = 4 }
+e9_pull_max_kohm = 8.2
 voh_min_v = 2.62
 drive_default_ma = 4.0
 vpin_abs_over_iovdd_v = 0.5
@@ -3278,6 +3288,32 @@ oversample = 6
 sample_after_edge = 3
 margin_ns = 3.28
 margin_floor_ns = 0.0
+feeds = ["Task 5b"]
+
+[fiber_spares]
+# Rev B three-sided Task 5b item 4 (2026-12-19, ruling 162 (e)): spare fiber positions on spare U78 FT
+# GPIOs, wired as their fitted equivalents and every part DNP ("spare, DNP"): U111 AFBR-1624Z on
+# SPARE_VL_TX (GPIO9) with L5, C248-C250 and R345; U112 AFBR-2624Z on SPARE_VL_RX (GPIO14) with L6,
+# C251-C253; U113 HFBR-1414TZ on SPARE_ST_TX (GPIO15) with R346 (43 ohm), Q11 and R347; U114
+# HFBR-2412TZ on SPARE_ST_RX (GPIO23) with C254 and R348 (470 ohm to +3V3_FIB). Unfitted, each spare
+# line is U78's pad alone: from reset its input buffer is off and its pull-down on ([rp2350]
+# pad_reset), so it neither floats nor toggles. Firmware obligation: leave a spare pad at reset
+# (IE clear) until its part is fitted; RP2350-E9 then cannot arise (p.1358).
+# [plus5v_fib_budget] leaves these refs out: they are not fitted. Fitting all of them adds, at
+# most, U111 31 + U112 30 mA on +3V3_FIB and the R348 pull-up's 7.2 mA, U113's LED (89.1 mA) and
+# U114's 10 mA on +5V_FIB: see test_fib_spares_fitted for what that does to F6 and +5V_FIB.
+# All four fitted: +3V3_FIB 107.59 / 201.78 mA, +5V_FIB 495.88 / 662.47 mA, F6 at 1.457x -- under
+# [plus5v_fib_budget] f6_margin_floor 1.5 -- and +5V_FIB's R_1max corner 4.738 V, still over the
+# reward enable's 4.717 V trip top. So fitting every spare needs F6 re-rated or the budget re-ruled;
+# fitting the ST transmitter alone leaves 1.65x, the VL pair alone 1.73x, the ST receiver alone
+# 1.87x (ruling 162 (e)).
+all_fitted_p5v_fib_max_ma = 662.47
+all_fitted_f6_margin = 1.457
+all_fitted_r1max_corner_v = 4.738
+refs = ["U111", "L5", "C248", "C249", "C250", "R345", "U112", "L6", "C251", "C252", "C253",
+        "U113", "R346", "Q11", "R347", "U114", "C254", "R348"]
+gpio = { SPARE_VL_TX = 9, SPARE_VL_RX = 14, SPARE_ST_TX = 15, SPARE_ST_RX = 23 }
+gpio_left = [24, 25]             # FT spares after item 4; GPIO26-29 are ADC pins, not FT (p.1335)
 feeds = ["Task 5b"]
 
 [mcu_status_inputs]

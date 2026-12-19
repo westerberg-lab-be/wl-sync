@@ -3040,3 +3040,133 @@ def test_afbr_hub_link_fires_on_a_rail_too_low(nets, values, params):
     bad["st_rx_pullups"]["rail_v"] = dict(bad["st_rx_pullups"]["rail_v"]) | {"+3V3_FIB": [3.10, 3.365]}
     with pytest.raises(AssertionError, match=r"\+3V3_FIB 3\.1-3\.365 V \(less 1\.9 mV in the 1 uH\) is outside"):
         _check_afbr_hub_link(nets, values, bad)
+
+
+# --- Task 5b item 4: the spare fiber positions, DNP ---------------------------------------------
+BOOTH_SHEET = REPO / "hardware" / "breakout" / "sheets" / "booth-fiber.kicad_sch"
+SPARES = {   # net -> (U78 GPIO, part)
+    "SPARE_VL_TX": (9, "AFBR-1624Z"), "SPARE_VL_RX": (14, "AFBR-2624Z"),
+    "SPARE_ST_TX": (15, TX_VALUE), "SPARE_ST_RX": (23, RX_VALUE),
+}
+SUPPLY_NETS = {"DGND", "AGND", "+3V3_FIB", "+5V_FIB"}
+TASK5_DNP = {"U95", "C229"}     # Task 5's reserved behaviour frame-time receiver (ruling 160 (a))
+
+
+def _sheet_dnp_refs(text: str) -> set[str]:
+    out = set()
+    for m in re.finditer(r'\n\t\(symbol\n\t\t\(lib_id "[^"]+"\)(.*?)\(property "Reference" "([^"]+)"', text, re.S):
+        if "(dnp yes)" in m.group(1):
+            out.add(m.group(2))
+    return out
+
+
+@pytest.fixture(scope="module")
+def dnp_refs() -> set[str]:
+    return _sheet_dnp_refs(BOOTH_SHEET.read_text())
+
+
+def _spare_network(nets, pm, values, net: str, part: str, mcu: str) -> tuple[set[str], set[str]]:
+    """Everything on the spare line and behind it, U78 aside: walked over non-supply nets (the
+    spare net, a VCC node, an LED's anode and cathode nets). The spare part itself is walked
+    through; any other IC met is returned as foreign and not walked."""
+    seen, todo, foreign = set(), [net], set()
+    done_nets = set()
+    while todo:
+        n = todo.pop()
+        if n in done_nets or n in SUPPLY_NETS or n.startswith("unconnected-"):
+            continue
+        done_nets.add(n)
+        for r, _p, _f in nets[n]:
+            if r == mcu or r in seen or r in foreign:
+                continue
+            if r.startswith("U") and values.get(r) != part:
+                foreign.add(r)
+                continue
+            seen.add(r)
+            todo.extend(pm[r].values())
+    return seen, foreign
+
+
+def _check_fiber_spares(nets, values, params, dnp: set[str]) -> dict:
+    """Item 4 (ruling 162 (e)): one AFBR-1624Z, one AFBR-2624Z, one HFBR-1414TZ and one HFBR-2412TZ
+    wired to spare U78 GPIOs as their fitted equivalents are, every part and its network DNP. With
+    nothing fitted a spare net holds only U78's pad: from reset that pad has its input buffer off
+    and its pull-down on ([rp2350] pad_reset, PADS_BANK0 Table 898 p.713), so it neither floats nor
+    toggles, and with IE clear RP2350-E9 (p.1358) does not arise."""
+    pm = _pinmap(nets)
+    rp, sp = params["rp2350"], params["fiber_spares"]
+    mcu = _one(values, MCU_VALUE)
+    assert rp["pad_reset"]["IE"] == 0 and rp["pad_reset"]["PDE"] == 1 and rp["pad_reset"]["PUE"] == 0, (
+        f"[rp2350] pad_reset {rp['pad_reset']}: an unfitted spare line rests on IE 0, PDE 1, PUE 0")
+    found: set[str] = set()
+    used = {g for n, (g, _v) in SPARES.items()}
+    for net, (gpio, part) in SPARES.items():
+        assert net in nets, f"{net}: no such net"
+        got = _gpio_of(nets, values, net)
+        assert got == gpio and gpio <= rp["ft_gpio_max"], f"{net}: on GPIO{got}, expected the FT GPIO{gpio}"
+        net_parts, foreign = _spare_network(nets, pm, values, net, part, mcu)
+        assert not foreign, f"{net}: {sorted(foreign)} read or drive the spare line"
+        parts = [r for r in net_parts if values.get(r) == part]
+        assert len(parts) == 1, f"{net}: {len(parts)} {part}"
+        live = sorted(r for r in net_parts if r not in dnp)
+        assert not live, f"{net}: {live} fitted; a spare and its whole network are DNP"
+        found |= net_parts
+    # The walk cannot reach a rail-side capacitor (C250, C253, C254: both its ends on supplies), so
+    # the list is checked against the sheet's DNP flags too: every DNP part but Task 5's U95 and
+    # C229 is a spare's, and every part the walk found is on the list.
+    assert found <= set(sp["refs"]), f"[fiber_spares] refs lack {sorted(found - set(sp['refs']))}"
+    assert set(sp["refs"]) == dnp - TASK5_DNP, (
+        f"[fiber_spares] refs {sorted(set(sp['refs']) ^ (dnp - TASK5_DNP))} differ from the sheet's DNP parts")
+    rest = set(sp["refs"]) - found
+    assert all(r.startswith("C") and set(pm[r].values()) <= SUPPLY_NETS for r in rest), rest
+    assert len(used) == 4 and not used & set(sp["gpio_left"]), "a spare GPIO is reused"
+    # As their fitted equivalents are: the AFBR pair through Figure 2's filter; the ST Tx with its
+    # drive, MOSFET and gate pull-down; the ST Rx with its pull-up to U78's rail and its 100 nF.
+    vl_tx = [r for r, _p, _f in nets["SPARE_VL_TX"] if values.get(r) == "AFBR-1624Z"][0]
+    vl_rx = [r for r, _p, _f in nets["SPARE_VL_RX"] if values.get(r) == "AFBR-2624Z"][0]
+    _afbr_supply(nets, pm, values, params["afbr_1624z"], vl_tx, "+3V3_FIB")
+    _afbr_supply(nets, pm, values, params["afbr_2624z"], vl_rx, "+3V3_FIB")
+    (pd,) = _bridge(nets, pm, "SPARE_VL_TX", "DGND")
+    assert values[pd] == params["afbr_1624z"]["data_in_pulldown"]
+    _check_st_tx(nets, values, params, "SPARE_ST_TX")
+    st_rx = [r for r, _p, _f in nets["SPARE_ST_RX"] if values.get(r) == RX_VALUE][0]
+    rx = params["hfbr_2412tz"]
+    assert pm[st_rx][rx["vcc_pin"]] == "+5V_FIB"
+    (pu,) = _bridge(nets, pm, "SPARE_ST_RX", "+3V3_FIB")
+    assert _ohms(values[pu]) == rx["pullup_ohms"], f"SPARE_ST_RX: pull-up {values[pu]}"
+    return {"refs": found}
+
+
+def test_fiber_spares(nets, values, params, dnp_refs):
+    got = _check_fiber_spares(nets, values, params, dnp_refs)
+    assert len(got["refs"]) >= 4
+
+
+def test_fiber_spares_fire_on_a_fitted_part(nets, values, params, dnp_refs):
+    """The spare ST receiver's pull-up fitted: a live part in a spare network."""
+    pm = _pinmap(nets)
+    (pu,) = _bridge(nets, pm, "SPARE_ST_RX", "+3V3_FIB")
+    with pytest.raises(AssertionError, match=rf"SPARE_ST_RX: \['{pu}'\] fitted"):
+        _check_fiber_spares(nets, values, params, dnp_refs - {pu})
+
+
+def test_fiber_spares_fire_on_a_shared_line(nets, values, params, dnp_refs):
+    """A spare line also wired to the gate's one-shot (U90 pin 2)."""
+    bad = dict(nets)
+    bad["SPARE_VL_RX"] = list(nets["SPARE_VL_RX"]) + [("U90", "2", "B")]
+    with pytest.raises(AssertionError, match=r"SPARE_VL_RX: \['U90'\] read or drive the spare line"):
+        _check_fiber_spares(bad, values, params, dnp_refs)
+
+
+def test_fiber_spares_fire_on_a_pulled_up_pad(nets, values, params, dnp_refs):
+    """A pad whose reset state were pull-up: the check rests on PDE = 1, PUE = 0."""
+    bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
+    bad["rp2350"]["pad_reset"] = dict(bad["rp2350"]["pad_reset"]) | {"PUE": 1, "PDE": 0}
+    with pytest.raises(AssertionError, match=r"an unfitted spare line rests on IE 0, PDE 1, PUE 0"):
+        _check_fiber_spares(nets, values, bad, dnp_refs)
+
+
+def test_sheet_dnp_refs_reads_the_flag():
+    text = BOOTH_SHEET.read_text()
+    got = _sheet_dnp_refs(text)
+    assert "U95" in got and "U78" not in got

@@ -517,6 +517,19 @@ on `J6`), M-3 and M-20 (`J6`, `J17B` and `J6B` as frame-time ports), G-11 and G-
 `CAM_FRAME_THR` and the frame-time clamps), K-5 and M-4 (`J6`, `J20`, `J57` in the rows) and N-17's
 witness margin name parts or nets Task 5 removed. They stand until the layout tasks re-derive them.
 
+## 14. Fiber ports on the booth side: positions and hole families (rev B three-sided Task 5b, 2026-12-19)
+
+Task 5b items 3 and 4 (ruling 162 (d), (e)). Every fiber port leaves through the booth face. Two
+hole families; the layout task places them, and derives every panel hole from the placed
+footprint (M-2). The booth-fiber parts are not on `breakout.kicad_pcb` yet, so no coordinate is
+given here.
+
+| ID | Constraint | Source |
+|---|---|---|
+| F-1 | **Versatile Link family** (`OptoDevice:Broadcom_AFBR-16xxZ_Horizontal`): `U109` (hub Tx, AFBR-1624Z), `U110` (hub Rx, AFBR-2624Z), and the spares `U111` (AFBR-1624Z, `SPARE_VL_TX`) and `U112` (AFBR-2624Z, `SPARE_VL_RX`), DNP. Board holes: four pins on 2.54 mm and two housing pins 7.62 mm apart, 7.62 mm behind the pin row (the footprint has 7.70: `verify_afbr`), Ø1.2 mm plated (the drawing's Ø1.01 or larger). The housing pins' centres at least **1.85 mm** inside the board edge, the port and its latch clip overhanging the edge into the panel. The four sit side by side, hub pair first, spares next (horizontal housings interlock, p.5). Panel: a window for each housing's 10.16 mm end-view width; its height and clearance come from the Versatile Link connector's drawing, which is not on hand. **[engineering judgment]** | AV02-4369EN p.3, p.4, p.5; `[afbr_1624z]` |
+| F-2 | **ST family** (`wl-sync:HFBR_ST_Tx`, `wl-sync:HFBR_ST_Rx`): the speaker link's `U85`, Task 5's `U92`-`U97` and `U100`/`U101`, and the spares `U113` (HFBR-1414TZ, `SPARE_ST_TX`) and `U114` (HFBR-2412TZ, `SPARE_ST_RX`), DNP. Board holes: eight on 2.54 mm, Ø1.1 mm; the edge datum 8.89 mm in front of column A. Panel: a hole for the 3/8-32 UNEF thread, the wall at most 2.8 mm with the HFBR-4411Z nut and washer. The spares sit at the end of the ST row. | AV02-0176EN p.4, p.10, p.13; `[hfbr_st_nut]`; ruling 159 (n) |
+| F-3 | The spares' lines (`SPARE_VL_TX`, `SPARE_VL_RX`, `SPARE_ST_TX`, `SPARE_ST_RX`, U78 GPIO9, 14, 15, 23) are U78's pad alone while unfitted. Keep each short and away from the DAC outputs' and the audio ADC's nets; firmware leaves the pads at reset (input buffer off, pull-down on) until a part is fitted. | `[rp2350]` pad_reset, RP2350-E9; `[fiber_spares]` |
+
 ## Open questions for the designer
 
 1. **Where the domains go under the corrected faces.** The plan's Step 1 put `NI_GND` and

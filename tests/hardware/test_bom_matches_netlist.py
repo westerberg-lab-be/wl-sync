@@ -201,7 +201,10 @@ ONE_OFF_SOURCING = {
 # 58 since Task 5b item 3 (2026-12-19, ruling 162 (d)): the hub link's AFBR-1624Z (U109), AFBR-2624Z
 # (U110) and their SDR0302-1R0ML inductors (L3, L4) come; R303's row goes (generic, no count), U84,
 # U86, Q1 and R299 leave their locked rows, which stay.
-SOURCED_ROW_COUNT = 58
+# 70 since Task 5b item 4 (2026-12-19, ruling 162 (e)): twelve DNP rows (Qty 0, "spare, DNP") for the
+# spare fiber positions U111-U114 and their networks: U111, U112, U113, U114, L5/L6, the 10 uF and
+# 100 nF rows, R345, R346, R347, R348 and Q11, each with its fit-if-wanted part named.
+SOURCED_ROW_COUNT = 70
 
 
 def _sourcing(row: dict[str, str]) -> tuple[str, str, str]:

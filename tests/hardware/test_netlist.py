@@ -620,6 +620,7 @@ RAIL_VOLTS = {
     "RWD_TX_VOUT": 5.0,
     # Task 5b item 3 (ruling 162 (d)): the hub link's AFBR pair's VCC nodes, +3V3_FIB through 1 uH.
     "U109_VCC": 3.3, "U110_VCC": 3.3,
+    "U111_VCC": 3.3, "U112_VCC": 3.3,     # Task 5b item 4: the spare pair's (DNP)
 }
 
 # What a sync-module GPIO pad tolerates: 0V to +3V3. The module is 3.3V and NOT 5V
@@ -4332,6 +4333,11 @@ REVB3_ADDED = (
     # Task 5b item 3 (ruling 162 (d)): the hub link's AFBR-1624Z U109 and AFBR-2624Z U110, each with
     # Figure 2's 1 uH (L3, L4) and 10 uF / 100 nF / 10 uF (C242-C244, C245-C247); the Tx's 4.7k R344.
     | {"U109", "U110", "L3", "L4", "R344"} | {f"C{n}" for n in range(242, 248)}
+    # Task 5b item 4 (ruling 162 (e)): the spare fiber positions, every part DNP -- U111 AFBR-1624Z
+    # (L5, C248-C250, R345), U112 AFBR-2624Z (L6, C251-C253), U113 HFBR-1414TZ (R346, Q11, R347)
+    # and U114 HFBR-2412TZ (C254, R348).
+    | {f"U{n}" for n in range(111, 115)} | {"L5", "L6", "Q11"} | {f"R{n}" for n in range(345, 349)}
+    | {f"C{n}" for n in range(248, 255)}
 ) - (REVB3_BURNED_T5B := {
     # Task 5b item 1 (ruling 162 (b)): the status line goes to the CM5's GPIO19 through U7, so its
     # USB adapter leaves: U99 (MCP2221A) and its caps C233/C234, J61 (USB-B), the reset stage
@@ -4366,7 +4372,7 @@ def _check_revb3_ref_delta(contract_values: dict[str, str]) -> None:
     assert added == REVB3_ADDED, f"new refs differ: unexpected {sorted(added - REVB3_ADDED)}, missing {sorted(REVB3_ADDED - added)}"
     burned = sorted(REVB3_BURNED_T5B & set(contract_values))
     assert not burned, f"{burned} are burned (Task 5b) and must not be reused"
-    assert len(added) == 23 + 83 + 1 + 26 + 3 + 3 + 56 + 4 + 2 - 11 + 3 - 7 + 11
+    assert len(added) == 23 + 83 + 1 + 26 + 3 + 3 + 56 + 4 + 2 - 11 + 3 - 7 + 11 + 18
 
 
 def test_revb3_ref_delta(values):
@@ -4882,7 +4888,7 @@ def _fib_led_ma(params, r_ohm, v_typ, v_max) -> tuple[float, float]:
     return (v_typ - tx["vf_typ_v"]) / r_ohm * 1e3, (v_max - tx["vf_min_v"]) / (r_ohm * (1 - tol)) * 1e3
 
 
-def _fib_budget(nodes, values, params) -> dict:
+def _fib_budget(nodes, values, params, *, fitted: bool = False) -> dict:
     """Every part on +3V3_FIB and +5V_FIB and what it draws, (typ, max) mA, derived from the
     netlist and the parts' own sections; see [plus5v_fib_budget] for the method."""
     b, sup = params["plus5v_fib_budget"], params["external_supply_5v"]
@@ -4894,11 +4900,13 @@ def _fib_budget(nodes, values, params) -> dict:
          FIB_3V3: (b["p3v3_fib_typ_v"], params["st_rx_pullups"]["rail_v"][FIB_3V3][1])}
     sources = {FIB_RAIL: set(b["sources"][FIB_RAIL]), FIB_3V3: set(b["sources"][FIB_3V3])}
     inside = b["inside"]
+    # Task 5b item 4: the spare fiber positions are DNP and drawn only if fitted (fitted=True).
+    spares = set() if fitted else set(params["fiber_spares"]["refs"])
     out = {FIB_3V3: {}, FIB_RAIL: {}}
     for rail in (FIB_3V3, FIB_RAIL):
         v_typ, v_max = v[rail]
         for ref in sorted({r for r, *_ in nodes[rail]}):
-            if ref.startswith("C") or ref in sources[rail]:
+            if ref.startswith("C") or ref in sources[rail] or ref in spares:
                 continue
             val = values[ref]
             if ref in inside:
@@ -5004,7 +5012,7 @@ def _check_fib_fuse_margin(nodes, values, params) -> dict:
         assert hi <= r_hi, f"{ref} ({val}): {FIB_RAIL} reaches {hi:.3f} V, over its {r_hi} V maximum"
     # The LEDs, through their resistors, are the transmitters' supply range.
     for r, *_ in nodes[FIB_RAIL]:
-        if r.startswith("R") and got["parts"][FIB_RAIL][r][1] > 50:
+        if r.startswith("R") and got["parts"][FIB_RAIL].get(r, (0.0, 0.0))[1] > 50:   # a DNP spare's: absent
             r_lo, r_hi = FIB_SUPPLY_RANGES["HFBR-1414TZ"](params)
             assert r_lo <= lo and hi <= r_hi, f"{r}: the transmitter's window [{r_lo}, {r_hi}] V"
     # The reward stays available: +5V_FIB's minimum over the enable's +5V_FIB trip top, with F6 at
@@ -5042,6 +5050,45 @@ def test_fib_fuse_margin_fires_on_an_unpriced_ic(nodes, values, params):
     bad[FIB_RAIL].append(("U9999", "1", "VCC_1", "power_in"))
     with pytest.raises(AssertionError, match=r"U9999 \(SN74AHCT541PW\) on \+5V_FIB: no figure"):
         _check_fib_fuse_margin(bad, dict(values) | {"U9999": "SN74AHCT541PW"}, params)
+
+
+def _check_fib_spares_fitted(nodes, values, params) -> dict:
+    """Task 5b item 4 (ruling 162 (e)): the spare fiber positions are DNP and out of the budget. If
+    every one were fitted: the recorded figures, F6 still above its hold current at 35 C, and
+    +5V_FIB's R_1max corner still over the reward enable's trip top."""
+    sp, b = params["fiber_spares"], params["plus5v_fib_budget"]
+    got = _fib_budget(nodes, values, params, fitted=True)
+    i_max = got["p5v_fib"][1]
+    iso = _check_fib_branch_isolated_from_plus5v(nodes, values, params)
+    margin = _fuse_hold_at(params, POLYFUSE_PARAMS[values[iso["fuse"]]], FUSE_AMBIENT_C) * 1e3 / i_max
+    corner = _fib_window(params, i_max, r1max=True)[0]
+    assert (round(i_max, 2), round(margin, 3), round(corner, 3)) == (
+        sp["all_fitted_p5v_fib_max_ma"], sp["all_fitted_f6_margin"], sp["all_fitted_r1max_corner_v"]), (
+        f"[fiber_spares] all_fitted_* are stale: {i_max:.2f} mA, {margin:.3f}x, {corner:.3f} V")
+    assert margin > 1.0, f"every spare fitted: {i_max:.0f} mA trips F6 ({margin:.2f}x)"
+    trip_hi = params["reward_enable"]["trip_v"][FIB_RAIL][1]
+    assert corner > trip_hi, f"every spare fitted: {FIB_RAIL} falls to {corner:.3f} V, under the {trip_hi} V trip top"
+    assert margin < b["f6_margin_floor"], "the spares fit inside F6's floor: [fiber_spares]' note is stale"
+    return {"margin": margin, "corner": corner}
+
+
+def test_fib_spares_fitted(nodes, values, params):
+    got = _check_fib_spares_fitted(nodes, values, params)
+    assert 1.4 < got["margin"] < 1.5
+
+
+def test_fib_spares_fitted_fires_on_a_stale_figure(nodes, values, params):
+    bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
+    bad["fiber_spares"]["all_fitted_f6_margin"] = 1.6
+    with pytest.raises(AssertionError, match=r"all_fitted_\* are stale: 662\.47 mA, 1\.457x"):
+        _check_fib_spares_fitted(nodes, values, bad)
+
+
+def test_fib_budget_leaves_the_spares_out(nodes, values, params):
+    """Control: with the spares counted, the fitted table goes stale (missing U114 and the rest)."""
+    got = _fib_budget(nodes, values, params, fitted=True)
+    assert {"L5", "L6", "R348"} <= set(got["parts"][FIB_3V3]) and {"R346", "U114"} <= set(got["parts"][FIB_RAIL])
+    assert not set(params["fiber_spares"]["refs"]) & set(params["plus5v_fib_budget"]["p5v_fib_ma"])
 
 
 def test_fib_fuse_margin_fires_on_a_low_supply(nodes, values, params):
