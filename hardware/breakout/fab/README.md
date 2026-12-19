@@ -66,9 +66,9 @@ Put these on the PCBWay order (its notes field, or to the engineer who reviews t
     the inlet: no harness drop is budgeted, so set or sense the supply so that the inlet sees 4.90
     to 5.10 V. The +5 V contact feeds two fused branches, each with a PFET for reverse-polarity
     protection: `+5V` (F4, Q10; 610 mA at rev B's 26 lit optocoupler LEDs, `[plus5v_budget]`, §5a)
-    and `+5V_FIB` (F6, Q9; 552 mA, `[plus5v_fib_budget]`). At every point of the rating the reward
+    and `+5V_FIB` (F6, Q9; 498 mA, `[plus5v_fib_budget]`). At every point of the rating the reward
     is available, including for the hour after F6 trips or after reflow, when F6 may sit at its
-    0.210 Ω R 1max: `+5V_FIB` then stays at 4.765 V or more, over the reward enable's 4.717 V trip
+    0.210 Ω R 1max: `+5V_FIB` then stays at 4.778 V or more, over the reward enable's 4.717 V trip
     top. Why the current limit: F4 and F6 clear a short only if the supply drives them past their
     2.2 A trip; a constant-current limit under that leaves the fuse untripped and Q9's or Q10's
     body diode carrying the short, past what P-16's tab copper allows, and one at or over 4.4 A

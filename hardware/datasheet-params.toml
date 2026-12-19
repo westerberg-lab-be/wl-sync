@@ -493,8 +493,8 @@ by this section, the part the BOMs order (1206L110THYR), since task 13's check a
 # needed 4.943 V at J1 and so +-1 %); and nothing passes a maximum (the AHCT 5.5 V, the ACSL LEDs'
 # 15 mA, the HFBR parts' 5.25 V and the reward LED's 100 mA). The tightest constraint is still
 # +5V_FIB's, at F6's R_1max (fix round 1: a PPTC recovering from a trip or from reflow is in
-# service): 4.90 - 0.5522 A x (0.210 + 0.034) ohm = 4.765 V, 48 mV over 4.717 V; at F6's R_min,
-# 4.859 V. A +-5 % brick (4.75 V) fails it, and, at 5.25 V, the LED and fiber budgets' 5.10 V envelope as well.
+# service): 4.90 - 0.4983 A x (0.210 + 0.034) ohm = 4.778 V, 61 mV over 4.717 V; at F6's R_min,
+# 4.863 V (task 5b, the hub link on the AFBR pair: 552 -> 498 mA; 4.765 and 4.859 V before). A +-5 % brick (4.75 V) fails it, and, at 5.25 V, the LED and fiber budgets' 5.10 V envelope as well.
 v_nom_v = 5.0
 tol_v = 0.10
 v_v = [4.90, 5.10]
@@ -536,9 +536,9 @@ plus5v_v = [4.855, 5.10]
 plus5v_fib_v = [4.863, 5.10]
 # The one-hour corner: for up to an hour after reflow or a trip, a polyfuse may sit at its R_1max,
 # 0.210 ohm ([polyfuse_1206l110thyr]). Then +5V can fall to 4.90 - 0.610 x (0.210 + 0.034) = 4.751 V (over the AHCT 4.5 V and the enable's 4.594 V: the reward
-# stays available), and +5V_FIB to 4.90 - 0.5523 x (0.210 + 0.034) = 4.765 V (over the enable's
+# stays available), and +5V_FIB to 4.90 - 0.4983 x (0.210 + 0.034) = 4.778 V (over the enable's
 # 4.717 V trip top since fix round 1: the reward stays available; over the HFBR receivers' 4.75 V
-# by 15 mV). Since fix round 1 +5V_FIB's availability is designed to this corner, not reported:
+# by 28 mV; task 5b: 4.765 V and 15 mV before the hub link left +5V_FIB). Since fix round 1 +5V_FIB's availability is designed to this corner, not reported:
 # test_fib_fuse_margin asserts it. At every in-service corner of the rating +5V_FIB is then out of
 # the enable's window, over its top, so the trip needs no hysteresis there (the controller's fix
 # round 1 minor); the window is crossed only on the way up and down.
@@ -2180,7 +2180,7 @@ r_drive_ohms = 43.0
 r_drive_part = "Yageo AC2010FK-0743RL, 43 ohm 1 % 3/4 W 2010 thick film ([yageo_ac2010]; fix round 2 cont., replacing RT2010FKE0743RL, which no distributor stocks)"
 r_drive_stock = "AC2010FK-0743RL: DigiKey 7,571 (2026-12-16). RT2010FKE0743RL, the part first named: DigiKey 0, Newark none."
 supply_v = [4.75, 5.25]          # +5V_FIB's envelope for this analysis: the HFBR parts' characterised 4.75-5.25 V (p.26).
-                                 # Task 6 (ruling 161 (m)) derived the rail's window, [4.859, 5.10] V ([external_supply_5v]);
+                                 # Task 6 (ruling 161 (m)) derived the rail's window, [4.863, 5.10] V since task 5b ([external_supply_5v]);
                                  # it lies inside, so these figures are bounds (test_fib_fuse_margin checks it).
 r_tol = 0.01
 # Since fix round 2 (cont.) the resistor is thick film, +-100 ppm/C ([yageo_ac2010]); the test adds
@@ -2251,8 +2251,9 @@ vcc_range_v = [4.75, 5.25]       # p.26, Electrical/Optical Characteristics cond
 # Recording integrity (ruling 161 (m), 2026-12-19), separate from the reward's enable: the receivers'
 # outputs are trusted only with +5V_FIB >= 4.75 V, the bottom of the range their rows are given
 # over. The reward enable's +5V_FIB level is 4.57 V, set by the reward LED's own need, and does not
-# gate these outputs. At the rating +5V_FIB stays >= 4.859 V with F6 at R_min and >= 4.765 V at its
-# R_1max ([external_supply_5v], checked by test_fib_fuse_margin): 15 mV over 4.75 V at that corner.
+# gate these outputs. At the rating +5V_FIB stays >= 4.863 V with F6 at R_min and >= 4.778 V at its
+# R_1max ([external_supply_5v], checked by test_fib_fuse_margin): 28 mV over 4.75 V at that corner
+# (task 5b; 4.859 / 4.765 V and 15 mV before).
 io_abs_max_ma = 25.0             # p.26, Absolute Maximum Ratings, Output Current
 vo_abs_max_v = 18.0
 vol_max_v = 0.5                  # p.26, at IO = 8 mA, PR > -24 dBm
@@ -3486,7 +3487,7 @@ divider_tol = 0.0025
 # a departure from ruling 160 (k)'s accepted windows (about 4.57 V and 4.87 V at the top).
 # +5V_FIB's window moved down on 2026-12-19 (ruling 161 (m)), from 4.764-4.902 V, so that a 5.0 V
 # +-2 % supply keeps the reward available: +5V_FIB's minimum at 4.90 V on J1, with F6 at its R_1max,
-# is 4.765 V ([external_supply_5v]), 48 mV over 4.717 V (fix round 1; 14.0k / 10.7k at 4.660-4.795 V
+# is 4.778 V ([external_supply_5v]; 4.765 V before task 5b), 61 mV over 4.717 V (fix round 1; 14.0k / 10.7k at 4.660-4.795 V
 # held only at F6's R_min). The spread, 132 mV, is the A-grade LM4040's error
 # (vref_err_mv, 17.88 mV, 15 of it over temperature) and the LM339B's 5.5 mV VIO, times the
 # divider's gain of 2.27, 2 x 53 mV, plus the legs' +-0.25 %, 26 mV. (At 14.0k / 10.7k, gain 2.31,
@@ -3500,14 +3501,14 @@ trip_v = { "+5V" = [4.466, 4.594], "+5V_FIB" = [4.584, 4.717], "+3V3" = [3.078, 
 # from what the reward needs, the reward LED's IF >= 60 mA ([reward_tx], R324 39 ohm: 62.1 mA at
 # 4.57 V; 4.65 V before fix round 1). The enable does not gate the receivers' outputs, so their 4.75 V does not bind the
 # reward; it stays a recording-integrity statement ([hfbr_2412tz]): receiver outputs are trusted
-# only with +5V_FIB >= 4.75 V, which the rating's minimum, 4.765 V at F6's R_1max, meets.
+# only with +5V_FIB >= 4.75 V, which the rating's minimum, 4.778 V at F6's R_1max, meets.
 # Each trip's low end is at least trip_margin_mv over its level (fix round 2).
 trip_margin_mv = 10.0
 valid_level_v = { "+5V" = 4.454, "+5V_FIB" = 4.57, "+3V3" = 2.7 }
 # The windows each rail lives in when up: +5V and +3V3 from [st_rx_pullups]; +5V_FIB [4.57, 5.25]
 # (its valid level, ruling 161 (m), and [hfbr_1414tz] supply_v's top). Since Q10 replaced D3 (ruling
 # 161 (l), 2026-12-19), +5V's top is 5.10 V (was 4.724 V). The real windows at the rating, +5V
-# [4.855, 5.10] and +5V_FIB [4.859, 5.10]
+# [4.855, 5.10] and +5V_FIB [4.863, 5.10]
 # ([external_supply_5v]), lie inside these, which stay as the wider envelopes the simulation runs
 # over. The simulation ramps each rail to its top and asserts the LED can then light.
 valid_v = { "+5V" = [4.454, 5.10], "+5V_FIB" = [4.57, 5.25], "+3V3" = [3.235, 3.365] }

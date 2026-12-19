@@ -81,7 +81,7 @@ The PI wants every crossing of the booth wall on fiber except the Intan and Neur
 | Port (today) | Becomes | Fiber parts on the board |
 |---|---|---|
 | `J20A`, `J20B` (PD1, PD2) | 2 ST edge receivers; waveforms via the hub | 2412TZ ×2 |
-| `J22A`, `J22B`, `J24A`, `J24B`, `J26A`, `J26B` (mic 1, ambient, ACC, joy X, joy Y, mic 2) | hub link: 2 ST ports | 1414TZ + 2412TZ, MCU, 8 DAC channels |
+| `J22A`, `J22B`, `J24A`, `J24B`, `J26A`, `J26B` (mic 1, ambient, ACC, joy X, joy Y, mic 2) | hub link: 2 ST ports (Versatile Link since task 5b, ruling 162 (d)) | 1414TZ + 2412TZ (AFBR-1624Z + AFBR-2624Z since task 5b), MCU, 8 DAC channels |
 | `J57A`, `J57B` (line-out L, R) | speaker link: 1 ST port | 1414TZ, audio ADC, MCU |
 | `J6A` (reward) | 1 ST port | 1414TZ |
 | `J5B` (witness, rack side today) | 1 ST port, on the booth side | 2412TZ |

@@ -393,3 +393,27 @@ the level from the gated load (the LED's 60 mA, reached at 4.65 V with a 39 ohm 
 the trip move down 107 mV with two resistor values already on the board. When a threshold
 constrains a supply, ask which load it protects, and keep each other part's range as its own,
 separately stated, requirement.
+
+## A filter in a signal path inherits every timing promise the path makes (rev B three-sided, task 5b, 2026-12-19)
+
+The hub channels' reconstruction filters looked like a passband question: ACC is about 10 Hz and
+the joystick 200 Hz, so a corner near 1 kHz would have suppressed the DAC's images by a wide
+margin. But the same path carries the -5.0 V sentinel, which must reach -4.90 V at the NI within
+the gate's 5 ms, and a POR already spends 4.58 ms of that. A 1 kHz Sallen-Key needs about 1.2 ms
+to settle into the 39 mV margin; the 10.7 kHz one needs 46 us. Before choosing a filter's corner,
+list every contract the filtered signal carries (latency, sentinel levels, DC accuracy) and let a
+test compute each one from the netlist's own R and C values, not from the design note's corner.
+
+## Page numbers in a datasheet's text extraction are not always its printed pages (rev B three-sided, task 5b, 2026-12-19)
+
+In the RP2350 datasheet the printed page is one less than the PDF page (the cover is unnumbered),
+while TI's datasheets print the PDF page number. A citation copied from a text extraction carried
+the wrong one. Count form feeds to get the PDF page, read the footer to get the printed one, and
+when they differ, write both ("PDF p.713 / printed 712").
+
+## KiCad ERC wants a PWR_FLAG on a supply node behind an inductor (rev B three-sided, task 5b, 2026-12-19)
+
+The AFBR parts' VCC sits behind Figure 2's 1 uH, on a net that only passives drive, so ERC
+reported power_pin_not_driven on each one even though the rail itself is flagged. A power_in
+pin's net needs its own flag once anything in series separates it from the flagged rail. Place
+`power_flag()` on the filtered node in the generator, and do not leave it to a waiver.
