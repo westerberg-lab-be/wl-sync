@@ -301,6 +301,98 @@ _SILK_LAYER_RE = re.compile(r'\(layer\s+"[FB]\.SilkS"\)')
 _STROKE_WIDTH_RE = re.compile(r'(\(stroke\s*\(width\s+)(-?[\d.]+)')
 _SILK_PT_RE = re.compile(r'\((start|end|xy)\s+(-?[\d.]+)\s+(-?[\d.]+)\)')
 
+# Underside placement (rev B, Task 7): Board.place(..., layer="B.Cu") writes a footprint as
+# pcbnew's own Flip stores it, worked out by flipping MDR68, J19's DB37 and a synthetic
+# footprint (angled texts and pads) in pcbnew 10.0.5 and reading both the saved file and
+# pcbnew's own objects (tests/hardware/test_underside_mount.py compares every placement
+# against both):
+#   - every F.x layer becomes B.x and back ("*.Cu" and "*.Mask" stay);
+#   - every local point has its y negated (pcbnew mirrors about the footprint's X axis), and
+#     an fp_arc's start and end change places, as a mirror reverses its sense;
+#   - a pad's local angle a becomes -a;
+#   - a text's angle a becomes 180 - a, its justification unchanged and its `mirror`
+#     justify toggled. This happens at the library's angle, before the footprint is turned:
+#     the rotation then adds to it as on the top (constraint 6), with nothing normalised.
+# Positions stay in the local frame, so place_point(x, y, rot, lx, ly) of a stored point is
+# its board position on either side. The flip is pcbnew's default direction, top/bottom
+# (KiCad 10's "flip_left_right": false). Left/right is the same flip and a half turn, which
+# SetOrientation overwrites for every point and pad; but the half turn also turns a text
+# whose angle is not 0 upright (180 more, justification turned), so for those texts the
+# two directions store different texts. Top/bottom is the one matched.
+_FLIP_LAYERS_RE = re.compile(r'\((?:layer|layers)(?:\s+"[^"]*")+\s*\)')
+_FLIP_SIDE_RE = re.compile(r'"([FB])\.')
+_FLIP_PT_RE = re.compile(r'\((start|end|mid|center|xy)\s+(-?[\d.]+)\s+(-?[\d.]+)\)')
+_ARC_END_RE = re.compile(r'\((start|end)\s+(-?[\d.]+\s+-?[\d.]+)\)')
+_FLIP_GEOMETRY_TAGS = frozenset({"fp_line", "fp_rect", "fp_arc", "fp_circle", "fp_poly"})
+# Library children with nothing to mirror: they are copied as they are (pcbnew leaves a 3D
+# model's offset and rotation alone too; its viewer flips the model with the footprint).
+_FLIP_PASS_TAGS = frozenset({
+    "descr", "tags", "attr", "model", "embedded_fonts", "duplicate_pad_numbers_are_jumpers",
+    "solder_mask_margin", "solder_paste_margin", "solder_paste_margin_ratio",
+    "solder_paste_ratio", "clearance", "zone_connect", "net_tie_pad_groups",
+})
+# Pad features whose flip is more than the rules above (a custom pad's primitives, a
+# chamfered or trapezoidal pad's corners, an offset drill): none of the parts this design
+# puts underneath has one, so a footprint with one is refused rather than mirrored untested.
+_FLIP_PAD_REFUSE_RE = re.compile(r'\((?:primitives|chamfer|rect_delta|offset)\b')
+
+
+def _flip_layers(child: str) -> str:
+    return _FLIP_LAYERS_RE.sub(
+        lambda m: _FLIP_SIDE_RE.sub(lambda n: '"' + ("B" if n.group(1) == "F" else "F") + ".",
+                                    m.group(0)),
+        child)
+
+
+def _flip_justify(child: str) -> str:
+    """A text's `(effects ...)` with its `mirror` justify toggled, the other words kept in
+    their order (pcbnew writes horizontal, vertical, then mirror)."""
+    at = child.find("(effects")
+    assert at != -1, f"text without (effects ...): {child[:60]!r}"
+    effects = _find_balanced(child, at)
+    m = re.search(r'\(justify\s*([^()]*)\)', effects)
+    words = m.group(1).split() if m else []
+    words = [w for w in words if w != "mirror"] + ([] if "mirror" in words else ["mirror"])
+    just = f"(justify {' '.join(words)})" if words else ""
+    if m:
+        new = effects[:m.start()] + just + effects[m.end():]
+    else:
+        new = effects[:-1].rstrip() + f" {just})"
+    return child[:at] + new + child[at + len(effects):]
+
+
+def _flip_child(child: str, tag: str, lib_id: str) -> str:
+    """One library child as pcbnew's Flip stores it on the other side (the rules above)."""
+    if tag in _FLIP_PASS_TAGS:
+        return child
+    assert tag in _FLIP_GEOMETRY_TAGS or tag in ("layer", "pad", "fp_text", "point"), (
+        f"{lib_id}: contains a `{tag}`, which this generator does not know how to flip to "
+        f"the underside; flip one in pcbnew and add its rule (tests/hardware/"
+        f"test_underside_mount.py) first")
+    child = _flip_layers(child)
+    if tag == "layer":
+        return child
+    if tag == "pad":
+        assert not _FLIP_PAD_REFUSE_RE.search(child), (
+            f"{lib_id}: a pad with primitives, chamfers, a trapezoid or an offset drill, "
+            f"which this generator does not flip: {child[:60]!r}")
+        lx, ly, ang = _child_at(child)
+        return _rewrite_at(child, lx, -ly, (-ang) % 360 or None)
+    if tag == "fp_text":
+        lx, ly, ang = _child_at(child)
+        return _flip_justify(_rewrite_at(child, lx, -ly, (180 - ang) % 360 or None))
+    if tag == "point":
+        lx, ly, _ = _child_at(child)
+        return _rewrite_at(child, lx, -ly, None)
+    child = _FLIP_PT_RE.sub(
+        lambda m: f"({m.group(1)} {m.group(2)} {_fmt(-float(m.group(3)))})", child)
+    if tag == "fp_arc":
+        ends = {m.group(1): m.group(2) for m in _ARC_END_RE.finditer(child)}
+        child = _ARC_END_RE.sub(
+            lambda m: f"({m.group(1)} {ends['end' if m.group(1) == 'start' else 'start']})",
+            child)
+    return child
+
 
 _FOOTPRINT_CACHE: dict[str, str] = {}
 
@@ -593,7 +685,18 @@ class Board:
 
         board_only: a footprint with no schematic symbol (a mechanical hole), so that
         "update PCB from schematic" and the parity check leave it alone.
+
+        layer: "F.Cu", or "B.Cu" for a part on the underside (rev B, Task 7). On B.Cu the
+        footprint is written as pcbnew's own Flip, then SetPosition(x, y) and
+        SetOrientation(rot), stores it (the rules above _flip_child): its layers swapped
+        F<->B, its local points mirrored, its texts on B.SilkS/B.Fab with the `mirror`
+        justify. The stored local points stay in the footprint's frame, so place_point()
+        and read_placed_pads() give true positions with no B-side case; pad_pos() and
+        courtyard() are the placed part's. `rot` is pcbnew's orientation of the flipped
+        part. ref_angle, when given, is written as it is.
         """
+        assert layer in ("F.Cu", "B.Cu"), f"{ref}: layer {layer!r}: F.Cu or B.Cu"
+        back = layer == "B.Cu"
         pad_nets = pad_nets or {}
         lib_id = f"{libname}:{modname}"
         block = extract_footprint(libname, modname)
@@ -612,6 +715,8 @@ class Board:
         # have arrived unlabelled. So the target is computed in board coordinates from the
         # PLACED courtyard and converted back with local_point().
         crtyd = footprint_courtyard(libname, modname)
+        if crtyd and back:
+            crtyd = (crtyd[0], -crtyd[3], crtyd[2], -crtyd[1])   # y mirrored
         if crtyd:
             corners = [
                 place_point(x, y, rot, cx, cy)
@@ -649,6 +754,8 @@ class Board:
                 # footprints (hardware/lib/wl-sync.pretty) are the ones in that style; no
                 # stock footprint the mule places is, so the mule's file is unchanged.
                 continue
+            if back:
+                child = _flip_child(child, tag, lib_id)
             if tag == "attr" and (dnp or board_only):
                 extra = (" board_only" if board_only else "") + (" dnp" if dnp else "")
                 child = child[:-1] + extra + ")"
@@ -714,35 +821,39 @@ class Board:
         # Every property is a text element, so its `at` angle is absolute too (module
         # docstring, constraint 6): pcbnew writes the footprint's own rotation on all four,
         # which is what makes a rotated part's silkscreen reference read along the part.
-        prot = _fmt(rot % 360)
+        # On the underside a field is a library text at angle 0 flipped (_flip_child): 180
+        # plus the rotation, on B.SilkS/B.Fab, mirrored.
+        prot = _fmt(((180 if back else 0) + rot) % 360)
         rprot = prot if ref_angle is None else _fmt(ref_angle % 360)
+        side = "B" if back else "F"
+        mir = " (justify mirror)" if back else ""
         props = (
             f'\t\t(property "Reference" "{ref}"\n'
             f'\t\t\t(at {ref_x} {ref_y} {rprot})\n'
-            f'\t\t\t(layer "F.SilkS")\n'
+            f'\t\t\t(layer "{side}.SilkS")\n'
             f'\t\t\t(uuid "{uid()}")\n'
-            f'\t\t\t(effects (font (size 0.8 0.8) (thickness {self._stroke(0.13):g})))\n'
+            f'\t\t\t(effects (font (size 0.8 0.8) (thickness {self._stroke(0.13):g})){mir})\n'
             f'\t\t)\n'
             f'\t\t(property "Value" "{_escape(value)}"\n'
             f'\t\t\t(at 0 0 {prot})\n'
-            f'\t\t\t(layer "F.Fab")\n'
+            f'\t\t\t(layer "{side}.Fab")\n'
             f'\t\t\t(hide yes)\n'
             f'\t\t\t(uuid "{uid()}")\n'
-            f'\t\t\t(effects (font (size 0.9 0.9) (thickness 0.15)))\n'
+            f'\t\t\t(effects (font (size 0.9 0.9) (thickness 0.15)){mir})\n'
             f'\t\t)\n'
             f'\t\t(property "Datasheet" ""\n'
             f'\t\t\t(at 0 0 {prot})\n'
-            f'\t\t\t(layer "F.Fab")\n'
+            f'\t\t\t(layer "{side}.Fab")\n'
             f'\t\t\t(hide yes)\n'
             f'\t\t\t(uuid "{uid()}")\n'
-            f'\t\t\t(effects (font (size 1 1) (thickness 0.15)))\n'
+            f'\t\t\t(effects (font (size 1 1) (thickness 0.15)){mir})\n'
             f'\t\t)\n'
             f'\t\t(property "Description" ""\n'
             f'\t\t\t(at 0 0 {prot})\n'
-            f'\t\t\t(layer "F.Fab")\n'
+            f'\t\t\t(layer "{side}.Fab")\n'
             f'\t\t\t(hide yes)\n'
             f'\t\t\t(uuid "{uid()}")\n'
-            f'\t\t\t(effects (font (size 1 1) (thickness 0.15)))\n'
+            f'\t\t\t(effects (font (size 1 1) (thickness 0.15)){mir})\n'
             f'\t\t)'
         )
         link = ""

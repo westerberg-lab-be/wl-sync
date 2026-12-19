@@ -439,3 +439,16 @@ behaviour. The fix cost one resistor value: the spare ST transmitter carries an 
 reward, so it needs AV02-0176EN p.15's 43 mA design point, not the 60 mA rows. 59 ohm gives
 44 mA and F6 1.51x. When a check finds a floor missed, write the check to require the floor, and
 size the part for the job it actually does.
+
+## Read a flipped footprint off pcbnew, not off the geometry (rev B three-sided, task 7, 2026-12-19)
+
+Underside placement had to match pcbnew's own `Flip`, and three things about it were not what
+the geometry suggests. First, a text's flipped angle depends on the flip direction once the
+text is not at angle 0. Top/bottom (KiCad 10's default) stores `180 - a` with its justification
+kept; left/right is the same flip plus a half turn, and that turn sets the text upright (180
+more, justification turned). The first rule, read off a left/right flip, was wrong for every
+angled text. Second, `GetCourtyard(...).BBox()` is the outline grown by the line width, 0.045 mm
+wider than the corners. Third, an `fp_arc` keeps its sense by swapping its start and end. A
+test against angle-0 texts alone would not have seen the first. So compare the stored children
+and pcbnew's in-memory reading together. Use a synthetic footprint for what the real parts lack
+(tests/hardware/test_underside_mount.py).

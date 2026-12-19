@@ -26,7 +26,8 @@ Writes, from the routed board and its schematic, into hardware/breakout/fab/ by 
                                  through-hole parts included, but the map's `PCBWay` "off"
                                  rows (J56)
     breakout-cpl-pcbway.csv      PCBWay's centroid: Designator, Mid X, Mid Y, Layer,
-                                 Rotation (mm), the BOM's SMD parts only, measured from the
+                                 Rotation (mm), the BOM's SMD parts and its underside
+                                 through-hole parts (Layer Bottom), measured from the
                                  outline's lower-left corner, x right and y up (ruling 144)
 
 The settings follow JLCPCB's KiCad guide ("How to generate Gerber and drill files in KiCad
@@ -59,8 +60,12 @@ PENDING marker (in MPN, or a `Status` of pending) stops the run (fixes from wl-s
 carried through wl-pcbr). Type is the footprint's own: SMD or through
 hole (KiCad's footprint attribute; one with neither, J56's stud pad, by its pads). PCBWay's
 centroid lists "only surface mounting parts" (its assembly file requirements page,
-pcbway.com/assembly-file-requirements.html, read 2026-12-06), measured from the board's
-lower-left corner: "The board's origin is defined as the (0, 0) value" and "Even the
+pcbway.com/assembly-file-requirements.html, read 2026-12-06), and one exception is made to
+that on purpose: rev B mounts some through-hole connectors on the underside (the MDR68s or
+J19's DB37, AMD1 §3.3), and AMD1 §4 asks the CPL's side column to say so. So each through-hole
+part the position file puts on the bottom is listed too, with Layer Bottom; its BOM line's
+Type stays THT, and a through-hole part on the top stays off, as PCBWay's page asks. The
+centroid is measured from the board's lower-left corner: "The board's origin is defined as the (0, 0) value" and "Even the
 reverse side of the board uses the lower left corner as the origin's reference point" (help
 center, "How to create a Centroid File", as wl-shook's exporter quotes it, read there
 2026-12-07). The Gerbers, drill files and KiCad's position file keep the board's own frame:
@@ -461,12 +466,17 @@ def pcbway(parts: list[dict], pmap: list[dict], pos: list[dict], types: dict[str
     lost = [x for x in smd if x not in at]
     if lost:
         raise FabError(f"in PCBWay's BOM but not in the position file: {lost}")
+    # AMD1 §4: the underside's through-hole connectors are listed too, Layer Bottom, so the
+    # side column says which parts go underneath (a THT part the position file leaves out
+    # has no side to give, and stays off, as a top one does)
+    under = sorted((x for row in bom if row[7] == "THT" for x in row[2].split(",")
+                    if x in at and at[x]["Side"] == "bottom"), key=_key)
     # KiCad's position file is in its own frame with y turned up (PosY = -y); PCBWay's is
     # the outline's lower-left corner, x right and y up (ruling 144)
     ox, oy = origin
     cpl = [[x, f"{float(at[x]['PosX']) - ox:.4f}mm", f"{float(at[x]['PosY']) + oy:.4f}mm",
             "Top" if at[x]["Side"] == "top" else "Bottom", f"{float(at[x]['Rot']):g}"]
-           for x in smd]
+           for x in sorted(smd + under, key=_key)]
     for row in cpl:
         if float(row[1][:-2]) < 0 or float(row[2][:-2]) < 0:
             raise FabError(f"{row[0]}: centroid {row[1]}, {row[2]} is off the board's "
@@ -474,7 +484,8 @@ def pcbway(parts: list[dict], pmap: list[dict], pos: list[dict], types: dict[str
     write_csv(out / f"{NAME}-cpl-pcbway.csv", ["Designator", "Mid X", "Mid Y", "Layer",
                                                "Rotation"], cpl)
     return {"pcbway_lines": len(bom), "pcbway_parts": sum(r[1] for r in bom),
-            "pcbway_smd": len(smd), "pcbway_no_mpn": missing, "pcbway_off": off}
+            "pcbway_smd": len(smd), "pcbway_underside_tht": under, "pcbway_no_mpn": missing,
+            "pcbway_off": off}
 
 
 def export(board: Path = BOARD, sch: Path = SCHEMATIC, out: Path = OUT,
@@ -515,6 +526,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"wrote {len(expected_files())} files into {a.out}: {s['bom_lines']} BOM lines, "
           f"{s['placed']} parts placed by JLCPCB; by placement {s['by_placement']}; PCBWay: "
           f"{s['pcbway_lines']} lines, {s['pcbway_parts']} parts ({s['pcbway_smd']} SMD), "
+          f"underside THT in the CPL: {','.join(s['pcbway_underside_tht']) or 'none'}; "
           f"no MPN: {','.join(s['pcbway_no_mpn']) or 'none'}; off the turnkey order: "
           f"{','.join(s['pcbway_off']) or 'none'}")
     return 0

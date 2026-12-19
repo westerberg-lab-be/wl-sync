@@ -493,19 +493,31 @@ def test_pcbway_one_line_per_mpn_and_every_missing_mpn_flagged():
 
 
 def test_pcbway_cpl_is_its_smd_parts_where_the_jlc_cpl_has_them():
-    """PCBWay's centroid lists the surface-mount parts only (its file requirements); each is
-    where JLCPCB's CPL puts it (one position file feeds both), measured from the board's
-    lower-left corner, (0, 180) in KiCad's frame, where JLCPCB's keeps KiCad's own origin
-    (ruling 144): the same x, and y 180 mm more."""
+    """PCBWay's centroid lists the surface-mount parts (its file requirements) and, from rev
+    B's Task 7, the through-hole parts on the underside, Layer Bottom (AMD1 §4's side
+    column); a through-hole part on the top is not in it. Each is where KiCad's position
+    file puts it (one position file feeds JLCPCB's CPL too), measured from the board's
+    lower-left corner, (0, 180) in KiCad's frame (ruling 144): the same x, and y 180 mm
+    more than the position file's PosY."""
     bom = rows(FAB / "breakout-bom-pcbway.csv")
+    pos = {r["Ref"]: r for r in rows(FAB / "breakout-pos.csv")}
     smd = {x for r in bom if r["Type"] == "SMD" for x in refs(r["Designator"])}
+    under = {x for r in bom if r["Type"] == "THT" for x in refs(r["Designator"])
+             if x in pos and pos[x]["Side"] == "bottom"}
     cpl = rows(FAB / "breakout-cpl-pcbway.csv")
-    assert [r["Designator"] for r in cpl] == sorted(smd, key=ef._key)
+    assert [r["Designator"] for r in cpl] == sorted(smd | under, key=ef._key)
     jlc = {r["Designator"]: r for r in rows(FAB / "breakout-cpl-jlc.csv")}
     for r in cpl:
-        j = jlc[r["Designator"]]
-        assert (r["Layer"], r["Rotation"], r["Mid X"]) == (j["Layer"], j["Rotation"], j["Mid X"])
-        assert abs(float(r["Mid Y"][:-2]) - float(j["Mid Y"][:-2]) - 180.0) < 1e-6
+        p = pos[r["Designator"]]
+        assert r["Layer"] == ("Top" if p["Side"] == "top" else "Bottom"), r
+        assert (r["Rotation"], r["Mid X"]) == (f"{float(p['Rot']):g}", f"{float(p['PosX']):.4f}mm")
+        assert abs(float(r["Mid Y"][:-2]) - float(p["PosY"]) - 180.0) < 1e-6
+        j = jlc.get(r["Designator"])
+        if j is not None:
+            assert (r["Layer"], r["Rotation"], r["Mid X"]) == (j["Layer"], j["Rotation"],
+                                                               j["Mid X"])
+    for x in under:
+        assert next(c for c in cpl if c["Designator"] == x)["Layer"] == "Bottom"
 
 
 def test_footprint_types_reads_the_attribute_then_the_pads():
