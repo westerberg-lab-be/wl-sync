@@ -425,10 +425,11 @@ the ZOH's sinc against them. But the samples arrive in 50 kS/s frames, and the 2
 100 kS/s is firmware: images of the frame content sit at m x 50 kHz +- f, and the odd ones are
 removed only by that interpolator. Sample repetition leaves the photodiodes 35.6 dB down, under
 the 40 dB target; linear interpolation reaches it only once the second pole moved from 10k to 15k.
-Even the review missed one image: it took 60 kHz as the worst for PD, but 70 kHz (50 + 20 kHz,
-folding to the passband's 10 kHz edge) was 2.5 dB worse. Model images from the rate the data is
-born at. Put every rate change, firmware included, in the model as a stated obligation. Then let
-the test sweep every image, not the one you expect.
+Even the review missed one image: it took 60 kHz as the worst for PD, but with the 10k pole
+70 kHz (50 + 20 kHz, folding to the passband's 10 kHz edge) was about 6.1 dB worse: 39.08 dB
+nominal against 45.22. Model images from the rate the data is born at. Put every rate change,
+firmware included, in the model as a stated obligation. Then let the test sweep every image, not
+the one you expect.
 
 ## A check that asserts a shortfall entrenches it (rev B three-sided, task 5b fix round 1, 2026-12-19)
 

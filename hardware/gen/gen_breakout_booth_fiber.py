@@ -1011,7 +1011,9 @@ def _task5b_spares(sch: Sch, refs: dict) -> None:
                 f'SPARE_VL_RX (GPIO14),',
                 f'{refs["spare_st_tx"]} HFBR-1414TZ on SPARE_ST_TX (GPIO15), {refs["spare_st_rx"]} HFBR-2412TZ on '
                 f'SPARE_ST_RX (GPIO23).',
-                'Unfitted, each line is U78 pad only: input off, pull-down on from reset (RP2350 p.713).'],
+                'Unfitted, each line is U78 pad only: input off, pull-down on from reset (RP2350 p.713).',
+                f'{refs["spare_st_tx"]} reach (fix round 2): 100 m of 50/125, at most ONE inline mating; '
+                '2 matings is a redesign, not a fit ([fiber_spares]).'],
           GRID(x0 - 38.1), GRID(y0 - 30.48))
 
 

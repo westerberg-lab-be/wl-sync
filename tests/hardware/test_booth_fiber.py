@@ -878,15 +878,18 @@ def _check_hub_reconstruction(nets, values, params, taps=None) -> dict[str, floa
 
 
 def test_hub_reconstruction_image_attenuation(nets, values, params):
-    """Ruling 162 (f): every image of the 100 kS/s DAC that the NI's 60 kS/s sampling folds into
-    a hub channel's passband is >= 40 dB down, the ZOH's sinc and the netlist's own filter
-    together, with every R and C at the tolerance edge that lifts the poles."""
+    """Ruling 162 (f): every image m x 50 kHz +- f of the hub's 50 kS/s frames (m odd, the 2x
+    interpolator's; m even, the 100 kS/s DAC's n x 100 kHz) that the NI's 60 kS/s sampling folds
+    into a hub channel's passband is >= 40 dB down: the stated interpolator, the ZOH's sinc and
+    the netlist's own filter together, with every R and C at the tolerance edge that lifts the
+    poles (fix round 1)."""
     _check_hub_reconstruction(nets, values, params)
 
 
 def test_hub_reconstruction_fires_on_sample_repetition(nets, values, params):
-    """Fix round 1: a 2x interpolator that repeats each frame sample leaves the 50 kHz + 10 kHz
-    image at 60 kHz, which folds onto DC, about 35 dB down on the photodiodes."""
+    """Fix round 1: a 2x interpolator that repeats each frame sample fails the photodiodes. Their
+    worst image is at 65.5 kHz (folding to 5.5 kHz), 35.61 dB down at the corner; the 60 kHz image,
+    which folds onto DC, is 36.45 dB (37.83 nominal) with the 15k pole."""
     with pytest.raises(AssertionError, match=r"A_PD1: the image at \d+\.\d\d kHz .* only 3\d\.\d dB down"):
         _check_hub_reconstruction(nets, values, params, taps=[1.0, 1.0])
 
@@ -2326,9 +2329,9 @@ def test_reward_tx_fires_at_one_enable_too_many(nets, values, params):
 def _check_reward_light(nets, values, params) -> dict:
     """Task 6 (ruling 161 (m), 2026-12-19): the reward LED is dark or fully lit, never dim. Lit,
     the enable has +5V_FIB at or over its valid level, where R324 gives IF >= 60 mA
-    (_reward_chain: the worst corner at the valid level); AV02-0176EN p.21 guarantees PT50
+    (_reward_chain: the worst corner at the valid level); AV02-0176EN p.22 guarantees PT50
     >= -19.8 dBm at 60 mA over -40..85 C. At the top of +5V_FIB's envelope (5.25 V, VF at its
-    minimum, R low) IF stays under 100 mA, the absolute maximum (p.20) and p.21's 100 mA row,
+    minimum, R low) IF stays under 100 mA, the absolute maximum (p.20) and p.22's 100 mA row,
     PT50 <= -10.8 dBm [engineering judgment: output rises with IF, p.24 Figure 10]. Both lie inside
     the receiver's lit window, PRL -24.0 to -10.0 dBm (p.26, -40..85 C), the top with no link loss
     at all. Off, the switch passes at most ISD, under the dark row (_check_reward_switch)."""
@@ -3418,6 +3421,15 @@ def test_hub_optical_budget_fires_at_50_m(params):
         _check_hub_optical_budget(bad)
 
 
+def _hub_pwd(t: dict, r: dict, length_m: float) -> tuple[float, float]:
+    """How late a transition can open a bit and how early one can close it, against the falling
+    start edge: both parts' 1st-pulse PWD (Tx p.9, Rx p.10) and the Rx's +-0.1 ns per 10 m of
+    fiber (note 11) on both sides (fix round 2: the model is symmetric)."""
+    spread = length_m / 10 * r["pwd_per_10m_ns"]
+    return (t["pwd_first_ns"][1] + r["pwd_init_ns"][1] + spread,
+            -(t["pwd_first_ns"][0] + r["pwd_init_ns"][0]) + spread)
+
+
 def _hub_sampling(o: dict, t: dict, r: dict, length_m: float, line_rate_mbd: float) -> tuple[float, int, str]:
     """Fix round 1 (the controller's ruling: the PIO UART receiver resyncs on the start bit only).
     Every sample of a character is timed from the start bit's falling edge, so the receiver's
@@ -3434,8 +3446,7 @@ def _hub_sampling(o: dict, t: dict, r: dict, length_m: float, line_rate_mbd: flo
     div = o["pio_clock_mhz"] / (line_rate_mbd * o["oversample"])
     assert abs(div - round(div)) < 1e-9 and div >= 1, f"PIO divider {div:.3f} is not an integer"
     ts = bit / o["oversample"]
-    late = t["pwd_first_ns"][1] + r["pwd_init_ns"][1]
-    early = -(t["pwd_first_ns"][0] + r["pwd_init_ns"][0] - length_m / 10 * r["pwd_per_10m_ns"])
+    late, early = _hub_pwd(t, r, length_m)
     worst = (math.inf, -1, "")
     # Both directions: the sender's crystal sets the bit, the receiver's the sample (board -> hub
     # ticks and commands, hub -> board data), each end off by up to its tolerance either way.
@@ -3462,6 +3473,9 @@ def _check_hub_timing(params) -> float:
     t, r, o = params["afbr_1624z"], params["afbr_2624z"], params["hub_link_timing"]
     l = params["hub_link_optical"]["length_max_m"]
     assert o["resync"] == "start bit only", f"[hub_link_timing] resync {o['resync']!r}: the model is start-bit-only"
+    late, early = _hub_pwd(t, r, l)
+    assert (round(late, 2), round(early, 2)) == (o["pwd_late_ns"], o["pwd_early_ns"]), (
+        f"[hub_link_timing] pwd_late_ns / pwd_early_ns are stale: {late:.2f} / {early:.2f}")
     got = {}
     for rate in (o["line_rate_mbd"], o["fallback_rate_mbd"]):
         assert rate <= min(t["data_rate_max_mbd"], 50.0)
@@ -3494,6 +3508,14 @@ def test_hub_timing_fires_on_a_one_percent_clock(params):
     bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
     bad["hub_link_timing"]["crystal_ppm_hub"] = 10000.0
     with pytest.raises(AssertionError, match=r"at 25 MBd, bit 9: the PIO samples up to 3\d\d\.\d\d ns after the start edge, past the bit's end"):
+        _check_hub_timing(bad)
+
+
+def test_hub_timing_fires_on_a_one_sided_length_term(params):
+    """Fix round 2: the length term on the early side only (late 11.00 ns) is the old model."""
+    bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
+    bad["hub_link_timing"]["pwd_late_ns"] = 11.0
+    with pytest.raises(AssertionError, match=r"pwd_late_ns / pwd_early_ns are stale: 11\.05 / 10\.05"):
         _check_hub_timing(bad)
 
 
@@ -3616,9 +3638,12 @@ def _check_spare_st_tx_drive(nets, values, params) -> dict:
     43 mA design point at the worst corner: the lower of the HFBR envelope's 4.75 V and +5V_FIB's
     all-fitted R_1max corner, VF at its 60 mA maximum (p.20; lower at 43 mA), R high by its
     tolerance and TCR, the AO3400A's RDS(on) in series. The light then reaches the far receiver
-    over the stated run ([juicer_fiber]: 50/125, 100 m): PT50 min at 60 mA (p.21) less p.15's
-    -1.55 dB at 43 mA (Figure 10, typical), Figure 5's 2.7 dB/km and p.15's 1.5 dB of aging, at or
-    over the receiver's -24 dBm (p.26). The margin left is for inline matings."""
+    over the spare's stated reach (fix round 2, the controller's ruling: 100 m of 50/125 and at
+    most ONE inline mating, [fiber_spares] spare_reach_m, spare_max_inline_matings): PT50 min at
+    60 mA (p.22) less p.15's -1.55 dB at 43 mA (Figure 10, typical), Figure 5's 2.7 dB/km, p.15's
+    1.5 dB of aging and 0.75 dB per mated ST pair (the TIA-568 connector-loss bound, not a
+    datasheet figure), at or over the receiver's -24 dBm (p.26). [juicer_fiber]'s 2 matings do
+    not fit: a link that needs them is a redesign, not a fit."""
     sp, tx, rt, ac = params["fiber_spares"], params["hfbr_1414tz"], params["reward_tx"], params["yageo_ac2010"]
     pm = _pinmap(nets)
     u = sp["st_tx_ref"]
@@ -3633,10 +3658,13 @@ def _check_spare_st_tx_drive(nets, values, params) -> dict:
         f"{rd} ({values[rd]}) gives the spare ST transmitter {i_min:.1f} mA at {v_low} V, under p.15's "
         f"{sp['st_tx_if_min_ma']:g} mA design point")
     assert i_max < tx["if_dc_abs_max_ma"], f"{rd}: up to {i_max:.1f} mA, over the {tx['if_dc_abs_max_ma']:g} mA absolute maximum"
+    n = sp["spare_max_inline_matings"]
     pr = (rt["pt50_min_dbm_full_temp_60ma"] + sp["st_tx_power_at_if_min_db"]
-          - sp["fiber_db_per_km"] * sp["run_m"] / 1e3 - tx["led_aging_loss_db"])
+          - sp["fiber_db_per_km"] * sp["spare_reach_m"] / 1e3 - tx["led_aging_loss_db"]
+          - n * sp["mating_loss_db"])
     margin = pr - rt["prl_dbm"][0]
-    assert margin >= 0, f"the spare ST link delivers {pr:.2f} dBm over {sp['run_m']:g} m, under the receiver's {rt['prl_dbm'][0]} dBm"
+    assert margin >= 0, (f"the spare ST link delivers {pr:.2f} dBm over {sp['spare_reach_m']:g} m and {n} inline "
+                         f"mating(s), under the receiver's {rt['prl_dbm'][0]} dBm")
     assert sp["st_tx_i_min_ma"] == pytest.approx(i_min, abs=0.05), f"[fiber_spares] st_tx_i_min_ma: the netlist gives {i_min:.2f}"
     assert sp["st_tx_link_margin_db"] == pytest.approx(margin, abs=0.01), f"[fiber_spares] st_tx_link_margin_db: {margin:.2f}"
     return {"i_min": i_min, "i_max": i_max, "margin": margin}
@@ -3645,6 +3673,13 @@ def _check_spare_st_tx_drive(nets, values, params) -> dict:
 def test_spare_st_tx_drive(nets, values, params):
     got = _check_spare_st_tx_drive(nets, values, params)
     assert got["i_min"] >= 43.0 and got["margin"] >= 0
+
+
+def test_spare_st_tx_drive_fires_on_two_matings(nets, values, params):
+    """[juicer_fiber]'s 2 inline matings at 0.75 dB each: -24.62 dBm, under the receiver's -24.0."""
+    p = dict(params) | {"fiber_spares": dict(params["fiber_spares"]) | {"spare_max_inline_matings": 2}}
+    with pytest.raises(AssertionError, match=r"delivers -24\.62 dBm over 100 m and 2 inline mating\(s\), under the receiver's -24\.0 dBm"):
+        _check_spare_st_tx_drive(nets, values, p)
 
 
 def test_spare_st_tx_drive_fires_on_a_weak_drive(nets, values, params):

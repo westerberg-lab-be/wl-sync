@@ -2164,7 +2164,7 @@ if_dc_abs_max_ma = 100.0         # p.20, Absolute Maximum Ratings, IFdc
 vf_min_v = 1.48                  # p.20, VF at IF = 60 mA dc, -40..85 C
 vf_typ_v = 1.70
 vf_max_v = 2.09
-pt62_min_dbm_25c_60ma = -15.0    # p.21, HFBR-14x4Z, 62.5/125 um, 25 C, IF = 60 mA
+pt62_min_dbm_25c_60ma = -15.0    # p.22, HFBR-14x4Z, 62.5/125 um, 25 C, IF = 60 mA
 pt62_min_dbm_full_temp_60ma = -16.0   # p.15 text: "guaranteed ... -16.0 dBm (for driver current of 60 mA) over the entire temperature range"
 opb62_min_db = 8.0               # p.14, OPB62.5 with HFBR-14x4Z/24x2Z at IF = 60 mA
 data_rate_max_mbaud = 5.0        # p.14, Data Rate, DC to 5 Mbaud
@@ -2173,7 +2173,7 @@ drive_formula = "R1 = (VCC - VF) / IF"   # p.15, 5-Mbaud Logic Link Design
 # The board's drive (st_transmitter, ruling 159 (h)): +5V_FIB through R to the anode, the cathode
 # switched to DGND by an AO3400A whose gate is the MCU's (or comparator's) line, with a mandatory
 # 100k to DGND. Fix round 1 (2026-12-16): 56 ohm gave 47.0 mA at the worst corner, and every
-# guaranteed output-power row (p.21-22) and the OPB minimum (p.14 note a) hold only at IF = 60 mA
+# guaranteed output-power row (p.22 for the HFBR-14x4Z) and the OPB minimum (p.14 note a) hold only at IF = 60 mA
 # (or 100 mA). R is now 43 ohm, so IF >= 60 mA at the worst corner: VF max 2.09 V (p.20, at
 # 60 mA, -40..85 C), +5V_FIB at its minimum, R at +1 %. tests/hardware/test_booth_fiber.py
 # derives i_min from the netlist's R and these figures and asserts it >= if_guaranteed_ma.
@@ -2186,7 +2186,7 @@ supply_v = [4.75, 5.25]          # +5V_FIB's envelope for this analysis: the HFB
 r_tol = 0.01
 # Since fix round 2 (cont.) the resistor is thick film, +-100 ppm/C ([yageo_ac2010]); the test adds
 # its TCR over [yageo_ac2010] tcr_span_c to r_tol. The results below include it.
-if_guaranteed_ma = 60.0          # p.14 note a and pp.21-22: the IF at which PT and OPB minimums are given
+if_guaranteed_ma = 60.0          # p.14 note a and p.22: the IF at which PT and OPB minimums are given
 if_typ_ma = 76.7                 # (5.00 - 1.70) / 43
 if_max_ma = 89.6                 # (5.25 - 1.48) / (43 x 0.979), under the 100 mA absolute maximum
 if_min_ma = 60.5                 # (4.75 - 2.09) / (43 x 1.021 + 0.048): 1 %, 100 ppm/C x 110 C, and the MOSFET
@@ -2558,21 +2558,25 @@ feeds = ["AMD2 goal 2", "Task 6", "firmware plan"]
 #
 # The rates are the controller's (task-5b brief, item 5), not a datasheet's: the recording NI
 # samples every channel at exactly 60 kS/s; the board's firmware updates the hub DACs at 100 kS/s,
-# a 2x interpolation of the hub's 50 kS/s frames, so the DAC is a zero-order hold at 100 kS/s and
-# its images sit at n x 100 kHz +- f, folding at the NI to |n x 100 kHz +- f - k x 60 kHz|.
+# a 2x interpolation of the hub's 50 kS/s frames, then a zero-order hold at 100 kS/s. The images
+# sit at m x 50 kHz +- f (fix round 1): m odd, the interpolator's at 50, 150 .. kHz, removed only
+# by the interpolator (below); m even, the DAC's at n x 100 kHz. Each folds at the NI to
+# |m x 50 kHz +- f - k x 60 kHz|. The model multiplies interpolator, ZOH sinc and filter.
 dac_update_hz = 100000.0
 frame_hz = 50000.0               # the image's f spans the frame's band, 0 .. 25 kHz: whatever the
                                  # frames hold there (quantisation, noise) is imaged ([engineering judgment])
 ni_rate_hz = 60000.0
-image_orders = 10                # n = 1..10: past 1 MHz the sinc's envelope alone is > 30 dB down
+image_orders = 10                # m = 1..20 (n = 1..10): past 1 MHz the sinc's envelope alone is > 30 dB down
 grid_points = 40                 # points across each folding interval, ends included
 target_db = 40.0                 # the brief's target, interpolator, ZOH sinc and filter together
 # FIRMWARE OBLIGATION (fix round 1, ruling 162 (f)): the 2x interpolator from the 50 kS/s frames to
 # the 100 kS/s DAC updates is at least linear: zero insertion, then taps [0.5, 1, 0.5] at 100 kS/s,
 # |H| = cos^2(pi f / 100 kHz). Its images sit at 50 kHz +- f. Sample repetition ([1, 1], |cos|) is
-# not enough: the 50 kHz + 10 kHz image at 60 kHz folds onto DC 35 dB down on the photodiodes (the
-# reviewer's figure; the test's control) and the mics' 40 kHz image 35.2 dB. A better interpolator
-# only adds attenuation.
+# not enough. With the 15k PD pole, its worst PD image is at 65.5 kHz (50 + 15.5 kHz, folding to
+# 5.5 kHz), 35.61 dB down at the corner, 37.01 nominal (the test's control); the 60 kHz image
+# that folds onto DC is 36.45 dB at the corner, 37.83 nominal (fix round 2: the review's 35.0 dB
+# there was the 10k pole's). The mics' 40 kHz image is 35.17 dB. A better interpolator only adds
+# attenuation.
 interpolator = "linear, 2x"
 interpolator_taps = [0.5, 1.0, 0.5]
 # The passband each image must not land in (brief, item 5): ACC ~10 Hz and DC-flat; joystick X/Y
@@ -3378,8 +3382,9 @@ feeds = ["Task 5b"]
 # hub's is not named in wl-xhub's spec; it is an RP2354A (section 7), taken on the same
 # recommended crystal, +-65 ppm [engineering judgment; a requirement to hand wl-xhub]. Edges:
 # falling edges are the reference; a rising edge moves against them by the pulse-width distortion,
-# the 1st-pulse figures (Tx -5..+3 ns p.9, Rx -5..+8 ns p.10, -0.1 ns per 10 m), so a transition
-# opening a bit comes up to 11 ns late and one closing it up to 10.05 ns early. Rise and fall (5 ns
+# the 1st-pulse figures (Tx -5..+3 ns p.9, Rx -5..+8 ns p.10, +-0.1 ns per 10 m on both sides since
+# fix round 2), so a transition opening a bit comes up to 11.05 ns late and one closing it up to
+# 10.05 ns early. (The late side does not bind: the stop bit's sample is 8.9 ns after it opens.) Rise and fall (5 ns
 # each) are inside the PWD figures, which are measured at the 50 % threshold. The worst sample is
 # the stop bit's, the receiver slow and the sender fast: (57 + 1) x 6.667 x (1 + 65e-6) = 386.69 ns
 # against 400 x (1 - 65e-6) - 10.05 = 389.92 ns, 3.23 ns inside (3.28 ns with every edge resynced,
@@ -3395,6 +3400,8 @@ resync = "start bit only"
 bits_per_char = 10
 crystal_ppm_board = 65.0
 crystal_ppm_hub = 65.0
+pwd_late_ns = 11.05
+pwd_early_ns = 10.05
 margin_ns = 3.23
 fallback_margin_ns = 16.51
 margin_floor_ns = 0.0
@@ -3410,8 +3417,8 @@ feeds = ["Task 5b"]
 # pad_reset), so it neither floats nor toggles. Firmware obligation: leave a spare pad at reset
 # (IE clear) until its part is fitted; RP2350-E9 then cannot arise (p.1358).
 # [plus5v_fib_budget] leaves these refs out: they are not fitted. Fitting all of them adds, at
-# most, U111 31 + U112 30 mA on +3V3_FIB and the R348 pull-up's 7.2 mA, U113's LED (66.0 mA at
-# 59 ohm) and U114's 10 mA on +5V_FIB: test_fib_spares_fitted requires F6 to hold its 1.5x floor.
+# most, U111 31 + U112 30 mA on +3V3_FIB and the R348 pull-up's 7.2 mA, U113's LED (59 ohm: 62.67 mA
+# at the 5.10 V envelope the budget uses, 65.3 mA at the HFBR parts' 5.25 V) and U114's 10 mA on +5V_FIB: test_fib_spares_fitted requires F6 to hold its 1.5x floor.
 # Fix round 1 (the controller's ruling on concern 8: a spare must be fittable without a re-budget;
 # F6 stays the 1206L110, the 1206L150 having failed Q9's short check): R346 was the reward's 43
 # ohm (89.1 mA; all fitted 662.47 mA, F6 1.457x, under the floor). A spare ST transmitter carries
@@ -3420,23 +3427,31 @@ feeds = ["Task 5b"]
 # 62.5/125), at the worst corner: (4.744 - 2.09) / (59 x 1.021 + 0.048) = 44.0 mA, VF taken at
 # its 60 mA maximum (p.20; lower at 44 mA), the all-fitted R_1max corner under the HFBR envelope's
 # 4.75 V, R at 1 % + 100 ppm/C over 110 C ([yageo_ac2010]), the AO3400A's 48 mohm. Top: (5.25 -
-# 1.48) / (59 x 0.979) = 65.3 mA, 0.25 W in the AC2010 (0.618 W at 85 C). The light at the far end
-# of the stated run ([juicer_fiber], 50/125 um, 100 m): PT50 >= -19.8 dBm at 60 mA (p.21), less
-# 1.55 dB at 43 mA (p.15, Figure 10, typical [engineering judgment]: output rises with IF), less
-# 100 m at 2.7 dB/km (p.17 Figure 5's 50/125 fiber), less 1.5 dB of LED aging (p.15): -23.12 dBm,
-# 0.88 dB over the receiver's -24.0 dBm (p.26). That 0.88 dB is what is left for inline matings;
-# the datasheet's curves assume none (p.15). (Figure 5's worst-case curve, read from the graph,
-# needs about 30 mA for 100 m of 50/125 with no aging [engineering judgment].)
+# 1.48) / (59 x 0.979) = 65.3 mA, 0.25 W in the AC2010 (0.618 W at 85 C).
+# THE SPARE'S REACH (fix round 2, the controller's ruling): 100 m of 50/125 um with AT MOST ONE
+# inline mating. That is less than [juicer_fiber]'s 100 m and 2 matings: a spare ST link that needs
+# 2 matings is a redesign (R346 lower, and F6 or the budget re-ruled), not a fit. The booth's runs
+# are 5 m or less, through one wall coupler. The light at the far end: PT50 >= -19.8 dBm at 60 mA
+# (p.22, HFBR-14x4Z, -40..85 C), less 1.55 dB at 43 mA (p.15, Figure 10, typical [engineering
+# judgment]: output rises with IF), less 100 m at 2.7 dB/km (p.17 Figure 5's 50/125 fiber), less
+# 1.5 dB of LED aging (p.15), less 0.75 dB for the one mated ST pair (the TIA-568 connector-loss
+# bound, cited as such: AV02-0176EN gives no mating loss and its curves assume none, p.15):
+# -23.87 dBm, 0.13 dB over the receiver's -24.0 dBm (p.26). Two matings give -24.62 dBm and fail.
+# No R346 meets both F6's 1.5x and 2 matings: 51 ohm already leaves F6 at 1.487x. (Figure 5's
+# worst-case curve, read from the graph, needs about 30 mA for 100 m of 50/125 with no aging
+# [engineering judgment].)
 # All four fitted: +3V3_FIB 107.59 / 201.78 mA, +5V_FIB 475.07 / 639.15 mA, F6 at 1.510x, and
 # +5V_FIB's R_1max corner 4.744 V, over the reward enable's 4.717 V trip top.
 st_tx_ref = "U113"
 st_tx_if_min_ma = 43.0           # p.15, the design point named above
 st_tx_power_at_if_min_db = -1.55 # p.15: "about 0.70 or -1.55 dB lower than at 60 mA" (Figure 10, typical)
 fiber_db_per_km = 2.7            # p.17, Figure 5 (50/125 um)
-run_m = 100.0                    # [juicer_fiber] max_length_m, the board's stated ST run
+spare_reach_m = 100.0            # the spare's stated reach (fix round 2)
+spare_max_inline_matings = 1     # fix round 2: [juicer_fiber]'s 2 do not fit; 2 is a redesign
+mating_loss_db = 0.75            # per mated ST pair, the TIA-568 bound (not a datasheet figure)
 st_tx_i_min_ma = 44.02
 st_tx = { if_typ_ma = 55.9, if_max_ma = 65.3, if_min_ma = 44.02, r_drive_dissipation_max_w = 0.246 }   # (5.00 - 1.70) / 59; the top, the corner and 65.3 mA^2 x 57.76 ohm
-st_tx_link_margin_db = 0.88
+st_tx_link_margin_db = 0.13      # at 100 m and 1 mating
 all_fitted_p5v_fib_max_ma = 639.15
 all_fitted_f6_margin = 1.51
 all_fitted_r1max_corner_v = 4.744
@@ -3679,7 +3694,7 @@ if_max_ma = 98.7                 # (5.25 - 1.48) / (39 x 0.979)
 if_max_at_rating_ma = 94.8       # (5.10 - 1.48) / (39 x 0.979)
 r_drive_dissipation_max_w = 0.372    # 98.7 mA^2 x 38.18 ohm
 # The light, lit (tests/hardware/test_booth_fiber.py test_reward_light): from 62.1 to 98.7 mA, so
-# PT50 >= -19.8 dBm (p.21, HFBR-14x4Z, 50/125 um, IF = 60 mA, -40..85 C) and <= -10.8 dBm (p.21, the
+# PT50 >= -19.8 dBm (p.22, HFBR-14x4Z, 50/125 um, IF = 60 mA, -40..85 C) and <= -10.8 dBm (p.22, the
 # same at IF = 100 mA) [engineering judgment: output rises with IF, p.24 Figure 10]; the receiver's
 # lit (logic LOW) window is -24.0 to -10.0 dBm peak (p.26, -40..85 C). Dark, under -40 dBm (below).
 # There is no dim band: under the trip the switch is off; over it IF >= 62.1 mA.
