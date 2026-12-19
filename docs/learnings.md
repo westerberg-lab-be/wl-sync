@@ -550,3 +550,16 @@ And the generator's label pass, not the courtyard pass, was where most of the ne
 failures were. A fixed text position copied with its group lands on whatever the new
 neighbours are. Drop the fixed position and let the free-spot search choose, and fix it only
 where the search has nowhere to go.
+
+## A rail the domain table does not seed is still a rail (rev B three-sided, task 9 fix round 1, 2026-12-19)
+
+`owner_of` took "is this net a supply?" from `SEED_DOMAIN`, the table that gives each region its
+seed nets. The fiber sheet's `+3V3_FIB`, `+5V_FIB` and `+1V1_FIB` are not seeds (their parts'
+region follows from their grounds), so the placer read them as signals and dealt every
+decoupler on them to the first IC on the net: fourteen to the MCU, twelve to one fiber
+transmitter, and none to any converter. The placement check passed, because it checks
+regions, order and crossings, not decoupling. Two lessons. Do not reuse a table built for
+one question (which region seeds a domain) to answer another (which nets are rails). And a
+placement that passes every structural check can still put a bypass capacitor 150 mm from
+its pin: check it directly, pin to cap, with a stated distance
+(`test_every_converter_supply_pin_is_decoupled`).

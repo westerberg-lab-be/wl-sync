@@ -324,7 +324,7 @@ def corridors() -> dict:
         # along U60.4's own row to the pin, which it enters from its outer end (B-13-ALL)
         "BARCODE_BUF": [_rect(chk.INTAN_X0 - 10.5, _y("U15.1") - 1.0, chk.INTAN_X0 - 0.8,
                               _y("U60.4") + 1.5),
-                        _rect(chk.NI_X + 1.6, _y("U60.4") - 1.5, chk.INTAN_X0 - 0.8,
+                        _rect(chk.NI_X1 + 1.6, _y("U60.4") - 1.5, chk.INTAN_X0 - 0.8,
                               _y("U60.4") + 1.5),
                         _rect(chk.INTAN_X0 - 14.0, _y("U15.1") - 1.0, u15_cx() + 2.5,
                               _y("U15.10") + 2.0)],
@@ -334,7 +334,7 @@ def corridors() -> dict:
         # D43.2
         "BARCODE_HB_LED": [_rect(chk.INTAN_X0 - 10.5, _y("U15.1") - 1.0, chk.INTAN_X0 - 0.8,
                                  chk.BOARD_H - 0.5),
-                           _rect(chk.NI_X + 1.6, _box("D43.2")[1] - 7.5, chk.INTAN_X0 - 0.8,
+                           _rect(chk.NI_X1 + 1.6, _box("D43.2")[1] - 7.5, chk.INTAN_X0 - 0.8,
                                  chk.BOARD_H - 0.5),
                            _rect(chk.INTAN_X0 - 14.0, _y("U15.1") - 1.0,
                                  _box("R195.2")[2] + 0.8, _box("J7.12")[1] - 0.5)],

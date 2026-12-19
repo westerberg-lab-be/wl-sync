@@ -6,7 +6,7 @@ the optocouplers' output escapes (B-12, B-13, P-3, P-7 to P-10, K-34, K-35, G-6)
 frame, mm, y down; every via 0.6 mm on a 0.3 mm drill (N-14); no via in, or within 0.2 mm
 of, an SMD pad (N-16); every straddler pad left from its outer end, away from its slot
 (B-13, routing-brief §4.1). Rev B: every barrier line is check_breakout_placement's
-STRADDLER_LINE (the NI side line x = NI_X with U56-U61, the NI back line y = NI_BACK_Y with
+STRADDLER_LINE (the NI side line x = NI_X0 with U56-U61, the NI back line y = NI_Y1 with
 U62, the Intan back line y = INTAN_LINE_Y with U65, U63, C162 and U2), and every hand-planned
 point is computed from the placed pads (placed.py).
 
@@ -382,8 +382,8 @@ def route(ctx) -> None:
     from hardware.gen.route.stages.ni_island import NiIsland
     say = print
     t = time.time()
-    def inside(q):                 # the NI region (rev B: chk.NI_X, chk.NI_BACK_Y)
-        return q.at[0] < chk.NI_X and q.at[1] > chk.NI_BACK_Y
+    def inside(q):                 # the NI region (rev B fiber: x 145 to 213, y 0 to 90)
+        return chk.NI_X0 < q.at[0] < chk.NI_X1 and q.at[1] < chk.NI_Y1
     island = {p.net for p in ctx.grid.pads if p.net and inside(p)}
     island = {n for n in island if all(inside(q) for q in ctx.grid.pads if q.net == n)}
     # The island on its own grid over ni_island.WIN, as R1d tuned and proved it: the

@@ -641,17 +641,100 @@ def test_h1_keepout_control(board_text, contract):
 
 
 @needs_kicad
-def test_acc_barcode_body_home(board_text, contract):
-    """K-2 (ruling 176): J59, the barcode's and the accelerometer's camera-PC body, is a DGND
-    part wholly in the DGND strip, and no barcode-family part stands in AGND."""
+def _barcode_in_agnd(fps: dict) -> list:
+    """Every pad on a BARCODE net, and every non-straddling part with one, that stands in
+    AGND on the board as placed."""
+    out = []
+    for f in fps.values():
+        pads = [p for p in f.pads if (p.net or "").startswith("BARCODE")]
+        out += [(f.ref, p.num) for p in pads if "AGND" in chk.region_of_point(p.x, p.y)]
+        if pads and f.ref not in chk.STRADDLERS and "AGND" in chk.region_of_point(f.x, f.y):
+            out.append((f.ref, "origin"))
+    return out
+
+
+def test_acc_barcode_body_home(board_text):
+    """K-2 (ruling 176): J59, the barcode's and the accelerometer's camera-PC body, stands
+    wholly in the DGND strip, and no barcode-family pad or part stands in AGND, read from the
+    board's positions."""
     fps = {f.ref: f for f in chk.read_board(board_text)["footprints"]}
-    home = chk.derive_domains(contract)["home"]
-    assert home["J59"] == "DGND"
     assert all(chk.box_in_region(p.box, "DGND") for p in fps["J59"].pads)
     assert 213.0 < fps["J59"].crtyd[0] and fps["J59"].crtyd[2] < chk.SPLIT_X
-    barcode = {r for n, nodes in contract["nets"].items() if n.startswith("BARCODE")
-               for r, *_ in nodes}
-    assert not [r for r in barcode if home.get(r) == "AGND"]
+    assert _barcode_in_agnd(fps) == []
+
+
+def test_acc_barcode_body_home_control(board_text):
+    """The control: R279, on BARCODE_CAM, moved into the AGND column is caught."""
+    fps = {f.ref: f for f in chk.read_board(_move(board_text, "R279", 300.0, 120.0))
+           ["footprints"]}
+    assert ("R279", "origin") in _barcode_in_agnd(fps)
+
+
+# Ruling 179 (m): each converter supply pin and the 100 nF that decouples it, on its own rail,
+# its rail pad within DECOUPLE_MM of the pin. DVDD (pin 30) is checked from the cap the
+# netlist returns to DGND, on the DGND side, so it has its own, longer limit (179 (b)).
+CONVERTER_SUPPLY_PINS = {u: ("15", "16") for u in ("U80", "U81", "U116")} | {"U82": ("3", "4")}
+DVDD_PINS = {u: "30" for u in ("U80", "U81", "U116")}
+DECOUPLE_MM = 3.0
+DVDD_DECOUPLE_MM = 8.0
+
+
+def _hundred_nf(contract: dict) -> set[str]:
+    return {r for r, v in contract["component_values"].items()
+            if r.startswith("C") and v.startswith("100nF")}
+
+
+def _decoupling_misses(fps: dict, hundred: set[str]) -> list:
+    caps = [fps[r] for r in hundred]
+    out = []
+    for pins, limit in ((CONVERTER_SUPPLY_PINS, DECOUPLE_MM),
+                        ({u: (p,) for u, p in DVDD_PINS.items()}, DVDD_DECOUPLE_MM)):
+        for u, nums in pins.items():
+            for num in nums:
+                pin = next(p for p in fps[u].pads if p.num == num)
+                d = min((math.hypot(q.x - pin.x, q.y - pin.y) for c in caps for q in c.pads
+                         if q.net == pin.net), default=math.inf)
+                if d > limit:
+                    out.append((u, num, pin.net, round(d, 2)))
+    return out
+
+
+def test_package_crossings_are_ruled():
+    """Ruling 179 (b), (c): every package-crossing net is a G-11 net or a seed net with a
+    foreign pad on its package, each listed package is a straddler, and a crossing counts as
+    one only within PACKAGE_CROSSING_HALF_MM of a listed package. The control: the same net
+    in the corridor, and another net at the package, are not."""
+    for net, pkgs in chk.PACKAGE_CROSSINGS.items():
+        assert set(pkgs) <= set(chk.STRADDLERS), net
+        assert net in chk.EXPECTED_CROSSINGS or any(
+            (u, p) in chk.FOREIGN_SEED_PADS for u in pkgs for p in ("30",)), net
+    ys = {"U80": 147.0, "U81": 160.0, "U116": 173.0, "U82": 134.0}
+    assert chk.at_package("DAC_FAULT", 144.0, ys) and chk.at_package("+5V", 171.0, ys)
+    assert not chk.at_package("DAC_FAULT", 100.0, ys)          # in the corridor: G-10 applies
+    assert not chk.at_package("ACC_TRIG", 147.0, ys)           # not a package crossing
+    assert not chk.at_package("AADC_FMT", 147.0 + 6.0, ys)
+
+
+def test_every_converter_supply_pin_is_decoupled(board_text, contract):
+    """Ruling 179 (m): each DAC81404's IOVDD (15, 16) and the PCM1808's VCC (3) and VDD (4)
+    have a 100 nF on their own rail within 3 mm, pad to pad; each DAC's DVDD (30) within
+    8 mm."""
+    fps = {f.ref: f for f in chk.read_board(board_text)["footprints"]}
+    assert _decoupling_misses(fps, _hundred_nf(contract)) == []
+
+
+def test_every_converter_supply_pin_is_decoupled_control(board_text, contract):
+    """The control: U80's IOVDD cap and U82's VDD cap moved 20 mm away are each caught."""
+    fps = {f.ref: f for f in chk.read_board(board_text)["footprints"]}
+    hundred = _hundred_nf(contract)
+    text = board_text
+    for u, num in (("U80", "15"), ("U82", "4")):
+        pin = next(p for p in fps[u].pads if p.num == num)
+        cap = min((fps[r] for r in hundred if any(q.net == pin.net for q in fps[r].pads)),
+                  key=lambda f: math.hypot(f.x - pin.x, f.y - pin.y))
+        text = _move(text, cap.ref, cap.x - 20.0, cap.y)
+    misses = _decoupling_misses({f.ref: f for f in chk.read_board(text)["footprints"]}, hundred)
+    assert {(u, n) for u, n, *_ in misses} >= {("U80", "15"), ("U82", "4")}, misses
 
 
 @needs_kicad
@@ -735,7 +818,7 @@ def test_a_part_moved_across_a_barrier_fails(board_text, contract):
 @needs_kicad
 def test_a_part_dropped_into_a_slot_fails(board_text, contract):
     # C6 is a DGND bypass capacitor. Put it on the NI line, over the slot.
-    fails, _ = chk.run_checks(_move(board_text, "C6", chk.NI_X, 40.0), contract)
+    fails, _ = chk.run_checks(_move(board_text, "C6", chk.NI_X0, 40.0), contract)
     assert any(f.startswith("5:") and "C6" in f and "slot" in f for f in fails), fails[:5]
 
 

@@ -67,10 +67,10 @@ part the position file puts on the bottom is listed too, with Layer Bottom; its 
 Type stays THT, and a through-hole part on the top stays off, as PCBWay's page asks. The
 centroid is measured from the board's lower-left corner: "The board's origin is defined as
 the (0, 0) value" and "Even the reverse side of the board uses the lower left corner as the
-origin's reference point" (help center, "How to create a Centroid File", as wl-shook's exporter quotes it, read there
-2026-12-07). The Gerbers, drill files and KiCad's position file keep the board's own frame:
-the committed board sets no drill/place origin, and the board does not change for its
-exports (ruling 144).
+origin's reference point" (help center, "How to create a Centroid File", as wl-shook's
+exporter quotes it, read there 2026-12-07). The Gerbers, drill files and KiCad's position
+file keep the board's own frame: the committed board sets no drill/place origin, and the
+board does not change for its exports (ruling 144).
 
 Three more map columns serve PCBWay alone (the user's decisions of 2026-12-06). PCBWay asks
 for "a column of substitutes (Yes or No) in BOM", with "detailed specification of
@@ -80,8 +80,8 @@ row's `Spec` is the specification a substitute must meet, which becomes the line
 Description (a No row's Spec, when set, describes the part the same way: J19's). Two rows on
 one MPN line must give the same Spec, or the run stops (a fix from wl-shook 22a401d: the
 first row's was kept and the other's dropped silently). `PCBWay` "off" leaves a fitted part
-off the turnkey order (J56, the chassis stud: hardware chosen with the panel); JLCPCB's files do not read it. The rule that sets
-Substitutes is in fab/README.md §1b.
+off the turnkey order (J56, the chassis stud: hardware chosen with the panel); JLCPCB's
+files do not read it. The rule that sets Substitutes is in fab/README.md §1b.
 
 The KiCad tools stamp each file with the time it was written; this rewrites those stamps to
 a fixed one (STAMP), so the same board gives the same bytes and a stale output shows in a

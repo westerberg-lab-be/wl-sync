@@ -84,18 +84,22 @@ _H = chk.BAND_MM / 2              # 1.25: half of a barrier band (B-7)
 _G = chk.SPLIT_GAP_MM / 2         # 0.5: half of the AGND/DGND gap (G-9)
 W, D = chk.BOARD_W, chk.BOARD_H
 X_SPLIT, Y_INTAN = chk.SPLIT_X, chk.INTAN_LINE_Y
-X_NI, Y_NI = chk.NI_X, chk.NI_BACK_Y
+X_NI0, X_NI1, Y_NI1 = chk.NI_X0, chk.NI_X1, chk.NI_Y1
 X_I0, X_I1 = chk.INTAN_X0, chk.INTAN_X1
 XW, XE = X_SPLIT - _G, X_SPLIT + _G     # the gap's two edges
 
 # Each domain's REGIONS outline less the bands and the gap, as one polygon (board frame,
-# mm, y down). The NI island's is ni_island.WIN, drawn by plane_zones().
-DGND_OUTLINE = [(0.0, 0.0), (XW, 0.0), (XW, Y_INTAN - _H), (X_I0 - _H, Y_INTAN - _H),
-                (X_I0 - _H, D), (X_NI + _H, D), (X_NI + _H, Y_NI - _H), (0.0, Y_NI - _H)]
-AGND_OUTLINE = [(XE, 0.0), (W, 0.0), (W, D), (X_I1 + _H, D), (X_I1 + _H, Y_INTAN - _H),
-                (XE, Y_INTAN - _H)]
-INTAN_OUTLINE = [(X_I0 + _H, Y_INTAN + _H), (X_I1 - _H, Y_INTAN + _H), (X_I1 - _H, D),
-                 (X_I0 + _H, D)]
+# mm, y down). The NI island's is ni_island.WIN, drawn by plane_zones(). Rev B fiber (task 9
+# fix round 1): the NI island (x 145 to 213, y 0 to 90) and the Intan island (x 232 to
+# 286.5, y 0 to 70, its left side on the split) both stand on the rack edge; DGND goes round
+# the NI island and stops at the Intan island's band, then at the gap below it.
+DGND_OUTLINE = [(0.0, 0.0), (X_NI0 - _H, 0.0), (X_NI0 - _H, Y_NI1 + _H),
+                (X_NI1 + _H, Y_NI1 + _H), (X_NI1 + _H, 0.0), (X_I0 - _H, 0.0),
+                (X_I0 - _H, Y_INTAN + _H), (XW, Y_INTAN + _H), (XW, D), (0.0, D)]
+AGND_OUTLINE = [(X_I1 + _H, 0.0), (W, 0.0), (W, D), (XE, D), (XE, Y_INTAN + _H),
+                (X_I1 + _H, Y_INTAN + _H)]
+INTAN_OUTLINE = [(X_I0 + _H, 0.0), (X_I1 - _H, 0.0), (X_I1 - _H, Y_INTAN - _H),
+                 (X_I0 + _H, Y_INTAN - _H)]
 
 # K-20: the AGND plane keeps 0.75 mm clear of J2 and J36 pin 62 (AISENSE), by a notch from
 # the board edge round each pad (each 1.4 mm across).

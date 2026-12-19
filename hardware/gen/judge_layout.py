@@ -1766,8 +1766,11 @@ class Judge:
         return out
 
     def corridor(self):
-        """The split crossings as a corridor: its span and distances from NT1 (layer 3)."""
-        xs = self.split_crossings()
+        """The split crossings as a corridor: its span and distances from NT1 (layer 3),
+        ruling 179's package crossings left out."""
+        pkg_y = {u: xy[1] for u in {u for us in cbp.PACKAGE_CROSSINGS.values() for u in us}
+                 if (xy := self.fp_xy(u))}
+        xs = [c for c in self.split_crossings() if not cbp.at_package(c[0], c[2], pkg_y)]
         nt1 = self.fp_xy("NT1") or (SPLIT_X, CORRIDOR_Y[0])
         if not xs:
             return {"crossings": 0}
@@ -1784,6 +1787,12 @@ class Judge:
         if not xs and self.state(G11_NETS) != "routed":
             return r.set(NA, f"no copper crosses x = {SPLIT_X:g} and no G-11 net is routed")
         nt1 = self.fp_xy("NT1") or (SPLIT_X, CORRIDOR_Y[0])
+        # ruling 179 (b), (c): the converters' package crossings, outside the corridor by
+        # ruling, are set aside here and count only as their net's crossing
+        pkg_y = {u: xy[1] for u in {u for us in cbp.PACKAGE_CROSSINGS.values() for u in us}
+                 if (xy := self.fp_xy(u))}
+        at_pkg = {net for net, _ln, y, _k in xs if cbp.at_package(net, y, pkg_y)}
+        xs = [c for c in xs if not cbp.at_package(c[0], c[2], pkg_y)]
         per = {}
         for net, ln, y, kind in xs:
             per.setdefault(net, []).append((ln, y, kind))
@@ -1803,7 +1812,7 @@ class Judge:
                  self.verdict(out), *out)
         # "Those cross once each": G-11 is the list of nets that must cross, so each crosses
         # at least once (fix round 1, M-3)
-        absent = sorted(n for n in G11_NETS & self.present if n not in per)
+        absent = sorted(n for n in G11_NETS & self.present if n not in per and n not in at_pkg)
         r.clause(f"every G-11 net crosses x = {SPLIT_X:g}", self.verdict(absent),
                  *([f"{len(absent)} G-11 net(s) do not cross: {short_list(absent, 12)}"] if absent
                    else [f"all {len(G11_NETS & self.present)} G-11 nets on the board cross"]))

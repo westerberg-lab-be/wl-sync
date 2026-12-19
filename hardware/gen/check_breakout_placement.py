@@ -109,9 +109,11 @@ SIDES: dict[str, tuple[str, float, tuple[float, float]]] = {
 # The floorplan, as geometry. floorplan.md §S.1 (the table) and §S.4 (barriers, islands and
 # the split); rulings 163 to 166. Rectangles are (x0, y0, x1, y1) in the board frame.
 # ---------------------------------------------------------------------------
-NI_X = 145.0          # the NI island's left side, its slotted line (the six optocouplers)
+# Task 9 fix round 1: rev B's NI_X (75, the island's right side) and NI_BACK_Y (94, its
+# minimum y) are renamed, so no caller reads a new value under an old meaning.
+NI_X0 = 145.0         # the NI island's left (minimum x) side, its slotted line (the optocouplers)
 NI_X1 = 213.0         # the NI island's right side, toward the DGND strip (B-24 crosses it)
-NI_BACK_Y = 90.0      # the NI island's inboard side, and U62's slotted line
+NI_Y1 = 90.0          # the NI island's inboard (maximum y) side, and U62's slotted line
 INTAN_X0, INTAN_X1 = 232.0, 286.5   # the Intan island's sides; x = 232 is on the split
 INTAN_LINE_Y = 70.0   # the Intan island's inboard side, where B-17's INA105 traces cross
 SPLIT_X = 232.0       # the AGND/DGND split, from the Intan island's corner to the booth edge
@@ -120,12 +122,12 @@ SPLIT_X = 232.0       # the AGND/DGND split, from the Intan island's corner to t
 CORRIDOR_Y = (74.0, 126.0)
 
 REGIONS: dict[str, list[tuple[float, float, float, float]]] = {
-    "NI": [(NI_X, 0.0, NI_X1, NI_BACK_Y)],
+    "NI": [(NI_X0, 0.0, NI_X1, NI_Y1)],
     "INTAN": [(INTAN_X0, 0.0, INTAN_X1, INTAN_LINE_Y)],
     "DGND": [
-        (0.0, 0.0, NI_X, BOARD_H),
-        (NI_X, NI_BACK_Y, SPLIT_X, BOARD_H),
-        (NI_X1, 0.0, SPLIT_X, NI_BACK_Y),       # the DGND strip between the islands
+        (0.0, 0.0, NI_X0, BOARD_H),
+        (NI_X0, NI_Y1, SPLIT_X, BOARD_H),
+        (NI_X1, 0.0, SPLIT_X, NI_Y1),       # the DGND strip between the islands
     ],
     "AGND": [
         (SPLIT_X, INTAN_LINE_Y, BOARD_W, BOARD_H),
@@ -148,11 +150,11 @@ B24_WINDOW_Y = (18.0, 20.0)
 # B-17: the Intan island's inboard side is crossed by the INA105s' traces (A_PD*_NI_BUF and
 # their AGND sense). B-24: the NI island's right side, at y 18 to 20, by J45's trio.
 BANDS: list[tuple[str, tuple[float, float, float, float], bool]] = [
-    ("ni_band_left", (NI_X - _H, 0.0, NI_X + _H, NI_BACK_Y + _H), False),
-    ("ni_band_back", (NI_X - _H, NI_BACK_Y - _H, NI_X1 + _H, NI_BACK_Y + _H), False),
+    ("ni_band_left", (NI_X0 - _H, 0.0, NI_X0 + _H, NI_Y1 + _H), False),
+    ("ni_band_back", (NI_X0 - _H, NI_Y1 - _H, NI_X1 + _H, NI_Y1 + _H), False),
     ("ni_band_right", (NI_X1 - _H, 0.0, NI_X1 + _H, B24_WINDOW_Y[0]), False),
     ("ni_band_b24", (NI_X1 - _H, B24_WINDOW_Y[0], NI_X1 + _H, B24_WINDOW_Y[1]), True),
-    ("ni_band_right_in", (NI_X1 - _H, B24_WINDOW_Y[1], NI_X1 + _H, NI_BACK_Y + _H), False),
+    ("ni_band_right_in", (NI_X1 - _H, B24_WINDOW_Y[1], NI_X1 + _H, NI_Y1 + _H), False),
     ("intan_band_left", (INTAN_X0 - _H, 0.0, INTAN_X0 + _H, INTAN_LINE_Y + _H), False),
     ("intan_band_back", (INTAN_X0 + _H, INTAN_LINE_Y - _H, INTAN_X1 + _H, INTAN_LINE_Y + _H), True),
     ("intan_band_right", (INTAN_X1 - _H, 0.0, INTAN_X1 + _H, INTAN_LINE_Y - _H), False),
@@ -236,8 +238,8 @@ STRADDLERS: dict[str, dict[str, str]] = {
 # optocouplers on its left side x = 145, U62 on its inboard side y = 90; the Intan island's four
 # on its left side, which is the split's line x = 232 (floorplan §S.1, ruling 165).
 STRADDLER_LINE: dict[str, tuple[str, float]] = {
-    **{f"U{n}": ("x", NI_X) for n in range(56, 62)},
-    "U62": ("y", NI_BACK_Y),
+    **{f"U{n}": ("x", NI_X0) for n in range(56, 62)},
+    "U62": ("y", NI_Y1),
     **{r: ("x", INTAN_X0) for r in ("U65", "U63", "C162", "U2")},
 }
 # Each slotted line is its own cutout (B-2c, B-5: one run per line, never to an edge).
@@ -325,13 +327,36 @@ EXPECTED_CROSSINGS: dict[str, str] = {
     "P5_RAW": "G-11 as amended: J1 pin 3 to F4, crossing at NT1 (G-15, P-2)",
     "FAN_12V_RAW": "G-11 as amended: F1 to D44, crossing at NT1 (G-24, P-2)",
     "LINK_VALID": "G-11 (ruling 159 (q), (r); 175 (f)): D51/D52/R308 to the hub chain's gates",
-    "+5V_FIB": "G-11 (ruling 175 (c), (f)): to U82's VCC and the DACs' DVDD (ruling 179 (b))",
+    "+5V_FIB": "G-11 (ruling 175 (c), 179 (b)): to U82's VCC and U80's/U81's DVDD, at each "
+               "package (PACKAGE_CROSSINGS)",
     "A_ACC_CAM": "G-11, K-2 (ruling 176): J59's accelerometer copy, from the strip to R278",
-    # ruling 179 (b), (c): the converters' digital pins on the AGND side cross at the package
-    "DAC_FAULT": "G-11 (ruling 179 (b)): DAC81404 pin 31, on the AGND side of its package",
-    "DAC_RST_N": "G-11 (ruling 179 (b)): DAC81404 pin 32, on the AGND side of its package",
+    # ruling 179 (b), (c): the converters' pins on the AGND side cross at the package, by
+    # vias on L6 under its pin 1 edge, outside the corridor (PACKAGE_CROSSINGS)
+    "DAC_FAULT": "G-11 (ruling 179 (b)): DAC81404 pin 31, on L6 under each package",
+    "DAC_RST_N": "G-11 (ruling 179 (b)): DAC81404 pin 32, on L6 under each package",
     "AADC_FMT": "G-11 (ruling 179 (c)): PCM1808 pin 12 to R298, across the package",
 }
+
+# Ruling 179 (b), (c): the nets that cross the split AT a straddling converter, beside or
+# under its package, at y 128 to 178, outside G-10's corridor (y 74 to 126). A stated
+# exception to G-10's "one corridor": the judge sets these crossings aside when they lie
+# within PACKAGE_CROSSING_HALF_MM of a listed package's y, and counts them as the net's
+# crossing. +5V is U116's DVDD (ruling 178 (i)); it is a seed net, so it is not in
+# EXPECTED_CROSSINGS, and U116's pin 30 is a FOREIGN_SEED_PADS entry.
+PACKAGE_CROSSINGS: dict[str, tuple[str, ...]] = {
+    "DAC_FAULT": ("U80", "U81", "U116"), "DAC_RST_N": ("U80", "U81", "U116"),
+    "+5V_FIB": ("U80", "U81", "U82"), "+5V": ("U116",), "AADC_FMT": ("U82",),
+}
+# a 5 x 5 VQFN's half (2.5), its escape vias beyond the pin row (about 1.2) and a margin;
+# the TSSOP-14 turned 270 degrees is 6.4 mm deep across the line, half 3.2
+PACKAGE_CROSSING_HALF_MM = 5.0
+
+
+def at_package(net: str, y: float, package_y: dict[str, float]) -> bool:
+    """Whether a crossing of `net` at y is one of ruling 179 (b), (c)'s package crossings:
+    within PACKAGE_CROSSING_HALF_MM of a listed package's centre y (package_y: ref -> y)."""
+    return any(abs(y - package_y[u]) <= PACKAGE_CROSSING_HALF_MM
+               for u in PACKAGE_CROSSINGS.get(net, ()) if u in package_y)
 
 # ---------------------------------------------------------------------------
 # Panel positions: floorplan.md §S.1 and §S.2, panel-elevations.md §S, rulings 163, 164, 169.

@@ -354,7 +354,7 @@ horizontal, and each has its own free box.
 
 The rev B fiber board is 320 × 240 mm with four connector sides: the rack at y = 0, the
 rack-end at x = 320, the booth at y = 240 and the Pi side at x = 0 (`floorplan.md` §S,
-rulings 163 to 179). It places 740 footprints: 29 panel parts, 179 anchors, 519 by the rules
+rulings 163 to 179). It places 740 footprints: 29 panel parts, 182 anchors, 516 by the rules
 above, 2 IO Board standoff holes, 8 mounting holes and 3 fiducials. Regions: NI 47 parts,
 INTAN 55, `DGND` 333, `AGND` 276; 15 straddlers. The subsections below this one are rev B's
 and rev A's record; where they name a coordinate, it is theirs, not this board's.
@@ -385,18 +385,27 @@ Intan supply rows are rev B's, turned a quarter about `U2`.
 | `F1`–`F3`, `D1`, `D2`, `F4`, `F6`, `Q9`, `Q10` | x 243–253, y 82–90; `F4`/`F6` at y 93.5; `Q9`/`Q10` at x 226 | The inlet's fuses on `AGND` beside `J1`; `F4`, `F6` on `DGND` (ruling 175 (e)), `Q9`, `Q10` with them. |
 | `U54`, `U55`, `U91`, `U87` | (242, 104), (242, 116), (252, 110), (252, 119) | The corridor's `AGND` side (G-12). |
 | `U82`; `U80`, `U81`, `U116` | (231.675, 134), rot 270; x 233.94, y 147, 160, 173, rot 270 | The straddler slot on the split, rulings 166 (d), 179 (b), (c). `U82`'s line between pins 3/12 and 4/11; each DAC's bottom row on `DGND`. |
+| `C212`, `C210`, `C208` | x 230.25, 233.75, 235.75, y 128.4, rot 90 | Ruling 179 (m): `U82`'s `VDD`, `VCC` and `VREF` 100 nF against its pin 1 to 4 edge, 2.4 mm pad to pin. |
 | Hub chain `U88`, `U89`, `U117`, `U83`, `U115`, `U118`, `U119` | x 247 and 260, y 147 to 173; `U119` (250, 133) | Ruling 172 (a), 178 (f): each gate beside its DAC, the Sallen-Keys behind. |
 | `U23`, `U77` | (282, 150), (282, 165) | Ruling 172: the mic detour, away from the fans (K-17/X-10). |
 | ACCES grid (`U16`–`U30`) | x 250 + 13·col, y 186 + 13·row | The `AGND` column's foot. |
 | `J52`, `J53` (fans) | (40, 50), (40, 55), rot 90 | Ruling 172 (c)'s box. |
-| `J7`, `U13`, `U69`, `U12`, `U74`, `U14` | `J7` (95, 100); the rest at x 106, y 108 to 145; `U14` (125, 150) | M-17: `J7` inside the IO Board's outline by its 40-pin header. `U74` beside `J7` (K-6, carry 10), so `BARCODE_CAM` runs about 253 mm to `J59` (ruling 179 (f)). `U14` above the lockup (179 (h)). |
-| `U15`, `J8`–`J12`; `U66`, `J18` | (196, 100), x 158–178 at y 100; (222, 132), (213, 128) | Below the NI island (K-8); the USB bridge by the corridor's `DGND` side (K-30). |
+| `J7`, `U13`, `U69`, `U12`, `U74`, `U14` | `J7` (95, 100); the rest at x 106, y 108 to 145; `U14` (125, 150) | M-17: `J7` inside the IO Board's outline by its 40-pin header. `U74` beside `J7` (K-6, carry 10), so `BARCODE_CAM` runs about 244 mm to `J59` (ruling 179 (f)). `U14` above the lockup (179 (h)). |
+| `U15`, `J8`–`J12`; `U66`, `J18` | (118, 131), x 112–132 at y 139; (222, 132), (213, 128) | K-6: `U15` beside `J7` with `U74` (task 9 fix round 1, ruling 179 (f)), its headers below it (K-8); the USB bridge by the corridor's `DGND` side (K-30). |
 | Booth drivers `Q3`, `U102`–`U105`, `Q4`, `U98`, `Q2`, `Q11` | y 212–221, each behind its ST port | Ruling 169 (b): each line's driver nearest its port. |
 | `U78`, `U108`, `U90`, `U79` | (212, 195), (199, 196), (224, 197), (212, 208) | Ruling 169 (b): the MCU behind the hub pair, between it and the DAC slot. |
 
-**Long lines by choice (ruling 179 (f)).** `U7` stays in the clamp chain and `U10` in the pair
-stack, so `RWD_WIT_CLAMP` (about 241 mm), `JUICER_STATUS` (220 mm) and `RWD_DLVR_FIB` (206 mm)
-run the length of `DGND` to the booth. Moving either breaks an ordered group.
+**Long lines by choice (ruling 179 (f)), half-perimeters as placed.** `BARCODE_RAW` 53 mm,
+`BARCODE_BUF` 140, `BARCODE_INTAN_BUF` 219 (L6 through the strip), `BARCODE_CAM` 244; the
+camera syncs to `J13`/`J15`/`J17` 195 to 233; `RWD_WIT_CLAMP` 241, `JUICER_STATUS` 220,
+`RWD_DLVR_FIB` 206 (`U7` stays in the clamp chain and `U10` in the pair stack: moving either
+breaks an ordered group). The full list is in the ruling.
+
+**Decoupling (ruling 179 (m)).** `owner_of` reads `+3V3_FIB`, `+5V_FIB` and `+1V1_FIB` as rails
+(`OWNER_RAILS`), and `OWNER_OVERRIDE` sends each booth-fiber decoupler to the IC the sheet draws
+it beside. Each converter's `IOVDD`/`VDD`/`VCC` 100 nF is within 3 mm of its pin (1.7 to 2.4
+mm); each DAC's `DVDD` cap is 6.6 mm off, on the `DGND` side, because the netlist returns it
+to `DGND` (a concern in the ruling).
 
 **`U82` split (carry 9, ruling 179 (c)).** Pins 1–3 and 12–14 on `AGND`, 4–11 on `DGND`.
 `AADC_FMT` (pin 12 to `R298`) crosses at the package; pin 3 (`VCC`, `+5V_FIB`) is foreign.

@@ -58,9 +58,15 @@ F, B, I2 = "F.Cu", "B.Cu", "In2.Cu"
 SIDE = ("U56", "U57", "U58", "U59", "U60", "U61")
 BACK = ("U62",)
 STRADDLERS = SIDE + BACK
-NI_X = chk.NI_X
+# TASK 11 NOTE (task 9 fix round 1, 2026-12-19): rev B's island was WEST of its side line
+# (x 0 to 75, y 94 to 180), with the optocouplers' NI pins (9 to 16) at -x. Rev B fiber's is
+# EAST of it (x 145 to 213, y 0 to 90) with those pins at +x, and U62's line is the island's
+# maximum y, not its minimum. WIN below is re-derived; every constant after it (VIA_COL,
+# hv_x, join_xmax, the fences, the escape goals, J45's approach) still has rev B's hand and
+# must be mirrored about NI_X, and J45's approach re-read from its B-side pads, by Task 11.
+NI_X = chk.NI_X0                # the side line (the optocouplers), as rev B's NI_X was
 _H = chk.BAND_MM / 2
-WIN = (0.0, chk.NI_BACK_Y + _H, NI_X - _H, chk.BOARD_H)     # the NI region less its bands
+WIN = (chk.NI_X0 + _H, 0.0, chk.NI_X1 - _H, chk.NI_Y1 - _H)   # the NI region less its bands
 VIA_COL = (NI_X - 4.5, NI_X - 1.25)     # pins 11-16's via column, between pads and pull-ups
 OPTOS = [  # ref, (bypass for pins 10/9), (bypass for pins 15/16), {pin: pull-up}
     ("U56", "C121", "C127", {11: "R129", 12: "R127", 13: "R125", 14: "R123"}),
