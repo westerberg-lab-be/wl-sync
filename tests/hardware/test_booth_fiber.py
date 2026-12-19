@@ -1332,7 +1332,8 @@ def _gpio_of(nets, values, net: str) -> int:
 
 
 def _check_st_tx(nets, values, params, net: str, *, enables: int = 0, if_min_ma: float | None = None,
-                 vcc: str = "+5V_FIB", r_extra_ohm: float = 0.0) -> tuple[str, str, list[str]]:
+                 vcc: str = "+5V_FIB", r_extra_ohm: float = 0.0, v_lo: float | None = None,
+                 figs: dict | None = None) -> tuple[str, str, list[str]]:
     """One HFBR-1414TZ transmitter lit by `net` (ruling 159 (h); Task 5 adds `enables`, ruling 160):
     an AO3400A gated by `net`, its drain on the LED's cathode, then `enables` more AO3400A in
     series below it down to DGND, the LED's anode through the drive resistor to +5V_FIB, a gate
@@ -1367,15 +1368,19 @@ def _check_st_tx(nets, values, params, net: str, *, enables: int = 0, if_min_ma:
     ac = params["yageo_ac2010"]
     r_ohm = _ohms(values[rd])
     tol = tx["r_tol"] + ac["tcr_ppm_per_c"] * 1e-6 * ac["tcr_span_c"]
+    # Task 6 (ruling 161 (m)): the reward passes `v_lo`, +5V_FIB's valid level, the lowest level
+    # at which its enable can have it lit, and `figs`, its own section's figures ([reward_tx]).
     lo, hi = tx["supply_v"]
+    lo = lo if v_lo is None else v_lo
+    figs = tx if figs is None else figs
     i_max = (hi - tx["vf_min_v"]) / (r_ohm * (1 - tol)) * 1e3
     i_min = (lo - tx["vf_max_v"]) / (r_ohm * (1 + tol) + len(chain) * tx["q_rds_on_max_ohm"] + r_extra_ohm) * 1e3
     assert i_min >= tx["if_guaranteed_ma"], (
         f"{u}: {rd} ({values[rd]}) gives {i_min:.1f} mA at the worst corner, under the "
-        f"{tx['if_guaranteed_ma']:g} mA at which the output power and OPB are guaranteed")
+        f"{tx['if_guaranteed_ma']:g} mA at which the output power and OPB are guaranteed (+5V_FIB at {lo:g} V)")
     assert i_max < tx["if_dc_abs_max_ma"], f"{u}: up to {i_max:.1f} mA, over the {tx['if_dc_abs_max_ma']:g} mA absolute maximum"
     p_w = (i_max / 1e3) ** 2 * r_ohm * (1 - tol)
-    assert p_w <= tx["r_drive_dissipation_max_w"] + 5e-4, f"{rd}: {p_w:.3f} W, over [hfbr_1414tz]'s figure"
+    assert p_w <= figs["r_drive_dissipation_max_w"] + 5e-4, f"{rd}: {p_w:.3f} W, over its section's figure"
     # The AC2010's rating at the board's hottest ambient, from p.9 Fig. 10's straight line.
     t_amb = ac["board_ambient_max_c"]
     frac = min(1.0, (ac["derating_zero_c"] - t_amb) / (ac["derating_zero_c"] - ac["derating_knee_c"]))
@@ -1385,9 +1390,9 @@ def _check_st_tx(nets, values, params, net: str, *, enables: int = 0, if_min_ma:
     v_r = i_max / 1e3 * r_ohm * (1 - tol)
     assert v_r < min(ac["max_working_v"], (ac["rated_power_w"] * r_ohm) ** 0.5), f"{rd}: {v_r:.2f} V"
     i_typ = (5.0 - tx["vf_typ_v"]) / r_ohm * 1e3
-    want_min = tx["if_min_ma"] if if_min_ma is None else if_min_ma
-    assert (round(i_typ, 1), round(i_max, 1), round(i_min, 1)) == (tx["if_typ_ma"], tx["if_max_ma"], round(want_min, 1)), (
-        "[hfbr_1414tz]'s currents are stale against the netlist")
+    want_min = figs["if_min_ma"] if if_min_ma is None else if_min_ma
+    assert (round(i_typ, 1), round(i_max, 1), round(i_min, 1)) == (figs["if_typ_ma"], figs["if_max_ma"], round(want_min, 1)), (
+        f"{rd}: the currents in its section are stale against the netlist: typ {i_typ:.1f}, max {i_max:.1f}, min {i_min:.2f} mA")
     assert {pm[u][p] for p in tx["port_pins"]} == {"DGND"}
     assert _bridge(nets, pm, net, "DGND"), f"{net}: no gate pull-down, the LED could light with the MCU off"
     return u, rd, chain
@@ -1729,7 +1734,8 @@ def _reward_chain(nets, values, params) -> tuple[str, str, list[str]]:
     """The reward LED: one AO3400A (Q4) on RWD_DLVR_FIB, its anode resistor fed from the load
     switch's output (fix round 1, ruling 160 (j)), the switch's RON in i_min's R."""
     return _check_st_tx(nets, values, params, "RWD_DLVR_FIB", enables=0, if_min_ma=params["reward_tx"]["if_min_ma"],
-                        vcc=REWARD_VOUT, r_extra_ohm=params["tps22918"]["ron_max_ohm"])
+                        vcc=REWARD_VOUT, r_extra_ohm=params["tps22918"]["ron_max_ohm"],
+                        v_lo=params["reward_enable"]["valid_level_v"]["+5V_FIB"], figs=params["reward_tx"])
 
 
 def _check_reward_tx_dark_when_off(nets, values, params) -> dict:
@@ -1852,6 +1858,61 @@ def test_reward_tx_fires_at_one_enable_too_many(nets, values, params):
     with pytest.raises(AssertionError, match=r"series enable"):
         _check_st_tx(nets, values, params, "RWD_DLVR_FIB", enables=1, vcc=REWARD_VOUT,
                      r_extra_ohm=params["tps22918"]["ron_max_ohm"])
+
+
+def _check_reward_light(nets, values, params) -> dict:
+    """Task 6 (ruling 161 (m), 2026-12-19): the reward LED is dark or fully lit, never dim. Lit,
+    the enable has +5V_FIB at or over its valid level, where R324 gives IF >= 60 mA
+    (_reward_chain: the worst corner at the valid level); AV02-0176EN p.21 guarantees PT50
+    >= -19.8 dBm at 60 mA over -40..85 C. At the top of +5V_FIB's envelope (5.25 V, VF at its
+    minimum, R low) IF stays under 100 mA, the absolute maximum (p.20) and p.21's 100 mA row,
+    PT50 <= -10.8 dBm [engineering judgment: output rises with IF, p.24 Figure 10]. Both lie inside
+    the receiver's lit window, PRL -24.0 to -10.0 dBm (p.26, -40..85 C), the top with no link loss
+    at all. Off, the switch passes at most ISD, under the dark row (_check_reward_switch)."""
+    tx, rt, sup = params["hfbr_1414tz"], params["reward_tx"], params["external_supply_5v"]
+    ac = params["yageo_ac2010"]
+    _u, rd, _chain = _reward_chain(nets, values, params)
+    r_ohm = _ohms(values[rd])
+    assert r_ohm == rt["r_drive_ohms"], f"[reward_tx] r_drive_ohms {rt['r_drive_ohms']} but {rd} is {values[rd]}"
+    tol = tx["r_tol"] + ac["tcr_ppm_per_c"] * 1e-6 * ac["tcr_span_c"]
+    i_top = {v: (v - tx["vf_min_v"]) / (r_ohm * (1 - tol)) * 1e3 for v in (sup["v_v"][1], tx["supply_v"][1])}
+    assert round(i_top[sup["v_v"][1]], 1) == rt["if_max_at_rating_ma"], (
+        f"[reward_tx] if_max_at_rating_ma is stale: {i_top[sup['v_v'][1]]:.1f}")
+    i_max = max(i_top.values())
+    assert i_max < rt["pt50_row_if_ma"] <= tx["if_dc_abs_max_ma"], (
+        f"{rd}: up to {i_max:.1f} mA, past the {rt['pt50_row_if_ma']:g} mA row that bounds the light")
+    assert rt["if_min_ma"] >= tx["if_guaranteed_ma"]
+    lo_dbm, hi_dbm = rt["prl_dbm"]
+    assert rt["pt50_min_dbm_full_temp_60ma"] >= lo_dbm, (
+        f"lit at 60 mA the LED couples as little as {rt['pt50_min_dbm_full_temp_60ma']} dBm, under PRL's {lo_dbm} dBm")
+    assert rt["pt50_max_dbm_full_temp_100ma"] <= hi_dbm, (
+        f"lit at up to {i_max:.1f} mA the LED couples up to {rt['pt50_max_dbm_full_temp_100ma']} dBm, "
+        f"over the receiver's {hi_dbm} dBm")
+    return {"i_min": rt["if_min_ma"], "i_top": i_top}
+
+
+def test_reward_light(nets, values, params):
+    got = _check_reward_light(nets, values, params)
+    assert got["i_min"] >= 60.0 and max(got["i_top"].values()) < 100.0
+
+
+def test_reward_light_fires_on_43_ohm(nets, values, params):
+    """R324 at the other transmitters' 43 ohm: 58.2 mA at +5V_FIB's valid level, 4.65 V."""
+    with pytest.raises(AssertionError, match=r"R324 \(43\) gives 58\.\d mA at the worst corner.*\+5V_FIB at 4\.65 V"):
+        _check_reward_light(nets, dict(values) | {"R324": "43"}, params)
+
+
+def test_reward_light_fires_on_33_ohm(nets, values, params):
+    """R324 at 33 ohm: up to 116.7 mA at 5.25 V, over the 100 mA absolute maximum."""
+    with pytest.raises(AssertionError, match=r"up to 116\.\d mA, over the 100 mA absolute maximum"):
+        _check_reward_light(nets, dict(values) | {"R324": "33"}, params)
+
+
+def test_reward_light_fires_on_a_receiver_that_saturates_lower(nets, values, params):
+    """A receiver whose lit window stopped at -11.0 dBm: the 100 mA row's -10.8 dBm is over it."""
+    p = dict(params) | {"reward_tx": dict(params["reward_tx"]) | {"prl_dbm": [-24.0, -11.0]}}
+    with pytest.raises(AssertionError, match=r"couples up to -10\.8 dBm, over the receiver's -11\.0 dBm"):
+        _check_reward_light(nets, values, p)
 
 
 # --- the reward LED's anode switch (fix round 1, ruling 160 (j)) ---------------------------
@@ -2450,11 +2511,12 @@ def test_reward_enable_fires_without_the_supervisor(nets, values, params):
 
 
 def test_reward_enable_fires_on_a_trip_under_the_valid_level(nets, values, params):
-    """+5V_FIB's divider at 10.7k / 8.06k: the enable releases at about 4.70 V, under 4.75 V."""
-    bad = dict(values) | {"R330": "8.06k 0.1%"}
+    """+5V_FIB's divider at 13.7k / 10.7k: the enable releases at about 4.60 V, under its valid level
+    4.65 V (ruling 161 (m); 10.7k / 8.06k at 4.699 V was this control under 4.75 V)."""
+    bad = dict(values) | {"R329": "13.7k 0.1%"}
     p = dict(params) | {"reward_enable": dict(params["reward_enable"]) | {"trip_v": {
-        **params["reward_enable"]["trip_v"], "+5V_FIB": [4.699, 4.835]}}}
-    with pytest.raises(AssertionError, match=r"\+5V_FIB: trips as low as 4\.699 V, under its valid level"):
+        **params["reward_enable"]["trip_v"], "+5V_FIB": [4.604, 4.737]}}}
+    with pytest.raises(AssertionError, match=r"\+5V_FIB: trips as low as 4\.604 V, under its valid level"):
         _check_reward_enable_through_power_edges(nets, bad, p)
 
 

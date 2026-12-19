@@ -58,14 +58,20 @@ Put these on the PCBWay order (its notes field, or to the engineer who reviews t
    drawing, not the 3 A distributors list; `datasheet-params.toml` `[mdr68]`; N-4; rev B adds
    `D48`'s 4.4 mA, task 2). That is 57 % of the rating: no action on the order, but an MDR68
    from any other maker must carry the 0.5 A.
-10. **The external +5 V supply** must be **5.0 V ± 1 % at the M12 inlet (4.95 to 5.05 V), under
-    load, and deliver at least 1.2 A** (ruling 161 (l), `datasheet-params.toml`
-    `[external_supply_5v]`). The +5 V contact feeds two fused branches, each with a PFET for
+10. **The external +5 V supply** must be **5.0 V ± 2 % at the M12 inlet (4.90 to 5.10 V), under
+    load, deliver at least 1.2 A, and have a current limit of at least 4.4 A or a foldback or
+    hiccup limit** (ruling 161 (m), `datasheet-params.toml` `[external_supply_5v]`). The rating
+    is at the inlet: no harness drop is budgeted, so set or sense the supply so that the inlet
+    sees 4.90 to 5.10 V. The +5 V contact feeds two fused branches, each with a PFET for
     reverse-polarity protection: `+5V` (F4, Q10; 609 mA at rev B's 26 lit optocoupler LEDs,
-    `[plus5v_budget]`, §5a) and `+5V_FIB` (F6, Q9; 544 mA, `[plus5v_fib_budget]`). A standard
-    5.0 V ± 2 % supply runs the board safely, but below 4.943 V at the inlet `+5V_FIB` sits under
-    the reward enable's trip, so the reward is unavailable (dark) there. For up to an hour after
-    F6 trips, or after reflow, the reward can be unavailable even within ± 1 %.
+    `[plus5v_budget]`, §5a) and `+5V_FIB` (F6, Q9; 552 mA, `[plus5v_fib_budget]`). At every
+    point of the rating the reward is available: `+5V_FIB` stays at 4.859 V or more, over the
+    reward enable's 4.795 V trip top. The current limit: F4 and F6 clear a short only if the
+    supply drives them past their 2.2 A trip; a supply that holds a short at a constant
+    current between 1.2 and 4.4 A leaves the fuse untripped and Q9's or Q10's body diode
+    carrying it indefinitely, past what P-16's tab copper allows. A foldback or hiccup limit
+    removes the current itself. For up to an hour after F6 trips, or after reflow, the reward
+    can be unavailable (dark) even within ± 2 %.
 11. **Two hole-to-hole spacings PCBWay's CAM may query; both are accepted** (ruling 154). Each
     is an unplated hole beside a via: 0.414 mm from `H2` (the IO Board standoff hole at
     (149.0, 77.0)) to `CAM_FRAME_THR`'s via at (150.8, 77.65), and 0.435 mm from `J45`'s boss

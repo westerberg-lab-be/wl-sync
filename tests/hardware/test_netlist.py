@@ -5003,15 +5003,48 @@ def test_fib_fuse_margin_fires_on_an_unpriced_ic(nodes, values, params):
 
 
 def test_fib_fuse_margin_fires_on_a_low_supply(nodes, values, params):
-    """The supply's minimum at 4.93 V: +5V_FIB falls to 4.890 V, under the enable's 4.902 V."""
+    """The supply's minimum at 4.83 V (5.0 V -3.4 %, or 4.90 V less 70 mV of harness): +5V_FIB
+    falls to 4.789 V, under the enable's 4.795 V (ruling 161 (m); 4.93 V against 4.902 V before)."""
     bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
-    bad["external_supply_5v"]["v_v"] = [4.93, 5.10]
+    bad["external_supply_5v"]["v_v"] = [4.83, 5.10]
     i_max = params["plus5v_fib_budget"]["p5v_fib_max_ma"]
     lo = _fib_window(bad, i_max)[0]
     bad["external_supply_5v"]["plus5v_fib_v"] = [round(lo, 3), 5.1]
     bad["external_supply_5v"]["plus5v_fib_r1max_corner_v"] = round(_fib_window(bad, i_max, r1max=True)[0], 3)
-    with pytest.raises(AssertionError, match=r"\+5V_FIB falls to 4\.890 V, under the reward enable's 4\.902 V trip top"):
+    with pytest.raises(AssertionError, match=r"\+5V_FIB falls to 4\.789 V, under the reward enable's 4\.795 V trip top"):
         _check_fib_fuse_margin(nodes, values, bad)
+
+
+def _check_supply_current_limit(nodes, values, params) -> dict:
+    """Ruling 161 (m), Task 6 concern 7: the supply's current limit is either at least the sum of
+    the trip currents of every fuse on P5_RAW (F4 and F6, from the netlist), so that it can clear
+    a short on either branch, or a foldback or hiccup limit that drops the current itself. A
+    constant-current limit under that would leave the fuse untripped and the PFET's body diode
+    carrying the short, which [sqd50p04] steady_short_max_a bounds far lower."""
+    sup = params["external_supply_5v"]
+    fuses = {r: f for r, f in _fuses(nodes, values).items() if "P5_RAW" in f["nets"]}
+    assert len(fuses) == 2, f"P5_RAW's fuses: {sorted(fuses)}"
+    i_trip = sum(params[f["section"]]["i_trip_a"] for f in fuses.values())
+    assert sup["current_limit_min_a"] >= i_trip, (
+        f"[external_supply_5v] current_limit_min_a {sup['current_limit_min_a']} A is under "
+        f"{' + '.join(sorted(fuses))}'s trip, {i_trip:.1f} A: a short could hold in the supply's limit")
+    assert set(sup["current_limit_alternatives"]) == {"foldback", "hiccup"}
+    fet = params[params["plus5v_fib_budget"]["fet_section"]]
+    assert fet["steady_short_max_a"] < i_trip and sup["i_min_a"] < i_trip
+    return {"fuses": sorted(fuses), "i_trip_a": i_trip}
+
+
+def test_supply_current_limit(nodes, values, params):
+    got = _check_supply_current_limit(nodes, values, params)
+    assert got["fuses"] == ["F4", "F6"] and got["i_trip_a"] == pytest.approx(4.4)
+
+
+def test_supply_current_limit_fires_on_one_fuse_only(nodes, values, params):
+    """A limit at one fuse's trip, 2.2 A: a short on one branch with the other loaded may not clear."""
+    bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
+    bad["external_supply_5v"]["current_limit_min_a"] = 2.2
+    with pytest.raises(AssertionError, match=r"current_limit_min_a 2\.2 A is under F4 \+ F6's trip, 4\.4 A"):
+        _check_supply_current_limit(nodes, values, bad)
 
 
 def _check_m12_contact_current(nodes, values, params) -> dict:
@@ -5041,7 +5074,7 @@ def test_m12_contact_current(nodes, values, params):
 def test_m12_contact_current_fires_on_a_small_contact(nodes, values, params):
     bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
     bad["m12_inlet"]["rated_current_a"] = 1.5
-    with pytest.raises(AssertionError, match=r"J1 contacts over 1000 mA .*'3': \('P5_RAW', 1153\)"):
+    with pytest.raises(AssertionError, match=r"J1 contacts over 1000 mA .*'3': \('P5_RAW', 1162\)"):
         _check_m12_contact_current(nodes, values, bad)
 
 
@@ -5111,12 +5144,12 @@ def test_plus5v_budget_fires_on_d3_back(nodes, values, params):
 
 
 def test_plus5v_budget_fires_on_a_lossy_pfet(nodes, values, params):
-    """Q10 at 0.5 ohm hot, about D3's drop: +5V falls to 4.374 V, under the AHCT minimum."""
+    """Q10 at 0.5 ohm hot, about D3's drop: +5V falls to 4.324 V, under the AHCT minimum."""
     bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
     bad["sqd50p04"] |= {"rds_on_max_ohm_vgs_4v5": 0.5, "rds_hot_factor": 1.81}
     lo = bad["external_supply_5v"]["v_v"][0] - _rail_series_drop_v(bad, nodes, values)["+5V"][1]
     bad["external_supply_5v"]["plus5v_v"] = [round(lo, 3), bad["external_supply_5v"]["v_v"][1]]
-    with pytest.raises(AssertionError, match=r"\+5V falls to 4\.374 V, under the AHCT parts' 4\.5 V"):
+    with pytest.raises(AssertionError, match=r"\+5V falls to 4\.324 V, under the AHCT parts' 4\.5 V"):
         _check_plus5v_budget(nodes, values, bad)
 
 

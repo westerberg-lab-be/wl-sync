@@ -1290,7 +1290,7 @@ def _place_fiber_branch(sch, refs):
         "+5V_FIB (rev B three-sided Task 6, ruling 161): P5_RAW -> F6 (1206L110THYR, the F4 part)",
         "-> Q9 (P-channel, drain to the supply, source to the load, gate 10k to DGND: reverse-",
         "polarity protection at a few tens of mV, where an SS14 would drop ~0.4 V) -> +5V_FIB.",
-        "Q9 and Q10 (+5V, D3's place) are SQD50P04-09L. External +5 V: 5.0 V +-1 % at J1, >= 1.2 A (161).",
+        "Q9 and Q10 (+5V, D3's place) are SQD50P04-09L. External +5 V: 5.0 V +-2 % at J1, >= 1.2 A, limit >= 4.4 A or foldback (161).",
     ]):
         sch.text(line, X_FIB, GRID(Y_FIB + 35.56) + i * NOTE7_DY)
     refs["fib_branch"] = {"fuse": FIB_FUSE_REF, "fet": FIB_Q_REF, "gate_r": FIB_R_REF,

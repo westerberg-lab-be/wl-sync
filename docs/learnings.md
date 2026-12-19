@@ -382,3 +382,14 @@ an earlier session lacked parts added since, so the checker failed, and the fail
 as the board's, while the same checker passed on `hardware/breakout/breakout.net`. A default
 input should be the repository's own artifact; when two runs of one checker disagree, compare
 their inputs before their logic.
+
+## Derive a gate's threshold from the load it gates, not from a neighbour's range (rev B three-sided, task 6 fix, 2026-12-19)
+
+The reward enable's +5V_FIB level was set at 4.75 V, the bottom of the fiber receivers' supply
+range, because they share the rail. The enable gates only the reward LED, so that level bound
+nothing the enable controls; it pushed the trip window up until a standard 5.0 V +-2 % supply
+could no longer clear it, and the first answer was to tighten the supply to +-1 %. Re-deriving
+the level from the gated load (the LED's 60 mA, reached at 4.65 V with a 39 ohm resistor) let
+the trip move down 107 mV with two resistor values already on the board. When a threshold
+constrains a supply, ask which load it protects, and keep each other part's range as its own,
+separately stated, requirement.

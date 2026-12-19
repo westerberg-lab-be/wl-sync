@@ -506,6 +506,10 @@ def _audio(sch: Sch, refs: dict) -> None:
 # The HFBR-1414TZ drive resistor (fix round 1, ruling 159 (h)): 43 ohm keeps IF >= 60 mA, where
 # every guaranteed output-power row and the 8.0 dB OPB are specified, at the worst corner.
 LED_DRIVE_OHMS = "43"
+# The reward LED's resistor (Task 6, ruling 161 (m), 2026-12-19): 39 ohm, so that IF >= 60 mA down
+# to +5V_FIB's valid level, 4.65 V, which a 5.0 V +-2 % supply needs ([reward_tx]); up to 94.8 mA
+# at 5.10 V, under the HFBR-1414TZ's 100 mA absolute maximum.
+REWARD_DRIVE_OHMS = "39"
 
 
 def _links(sch: Sch, refs: dict) -> None:
@@ -685,10 +689,11 @@ EN_N, EN_ON, EN_REF = "RWD_EN_N", "RWD_EN_ON", "RWD_EN_REF"
 RWD_VOUT = "RWD_TX_VOUT"
 # (LM339 unit -> (rail, top R, bottom R, sense net)). Trips ([reward_enable] trip_v): +5V
 # 4.466-4.594 V (fix round 2: 8.87k / 7.32k, 11.7 mV over its valid level), +5V_FIB
-# 4.764-4.902 V, +3V3 3.078-3.160 V.
+# 4.660-4.795 V (Task 6, ruling 161 (m): 14.0k / 10.7k, was 10.7k / 7.87k at 4.764-4.902 V, so a
+# 5.0 V +-2 % supply keeps the reward available), +3V3 3.078-3.160 V.
 RAIL_SENSE = {
     1: (P5V, "8.87k 0.1%", "7.32k 0.1%", "RWD_SNS_5V"),
-    2: (P5, "10.7k 0.1%", "7.87k 0.1%", "RWD_SNS_FIB"),
+    2: (P5, "14.0k 0.1%", "10.7k 0.1%", "RWD_SNS_FIB"),
     3: ("+3V3", "7.32k 0.1%", "14.0k 0.1%", "RWD_SNS_3V3"),
 }
 EN_VALUES = {"r_ref": "10k", "r_n": "150k", "r_on": "100k", "r_on_pd": "100k", "c_filter": "3.3nF C0G"}
@@ -766,7 +771,7 @@ def _task5_transmitters(sch: Sch, refs: dict) -> None:
                                          sch.next_ref("R"), LED_DRIVE_OHMS)
     refs["t5_rwd_tx"] = sch.next_ref("U")
     refs["t5_rwd_tx_q"] = st_transmitter(sch, 228.6, 698.5, refs["t5_rwd_tx"], "RWD_DLVR_FIB",
-                                         sch.next_ref("R"), LED_DRIVE_OHMS, vcc=RWD_VOUT)
+                                         sch.next_ref("R"), REWARD_DRIVE_OHMS, vcc=RWD_VOUT)
     sch.burn_refs({"Q": 2})     # Q5, Q6: ruling 160 (g)'s series enables, gone in fix round 1
     # wl-juicer draft 8750b11 2.1: 10 uF and 100 nF from +5 V to GND at the resistor. Since fix
     # round 1 they sit on the load switch's input (+5V_FIB), its CIN (SLVSD76C: 1 uF minimum),
@@ -774,7 +779,7 @@ def _task5_transmitters(sch: Sch, refs: dict) -> None:
     row = Row(152.4, 673.1)
     refs["t5_rwd_tx_caps"] = [C(sch, row, "10uF", P5, DGND, FP_C_BULK), C(sch, row, "100nF", P5, DGND)]
     notes(sch, ['Eye-box barcode (U74 Y4 -> BARCODE_EYE_BUF) and Juicer reward (U10 Y3 -> RWD_DLVR_FIB):',
-                'HFBR-1414TZ, 43 ohm, AO3400A. The reward LED\'s anode is fed through U104 (TPS22918),',
+                'HFBR-1414TZ, 43 ohm (reward 39 ohm, 161 (m)), AO3400A. The reward LED\'s anode is fed through U104 (TPS22918),',
                 'on only while +5V, +5V_FIB and +3V3 are at or above their valid levels (ruling 160 (j)).'],
           GRID(38.1), GRID(749.3))
 
@@ -818,7 +823,7 @@ def _task5_reward_enable(sch: Sch, refs: dict) -> None:
     # R334, C238, R335, C239 and D54: ruling 160 (g)'s RC hold, gone in fix round 1.
     sch.burn_refs({"R": 2, "C": 2, "D": 1})
     notes(sch, ['Reward enable (ruling 160 (j)): LM339B sections A-C (rails / 2.048 V) and U105 (TLV803E on',
-                '+5V) sink RWD_EN_N; ON = RWD_EN_N / 2. Trips: +5V 4.466-4.594 V, +5V_FIB 4.764-4.902 V,',
+                '+5V) sink RWD_EN_N; ON = RWD_EN_N / 2. Trips: +5V 4.466-4.594 V, +5V_FIB 4.660-4.795 V,',
                 '+3V3 3.078-3.160 V ([reward_enable]). Section D is a spare.'],
           GRID(533.4), GRID(749.3))
 
