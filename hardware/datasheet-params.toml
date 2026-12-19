@@ -533,7 +533,7 @@ envelope_nom_v = 5.0
 #   +5V     = [4.90 - 0.610 A x (F4 R_min 0.040 + Q10 0.019 x 1.81 hot), 5.10]: no drop at no load
 #   +5V_FIB = [4.90 - 0.5523 A x (F6 R_min 0.040 + Q9 0.019 x 1.81 hot), 5.10]
 plus5v_v = [4.855, 5.10]
-plus5v_fib_v = [4.859, 5.10]
+plus5v_fib_v = [4.860, 5.10]
 # The one-hour corner: for up to an hour after reflow or a trip, a polyfuse may sit at its R_1max,
 # 0.210 ohm ([polyfuse_1206l110thyr]). Then +5V can fall to 4.90 - 0.610 x (0.210 + 0.034) = 4.751 V (over the AHCT 4.5 V and the enable's 4.594 V: the reward
 # stays available), and +5V_FIB to 4.90 - 0.5523 x (0.210 + 0.034) = 4.765 V (over the enable's
@@ -543,7 +543,7 @@ plus5v_fib_v = [4.859, 5.10]
 # the enable's window, over its top, so the trip needs no hysteresis there (the controller's fix
 # round 1 minor); the window is crossed only on the way up and down.
 plus5v_r1max_corner_v = 4.751
-plus5v_fib_r1max_corner_v = 4.765
+plus5v_fib_r1max_corner_v = 4.769
 # Brown-out residual (ruling 161 (c), kept as the controller asked): the enable's +5V trip low end,
 # 4.466 V, is under the AHCT parts' 4.5 V minimum. In a brown-out that holds +5V between 4.466 and
 # 4.5 V, U10 runs under its recommended VCC while the enable is still released. With the supply at
@@ -617,7 +617,9 @@ f4_rerated = false
 # 4.78 mA. Removed: U76's front end on +5V, the two 1k strobe pull-ups R212, R217 (4.72 mA each with
 # a strobe low) and the 10k/10k threshold divider R209, R210 (0.24 mA). Net -4.9 mA: the
 # maximum's upper bound holds. +3V3 gains R265's 1.55 mA (2.2k, lit) less 0.23 mA (15k) and the
-# 7.32k/14.0k divider's 0.16 mA, inside U1's 155 mA logic share.
+# 7.32k/14.0k divider's 0.16 mA, inside U1's 155 mA logic share. Task 5b item 1 (ruling 162 (b)):
+# +3V3 gains R321 (JUICER_STATUS's pull-up, 2.2k, 3.365 / 2.178k = 1.55 mA lit) and U7's fifth
+# channel (ICC unchanged, a static CMOS input), inside the same share; rail_max_ma and F4's 1.58x stand.
 # Task 5 fix round 1 (ruling 160 (j)): RWD_EN_K's and RWD_EN_G's pull-ups go; R333 (150k, at most
 # 0.03 mA), U105 (TLV803E, 1.2 uA) and the +5V divider at 10.7k/8.87k (0.24 mA, was 0.17 mA) come:
 # about +0.05 mA, so the net is about -4.85 mA and the bound still holds. Task 6 re-derives it.
@@ -1119,7 +1121,7 @@ pin_map = { "1" = "P12_RAW", "2" = "N12_RAW", "3" = "P5_RAW", "4" = "AGND", "5" 
 # ground pins are checked as if one carried every return (1.76 A; 1.75 A with R324 at 43 ohm, 1.78 A with D3). [engineering judgment] the
 # fuses' 1.5x floor.
 contact_margin_floor = 1.5
-p5_contact_ma = 1162.7
+p5_contact_ma = 1148.5
 contact_plating = "Au over CuZn"
 standard = "IEC 61076-2-101"
 feeds = ["R1"]
@@ -2977,7 +2979,8 @@ feeds = ["Task 6", "ruling 161"]
 #               typ (5.0 - 1.70) / 43 (5.075 V before ruling 161 (l)). The reward's (U101, through U104's switch) likewise, with R324's 39 ohm (ruling 161 (m)), plus
 #               U104's IQ 16 uA.
 #   pull-ups:   the rail's maximum over R at -1 %, drawn only while the line is held low; typical
-#               0, or half for a receiver's output (R303 HUB_RX, R321 JUICER_STATUS).
+#               0, or half for a receiver's output (R303 HUB_RX; R321 JUICER_STATUS until Task 5b
+#               item 1 moved it to +3V3).
 #   divider:    R329/R330, at the rail's maximum and -0.25 % ([reward_enable] divider_tol).
 #   inside:     R280 (33 ohm into U78's VREG_AVDD), R305/R306 (U90's REXT) and R308 (LINK_VALID's
 #               pull-up) are inside U78's and U90's figures.
@@ -2989,15 +2992,17 @@ regulator = "U79"
 switch = "U104"
 inside = { R280 = "U78", R305 = "U90", R306 = "U90", R308 = "U90" }
 p3v3_fib_typ_v = 3.3
-p3v3_fib_ma = { R280 = [0.000, 0.000], R283 = [0.000, 0.340], R284 = [0.000, 0.340], R285 = [0.000, 0.340], R303 = [3.616, 7.232], R314 = [0.000, 0.189], R315 = [0.000, 0.340], R316 = [0.000, 0.340], R321 = [0.944, 1.888], R337 = [0.000, 0.034], R338 = [0.000, 0.340], U78 = [15.517, 60.035], U80 = [0.100, 0.100], U81 = [0.100, 0.100], U82 = [5.900, 8.000], U99 = [10.000, 12.000], U106 = [0.000, 0.000] }
-p5v_fib_ma = { R299 = [76.744, 85.992], R301 = [76.744, 85.992], R305 = [0.000, 0.000], R306 = [0.000, 0.000], R307 = [0.000, 0.052], R308 = [0.000, 0.000], R322 = [76.744, 85.992], R329 = [0.280, 0.286], U79 = [41.177, 101.618], U80 = [8.000, 8.000], U81 = [8.000, 8.000], U82 = [8.600, 11.000], U86 = [6.200, 10.000], U90 = [0.142, 0.555], U92 = [6.200, 10.000], U93 = [6.200, 10.000], U94 = [6.200, 10.000], U95 = [6.200, 10.000], U96 = [6.200, 10.000], U97 = [6.200, 10.000], U104 = [84.631, 94.828] }
-p3v3_fib_typ_ma = 36.18          # +3V3_FIB, the sum of p3v3_fib_ma
-p3v3_fib_max_ma = 91.62
-p5v_fib_typ_ma = 424.46          # +5V_FIB, the sum of p5v_fib_ma (U79 carries +3V3_FIB); 416.58 with R324 at 43 ohm, 423.56 at 5.075 V typical
-p5v_fib_max_ma = 552.31          # 543.48 with R324 at 43 ohm (ruling 161 (m))
+p3v3_fib_ma = { R280 = [0.000, 0.000], R283 = [0.000, 0.340], R284 = [0.000, 0.340], R285 = [0.000, 0.340], R303 = [3.616, 7.232], R314 = [0.000, 0.189], R315 = [0.000, 0.340], R316 = [0.000, 0.340], U78 = [15.517, 60.035], U80 = [0.100, 0.100], U81 = [0.100, 0.100], U82 = [5.900, 8.000] }
+p5v_fib_ma = { R299 = [76.744, 85.992], R301 = [76.744, 85.992], R305 = [0.000, 0.000], R306 = [0.000, 0.000], R307 = [0.000, 0.052], R308 = [0.000, 0.000], R322 = [76.744, 85.992], R329 = [0.280, 0.286], U79 = [30.233, 87.355], U80 = [8.000, 8.000], U81 = [8.000, 8.000], U82 = [8.600, 11.000], U86 = [6.200, 10.000], U90 = [0.142, 0.555], U92 = [6.200, 10.000], U93 = [6.200, 10.000], U94 = [6.200, 10.000], U95 = [6.200, 10.000], U96 = [6.200, 10.000], U97 = [6.200, 10.000], U104 = [84.631, 94.828] }
+# Task 5b item 1 (ruling 162 (b)): U99 (MCP2221A, 12 mA), U106, R337, R338 and R321 (now on +3V3) leave
+# +3V3_FIB: 36.18 / 91.62 -> 25.23 / 77.36 mA, and U79's share of +5V_FIB falls with it.
+p3v3_fib_typ_ma = 25.23          # +3V3_FIB, the sum of p3v3_fib_ma
+p3v3_fib_max_ma = 77.36
+p5v_fib_typ_ma = 413.52          # +5V_FIB, the sum of p5v_fib_ma (U79 carries +3V3_FIB); 416.58 with R324 at 43 ohm, 423.56 at 5.075 V typical
+p5v_fib_max_ma = 538.05          # 543.48 with R324 at 43 ohm (ruling 161 (m))
 # F6 (1206L110THYR, the F4 part): 0.965 A at 35 C ([plus5v_budget]'s interpolation).
 f6_margin_floor = 1.5            # the board's floor for every fuse
-f6_margin = 1.747               # 0.965 / 0.55231
+f6_margin = 1.794               # 0.965 / 0.53805
 # With the fiber branch off, the RP2350's fail-safe pads on I2C may lower the bus's high level by
 # at most this [engineering judgment]; 2 x 1 uA into 2.2k is 2.2 mV.
 i2c_leak_drop_max_mv = 10.0
@@ -3074,29 +3079,33 @@ pullups = ["R317", "R318", "R319", "R320"]
 feeds = ["Task 5", "Task 6"]
 
 [juicer_status_pullup]
-# R321, 1.8k 1 % from JUICER_STATUS to +3V3_FIB, the status MCP2221A's (U99) own VDD.
-# MCP2221A, Microchip DS20005565C p.58: URx is a Schmitt input, VIL max 0.2 VDD (D031), VIH min
-# 0.8 VDD (D041), 3.0 V <= VDD <= 5.5 V; IIL +-100 nA (D060). With the pull-up on the same rail,
-# the dark level holds while R x I_leak <= 0.2 VDD - 0.15 V:
-#   R <= (0.2 x 3.235 - 0.15) / (250 + 0.1) uA = 1.987k   (the draft's 3.135 V: 1.907k)
-#   R >= 3.365 / 8 mA = 421 ohm
-# wl-juicer's draft (11) names 2.2k "to the adapter's 3.3 V I/O supply", and says the adapter's
-# own V_IH sets the pull-up by 2.2's rule: for this adapter 2.2k is over that rule. 1.8k is under it.
-r_ohm = 1800.0
-rail = "+3V3_FIB"
-vdd_v = [3.235, 3.365]           # LD1117S33 Table 6 p.12 ([ld1117_fib])
-vih_frac = 0.8                   # D041
-vil_frac = 0.2                   # D031
-iil_ua = 0.1                     # D060
-r_max_ohm = 1987.0
-r_max_juicer_rail_ohm = 1907.0
-v_dark_worst_v = 2.780           # 3.235 - 1.818k x 250.1 uA, against 0.8 x 3.235 = 2.588 V
-# Lit: VOL 0.5 V at 8 mA (AV02-0176EN p.26), at 1.89 mA here, against VIL 0.2 x 3.235 = 0.647 V:
-# 0.147 V of margin, the tightest of the board's receivers (a bench item).
-v_lit_margin_v = 0.147
-mcp_idd_ma = [10.0, 12.0]        # D004, VDD = 3.0 V
-document = "Microchip DS20005565C, MCP2221A, 2016-2020"
-feeds = ["Task 5", "Task 6"]
+# Rev B three-sided Task 5b item 1 (2026-12-19, ruling 162 (b)): R321, 2.2k 1 % from JUICER_STATUS
+# to +3V3 (the board's rail, U7's own VCC), read by U7 channel 4 (SN74LVC541A, [sn74lvc541a]: VIH
+# 2.0 V, VIL 0.8 V, II 5 uA, SCAS298O p.6-7) and buffered onto JUICER_STATUS_PI to the CM5's
+# GPIO19 (J7 pin 35). GPIO19 is not an RP1 UART RX, so software reads the 115200-baud line with a
+# PIO UART. wl-juicer draft 2.2 (docs/fiber-interface-draft.md at 9e935a2, read 2026-12-19), its
+# rule and its row "3.3 V +-5 %, LVC541 (V_IH 2.0 V) | 433 ohm - 3.94 kohm | 2.2 kohm 1 % (dark
+# >= 2.58 V)", here on the board's +3V3 ([st_rx_pullups] rail_v, 3.235-3.365 V) with U7's 5 uA
+# added to the receiver's 250 uA:
+#   R <= (3.235 - 2.0 - 0.15) / 255 uA = 4.255k     R >= 3.365 / 8 mA = 421 ohm
+# (at the draft's 3.3 V +-5 %, 3.863k and 433 ohm: 2.2k sits inside both).
+# On +3V3, not +3V3_FIB: with the fiber branch off (U97 unpowered, its IOH bound taken as its
+# unpowered leakage, as [reward_witness_pullup] does) the line still reads HIGH, the idle mark,
+# and the host's 2500 ms silence rule follows. Before Task 5b: 1.8k to +3V3_FIB into U99, a
+# second MCP2221A (Schmitt URx, VIH 0.8 VDD), with its own USB-B J61; U99, J61 and their parts
+# are burned.
+r_ohm = 2200.0
+rail = "+3V3"
+vcc_v = [3.235, 3.365]           # +3V3 ([st_rx_pullups] rail_v)
+reader = "SN74LVC541APW"         # U7 channel 4 (taskpc-digital)
+reader_leak_ua = 5.0             # SCAS298O p.7, II
+r_max_ohm = 4255.0
+r_min_ohm = 421.0
+v_dark_worst_v = 2.668           # 3.235 - 2.222k x 255 uA, against 2.0 + 0.15 = 2.15 V (2.568 V at 3.135 V)
+# Lit: VOL 0.5 V at 8 mA (AV02-0176EN p.26), at 1.55 mA here, against U7's VIL 0.8 V: 0.30 V of margin.
+v_lit_margin_v = 0.30
+document = "wl-juicer docs/fiber-interface-draft.md 2.2 (9e935a2); TI SCAS298O"
+feeds = ["Task 5", "Task 5b"]
 
 [reward_enable]
 # The reward transmitter's enable, level-based since Task 5 fix round 1 (ruling 160 (j), replacing

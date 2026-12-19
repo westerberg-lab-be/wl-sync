@@ -130,8 +130,11 @@ def _find_bridging_resistor(nets: dict[str, list[Node]], net_a: str, net_b: str)
     return next(iter(both))
 
 
-# Rev B three-sided Task 5 (ruling 160 (e)): a second MCP2221A on booth-fiber reads the Juicer's
-# status line on its URx. It is that sheet's part, recognised by its URx on JUICER_STATUS.
+# Rev B three-sided Task 5 (ruling 160 (e)): a second MCP2221A on booth-fiber read the Juicer's
+# status line on its URx, recognised by its URx on JUICER_STATUS. Task 5b item 1 (2026-12-19)
+# removed it (the line goes to the CM5's GPIO19 through U7); the exemption stays so that a
+# status adapter put back is not mistaken for this sheet's bridge, and test_booth_fiber.py
+# refuses an MCP2221A on JUICER_STATUS.
 STATUS_UART_NET = "JUICER_STATUS"
 MCP2221A_PIN_URX = "5"
 

@@ -4324,7 +4324,11 @@ REVB3_ADDED = (
     | {"F6", "Q9", "R341", "TP24"}
     # Fix before review (ruling 161 (l)): Q10 in D3's place on +5V, and its gate resistor R342.
     | {"Q10", "R342"}
-)
+) - (REVB3_BURNED_T5B := {
+    # Task 5b item 1 (ruling 162 (b)): the status line goes to the CM5's GPIO19 through U7, so its
+    # USB adapter leaves: U99 (MCP2221A) and its caps C233/C234, J61 (USB-B), the reset stage
+    # Q7, Q8, R336-R338, and the clamps U106/U107. Their numbers are burned, never reused.
+    "U99", "C233", "C234", "J61", "Q7", "Q8", "R336", "R337", "R338", "U106", "U107"})
 # Task 5 (ruling 160): R265 15k -> 2.2k (the witness pull-up, wl-juicer draft 8750b11 2.2's
 # rule), and the descriptions of J5 and J17, whose second ports (J5B, J17B) are spares now.
 # Task 6, fix before review (ruling 161 (l)): with Q10 in D3's place, +5V's 25 sunk LED resistors
@@ -4349,7 +4353,9 @@ def _check_revb3_ref_delta(contract_values: dict[str, str]) -> None:
     changed = {r for r in set(frozen) & set(contract_values) if frozen[r] != contract_values[r]}
     assert changed == REVB3_CHANGED, f"values changed on {sorted(changed)}, expected only {sorted(REVB3_CHANGED)}"
     assert added == REVB3_ADDED, f"new refs differ: unexpected {sorted(added - REVB3_ADDED)}, missing {sorted(REVB3_ADDED - added)}"
-    assert len(added) == 23 + 83 + 1 + 26 + 3 + 3 + 56 + 4 + 2
+    burned = sorted(REVB3_BURNED_T5B & set(contract_values))
+    assert not burned, f"{burned} are burned (Task 5b) and must not be reused"
+    assert len(added) == 23 + 83 + 1 + 26 + 3 + 3 + 56 + 4 + 2 - 11
 
 
 def test_revb3_ref_delta(values):
@@ -4366,6 +4372,12 @@ def test_revb3_ref_delta_fires_on_a_renumbered_survivor(values):
 def test_revb3_ref_delta_fires_on_a_changed_value(values):
     with pytest.raises(AssertionError, match=r"values changed on \['J17', 'J5', 'R122', .*'R51', 'R91'\], expected only"):
         _check_revb3_ref_delta(dict(values) | {"R91": "1k"})
+
+
+def test_revb3_ref_delta_fires_on_a_burned_t5b_ref(values):
+    """Task 5b item 1's burned refs: a new part taking J61's number."""
+    with pytest.raises(AssertionError, match=r"unexpected \['J61'\]"):
+        _check_revb3_ref_delta(dict(values) | {"J61": "Conn_01x02"})
 
 
 def test_revb3_ref_delta_fires_on_a_reused_ref(values):
@@ -4822,10 +4834,8 @@ FIB_IC_LOADS = {
     ("DAC81404RHBT", FIB_RAIL): [("hub_dac", "didd_max_ma", "didd_max_ma")],
     ("PCM1808PW", FIB_3V3): [("audio_adc", "idd_typ_ma", "idd_max_ma")],
     ("PCM1808PW", FIB_RAIL): [("audio_adc", "icc_typ_ma", "icc_max_ma")],
-    ("MCP2221A", FIB_3V3): [("juicer_status_pullup", "mcp_idd_ma", "mcp_idd_ma")],
     ("HFBR-2412TZ", FIB_RAIL): [("hfbr_2412tz", "iccl_typ_ma", "iccl_max_ma")],
     ("74HCT123D", FIB_RAIL): [("sentinel_gate", "p5v_fib_added_typ_ma", "p5v_fib_added_max_ma")],
-    ("USBLC6-2SC6", FIB_3V3): [("usblc6_2", "irm_max_na", "irm_max_na")],
 }
 # Each IC's supply range on +5V_FIB: (section, key of [lo, hi]) or a callable of params.
 FIB_SUPPLY_RANGES = {
@@ -5007,14 +5017,15 @@ def test_fib_fuse_margin_fires_on_an_unpriced_ic(nodes, values, params):
 
 def test_fib_fuse_margin_fires_on_a_low_supply(nodes, values, params):
     """The supply's minimum at 4.84 V (4.90 V less 60 mV of harness): with F6 at its R_1max +5V_FIB
-    falls to 4.705 V, under the enable's 4.717 V (fix round 1; 4.93 V against 4.902 V before (m))."""
+    falls to about 4.71 V (4.705 V at Task 6's budget), under the enable's 4.717 V (fix round 1; 4.93 V
+    against 4.902 V before (m)). The figure moves with the budget (Task 5b), so the match allows 4.70-4.716."""
     bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
     bad["external_supply_5v"]["v_v"] = [4.84, 5.10]
     i_max = params["plus5v_fib_budget"]["p5v_fib_max_ma"]
     lo = _fib_window(bad, i_max)[0]
     bad["external_supply_5v"]["plus5v_fib_v"] = [round(lo, 3), 5.1]
     bad["external_supply_5v"]["plus5v_fib_r1max_corner_v"] = round(_fib_window(bad, i_max, r1max=True)[0], 3)
-    with pytest.raises(AssertionError, match=r"\+5V_FIB falls to 4\.705 V with F6 at its R_1max, under the reward enable's 4\.717 V trip top"):
+    with pytest.raises(AssertionError, match=r"\+5V_FIB falls to 4\.(70\d|71[0-6]) V with F6 at its R_1max, under the reward enable's 4\.717 V trip top"):
         _check_fib_fuse_margin(nodes, values, bad)
 
 
@@ -5081,10 +5092,11 @@ def test_supply_current_limit_fires_on_task_6s_1_2_a_average(nodes, values, para
 
 
 def test_supply_current_limit_fires_on_a_1_2_a_supply(nodes, values, params):
-    """The rating's earlier 1.2 A: only 3 % over the board's 1.163 A."""
+    """The rating's earlier 1.2 A: only 3 % over the board's 1.163 A at Task 6 (the load moves with
+    Task 5b; the match allows any 1.0-1.2 A load)."""
     bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
     bad["external_supply_5v"]["i_min_a"] = 1.2
-    with pytest.raises(AssertionError, match=r"the supply's 1\.2 A is under 1\.25 x 1\.163 A"):
+    with pytest.raises(AssertionError, match=r"the supply's 1\.2 A is under 1\.25 x 1\.[01]\d\d A"):
         _check_supply_current_limit(nodes, values, bad)
 
 
@@ -5115,7 +5127,7 @@ def test_m12_contact_current(nodes, values, params):
 def test_m12_contact_current_fires_on_a_small_contact(nodes, values, params):
     bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
     bad["m12_inlet"]["rated_current_a"] = 1.5
-    with pytest.raises(AssertionError, match=r"J1 contacts over 1000 mA .*'3': \('P5_RAW', 1163\)"):
+    with pytest.raises(AssertionError, match=r"J1 contacts over 1000 mA .*'3': \('P5_RAW', 1[01]\d\d\)"):
         _check_m12_contact_current(nodes, values, bad)
 
 

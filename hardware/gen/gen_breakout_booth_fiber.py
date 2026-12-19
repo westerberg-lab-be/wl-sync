@@ -32,8 +32,9 @@ The booth side of the fiber hub, on the breakout board:
     fed through a load switch (U104 TPS22918) that a rail monitor (U102 LM339B, U103 LM4040
     2.048 V, U105 TLV803E) holds off at every level of +5V, +5V_FIB and +3V3 under its valid
     level (fix round 1, ruling 160 (j)); the witness receiver (U96) onto RWD_WIT_CLAMP; the
-    status receiver (U97, 1.8k to +3V3_FIB) into a second MCP2221A (U99) with its USB-B
-    receptacle (J61), its reset on J61's VBUS (Q7, Q8) and its ESD clamp (U106).
+    status receiver (U97, 2.2k to +3V3) onto JUICER_STATUS, which U7 (taskpc-digital) buffers
+    to the CM5's GPIO19 (Task 5b item 1; U99, J61, Q7, Q8, R336-R338, U106, U107, C233 and
+    C234, its former USB adapter, are burned).
 
 Task 5's refs start at TASK5_REF_START, past every maximum after Task 4 (inside
 `Sch.ref_window`), so no survivor moves and no removed ref (U76, J6, R203, R209-R220, R264,
@@ -625,7 +626,6 @@ def _gate(sch: Sch, refs: dict) -> None:
 # Refs: out of band above the board's maxima at Task 4's end (R316, C225, D53, U91, Q2, J60),
 # through ref_window(), so no counter here or on another sheet moves.
 TASK5_REF_START = {"R": 316, "C": 225, "D": 53, "U": 91, "Q": 2, "J": 60}
-FP_USB_B = "Connector_USB:USB_B_OST_USB-B1HSxx_Horizontal"
 FP_SOIC14_LM339 = FP_SOIC14
 P5V, P3V3 = "+5V", "+3V3"
 
@@ -635,35 +635,26 @@ P5V, P3V3 = "+5V", "+3V3"
 # - PD1/PD2 and the frame times: 4.7k 1 % to +5V (not +5V_FIB, so the line keeps its dark
 #   level with the fiber branch off): R <= (4.454 - 2.0 - 0.15) / 255 uA = 9.14k and
 #   R >= 5.10 / 8 mA = 638 ohm ([st_rx_pullups]; 590 ohm at D3's 4.724 V before ruling 161 (l)).
-# - the status line: 1.8k 1 % to +3V3_FIB, the MCP2221A's own VDD: its URx is a Schmitt input,
-#   VIH 0.8 VDD (DS20005565C D041), so R <= (0.2 x 3.235 - 0.15) / 250.1 uA = 1.99k. The
-#   draft's 2.2k is over that ([juicer_status_pullup]).
+# - the status line (Task 5b item 1): 2.2k 1 % to +3V3, read by U7 (taskpc-digital, SN74LVC541A
+#   on +3V3, VIH 2.0 V, II 5 uA) and buffered to the CM5's GPIO19: wl-juicer draft 2.2's rule,
+#   R <= (3.235 - 2.0 - 0.15) / 255 uA = 4.25k and R >= 3.365 / 8 mA = 421 ohm; its own row for
+#   an LVC541 at 3.3 V names 2.2k ([juicer_status_pullup]). On +3V3, not +3V3_FIB, so with the
+#   fiber branch off the line still reads HIGH, the idle mark. Was 1.8k to +3V3_FIB into U99.
 # - the witness: R265 (taskpc-digital) 2.2k 1 % to +3V3, on RWD_WIT_CLAMP.
 ST_RX_PULLUP = "4.7k"
-STATUS_PULLUP = "1.8k"
+STATUS_PULLUP = "2.2k"
 RX_POSITIONS = [
     ("pd1", "PD1_FIB", ST_RX_PULLUP, P5V, False),
     ("pd2", "PD2_FIB", ST_RX_PULLUP, P5V, False),
     ("frame_eye", "CAM_FRAME_EYE_FIB", ST_RX_PULLUP, P5V, False),
     ("frame_beh", "CAM_FRAME_BEH_FIB", ST_RX_PULLUP, P5V, True),     # reserved: receiver DNP
     ("witness", "RWD_WIT_CLAMP", None, None, False),                 # R265 on taskpc-digital
-    ("status", "JUICER_STATUS", STATUS_PULLUP, P3, False),
+    ("status", "JUICER_STATUS", STATUS_PULLUP, P3V3, False),
 ]
 # The PD inverter (ruling 160 (a)): an SN74AHCT540 on +5V, so PD*_LIT is HIGH while lit and
 # U14 (pi-interface) carries it onto PD*_COMP with today's sense. A1/A2 (pins 2/3) -> Y1/Y2
 # (pins 18/17): '540 pinout = '541's, Y = NOT A (SCLS268N p.3, p.7).
 PD_INVERTER = {"2": ("PD1_FIB", "18", "PD1_LIT"), "3": ("PD2_FIB", "17", "PD2_LIT")}
-# MCP2221A (DS20005565C Table 1-1): the status adapter's pins.
-MCP_PINS = {"VDD": "1", "RST": "4", "URX": "5", "UTX": "6", "VUSB": "11", "DM": "12", "DP": "13", "VSS": "14"}
-MCP_NC = ["2", "3", "6", "7", "8", "9", "10"]   # GP0-GP3, UTx, SDA, SCL
-# Fix round 1 (ruling 160 (h)): RST follows the connector's VBUS, DS20005565C 1.11.2 and Figure 1-8
-# ("in the self-powered configuration, it is recommended to tie the RST pin to the VBUS line of
-# the USB connector"), through Figure 1-8's two-transistor stage: VBUS present -> the first
-# NMOS on -> the second off -> RST pulled up to VDD (10k, 1.11.2's 1-10k); VBUS absent -> RST
-# low, so the MCP2221A is held in reset and its D+ pull-up cannot back-drive an unpowered host.
-# VBUS reaches only a gate and its 100k pull-down, so it cannot back-power +3V3_FIB either.
-STATUS_VBUS, STATUS_RST_G, STATUS_RST = "STATUS_VBUS", "STATUS_RST_G", "STATUS_RST"
-STATUS_RST_VALUES = {"vbus_pd": "100k", "g_pu": "100k", "rst_pu": "10k"}
 
 # The reward enable, level-based since fix round 1 (ruling 160 (j); it replaces (g)'s two series
 # enables and RC hold). The LED's anode is fed from +5V_FIB through U(TPS22918), a load switch
@@ -712,7 +703,7 @@ def _task5_receivers(sch: Sch, refs: dict) -> None:
             st_receiver(sch, x, y, u, net, sch.next_ref("R"), pu, rail, dnp=dnp)
     notes(sch, ['Task 5 receivers (ruling 160): HFBR-2412TZ, DATA open collector, LOW while lit.',
                 'PD1_FIB, PD2_FIB, CAM_FRAME_EYE_FIB, CAM_FRAME_BEH_FIB (reserved, receiver DNP): 4.7k to +5V.',
-                'RWD_WIT_CLAMP: R265 2.2k to +3V3 (taskpc-digital). JUICER_STATUS: 1.8k to +3V3_FIB.',
+                'RWD_WIT_CLAMP: R265 2.2k to +3V3 (taskpc-digital). JUICER_STATUS: 2.2k to +3V3 -> U7 A4 -> GPIO19.',
                 'Dark, pulled or unpowered, every line reads HIGH; PD*_LIT then reads LOW (U98).'],
           GRID(38.1), GRID(609.6))
 
@@ -738,31 +729,14 @@ def _task5_pd_inverter(sch: Sch, refs: dict) -> None:
 
 
 def _task5_status_usb(sch: Sch, refs: dict) -> None:
-    """The Juicer's status line into a second MCP2221A (U66's 3.3 V self-powered mode: VDD =
-    VUSB, here on +3V3_FIB), its USB on a rack-side USB-B receptacle for the task PC. VBUS
-    powers nothing; since fix round 1 it holds RST (`_task5_status_reset`)."""
-    x, y = GRID(685.8), GRID(571.5)
-    u = sch.next_ref("U")
-    refs["t5_status_uart"] = u
-    pins = sch.place("Interface_USB", "MCP2221AxSL", u, "MCP2221A", x, y, footprint=FP_SOIC14)
-    for num, net in {MCP_PINS["VDD"]: P3, MCP_PINS["VUSB"]: P3, MCP_PINS["VSS"]: DGND,
-                     MCP_PINS["URX"]: "JUICER_STATUS", MCP_PINS["DM"]: "STATUS_USB_DM",
-                     MCP_PINS["DP"]: "STATUS_USB_DP", MCP_PINS["RST"]: STATUS_RST}.items():
-        lbl(sch, x, y, pins, num, net)
-    for num in MCP_NC:
-        nc(sch, x, y, pins, num)
-    row = Row(x - 22.86, y + 33.02)
-    refs["t5_status_caps"] = [C(sch, row, "100nF", P3, DGND), C(sch, row, "220nF", P3, DGND)]
-    jx, jy = GRID(762.0), GRID(571.5)
-    j = sch.next_ref("J")
-    refs["t5_status_usb"] = j
-    jp = sch.place("wl-sync", "USB_B_Receptacle", j, "USB-B1HSW6", jx, jy, footprint=FP_USB_B)
-    lbl(sch, jx, jy, jp, "1", STATUS_VBUS)             # VBUS: only U99's reset stage (fix round 1)
-    for num, net in {"2": "STATUS_USB_DM", "3": "STATUS_USB_DP", "4": DGND, "SH": DGND}.items():
-        lbl(sch, jx, jy, jp, num, net)
-    notes(sch, ['Juicer status (ruling 160 (e)): HFBR-2412TZ -> JUICER_STATUS (1.8k to +3V3_FIB) -> U99 URx.',
-                'Second MCP2221A, 3.3 V self-powered on +3V3_FIB; USB to J61 (USB-B, rack side, task PC).',
-                'Dark (idle, pulled fiber) = HIGH = UART mark.'],
+    """Task 5b item 1: the status line no longer has its own USB adapter. JUICER_STATUS goes to
+    U7 (taskpc-digital) channel 4 and on to the CM5's GPIO19 (J7 pin 35). U99 (MCP2221A), its
+    caps C233/C234 and J61 (USB-B) are burned here, in their old place, so no later ref moves."""
+    sch.burn_refs({"U": 1, "C": 2, "J": 1})
+    notes(sch, ['Juicer status (Task 5b item 1): HFBR-2412TZ -> JUICER_STATUS (2.2k to +3V3) -> U7 A4 (taskpc-digital)',
+                '-> JUICER_STATUS_PI -> CM5 GPIO19 (J7 pin 35). GPIO19 is not an RP1 UART RX: software reads',
+                'it with a PIO UART (115200 baud). Dark (idle, pulled fiber, fiber branch off) = HIGH = mark.',
+                'U99, C233, C234, J61, Q7, Q8, R336-R338, U106 and U107 are burned (the status USB is gone).'],
           GRID(647.7), GRID(622.3))
 
 
@@ -830,25 +804,8 @@ def _task5_reward_enable(sch: Sch, refs: dict) -> None:
 
 
 def _task5_status_reset(sch: Sch, refs: dict) -> None:
-    """Fix round 1 (ruling 160 (h)): U99's RST from J61's VBUS, DS20005565C Figure 1-8. Placed
-    after every earlier Task 5 part so none of their refs moves."""
-    x, y = GRID(685.8), GRID(647.7)
-    row = Row(x - 22.86, y)
-    refs["t5_status_vbus_pd"] = R(sch, row, STATUS_RST_VALUES["vbus_pd"], STATUS_VBUS, DGND)
-    refs["t5_status_g_pu"] = R(sch, row, STATUS_RST_VALUES["g_pu"], P3, STATUS_RST_G)
-    refs["t5_status_rst_pu"] = R(sch, row, STATUS_RST_VALUES["rst_pu"], P3, STATUS_RST)
-    refs["t5_status_rst_q"] = []
-    for i, (g, d) in enumerate(((STATUS_VBUS, STATUS_RST_G), (STATUS_RST_G, STATUS_RST))):
-        qx, qy = GRID(x + 12.7 * (i + 1)), GRID(y + 12.7)
-        q = sch.next_ref("Q")
-        qp = sch.place("Transistor_FET", "Q_NMOS_GSD", q, "AO3400A", qx, qy, footprint=FP_SOT23)
-        lbl(sch, qx, qy, qp, "1", g)
-        lbl(sch, qx, qy, qp, "3", d)
-        lbl(sch, qx, qy, qp, "2", DGND)
-        refs["t5_status_rst_q"].append(q)
-    notes(sch, ['U99 RST from J61 VBUS (DS20005565C 1.11.2, Fig. 1-8): VBUS absent -> RST low (reset),',
-                'so U99 cannot pull D+ up into an unpowered host. VBUS drives one gate only.'],
-          GRID(647.7), GRID(678.18))
+    """Task 5b item 1: U99's reset stage (R336-R338, Q7, Q8) is gone with U99; burned in place."""
+    sch.burn_refs({"R": 3, "Q": 2})
 
 
 def _task5_reward_switch(sch: Sch, refs: dict) -> None:
@@ -879,39 +836,18 @@ def _task5_reward_switch(sch: Sch, refs: dict) -> None:
 
 
 def _task5_status_esd(sch: Sch, refs: dict) -> None:
-    """Fix round 1 (ruling 160 (i)): USBLC6-2SC6 on J61's D+ and D-: I/O1 (pins 1, 6) on D+,
-    I/O2 (3, 4) on D-, GND (2). Fix round 2 (ruling 160 (n)): its VBUS pin (5) on +3V3_FIB, the
-    protected device's supply (DS4260 2.2: "from the pin VBUS to VCC"), not J61's VBUS: on
-    STATUS_VBUS, I/O1's upper diode carried U99's D+ pull-up into the reset stage's gate."""
-    x, y = GRID(787.4), GRID(622.3)
-    u = sch.next_ref("U")
-    refs["t5_status_esd"] = u
-    pins = sch.place("Power_Protection", "USBLC6-2SC6", u, "USBLC6-2SC6", x, y,
-                     footprint="Package_TO_SOT_SMD:SOT-23-6")
-    for num, net in {"1": "STATUS_USB_DP", "6": "STATUS_USB_DP", "3": "STATUS_USB_DM", "4": "STATUS_USB_DM",
-                     "5": P3, "2": DGND}.items():
-        lbl(sch, x, y, pins, num, net)
+    """Task 5b item 1: J61's ESD clamp U106 is gone with J61; burned in place."""
+    sch.burn_refs({"U": 1})
 
 
 def _task5_fix2(sch: Sch, refs: dict) -> None:
-    """Fix round 2 (ruling 160 (m), (n)). Placed after every earlier Task 5 part so none of their
-    refs moves: RWD_EN_N's release-only filter, and a second USBLC6-2SC6 used only for its
-    VBUS-to-GND Transil (DS4260 p.1, "ESD protection of VBUS"; p.2, VBR >= 6 V, IRM <= 150 nA at
-    5.25 V) on STATUS_VBUS, its I/O pins unconnected, so no diode reaches STATUS_VBUS from a line."""
+    """Fix round 2 (ruling 160 (m)). Placed after every earlier Task 5 part so none of their refs
+    moves: RWD_EN_N's release-only filter. (U107, STATUS_VBUS's clamp, is burned: Task 5b item 1.)"""
     row = Row(GRID(609.6) - 22.86 + 2 * 7.62, GRID(723.9) + 30.48)
     refs["t5_en_filter"] = C(sch, row, EN_VALUES["c_filter"], EN_N, DGND)
-    x, y = GRID(812.8), GRID(622.3)
-    u = sch.next_ref("U")
-    refs["t5_status_vbus_tvs"] = u
-    pins = sch.place("Power_Protection", "USBLC6-2SC6", u, "USBLC6-2SC6", x, y,
-                     footprint="Package_TO_SOT_SMD:SOT-23-6")
-    lbl(sch, x, y, pins, "5", STATUS_VBUS)
-    lbl(sch, x, y, pins, "2", DGND)
-    for num in ("1", "3", "4", "6"):
-        nc(sch, x, y, pins, num)
+    sch.burn_refs({"U": 1})     # U107, STATUS_VBUS's clamp: gone with J61 (Task 5b item 1)
     notes(sch, ['Fix round 2: C240 3.3nF C0G on RWD_EN_N, release-only (sinks discharge it, 150k charges it):',
-                'ON reaches VIH no sooner than 0.21 ms, over U105 tPD_HL 50 us. U106 VBUS pin on +3V3_FIB;',
-                'U107 (USBLC6-2SC6, I/O open) clamps STATUS_VBUS to DGND: no diode from D+/D- into VBUS.'],
+                'ON reaches VIH no sooner than 0.21 ms, over U105 tPD_HL 50 us.'],
           GRID(584.2), GRID(797.56))
 
 

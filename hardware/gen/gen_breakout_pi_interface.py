@@ -211,9 +211,12 @@ GPIO_PIN_SPEC = tuple(
         # (ruling 160) it arrives on fiber: an HFBR-2412TZ on booth-fiber drives
         # taskpc-digital's RWD_WIT_CLAMP (BAT54S, 2.2k pull-up to +3V3) into U7 (SN74LVC541A,
         # +3V3). "direct" for the same reason RWD_CMD is: an LVC541 output on +3V3 is
-        # already a 3.3V-safe source. GPIO19 is the last spare.
+        # already a 3.3V-safe source.
         (18, "direct", "RWD_WIT_PI", "RWD_WIT_PI", "Reward witness (wl-juicer, fiber)"),
-        (19, "spare", None, None, "spare (was behaviour camera trigger, hardware PWM)"),
+        # Task 5b item 1 (2026-12-19): GPIO19, the last spare, takes the Juicer's status line,
+        # U7 channel 4 on taskpc-digital (SN74LVC541A on +3V3, so "direct"). GPIO19 is not an
+        # RP1 UART RX: software reads the 115200-baud line with a PIO UART.
+        (19, "direct", "JUICER_STATUS_PI", "JUICER_STATUS_PI", "Juicer status (wl-juicer, fiber; PIO UART RX)"),
         (20, "direct", "PD1_COMP", "PD1_COMP", "Photodiode 1 comparator"),
         (21, "direct", "PD2_COMP", "PD2_COMP", "Photodiode 2 comparator"),
         (22, "direct", "RWD_CMD", "RWD_CMD", "Reward commanded"),
@@ -249,8 +252,10 @@ CONTRACT_NETS_CONSUMED = [
      # (booth-fiber), which U14 buffers onto CAM_FRAME_EYE/CAM_FRAME_BEH at GPIO26/27.
      "CAM_FRAME_EYE_FIB", "CAM_FRAME_BEH_FIB",
      # Rev B task 6b (2026-12-07): the reward witness, produced on taskpc-digital (U7).
-     "RWD_WIT_PI"]
-assert len(CONTRACT_NETS_CONSUMED) == 26
+     "RWD_WIT_PI",
+     # Task 5b item 1: the Juicer status, produced on taskpc-digital (U7 channel 4).
+     "JUICER_STATUS_PI"]
+assert len(CONTRACT_NETS_CONSUMED) == 27
 
 # ---------------------------------------------------------------------------
 # ONE OPTOCOUPLER LED PER DRIVER PIN -- barcode's own two second legs.

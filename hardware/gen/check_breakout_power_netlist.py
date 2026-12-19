@@ -350,10 +350,11 @@ RAIL_BYPASS_EXPECTED = {
     # Rev B three-sided Task 5 (2026-12-16; ruling 160): +8 on +5V_FIB/DGND, the six new
     # HFBR-2412TZ VCC bypasses (C226-C231; C229 with U95, both DNP) and the reward
     # transmitter's 10 uF + 100 nF at its resistor (C235, C236; wl-juicer draft 8750b11 2.1).
-    # +2 on +3V3_FIB/DGND: the status MCP2221A's VDD and VUSB (C233, C234).
+    # +2 on +3V3_FIB/DGND: the status MCP2221A's VDD and VUSB (C233, C234); -2 since Task 5b
+    # item 1, which removed that MCP2221A (U99) and burned C233 and C234 with it.
     ("+5V_FIB", "DGND"): 13,
     ("+5V_FIB", "AGND"): 2,
-    ("+3V3_FIB", "DGND"): 17,
+    ("+3V3_FIB", "DGND"): 15,
     ("+1V1_FIB", "DGND"): 4,
     ("MCU_VREG_AVDD", "DGND"): 1,
 }

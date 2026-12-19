@@ -128,7 +128,8 @@ GPIO_NET_AT_PIN = {
     # WITNESS input -- wl-juicer's "reward delivered", J5B on the front panel, through
     # taskpc-digital's 100R/BAT54S/15k pull-up front end and U7 (SN74LVC541A on +3V3).
     18: "RWD_WIT_PI",
-    # 19: spare, no net -- deliberately absent from this dict; SPARE_GPIOS.
+    # Task 5b item 1 (2026-12-19): GPIO19, the last spare, is the Juicer status (U7 channel 4).
+    19: "JUICER_STATUS_PI",
 }
 # CAMERA SYNC, 2026-08-16: 18 and 19 WERE the ohDPI and behaviour camera triggers, and
 # were the reason the PIO capture window had to start at GPIO0 (spec Sec.4: camera
@@ -144,7 +145,9 @@ GPIO_NET_AT_PIN = {
 # pins. See hardware/breakout/camera-sync-change.md Sec.2.
 #
 # ONE spare GPIO as of rev B task 6b (2026-12-07): 18 went to the reward witness above.
-SPARE_GPIOS = (19,)
+#
+# NONE as of rev B three-sided Task 5b item 1 (2026-12-19): 19 went to the Juicer status.
+SPARE_GPIOS = ()
 assert set(GPIO_NET_AT_PIN) | set(SPARE_GPIOS) == set(range(28))
 
 # This task's own net contract ("consumes ... from Task 8" / "Produces").
@@ -154,8 +157,10 @@ CONSUMED_CONTRACT_NETS = [f"EVT_D{i}_PI" for i in range(16)] + [
     "CAM_FRAME_EYE", "CAM_FRAME_BEH",
     # Rev B task 6b (2026-12-07): produced on taskpc-digital by U7, read on GPIO18.
     "RWD_WIT_PI",
+    # Task 5b item 1: produced on taskpc-digital by U7 channel 4, read on GPIO19.
+    "JUICER_STATUS_PI",
 ]
-assert len(CONSUMED_CONTRACT_NETS) == 26
+assert len(CONSUMED_CONTRACT_NETS) == 27
 PRODUCED_CONTRACT_NETS = [
     # CAM_SYNC_BEH became CAM_SYNC_BEH1..4 at finding F4 (2026-08-16): the four
     # behaviour BNCs no longer share one driver pin. They then became CAM_SYNC_* on

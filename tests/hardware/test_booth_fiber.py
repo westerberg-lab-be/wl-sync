@@ -1595,13 +1595,12 @@ RX_ROLES = {
     "CAM_FRAME_BEH": ("CAM_FRAME_BEH_FIB", "CAM_FRAME_BEH", 1),
     "HUB_RX": ("HUB_RX", "HUB_RX", 1),
     "witness": ("RWD_WIT_CLAMP", "RWD_WIT_PI", 1),
-    "status": ("JUICER_STATUS", "JUICER_STATUS", 1),
+    "status": ("JUICER_STATUS", "JUICER_STATUS_PI", 1),     # Task 5b item 1: U7 A4 -> GPIO19
 }
 # What each role reads with its receiver unpowered (+5V_FIB absent), the board's rails otherwise up:
 # the same leakage bound (ruling 160 (c), [reward_witness_pullup]) on lines pulled up from +5V or
 # +3V3; on a line pulled up from +3V3_FIB the reader is unpowered with it.
-UNPOWERED = {"HUB_RX": "link lost: the MCU is unpowered with +3V3_FIB (no edges)",
-             "status": "silence: U99 is unpowered with +3V3_FIB (the host's 2500 ms rule)"}
+UNPOWERED = {"HUB_RX": "link lost: the MCU is unpowered with +3V3_FIB (no edges)"}
 
 
 def _reader_figures(params, value: str) -> tuple[float, float] | None:
@@ -1610,8 +1609,6 @@ def _reader_figures(params, value: str) -> tuple[float, float] | None:
         return 2.0, 1.0                                    # SCLS268N / SCLS269Q p.4-5
     if value == "SN74LVC541APW":
         return params["sn74lvc541a"]["v_ih_min_v"], 5.0    # SCAS298O p.6-7
-    if value == "MCP2221A":
-        return None, params["juicer_status_pullup"]["iil_ua"]
     if value == MCU_VALUE:
         return params["rp2350"]["vih_min_v"], params["rp2350"]["i_in_leak_max_ua"]
     if value == "BAT54S":
@@ -1642,9 +1639,7 @@ def _rx_dark_level(nets, values, params, data_net: str) -> dict:
         fig = _reader_figures(params, values.get(ref, ""))
         assert fig is not None, f"{data_net}: {ref} ({values.get(ref)}) is not a known reader"
         leak += fig[1]
-        if values[ref] == "MCP2221A":
-            vih.append(params["juicer_status_pullup"]["vih_frac"] * v_lo)
-        elif fig[0] is not None:
+        if fig[0] is not None:
             vih.append(fig[0])
     v_dark = v_lo - r * leak * 1e-6
     need = max(vih) + st["guard_v"]
@@ -1698,6 +1693,14 @@ def test_st_receivers_dark_and_unpowered_levels(nets, values, params):
     assert lv["witness"]["unpowered"] == "HIGH" and lv["PD1"]["unpowered"] == "LOW"
     assert lv["CAM_FRAME_EYE"]["dark"] == lv["CAM_FRAME_BEH"]["dark"] == "HIGH"
     assert lv["HUB_RX"]["unpowered"].startswith("link lost") and lv["status"]["dark"] == "HIGH"
+    # Task 5b item 1: the status pull-up is on +3V3, so with the fiber branch off it reads HIGH (mark).
+    assert lv["status"]["rail"] == "+3V3" and lv["status"]["unpowered"] == "HIGH"
+    js = params["juicer_status_pullup"]
+    assert round(lv["status"]["v_dark"], 3) == js["v_dark_worst_v"], "[juicer_status_pullup] v_dark_worst_v is stale"
+    st = params["st_rx_pullups"]
+    lo, hi = st["rail_v"]["+3V3"]
+    assert round((lo - params["sn74lvc541a"]["v_ih_min_v"] - st["guard_v"]) / (st["rx_ioh_max_ua"] + js["reader_leak_ua"]) * 1e6) == js["r_max_ohm"]
+    assert js["r_min_ohm"] <= _ohms(values["R321"]) <= js["r_max_ohm"] and round(hi / 8e-3) == js["r_min_ohm"]
 
 
 def test_st_receivers_fire_without_a_pullup(nets, values, params):
@@ -1713,10 +1716,11 @@ def test_st_receivers_fire_on_an_inverted_sense(nets, values, params):
         _check_st_receivers_dark_and_unpowered_levels(nets, dict(values) | {"U98": "SN74AHCT541PW"}, params)
 
 
-def test_st_receivers_fire_on_the_drafts_status_pullup(nets, values, params):
-    """wl-juicer's draft names 2.2k for the status line: over the MCP2221A's rule (ruling 160 (e))."""
+def test_st_receivers_fire_on_a_status_pullup_over_the_drafts_bound(nets, values, params):
+    """Task 5b item 1: the draft's rule on +3V3 (3.235 V minimum) with U7's 5 uA bounds R321 at 4.25k
+    ([juicer_status_pullup]); 4.7k reads 2.02 V dark, under V_IH 2.0 V + 0.15 V."""
     with pytest.raises(AssertionError, match=r"JUICER_STATUS: dark reads"):
-        _check_st_receivers_dark_and_unpowered_levels(nets, dict(values) | {"R321": "2.2k"}, params)
+        _check_st_receivers_dark_and_unpowered_levels(nets, dict(values) | {"R321": "4.7k"}, params)
 
 
 def test_st_receivers_fire_on_the_old_witness_pullup(nets, values, params):
@@ -2085,7 +2089,12 @@ def test_removed_electrical_paths_fire_on_a_witness_bnc(nets, values):
 
 
 # --- the Juicer positions ------------------------------------------------------------------
+PI_HEADER, STATUS_GPIO, STATUS_HDR_PIN = "J7", 19, "35"     # CM5 40-pin header: GPIO19 is pin 35
+
+
 def _check_juicer_positions_present(nets, values, params) -> dict:
+    """The reward out, the witness in and (Task 5b item 1) the status in: JUICER_STATUS through an
+    SN74LVC541A on +3V3 to the CM5's GPIO19 (J7 pin 35), read there with a PIO UART."""
     pm = _pinmap(nets)
     u_rwd, _rd, chain = _reward_chain(nets, values, params)
     (drv,) = [r for r, p, _f in nets["RWD_DLVR_FIB"] if values.get(r) == "SN74AHCT541PW"]
@@ -2093,38 +2102,45 @@ def _check_juicer_positions_present(nets, values, params) -> dict:
     assert pm[drv][str(20 - int(y))] == "RWD_DLVR", f"RWD_DLVR_FIB is not RWD_DLVR's buffered copy"
     (u_wit,) = [r for r, p, _f in nets["RWD_WIT_CLAMP"] if values.get(r) == RX_VALUE and p == "6"]
     (u_sts,) = [r for r, p, _f in nets["JUICER_STATUS"] if values.get(r) == RX_VALUE and p == "6"]
-    mcps = [r for r, p, _f in nets["JUICER_STATUS"] if values.get(r) == "MCP2221A" and p == "5"]
-    assert len(mcps) == 1, f"JUICER_STATUS reaches no MCP2221A URx (pin 5): {nets['JUICER_STATUS']}"
-    (mcp,) = mcps
-    usb = [r for r, _p, _f in nets[pm[mcp]["13"]] if r.startswith("J")]
-    assert len(usb) == 1, f"{mcp} D+ reaches {usb}"
-    (j,) = usb
-    assert (pm[mcp]["12"], pm[mcp]["13"]) == (pm[j]["2"], pm[j]["3"]), (
-        f"{mcp} D-/D+ on {j} pins {[p for p, n in pm[j].items() if n in (pm[mcp]['12'], pm[mcp]['13'])]}, expected 2 (D-), 3 (D+)")
-    assert pm[j]["4"] == "DGND" and pm[mcp]["1"] == pm[mcp]["11"] == "+3V3_FIB"
+    bufs = [(r, p) for r, p, _f in nets["JUICER_STATUS"] if values.get(r) == "SN74LVC541APW" and 2 <= int(p) <= 9]
+    assert len(bufs) == 1, f"JUICER_STATUS reaches no SN74LVC541A input: {nets['JUICER_STATUS']}"
+    (buf, a), = bufs
+    assert pm[buf]["20"] == "+3V3", f"{buf} is on {pm[buf]['20']}, not +3V3: its output would not be 3.3 V logic"
+    out = pm[buf][str(20 - int(a))]
+    hdr = [p for r, p, _f in nets.get(out, []) if r == PI_HEADER]
+    assert hdr == [STATUS_HDR_PIN], (
+        f"JUICER_STATUS's buffered copy ({out}) reaches {PI_HEADER} pins {hdr}, expected {STATUS_HDR_PIN} (GPIO{STATUS_GPIO})")
+    left = [r for n in ("JUICER_STATUS", out) for r, _p, _f in nets.get(n, []) if values.get(r) == "MCP2221A"]
+    assert not left, f"{left}: an MCP2221A still reads the status line (Task 5b item 1 removed U99)"
     for u in (u_rwd, u_wit, u_sts):
         assert {pm[u][p] for p in ("1", "4", "5", "8")} == {"DGND"}, f"{u}: port pins not on DGND"
-    return {"reward": u_rwd, "witness": u_wit, "status": u_sts, "uart": mcp, "usb": j}
+    return {"reward": u_rwd, "witness": u_wit, "status": u_sts, "buffer": buf, "status_pi": out}
 
 
 def test_juicer_positions_present(nets, values, params):
     got = _check_juicer_positions_present(nets, values, params)
-    assert got["usb"] == "J61"      # J60 is the SWD header (Task 4); the plan's "J60" is J61
+    assert (got["buffer"], got["status_pi"]) == ("U7", "JUICER_STATUS_PI")
 
 
-def test_juicer_positions_fire_on_swapped_usb_pair(nets, values, params):
+def test_juicer_positions_fire_on_the_wrong_header_pin(nets, values, params):
     bad = dict(nets)
-    bad["STATUS_USB_DP"] = [("J61", "2", "D-") if (r, p) == ("J61", "3") else (r, p, f) for r, p, f in nets["STATUS_USB_DP"]]
-    bad["STATUS_USB_DM"] = [("J61", "3", "D+") if (r, p) == ("J61", "2") else (r, p, f) for r, p, f in nets["STATUS_USB_DM"]]
-    with pytest.raises(AssertionError, match=r"D-/D\+ on J61"):
+    bad["JUICER_STATUS_PI"] = [("J7", "36", "GPIO16_36") if r == "J7" else (r, p, f) for r, p, f in nets["JUICER_STATUS_PI"]]
+    with pytest.raises(AssertionError, match=r"reaches J7 pins \['36'\], expected 35"):
         _check_juicer_positions_present(bad, values, params)
 
 
-def test_juicer_positions_fire_without_the_uart(nets, values, params):
+def test_juicer_positions_fire_without_the_buffer(nets, values, params):
     bad = dict(nets)
-    bad["JUICER_STATUS"] = [n for n in nets["JUICER_STATUS"] if values.get(n[0]) != "MCP2221A"]
-    with pytest.raises(AssertionError, match=r"JUICER_STATUS reaches no MCP2221A"):
+    bad["JUICER_STATUS"] = [n for n in nets["JUICER_STATUS"] if values.get(n[0]) != "SN74LVC541APW"]
+    with pytest.raises(AssertionError, match=r"JUICER_STATUS reaches no SN74LVC541A input"):
         _check_juicer_positions_present(bad, values, params)
+
+
+def test_juicer_positions_fire_on_the_old_status_adapter(nets, values, params):
+    bad = dict(nets)
+    bad["JUICER_STATUS"] = list(nets["JUICER_STATUS"]) + [("U99", "5", "URx_5")]
+    with pytest.raises(AssertionError, match=r"\['U99'\]: an MCP2221A still reads the status line"):
+        _check_juicer_positions_present(bad, dict(values) | {"U99": "MCP2221A"}, params)
 
 
 # --- the reward enable through power edges (fix round 1: level-based, ruling 160 (j)) ------
@@ -2694,208 +2710,29 @@ def test_juicer_fault_table_fires_on_a_second_path_to_the_led(nets, values, para
         _check_juicer_fault_table(bad, values, params, CONSTRAINTS.read_text())
 
 
-# --- fix round 1: U99's reset follows J61's VBUS (ruling 160 (h)) ---------------------------
-FET_VALUE = "AO3400A"
+# --- Task 5b item 1: the status USB adapter is gone ------------------------------------------
+# U99 (MCP2221A) and its caps C233/C234, J61 (USB-B), U106/U107 (USBLC6-2SC6), the reset stage
+# Q7, Q8, R336-R338: burned, never reused. Their nets go with them.
+REMOVED_REFS_T5B_STATUS = ("U99", "C233", "C234", "J61", "U106", "U107", "Q7", "Q8", "R336", "R337", "R338")
+REMOVED_NETS_T5B_STATUS = ("STATUS_VBUS", "STATUS_RST_G", "STATUS_RST", "STATUS_USB_DP", "STATUS_USB_DM")
 
 
-def _nmos_on(nets, pm, values, gate_net: str) -> str:
-    """The one AO3400A whose gate is on gate_net, source on DGND; returns its drain net."""
-    qs = [r for r, p, _f in nets.get(gate_net, []) if values.get(r) == FET_VALUE and p == "1"]
-    assert len(qs) == 1, f"{gate_net}: gates {qs}, expected one AO3400A"
-    (q,) = qs
-    assert pm[q]["2"] == "DGND", f"{q}: source on {pm[q]['2']}, not DGND"
-    return pm[q]["3"]
+def _check_status_usb_removed(nets, values) -> None:
+    back = [r for r in REMOVED_REFS_T5B_STATUS if r in values]
+    assert not back, f"{back} are back: Task 5b item 1 burned them"
+    left = [n for n in REMOVED_NETS_T5B_STATUS if n in nets]
+    assert not left, f"{left}: a net of the removed status adapter remains"
 
 
-def _check_status_reset_follows_vbus(nets, values) -> dict:
-    """DS20005565C 1.11.2 and Figure 1-8: in the self-powered configuration RST follows the
-    connector's VBUS. VBUS -> NMOS -> NMOS -> RST, each drain pulled up to the MCP2221A's VDD,
-    RST's through 1-10k (1.11.2). VBUS reaches nothing but the first gate and its pull-down."""
-    pm = _pinmap(nets)
-    (mcp,) = [r for r, p, _f in nets["JUICER_STATUS"] if values.get(r) == "MCP2221A" and p == "5"]
-    usb = [r for r, _p, _f in nets[pm[mcp]["13"]] if r.startswith("J")]
-    (j,) = usb
-    vbus, rst, vdd = pm[j]["1"], pm[mcp]["4"], pm[mcp]["1"]
-    assert not vbus.startswith("unconnected-"), f"{j} VBUS is not connected: RST cannot follow it"
-    assert not rst.startswith("unconnected-"), f"{mcp} RST is not connected (Figure 1-8)"
-    pds = _bridge(nets, pm, vbus, "DGND")
-    assert pds, f"{vbus}: no pull-down: an unplugged cable leaves the stage's gate floating"
-    # VBUS's own clamp (fix round 2, ruling 160 (n)) is admitted only as `_status_vbus_clamps` has it.
-    esd = set(_status_vbus_clamps(nets, pm, values, vbus))
-    others = {r for r, _p, _f in nets[vbus]} - {j, *pds, *esd}
-    gate_q = [r for r, p, _f in nets[vbus] if values.get(r) == FET_VALUE and p == "1"]
-    assert others == set(gate_q) and len(gate_q) == 1, (
-        f"{vbus} reaches {sorted(others)}: VBUS may drive one gate only, or it back-powers the board")
-    mid = _nmos_on(nets, pm, values, vbus)
-    assert _bridge(nets, pm, mid, vdd), f"{mid}: no pull-up to {vdd}"
-    end = _nmos_on(nets, pm, values, mid)
-    assert end == rst, f"the second stage drives {end}, not {mcp} RST ({rst})"
-    (rpu,) = _bridge(nets, pm, rst, vdd)
-    assert 1e3 <= _ohms(values[rpu]) <= 10e3, f"{rpu} {values[rpu]}: 1.11.2 asks 1-10k"
-    # Two inversions: VBUS present -> the first stage on, `mid` low -> the second off, RST pulled
-    # up (run); VBUS absent -> `mid` pulled up -> the second on, RST low (reset).
-    return {"mcp": mcp, "usb": j, "vbus": vbus, "rst": rst, "pullup": rpu}
+def test_status_usb_removed(nets, values):
+    _check_status_usb_removed(nets, values)
 
 
-def test_status_reset_follows_vbus(nets, values):
-    got = _check_status_reset_follows_vbus(nets, values)
-    assert (got["mcp"], got["usb"]) == ("U99", "J61")
+def test_status_usb_removed_fires_on_j61_back(nets, values):
+    with pytest.raises(AssertionError, match=r"\['J61'\] are back"):
+        _check_status_usb_removed(nets, dict(values) | {"J61": "USB-B1HSW6"})
 
 
-def test_status_reset_fires_with_rst_open(nets, values):
-    bad = dict(nets)
-    bad["STATUS_RST"] = [n for n in nets["STATUS_RST"] if n[0] != "U99"]
-    bad["unconnected-(U99-~{RST}-Pad4)"] = [("U99", "4", "~{RST}_4")]
-    with pytest.raises(AssertionError, match=r"U99 RST is not connected"):
-        _check_status_reset_follows_vbus(bad, values)
-
-
-def test_status_reset_fires_on_vbus_tied_to_rst(nets, values):
-    """VBUS straight onto RST, as the text's first reading suggests: VBUS then reaches the
-    MCP2221A's pin and its internal pull-up to VDD, a back-power path."""
-    bad = dict(nets)
-    bad["STATUS_VBUS"] = list(nets["STATUS_VBUS"]) + [("U99", "4", "~{RST}_4")]
-    bad["STATUS_RST"] = [n for n in nets["STATUS_RST"] if n[0] != "U99"]
-    with pytest.raises(AssertionError, match=r"STATUS_VBUS reaches .*U99"):
-        _check_status_reset_follows_vbus(bad, values)
-
-
-def test_status_reset_fires_without_the_vbus_pulldown(nets, values):
-    bad = dict(nets)
-    bad["STATUS_VBUS"] = [n for n in nets["STATUS_VBUS"] if n[0] != "R336"]
-    with pytest.raises(AssertionError, match=r"no pull-down"):
-        _check_status_reset_follows_vbus(bad, values)
-
-
-def test_status_reset_fires_on_a_47k_rst_pullup(nets, values):
-    with pytest.raises(AssertionError, match=r"1-10k"):
-        _check_status_reset_follows_vbus(nets, dict(values) | {"R338": "47k"})
-
-
-def _status_vbus_clamps(nets, pm, values, vbus: str) -> list[str]:
-    """Every USBLC6-2SC6 with its VBUS pin (5) on `vbus`. Each I/O pin joins the VBUS pin through
-    a steering diode (DS4260 p.1, 2.1): an I/O pin on any net puts a diode from that net into
-    VBUS, so each must be unconnected and GND (2) on DGND: then it is a Transil to DGND only."""
-    out = []
-    for r, p, _f in nets.get(vbus, []):
-        if values.get(r) == ESD_VALUE and p == "5":
-            for io in ("1", "3", "4", "6"):
-                assert pm[r][io].startswith("unconnected-"), (
-                    f"{r} pin {io}: a steering diode joins {pm[r][io]} to {vbus}")
-            assert pm[r]["2"] == "DGND", f"{r} GND on {pm[r]['2']}"
-            out.append(r)
-    return out
-
-
-def _status_vbus_unplugged(nets, values, params, *, host_pulldown_ohm: float | None = None) -> float:
-    """STATUS_VBUS with no host VBUS (the cable out, or an unpowered host whose VBUS floats), U99
-    attached: D+ pulled up 1.5k to 3.3 V (the controller's model), loaded by an unpowered host's
-    15k pull-down when one is given. With a steering diode from D+ into STATUS_VBUS (065661e's U106
-    pin 5), STATUS_VBUS is at least (D+'s Thevenin - VF max) over R336, and the function returns
-    that lower bound; without one, only Q7's gate leakage reaches R336, and it returns that upper
-    bound."""
-    e = params["usblc6_2"]
-    pm = _pinmap(nets)
-    vbus, dp = pm["J61"]["1"], pm["J61"]["3"]
-    (rpd,) = _bridge(nets, pm, vbus, "DGND")
-    r_pd = _ohms(values[rpd]) * 1.01
-    steer = [r for r, p, _f in nets[vbus] if values.get(r) == ESD_VALUE and p == "5"
-             and dp in {pm[r][io] for io in e["pins"]["IO1"] + e["pins"]["IO2"]}]
-    if steer:
-        v_th, r_th = e["dp_pullup_v"], e["dp_pullup_ohm"]
-        if host_pulldown_ohm:
-            v_th, r_th = v_th * host_pulldown_ohm / (host_pulldown_ohm + r_th), r_th * host_pulldown_ohm / (host_pulldown_ohm + r_th)
-        return (v_th - e["vf_max_v"]) / (1 + r_th / r_pd)
-    gates = [r for r, p, _f in nets[vbus] if values.get(r) == FET_VALUE and p == "1"]
-    return len(gates) * e["q7_igss_na"] * 1e-9 * r_pd
-
-
-def _check_status_vbus_unplugged(nets, values, params) -> dict:
-    """Ruling 160 (n): with no host VBUS, STATUS_VBUS stays under Q7's VGS(th) minimum (and the
-    hot junction's 0.45 V), so U99 is held in reset; no diode joins D+ or D- to STATUS_VBUS."""
-    e, en = params["usblc6_2"], params["reward_enable"]
-    pm = _pinmap(nets)
-    _status_vbus_clamps(nets, pm, values, pm["J61"]["1"])
-    got = {"unplugged": _status_vbus_unplugged(nets, values, params),
-           "unpowered host": _status_vbus_unplugged(nets, values, params, host_pulldown_ohm=15e3)}
-    for case, v in got.items():
-        assert v < min(e["q7_vgs_th_v"][0], en["vgs_th_hot_v"]), (
-            f"STATUS_VBUS {v:.2f} V with the host {case}: over Q7's VGS(th) min, U99 never re-enters reset")
-    return got
-
-
-def test_status_vbus_unplugged(nets, values, params):
-    got = _check_status_vbus_unplugged(nets, values, params)
-    assert got["unplugged"] < 0.011 and got["unpowered host"] < 0.011
-
-
-def test_status_vbus_fires_on_the_clamps_vbus_pin_on_vbus(nets, values, params):
-    """065661e: U106's VBUS pin on STATUS_VBUS. I/O1's upper diode carries U99's D+ pull-up into
-    the reset stage: at least 2.17 V unplugged (1.87 V into an unpowered host's 15k), over Q7's
-    VGS(th) max 1.45 V, so Q7 stays on and U99 never re-enters reset."""
-    bad = dict(nets)
-    bad["+3V3_FIB"] = [n for n in nets["+3V3_FIB"] if n[0] != "U106"]
-    bad["STATUS_VBUS"] = list(nets["STATUS_VBUS"]) + [("U106", "5", "VBUS")]
-    assert _status_vbus_unplugged(bad, values, params) > params["usblc6_2"]["q7_vgs_th_v"][1]
-    assert _status_vbus_unplugged(bad, values, params, host_pulldown_ohm=15e3) > params["usblc6_2"]["q7_vgs_th_v"][1]
-    with pytest.raises(AssertionError, match=r"U106 pin 1: a steering diode joins STATUS_USB_DP to STATUS_VBUS"):
-        _check_status_vbus_unplugged(bad, values, params)
-
-
-def test_status_vbus_fires_on_any_diode_into_vbus(nets, values, params):
-    """U107's I/O2 (pin 3) on D-: a diode from D- reaches STATUS_VBUS, whichever line it is."""
-    bad = {k: [n for n in v if n[:2] != ("U107", "3")] for k, v in nets.items()}
-    bad["STATUS_USB_DM"] = list(nets["STATUS_USB_DM"]) + [("U107", "3", "I/O2")]
-    with pytest.raises(AssertionError, match=r"U107 pin 3: a steering diode joins STATUS_USB_DM to STATUS_VBUS"):
-        _check_status_vbus_unplugged(bad, values, params)
-
-
-# --- fix round 1: J61's ESD clamp (ruling 160 (i)) -----------------------------------------
-def _check_status_esd(nets, values, params) -> str:
-    """ST DS4260: one USBLC6-2SC6 with I/O1 (pins 1 and 6) on J61's D+, I/O2 (3 and 4) on its D-
-    and GND (2) on DGND (p.9 Figure 13); its VBUS (5) on +3V3_FIB, the protected device's supply
-    (p.4, 2.2; fix round 2), and J61's VBUS clamped to DGND by its own Transil (U107)."""
-    pm = _pinmap(nets)
-    e = params["usblc6_2"]["pins"]
-    j = "J61"
-    want = {"IO1": pm[j]["3"], "IO2": pm[j]["2"], "VBUS": "+3V3_FIB", "GND": "DGND"}
-    clamps = [r for r, v in values.items() if v == ESD_VALUE and any(pm.get(r, {}).get(p) == want["IO1"] for p in e["IO1"])]
-    assert len(clamps) == 1, f"{j}'s D+ ({want['IO1']}) reaches {clamps}, not one {ESD_VALUE}"
-    (u,) = clamps
-    for role, net in want.items():
-        for p in ([e[role]] if isinstance(e[role], str) else e[role]):
-            assert pm[u][p] == net, f"{u} pin {p} ({role}) on {pm[u][p]}, not {net}"
-    assert _status_vbus_clamps(nets, pm, values, pm[j]["1"]), f"{j}'s VBUS ({pm[j]['1']}): no clamp to DGND"
-    return u
-
-
-def test_status_esd(nets, values, params):
-    assert _check_status_esd(nets, values, params) == "U106"
-
-
-def test_status_esd_fires_on_the_clamps_vbus_pin_on_vbus(nets, values, params):
-    bad = dict(nets)
-    bad["+3V3_FIB"] = [n for n in nets["+3V3_FIB"] if n[0] != "U106"]
-    bad["STATUS_VBUS"] = list(nets["STATUS_VBUS"]) + [("U106", "5", "VBUS")]
-    with pytest.raises(AssertionError, match=r"U106 pin 5 \(VBUS\) on STATUS_VBUS, not \+3V3_FIB"):
-        _check_status_esd(bad, values, params)
-
-
-def test_status_esd_fires_without_the_vbus_clamp(nets, values, params):
-    bad = {k: [n for n in v if n[0] != "U107"] for k, v in nets.items()}
-    with pytest.raises(AssertionError, match=r"J61's VBUS \(STATUS_VBUS\): no clamp to DGND"):
-        _check_status_esd(bad, values, params)
-
-
-def test_status_esd_fires_on_a_line_through_one_pin(nets, values, params):
-    """D- on pin 3 only, pin 4 left open: the line does not run through the clamp."""
-    bad = dict(nets)
-    bad["STATUS_USB_DM"] = [n for n in nets["STATUS_USB_DM"] if n[:2] != ("U106", "4")]
-    bad["unconnected-(U106-I{slash}O2-Pad4)"] = [("U106", "4", "I/O2")]
-    with pytest.raises(AssertionError, match=r"U106 pin 4 \(IO2\) on unconnected"):
-        _check_status_esd(bad, values, params)
-
-
-def test_status_esd_fires_without_the_clamp(nets, values, params):
-    with pytest.raises(AssertionError, match=r"not one USBLC6-2SC6"):
-        _check_status_esd(nets, {k: v for k, v in values.items() if k != "U106"}, params)
+def test_status_usb_removed_fires_on_a_left_net(nets, values):
+    with pytest.raises(AssertionError, match=r"\['STATUS_VBUS'\]: a net of the removed status adapter"):
+        _check_status_usb_removed(dict(nets) | {"STATUS_VBUS": [("R9", "1", "")]}, values)

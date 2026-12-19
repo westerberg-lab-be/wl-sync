@@ -241,9 +241,11 @@ CONTRACT_NETS = (
     # Rev B task 6b (2026-12-07): the reward witness, U7's output to GPIO18 (REWARD_WITNESS).
     # Produced here, consumed by pi-interface.kicad_sch. Since Task 5 its input is the fiber.
     + ["RWD_WIT_PI"]
+    # Task 5b item 1: the Juicer status, U7's output to GPIO19 (JUICER_STATUS_CH).
+    + ["JUICER_STATUS_PI"]
     + ANALOG_CONTRACT_NETS
 )
-assert len(CONTRACT_NETS) == 16 + 1 + 16 + 1 + 16 + 1 + 6 + 4 + 4 + 1 + 1 + 1 + 8 == 76
+assert len(CONTRACT_NETS) == 16 + 1 + 16 + 1 + 16 + 1 + 6 + 4 + 4 + 1 + 1 + 1 + 1 + 8 == 77
 
 # ---------------------------------------------------------------------------
 # Real physical MDR68 pin assignment, SOURCED (fix round 1; task-8-report.md's own "Fix
@@ -1029,6 +1031,13 @@ X_PULLDOWN = GRID(155)  # between the series R (X_R_IN) and the clamp (X_CLAMP)
 # (row, clamp net, U7 local channel, U7 output net, clamp D, pull-up R)
 REWARD_WITNESS = (19, "RWD_WIT_CLAMP", 3, "RWD_WIT_PI", "D49", "R265")
 REWARD_WITNESS_PULLUP_OHMS = "2.2k"
+# Rev B three-sided Task 5b item 1 (2026-12-19): the Juicer's status line. booth-fiber's U97
+# (HFBR-2412TZ) drives JUICER_STATUS, pulled up there by R321 2.2k to +3V3; U7's spare channel 4
+# buffers it onto JUICER_STATUS_PI, to the CM5's GPIO19 (pi-interface). GPIO19 is not an RP1
+# UART RX, so software reads the 115200-baud line with a PIO UART. It replaces U99, a second
+# MCP2221A with its own USB-B (J61). No clamp: the line is on the board, from a receiver whose
+# only pull-up is to +3V3. (U7 local channel, input net, output net)
+JUICER_STATUS_CH = (4, "JUICER_STATUS", "JUICER_STATUS_PI")
 # The reward's fiber transmitter (rev B three-sided Task 5, ruling 160): U10's spare channel 3
 # buffers RWD_DLVR onto RWD_DLVR_FIB, the gate of the booth-fiber sheet's reward LED switch.
 # Only on U10: its U72 mirror drives LEDs, and this leg drives one MOSFET gate.
@@ -1333,6 +1342,9 @@ def _place_inbound(sch, refs):
         lvc_channels[bank][local] = (clamp_net, pi_net)
     assert w_local not in lvc_channels[2], f"witness channel {w_local} collides with an inbound channel"
     lvc_channels[2][w_local] = (w_clamp, w_pi)
+    s_local, s_in, s_pi = JUICER_STATUS_CH
+    assert s_local not in lvc_channels[2], f"status channel {s_local} collides"
+    lvc_channels[2][s_local] = (s_in, s_pi)
     for bank_idx, (x, y) in enumerate([(X_LVC, Y_LVC1), (X_LVC, Y_LVC2), (X_LVC, Y_LVC3)]):
         place_octal_buffer(
             sch, "74xx", "74LS541", "SN74LVC541APW", x, y, "+3V3",
@@ -1403,6 +1415,10 @@ def _place_inbound(sch, refs):
         "HFBR-2412TZ DATA -> RWD_WIT_CLAMP (D49 BAT54S to +5V/DGND, R265 2.2k 1% PULL-UP",
         "to +3V3) -> U7 A3 -> Y3 -> RWD_WIT_PI -> GPIO18. Lit = LOW = armed and idle; dark,",
         "a pulled fiber or the receiver unpowered = HIGH = fault. J5B and R264 are gone.",
+        "",
+        "JUICER STATUS (Task 5b item 1): booth-fiber's HFBR-2412TZ DATA -> JUICER_STATUS",
+        "(R321 2.2k 1% to +3V3 there) -> U7 A4 -> Y4 -> JUICER_STATUS_PI -> GPIO19 (J7 pin 35).",
+        "GPIO19 is not an RP1 UART RX: software reads it with a PIO UART. Dark = HIGH = mark.",
         "",
         "DRIVER PART IS SN74AHCT541PW, NOT SN74HCT541PW (Value/MPN only -- identical",
         "pinout and TSSOP-20 footprint, both symbols extend the same 74LS541 KiCad",

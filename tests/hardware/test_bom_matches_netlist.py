@@ -196,7 +196,9 @@ ONE_OFF_SOURCING = {
 # row, R341 a generic 10k row and TP24 a bare pad. Fix before review (2026-12-19): Q9 becomes the
 # SQD50P04-09L and Q10 (D3's place) joins its row; R342 joins the 10k row; the generic 249 row merges
 # into the 301 row (ruling 161 (l)). Still 58.
-SOURCED_ROW_COUNT = 58
+# 55 since Task 5b item 1 (2026-12-19): the status USB adapter leaves (ruling 162 (b)): J61's row and
+# the U106/U107 row go, and R321 (now 2.2k 1 % to +3V3) joins R265's locked 2.2k row.
+SOURCED_ROW_COUNT = 55
 
 
 def _sourcing(row: dict[str, str]) -> tuple[str, str, str]:

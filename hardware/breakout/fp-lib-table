@@ -26,5 +26,5 @@
 	(lib (name "Crystal") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/Crystal.pretty") (options "") (descr "Crystal footprints (Task 4: ABM8-272-T3)"))
 	(lib (name "Connector_JST") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/Connector_JST.pretty") (options "") (descr "JST connectors (Task 4: SM03B-SRSS-TB SWD header)"))
 	(lib (name "Button_Switch_SMD") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/Button_Switch_SMD.pretty") (options "") (descr "SMD switches (Task 4: B3U-1000P BOOTSEL)"))
-	(lib (name "Connector_USB") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/Connector_USB.pretty") (options "") (descr "USB connectors (Task 5: the Juicer status USB-B, J61)"))
+	(lib (name "Connector_USB") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/Connector_USB.pretty") (options "") (descr "USB connectors (Task 5: the Juicer status USB-B, J61; unused since Task 5b item 1 burned J61)"))
 )
