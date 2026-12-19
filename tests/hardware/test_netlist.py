@@ -1139,6 +1139,9 @@ def _series_graph(nodes, values):
         ref: nets for ref, nets in two_pin.items()
         if len(nets) == 2 and not (nets & GROUND_NETS)
     }
+    # A MOSFET's channel is a series element too when neither end is ground: Q9 and Q10, the
+    # reverse-polarity PFETs (ruling 161); the low-side drivers have their sources on DGND.
+    series |= {ref: nets for ref, nets in _series_fet_channels(nodes).items() if not (nets & GROUND_NETS)}
     fuse_nets = {
         name for name, nl in nodes.items()
         for ref, _p, _pf, _t in nl
@@ -1199,6 +1202,7 @@ def _rail_series_drop_v(params: dict, nodes=None, values=None) -> dict[str, tupl
     not the conservative +5 V figures are used.
     """
     diode = params["ss14"]
+    pfet = params["sqd50p04"]
 
     def drops_for(rail: str) -> tuple[float, float] | None:
         if nodes is None or values is None:
@@ -1211,15 +1215,20 @@ def _rail_series_drop_v(params: dict, nodes=None, values=None) -> dict[str, tupl
             for ref in parts if values.get(ref) in POLYFUSE_PARAMS
         )
         n_diodes = sum(1 for ref in parts if values.get(ref) == "SS14")
-        fuse_drop = LED_RAIL_RATED_CURRENT_A * fuse_r
-        return (n_diodes * diode["v_f_estimated_at_450ma_typ_v"] + fuse_drop,
-                n_diodes * diode["v_f_estimated_at_450ma_max_v"] + fuse_drop)
+        # A series PFET (Q10 in D3's place, ruling 161 (l)) drops I x RDS(on): typical at 25 C,
+        # maximum hot, both at -4.5 V (|VGS| is the rail, 4.9 V or more).
+        fets = [params[PFET_SECTIONS[values[ref]]] for ref in parts if values.get(ref) in PFET_SECTIONS]
+        fet_typ = sum(q["rds_on_typ_ohm_vgs_4v5"] for q in fets)
+        fet_max = sum(q["rds_on_max_ohm_vgs_4v5"] * q["rds_hot_factor"] for q in fets)
+        i = LED_RAIL_RATED_CURRENT_A
+        return (n_diodes * diode["v_f_estimated_at_450ma_typ_v"] + i * (fuse_r + fet_typ),
+                n_diodes * diode["v_f_estimated_at_450ma_max_v"] + i * (fuse_r + fet_max))
 
-    # Fallback figures, used only when the caller supplies no netlist: today's F4 plus D3.
-    fallback_fuse = LED_RAIL_RATED_CURRENT_A * params["polyfuse_1206l110thyr"]["r_min_ohm"]
+    # Fallback figures, used only when the caller supplies no netlist: today's F4 plus Q10.
+    fallback_r = params["polyfuse_1206l110thyr"]["r_min_ohm"]
     out = {
-        "+5V": (diode["v_f_estimated_at_450ma_typ_v"] + fallback_fuse,
-                diode["v_f_estimated_at_450ma_max_v"] + fallback_fuse),
+        "+5V": (LED_RAIL_RATED_CURRENT_A * (fallback_r + pfet["rds_on_typ_ohm_vgs_4v5"]),
+                LED_RAIL_RATED_CURRENT_A * (fallback_r + pfet["rds_on_max_ohm_vgs_4v5"] * pfet["rds_hot_factor"])),
         # Both regulated locally, on the isolated side of the barrier, with nothing in
         # series -- and structurally unreachable from the supply inlet, so the derivation
         # below returns nothing for them and these zeros stand.
@@ -4278,6 +4287,9 @@ REVB3_REMOVED = {
     # D45, D46), the reward-driver BNC and its series resistor (J6, R203), and the witness
     # BNC's series resistor R264. The paths they served arrive or leave on fiber now.
     "U76", "C159", "C160", "D45", "D46", "J6", "R203", "R264",
+    # Task 6, fix before review (ruling 161 (l), the user's decision of 2026-12-19): +5V's SS14,
+    # replaced by Q10; its number is burned.
+    "D3",
 } | {f"R{n}" for n in range(209, 221)}
 REVB3_NEW_FLOOR = {"R": 266, "C": 165, "D": 50, "U": 77, "J": 58, "L": 2, "Q": 1, "Y": 1, "SW": 1, "F": 6, "TP": 24}
 # R47: 11.0k -> 10.0k 0.1 % (fix round 1: the 1k it was sized for left, gain 1.048 -> 1.000).
@@ -4310,10 +4322,15 @@ REVB3_ADDED = (
     # Task 6 (ruling 161), on power: the fiber branch's fuse F6, its reverse-polarity PFET Q9 with
     # the gate resistor R341, and +5V_FIB's test point TP24 (TP23's number stays burned).
     | {"F6", "Q9", "R341", "TP24"}
+    # Fix before review (ruling 161 (l)): Q10 in D3's place on +5V, and its gate resistor R342.
+    | {"Q10", "R342"}
 )
 # Task 5 (ruling 160): R265 15k -> 2.2k (the witness pull-up, wl-juicer draft 8750b11 2.2's
 # rule), and the descriptions of J5 and J17, whose second ports (J5B, J17B) are spares now.
-REVB3_CHANGED = {"R47", "R48", "R49", "R50", "R51", "R221", "R222", "R265", "J5", "J17"}
+# Task 6, fix before review (ruling 161 (l)): with Q10 in D3's place, +5V's 25 sunk LED resistors
+# 249 -> 301 and R179 237 -> 274 ([plus5v_budget]).
+REVB3_LED_RESISTORS = {f"R{n}" for n in range(122, 169, 2)} | {"R173", "R179"}
+REVB3_CHANGED = {"R47", "R48", "R49", "R50", "R51", "R221", "R222", "R265", "J5", "J17"} | REVB3_LED_RESISTORS
 
 
 def _check_revb3_ref_delta(contract_values: dict[str, str]) -> None:
@@ -4332,7 +4349,7 @@ def _check_revb3_ref_delta(contract_values: dict[str, str]) -> None:
     changed = {r for r in set(frozen) & set(contract_values) if frozen[r] != contract_values[r]}
     assert changed == REVB3_CHANGED, f"values changed on {sorted(changed)}, expected only {sorted(REVB3_CHANGED)}"
     assert added == REVB3_ADDED, f"new refs differ: unexpected {sorted(added - REVB3_ADDED)}, missing {sorted(REVB3_ADDED - added)}"
-    assert len(added) == 23 + 83 + 1 + 26 + 3 + 3 + 56 + 4
+    assert len(added) == 23 + 83 + 1 + 26 + 3 + 3 + 56 + 4 + 2
 
 
 def test_revb3_ref_delta(values):
@@ -4347,7 +4364,7 @@ def test_revb3_ref_delta_fires_on_a_renumbered_survivor(values):
 
 
 def test_revb3_ref_delta_fires_on_a_changed_value(values):
-    with pytest.raises(AssertionError, match=r"values changed on \['J17', 'J5', 'R221', 'R222', 'R265', 'R47', 'R48', 'R49', 'R50', 'R51', 'R91'\]"):
+    with pytest.raises(AssertionError, match=r"values changed on \['J17', 'J5', 'R122', .*'R51', 'R91'\], expected only"):
         _check_revb3_ref_delta(dict(values) | {"R91": "1k"})
 
 
@@ -4705,28 +4722,30 @@ def _power_edges(nodes, values) -> dict[str, set[str]]:
     return edges
 
 
-# The reverse-polarity PFET on +5V_FIB, by Value, and its datasheet-params.toml section. Task 6's
-# fix before review replaced the AO3401A, whose body diode does not carry a +5V_FIB short until F6
-# trips; it stays here so the short-circuit check's control can put it back.
-FIB_FET_SECTIONS = {"SQD50P04-09L": "sqd50p04", "AO3401A": "ao3401a"}
+# The reverse-polarity PFETs (Q9 on +5V_FIB; Q10 on +5V, D3's place since ruling 161 (l)), by
+# Value, and their datasheet-params.toml sections. Task 6's fix before review replaced the
+# AO3401A, whose body diode does not carry a short until the fuse trips; it stays here so the
+# short-circuit check's control can put it back.
+PFET_SECTIONS = {"SQD50P04-09L": "sqd50p04", "AO3401A": "ao3401a"}
 
 
-def _fib_fet(nodes) -> str:
-    fets = [r for r, nets in _series_fet_channels(nodes).items() if FIB_RAIL in nets]
-    assert len(fets) == 1, f"{FIB_RAIL}: {len(fets)} series MOSFETs {fets}, expected one"
+def _rail_fet(nodes, rail: str = None) -> str:
+    rail = rail or FIB_RAIL
+    fets = [r for r, nets in _series_fet_channels(nodes).items() if rail in nets]
+    assert len(fets) == 1, f"{rail}: {len(fets)} series MOSFETs {fets}, expected one"
     return fets[0]
 
 
 def _check_fib_branch_isolated_from_plus5v(nodes, values, params) -> dict:
     """+5V_FIB is its own fused branch off the inlet (AMD2 goal 8): J1's P5_RAW -> F6 -> Q9 ->
-    +5V_FIB, where Q9 is a PFET (FIB_FET_SECTIONS) with its drain toward the fuse, its source on the
+    +5V_FIB, where Q9 is a PFET (PFET_SECTIONS) with its drain toward the fuse, its source on the
     rail and its gate pulled to DGND (reverse-polarity protection: the body diode's anode is the
     drain). No low-impedance path joins +5V_FIB to +5V except back through P5_RAW, so F4, D3
     and +5V's budget do not carry the fiber branch, and a fault on one rail opens only its own
     fuse."""
-    fet = _fib_fet(nodes)
-    assert values[fet] in FIB_FET_SECTIONS, f"{fet} ({values[fet]}): no section in FIB_FET_SECTIONS"
-    q = params[FIB_FET_SECTIONS[values[fet]]]
+    fet = _rail_fet(nodes)
+    assert values[fet] in PFET_SECTIONS, f"{fet} ({values[fet]}): no section in PFET_SECTIONS"
+    q = params[PFET_SECTIONS[values[fet]]]
     assert q["channel"] == "P", f"{fet} ({values[fet]}): not a P-channel part"
     pins, roles = _pin_nets(nodes), _pin_roles(nodes)
     edges = _power_edges(nodes, values)
@@ -4841,7 +4860,9 @@ def _fib_budget(nodes, values, params) -> dict:
     b, sup = params["plus5v_fib_budget"], params["external_supply_5v"]
     pins = _pin_nets(nodes)
     two = _two_terminal_passive_refs(nodes)
-    v = {FIB_RAIL: (sup["v_nom_v"], sup["v_v"][1]),
+    # Over the supply's envelope (5.0 V typical, 5.10 V maximum; ruling 161 (l)), not its rating,
+    # so the budget and F6's margin hold for any rating inside it.
+    v = {FIB_RAIL: (sup["envelope_nom_v"], sup["envelope_v"][1]),
          FIB_3V3: (b["p3v3_fib_typ_v"], params["st_rx_pullups"]["rail_v"][FIB_3V3][1])}
     sources = {FIB_RAIL: set(b["sources"][FIB_RAIL]), FIB_3V3: set(b["sources"][FIB_3V3])}
     inside = b["inside"]
@@ -4920,7 +4941,7 @@ def _check_fib_fuse_margin(nodes, values, params) -> dict:
             f"[plus5v_fib_budget] {key}_max_ma = {b[f'{key}_max_ma']} but the parts sum to {mx:.2f}")
     iso = _check_fib_branch_isolated_from_plus5v(nodes, values, params)
     fuse = iso["fuse"]
-    assert FIB_FET_SECTIONS[values[iso["fet"]]] == b["fet_section"], (
+    assert PFET_SECTIONS[values[iso["fet"]]] == b["fet_section"], (
         f"[plus5v_fib_budget] fet_section is {b['fet_section']} but {iso['fet']} is {values[iso['fet']]}")
     hold_a = _fuse_hold_at(params, POLYFUSE_PARAMS[values[fuse]], FUSE_AMBIENT_C)
     i_max = got["p5v_fib"][1]
@@ -5020,7 +5041,7 @@ def test_m12_contact_current(nodes, values, params):
 def test_m12_contact_current_fires_on_a_small_contact(nodes, values, params):
     bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
     bad["m12_inlet"]["rated_current_a"] = 1.5
-    with pytest.raises(AssertionError, match=r"J1 contacts over 1000 mA .*'3': \('P5_RAW', 1186\)"):
+    with pytest.raises(AssertionError, match=r"J1 contacts over 1000 mA .*'3': \('P5_RAW', 1153\)"):
         _check_m12_contact_current(nodes, values, bad)
 
 
@@ -5031,46 +5052,135 @@ def test_m12_contact_current_fires_on_a_moved_pin(nodes, values, params):
         _check_m12_contact_current(bad, values, params)
 
 
-def _check_plus5v_budget_unchanged(nodes, values, params) -> dict:
-    """[plus5v_budget] (the LEDs, R179's window, F4's margin) was derived at a supply of 5.0 V
-    +-2 % (SUPPLY_TOL), 4.90 to 5.10 V. Ruling 161's supply, 5.075 V +-25 mV, lies inside that
-    window with the same maximum, so every maximum there stands, and every minimum is
-    pessimistic. +5V's own window and the AHCT minimum follow."""
+def _check_plus5v_budget(nodes, values, params) -> dict:
+    """+5V's window at the external supply's rating, after ruling 161 (l) (the user's decision of
+    2026-12-19): Q10, a PFET, replaced D3, so +5V arrives through F4 and Q10 at a few tens of mV,
+    not D3's 0.38-0.45 V. Until then this was test_plus5v_budget_unchanged, which held ruling
+    161 (a)'s interim 5.075 V +-25 mV to [plus5v_budget] as derived with D3. What changed: the
+    LED figures, R179 and the 25 sunk LEDs' resistors, the rail's maximum and F4's margin are
+    re-derived (test_plus5v_budget_led_figures), over the same 5.0 V +-2 % envelope
+    (SUPPLY_TOL); the rating, 5.0 V +-1 %, must lie inside that envelope, and +5V must clear the
+    AHCT parts' minimum and the reward enable's trip top at its minimum, the AHCT maximum at
+    its maximum, and the trip top at F4's R_1max too."""
     sup, b = params["external_supply_5v"], params["plus5v_budget"]
     lo5, hi5 = 5.0 * (1 - SUPPLY_TOL), 5.0 * (1 + SUPPLY_TOL)
-    assert lo5 <= sup["v_v"][0] and sup["v_v"][1] <= hi5 + 1e-9, (
-        f"the supply {sup['v_v']} V leaves the 5.0 V +-{SUPPLY_TOL:.0%} window [plus5v_budget] was derived at")
-    assert sup["v_v"][1] == pytest.approx(hi5), "the LED maxima were derived at 5.10 V; a different maximum moves them"
+    assert sup["envelope_v"] == pytest.approx([lo5, hi5]) and sup["envelope_nom_v"] == 5.0, (
+        f"[external_supply_5v] envelope_v {sup['envelope_v']} is not 5.0 V +-{SUPPLY_TOL:.0%}, the LED analysis's")
+    assert lo5 - 1e-9 <= sup["v_v"][0] and sup["v_v"][1] <= hi5 + 1e-9, (
+        f"the supply {sup['v_v']} V leaves the 5.0 V +-{SUPPLY_TOL:.0%} envelope [plus5v_budget] was derived over")
     assert sup["v_v"][0] == pytest.approx(sup["v_nom_v"] - sup["tol_v"]) and sup["v_v"][1] == pytest.approx(sup["v_nom_v"] + sup["tol_v"])
     # F6's branch is not on +5V: the rail's load is the one [plus5v_budget] priced.
     assert RAIL_LOAD_MA["+5V"] == (b["rail_typ_ma"], b["rail_max_ma"])
-    drop_typ, drop_max = _rail_series_drop_v(params, nodes, values)["+5V"]
-    lo, hi = sup["v_v"][0] - drop_max, sup["v_v"][1] - drop_typ
+    parts = _supply_series_parts(nodes, values, "+5V")
+    assert not any(values.get(r) == "SS14" for r in parts), f"+5V's path {sorted(parts)} has an SS14 again"
+    assert any(values.get(r) in PFET_SECTIONS for r in parts), f"+5V's path {sorted(parts)} has no PFET"
+    _drop_typ, drop_max = _rail_series_drop_v(params, nodes, values)["+5V"]
+    lo, hi = sup["v_v"][0] - drop_max, sup["v_v"][1]   # a light load drops nothing
     assert [round(lo, 3), round(hi, 3)] == sup["plus5v_v"], f"[external_supply_5v] plus5v_v is stale: {lo:.3f}-{hi:.3f}"
-    ahct = params["sn74ahct541"]["vcc_min_v"]
-    assert lo >= ahct, f"+5V falls to {lo:.3f} V, under the AHCT parts' {ahct} V"
+    ahct = params["sn74ahct541"]
+    assert lo >= ahct["vcc_min_v"], f"+5V falls to {lo:.3f} V, under the AHCT parts' {ahct['vcc_min_v']} V"
+    assert hi <= ahct["vcc_max_v"], f"+5V reaches {hi:.3f} V, over the AHCT parts' {ahct['vcc_max_v']} V"
     trip_hi = params["reward_enable"]["trip_v"]["+5V"][1]
     assert lo > trip_hi, f"+5V falls to {lo:.3f} V, under the reward enable's {trip_hi} V trip top: no reward"
-    return {"plus5v_v": (lo, hi)}
+    # F4 at its one-hour R_1max (reported in [external_supply_5v]; since Q10 it clears the trip).
+    fuse = next(r for r in parts if values.get(r) in POLYFUSE_PARAMS)
+    q = params[PFET_SECTIONS[values[next(r for r in parts if values.get(r) in PFET_SECTIONS)]]]
+    r1 = params[POLYFUSE_PARAMS[values[fuse]]]["r_1max_ohm"] + q["rds_on_max_ohm_vgs_4v5"] * q["rds_hot_factor"]
+    corner = sup["v_v"][0] - b["rail_max_a"] * r1
+    assert round(corner, 3) == sup["plus5v_r1max_corner_v"], f"[external_supply_5v] plus5v_r1max_corner_v is stale: {corner:.3f}"
+    assert corner > trip_hi, f"+5V at {fuse}'s R_1max falls to {corner:.3f} V, under the enable's {trip_hi} V"
+    return {"plus5v_v": (lo, hi), "r1max_corner": corner}
 
 
-def test_plus5v_budget_unchanged(nodes, values, params):
-    _check_plus5v_budget_unchanged(nodes, values, params)
+def test_plus5v_budget_rederived_for_q10(nodes, values, params):
+    _check_plus5v_budget(nodes, values, params)
 
 
-def test_plus5v_budget_unchanged_fires_on_a_higher_supply(nodes, values, params):
+def test_plus5v_budget_fires_on_a_higher_supply(nodes, values, params):
+    """A 5.2 V +-1 % supply: outside the +-2 % envelope the LED figures were derived over."""
     bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
-    bad["external_supply_5v"] |= {"v_nom_v": 5.10, "v_v": [5.075, 5.125]}
-    with pytest.raises(AssertionError, match=r"leaves the 5\.0 V \+-2% window"):
-        _check_plus5v_budget_unchanged(nodes, values, bad)
+    bad["external_supply_5v"] |= {"v_nom_v": 5.2, "tol_v": 0.052, "v_v": [5.148, 5.252]}
+    with pytest.raises(AssertionError, match=r"leaves the 5\.0 V \+-2% envelope"):
+        _check_plus5v_budget(nodes, values, bad)
 
 
-def test_plus5v_budget_unchanged_fires_on_the_old_supply(nodes, values, params):
-    """5.0 V +-2 % at J1: +5V falls to 4.454 V, under the AHCT minimum and the enable's trip."""
+def test_plus5v_budget_fires_on_d3_back(nodes, values, params):
+    """D3's SS14 back in Q10's place: +5V's path has an SS14 again."""
+    with pytest.raises(AssertionError, match=r"\+5V's path \['F4', 'Q10'\] has an SS14 again"):
+        _check_plus5v_budget(nodes, dict(values) | {"Q10": "SS14"}, params)
+
+
+def test_plus5v_budget_fires_on_a_lossy_pfet(nodes, values, params):
+    """Q10 at 0.5 ohm hot, about D3's drop: +5V falls to 4.374 V, under the AHCT minimum."""
     bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
-    bad["external_supply_5v"] |= {"v_nom_v": 5.0, "tol_v": 0.1, "v_v": [4.90, 5.10], "plus5v_v": [4.454, 4.724]}
-    with pytest.raises(AssertionError, match=r"\+5V falls to 4\.454 V, under the AHCT parts' 4\.5 V"):
-        _check_plus5v_budget_unchanged(nodes, values, bad)
+    bad["sqd50p04"] |= {"rds_on_max_ohm_vgs_4v5": 0.5, "rds_hot_factor": 1.81}
+    lo = bad["external_supply_5v"]["v_v"][0] - _rail_series_drop_v(bad, nodes, values)["+5V"][1]
+    bad["external_supply_5v"]["plus5v_v"] = [round(lo, 3), bad["external_supply_5v"]["v_v"][1]]
+    with pytest.raises(AssertionError, match=r"\+5V falls to 4\.374 V, under the AHCT parts' 4\.5 V"):
+        _check_plus5v_budget(nodes, values, bad)
+
+
+def _check_plus5v_budget_led_figures(nodes, values, params) -> dict:
+    """[plus5v_budget], re-derived from the netlist after Q10 replaced D3 (ruling 161 (l)): every
+    +5V LED's worst and best current (check 15's and 16's bounds, at the rail's own maximum, to
+    which the series drop is iterated), their sum and typical sum, the rail's totals, F4's margin,
+    and R179's and the sunk LEDs' windows (8 mA floor to the 15 mA absolute maximum)."""
+    b, acsl, drv = params["plus5v_budget"], params["acsl_6xx0"], params["sn74ahct541"]
+    two = _two_terminal_passive_refs(nodes)
+    brs = [x for x in _led_branches(nodes, values, two) if x["rail"] == "+5V"]
+    sink = [x for x in brs if x.get("mode") != "source"]
+    src = [x for x in brs if x.get("mode") == "source"]
+    assert (len(sink), len(src)) == (b["led_sink_count"], b["led_source_count"]), (
+        f"+5V LEDs: {len(sink)} sunk, {len(src)} sourced; [plus5v_budget] counts {b['led_sink_count']}, {b['led_source_count']}")
+    drops = _rail_series_drop_v(params, nodes, values)
+    dt, dm = drops["+5V"]
+    bounds = {x["r_ref"]: _led_current_bounds_ma(x, params, drops) for x in brs}
+    led_max = sum(h for _l, h in bounds.values())
+    v_drv = {"sink": drv["v_ol_max_v"], "source": drv["v_oh_test_vcc_v"] - drv["v_oh_min_v"]}
+    hi_ceiling = 5.0 * (1 + SUPPLY_TOL) - dt - acsl["v_f_min_v"]
+    r_lo = hi_ceiling / (acsl["i_f_abs_max_ma"] / 1e3 * (1 - R_LED_TOL))
+    floor = acsl["i_fh_recommended_min_ma"] / 1e3 * (1 + R_LED_TOL)
+    base = 5.0 * (1 - SUPPLY_TOL) - dm - acsl["v_f_max_v"]
+    windows = {"source": [r_lo, (base - v_drv["source"]) / floor], "sink": [r_lo, (base - v_drv["sink"]) / floor]}
+    assert b["r179_window_ohm"] == pytest.approx(windows["source"], abs=0.06), f"R179's window is {windows['source']}"
+    assert b["sink_window_ohm"] == pytest.approx(windows["sink"], abs=0.06), f"the sunk LEDs' window is {windows['sink']}"
+    for x in brs:
+        lo_w, hi_w = windows["source" if x in src else "sink"]
+        r = x.get("total_ohms", x["ohms"])
+        assert lo_w <= r <= hi_w, f"{x['r_ref']} ({r:g} R) is outside its window {lo_w:.1f}-{hi_w:.1f} R"
+    led_typ = sum((5.0 - dt - acsl["v_f_typ_v"] - v_drv["source" if x in src else "sink"])
+                  / x.get("total_ohms", x["ohms"]) * 1e3 for x in brs)
+    rail_max = led_max + b["logic_max_ma"] + b["tmr_input_max_ma"]
+    rail_typ = led_typ + b["logic_typ_ma"] + b["tmr_input_typ_ma"]
+    assert b["rail_max_a"] == pytest.approx(rail_max / 1e3, abs=6e-4), (
+        f"[plus5v_budget] rail_max_a {b['rail_max_a']}: the drop is evaluated at {rail_max / 1e3:.4f} A")
+    each = sorted({round(h, 2) for _l, h in bounds.values()})
+    assert b["led_max_ma_each"] == each, f"[plus5v_budget] led_max_ma_each is stale: {each}"
+    for key, got in (("led_max_ma", led_max), ("led_typ_ma", led_typ), ("rail_max_ma", rail_max), ("rail_typ_ma", rail_typ)):
+        assert b[key] == pytest.approx(got, abs=0.06), f"[plus5v_budget] {key} = {b[key]} but the netlist gives {got:.2f}"
+    assert b["f4_margin"] == pytest.approx(b["f4_hold_35c_a"] * 1e3 / rail_max, abs=5e-3)
+    (r179,) = src
+    assert r179["r_ref"] == "R179"
+    assert b["r179_worst_ma"] == pytest.approx(bounds["R179"][0], abs=0.006)
+    return {"bounds": bounds, "rail_max_ma": rail_max, "windows": windows}
+
+
+def test_plus5v_budget_led_figures(nodes, values, params):
+    got = _check_plus5v_budget_led_figures(nodes, values, params)
+    assert all(8.0 <= lo and hi <= 15.0 for lo, hi in got["bounds"].values())
+
+
+def test_plus5v_budget_led_figures_fire_on_the_d3_era_resistor(nodes, values, params):
+    """R179 back at 237 R, D3's value: 16.3 mA best case, outside the 257.1-291.4 R window."""
+    with pytest.raises(AssertionError, match=r"R179 \(237 R\) is outside its window 257\.1-291\.4 R"):
+        _check_plus5v_budget_led_figures(nodes, dict(values) | {"R179": "237"}, params)
+
+
+def test_plus5v_budget_led_figures_fire_on_a_stale_rail(nodes, values, params):
+    bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
+    bad["plus5v_budget"]["rail_max_ma"] = 642.2
+    with pytest.raises(AssertionError, match=r"rail_max_ma = 642\.2 but the netlist gives 609\.4"):
+        _check_plus5v_budget_led_figures(nodes, values, bad)
 
 
 def _check_pm12v_includes_the_dacs(nodes, values, params) -> None:
@@ -5139,7 +5249,7 @@ def test_fiber_branch_off_does_not_load_i2c(nodes, values, params):
 
 def test_fiber_branch_off_fires_on_a_pullup_to_plus5v(nodes, values, params):
     bad = _move_node(nodes, "R188", "1", "+5V")
-    with pytest.raises(AssertionError, match=r"I2C_SCL: R188 pulls up to \+5V, up to 4\.724 V, over the unpowered pad's 3\.63 V"):
+    with pytest.raises(AssertionError, match=r"I2C_SCL: R188 pulls up to \+5V, up to 5\.1 V, over the unpowered pad's 3\.63 V"):
         _check_fiber_branch_off_does_not_load_i2c(bad, values, params)
 
 
@@ -5205,9 +5315,10 @@ def _zth_c_per_w(table: dict, t_s: float) -> float:
     raise AssertionError("unreachable")
 
 
-def _check_fib_fet_survives_a_short(nodes, values, params) -> dict:
+def _check_fib_fet_survives_a_short(nodes, values, params, rail: str = None) -> dict:
     """Ruling 161 (e), the controller's ruling before review: Q9 survives a short on +5V_FIB
-    until F6 trips. Shorted, the source is at 0 V and so is the gate (R341 to DGND): VGS = 0, the
+    until F6 trips; and (l), Q10 a short on +5V until F4 trips (rail="+5V"). Shorted, the source
+    is at 0 V and so is the gate (R341, R342 to DGND): VGS = 0, the
     channel is off and the body diode carries the fault. Two points of F6's curve: its one
     guaranteed time-to-trip (8 A, 0.1 s) and its trip current on the average curve (2.2 A,
     2.6 s). At each, the current is within the diode's continuous rating, VSD is bounded by its
@@ -5215,15 +5326,19 @@ def _check_fib_fet_survives_a_short(nodes, values, params) -> dict:
     that power times the single-pulse thermal impedance at that width, from the board's hottest
     ambient to TJ(max), with short_margin_floor to spare."""
     b = params["plus5v_fib_budget"]
-    fet = _fib_fet(nodes)
-    sec = FIB_FET_SECTIONS.get(values[fet])
-    assert sec, f"{fet} ({values[fet]}): no section in FIB_FET_SECTIONS"
+    rail = rail or FIB_RAIL
+    fet = _rail_fet(nodes, rail)
+    sec = PFET_SECTIONS.get(values[fet])
+    assert sec, f"{fet} ({values[fet]}): no section in PFET_SECTIONS"
     q = params[sec]
-    fuse = _check_fib_branch_isolated_from_plus5v(nodes, values, params)["fuse"]
+    drain = _pin_roles(nodes)[fet]["D"]
+    fuses = [r for r, nets in _power_edges(nodes, values).items() if r.startswith("F") and drain in nets]
+    assert len(fuses) == 1, f"{fet}'s drain {drain}: fuses {fuses}, expected one"
+    (fuse,) = fuses
     f = params[POLYFUSE_PARAMS[values[fuse]]]
     ta = b["short_ambient_c"]
-    cases = (("F6's guaranteed trip", f["time_to_trip_test_a"], f["time_to_trip_s"]),
-             ("near F6's trip current", f["i_trip_a"], f["t_trip_at_i_trip_avg_s"]))
+    cases = ((f"{fuse}'s guaranteed trip", f["time_to_trip_test_a"], f["time_to_trip_s"]),
+             (f"near {fuse}'s trip current", f["i_trip_a"], f["t_trip_at_i_trip_avg_s"]))
     got = {}
     for label, i_a, t_s in cases:
         assert i_a <= q["is_max_a"], (
@@ -5263,4 +5378,16 @@ def test_fib_fet_survives_a_short_fires_without_thermal_margin(nodes, values, pa
     bad["plus5v_fib_budget"]["short_ambient_c"] = 150.0
     with pytest.raises(AssertionError, match=r"F6's guaranteed trip, 8 A for 0\.1 s raises the junction 36 C from 150 C"):
         _check_fib_fet_survives_a_short(nodes, values, bad)
+
+
+def test_plus5v_fet_survives_a_short(nodes, values, params):
+    """Q10 (ruling 161 (l)), D3's place on +5V: the same part and fuse as Q9 and F6, so the same
+    two cases and margins, now against F4."""
+    got = _check_fib_fet_survives_a_short(nodes, values, params, "+5V")
+    assert min(got.values()) >= 2.0
+
+
+def test_plus5v_fet_survives_a_short_fires_on_the_ao3401a(nodes, values, params):
+    with pytest.raises(AssertionError, match=r"Q10 \(AO3401A\): 8 A in the body diode F4's guaranteed trip, over its 2 A"):
+        _check_fib_fet_survives_a_short(nodes, dict(values) | {"Q10": "AO3401A"}, params, "+5V")
 

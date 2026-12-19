@@ -568,15 +568,13 @@ def _place_inlet(sch, refs):
     sch.label("N12_FUSED", kx, ky)
     refs["inlet_diode"].append(d2)
 
-    # D3: +5V (fix round 1) -- anode (raw, source side) -> cathode (protected net, load
-    # side), SAME orientation as D1 -- see docstring above.
-    d3 = sch.next_ref("D")
-    d3_pins = sch.place("Diode", "SS14", d3, "SS14", X_DIODE, Y_D_P5, footprint=FOOTPRINT_DIODE)
-    ax, ay = pin_pos(X_DIODE, Y_D_P5, d3_pins["2"])  # A
-    sch.label("P5_FUSED", ax, ay)
-    kx, ky = pin_pos(X_DIODE, Y_D_P5, d3_pins["1"])  # K
-    sch.label("+5V", kx, ky)
-    refs["inlet_diode"].append(d3)
+    # +5V: Q10, a P-channel MOSFET, in the place of fix round 1's D3 (SS14), whose ref is
+    # burned. The user's decision of 2026-12-19 (ruling 161 (l)), departing from AMD2 goal 8:
+    # D3 dropped 0.38-0.45 V, which a standard +-2 % supply could not afford. Same part and
+    # topology as Q9 on +5V_FIB: drain (the tab) to P5_FUSED, source to +5V, gate 10k (R342)
+    # to DGND; the body diode's anode is the drain, so a reversed supply finds it reverse-
+    # biased with VGS = 0 ([sqd50p04]).
+    # Placed by _place_plus5v_pfet(), last, because its refs are explicit (as Q9's).
 
     # Bulk 10uF + 100nF at entry, per rail (brief Step 1, verbatim for +12V/-12V; +5V's
     # own entry caps are fix round 1's addition, DGND- not AGND-referenced -- see
@@ -1256,6 +1254,8 @@ FIB_Q_SYMBOL, FIB_Q_VALUE, FIB_Q_FOOTPRINT = (
 # review replaced the AO3401A, whose body diode could not carry a +5V_FIB short until F6 trips.
 FIB_Q_PINS = {"G": "1", "D": "2", "S": "3"}
 FIB_R_VALUE = "10k"
+# +5V's PFET in D3's place (ruling 161 (l)): the next Q and R past Q9 and R341.
+P5_Q_REF, P5_R_REF, P5_GATE_NET = "Q10", "R342", "P5_G"
 FIB_FUSED_NET, FIB_GATE_NET, FIB_RAIL = "P5_FIB_FUSED", "P5_FIB_G", "+5V_FIB"
 X_FIB, Y_FIB = GRID(45), GRID(380)
 
@@ -1289,12 +1289,25 @@ def _place_fiber_branch(sch, refs):
     for i, line in enumerate([
         "+5V_FIB (rev B three-sided Task 6, ruling 161): P5_RAW -> F6 (1206L110THYR, the F4 part)",
         "-> Q9 (P-channel, drain to the supply, source to the load, gate 10k to DGND: reverse-",
-        "polarity protection at a few tens of mV, where D3's SS14 would drop ~0.4 V) -> +5V_FIB.",
-        "F4, D3 and +5V are unchanged. External +5 V: 5.075 V +-25 mV at J1, >= 1.2 A (161).",
+        "polarity protection at a few tens of mV, where an SS14 would drop ~0.4 V) -> +5V_FIB.",
+        "Q9 and Q10 (+5V, D3's place) are SQD50P04-09L. External +5 V: 5.0 V +-1 % at J1, >= 1.2 A (161).",
     ]):
         sch.text(line, X_FIB, GRID(Y_FIB + 35.56) + i * NOTE7_DY)
     refs["fib_branch"] = {"fuse": FIB_FUSE_REF, "fet": FIB_Q_REF, "gate_r": FIB_R_REF,
                           "tp": FIB_TP_REF}
+
+
+def _place_plus5v_pfet(sch, refs):
+    """Q10 and its gate resistor R342 in D3's place on the +5V row (ruling 161 (l))."""
+    qpins = sch.place("Transistor_FET", FIB_Q_SYMBOL, P5_Q_REF, FIB_Q_VALUE, X_DIODE, Y_D_P5,
+                      footprint=FIB_Q_FOOTPRINT)
+    for role, net in (("D", "P5_FUSED"), ("S", "+5V"), ("G", P5_GATE_NET)):
+        sch.label(net, *pin_pos(X_DIODE, Y_D_P5, qpins[FIB_Q_PINS[role]]))
+    gx, gy = X_DIODE, GRID(Y_D_P5 + 15.24)
+    rpins = sch.place("Device", "R", P5_R_REF, FIB_R_VALUE, gx, gy, footprint=FOOTPRINT_R)
+    sch.label(P5_GATE_NET, *pin_pos(gx, gy, rpins["1"]))
+    sch.label("DGND", *pin_pos(gx, gy, rpins["2"]))
+    refs["inlet_pfet"] = P5_Q_REF
 
 
 def build() -> tuple[Sch, dict]:
@@ -1410,6 +1423,7 @@ def build() -> tuple[Sch, dict]:
     _place_rail_test_points(sch, refs)
     _place_chassis_earth(sch, refs)
     _place_fiber_branch(sch, refs)  # rev B three-sided Task 6 (ruling 161), last: explicit refs
+    _place_plus5v_pfet(sch, refs)   # ruling 161 (l): Q10 in D3's place, explicit refs
 
     return sch, refs
 

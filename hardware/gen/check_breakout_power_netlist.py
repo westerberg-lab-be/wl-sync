@@ -577,15 +577,22 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str]) -> list[str]:
     d2_k = [n for n in nets["N12_FUSED"] if n.ref == "D2" and n.pin == "1"]
     check(len(d2_a) == 1, f"D2 anode (pin 2) expected on -12V, not found: {nets['-12V']}")
     check(len(d2_k) == 1, f"D2 cathode (pin 1) expected on N12_FUSED, not found: {nets['N12_FUSED']}")
-    d3_k = [n for n in nets["+5V"] if n.ref == "D3" and n.pin == "1"]
-    d3_a = [n for n in nets["P5_FUSED"] if n.ref == "D3" and n.pin == "2"]
-    check(len(d3_k) == 1, f"D3 cathode (pin 1) expected on +5V, not found: {nets['+5V']}")
-    check(len(d3_a) == 1, f"D3 anode (pin 2) expected on P5_FUSED, not found: {nets['P5_FUSED']}")
+    # +5V: D3 is gone (its ref burned); Q10, a PFET, takes its place (ruling 161 (l), the
+    # user's decision of 2026-12-19): drain (pin 2, the tab) on P5_FUSED, source (pin 3) on
+    # +5V, gate (pin 1) through R342 to DGND ([sqd50p04]).
+    check(not any(n.ref == "D3" for nl in nets.values() for n in nl), "D3 is back: its ref is burned (Q10 replaced it)")
+    q10_want = {"1": "P5_G", "2": "P5_FUSED", "3": "+5V"}
+    q10_on = {n.pin: k for k, nl in nets.items() for n in nl if n.ref == "Q10"}
+    check(q10_on == q10_want, f"Q10 (+5V's PFET): pins expected {q10_want} (G, D, S), found {q10_on}")
+    r342_on = {n.pin: k for k, nl in nets.items() for n in nl if n.ref == "R342"}
+    check(r342_on == {"1": "P5_G", "2": "DGND"}, f"R342 (Q10's gate to DGND): found {r342_on}")
+    check(values.get("Q10") == "SQD50P04-09L" and values.get("R342") == "10k",
+          f"Q10/R342: expected SQD50P04-09L and 10k, found {values.get('Q10')!r}, {values.get('R342')!r}")
     summary.append(
-        "Reverse-polarity diodes correctly oriented: D1 anode->P12_FUSED/cathode->+12V "
+        "Reverse-polarity protection correctly oriented: D1 anode->P12_FUSED/cathode->+12V "
         "(source->load), D2 anode->-12V/cathode->N12_FUSED (load->source, mirrored -- see "
-        "_place_inlet()'s docstring for the derivation), D3 anode->P5_FUSED/cathode->+5V "
-        "(source->load, same orientation as D1 -- fix round 1). Raw-side nets renamed "
+        "_place_inlet()'s docstring for the derivation), Q10 (SQD50P04-09L, D3's place, ruling "
+        "161 (l)) drain->P5_FUSED/source->+5V, gate 10k (R342) to DGND. Raw-side nets renamed "
         "*_FUSED (panel-instrumentation task) -- see the main-input-fusing check below."
     )
 
@@ -660,11 +667,11 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str]) -> list[str]:
         not power_out_on_5v,
         f"+5V has a power_out-typed pin ({power_out_on_5v}) -- it is being DRIVEN BY A "
         f"REGULATOR again, regressing exactly the Finding 1 defect fix round 1 removed "
-        f"(the +5V rail must originate at the inlet via D3, not from an on-board "
+        f"(the +5V rail must originate at the inlet via Q10, not from an on-board "
         f"regulator off +12V; see task-7-report.md's 'Fix round 1')",
     )
     summary.append(
-        "+5V originates at the inlet (J1 -> D3 -> +5V, same reverse-polarity orientation "
+        "+5V originates at the inlet (J1 -> F4 -> Q10 -> +5V, reverse-polarity protected "
         "as +12V) and NOT from a regulator: zero power_out-typed pins on +5V anywhere on "
         "this sheet (fix round 1 -- see task-7-report.md)."
     )
@@ -1073,7 +1080,7 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str]) -> list[str]:
     expected_values = {
         "U1": "LD1117S33TR_SOT223", "U2": "IH1215D",
         "U3": "TPS7A4901", "U4": "ADP7182AUJZ-R7",  # rev B: U4 was TPS7A3001
-        "D1": "SS14", "D2": "SS14", "D3": "SS14",
+        "D1": "SS14", "D2": "SS14", "Q10": "SQD50P04-09L",   # Q10 in D3's place (ruling 161 (l))
         "F1": "1206L050/15YR",  # the fan-feed polyfuse (spec Sec.9.5) -- Littelfuse
         # 1206L050/15YR, 500mA hold / 1A trip / 15V max; see gen_breakout_power.py's
         # own _place_fan_headers() docstring for the hold-current sizing derivation.
@@ -1262,19 +1269,15 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str]) -> 
     msg = _assert_fails(d1_reversed, good_values, "D1 cathode", "D1 installed backwards")
     results.append(f"D1 (reverse-polarity diode) installed backwards: caught -- {msg}")
 
-    # D3 (+5V, fix round 1) installed backwards -- same construction as D1's own test
-    # above, mirrored onto the new diode. P5_FUSED, not P5_RAW -- see D1's own comment.
-    d3_reversed = copy.deepcopy(good_nets)
-    d3_in_5v = next(n for n in d3_reversed["+5V"] if n.ref == "D3")
-    d3_in_raw = next(n for n in d3_reversed["P5_FUSED"] if n.ref == "D3")
-    d3_reversed["+5V"] = [n for n in d3_reversed["+5V"] if n.ref != "D3"] + [
-        Node(ref="D3", pin=d3_in_raw.pin, pinfunction=d3_in_raw.pinfunction, pintype=d3_in_raw.pintype)
-    ]
-    d3_reversed["P5_FUSED"] = [n for n in d3_reversed["P5_FUSED"] if n.ref != "D3"] + [
-        Node(ref="D3", pin=d3_in_5v.pin, pinfunction=d3_in_5v.pinfunction, pintype=d3_in_5v.pintype)
-    ]
-    msg = _assert_fails(d3_reversed, good_values, "D3 cathode", "D3 installed backwards")
-    results.append(f"D3 (+5V reverse-polarity diode, fix round 1) installed backwards: caught -- {msg}")
+    # Q10 (+5V's PFET, D3's place, ruling 161 (l)) installed backwards: drain on +5V, source
+    # on P5_FUSED, so the body diode would conduct a reversed supply.
+    q10_reversed = copy.deepcopy(good_nets)
+    q_in_5v = next(n for n in q10_reversed["+5V"] if n.ref == "Q10")
+    q_in_raw = next(n for n in q10_reversed["P5_FUSED"] if n.ref == "Q10")
+    q10_reversed["+5V"] = [n for n in q10_reversed["+5V"] if n.ref != "Q10"] + [q_in_raw]
+    q10_reversed["P5_FUSED"] = [n for n in q10_reversed["P5_FUSED"] if n.ref != "Q10"] + [q_in_5v]
+    msg = _assert_fails(q10_reversed, good_values, "Q10 (+5V's PFET): pins expected", "Q10 installed backwards")
+    results.append(f"Q10 (+5V's PFET, D3's place) installed backwards: caught -- {msg}")
 
     # Finding 1 regression control: +5V driven by a regulator again -- inject a
     # synthetic power_out-typed node onto "+5V" (exactly what re-adding ANY regulator's

@@ -630,7 +630,7 @@ P5V, P3V3 = "+5V", "+3V3"
 # (role, DATA net, pull-up value, pull-up rail, reserved/DNP)
 # - PD1/PD2 and the frame times: 4.7k 1 % to +5V (not +5V_FIB, so the line keeps its dark
 #   level with the fiber branch off): R <= (4.454 - 2.0 - 0.15) / 255 uA = 9.14k and
-#   R >= 4.724 / 8 mA = 590 ohm ([st_rx_pullups]).
+#   R >= 5.10 / 8 mA = 638 ohm ([st_rx_pullups]; 590 ohm at D3's 4.724 V before ruling 161 (l)).
 # - the status line: 1.8k 1 % to +3V3_FIB, the MCP2221A's own VDD: its URx is a Schmitt input,
 #   VIH 0.8 VDD (DS20005565C D041), so R <= (0.2 x 3.235 - 0.15) / 250.1 uA = 1.99k. The
 #   draft's 2.2k is over that ([juicer_status_pullup]).

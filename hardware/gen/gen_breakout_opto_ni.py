@@ -297,7 +297,14 @@ ACSL6400_CH_PINS = {
 ACSL6400_PIN_GND = ["9", "16"]
 ACSL6400_PIN_VDD = ["10", "15"]
 
-LED_R_OHMS = "249"  # E96. FINDING F1 (parametric-audit.md), 2026-08-16: was 430R, which
+# Rev B three-sided Task 6, fix before review (ruling 161 (l), 2026-12-19): 249R -> 301R. Q10, a
+# PFET, replaced D3 (the user's decision), so +5V reaches these anodes through F4 and Q10 at
+# 0.03-0.05 V instead of 0.38-0.45 V, and 249R would give 15.5 mA best case, over the 15 mA
+# absolute maximum. The window is now 257-323R (5.0 V +-2 %, VF 1.25-1.80 V, VOL 0.44 V, 1 %
+# parts, the 8 mA floor and the 15 mA maximum); 301R, the ISO_5V LEDs' value, gives 8.6 mA worst
+# case and 12.8 mA best case ([plus5v_budget]). Still over one AHCT541 output's 7.5 mA budget, so
+# the paralleling below stands. The history below is F1's, at 249R with D3.
+LED_R_OHMS = "301"  # E96. FINDING F1 (parametric-audit.md), 2026-08-16: was 430R, which
 # under-drove every one of these 24 LEDs. The original derivation solved
 # (5.0 - V_OL - V_F)/I for a 7.5mA target and got 420R -> 430R, but it used the rail's
 # NOMINAL 5.00V. The anode never sees 5.00V: +5V reaches these LEDs through F4 (1206L050
@@ -641,7 +648,9 @@ def build() -> tuple[Sch, dict]:
         sch.text(line, X_NOTE1, Y_NOTE1 + line_idx * NOTE_DY)
 
     for line_idx, line in enumerate([
-        "LED DRIVE: 249R (E96, 1%) -- FINDING F1, 2026-08-16. Was 430R, which",
+        "LED DRIVE: 301R (E96, 1%) since 2026-12-19 (ruling 161 (l)): Q10 replaced D3, so",
+        "+5V arrives 0.03-0.05V down, not 0.38-0.45V; 301R gives 8.6mA worst / 12.8mA best.",
+        "History, at 249R with D3 -- FINDING F1, 2026-08-16. Was 430R, which",
         "under-drove all 24 of these LEDs: ~5mA worst case against the ACSL-6xx0's own",
         "7.0mA I_FH minimum, i.e. not guaranteed to switch at all. The original sizing",
         "was arithmetically right and physically wrong -- it solved (5.0V - VOL - VF)/I",

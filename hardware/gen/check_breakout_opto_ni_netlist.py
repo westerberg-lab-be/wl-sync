@@ -110,7 +110,9 @@ ACSL6400_PIN_VDD = ["10", "15"]
 ACSL6400_ALL_PINS = {p for triplet in ACSL6400_CH_PINS.values() for p in triplet} | set(ACSL6400_PIN_GND) | set(ACSL6400_PIN_VDD)
 assert ACSL6400_ALL_PINS == {str(n) for n in range(1, 17)}, sorted(ACSL6400_ALL_PINS, key=int)
 
-LED_R_OHMS = "249"  # FINDING F1, 2026-08-16 -- was 430R, which under-drove every one of
+# 249 until ruling 161 (l), 2026-12-19: Q10 replaced D3, and +5V's drop fell to 0.03-0.05 V
+# (see gen_breakout_opto_ni.py). The history below is F1's.
+LED_R_OHMS = "301"  # FINDING F1, 2026-08-16 -- was 430R, which under-drove every one of
 # these 24 LEDs (~5mA worst case against a 7.0mA I_FH minimum: the original sizing used
 # the rail's NOMINAL 5.00V, but +5V reaches these anodes through F4 and D3, and it used
 # V_F typ where the worst case is 1.80V). See gen_breakout_opto_ni.py's own LED_R_OHMS

@@ -193,7 +193,9 @@ ONE_OFF_SOURCING = {
 # 57 since fix round 2 (2026-12-16): C240 (3.3 nF C0G, GRM1885C1H332JA01D) comes; R327 and R328
 # move onto the existing 8.87k and 7.32k rows, and U107 joins U106's row.
 # 58 since Task 6 (2026-12-16): Q9 (AO3401A, +5V_FIB's reverse-polarity PFET) comes; F6 joins F4's
-# row, R341 a generic 10k row and TP24 a bare pad.
+# row, R341 a generic 10k row and TP24 a bare pad. Fix before review (2026-12-19): Q9 becomes the
+# SQD50P04-09L and Q10 (D3's place) joins its row; R342 joins the 10k row; the generic 249 row merges
+# into the 301 row (ruling 161 (l)). Still 58.
 SOURCED_ROW_COUNT = 58
 
 

@@ -364,3 +364,21 @@ written as `export $(grep -v '^#' ~/.config/x.env | xargs)` therefore prints the
 environment, API keys among them, whenever the file is absent or empty. Load keys with the
 tool's own loader, or test the file first and never pipe `export` output into a log.
 
+
+## Removing a series drop re-sizes everything that was sized against it (rev B three-sided, task 6 fix, 2026-12-19)
+
+Replacing D3, +5V's Schottky, with a PFET looked like a power-path change: one part, a better
+supply window. But the optocoupler LED resistors on +5V had been sized (finding F1) against the
+0.38-0.45 V D3 dropped. Without it, 249 R gives 15.5 mA best case, over the ACSL's 15 mA absolute
+maximum, and R179's 237 R 16.3 mA; the rail's top rose from 4.72 to 5.10 V, which moved the
+pull-up windows, the reward enable's simulation envelope and its kill time. Before removing a
+drop, list every figure derived from the rail's window (grep its old bounds) and re-derive each,
+and let the tests compute the drop from the parts in the path rather than carry it as a number.
+
+## A checker's default input in /tmp can fail on a file nothing keeps current (rev B three-sided, task 6 fix, 2026-12-19)
+
+`check_footprint_geometry.py` read `/tmp/breakout.net` when run without an argument. A copy from
+an earlier session lacked parts added since, so the checker failed, and the failure was reported
+as the board's, while the same checker passed on `hardware/breakout/breakout.net`. A default
+input should be the repository's own artifact; when two runs of one checker disagree, compare
+their inputs before their logic.

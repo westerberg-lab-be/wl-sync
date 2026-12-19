@@ -26,7 +26,7 @@ over datasheet corners) showed it in every power-up and power-down corner: up to
 the BNC, above the Intan's 0.8 V VIL for up to 211 us on a 1 ms power-up ramp, 12 ms on a
 50 ms one, and 7.5-20 ms at power-down.
 So channel 2 alone is turned round:
-  - its LED is SOURCED: STIM_TRIG_INTAN_BUF -[R179 237R]-> ANODE2, CATHODE2 on DGND. The LED
+  - its LED is SOURCED: STIM_TRIG_INTAN_BUF -[R179 274R]-> ANODE2, CATHODE2 on DGND. The LED
     is lit only while the buffer, powered from +5V, actively drives HIGH -- i.e. only
     while the task PC asserts the trigger and +5V is up. "LED on" means "trigger".
   - its output (now STIM_TRIG_INTAN_N, active LOW) is inverted by U75, the ISO_5V buffer,
@@ -345,7 +345,12 @@ ACSL6420_PIN_VDD2 = "12"
 # This is exactly the trap the original single 430R hid. One value looked consistent
 # across the sheet and was wrong in opposite directions on the two rails -- starving the
 # +5V channels while, at any value chosen to fix them, over-driving the ISO_5V ones.
-LED_R_OHMS_MAIN = "249"  # E96 -- LEDs fed from +5V (through F4/D3)
+# Rev B three-sided Task 6, fix before review (ruling 161 (l), 2026-12-19): Q10, a PFET, replaced
+# D3, so +5V's series drop is 0.03-0.05 V and the two rails want the SAME value: +5V's sunk LEDs
+# 249R -> 301R (window 257-323R; 249R would give 15.5 mA best case), and the sourced stim LED
+# 237R -> 274R (window 257-291R; 8.5 mA worst case, 14.1 mA best case). [plus5v_budget] holds the
+# arithmetic; test_netlist.py checks 15 and 16 and test_plus5v_budget_led_figures derive it.
+LED_R_OHMS_MAIN = "301"  # E96 -- LEDs fed from +5V (through F4/Q10)
 LED_R_OHMS_ISO = "301"   # E96 -- LEDs fed from ISO_5V (locally regulated, no series drop)
 # Rev B Task 4: the stim LED is SOURCED by the U10/U72 pair on +5V, so its loop loses the
 # buffer's high-side drop -- VCC - VOH = 4.5 - 3.8 = 0.7 V at -8 mA over temperature (TI
@@ -354,7 +359,7 @@ LED_R_OHMS_ISO = "301"   # E96 -- LEDs fed from ISO_5V (locally regulated, no se
 # +5V at 5.0 V +-2 %, F4 + D3 at 0.37-0.44 V, VF 1.25-1.80 V and 1 % parts is 235-242R;
 # 237R (E96) gives 8.2 mA worst case and 14.8 mA best case against the 15 mA absolute
 # maximum (AV02-0235EN p.8).
-LED_R_OHMS_STIM_SOURCED = "237"
+LED_R_OHMS_STIM_SOURCED = "274"
 PULLUP_OHMS = "3.9k"  # fix round 2 -- corrected from 10k, which exceeded ACSL-6400/
 # ACSL-6420's own shared datasheet RL-max (4k). See module docstring, PULL-UPS.
 
@@ -566,7 +571,7 @@ def stim_trigger_channel(sch, x_pkg, y_pkg, pkg_pins, ch_pins, row_y, source_net
     `source_net` (U10/U72 ch5, on +5V) SOURCES the LED current only while it drives HIGH.
     VOx --> STIM_TRIG_INTAN_N, pulled up to ISO_5V, read by U75 (inverting, on ISO_5V).
 
-    R_LED is LED_R_OHMS_STIM_SOURCED (237R), not 249R: see that constant."""
+    R_LED is LED_R_OHMS_STIM_SOURCED (274R), not the sunk LEDs' 301R: see that constant."""
     anode_pin, cathode_pin, vo_pin = ch_pins
     anode_net = f"{STIM_TRIG_FINAL_NET}_LEDA"
     r_led = two_pin(sch, "Device", "R", "R", LED_R_OHMS_STIM_SOURCED, X_LEDR, row_y, source_net, anode_net,
@@ -993,13 +998,15 @@ def build() -> tuple[Sch, dict]:
         "channel's LED, ISO_5V for the inbound channel's own LED, which lives on the",
         "Intan side), cathode driven directly by the signal net.",
         "EXCEPT ch2, THE STIM TRIGGER (rev B Task 4): LED SOURCED from STIM_TRIG_INTAN_BUF",
-        "through R179 (237R), cathode on DGND, so LED ON = TRIGGER; VO2 (STIM_TRIG_INTAN_N) is",
+        "through R179 (274R), cathode on DGND, so LED ON = TRIGGER; VO2 (STIM_TRIG_INTAN_N) is",
         "inverted by U75 (SN74AHCT540PW on ISO_5V) back to an active-HIGH STIM_TRIG_INTAN,",
         "which R263 (10k) holds to INTAN_GND while ISO_5V is off.",
         "Losing +5V, J3 or ISO_5V leaves the LED dark and the BNC LOW (simulated:",
         "prefab/spice/revb_stim). RHS_STIM passes U75 twice and keeps its polarity.",
         "",
-        "LED DRIVE: 249R on +5V, 301R on ISO_5V (E96, 1%) -- FINDING F1, 2026-08-16. Was a",
+        "LED DRIVE: 301R on +5V and ISO_5V, 274R on the sourced stim LED (E96, 1%), since",
+        "2026-12-19 (ruling 161 (l)): Q10 replaced D3, and +5V's drop fell to 0.03-0.05V.",
+        "History, at 249R on +5V with D3 -- FINDING F1, 2026-08-16. Was a",
         "single 430R, which under-drove every LED (~5mA worst case against a 7.0mA I_FH",
         "minimum). This is the only sheet with LEDs on BOTH rails, so it is the only one",
         "where one value is actually wrong: +5V arrives through F4 and D3 (0.38-0.45V of",

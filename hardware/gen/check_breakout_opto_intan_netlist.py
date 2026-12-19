@@ -162,12 +162,12 @@ ACSL6420_PIN_VDD2 = "12"
 # nothing in series, so the same resistor on both would over-drive the ISO_5V channels
 # past the part's 15mA ABSOLUTE maximum. See gen_breakout_opto_intan.py's own
 # LED_R_OHMS_MAIN/LED_R_OHMS_ISO comment for the derivation.
-LED_R_OHMS_MAIN = "249"  # E96 -- LEDs fed from +5V
+LED_R_OHMS_MAIN = "301"  # E96 -- LEDs fed from +5V (249 until ruling 161 (l), 2026-12-19: Q10 replaced D3)
 LED_R_OHMS_ISO = "301"   # E96 -- LEDs fed from ISO_5V
 # Rev B Task 4: the stim LED is SOURCED by a '541 pair on +5V, so its loop loses the
 # high-side drop (VCC - VOH = 4.5 - 3.8 = 0.7 V at -8 mA, TI SCLS269Q p.5) instead of VOL;
 # 249R falls to 7.8 mA worst case, and the 8-15 mA window then holds only 235-242R.
-LED_R_OHMS_STIM_SOURCED = "237"
+LED_R_OHMS_STIM_SOURCED = "274"  # 237 until ruling 161 (l)
 PULLUP_OHMS = "3.9k"  # fix round 2 -- corrected from 10k, which exceeded ACSL-6400/
 # ACSL-6420's own shared datasheet RL-max (4k). See module docstring, risk 3.
 

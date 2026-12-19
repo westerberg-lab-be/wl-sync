@@ -2476,11 +2476,13 @@ def test_reward_enable_fires_without_the_filter(nets, values, params):
     """065661e's enable, without C240 (ruling 160 (m)): on a falling +5V, U102's +5V section leaves
     its common-mode range at 3.65 V and U105 asserts up to tPD_HL (50 us) after +5V reaches 3.70 V;
     in between nothing is specified to sink RWD_EN_N, and ON = 0.29 x +5V passes VIL, a new
-    pulse with +5V under its level, at the design slew (24.23 V/ms) and at a 0.1 ms ramp. With
+    pulse with +5V under its level, at the design slew (23.0 V/ms since Q10, ruling 161 (l); 24.23
+    with D3) and at a 0.1 ms ramp. With
     tPD_HL taken as 0 the gap closes and the same design passes, so the delay is what fails it."""
     model = _enable_model(_no_filter(nets), values, params)
     assert model["filter"] == [] and model["tau_min_us"] == 0.0
-    want = ("+5V down at 24.23 V/ms, others up", "down 0.1 ms ('+5V', '+3V3', '+5V_FIB') +1.0")
+    slew = params["reward_enable"]["fall_slew_v_per_ms"]["+5V"]
+    want = (f"+5V down at {slew} V/ms, others up", "down 0.1 ms ('+5V', '+3V3', '+5V_FIB') +1.0")
     cases = [c for c in _waveforms(params) if c[0] in want]
     assert len(cases) == 2
     vgs = params["reward_enable"]["vgs_th_min_v"]
