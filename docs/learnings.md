@@ -484,3 +484,20 @@ lesson from the same task: once the interpolator was sharp, every channel's wors
 the DAC's own 100 kHz family, which no interpolator reaches; past that point only the analog
 filter buys rejection, so size the interpolator to where it stops mattering (19 taps here), not
 longer.
+
+## List a split's crossings by propagation, not from the rulings you remember (rev B three-sided, task 8 fix round 1, 2026-12-19)
+
+The first issue of ruling 166 (d) listed the corridor's crossings from the earlier rulings
+and from what the new geometry obviously added. The review found three nets it missed: `+12V`
+to `U2` (in G-11's list since rev A, but carried by rev B's checker as a foreign seed pad, not
+a crossing), `+5V_FIB` to `U82`'s analog VCC (flagged open in a checker comment by Task 4), and
+the PD edge to `J2`, whose crossing moved when ruling 160 moved its driver to the Pi side. A
+short propagation finds all of them: give each part the region of its ground pins, or else the
+region most of its nets' other parts are in, read the straddlers pin by pin, and list every
+net with pins in two regions. It also found four nets that cross only because a fuse or a
+diode was assumed on the wrong side, which a ruling then fixes by naming each small part's side.
+Run the propagation whenever a driver, a connector or a region moves, and rule each net it
+returns, rather than diffing against the last list. A second lesson from the same review: an
+edge's ground rule written "islands ignored" contradicted the split it was meant to describe.
+State such a rule as the sequence of regions the edge actually passes through, islands
+included, so a test can read it.

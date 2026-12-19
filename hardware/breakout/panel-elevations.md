@@ -650,8 +650,9 @@ box at all is the builder's (DESIGN §4 item 3, `constraints.md` Open question 1
 
 ## S. Rev B fiber panels: four sides (task 8, 2026-12-19)
 
-**This section supersedes §R for the rev B fiber board.** The board is 300.5 × 240.0 mm
-(`floorplan.md` §S, which has the arithmetic). The judgment calls are rulings 163 to 173 of
+**This section supersedes §R for the rev B fiber board.** The board is 320.0 × 240.0 mm
+(`floorplan.md` §S, which has the arithmetic; fix round 1 of 2026-12-19 widened it from
+300.5, the user's decision, and only the rack-end's x and the blank spans changed here). The judgment calls are rulings 163 to 173 of
 `docs/superpowers/plans/2026-11-22-breakout-routing-rulings.md`. Positions are in the board
 frame (x right, y down). A panel seen from outside the box may be mirrored, so draw each
 panel from the board frame, not from these tables' reading order. Unchanged from §3 to §8:
@@ -671,7 +672,7 @@ instead, it spans 13.15 mm below to 0.85 mm above. The coupon settles which.
 | Face | Edge | Board-mounted, in order | Panel only | Thickness |
 |---|---|---|---|---|
 | **Rack** | y = 0, x increasing | `J13`, `J15`, `J17`, `J5` (`DGND`) · `J3` (B, `DGND`) · `J45` (B, NI) · `J59` (`DGND`/`AGND` shells) · `J46`, `J50`, `J43` (`INTAN`) | NI LED window; `D47`'s sight hole in the Intan plate | 3.0 |
-| **Rack-end** | x = 300.5, y increasing from the rack corner | `J36` (B) · `J58` · `J2` (B) · `J19` (`AGND`, `J19` on `ACCESIO_AGND`) | M12 inlet and ground post above `J2`; `AGND` LED window | 3.0 |
+| **Rack-end** | x = 320.0, y increasing from the rack corner | `J36` (B) · `J58` · `J2` (B) · `J19` (`AGND`, `J19` on `ACCESIO_AGND`) | M12 inlet and ground post above `J2`; `AGND` LED window | 3.0 |
 | **Booth** | y = 240, x increasing | 11 ST (`U94`, `U95`, `U100`, `U96`, `U97`, `U101`, `U92`, `U93`, `U85`, `U113`, `U114`) · 4 Versatile Link (`U109`, `U110` \| `U111`, `U112`) | blank from x 229.5 | **2.5** (ruling 169 (f)) |
 | **Pi** | x = 0, y increasing | none | the IO Board's ports (bracketed, §6.5); the `DGND` LED window; the Pi power button (PV2F240NNM01); `J4` (PV6F240SS) | 3.0 |
 
@@ -695,7 +696,7 @@ port B, the lower, per R11):
 | `J45` (B) | 179.0 | below the board | 152.35 to 205.65; holes at 150.04 and 207.97 |
 | plate B: `J59` \| `J46`, `J50`, `J43` | 222.5 \| 241.4, 259.4, 277.4; window 211.8 to 288.1 | −3.7 to 33.7 | one G-10 sub-plate; `J59` at 18.9 mm from `J46` (ruling 164 (c)) |
 | `D47` sight hole, in plate B | 250.4 | Ø2.5, centre 1.5 | a hole in the G-10, no insert needed |
-| blank | 288.1 to 300.5 | | |
+| blank | 288.1 to 320.0 (31.9 mm) | | |
 
 The aluminium between a jacksocket hole and the next window is 1.085 mm at `J3`/plate A and
 at `J45`/plate B. §8 accepted 1.05 mm at rev B's `J3`, so **plate A's right lip and plate B's left
@@ -709,7 +710,7 @@ rises to 1.0 mm.
 turned flat to flat, axes 7 mm up and 18.0 mm apart) leave a clear strip at 1.5 mm up from
 about 5.0 to 13.0 mm off each axis. The hole at 9.0 mm is in the middle of it.
 
-**Rack-end** (x = 300.5):
+**Rack-end** (x = 320.0):
 
 | Item | y | Height | Opening |
 |---|---|---|---|
@@ -724,7 +725,10 @@ about 5.0 to 13.0 mm off each axis. The hole at 9.0 mm is in the middle of it.
 The inlet's flange spans 6.75 to 23.25 mm up, and the post's nut about 8.1 to 21.9. Both are
 above `J2`'s opening, whose top is at most 0.85 mm up, so the two share no height with it.
 The inlet's leads and the post's wire run inboard over `AGND` to `J1` and `J56` (ruling 166
-(c)). `J58`'s window is 1.085 mm from `J36`'s hole at 64.97 and from `J2`'s at 94.04, so its
+(c)). The post's wire is one straight span from the post to `J56`, at least 10 mm above the
+board, held only by its two ring lugs, with no slack loop and nothing tied to it. If bring-up
+shows mains hum in the hub channels with it wired, the post moves to the rack panel above
+plate B, at x ≈ 222 and about 44 mm up (ruling 166 (c)). `J58`'s window is 1.085 mm from `J36`'s hole at 64.97 and from `J2`'s at 94.04, so its
 plate carries no lip screw at either end.
 
 **Booth** (y = 240, 2.5 mm aluminium):
@@ -734,7 +738,7 @@ plate carries no lip screw at either end.
 | 11 ST | 10.5, 26.8, 43.1, 59.4, 75.7, 92.0, 108.3, 124.6, 140.9, 157.2, 173.5 | axis 5.1 (`[hfbr_st_nut]`) | Ø9.8: over the 3/8-32 thread's 9.53 mm, under the washer's 10.41 mm bore (AV02-0176EN p.13) **[engineering judgment]** |
 | Versatile Link pair 1: `U109`, `U110` | 189.41, 199.57; cut-out 183.83 to 205.15 | axis 4.83 (0.64 + 4.19) | 21.32 × 10.3, from the board's top up |
 | Versatile Link pair 2: `U111`, `U112` | 213.73, 223.89; cut-out 208.15 to 229.47 | 4.83 | as pair 1; blanked (S.5) |
-| blank | 229.47 to 300.5 | | none: no copper crosses this side (AMD2) |
+| blank | 229.47 to 320.0 | | none: no copper crosses this side (AMD2) |
 
 An ST nut's corner reaches 2.23 mm below the board's top on the outer face, where nothing
 stands. The ST nuts are 16.3 mm apart, centre to centre (ruling 169 (a)).
@@ -834,8 +838,8 @@ ground it carries:
 
 ### S.7 The box
 
-Inside the panels the board is 300.5 × 240.0 mm. Outside, the panels add 3.0 (Pi) + 3.0
-(rack-end) in x and 3.0 (rack) + 2.5 (booth) in y, about 306.5 × 245.5 mm before Task 17's
+Inside the panels the board is 320.0 × 240.0 mm. Outside, the panels add 3.0 (Pi) + 3.0
+(rack-end) in x and 3.0 (rack) + 2.5 (booth) in y, about 326.0 × 245.5 mm before Task 17's
 joints. Height: the board's top is 17.6 mm up. The BNC bodies' tops are at 46.85 mm. The IO
 Board's stack ends at most 28 mm above them, about 75 mm. The rack-end's inlet and post are
 under 41 mm. The Pi buttons' bezels are at most 41.6 mm. The box is free-standing, so no rack

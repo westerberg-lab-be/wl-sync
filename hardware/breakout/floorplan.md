@@ -997,8 +997,11 @@ across a single straight NI/`DGND` segment, away from the corner (R76). With it 
 fiber (AMD2, `docs/superpowers/specs/2026-12-14-breakout-rev-b-fiber-design.md`). The user's
 option 3 (2026-12-19), relayed by the controller after this task's first stop, puts the rack
 connectors on two sides. **The board has four connector sides** (ruling 163, which
-supersedes AMD1 §3.2's three). The judgment calls are rulings 163 to 173 of
-`docs/superpowers/plans/2026-11-22-breakout-routing-rulings.md`, cited as "Rn".
+supersedes AMD1 §3.2's three). The judgment calls are rulings 163 to 173, 175 and 176 of
+`docs/superpowers/plans/2026-11-22-breakout-routing-rulings.md`, cited as "Rn". **Fix round 1
+(2026-12-19):** the user set `BOARD_W` = 320.0 on the review of the first issue (300.5); the
+split stays at 232, so the added width is all `AGND`. R175 rules every crossing and R176 the
+`DGND` strip between the islands.
 
 **Frame.** The frame is `check_breakout_placement.py`'s: x to the right, y down, KiCad's
 board frame.
@@ -1026,14 +1029,16 @@ p.12 (`[versatile_link_an1035]`).
 
 | Constant | Value | Source / reason |
 |---|---|---|
-| `BOARD_W` | **300.5** | S.2. `J36` (B) is first on the rack-end. Its courtyard (x ≥ `BOARD_W` − 12.5) must clear the Intan island's band, which ends at 287.75 (R164 (d)) |
-| `BOARD_H` | **240.0** | The rack-end needs 228.4 (its last allotment ends at 225.4, plus a 3.0 mm web), and the Pi side needs 226 (`J4`'s allotment ends at 223). The rest goes to the `AGND` column's fill (S.3). Inside 250 × 500 |
+| `BOARD_W` | **320.0** | The user's decision, 2026-12-19 (R164 (d)). The corner needs ≥ 300.25: `J36` (B), first on the rack-end, has its courtyard at x ≥ `BOARD_W` − 12.5, which must clear the Intan island's band (to 287.75). The other 19.75 mm is `AGND` column (S.3) |
+| `BOARD_H` | **240.0** | The rack-end needs **238.5**: `J19`'s allotment ends at 225.4, then a 4.1 mm web, the `AGND` LED window (229.5 to 235.5) and a 3.0 mm web. The Pi side needs 226 (`J4`'s allotment ends at 223). 240 leaves 1.5 mm (R164 (f)). Inside 250 × 500 |
 | `SPLIT_X` | **232.0** | One straight line from y = 0 to y = 240 (B-1, R165). From 0 to `INTAN_LINE_Y` it is the Intan island's `DGND`-facing side; from there to 240 it is the `AGND`/`DGND` split. It is pinned by `J59` (courtyard to 230.2) and `J46` (from 233.7) |
 | `REGIONS` | `NI` (145.0, 0.0, 213.0, 90.0); `INTAN` (232.0, 0.0, 286.5, 70.0); `AGND` = x ≥ 232 outside `INTAN`; `DGND` = x < 232 outside `NI` | R165 |
 | `NI_X0`, `NI_X1`, `NI_BACK_Y` | **145.0, 213.0, 90.0** | `J3`'s courtyard ends at 143.63 and `J45`'s spans 146.57 to 211.43, all inside the bands. The straddler line is the island's left side, x = 145: `U56` to `U61` at y 16, 28, 40, 52, 64, 76 (12.0 mm, as rev B), with `U62` on the back line y = 90 at about x 180 (R165 (b)) |
-| `INTAN_X0`, `INTAN_X1`, `INTAN_LINE_Y` | **232.0, 286.5, 70.0** | The left side (on the split line) faces `DGND`: `U65`, `U63`, `C162`, `U2` from y ≈ 18, rev B's order. The back line y = 70 faces `AGND`: `U39`, `U41` at about x 262 and 271. `J43`'s courtyard ends at 285.1 (band from 285.25); `J58`'s body starts at y 71.8 (band to 71.25) |
-| `CORRIDOR_Y` | **(74.0, 126.0)** | G-10's corridor on x = 232, below the island's band, beside `NT1` (R166 (b)) |
-| straddler slot | **x = 232, y 130 to 170**: `U80`, `U81` (DACs) at about y 135 and 148, `U82` (audio ADC) at about 162 | `STRADDLERS` gains all three (R166 (d)); each pin map puts the AGND pins right of the line and the DGND pins left |
+| `INTAN_X0`, `INTAN_X1`, `INTAN_LINE_Y` | **232.0, 286.5, 70.0** | The left side (on the split line) faces `DGND`, rev B's order from the rack edge: `U65` (courtyard y 16.5 to 26.9), `U63` (27.5 to 35.6), `C162` (36.2 to 39.0), `U2` (39.6 to 51.3), below `J59`'s courtyard (to y 16.0) (R165 (c)). The back line y = 70 faces `AGND`: `U39`, `U41` at about x 262 and 271. `J43`'s courtyard ends at 285.1 (band from 285.25); `J36` starts at 307.5 and `J58` at 304.0 |
+| `CORRIDOR_Y` | **(74.0, 126.0)** | G-10's corridor on x = 232, below the island's band, beside `NT1` (R166 (b)). Its crossings, top to bottom, are R175 (f) |
+| straddler slot | **x = 232, y 130 to 170**: `U82` (audio ADC) at about y 134, then `U80`, `U81` (DACs) at about 147 and 160 | `STRADDLERS` gains all three (R166 (d)); each pin map puts the AGND pins right of the line and the DGND pins left. `U82` is first so that `+5V_FIB`'s run from the corridor to its pin 3 is ≤ 15 mm (R175 (c)) |
+| `DGND` strip | **x 213 to 232, y 0 to 90**; copper 214.25 to 230.75; neck 10.15 mm (to 224.4) at y 27.5 to 51.3 | R176: the `A_ACC_CAM` pair on L1 at x 215.5 to 219.5; the barcode family and the other digital lines on L6 at x 220.5 to 224.0; `+12V` on L1 at x ≈ 229.5 below `U2`; L3 and L4 empty |
+| `SIDE_SEQUENCES` (for `test_side_domain_sequences`) | **rack: `DGND` \| NI \| `DGND` \| `INTAN` \| `AGND`, changes at 145, 213, 232, 286.5; rack-end: `AGND`; booth: `DGND` \| `AGND`, change at 232; Pi: `DGND`** | R163 (b): read 0.5 mm inside each edge, islands included, bands dropped; every panel part's courtyard span inside one run of its own ground. Control: `INTAN` widened to x 320 must fail |
 | `RACK_ORDER` (x increasing; centre, layer) | **`J13` 13.7 F, `J15` 31.7 F, `J17` 49.7 F, `J5` 67.7 F, `J3` 111.2 B, `J45` 179.0 B, `J59` 222.5 F, `J46` 241.4 F, `J50` 259.4 F, `J43` 277.4 F** | S.2. `RACK_TOP_ORDER` = the eight F parts in that order; `RACK_BOTTOM_ORDER` = `J3`, `J45`. A BNC's centre is pad 1's x; an MDR68's is its contacts' centre (`MDR_ORIGIN_TO_CENTRE` 20.955) |
 | `RACK_END_ORDER` (y increasing from the rack corner; centre, layer) | **`J36` 36.0 B, `J58` 79.5 F, `J2` 123.0 B, `J19` 190.7 F** | S.2. `J19`'s centre is the DB37's (`DSUB_ORIGIN_TO_CENTRE` 24.93), its datum 13.06 (`DSUB_ORIGIN_TO_EDGE`) |
 | `BOOTH_ORDER` (x increasing; port axis, all F) | **`U94` 10.5, `U95` 26.8 (DNP), `U100` 43.1, `U96` 59.4, `U97` 75.7, `U101` 92.0, `U92` 108.3, `U93` 124.6, `U85` 140.9, `U113` 157.2 (DNP), `U114` 173.5 (DNP), `U109` 189.41, `U110` 199.57, `U111` 213.73 (DNP), `U112` 223.89 (DNP)** | R169. ST: the axis is the footprint's y = 0, and the edge datum is pin column A + 8.89. Versatile Link: the axis is midway along the pin row (pad 1 + 3.81 along the edge), the edge is the pin row + 9.55 (housing pins 7.70 + 1.85), and the wide courtyard side (the interlock tab) faces x = 0 |
@@ -1042,16 +1047,17 @@ p.12 (`[versatile_link_an1035]`).
 | `IO_BOARD_OUTLINE` | **(0.0, 0.0, 90.0, 160.0)**: the port edge is x = 0, facing the Pi panel, and the HDMI corner is at (0, 160) | R168 (a). Over `J13` to `J5` at ≥ 29.25 mm (§6.6), in `DGND`: 55 mm to the NI island, 142 to the split |
 | `IO_BOARD_HOLES` | **`H1` (77.0, 27.5), `H2` (77.0, 149.0)**, NPTH Ø2.70, nylon (ruling 154), **keep-out 3.6 mm on every layer** | R168 (b), closing ruling 154's deferral. The port-edge row (8.0, 27.5) and (8.0, 149.0) is kept clear by the same 3.6 mm (R168 (c)) |
 | `J7`, `J18` | `J7` just inboard of the outline, about x 96, y 100 to 152, along y | M-17: the IO Board's 40-pin header runs y 98.5 to 156.5, 52.5 mm in from x = 0 |
-| `MOUNTING_HOLES` | **`H3` (95.0, 22.0), `H4` (279.0, 78.0), `H5` (289.0, 233.0), `H6` (8.0, 214.0), `H7` (120.0, 120.0), `H8` (180.0, 130.0), `H9` (265.0, 165.0), `H10` (150.0, 205.0)** | R173 (b): unplated M3, no net, 3.6 mm keep-out, ruling 81's three conditions, none over an underside body. Task 9 may move any by ≤ 5 mm and records it |
-| `FIDUCIALS` | **`FID1` (5.0, 100.0), `FID2` (270.0, 120.0), `FID3` (240.0, 236.0)** | R173 (c): not collinear, Fiducial_1mm_Mask3mm, no net |
+| `MOUNTING_HOLES` | **`H3` (95.0, 22.0), `H4` (210.0, 108.0), `H5` (296.0, 232.0), `H6` (8.0, 214.0), `H7` (120.0, 120.0), `H8` (180.0, 130.0), `H9` (222.0, 182.0), `H10` (150.0, 205.0)** | R173 (b): unplated M3, no net, 3.6 mm keep-out, ruling 81's three conditions, none over an underside body. All in `DGND` but `H5`, which holds the booth/rack-end corner, where no `DGND` position reaches. Task 9 may move any by ≤ 5 mm and records it |
+| `FIDUCIALS` | **`FID1` (5.0, 100.0), `FID2` (138.0, 20.0), `FID3` (310.0, 237.0)** | R173 (c): not collinear, Fiducial_1mm_Mask3mm, no net. `FID3` stays in the `AGND` corner so that the set spans the board |
 | `LED_WINDOWS` (side, span, height) | **rack x 145.5 to 150.5, 0 to 8 (NI); rack sight hole Ø2.5 at x 250.4, centre 1.5 up, in the Intan G-10 plate; rack-end y 229.5 to 235.5, 0 to 8 (`AGND`); Pi y 164.0 to 171.0, 0 to 8 (`DGND`)** | R171; heights are above the board's top surface |
-| `PANEL_LEDS` | **`D48` (148.0, 2.5); `D47` (250.4, 2.5); `D40` (298.0, 231.0), `D41` (298.0, 234.0); `D42` (3.0, 166.0), `D43` (3.0, 169.0)** | R171. Long axis perpendicular to its edge. `D47` sits in the 2.6 mm gap between `J46`'s and `J50`'s courtyards |
+| `PANEL_LEDS` | **`D48` (148.0, 2.5); `D47` (250.4, 2.5); `D40` (317.5, 231.0), `D41` (317.5, 234.0); `D42` (3.0, 166.0), `D43` (3.0, 169.0)** | R171. Long axis perpendicular to its edge. `D47` sits in the 2.6 mm gap between `J46`'s and `J50`'s courtyards |
 | `J4_PAD_CENTRE` | **(30.0, 196.0)**, `SW_PUSH-12mm`, courtyard about 22.25 to 37.75 × 188.75 to 203.25 | In `DGND`, clear of the IO Board (y ≤ 160), the booth drivers (y ≥ 205) and `H6`. It is wired to the Pi-panel button at y = 213 |
 | M12 inlet | **rack-end panel, y = 110.0, axis 15.0 mm above the board's top surface** | R166 (c). Allotment y 100 to 120, above `J2`, whose opening lies below the board. Panel only, leads over `AGND` to `J1` |
-| ground post | **rack-end panel, y = 133.0, axis 15.0 mm up** | R166 (c). Allotment 124.4 to 141.6 (17.25 mm). Ring-lug wire to `J56` |
-| star cluster (guidance, ±10 mm) | **`NT1` (232, 80); `J1` x ≈ 237, y 78 to 92; `NT2` (228, 82), `NT3` (228, 85); `J56` (222, 98)** | R166 (a); G-2, G-5, G-15 |
-| fan headers (guidance) | **`J52`, `J53` about (120, 45)**, over `J3`'s top side | R172 (c); `FAN_RTN` a trace to `NT2` (G-3) |
-| mic filters (guidance) | **`U23`, `U77` about (268, 150)** | R172 (c): ≥ 100 mm from `U2`/`U63`, ≥ 150 mm from `J52`/`J53` |
+| ground post | **rack-end panel, y = 133.0, axis 15.0 mm up** | R166 (c). Allotment 124.4 to 141.6 (17.25 mm). Ring-lug wire to `J56`, one straight span ≥ 10 mm above the board, held only at its lugs |
+| star cluster (guidance, ±10 mm) | **`NT1` (232, 82); `J1` x ≈ 237, y 81 to 95; `NT2` (228, 84), `NT3` (228, 87); `J56` (222, 98)** | R166 (a); G-2, G-5, G-15 |
+| K-17 boxes (centres) | **`U2`, `U63`: x ≤ 238, y ≤ 50. `J52`, `J53`: x ≤ 130, y ≤ 60 (guidance (120, 45)). `U23`, `U77`: x 270 to 300, y 145 to 175. DACs, ADC, hub chain: y ≥ 130. `U32`'s PD group: x ≥ 288.5** | R172 (c). Floors, centre to centre: mic filters ≥ 100 mm from `U2`/`U63` and ≥ 150 from `J52`/`J53`; DACs, ADC and hub chain ≥ 80 from `U2`/`U63`; `U32`'s group ≥ 50. Each floor is the boxes' least distance, so any placement inside the boxes passes |
+| analog buffers | **`U31` to `U34` and `U32`'s PD group: x 288.5 to 307, y 4 to 68. `U35`, `U36`: same x, y 90 to 156. `U37`: x 288.5 to 303, y 72 to 88. `U16` to `U30`: x 240 to 302, y 175 to 235** | R172 (d): between the Intan band (287.75) and `J36`'s and `J2`'s tail fields (from 308.5) |
+| crossing parts' sides | **`DGND`: `F4`, `F6`, `D44`, `D51`, `D52`, `R308`, `C9`, `R223` (at `U14`, about (125, 168)). `AGND`: `F1`, `R118`, `TP22`, `C120`, `C210`, `C211`** | R175 (e): each beside the part it serves, so only R175 (f)'s nets cross |
 | `STANDOFF_MM` | **16.0** | R173 (a): the underside MDR68 openings' bottom plus a 3.0 mm web |
 | panel thickness | **3.0 on rack, rack-end and Pi; 2.5 on booth** | D3; R169 (f) |
 
@@ -1063,8 +1069,11 @@ the board turned.
 ### S.2 The sides' runs
 
 **Rack**, x increasing. MU–BT is 43.5 mm: the jacksocket axis 28.965 + the hole's 2.75 +
-1.05 mm of aluminium + the 10.7 mm window margin (R164 (b)). MDR68 to MDR68 across grounds is
-67.8: a courtyard plus B-7's band.
+1.05 mm of aluminium + the 10.7 mm window margin (R164 (b)). The board alone would allow
+39.3: the BNC's post-mount pads (3.5 × 7.0 at ±5.08) must stay outside the MDR68's courtyard
+(32.43 from its centre), 32.43 + 5.08 + 1.75 = 39.26. MDR68 to MDR68 across grounds is at
+least 2 × 32.43 + 2.5 = 67.36; the chain gives 67.8 (`J3` = `J5` + 43.5, `J45` = `J59` − 43.5),
+with 0.12 and 0.32 mm to spare at the NI band's two sides.
 
 | Item | Centre | Panel span (x) | Courtyard (x) | Ground |
 |---|---|---|---|---|
@@ -1073,7 +1082,7 @@ the board turned.
 | `J3` (B): opening, jacksocket holes | 111.2 | 84.55 to 137.85; holes 82.24, 140.17 | 78.77 to 143.63 | `DGND` |
 | `J45` (B) | 179.0 | 152.35 to 205.65; holes 150.04, 207.97 | 146.57 to 211.43 | NI |
 | plate B: `J59` \| `J46`, `J50`, `J43` | 222.5 \| 241.4 to 277.4 | 211.8 to 288.1 | 214.8 to 285.1 | `DGND` \| `INTAN` |
-| corner (behind blank panel) | | 288.1 to 300.5 | | `AGND` |
+| corner (behind blank panel) | | 288.1 to 320.0 | | `AGND` |
 
 The run from window edge to window edge is **285.1 mm**. The aluminium between a jacksocket
 hole and the next window is 1.085 mm at `J3`/plate A and at `J45`/plate B. That is rev B's own
@@ -1082,8 +1091,8 @@ sits above `J45`'s left jacksocket hole, which is below the board, with at least
 aluminium between them.
 
 **Rack corner.** `J43`'s tails end at x 284.23 and its body at 285.1. `J36`'s body (B) starts at
-288.0 and its tails at 288.99. No tail lies under the other side's body, and the 3.0 mm Pi-
-and rack-end webs hold.
+307.5 and its tails at 308.5. No tail lies under the other side's body, and the 3.0 mm Pi-
+and rack-end webs hold. The rack panel is blank for 31.9 mm, 288.1 to 320.0.
 
 **Rack-end**, y increasing from the rack corner.
 
@@ -1098,8 +1107,9 @@ and rack-end webs hold.
 | LED window (`D40`, `D41`) | | 229.5 to 235.5 | `AGND` |
 | booth-corner web | | 235.5 to 240.0 | |
 
-The run from allotment to allotment is **222.4 mm**. `J58`'s body (x 284.5 to 300.5, y 71.8
-to 87.2) is 0.55 mm clear of the Intan island's band.
+The run from allotment to allotment is **222.4 mm**; with the LED window and the webs the
+rack-end needs 238.5 of the 240 (R164 (f)). `J58`'s body (x 304.0 to 320.0, y 71.8 to 87.2) is
+16.25 mm clear of the Intan island's band in x.
 
 **Booth**, x increasing. ST pitch 16.3 (R169 (a)). Versatile Link pairs interlocked at 10.16
 mm, each pair in one 21.32 mm cut-out, the pairs 3.0 mm apart.
@@ -1110,7 +1120,7 @@ mm, each pair in one 21.32 mm cut-out, the pairs 3.0 mm apart.
 | 11 ST, `U94` … `U114` | 10.5 to 173.5 | nut corners 3.17 to 180.83 | `DGND` |
 | Versatile Link `U109`, `U110` | 189.41, 199.57 | 183.83 to 205.15 | `DGND` |
 | Versatile Link `U111`, `U112` (spares) | 213.73, 223.89 | 208.15 to 229.47 | `DGND` |
-| blank panel | | 229.47 to 300.5 | `DGND` to 232, then `AGND` |
+| blank panel | | 229.47 to 320.0 | `DGND` to 232, then `AGND` |
 
 The run is **226.3 mm**. `U112`'s courtyard ends at 229.24 against the split's band at
 230.75.
@@ -1120,71 +1130,87 @@ Then come the LED window (164.0 to 171.0) and the two buttons (allotments 175 to
 203 to 223). The IO Board's port cut-outs are drawn after §6.5's four measurements, as
 before.
 
-**Outline.** **300.5 × 240.0 mm**, inside PCBWay's 250 × 500 assembled ceiling (`BOARD_H`
+**Outline.** **320.0 × 240.0 mm**, inside PCBWay's 250 × 500 assembled ceiling (`BOARD_H`
 ≤ 250). The panel adds 3.0 + 3.0 in x and 3.0 + 2.5 in y. The box is free-standing, so X-8's rack
 allowance no longer applies (R163).
 
 ### S.3 The board's depth and the regions' fill
 
 Region areas, from S.1: NI 68.0 × 90.0 = 6,120 mm²; `INTAN` 54.5 × 70.0 = 3,815 mm²; `AGND`
-68.5 × 240 − 3,815 = 12,625 mm²; `DGND` 232 × 240 − 6,120 = 49,560 mm². The board is 72,120 mm².
+88.0 × 240 − 3,815 = **17,305 mm²**; `DGND` 232 × 240 − 6,120 = 49,560 mm². The board is
+76,800 mm².
 
-Part area comes from the netlist contract and each footprint's courtyard (Task 7's library
-read). Each part goes to the domain of its ground pins, or failing that its supply rails, or
-failing that its nets' neighbours. The 19 straddlers are split half and half. The panel
-bodies count only for the board they cover on the top side: a BNC 15.4 × 16.0; an underside
-MDR68's tail field 43.3 × 7.1; the DB37 70.4 × 15.4.
+**Method** (fix round 1, so that it can be rerun). Part area is each footprint's courtyard
+box (Task 7's library read) for every part in `netlist-contract.json`. A part goes to the
+region of its ground pins, or failing that to the region most of its nets' other parts are
+in. `DECLARED_HOME` parts go to their home. The 14 `STRADDLERS` and `NT1` are split half and
+half between their two sides. The panel connectors count only for the board their bodies
+cover on the top side: a dual BNC 15.4 × 16.0; an underside MDR68's tail field 43.3 × 7.1; the
+DB37 70.4 × 15.4. **Two metrics:** *with bodies* is (parts + bodies) ÷ region, the metric of
+§R.3, whose rev A and rev B figures count the panel bodies as parts; *without bodies* is
+parts ÷ (region − bodies), the free board's fill.
 
-| Domain | Region | Parts | Bodies on top | Fill with bodies | Fill without | Rev B (§R.3) |
-|---|---|---|---|---|---|---|
-| `AGND` | 12,625 | 2,940 | 1,990 (`J19`, `J58`, `J36`'s and `J2`'s tail fields) | **39 %** | **27.6 %** | 15.3 % |
-| `DGND` | 49,560 | 7,400 (the 15 fiber ports, 2,879, among them) | 1,560 | 18 % | 15 % | 23.5 % |
-| `INTAN` | 3,815 | 650 | 739 | 36 % | 21 % | 25.4 % |
-| NI | 6,120 | 523 | 330 | 14 % | 9 % | 16.1 % |
+| Domain | Region | Parts | Bodies on top | With bodies | Without bodies | Rev B (§R.3), with bodies | Rev B, without bodies |
+|---|---|---|---|---|---|---|---|
+| `AGND` | 17,305 | 2,794 | 1,945 (`J19`, `J58`, `J36`'s and `J2`'s tail fields) | **27.4 %** | **18.2 %** | 15.3 % | 6.5 % |
+| `DGND` | 49,560 | 7,603 (the 15 fiber ports, 2,879, among them) | 1,539 | 18.4 % | 15.8 % | 23.5 % | |
+| `INTAN` | 3,815 | 738 | 739 | 38.7 % | 24.0 % | 25.4 % | |
+| NI | 6,120 | 526 | 307 | 13.6 % | 9.0 % | 16.1 % | |
 
-**`AGND` is the tight region.** The split is pinned at 232 by the rack edge (`J59` must be
-left of it, `J46` right of it), and the booth row needs x < 232. So `AGND`'s width is
-`BOARD_W` − 232 = 68.5 mm, and it holds the ACCES receiver bank (`U16` to `U30`), the NI
-buffers, the comparators, the hub chain, `J19`, `J58` and the two underside MDR68s' tail
-fields. Each 10 mm added to `BOARD_W` adds 2,400 mm² there, and only there. `BOARD_H` = 240
-rather than the 229 the sides need keeps it under 28 % without bodies. That is still about
-twice rev B's density, and it is the first thing to raise if Task 11's routing runs short of
-space (concern 1 of the task 8 report).
+Rev B's `AGND` without bodies is §R.3's own split of rev A's kept parts: 2,478 mm² of parts and
+4,160 of bodies, plus 137 added, over 44,340 − 4,160: 2,615 ÷ 40,180 = 6.5 %. Its bodies were
+rev A's top-side connectors, not underside tail fields, so the two "without" figures compare
+the free board, not the same bodies. At the first issue's 300.5 mm the same method gives
+`AGND` 37.5 % and 26.1 %.
 
-**What goes where.** In the `AGND` column, from the rack corner: `J36`'s NI buffers (`U31` to
-`U35`) and `U37`'s camera copies near `J36` and `J58` (y 20 to 100); the corridor's `AGND` side
-and `J1` (y 74 to 126); the hub chain beside the straddler slot, with `U88`, `U89`, `U83`, `U115`
-and the PD second-pole RCs (`R357`, `R358` and their capacitors) at x 236 to 260, y 128 to 172;
-`U23` and `U77` at about (268, 150); the ACCES bank (`U16` to `U30`) behind `J19` (y 150 to
-230); the comparators (`U54`, `U55`) by the corridor. In `DGND`: the pi-interface parts by `J7`
-(x 92 to 140, y 95 to 160); the task-PC digital bank between `J3` and the IO Board's edge (x 92
-to 140, y 20 to 95); the booth band (y 200 to 240) with each port's driver behind it, `U78`
-behind the hub pair at about (212, 195), `U108` and `U90` beside it, `U98` behind `U92`/`U93`,
-and `U14`, `U74`, `U7` and `U10` toward the Pi end behind their ports; power's `DGND` side by the
-star. SMD parts may go under the IO Board's shadow (X-3, ≥ 29.25 mm, §6.6).
+**`AGND` is still the tight region**, at about 1.8 times rev B's density by §R.3's metric and
+2.8 times without bodies. The split is pinned at 232 by the rack edge (`J59` must be left of
+it, `J46` right of it), and the booth row needs x < 232, so `AGND`'s width is `BOARD_W` − 232
+= 88.0 mm. It holds the ACCES receiver bank (`U16` to `U30`), the NI buffers, the comparators,
+the hub chain, `J19`, `J58` and the two underside MDR68s' tail fields. Each further 10 mm of
+`BOARD_W` would add 2,400 mm² there, and only there.
+
+**What goes where** (rewritten in fix round 1). In the `AGND` column, from the rack corner:
+`U31` to `U34`, with `U32`'s PD filter group (R174 (g)), in the strip x 288.5 to 307, y 4 to
+68, between the Intan band and `J36`'s tail field; `U37` left of `J58` (x 288.5 to 303, y 72 to
+88); `U35` and `U36` beside `J2` (same x, y 90 to 156); the corridor's `AGND` side, with `J1`,
+`U54`, `U55` and their parts (x 236 to 250, y 74 to 126); the hub chain beside the straddler
+slot (`U88`, `U89`, `U83`, `U115`, x 236 to 268, y 130 to 172); `U23` and `U77` in their K-17
+box (x 270 to 300, y 145 to 175); the ACCES bank behind `J19` (x 240 to 302, y 175 to 235). In
+`DGND`: the strip between the islands as R176 allocates it; the pi-interface parts by `J7`
+(x 92 to 140, y 95 to 175), `U14` at about (125, 168) with `R223` at its pin 17 (R175 (d));
+the task-PC digital bank between `J3` and the IO Board's edge (x 92 to 140, y 20 to 95);
+`U15` below the NI island, between `U60`'s approach and the strip's bottom; the booth band
+(y 200 to 240) with each port's driver behind it, `U78` behind the hub pair at about (212,
+195), `U108` and `U90` (with `D51`, `D52`, `R308`) beside it, `U98` behind `U92`/`U93`, and `U74`
+(with `R279`), `U7` and `U10` toward the Pi end behind their ports; power's `DGND` side by the
+star (`F4`, `F6`, `Q9`, `Q10`, `D44`). SMD parts may go under the IO Board's shadow (X-3,
+≥ 29.25 mm, §6.6).
 
 ### S.4 Barriers, islands and the split
 
 - **The split (B-1):** x = 232 from y = 0 to 240, one straight line. Its segments: y 0 to 70
-  is the Intan island's `DGND`-facing side (`U65`, `U63`, `C162`, `U2`); y 74 to 126 is the
-  corridor (`NT1` at about 80); y 130 to 170 is the straddler slot (`U80`, `U81`, `U82`). No
-  straddler sits at the T at (232, 70) (B-2 (c)).
+  is the Intan island's `DGND`-facing side (`U65`, `U63`, `C162`, `U2`, y 16.5 to 51.3); y 74
+  to 126 is the corridor (`NT1` at about 82; its crossings R175 (f)); y 130 to 170 is the
+  straddler slot (`U82`, `U80`, `U81`). No straddler sits at the T at (232, 70) (B-2 (c)):
+  `U2` ends 18.7 mm short of it.
 - **NI island:** x 145 to 213, y 0 to 90. Its left side (`U56` to `U61`) and its back (`U62`)
   face `DGND`. Its right side faces the `DGND` strip that holds `J59` (x 213 to 232) and carries
-  no straddler. The corner at (145, 90) is 8.8 mm from `U61`'s courtyard.
+  no straddler. That strip is allocated by R176. The corner at (145, 90) is 8.8 mm from `U61`'s courtyard.
 - **Intan island:** x 232 to 286.5, y 0 to 70. Left side `DGND`, back and right side `AGND`.
 - **Bands and slots** as rev B: B-7's 2.5 mm, the SOIC-16 slots 2.0 mm (B-11), `C162`'s 1.5
   mm (B-14), G-9's 1.0 mm split gap.
 
 ### S.5 The analog run (AMD1 §3.3's report)
 
-From the DAC pins (on the split, y 135 to 148) to `J36`'s nearest contact (about (290, 57))
-is **about 135 to 150 mm Manhattan**. `A_MIC` and `A_MIC2` add the detour through `U23`/`U77`
-(R172). The other runs are about 55 mm to `J2` and 115 mm to `J58`. Rev B's front-edge `J36`
-was the end of a 180 mm deep board. G-10 and K-18 already require the run over `AGND` for its
-whole length. R172 (b) adds a lane: x ≥ 236, L1 or L3 over L2's `AGND`, 3W from any other
-ground's nets including `J19`'s group, and the corridor's digital crossings meeting it only at
-right angles.
+From the DAC pins (on the split, y 147 to 160) to `J36`'s nearest contact (about (309, 57))
+is **about 165 to 175 mm Manhattan** at `BOARD_W` = 320. `A_MIC` and `A_MIC2` add the detour
+through `U23`/`U77` (R172). The other runs are about 75 to 90 mm to `J2` and 135 mm to `J58`.
+Rev B's front-edge `J36` was the end of a 180 mm deep board. G-10 and K-18 already require
+the run over `AGND` for its whole length. R172 (b) adds a lane: x ≥ 236, L1 or L3 over L2's
+`AGND`, 3W from any other ground's nets including `J19`'s group, the corridor's digital
+crossings meeting it only at right angles, and `PD1_COMP_PFI` crossing it on L6 only (R175
+(d), K-21).
 
 ### S.6 Self-check
 
@@ -1193,17 +1219,21 @@ right angles.
   to 75.4) and `J3` (78.77 to 143.63) are in `DGND`, left of the NI band at 143.75. `J45`
   (146.57 to 211.43) is in NI, inside 146.25 to 211.75. `J59` (214.8 to 230.2) is in `DGND`,
   inside 214.25 to 230.75, with its `AGND` pin a declared foreign pad. `J46`, `J50` and `J43`
-  (233.7 to 285.1) are in `INTAN`, inside 233.25 to 285.25. On the rack-end, `J36` (x ≥ 288.0,
-  y 3.57 to 68.43), `J58` (x ≥ 284.5, y 71.8 to 87.2), `J2` and `J19` are in `AGND`, clear of the
-  Intan band (x ≤ 287.75, y ≤ 71.25).
+  (233.7 to 285.1) are in `INTAN`, inside 233.25 to 285.25. On the rack-end, `J36` (x ≥ 307.5,
+  y 3.57 to 68.43), `J58` (x ≥ 304.0, y 71.8 to 87.2), `J2` and `J19` are in `AGND`, clear of the
+  Intan band (x ≤ 287.75).
 - [x] **The IO Board lies wholly in `DGND`:** (0, 0, 90, 160) is inside x < 232 and outside
   the NI island (x ≥ 145). It is 55 mm from NI copper and 142 mm from the split. No `AGND` part
   can be under it. `H1` and `H2` have their keep-outs.
-- [x] **Each side's ground changes are as ruled (R163 (b)):** rack, `DGND` … `AGND` at 286.5,
-  with no connector on the `AGND` stretch (islands ignored); rack-end, `AGND` only; booth,
-  `DGND` for all 15 positions, then `AGND` behind blank panel from 232; Pi, `DGND` only. Each
-  side has at most one change.
-- [x] **The outline is inside 250 × 500:** 300.5 × 240.0.
+- [x] **Each side's domain sequence is as ruled (R163 (b), rewritten in fix round 1):** rack,
+  `DGND` | NI | `DGND` | `INTAN` | `AGND` with changes at 145, 213, 232 and 286.5, nothing on
+  the `AGND` run; rack-end, `AGND` only; booth, `DGND` | `AGND` at 232, all 15 positions on
+  the `DGND` run; Pi, `DGND` only. Every connector's courtyard is inside one run of its own
+  ground. This is `SIDE_SEQUENCES`, which Task 9's test reads. The first issue's "one change at
+  286.5, islands ignored" is withdrawn: it contradicted `SPLIT_X`.
+- [x] **Every net that crosses the split is ruled** (R175 (f)), with the side of each small
+  part that decides it (R175 (e)), and the `DGND` strip is allocated by layer and side (R176).
+- [x] **The outline is inside 250 × 500:** 320.0 × 240.0.
 - [x] **No copper crosses the booth side** (AMD2 anti-goal 3): the booth panel holds only the
   11 ST ports and 4 Versatile Link housings, none of them metal, and the ST nuts touch plastic
   only (R170 (a)). The M12, the post and every cable connector are on the rack, rack-end or
@@ -1216,11 +1246,13 @@ right angles.
   (R165); the star, the corridor and the inlet's side (R166); G-17's route (R167); the IO
   Board's turn and `H1`/`H2`'s keep-outs (R168); the booth order, pitch, wall and cut-out
   (R169); optical bonding and caps (R170); the LEDs (R171); the analog run's lane and
-  K-17's distances (R172); the standoff, holes and fiducials (R173).
+  K-17's floors, and the analog buffers' places (R172); the standoff, holes and fiducials
+  (R173); every crossing and the parts that decide it (R175); the `DGND` strip (R176).
 - **Left open.** The MDR68's axis height above its seating plane is not dimensioned (PE §8).
   It sets the 43.5 mm MU–BT pitch (up to about 2.8 mm per adjacency comes back at the
   coupon), the 16.0 mm standoff and the NI LED window's clearance. The Versatile Link cut-out's
   height over the housing waits on the coupon (R169 (g)). The IO Board's bracket, or two
   more nylon standoffs, is Task 17's (R168 (c)). The M12's body length behind the panel is still
   not in the sources: nothing taller than 7 mm goes within 40 mm inside it. `AGND`'s density
-  is the open risk (S.3).
+  is still the open risk, now 27.4 % by §R.3's metric (S.3). The post's wire is to be checked
+  at bring-up (R166 (c)).
