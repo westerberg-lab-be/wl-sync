@@ -17,7 +17,7 @@ The booth side of the fiber hub, on the breakout board:
     [tmux6234], [sentinel_gate]);
   * the audio ADC (U82, PCM1808, I2S slave) on the task PC's AO 0 and AO 1 against
     AO_GND_TPC, through an attenuating difference amplifier (U83, OPA4192) ([audio_adc]);
-  * the hub link (HUB_TX through an HFBR-1414TZ, HUB_RX from an HFBR-2412TZ) and the speaker
+  * the hub link (HUB_TX into an AFBR-1624Z, HUB_RX from an AFBR-2624Z, Task 5b item 3) and the speaker
     link (SPK_TX through an HFBR-1414TZ), on MCU PIO pins ([hfbr_1414tz], [hfbr_2412tz]).
 
 `st_transmitter()` and `st_receiver()` are the single-line ST blocks Task 5 places again
@@ -93,6 +93,10 @@ FP_SW = "Button_Switch_SMD:SW_SPST_B3U-1000P"
 FP_SWD = "Connector_JST:JST_SH_SM03B-SRSS-TB_1x03-1MP_P1.00mm_Horizontal"
 FP_ST_TX = "wl-sync:HFBR_ST_Tx"
 FP_ST_RX = "wl-sync:HFBR_ST_Rx"
+# Task 5b item 3 (ruling 162 (d)): KiCad's own Versatile Link land pattern, checked against
+# AV02-4369EN p.4 in check_footprint_geometry.py; and the SDR0302 drum L1 already uses.
+FP_AFBR = "OptoDevice:Broadcom_AFBR-16xxZ_Horizontal"
+FP_L0302 = "Inductor_SMD:L_Ferrocore_DLG-0302"
 
 G = 1.27
 
@@ -517,14 +521,16 @@ REWARD_DRIVE_OHMS = "39"
 
 
 def _links(sch: Sch, refs: dict) -> None:
-    refs["hub_tx"] = sch.next_ref("U")
-    st_transmitter(sch, 76.2, 152.4, refs["hub_tx"], "HUB_TX", sch.next_ref("R"), LED_DRIVE_OHMS)
+    # Task 5b item 3 (ruling 162 (d)): the hub link's HFBR parts are gone, their refs burned where
+    # they were minted -- the Tx U84 with its 43 ohm R299, AO3400A Q1 and 100k R300; the Rx U86
+    # with its 470 ohm R303 and 100 nF C214. The AFBR pair takes their places on the sheet
+    # (_task5b_hub_link), with Task 5b refs.
+    sch.burn_refs({"U": 1, "R": 2, "Q": 1})
     refs["spk_tx"] = sch.next_ref("U")
     st_transmitter(sch, 76.2, 228.6, refs["spk_tx"], "SPK_TX", sch.next_ref("R"), LED_DRIVE_OHMS)
-    refs["hub_rx"] = sch.next_ref("U")
-    st_receiver(sch, 76.2, 304.8, refs["hub_rx"], "HUB_RX", sch.next_ref("R"), "470", P3)
-    notes(sch, ['Hub link (HUB_TX, HUB_RX) and speaker link (SPK_TX): HFBR-1414TZ at 61-89 mA',
-          '(43 ohm), HFBR-2412TZ with 470 ohm to +3V3_FIB (rulings 159 (h), (i)).'],
+    sch.burn_refs({"U": 1, "R": 1, "C": 1})
+    notes(sch, ['Speaker link (SPK_TX): HFBR-1414TZ at 61-89 mA (43 ohm), ruling 159 (h).',
+                'Hub link: AFBR-1624Z / AFBR-2624Z since Task 5b (ruling 162 (d)), above.'],
           GRID(38.1), GRID(340.36))
 
 
@@ -577,9 +583,10 @@ def _gate(sch: Sch, refs: dict) -> None:
 
     # The one-shots: unit 1 on HUB_RX, unit 2 on the heartbeat. A low, B the trigger (rising
     # edge), RD on an RC (p.15, Fig 14), CEXT pins on GND with CEXT from REXT/CEXT to GND (p.15,
-    # Fig 13). The RC does NOT keep the part from firing at power-up: nRD's rise is itself a
-    # trigger with nA low and nB high (Table 3), and HUB_RX is high while the fiber is dark, so
-    # unit 1 fires once as the RC charges. Unit 2 does not, because MCU_HEARTBEAT is held low
+    # Fig 13). nRD's rise is itself a trigger with nA low and nB high (Table 3). Since Task 5b
+    # item 3 HUB_RX is LOW while the fiber is dark (the AFBR-2624Z, AV02-4369EN p.10 note 10), so
+    # unit 1 fires at power-up only if the hub's light (idle is lit) is already there; either way
+    # LINK_VALID needs unit 2 as well. Unit 2 does not fire, because MCU_HEARTBEAT is held low
     # (R309, and the firmware from reset until the link is served and the DACs are verified,
     # ruling 159 (o)), and LINK_VALID needs both.
     ox, oy = GRID(762.0), GRID(304.8)
@@ -912,9 +919,72 @@ def _task5b_mcu_taps(sch: Sch, refs: dict) -> None:
           GRID(647.7), GRID(660.4))
 
 
+def afbr_tx(sch: Sch, x: float, y: float, ref: str, in_net: str, *, rail: str = P3,
+            dnp: bool = False) -> dict:
+    """An AFBR-1624Z at (x, y) lit by `in_net` (logic 1 = light, AV02-4369EN p.6 note 1), wired as
+    p.7 Figure 2: Data In (4) with a 4.7 kohm pull-down, so the LED is dark while its driver is
+    unpowered or reset; VCC (1) on `{ref}_VCC`, fed from `rail` through 1 uH with 10 uF and 100 nF
+    at the pin and 10 uF on the rail side; VEE (3) and the housing pins (5, 8) on DGND; pin 2, which
+    the part does not have, open. `dnp` leaves the part and its whole network unfitted (item 4)."""
+    x, y = GRID(x), GRID(y)
+    node = f"{ref}_VCC"
+    pins = sch.place("wl-sync", "AFBR-1624Z", ref, "AFBR-1624Z", x, y, footprint=FP_AFBR, dnp=dnp)
+    for num, net in {"1": node, "3": DGND, "4": in_net, "5": DGND, "8": DGND}.items():
+        lbl(sch, x, y, pins, num, net)
+    nc(sch, x, y, pins, "2")
+    return _afbr_network(sch, x, y, rail, node, dnp, pulldown=in_net)
+
+
+def afbr_rx(sch: Sch, x: float, y: float, ref: str, out_net: str, *, rail: str = P3,
+            dnp: bool = False) -> dict:
+    """An AFBR-2624Z at (x, y) driving `out_net` push-pull (TTL output, p.10 note 1; dark LOW, note
+    10), wired as Figure 2: VCC (3) on `{ref}_VCC` through 1 uH with 10 uF and 100 nF at the pin and
+    10 uF on the rail side; VEE (2), pin 4 (signal GND, p.6 note 4) and the housing pins on DGND."""
+    x, y = GRID(x), GRID(y)
+    node = f"{ref}_VCC"
+    pins = sch.place("wl-sync", "AFBR-2624Z", ref, "AFBR-2624Z", x, y, footprint=FP_AFBR, dnp=dnp)
+    for num, net in {"1": out_net, "2": DGND, "3": node, "4": DGND, "5": DGND, "8": DGND}.items():
+        lbl(sch, x, y, pins, num, net)
+    return _afbr_network(sch, x, y, rail, node, dnp)
+
+
+def _afbr_network(sch: Sch, x: float, y: float, rail: str, node: str, dnp: bool,
+                  pulldown: str | None = None) -> dict:
+    row = Row(x - 38.1, y + 20.32)
+    got = {}
+    xx, yy = row.next()
+    got["l"] = two_pin(sch, "Device", "L", "L", "1uH", xx, yy, rail, node, FP_L0302, dnp=dnp)
+    for key, value, n1, fp in (("c_bulk", "10uF", node, FP_C_BULK), ("c_hf", "100nF", node, FP_C),
+                               ("c_rail", "10uF", rail, FP_C_BULK)):
+        xx, yy = row.next()
+        got[key] = two_pin(sch, "Device", "C", "C", value, xx, yy, n1, DGND, fp, dnp=dnp)
+    if pulldown:
+        xx, yy = row.next()
+        got["pulldown"] = two_pin(sch, "Device", "R", "R", "4.7k", xx, yy, pulldown, DGND, FP_R, dnp=dnp)
+    return got
+
+
+def _task5b_hub_link(sch: Sch, refs: dict) -> None:
+    """Item 3 (ruling 162 (d)): the hub link on an AFBR-1624Z / AFBR-2624Z pair on +3V3_FIB, U78's
+    IOVDD, so HUB_TX drives Data In straight from GPIO0 and HUB_RX reaches GPIO1 and the gate's
+    one-shot (U90 pin 2) with no pull-up. Placed where U84 and U86 were."""
+    refs["hub_tx"] = sch.next_ref("U")
+    refs["hub_tx_net"] = afbr_tx(sch, 76.2, 152.4, refs["hub_tx"], "HUB_TX")
+    refs["hub_rx"] = sch.next_ref("U")
+    refs["hub_rx_net"] = afbr_rx(sch, 76.2, 304.8, refs["hub_rx"], "HUB_RX")
+    # Each VCC node is fed through its 1 uH, a passive, so KiCad's ERC sees no power output there.
+    for i, ref in enumerate((refs["hub_tx"], refs["hub_rx"])):
+        sch.power_flag(f"{ref}_VCC", GRID(114.3 + i * 12.7), GRID(25.4))
+    notes(sch, ['Task 5b item 3 (ruling 162 (d)): hub link AFBR-1624Z (HUB_TX, GPIO0) / AFBR-2624Z',
+                '(HUB_RX, GPIO1 and U90), 1 mm POF, on +3V3_FIB through 1 uH each (AV02-4369EN Fig. 2).',
+                'HUB_RX reads LOW while the fiber is dark (p.10 note 10).'],
+          GRID(38.1), GRID(355.6))
+
+
 def _task5b(sch: Sch, refs: dict) -> None:
     with sch.ref_window(TASK5B_REF_START):
         _task5b_mcu_taps(sch, refs)
+        _task5b_hub_link(sch, refs)
 
 
 def build() -> tuple[Sch, dict]:

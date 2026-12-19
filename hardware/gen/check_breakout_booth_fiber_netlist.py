@@ -8,10 +8,12 @@
 The sheet holds the booth's fiber side: the RP2354A (U78) with its LDO (U79), crystal, core
 regulator, SWD header and BOOTSEL; two DAC81404s (U80, U81) driving the eight `<src>_DAC`
 labels; the PCM1808 audio ADC (U82) with its OPA4192 difference amplifiers (U83) on task-PC
-AO 0 and AO 1; and the ST fiber parts (U84, U85 HFBR-1414TZ; U86 HFBR-2412TZ). Every IC pin
+AO 0 and AO 1; the speaker link's ST transmitter (U85 HFBR-1414TZ); and, since Task 5b item 3
+(ruling 162 (d)), the hub link's Versatile Link pair (U109 AFBR-1624Z, U110 AFBR-2624Z), which
+replaced U84 and U86 (burned with Q1, R299, R300, R303 and C214). Every IC pin
 is pinned here, by its datasheet's pin table, to the net it must be on: a pin moved, swapped
 or dropped fails by name. The figures behind the values are in hardware/datasheet-params.toml
-([hub_dac], [rp2350], [audio_adc], [hfbr_1414tz], [hfbr_2412tz], [ld1117_fib]); the rulings
+([hub_dac], [rp2350], [audio_adc], [hfbr_1414tz], [afbr_1624z], [afbr_2624z], [ld1117_fib]); the rulings
 are 159 (a)-(q) in docs/superpowers/plans/2026-11-22-breakout-routing-rulings.md; the analog
 consequences (the sentinel margins, the audio gain, the link currents) are tested in
 tests/hardware/test_booth_fiber.py. Every check below has a negative control in self_test().
@@ -98,11 +100,12 @@ IC_PINS: dict[str, tuple[str, dict[str, str | None]]] = {
     "U79": ("LD1117S33TR_SOT223", {"1": "DGND", "2": "+3V3_FIB", "3": "+5V_FIB"}),
     # Broadcom AV02-0176EN: HFBR-14x4 anode 2, 6, 7; cathode 3; 1, 4, 5, 8 the port (ruling
     # 159 (m): DGND). HFBR-24x2 VCC 2, common 3 and 7, DATA 6 (open collector).
-    "U84": ("HFBR-1414TZ", {"1": "DGND", "2": "U84_A", "3": "U84_K", "4": "DGND", "5": "DGND", "6": "U84_A", "7": "U84_A", "8": "DGND"}),
     "U85": ("HFBR-1414TZ", {"1": "DGND", "2": "U85_A", "3": "U85_K", "4": "DGND", "5": "DGND", "6": "U85_A", "7": "U85_A", "8": "DGND"}),
-    "U86": ("HFBR-2412TZ", {"1": "DGND", "2": "+5V_FIB", "3": "DGND", "4": "DGND", "5": "DGND", "6": "HUB_RX", "7": "DGND", "8": "DGND"}),
+    # Broadcom AV02-4369EN p.6 (Task 5b item 3): AFBR-1624Z 1 VCC, 2 no pin, 3 VEE, 4 Data In;
+    # AFBR-2624Z 1 Data Out, 2 VEE, 3 VCC, 4 signal GND (note 4); 5 and 8 the housing (note 3).
+    "U109": ("AFBR-1624Z", {"1": "U109_VCC", "2": NC, "3": "DGND", "4": "HUB_TX", "5": "DGND", "8": "DGND"}),
+    "U110": ("AFBR-2624Z", {"1": "HUB_RX", "2": "DGND", "3": "U110_VCC", "4": "DGND", "5": "DGND", "8": "DGND"}),
     # AOS AO3400A Rev 3 p.1 (SOT-23): 1 G, 2 S, 3 D.
-    "Q1": ("AO3400A", {"1": "HUB_TX", "2": "DGND", "3": "U84_K"}),
     "Q2": ("AO3400A", {"1": "SPK_TX", "2": "DGND", "3": "U85_K"}),
     # The sentinel gate (fix round 2, ruling 159 (r)). LM4040 SOT-23 (TI SNOS633N Table 4-1):
     # 1 cathode, 2 anode, 3 "must float or connect to pin 2".
@@ -127,6 +130,7 @@ IC_PINS: dict[str, tuple[str, dict[str, str | None]]] = {
     "SW1": ("B3U-1000P", {"1": "MCU_BOOTSEL", "2": "DGND"}),
     "L2": ("3.3uH", {"1": "MCU_VREG_LX", "2": "+1V1_FIB"}),
 }
+IC_PINS_T5B_BURNED = ("U84", "U86", "Q1")   # Task 5b item 3: must not reappear
 
 # RP2350 datasheet p.14 (QFN-60, RP2354A). GPIO map (ruling 159 (d)): GPIO0-2 the links (PIO),
 # GPIO4/5 I2C0 SDA/SCL (p.541), GPIO10-13 the audio ADC's I2S and its system clock (GPOUT0 on
@@ -177,11 +181,19 @@ PASSIVES: dict[str, tuple[str, set[str]]] = {
     "R296": ("10k", {"AADC_MD0", "DGND"}),
     "R297": ("10k", {"AADC_MD1", "DGND"}),
     "R298": ("10k", {"AADC_FMT", "DGND"}),
-    "R299": ("43", {"+5V_FIB", "U84_A"}),                 # ruling 159 (h), fix round 1 (was 56)
-    "R300": ("100k", {"HUB_TX", "DGND"}),
     "R301": ("43", {"+5V_FIB", "U85_A"}),
     "R302": ("100k", {"SPK_TX", "DGND"}),
-    "R303": ("470", {"HUB_RX", "+3V3_FIB"}),              # ruling 159 (i)
+    # Task 5b item 3: AV02-4369EN p.7 Figure 2, for each part: 1 uH from the rail, 10 uF and 100 nF
+    # at the pin, 10 uF on the rail side; the Tx's Data In 4.7 kohm pull-down.
+    "L3": ("1uH", {"+3V3_FIB", "U109_VCC"}),
+    "C242": ("10uF", {"U109_VCC", "DGND"}),
+    "C243": ("100nF", {"U109_VCC", "DGND"}),
+    "C244": ("10uF", {"+3V3_FIB", "DGND"}),
+    "R344": ("4.7k", {"HUB_TX", "DGND"}),
+    "L4": ("1uH", {"+3V3_FIB", "U110_VCC"}),
+    "C245": ("10uF", {"U110_VCC", "DGND"}),
+    "C246": ("100nF", {"U110_VCC", "DGND"}),
+    "C247": ("10uF", {"+3V3_FIB", "DGND"}),
     "C188": ("15pF C0G", {"MCU_XIN", "DGND"}),
     "C189": ("15pF C0G", {"MCU_XOSC", "DGND"}),
     "C194": ("150nF", {"DAC0_REFIO", "AGND"}),            # SLASEH2A p.4
@@ -198,7 +210,8 @@ PASSIVES: dict[str, tuple[str, set[str]]] = {
     "R306": ("220k", {"+5V_FIB", "LINK_RC_HB"}),
     "C221": ("22nF C0G", {"LINK_RC_HB", "DGND"}),
     # nRD's RC (p.15, Fig 14). Its rise is itself a trigger with nA low and nB high (Table 3), so
-    # the hub one-shot fires once at power-up (HUB_RX is high while the fiber is dark); the
+    # the hub one-shot fires at power-up only with the hub's light present (HUB_RX is LOW while the
+    # fiber is dark since Task 5b, the AFBR-2624Z); the
     # heartbeat one-shot does not, as MCU_HEARTBEAT is held low (R309; ruling 159 (o)).
     "R307": ("100k", {"+5V_FIB", "LINK_POR"}),
     "C222": ("100nF", {"LINK_POR", "DGND"}),
@@ -217,13 +230,13 @@ PASSIVES: dict[str, tuple[str, set[str]]] = {
 DECOUPLING: dict[tuple[str, str], dict[str, int]] = {
     ("+12V", "AGND"): {"100nF": 5, "10uF": 1},      # U80, U81 AVDD, U83, U88, U89; one bulk
     ("-12V", "AGND"): {"100nF": 5, "10uF": 1},
-    ("+5V_FIB", "DGND"): {"100nF": 4, "10uF": 1},   # U80, U81 DVDD, U86, U90; U79 input
+    ("+5V_FIB", "DGND"): {"100nF": 3, "10uF": 1},   # U80, U81 DVDD, U90; U79 input (U86's C214 burned, Task 5b)
     ("+5V_FIB", "AGND"): {"100nF": 1, "10uF": 1},   # U82 VCC
     ("+3V3_FIB", "DGND"): {"100nF": 12, "10uF": 2, "4.7uF": 1},
     ("+1V1_FIB", "DGND"): {"100nF": 3, "4.7uF": 1},
     ("MCU_VREG_AVDD", "DGND"): {"4.7uF": 1},
 }
-SHEET_CAPS = {f"C{n}" for n in range(171, 223)}
+SHEET_CAPS = {f"C{n}" for n in range(171, 223)} - {"C214"}   # C214 burned, Task 5b item 3
 
 
 def _pinmap(nets: dict[str, list[Node]]) -> dict[str, dict[str, str]]:
@@ -251,6 +264,8 @@ def _check_ic_pins(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
 
 def _check_passives(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
     pm = _pinmap(nets)
+    back = [r for r in IC_PINS_T5B_BURNED + ("R299", "R300", "R303", "C214") if r in values]
+    check(not back, f"{back}: burned by Task 5b item 3 (ruling 162 (d)), placed again")
     for ref, (value, pair) in PASSIVES.items():
         check(values.get(ref) == value, f"{ref}: expected Value {value!r}, found {values.get(ref)!r}")
         check(len(pm.get(ref, {})) == 2 and set(pm[ref].values()) == pair,
@@ -270,7 +285,7 @@ def _check_decoupling(nets: dict[str, list[Node]], values: dict[str, str]) -> st
         check(got == want, f"{rail}/{gnd}: decoupling on this sheet is {got}, expected {want}")
     rest = SHEET_CAPS - seen - set(PASSIVES)
     check(not rest, f"capacitors {sorted(rest)} are in no declared role")
-    return f"Decoupling on {len(DECOUPLING)} rail pairs as declared; every one of C171-C222 has a role."
+    return f"Decoupling on {len(DECOUPLING)} rail pairs as declared; every one of C171-C222 but the burned C214 has a role."
 
 
 def _check_no_pi_header(nets: dict[str, list[Node]]) -> str:
@@ -336,14 +351,14 @@ def self_test(nets: dict[str, list[Node]], values: dict[str, str]) -> list[str]:
     results.append(f"MCU's I2C SCL dropped: caught -- {msg}")
     msg = _assert_fails(_move(nets, "U78", "5", "DAC_LDAC"), values, "pin 5", "an unused GPIO wired")
     results.append(f"An unused GPIO wired to a net: caught -- {msg}")
-    msg = _assert_fails(_move(nets, "U84", "3", "DGND"), values, "U84 (HFBR-1414TZ) pin 3", "LED cathode grounded")
+    msg = _assert_fails(_move(nets, "U85", "3", "DGND"), values, "U85 (HFBR-1414TZ) pin 3", "LED cathode grounded")
     results.append(f"Transmitter LED cathode on DGND (always lit): caught -- {msg}")
     msg = _assert_fails(_move(nets, "U82", "13", "AADC_VINR"), values, "U82 (PCM1808PW) pin 13", "ADC channels swapped")
     results.append(f"Audio ADC's left input on the right channel: caught -- {msg}")
     msg = _assert_fails(_move(nets, "J60", "1", "MCU_SWDIO"), values, "J60", "SWD pins swapped")
     results.append(f"SWD header pin 1 on SWDIO: caught -- {msg}")
-    drifted = dict(values) | {"R299": "22"}
-    msg = _assert_fails(nets, drifted, "R299", "LED drive resistor 43 -> 22")
+    drifted = dict(values) | {"R301": "22"}
+    msg = _assert_fails(nets, drifted, "R301", "LED drive resistor 43 -> 22")
     results.append(f"LED drive resistor drifted (43 -> 22 ohm): caught -- {msg}")
     drifted = dict(values) | {"R289": "13.3k"}
     msg = _assert_fails(nets, drifted, "R289", "0.1 % resistor relaxed to 1 %")
@@ -357,6 +372,11 @@ def self_test(nets: dict[str, list[Node]], values: dict[str, str]) -> list[str]:
     on_pi["HUB_TX"] = list(on_pi["HUB_TX"]) + [Node("J7", "11", "GPIO17", "bidirectional")]
     msg = _assert_fails(on_pi, values, "header J7", "HUB_TX onto the Pi header")
     results.append(f"A fiber net on the Pi header: caught -- {msg}")
+    msg = _assert_fails(_move(nets, "U110", "3", "+3V3_FIB"), values, "U110 (AFBR-2624Z) pin 3", "hub Rx VCC around its 1 uH")
+    results.append(f"The hub receiver's VCC straight on the rail, past Figure 2's filter: caught -- {msg}")
+    back = dict(values) | {"U84": "HFBR-1414TZ"}
+    msg = _assert_fails(nets, back, "U84", "a burned hub-link ref back")
+    results.append(f"A burned hub-link ref placed again: caught -- {msg}")
     return results
 
 

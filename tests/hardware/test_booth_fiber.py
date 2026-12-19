@@ -1398,22 +1398,91 @@ def _check_st_tx(nets, values, params, net: str, *, enables: int = 0, if_min_ma:
     return u, rd, chain
 
 
-def _check_hub_and_speaker_links(nets, values, params) -> None:
+AFBR_TX, AFBR_RX = "AFBR-1624Z", "AFBR-2624Z"
+
+
+def _afbr_supply(nets, pm, values, part: dict, u: str, rail: str) -> tuple[str, str]:
+    """AV02-4369EN p.7 Figure 2: the part's VCC pin on its own node, with 10 uF and 100 nF to DGND
+    there and 1 uH from the rail; nothing else on the node. Returns (node, inductor)."""
+    node = pm[u][part["pins"]["VCC"]]
+    assert node != rail, f"{u}: VCC (pin {part['pins']['VCC']}) straight on {rail}, not through Figure 2's 1 uH"
+    ls = _bridge(nets, pm, node, rail, "L")
+    assert len(ls) == 1 and values[ls[0]] == part["inductor"], (
+        f"{u}: VCC node {node} reaches {rail} through {[(x, values[x]) for x in ls]}, not one {part['inductor']}")
+    caps = _bridge(nets, pm, node, "DGND", "C")
+    assert sorted(values[c] for c in caps) == sorted(part["local_caps"]), (
+        f"{u}: {node} carries {sorted(values[c] for c in caps)} to DGND, Figure 2 has {sorted(part['local_caps'])}")
+    assert {r for r, _p, _f in nets[node]} == {u, ls[0], *caps}, f"{u}: {node} has other parts on it"
+    return node, ls[0]
+
+
+def _check_afbr_hub_link(nets, values, params) -> dict:
+    """Task 5b item 3 (ruling 162 (d)): the hub link on an AFBR-1624Z / AFBR-2624Z pair on +3V3_FIB,
+    U78's IOVDD, with Figure 2's supply filter and Tx pull-down. HUB_TX straight from GPIO0;
+    HUB_RX straight to GPIO1 and the 74HCT123's B input, which keeps LINK_VALID as it was."""
     pm = _pinmap(nets)
-    rx = params["hfbr_2412tz"]
-    for net in ("HUB_TX", "SPK_TX"):
-        _gpio_of(nets, values, net)
-        _check_st_tx(nets, values, params, net)
+    t, r, rp, g = params["afbr_1624z"], params["afbr_2624z"], params["rp2350"], params["sentinel_gate"]
+    guard = params["st_rx_pullups"]["guard_v"]
+    rail = params["mcu_status_inputs"]["buffer_rail"]           # U78's IOVDD, +3V3_FIB
+    v_lo, v_hi = params["st_rx_pullups"]["rail_v"][rail]
+    _gpio_of(nets, values, "HUB_TX")
     _gpio_of(nets, values, "HUB_RX")
-    outs = [r for r, p, _f in nets["HUB_RX"] if values.get(r) == "HFBR-2412TZ" and p == rx["data_pin"]]
-    assert len(outs) == 1, "HUB_RX: no HFBR-2412TZ DATA pin"
-    (u,) = outs
-    assert pm[u][rx["vcc_pin"]] == "+5V_FIB" and {pm[u][p] for p in rx["common_pins"]} == {"DGND"}
-    assert _bridge(nets, pm, "+5V_FIB", "DGND", "C")
-    (rp_,) = _bridge(nets, pm, "HUB_RX", rx["pullup_rail"])
-    i = 3.465 / (_ohms(values[rp_]) * 0.99) * 1e3
-    assert _ohms(values[rp_]) == rx["pullup_ohms"] and i <= rx["vol_test_current_ma"], f"HUB_RX pull-up sinks {i:.2f} mA"
-    assert rx["vol_max_v"] < params["rp2350"]["vil_max_v"]
+    # Each part's VCC: the rail less its 1 uH's RDC drop at the part's ICC max, inside p.8's range.
+    l_drop = params["sdr0302_1r0"]["rdc_max_ohm"] * max(t["icc_max_ma"], r["icc_max_ma"]) / 1e3
+    for part in (t, r):
+        assert part["vcc_v"][0] <= v_lo - l_drop and v_hi <= part["vcc_v"][1], (
+            f"{rail} {v_lo}-{v_hi} V (less {l_drop * 1e3:.1f} mV in the 1 uH) is outside the AFBR's {part['vcc_v']} V")
+    left = [x for net in ("HUB_TX", "HUB_RX") for x, _p, _f in nets[net] if values.get(x) in (TX_VALUE, RX_VALUE)]
+    assert not left, f"{left}: an HFBR part is still on the hub link"
+    # The transmitter.
+    txs = [u for u, p, _f in nets["HUB_TX"] if values.get(u) == AFBR_TX and p == t["pins"]["DIN"]]
+    assert len(txs) == 1, f"HUB_TX: no {AFBR_TX} Data In (pin {t['pins']['DIN']})"
+    (tx,) = txs
+    assert pm[tx][t["pins"]["VEE"]] == "DGND" and {pm[tx][h] for h in t["pins"]["HOUSING"]} == {"DGND"}
+    assert pm[tx].get(t["pins"]["NC"], "unconnected-").startswith("unconnected-"), f"{tx}: pin 2 (no pin) is wired"
+    _afbr_supply(nets, pm, values, t, tx, rail)
+    pds = _bridge(nets, pm, "HUB_TX", "DGND")
+    assert len(pds) == 1 and values[pds[0]] == t["data_in_pulldown"], (
+        f"HUB_TX: pull-down {[(x, values[x]) for x in pds]}, Figure 2 has {t['data_in_pulldown']}")
+    # GPIO0's load: the pull-down at -1 % in parallel with RIN's 2 kohm minimum, at IOVDD's top.
+    r_load = 1 / (1 / (_ohms(values[pds[0]]) * 0.99) + 1 / (t["rin_min_kohm"] * 1e3))
+    i_ma = v_hi / r_load * 1e3
+    assert i_ma <= rp["drive_default_ma"], (
+        f"HUB_TX: {i_ma:.2f} mA into {pds[0]} and RIN, over GPIO0's {rp['drive_default_ma']} mA drive")
+    assert round(i_ma, 2) == t["din_load_max_ma"], f"[afbr_1624z] din_load_max_ma is stale: {i_ma:.2f}"
+    assert rp["voh_min_v"] >= t["vih_min_v"] + guard and rp["vol_max_v"] <= t["vil_max_v"] - guard
+    # The GPIO is on the same rail as VCCT, so VIN never exceeds VCCT + 0.5 V (p.8).
+    assert v_hi - v_lo <= t["vin_abs_over_vcc_v"]
+    # The receiver.
+    rxs = [u for u, p, _f in nets["HUB_RX"] if values.get(u) == AFBR_RX and p == r["pins"]["DOUT"]]
+    assert len(rxs) == 1, f"HUB_RX: no {AFBR_RX} Data Out (pin {r['pins']['DOUT']})"
+    (rx,) = rxs
+    assert pm[rx][r["pins"]["VEE"]] == "DGND" and pm[rx][r["pins"]["SPARE"]] == "DGND", (
+        f"{rx}: VEER or pin 4 not on DGND (p.6 note 4: pin 4 to signal GND)")
+    assert {pm[rx][h] for h in r["pins"]["HOUSING"]} == {"DGND"}
+    _afbr_supply(nets, pm, values, r, rx, rail)
+    others = [(x, p) for x, p, _f in nets["HUB_RX"] if x != rx]
+    passives = [x for x, _p in others if x[0] in "RC"]
+    assert not passives, f"HUB_RX: {passives} on the line; the AFBR-2624Z drives it push-pull, dark LOW"
+    readers = {x: values.get(x) for x, _p in others}
+    assert sorted(readers.values()) == sorted([MCU_VALUE, ONESHOT_VALUE]), f"HUB_RX readers {readers}"
+    vih = max(rp["vih_min_v"], g["v_ih_hct_v"])
+    vil = min(rp["vil_max_v"], g["v_il_hct_v"])
+    assert r["voh_min_v"] >= vih + guard, f"HUB_RX: VOH {r['voh_min_v']} V under VIH {vih} + {guard} V"
+    assert r["vol_max_v"] <= vil - guard, f"HUB_RX: VOL {r['vol_max_v']} V over VIL {vil} - {guard} V"
+    # VOH max is VCCR + 0.3 V with VCCR on U78's IOVDD rail: under IOVDD + 0.5 V (Table 1680, p.1335).
+    voh_max = v_hi + r["voh_max_over_vcc_v"]
+    assert r["voh_max_over_vcc_v"] <= rp["vpin_abs_over_iovdd_v"] and voh_max <= rp["vpin_ft_abs_max_v"], (
+        f"HUB_RX: VOH up to {voh_max:.2f} V, over U78's IOVDD + {rp['vpin_abs_over_iovdd_v']} V (Table 1680, p.1335)")
+    assert 2 * 1.0e-3 <= r["io_abs_max_ma"]                     # two inputs' leakage, 1 uA each
+    assert r["dark_level"] == 0
+    return {"tx": tx, "rx": rx, "pulldown": pds[0], "gpio0_ma": i_ma}
+
+
+def _check_hub_and_speaker_links(nets, values, params) -> None:
+    _gpio_of(nets, values, "SPK_TX")
+    _check_st_tx(nets, values, params, "SPK_TX")
+    _check_afbr_hub_link(nets, values, params)
 
 
 def test_hub_and_speaker_links(nets, values, params):
@@ -1431,14 +1500,12 @@ def test_st_transmitter_refuses_no_pulldown(pulldown):
 
 def test_hub_and_speaker_links_fire_at_56_ohms(nets, values, params):
     """The original 56 ohm: 46.5 mA at the worst corner (1 % and the AC2010's TCR), under the
-    guaranteed 60 mA."""
+    guaranteed 60 mA. Since Task 5b item 3 only the speaker link has an HFBR drive."""
     pm = _pinmap(nets)
-    # The hub and speaker links' own drives (Task 5 added the eye-box and reward transmitters'):
-    # found through the MOSFET each link's GPIO net gates.
-    leds = {pm[q]["3"][:-2] for net in ("HUB_TX", "SPK_TX") for q, p, _f in nets[net] if p == "1" and q.startswith("Q")}
+    leds = {pm[q]["3"][:-2] for q, p, _f in nets["SPK_TX"] if p == "1" and q.startswith("Q")}
     drives = [r for r in values if r.startswith("R") and "+5V_FIB" in pm.get(r, {}).values()
               and any(n.endswith("_A") and n[:-2] in leds for n in pm[r].values())]
-    assert len(drives) == 2
+    assert len(drives) == 1
     with pytest.raises(AssertionError, match=r"46\.5 mA at the worst corner"):
         _check_hub_and_speaker_links(nets, dict(values) | {d: "56" for d in drives}, params)
 
@@ -1460,8 +1527,8 @@ def test_hub_and_speaker_links_fire_on_a_drifting_resistor(nets, values, params)
 def test_hub_and_speaker_links_fire_without_the_gate_pulldown(nets, values, params):
     bad = dict(nets)
     pm = _pinmap(nets)
-    (pd,) = _bridge(nets, pm, "HUB_TX", "DGND")
-    bad["HUB_TX"] = [n for n in nets["HUB_TX"] if n[0] != pd]
+    (pd,) = _bridge(nets, pm, "SPK_TX", "DGND")
+    bad["SPK_TX"] = [n for n in nets["SPK_TX"] if n[0] != pd]
     with pytest.raises(AssertionError, match=r"no gate pull-down"):
         _check_hub_and_speaker_links(bad, values, params)
 
@@ -1593,14 +1660,13 @@ RX_ROLES = {
     "PD2": ("PD2_FIB", "PD2_COMP", 0),
     "CAM_FRAME_EYE": ("CAM_FRAME_EYE_FIB", "CAM_FRAME_EYE", 1),
     "CAM_FRAME_BEH": ("CAM_FRAME_BEH_FIB", "CAM_FRAME_BEH", 1),
-    "HUB_RX": ("HUB_RX", "HUB_RX", 1),
     "witness": ("RWD_WIT_CLAMP", "RWD_WIT_PI", 1),
     "status": ("JUICER_STATUS", "JUICER_STATUS_PI", 1),     # Task 5b item 1: U7 A4 -> GPIO19
 }
 # What each role reads with its receiver unpowered (+5V_FIB absent), the board's rails otherwise up:
 # the same leakage bound (ruling 160 (c), [reward_witness_pullup]) on lines pulled up from +5V or
 # +3V3; on a line pulled up from +3V3_FIB the reader is unpowered with it.
-UNPOWERED = {"HUB_RX": "link lost: the MCU is unpowered with +3V3_FIB (no edges)"}
+UNPOWERED: dict[str, str] = {}    # Task 5b item 3: HUB_RX left (AFBR-2624Z, test_afbr_hub_link)
 
 
 def _reader_figures(params, value: str) -> tuple[float, float] | None:
@@ -1692,7 +1758,7 @@ def test_st_receivers_dark_and_unpowered_levels(nets, values, params):
     lv = _check_st_receivers_dark_and_unpowered_levels(nets, values, params)
     assert lv["witness"]["unpowered"] == "HIGH" and lv["PD1"]["unpowered"] == "LOW"
     assert lv["CAM_FRAME_EYE"]["dark"] == lv["CAM_FRAME_BEH"]["dark"] == "HIGH"
-    assert lv["HUB_RX"]["unpowered"].startswith("link lost") and lv["status"]["dark"] == "HIGH"
+    assert lv["status"]["dark"] == "HIGH"
     # Task 5b item 1: the status pull-up is on +3V3, so with the fiber branch off it reads HIGH (mark).
     assert lv["status"]["rail"] == "+3V3" and lv["status"]["unpowered"] == "HIGH"
     js = params["juicer_status_pullup"]
@@ -2699,7 +2765,9 @@ def _check_juicer_fault_table(nets, values, params, text: str) -> None:
     assert all("72 µA" in rows["Dead LED driver"] for _ in taps), "the reward-available tap's bound is not stated"
     assert "one dose" in rows["Dead LED driver"], "the stuck-on switch's single dose is not stated"
     # Pulled fiber: every receiver reads its dark level.
-    assert lv["PD1"]["dark"] == "LOW" and lv["CAM_FRAME_EYE"]["dark"] == "HIGH" and lv["HUB_RX"]["dark"] == "HIGH"
+    assert lv["PD1"]["dark"] == "LOW" and lv["CAM_FRAME_EYE"]["dark"] == "HIGH"
+    assert params["afbr_2624z"]["dark_level"] == 0 and "`HUB_RX` LOW" in rows["Pulled fiber"], (
+        "the hub receiver's dark level (AFBR-2624Z, LOW) is not the fault table's")
     # Ambient light: not the board's to control; the row must say to cap the ports.
     assert "cap" in rows["Ambient light into an open port"].lower()
 
@@ -2870,3 +2938,105 @@ def test_mcu_status_inputs_fire_on_a_slow_pd_tap(nets, values, params):
     bad["mcu_status_inputs"]["lvc_ci_pf"] = 50.0
     with pytest.raises(AssertionError, match=r"PD1_EDGE: the tap adds 1\d\d\.\d ns"):
         _check_mcu_status_inputs(nets, values, bad)
+
+
+# --- Task 5b item 3: the hub link on AFBR-1624Z / AFBR-2624Z ----------------------------------
+def test_afbr_hub_link(nets, values, params):
+    got = _check_afbr_hub_link(nets, values, params)
+    assert got["gpio0_ma"] < 3.0
+
+
+def test_afbr_hub_link_fires_on_a_receiver_without_its_filter(nets, values, params):
+    pm = _pinmap(nets)
+    rx = [u for u, p, _f in nets["HUB_RX"] if values.get(u) == AFBR_RX][0]
+    node = pm[rx][params["afbr_2624z"]["pins"]["VCC"]]
+    bad = {k: [n for n in v if n[:2] != (rx, params["afbr_2624z"]["pins"]["VCC"])] for k, v in nets.items()}
+    bad["+3V3_FIB"] = bad["+3V3_FIB"] + [(rx, params["afbr_2624z"]["pins"]["VCC"], "VCCR")]
+    with pytest.raises(AssertionError, match=r"straight on \+3V3_FIB, not through Figure 2's 1 uH"):
+        _check_afbr_hub_link(bad, values, params)
+
+
+def test_afbr_hub_link_fires_on_a_pulled_up_receiver(nets, values, params):
+    """The HFBR-era 470 ohm to +3V3_FIB left on HUB_RX."""
+    bad = dict(nets)
+    bad["HUB_RX"] = list(nets["HUB_RX"]) + [("R9303", "1", "")]
+    bad["+3V3_FIB"] = list(nets["+3V3_FIB"]) + [("R9303", "2", "")]
+    with pytest.raises(AssertionError, match=r"HUB_RX: \['R9303'\] on the line"):
+        _check_afbr_hub_link(bad, dict(values) | {"R9303": "470"}, params)
+
+
+def test_afbr_hub_link_fires_on_a_stiff_pulldown(nets, values, params):
+    """1k on Data In: 3.365 V over 1k || 2k draws 5.1 mA, over GPIO0's 4 mA drive."""
+    pm = _pinmap(nets)
+    (pd,) = _bridge(nets, pm, "HUB_TX", "DGND")
+    with pytest.raises(AssertionError, match=r"HUB_TX: pull-down"):
+        _check_afbr_hub_link(nets, dict(values) | {pd: "1k"}, params)
+
+
+def test_afbr_hub_link_fires_on_a_5v_receiver_supply(nets, values, params):
+    """VCCR on +5V_FIB: VOH could reach 5.4 V, over U78's IOVDD + 0.5 V."""
+    bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
+    bad["afbr_2624z"]["voh_max_over_vcc_v"] = 5.25 + 0.3 - 3.235
+    with pytest.raises(AssertionError, match=r"HUB_RX: VOH up to 5\.68 V, over U78's IOVDD \+ 0\.5 V"):
+        _check_afbr_hub_link(nets, values, bad)
+
+
+def _check_hub_optical_budget(params) -> float:
+    t, r, o = params["afbr_1624z"], params["afbr_2624z"], params["hub_link_optical"]
+    budget = t["pn_min_dbm"] - r["pin_min_dbm"]
+    loss = o["length_max_m"] * o["pof_loss_db_per_m"] + o["inline_matings"] * o["mating_loss_db"]
+    margin = budget - loss
+    assert margin >= o["margin_floor_db"], (
+        f"hub link: {budget:.2f} dB budget less {loss:.2f} dB loss leaves {margin:.2f} dB, under the {o['margin_floor_db']} dB floor")
+    assert t["pn_max_dbm"] <= r["pin_max_dbm"], "a zero-length link overloads the receiver"
+    assert t["ps_off_max_dbm"] <= r["pin_off_dbm"], "the transmitter's off state can read as light"
+    assert round(margin, 2) == o["margin_db"], f"[hub_link_optical] margin_db is stale: {margin:.2f}"
+    return margin
+
+
+def test_hub_optical_budget(params):
+    assert _check_hub_optical_budget(params) > 10.0
+
+
+def test_hub_optical_budget_fires_at_50_m(params):
+    bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
+    bad["hub_link_optical"]["length_max_m"] = 50.0
+    with pytest.raises(AssertionError, match=r"leaves -\d+\.\d\d dB, under the 3\.0 dB floor"):
+        _check_hub_optical_budget(bad)
+
+
+def _check_hub_timing(params) -> float:
+    t, r, o = params["afbr_1624z"], params["afbr_2624z"], params["hub_link_timing"]
+    l = params["hub_link_optical"]["length_max_m"]
+    assert o["line_rate_mbd"] <= min(t["data_rate_max_mbd"], 50.0)
+    div = o["pio_clock_mhz"] / (o["line_rate_mbd"] * o["oversample"])
+    assert abs(div - round(div)) < 1e-9 and div >= 1, f"PIO divider {div:.3f} is not an integer"
+    bit = 1e3 / o["line_rate_mbd"]
+    ts = bit / o["oversample"]
+    shortest = bit + t["pwd_first_ns"][0] + r["pwd_init_ns"][0] - l / 10 * r["pwd_per_10m_ns"]
+    latest = (o["sample_after_edge"] + 1) * ts
+    margin = shortest - latest
+    assert margin >= o["margin_floor_ns"], (
+        f"hub link at {o['line_rate_mbd']} MBd: the PIO samples {latest:.2f} ns after an edge, past the shortest pulse ({shortest:.2f} ns)")
+    assert round(margin, 2) == o["margin_ns"], f"[hub_link_timing] margin_ns is stale: {margin:.2f}"
+    return margin
+
+
+def test_hub_timing(params):
+    assert _check_hub_timing(params) > 3.0
+
+
+def test_hub_timing_fires_at_4x_oversampling_late(params):
+    """Sampling 5 of 6 samples after the edge: 40.0 ns, past a 29.95 ns pulse."""
+    bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
+    bad["hub_link_timing"]["sample_after_edge"] = 5
+    with pytest.raises(AssertionError, match=r"samples 40\.00 ns after an edge, past the shortest pulse \(29\.95 ns\)"):
+        _check_hub_timing(bad)
+
+
+def test_afbr_hub_link_fires_on_a_rail_too_low(nets, values, params):
+    """+3V3_FIB's low end at 3.10 V: under the parts' 3.135 V minimum (p.8)."""
+    bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
+    bad["st_rx_pullups"]["rail_v"] = dict(bad["st_rx_pullups"]["rail_v"]) | {"+3V3_FIB": [3.10, 3.365]}
+    with pytest.raises(AssertionError, match=r"\+3V3_FIB 3\.1-3\.365 V \(less 1\.9 mV in the 1 uH\) is outside"):
+        _check_afbr_hub_link(nets, values, bad)

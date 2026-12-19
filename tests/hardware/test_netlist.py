@@ -618,6 +618,8 @@ RAIL_VOLTS = {
     # Task 5 fix round 1 (ruling 160 (j)): the reward LED's anode supply, +5V_FIB through U104's
     # switch (TPS22918), so at most +5V_FIB.
     "RWD_TX_VOUT": 5.0,
+    # Task 5b item 3 (ruling 162 (d)): the hub link's AFBR pair's VCC nodes, +3V3_FIB through 1 uH.
+    "U109_VCC": 3.3, "U110_VCC": 3.3,
 }
 
 # What a sync-module GPIO pad tolerates: 0V to +3V3. The module is 3.3V and NOT 5V
@@ -4327,11 +4329,17 @@ REVB3_ADDED = (
     # Task 5b items 2 and 6 (ruling 162 (c)): U108 (SN74LVC541A, U78's taps), its bypass C241 and
     # RWD_TX_VOUT's 47k R343.
     | {"U108", "C241", "R343"}
+    # Task 5b item 3 (ruling 162 (d)): the hub link's AFBR-1624Z U109 and AFBR-2624Z U110, each with
+    # Figure 2's 1 uH (L3, L4) and 10 uF / 100 nF / 10 uF (C242-C244, C245-C247); the Tx's 4.7k R344.
+    | {"U109", "U110", "L3", "L4", "R344"} | {f"C{n}" for n in range(242, 248)}
 ) - (REVB3_BURNED_T5B := {
     # Task 5b item 1 (ruling 162 (b)): the status line goes to the CM5's GPIO19 through U7, so its
     # USB adapter leaves: U99 (MCP2221A) and its caps C233/C234, J61 (USB-B), the reset stage
     # Q7, Q8, R336-R338, and the clamps U106/U107. Their numbers are burned, never reused.
-    "U99", "C233", "C234", "J61", "Q7", "Q8", "R336", "R337", "R338", "U106", "U107"})
+    "U99", "C233", "C234", "J61", "Q7", "Q8", "R336", "R337", "R338", "U106", "U107",
+    # Task 5b item 3 (ruling 162 (d)): the hub link's HFBR parts and what existed only for them --
+    # the Tx U84, its 43 ohm R299, AO3400A Q1 and 100k R300; the Rx U86, its 470 ohm R303, 100 nF C214.
+    "U84", "R299", "Q1", "R300", "U86", "R303", "C214"})
 # Task 5 (ruling 160): R265 15k -> 2.2k (the witness pull-up, wl-juicer draft 8750b11 2.2's
 # rule), and the descriptions of J5 and J17, whose second ports (J5B, J17B) are spares now.
 # Task 6, fix before review (ruling 161 (l)): with Q10 in D3's place, +5V's 25 sunk LED resistors
@@ -4358,7 +4366,7 @@ def _check_revb3_ref_delta(contract_values: dict[str, str]) -> None:
     assert added == REVB3_ADDED, f"new refs differ: unexpected {sorted(added - REVB3_ADDED)}, missing {sorted(REVB3_ADDED - added)}"
     burned = sorted(REVB3_BURNED_T5B & set(contract_values))
     assert not burned, f"{burned} are burned (Task 5b) and must not be reused"
-    assert len(added) == 23 + 83 + 1 + 26 + 3 + 3 + 56 + 4 + 2 - 11 + 3
+    assert len(added) == 23 + 83 + 1 + 26 + 3 + 3 + 56 + 4 + 2 - 11 + 3 - 7 + 11
 
 
 def test_revb3_ref_delta(values):
@@ -4832,7 +4840,12 @@ def test_fib_branch_isolated_fires_on_a_bridge_to_plus5v(nodes, values, params):
 # here, or the budget fails as incomplete.
 FIB_IC_LOADS = {
     ("RP2354A", FIB_3V3): [("rp2350", "i_typ_ma", "i_max_ma"),
-                           ("sentinel_gate", "p3v3_fib_added_typ_ma", "p3v3_fib_added_max_ma")],
+                           ("sentinel_gate", "p3v3_fib_added_typ_ma", "p3v3_fib_added_max_ma"),
+                           # Task 5b item 3: GPIO0 sourcing HUB_TX into R344 and Data In's RIN
+                           ("afbr_1624z", "din_load_typ_ma", "din_load_max_ma")],
+    # Task 5b item 3: the AFBR pair, each behind its own 1 uH (the L carries the part's current).
+    ("AFBR-1624Z", FIB_3V3): [("afbr_1624z", "icc_typ_ma", "icc_max_ma")],
+    ("AFBR-2624Z", FIB_3V3): [("afbr_2624z", "icc_typ_ma", "icc_max_ma")],
     ("DAC81404RHBT", FIB_3V3): [("hub_dac", "iiovdd_max_ma", "iiovdd_max_ma")],
     ("DAC81404RHBT", FIB_RAIL): [("hub_dac", "didd_max_ma", "didd_max_ma")],
     ("PCM1808PW", FIB_3V3): [("audio_adc", "idd_typ_ma", "idd_max_ma")],
@@ -4921,6 +4934,13 @@ def _fib_budget(nodes, values, params) -> dict:
                 out[rail][ref] = (typ + iq, mx + iq)
             elif ref == b["regulator"]:   # U79: all of +3V3_FIB, and its IQ
                 out[rail][ref] = None
+            elif ref.startswith("L"):     # a supply filter's inductor: the ICs on its far node
+                (far,) = two[ref] - {rail}
+                ics = sorted({x for x, *_ in nodes[far] if x.startswith("U")})
+                figs = [f for x in ics for f in (FIB_IC_LOADS.get((values[x], rail)) or [None])]
+                assert ics and None not in figs, f"{ref} ({val}) feeds {ics} on {far}: no figure in FIB_IC_LOADS"
+                out[rail][ref] = (sum(_ic_figure(params, s, kt, "typ") for s, kt, _ in figs),
+                                  sum(_ic_figure(params, s, km, "max") for s, _, km in figs))
             else:
                 figs = FIB_IC_LOADS.get((val, rail))
                 assert figs, f"{ref} ({val}) on {rail}: no figure in FIB_IC_LOADS, the budget is incomplete"
@@ -5002,16 +5022,17 @@ def test_fib_fuse_margin(nodes, values, params):
 
 
 def test_fib_fuse_margin_fires_on_a_small_fuse(nodes, values, params):
-    """F6 at 1206L050 (0.44 A at 35 C) against about 0.54 A."""
-    with pytest.raises(AssertionError, match=r"F6 holds 44\d mA at 35\.0 C against 5\d\d mA"):
+    """F6 at 1206L050 (0.44 A at 35 C) against about 0.5 A (0.54 A at Task 6's budget, 0.50 A since
+    Task 5b item 3 moved the hub transmitter off +5V_FIB)."""
+    with pytest.raises(AssertionError, match=r"F6 holds 44\d mA at 35\.0 C against [45]\d\d mA"):
         _check_fib_fuse_margin(nodes, dict(values) | {"F6": "1206L050/15YR"}, params)
 
 
 def test_fib_fuse_margin_fires_on_an_added_transmitter(nodes, values, params):
-    """A fifth 43 ohm transmitter resistor on +5V_FIB: the table goes stale."""
+    """One more 43 ohm transmitter resistor on +5V_FIB (beside the speaker link's): the table goes stale."""
     bad = {k: list(v) for k, v in nodes.items()}
     bad[FIB_RAIL].append(("R9999", "1", "", "passive"))
-    bad["U84_A"].append(("R9999", "2", "", "passive"))
+    bad["U85_A"].append(("R9999", "2", "", "passive"))
     with pytest.raises(AssertionError, match=r"missing \['R9999'\]"):
         _check_fib_fuse_margin(bad, dict(values) | {"R9999": "43"}, params)
 
@@ -5024,11 +5045,12 @@ def test_fib_fuse_margin_fires_on_an_unpriced_ic(nodes, values, params):
 
 
 def test_fib_fuse_margin_fires_on_a_low_supply(nodes, values, params):
-    """The supply's minimum at 4.84 V (4.90 V less 60 mV of harness): with F6 at its R_1max +5V_FIB
-    falls to about 4.71 V (4.705 V at Task 6's budget), under the enable's 4.717 V (fix round 1; 4.93 V
-    against 4.902 V before (m)). The figure moves with the budget (Task 5b), so the match allows 4.70-4.716."""
+    """The supply's minimum at 4.83 V (4.90 V less 70 mV of harness): with F6 at its R_1max +5V_FIB
+    falls to about 4.71 V (4.708 V at Task 5b item 3's budget), under the enable's 4.717 V (fix round 1;
+    4.93 V against 4.902 V before (m)). At Task 6's budget 4.84 V was enough (4.705 V); item 3 took the
+    hub transmitter off +5V_FIB, and at 4.84 V the corner is 4.718 V. The match allows 4.70-4.716."""
     bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
-    bad["external_supply_5v"]["v_v"] = [4.84, 5.10]
+    bad["external_supply_5v"]["v_v"] = [4.83, 5.10]
     i_max = params["plus5v_fib_budget"]["p5v_fib_max_ma"]
     lo = _fib_window(bad, i_max)[0]
     bad["external_supply_5v"]["plus5v_fib_v"] = [round(lo, 3), 5.1]

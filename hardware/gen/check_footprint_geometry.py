@@ -57,7 +57,7 @@ import tomllib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_mule_netlist import CheckFailure, check, parse_netlist  # noqa: E402
+from check_mule_netlist import CheckFailure, check, parse_component_values, parse_netlist  # noqa: E402
 from kicad_pcb import (  # noqa: E402
     LOCAL_FPROOT,
     _child_tag,
@@ -801,10 +801,83 @@ def self_test_hfbr_drill_moved(params: dict, tmp: Path | None = None) -> str:
 
 
 # ---------------------------------------------------------------------------
-# 7. The HFBR-1414TZ drive resistors (R299, R301; Task 5's R322 and R324, ruling 160 (b)):
-#    Yageo AC2010 on R_2010_5025Metric ([yageo_ac2010], p.4 Table 1; fix round 2 cont.)
+# 6b. The hub link's Versatile Link pair (Task 5b item 3, ruling 162 (d)): KiCad's
+#     OptoDevice:Broadcom_AFBR-16xxZ_Horizontal against AV02-4369EN p.4 ([afbr_1624z]).
 # ---------------------------------------------------------------------------
-AC2010_REFS = ("R299", "R301", "R322", "R324")
+AFBR_VALUES = ("AFBR-1624Z", "AFBR-2624Z")
+AFBR_LIB, AFBR_MOD = "OptoDevice", "Broadcom_AFBR-16xxZ_Horizontal"
+
+
+def _afbr_pads_fit(params: dict, pads: list[Pad], where: str) -> str:
+    """Pins 1-4 in a row on the 2.54 mm pitch; housing pins 8 and 5 behind pins 1 and 4, 7.62 mm
+    from the row (to the stated tolerance); every hole at least the drawing's 1.01 mm and no more
+    than hole_over_max_mm over it, and wider than the lead."""
+    a = params["afbr_1624z"]
+    pitch, off, tol = a["pin_pitch_mm"], a["housing_offset_mm"], a["position_tol_mm"]
+    got = {q.number: q for q in pads if q.numbered}
+    check(sorted(got) == ["1", "2", "3", "4", "5", "8"], f"{where}: pads {sorted(got)}, expected 1-4, 5 and 8")
+    p1 = got["1"]
+    for i in range(4):
+        q = got[str(i + 1)]
+        want = (p1.x, p1.y + i * pitch)
+        check(_approx(q.x, want[0], 0.01) and _approx(q.y, want[1], 0.01),
+              f"{where}: pad {q.number} at ({q.x}, {q.y}), the drawing puts it at ({want[0]:g}, {want[1]:g})")
+    for num, row_pin in (("8", "1"), ("5", "4")):
+        q, r = got[num], got[row_pin]
+        want = (r.x + off, r.y)
+        check(_approx(q.x, want[0], tol) and _approx(q.y, want[1], 0.01),
+              f"{where}: pad {num} at ({q.x}, {q.y}), the drawing puts it at ({want[0]:g}, {want[1]:g}) +- {tol:g}")
+    check(_approx(got["5"].y - got["8"].y, a["housing_pitch_mm"], 0.01), f"{where}: housing pins not {a['housing_pitch_mm']} apart")
+    for q in got.values():
+        check(q.drill is not None and a["hole_dia_mm"] <= q.drill <= a["hole_dia_mm"] + a["hole_over_max_mm"]
+              and q.drill > a["lead_max_mm"],
+              f"{where}: pad {q.number} hole {q.drill}, expected {a['hole_dia_mm']} to "
+              f"{a['hole_dia_mm'] + a['hole_over_max_mm']:g} mm")
+    worst = max(abs(got[n].x - got[r].x - off) for n, r in (("8", "1"), ("5", "4")))
+    return (f"AFBR Versatile Link on {where} (AV02-4369EN p.4): pins 1-4 on {pitch:g} mm, housing "
+            f"pins {off:g} mm behind (off by {worst:.2f} <= {tol:g}), holes {got['1'].drill:g} mm.")
+
+
+def verify_afbr(params: dict, footprints: dict[str, str], values: dict[str, str]) -> str:
+    refs = sorted(r for r, v in values.items() if v in AFBR_VALUES)
+    check(refs, "no AFBR-1624Z / AFBR-2624Z in the netlist")
+    mods = {footprints.get(r) for r in refs}
+    check(mods == {f"{AFBR_LIB}:{AFBR_MOD}"}, f"{', '.join(refs)}: footprints {mods}, expected {AFBR_LIB}:{AFBR_MOD}")
+    return _afbr_pads_fit(params, footprint_pad_geometry(AFBR_LIB, AFBR_MOD), AFBR_MOD) + f" ({', '.join(refs)})"
+
+
+def self_test_afbr_pad_moved(params: dict) -> str:
+    """Move pad 3 by 0.2 mm along the row in a copy: the check must name it."""
+    pads = footprint_pad_geometry(AFBR_LIB, AFBR_MOD)
+    moved = [Pad(q.number, q.kind, q.shape, q.x, q.y + (0.2 if q.number == "3" else 0.0), q.w, q.h, q.drill)
+             for q in pads]
+    try:
+        _afbr_pads_fit(params, moved, "a moved copy")
+    except CheckFailure as e:
+        check("pad 3 at" in str(e), f"self-test 'afbr pad moved': wrong failure: {e}")
+        return str(e)
+    raise CheckFailure("self-test 'afbr pad moved' did NOT raise -- the position check is vacuous")
+
+
+def self_test_afbr_housing_far(params: dict) -> str:
+    """The housing pins 0.2 mm further back (7.9 mm): past the 0.10 mm tolerance."""
+    pads = footprint_pad_geometry(AFBR_LIB, AFBR_MOD)
+    moved = [Pad(q.number, q.kind, q.shape, q.x + (0.2 if q.number in ("5", "8") else 0.0), q.y, q.w, q.h, q.drill)
+             for q in pads]
+    try:
+        _afbr_pads_fit(params, moved, "a moved copy")
+    except CheckFailure as e:
+        check("+- 0.1" in str(e), f"self-test 'afbr housing far': wrong failure: {e}")
+        return str(e)
+    raise CheckFailure("self-test 'afbr housing far' did NOT raise -- the tolerance is vacuous")
+
+
+# ---------------------------------------------------------------------------
+# 7. The HFBR-1414TZ drive resistors (R301; Task 5's R322 and R324, ruling 160 (b); R299 burned
+#    with the hub's HFBR-1414TZ, Task 5b item 3): Yageo AC2010 on R_2010_5025Metric
+#    ([yageo_ac2010], p.4 Table 1; fix round 2 cont.)
+# ---------------------------------------------------------------------------
+AC2010_REFS = ("R301", "R322", "R324")
 
 
 def _ac2010_pads_fit(params: dict, pads: list[Pad], where: str) -> str:
@@ -965,6 +1038,7 @@ def main() -> int:
     text = net_path.read_text()
     parse_netlist(text)  # structural sanity on the file before anything reads it
     footprints = netlist_footprints(text)
+    values = parse_component_values(text)
     params = load_params()
 
     try:
@@ -975,6 +1049,7 @@ def main() -> int:
             verify_bnc_dual(params),
             verify_dsub37(params, footprints),
             verify_hfbr_st(params, HFBR_DIR),
+            verify_afbr(params, footprints, values),
             verify_ac2010_land(params, footprints),
             verify_dpak_land(params, footprints),
         ]
@@ -987,6 +1062,8 @@ def main() -> int:
             self_test_bnc_body_envelope(params),
             self_test_dsub37_drill(params, footprints),
             self_test_hfbr_drill_moved(params),
+            self_test_afbr_pad_moved(params),
+            self_test_afbr_housing_far(params),
             self_test_ac2010_land(params),
             self_test_dpak_pitch(params),
             self_test_dpak_tab_inward(params),

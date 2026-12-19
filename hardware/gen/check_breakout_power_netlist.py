@@ -352,10 +352,13 @@ RAIL_BYPASS_EXPECTED = {
     # transmitter's 10 uF + 100 nF at its resistor (C235, C236; wl-juicer draft 8750b11 2.1).
     # +2 on +3V3_FIB/DGND: the status MCP2221A's VDD and VUSB (C233, C234); -2 since Task 5b
     # item 1, which removed that MCP2221A (U99) and burned C233 and C234 with it.
-    ("+5V_FIB", "DGND"): 13,
+    # -1 since Task 5b item 3 (ruling 162 (d)): C214 burned with the hub's HFBR-2412TZ (U86).
+    ("+5V_FIB", "DGND"): 12,
     ("+5V_FIB", "AGND"): 2,
     # +1 since Task 5b items 2 and 6: C241, U108's (the U78 taps' SN74LVC541A) VCC bypass.
-    ("+3V3_FIB", "DGND"): 16,
+    # +2 since Task 5b item 3: C244 and C247, the rail-side 10 uF of the AFBR pair's 1 uH filters
+    # (AV02-4369EN p.7 Figure 2, C5 and C6); their pin-side caps are on U109_VCC and U110_VCC.
+    ("+3V3_FIB", "DGND"): 18,
     ("+1V1_FIB", "DGND"): 4,
     ("MCU_VREG_AVDD", "DGND"): 1,
 }

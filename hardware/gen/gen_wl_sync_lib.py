@@ -1133,6 +1133,36 @@ SYM_HFBR2412 = build_ic_symbol(
     "wl-sync:HFBR_ST_Rx", HFBR2412_PINS["left"], HFBR2412_PINS["right"],
 )
 
+# AFBR-1624Z / AFBR-2624Z -- Broadcom Versatile Link 650 nm DC-50 MBd transmitter and receiver,
+# horizontal (AV02-4369EN p.6 pin descriptions; [afbr_1624z], [afbr_2624z]). Rev B three-sided Task
+# 5b item 3, ruling 162 (d): the hub link. Pins 5 and 8 are the housing's mounting pins (p.6 note 3),
+# numbered as KiCad's OptoDevice:Broadcom_AFBR-16xxZ_Horizontal numbers its pads, so they are
+# named pins outside the 1..4 run. The Tx's pin 2 is "No physical pin" (p.6): its pad exists in the
+# footprint (the receiver's layout), so the symbol carries it, typed no_connect. KiCad's own
+# Interface_Optical symbols are not used: this keeps both parts' pin types in one place.
+AFBR1624_PINS = {
+    "left": [("1", "VCC", "power_in"), ("3", "VEE", "power_in"), ("4", "DIN", "input")],
+    "right": [("2", "NC", "no_connect"), ("5", "HOUSING", "passive"), ("8", "HOUSING", "passive")],
+}
+SYM_AFBR1624 = build_ic_symbol(
+    "AFBR-1624Z", "AFBR-1624Z",
+    "Broadcom AFBR-1624Z 650 nm DC-50 MBd Versatile Link transmitter, horizontal, non-inverted "
+    "(logic 1 lights). VCC 1, VEE 3, Data In 4, no pin 2, housing 5/8. AV02-4369EN p.6.",
+    "fiber optic transmitter POF Versatile Link Broadcom", "https://docs.broadcom.com/doc/AV02-4369EN",
+    "OptoDevice:Broadcom_AFBR-16xxZ_Horizontal", AFBR1624_PINS["left"], AFBR1624_PINS["right"],
+)
+AFBR2624_PINS = {
+    "left": [("3", "VCC", "power_in"), ("2", "VEE", "power_in"), ("1", "DOUT", "output")],
+    "right": [("4", "SPARE", "passive"), ("5", "HOUSING", "passive"), ("8", "HOUSING", "passive")],
+}
+SYM_AFBR2624 = build_ic_symbol(
+    "AFBR-2624Z", "AFBR-2624Z",
+    "Broadcom AFBR-2624Z DC-50 MBd Versatile Link receiver, horizontal, non-inverted (dark reads "
+    "LOW, p.10 note 10). Data Out 1, VEE 2, VCC 3, pin 4 to signal GND, housing 5/8. AV02-4369EN p.6.",
+    "fiber optic receiver POF Versatile Link Broadcom", "https://docs.broadcom.com/doc/AV02-4369EN",
+    "OptoDevice:Broadcom_AFBR-16xxZ_Horizontal", AFBR2624_PINS["left"], AFBR2624_PINS["right"],
+)
+
 
 # TMUX6234 -- TI 36 V, 4-channel 2:1 (SPDT) switch with 1.8 V logic, PW TSSOP-20. Pin table
 # from TI SCDS442C Table 4-1 (PDF p.3); truth table 7-1 (p.27): EN low and SELx low connect
@@ -1223,7 +1253,7 @@ SYMBOLS = [
     SYM_TPS7A4901, SYM_TPS7A3001, SYM_ADG1206YRUZ, SYM_ACSL6400, SYM_ACSL6420,
     SYM_BNC_DUAL,
     SYM_DAC81404, SYM_PCM1808, SYM_HFBR1414, SYM_HFBR2412, SYM_TMUX6234,
-    SYM_USB_B, SYM_TPS22918, SYM_TLV803E_R,
+    SYM_USB_B, SYM_TPS22918, SYM_TLV803E_R, SYM_AFBR1624, SYM_AFBR2624,
 ]
 _SYMBOL_NAMES = [
     "MDR68_Male", "MiniXLR_TA4M", "MiniXLR_TA5M",
@@ -1231,7 +1261,7 @@ _SYMBOL_NAMES = [
     "TPS7A4901", "TPS7A3001", "ADG1206YRUZ", "ACSL6400", "ACSL6420",
     "BNC_Dual_RA_Isolated",
     "DAC81404", "PCM1808", "HFBR-1414TZ", "HFBR-2412TZ", "TMUX6234",
-    "USB_B_Receptacle", "TPS22918", "TLV803E_R",
+    "USB_B_Receptacle", "TPS22918", "TLV803E_R", "AFBR-1624Z", "AFBR-2624Z",
 ]
 # {name: pins per unit, in unit order}. Single-unit parts carry a one-entry list, so the
 # self-check below has one shape to reason about rather than two.
@@ -1248,12 +1278,14 @@ _EXPECTED_PIN_COUNTS = {
     "BNC_Dual_RA_Isolated": [2, 2],
     "DAC81404": [33], "PCM1808": [14], "HFBR-1414TZ": [8], "HFBR-2412TZ": [8],
     "TMUX6234": [20], "USB_B_Receptacle": [5], "TPS22918": [6], "TLV803E_R": [3],
+    "AFBR-1624Z": [6], "AFBR-2624Z": [6],
 }
 # Pins whose NUMBER is a footprint pad NAME rather than a position in the 1..N run. Only
 # the DB37's shell (ruling R2): its footprint calls the shell pads "SH". They are counted
 # in _EXPECTED_PIN_COUNTS above and excluded from the contiguity check below, by name --
 # so a pin that is neither numbered in the run nor listed here still fails.
-_NAMED_PINS = {"ACCESIO_AO16_DB37M": {DB37_SHELL_PIN}, "USB_B_Receptacle": {USB_B_SHELL_PIN}}
+_NAMED_PINS = {"ACCESIO_AO16_DB37M": {DB37_SHELL_PIN}, "USB_B_Receptacle": {USB_B_SHELL_PIN},
+               "AFBR-1624Z": {"5", "8"}, "AFBR-2624Z": {"5", "8"}}    # the housing pins (p.6)
 
 
 def self_check() -> None:

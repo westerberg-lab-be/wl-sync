@@ -198,7 +198,10 @@ ONE_OFF_SOURCING = {
 # into the 301 row (ruling 161 (l)). Still 58.
 # 55 since Task 5b item 1 (2026-12-19): the status USB adapter leaves (ruling 162 (b)): J61's row and
 # the U106/U107 row go, and R321 (now 2.2k 1 % to +3V3) joins R265's locked 2.2k row.
-SOURCED_ROW_COUNT = 55
+# 58 since Task 5b item 3 (2026-12-19, ruling 162 (d)): the hub link's AFBR-1624Z (U109), AFBR-2624Z
+# (U110) and their SDR0302-1R0ML inductors (L3, L4) come; R303's row goes (generic, no count), U84,
+# U86, Q1 and R299 leave their locked rows, which stay.
+SOURCED_ROW_COUNT = 58
 
 
 def _sourcing(row: dict[str, str]) -> tuple[str, str, str]:

@@ -533,7 +533,7 @@ envelope_nom_v = 5.0
 #   +5V     = [4.90 - 0.610 A x (F4 R_min 0.040 + Q10 0.019 x 1.81 hot), 5.10]: no drop at no load
 #   +5V_FIB = [4.90 - 0.5523 A x (F6 R_min 0.040 + Q9 0.019 x 1.81 hot), 5.10]
 plus5v_v = [4.855, 5.10]
-plus5v_fib_v = [4.860, 5.10]
+plus5v_fib_v = [4.863, 5.10]
 # The one-hour corner: for up to an hour after reflow or a trip, a polyfuse may sit at its R_1max,
 # 0.210 ohm ([polyfuse_1206l110thyr]). Then +5V can fall to 4.90 - 0.610 x (0.210 + 0.034) = 4.751 V (over the AHCT 4.5 V and the enable's 4.594 V: the reward
 # stays available), and +5V_FIB to 4.90 - 0.5523 x (0.210 + 0.034) = 4.765 V (over the enable's
@@ -543,7 +543,7 @@ plus5v_fib_v = [4.860, 5.10]
 # the enable's window, over its top, so the trip needs no hysteresis there (the controller's fix
 # round 1 minor); the window is crossed only on the way up and down.
 plus5v_r1max_corner_v = 4.751
-plus5v_fib_r1max_corner_v = 4.769
+plus5v_fib_r1max_corner_v = 4.778
 # Brown-out residual (ruling 161 (c), kept as the controller asked): the enable's +5V trip low end,
 # 4.466 V, is under the AHCT parts' 4.5 V minimum. In a brown-out that holds +5V between 4.466 and
 # 4.5 V, U10 runs under its recommended VCC while the enable is still released. With the supply at
@@ -1121,7 +1121,7 @@ pin_map = { "1" = "P12_RAW", "2" = "N12_RAW", "3" = "P5_RAW", "4" = "AGND", "5" 
 # ground pins are checked as if one carried every return (1.76 A; 1.75 A with R324 at 43 ohm, 1.78 A with D3). [engineering judgment] the
 # fuses' 1.5x floor.
 contact_margin_floor = 1.5
-p5_contact_ma = 1148.5
+p5_contact_ma = 1108.6
 contact_plating = "Au over CuZn"
 standard = "IEC 61076-2-101"
 feeds = ["R1"]
@@ -2200,7 +2200,7 @@ feeds = ["AMD2 goal 1", "Task 5", "Task 6", "Task 18"]
 stock = "DigiKey 3028, Newark 3430 (2026-12-16)"
 
 [yageo_ac2010]
-part = "Yageo AC2010FK-0743RL: R299, R301, the HFBR-1414TZ drive resistors (ruling 159 (h))"
+part = "Yageo AC2010FK-0743RL: R301 (and R299 until Task 5b item 3 burned it), the HFBR-1414TZ drive resistors (ruling 159 (h))"
 document = "Yageo, Chip Resistor Surface Mount, AC series 0201 to 2512, Product specification V.11, 2023-11-17, 13 pp."
 document_file = "yageo-ac2010/AC_datasheet.pdf"
 document_sha256 = "dc6648aefe53a86640b032859cd1f6c2ad1e32b74cf0f795b41a0c3a654ed70c"
@@ -2344,6 +2344,10 @@ rpd_kohm = [36.0, 113.0]         # Table 1683 p.1337, IOVDD = 3.3 V: the pads' p
 # Absolute maximum (Table 1680, p.1335): a standard pin -0.5 V to IOVDD + 0.5 V; an FT pin (GPIO0-25)
 # 5.5 V "provided IOVDD is powered to 3.3 V" and 3.63 V with IOVDD at 0 V; IOVDD itself 3.63 V. The
 # datasheet gives no injection current limit: the limit is these voltages (Task 5b items 2, 4, 6).
+# Output (Table 1683, p.1336, IOVDD 3.3 V): VOH >= 2.62 V at IOH = the selected drive, 2/4/8/12 mA;
+# the pads reset to 4 mA (Table 1673, p.1331). The hub transmitter's Data In loads GPIO0 (Task 5b item 3).
+voh_min_v = 2.62
+drive_default_ma = 4.0
 vpin_abs_over_iovdd_v = 0.5
 vpin_ft_abs_max_v = 5.5
 iovdd_abs_max_v = 3.63
@@ -2688,7 +2692,8 @@ vol_max_v = 0.33
 vf_cold_add_v = 0.05
 p5v_fib_min_v = 4.75
 p5v_fib_max_v = 5.25
-v_ih_hct_v = 2.0                 # p.7: HUB_RX (3.3 V through 470 ohm) and the RP2350's VOH
+v_ih_hct_v = 2.0                 # p.7: HUB_RX (the AFBR-2624Z's VOH since Task 5b) and the RP2350's VOH
+v_il_hct_v = 0.8                 # p.7, VCC 4.5-5.5 V, -40..85 C (Task 5b item 3: the AFBR-2624Z's VOL 0.4 V)
 rp2350_voh_min_v = 2.62          # RP2350 datasheet p.1336, IOVDD 3.3 V
 # Firmware and hub obligations (ruling 159 (r)): the MCU toggles MCU_HEARTBEAT (GPIO6) with
 # rising edges no further apart than heartbeat_gap_max_ms, from its main loop and only while it
@@ -2843,6 +2848,8 @@ feeds = ["ruling 159 (p)", "Task 6"]
 #   U92-U94, U96, U97      31.0 / 50.0   five fitted HFBR-2412TZ, [hfbr_2412tz] iccl_typ_ma, iccl_max_ma
 #                                        (U95 is DNP; fitted, it adds 6.2 / 10.0)
 #   +5V_FIB total        408.96 / 546.81
+# Task 5b item 3 (ruling 162 (d)): R303, U84 and U86 are gone with the hub's HFBR parts; the hub's
+# AFBR pair draws from +3V3_FIB. The live figures are [plus5v_fib_budget]'s.
 # Fix round 1 (ruling 160 (j)), not in the totals (Task 6 owns them): U104's IQ (0.016 mA max,
 # [tps22918]) and the +5V_FIB divider at 10.7k/7.87k (0.28 mA at 5.25 V, was 12.7k/10.0k, 0.23 mA).
 p3v3_fib_typ_ma = 35.12
@@ -2994,8 +3001,12 @@ feeds = ["Task 6", "ruling 161"]
 #               typ (5.0 - 1.70) / 43 (5.075 V before ruling 161 (l)). The reward's (U101, through U104's switch) likewise, with R324's 39 ohm (ruling 161 (m)), plus
 #               U104's IQ 16 uA.
 #   pull-ups:   the rail's maximum over R at -1 %, drawn only while the line is held low; typical
-#               0, or half for a receiver's output (R303 HUB_RX; R321 JUICER_STATUS until Task 5b
-#               item 1 moved it to +3V3).
+#               0, or half for a receiver's output (R303 HUB_RX until Task 5b item 3 burned it;
+#               R321 JUICER_STATUS until Task 5b item 1 moved it to +3V3).
+#   inductors:  an L on the rail carries the ICs on its far node, at their FIB_IC_LOADS figures
+#               (Task 5b item 3: L3, L4 feed the AFBR-1624Z U109 and AFBR-2624Z U110, [afbr_1624z]
+#               and [afbr_2624z] icc_typ_ma / icc_max_ma). U78's figure adds GPIO0's HUB_TX load
+#               into R344 and Data In ([afbr_1624z] din_load_*).
 #   divider:    R329/R330, at the rail's maximum and -0.25 % ([reward_enable] divider_tol).
 #   inside:     R280 (33 ohm into U78's VREG_AVDD), R305/R306 (U90's REXT) and R308 (LINK_VALID's
 #               pull-up) are inside U78's and U90's figures.
@@ -3007,17 +3018,17 @@ regulator = "U79"
 switch = "U104"
 inside = { R280 = "U78", R305 = "U90", R306 = "U90", R308 = "U90" }
 p3v3_fib_typ_v = 3.3
-p3v3_fib_ma = { R280 = [0.000, 0.000], R283 = [0.000, 0.340], R284 = [0.000, 0.340], R285 = [0.000, 0.340], R303 = [3.616, 7.232], R314 = [0.000, 0.189], R315 = [0.000, 0.340], R316 = [0.000, 0.340], U78 = [15.517, 60.035], U80 = [0.100, 0.100], U81 = [0.100, 0.100], U82 = [5.900, 8.000], U108 = [0.010, 0.010] }
-p5v_fib_ma = { R299 = [76.744, 85.992], R301 = [76.744, 85.992], R305 = [0.000, 0.000], R306 = [0.000, 0.000], R307 = [0.000, 0.052], R308 = [0.000, 0.000], R322 = [76.744, 85.992], R329 = [0.280, 0.286], U79 = [30.243, 87.365], U80 = [8.000, 8.000], U81 = [8.000, 8.000], U82 = [8.600, 11.000], U86 = [6.200, 10.000], U90 = [0.142, 0.555], U92 = [6.200, 10.000], U93 = [6.200, 10.000], U94 = [6.200, 10.000], U95 = [6.200, 10.000], U96 = [6.200, 10.000], U97 = [6.200, 10.000], U104 = [84.631, 94.828] }
+p3v3_fib_ma = { L3 = [21.000, 31.000], L4 = [20.000, 30.000], R280 = [0.000, 0.000], R283 = [0.000, 0.340], R284 = [0.000, 0.340], R285 = [0.000, 0.340], R314 = [0.000, 0.189], R315 = [0.000, 0.340], R316 = [0.000, 0.340], U78 = [15.867, 62.445], U80 = [0.100, 0.100], U81 = [0.100, 0.100], U82 = [5.900, 8.000], U108 = [0.010, 0.010] }
+p5v_fib_ma = { R301 = [76.744, 85.992], R305 = [0.000, 0.000], R306 = [0.000, 0.000], R307 = [0.000, 0.052], R308 = [0.000, 0.000], R322 = [76.744, 85.992], R329 = [0.280, 0.286], U79 = [67.977, 143.543], U80 = [8.000, 8.000], U81 = [8.000, 8.000], U82 = [8.600, 11.000], U90 = [0.142, 0.555], U92 = [6.200, 10.000], U93 = [6.200, 10.000], U94 = [6.200, 10.000], U95 = [6.200, 10.000], U96 = [6.200, 10.000], U97 = [6.200, 10.000], U104 = [84.631, 94.828] }
 # Task 5b item 1 (ruling 162 (b)): U99 (MCP2221A, 12 mA), U106, R337, R338 and R321 (now on +3V3) leave
 # +3V3_FIB: 36.18 / 91.62 -> 25.23 / 77.36 mA, and U79's share of +5V_FIB falls with it.
-p3v3_fib_typ_ma = 25.24          # +3V3_FIB, the sum of p3v3_fib_ma
-p3v3_fib_max_ma = 77.37
-p5v_fib_typ_ma = 413.53          # +5V_FIB, the sum of p5v_fib_ma (U79 carries +3V3_FIB); 416.58 with R324 at 43 ohm, 423.56 at 5.075 V typical
-p5v_fib_max_ma = 538.06          # 543.48 with R324 at 43 ohm (ruling 161 (m))
+p3v3_fib_typ_ma = 62.98          # +3V3_FIB, the sum of p3v3_fib_ma
+p3v3_fib_max_ma = 133.54
+p5v_fib_typ_ma = 368.32          # +5V_FIB, the sum of p5v_fib_ma (U79 carries +3V3_FIB); 416.58 with R324 at 43 ohm, 423.56 at 5.075 V typical
+p5v_fib_max_ma = 498.25          # 543.48 with R324 at 43 ohm (ruling 161 (m))
 # F6 (1206L110THYR, the F4 part): 0.965 A at 35 C ([plus5v_budget]'s interpolation).
 f6_margin_floor = 1.5            # the board's floor for every fuse
-f6_margin = 1.793               # 0.965 / 0.53806
+f6_margin = 1.937               # 0.965 / 0.49825
 # With the fiber branch off, the RP2350's fail-safe pads on I2C may lower the bus's high level by
 # at most this [engineering judgment]; 2 x 1 uA into 2.2k is 2.2 mV.
 i2c_leak_drop_max_mv = 10.0
@@ -3121,6 +3132,153 @@ v_dark_worst_v = 2.668           # 3.235 - 2.222k x 255 uA, against 2.0 + 0.15 =
 v_lit_margin_v = 0.30
 document = "wl-juicer docs/fiber-interface-draft.md 2.2 (9e935a2); TI SCAS298O"
 feeds = ["Task 5", "Task 5b"]
+
+[afbr_1624z]
+# Rev B three-sided Task 5b item 3 (2026-12-19, ruling 162 (d)): the hub link's transmitter, U109,
+# replacing the HFBR-1414TZ U84 (and its 43 ohm R299, AO3400A Q1 and 100k R300). Avago/Broadcom
+# AV02-4369EN, "AFBR-16xxZ and AFBR-26x4Z/25x9Z", February 4 2014, 10 pp. (prefab
+# broadcom-afbr-1624z/AFBR-16xxZ_26x4Z.pdf). 650 nm, DC-50 MBd, 1 mm POF, Versatile Link housing.
+part = "Broadcom AFBR-1624Z (horizontal, non-inverted: logic 1 lights the LED)"
+document = "AV02-4369EN (2014-02-04)"
+document_sha256 = "a7f2adb06a275b9e02ccebbae646791cdac1dc42c0565744300765262feb4b40"
+document_file = "broadcom-afbr-1624z/AFBR-16xxZ_26x4Z.pdf"
+# p.6 Pin Description Transmitter: 1 VCCT, 2 "No physical pin", 3 VEET, 4 Data In, 5 and 8 housing
+# pins "recommended to chassis GND" (note 3: mounting and retaining); note 1: logic 1 = light on.
+pins = { VCC = "1", NC = "2", VEE = "3", DIN = "4", HOUSING = ["5", "8"] }
+vcc_v = [3.135, 3.465]           # p.8, Recommended Operating Conditions (or 4.75-5.25 V)
+vcc_abs_max_v = 6.0              # p.8
+vin_abs_over_vcc_v = 0.5         # p.8, Data Input Voltage -0.5 to VCC + 0.5
+data_rate_max_mbd = 50.0         # p.8
+# p.9, Transmitter Electrical Characteristics, -40..85 C, VCCT 3.3 V +-5 %.
+icc_typ_ma = 21.0
+icc_max_ma = 31.0
+vil_max_v = 0.8
+vih_min_v = 2.0
+cin_max_pf = 7.0
+rin_min_kohm = 2.0
+t_prop_max_ns = 30.0
+# p.9, Transmitter Optical Characteristics, 1 mm POF (note 3: after 1 m, NA 0.5).
+pn_min_dbm = -5.5
+pn_typ_dbm = -2.0
+pn_max_dbm = 2.0
+ps_off_max_dbm = -50.0
+pwd_ns = [-3.0, 3.0]             # notes 4, 5
+pwd_first_ns = [-5.0, 3.0]       # notes 5, 6
+t_rise_fall_max_ns = 5.0
+# p.7, Figure 2: Data In with a 4.7 kohm pull-down; VCC through L1 1 uH, with C3 100 nF and C1 10 uF
+# at the pin and C5 10 uF on the supply side of L1.
+data_in_pulldown = "4.7k"
+# HUB_TX's load on GPIO0 (and so on +3V3_FIB through U78's IOVDD): max 3.365 V into R344 (4.7k
+# -1 %) in parallel with RIN's 2 kohm minimum = 2.41 mA, under the pad's 4 mA default drive
+# ([rp2350] drive_default_ma); typical 3.3 V / 4.7k at half duty, 0.35 mA (RIN typical not given).
+din_load_typ_ma = 0.35
+din_load_max_ma = 2.41
+inductor = "1uH"
+local_caps = ["10uF", "100nF"]
+rail_cap = "10uF"
+# p.4 Versatile Link Printed Board Layout, horizontal module: pins 1-4 on 2.54 mm, Ø1.01 mm holes; housing
+# pins 5 and 8 7.62 mm apart and 7.62 mm from the pin row, 5 behind 4 and 8 behind 1; the housing pins'
+# line at least 1.85 mm from the PCB edge. p.3: leads 0.64 mm diameter or 0.51 mm (0.020 in) at most.
+pin_pitch_mm = 2.54
+housing_pitch_mm = 7.62
+housing_offset_mm = 7.62
+hole_dia_mm = 1.01
+lead_max_mm = 0.721              # the larger of 0.64 dia and a 0.51 mm square's diagonal, 0.721 [engineering judgment]
+edge_min_mm = 1.85               # placement: the housing pins' centres at least this far inside the board edge
+footprint = "OptoDevice:Broadcom_AFBR-16xxZ_Horizontal"
+# KiCad's footprint (KiCad 10 library) puts the housing pins 7.70 mm from the pin row, the drawing
+# 7.62: 0.08 mm, inside a 0.10 mm position tolerance [engineering judgment] against the 1.2 mm
+# hole's 0.24 mm radial clearance over a 0.721 mm lead. Its holes are 1.2 mm, the drawing's
+# 1.01 mm or larger, and no more than 0.3 mm over it [engineering judgment] (ruling 162 (d)).
+position_tol_mm = 0.10
+hole_over_max_mm = 0.30
+# p.2: wave or hand solder only ("Do not use reflow solder processes"); MSL 3 (p.8 note 6).
+soldering = "wave or hand, no reflow (p.2); MSL 3 (p.8 note 6)"
+feeds = ["Task 5b"]
+
+[afbr_2624z]
+# The hub link's receiver, U110, replacing the HFBR-2412TZ U86 (and its 470 ohm R303, 100 nF C214).
+part = "Broadcom AFBR-2624Z (horizontal, non-inverted: dark reads LOW)"
+document = "AV02-4369EN (2014-02-04)"
+document_sha256 = "a7f2adb06a275b9e02ccebbae646791cdac1dc42c0565744300765262feb4b40"
+# p.6 Pin Description Receiver: 1 Data Out, 2 VEER, 3 VCCR, 4 "No function ... recommended to signal
+# GND" (note 4), 5 and 8 housing pins.
+pins = { DOUT = "1", VEE = "2", VCC = "3", SPARE = "4", HOUSING = ["5", "8"] }
+vcc_v = [3.135, 3.465]           # p.8
+io_abs_max_ma = 10.0             # p.8, Data Output Current
+# p.10, Receiver Electrical Characteristics, -40..85 C, VCC 3.3 V +-5 % (notes 1-3: standard TTL
+# output; rise and fall with RL 50 kohm, CL 15 pF).
+icc_typ_ma = 20.0
+icc_max_ma = 30.0
+vol_max_v = 0.4
+voh_min_v = 2.5
+voh_max_over_vcc_v = 0.3         # VOH max VCCR + 0.3 V
+t_rise_fall_max_ns = 5.0
+pwd_ns = [-4.0, 4.0]             # notes 6, 7, 8, 11
+pwd_init_ns = [-5.0, 8.0]        # notes 8, 9, 11: the 1st to 3rd pulses, and every pulse under 1 MBd
+pwd_per_10m_ns = 0.1             # note 11
+t_prop_max_ns = 30.0
+t_init_max_ms = 15.0             # note 12, from VCC passing about 2.8 V
+# p.10, Receiver Optical Characteristics, 1 mm POF; note 10: "Output low for AFBR-26x4Z" off-state.
+pin_min_dbm = -22.0
+pin_max_dbm = 2.0
+pin_off_dbm = -40.0
+dark_level = 0
+inductor = "1uH"
+local_caps = ["10uF", "100nF"]
+rail_cap = "10uF"
+footprint = "OptoDevice:Broadcom_AFBR-16xxZ_Horizontal"
+feeds = ["Task 5b"]
+
+[sdr0302_1r0]
+# Figure 2's 1 uH (AV02-4369EN p.7), L3 and L4: Bourns SDR0302-1R0ML, the SDR0302 series L1 already
+# uses (prefab SDR0302-4R7ML_FIXED_IND_4.7UH_1.2A_150_MOHM.pdf, the series datasheet, REV. 11/25,
+# sha256 322191373cfe11ac...2900d70; Electrical Specifications row SDR0302-1R0ML, p.1).
+part = "Bourns SDR0302-1R0ML"
+l_uh = 1.0
+tol_pct = 20.0
+rdc_max_ohm = 0.06
+irms_a = 2.1
+isat_typ_a = 2.7
+srf_min_mhz = 125.0
+footprint = "Inductor_SMD:L_Ferrocore_DLG-0302"    # L1's
+feeds = ["Task 5b"]
+
+[hub_link_optical]
+# Task 5b item 3: the hub link's optical budget, AFBR-1624Z to AFBR-2624Z over standard 1 mm POF.
+# Budget: PN min -5.5 dBm (p.9, after 1 m) - PIN min -22 dBm (p.10) = 16.5 dB. Loss: the whole length
+# at the datasheet's worst attenuation, 0.27 dB/m (p.7 note 1, -40..85 C, 660 nm), not crediting the
+# 1 m inside PN; plus inline matings. The datasheet gives no connector or splice loss: 2 dB per
+# Versatile Link inline mating and up to 2 matings [engineering judgment], a bench item. At 5 m:
+# 1.35 + 4.0 = 5.35 dB, margin 11.15 dB over a 3 dB floor [engineering judgment]. Overload: PN max
+# +2 dBm into PIN max +2 dBm at zero length; off: PS -50 dBm under PIN_Off -40 dBm.
+length_max_m = 5.0
+pof_loss_db_per_m = 0.27
+inline_matings = 2
+mating_loss_db = 2.0
+margin_floor_db = 3.0
+margin_db = 11.15
+feeds = ["Task 5b"]
+
+[hub_link_timing]
+# Task 5b item 3: the hub link at 25 MBd, the controller's brief. The sensor hub's link format
+# (wl-xcon .superpowers/sensor-hub/link-format-v0.md line 3, read 2026-12-19) states 12.5 MBd NRZ, 8N1,
+# light = logic 1 (the idle line is lit), and asks in its open question 1 whether to go to 25 MBd
+# with 6x oversampling; the board is checked at 25 MBd, which covers 12.5 MBd. U78's PIO samples at
+# 6x from its 150 MHz system clock: 150 / (25 x 6) = 1, an integer divider. A bit is 40 ns, a sample
+# 6.67 ns. The PIO sees an edge up to one sample late and samples 3 samples after it, so 20.0 to
+# 26.7 ns after the true edge, resynchronising on every edge. The shortest pulse is 40 + Tx PWD
+# first pulse -5 + Rx PWDinit -5 - 5 m x 0.1 ns / 10 m = 29.95 ns (p.9, p.10, the first pulses, the
+# worst case), so the sample falls 3.28 ns or more inside it. Rise and fall (5 ns each) are inside
+# the PWD figures, which are measured at the 50 % threshold. A bench item: the PIO's own edge
+# detection is taken as one sample, [engineering judgment].
+line_rate_mbd = 25.0
+pio_clock_mhz = 150.0
+oversample = 6
+sample_after_edge = 3
+margin_ns = 3.28
+margin_floor_ns = 0.0
+feeds = ["Task 5b"]
 
 [mcu_status_inputs]
 # Rev B three-sided Task 5b items 2 and 6 (2026-12-19, ruling 162 (c)): three lines into U78 (RP2354A)
