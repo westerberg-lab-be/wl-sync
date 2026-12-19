@@ -60,7 +60,8 @@ Put these on the PCBWay order (its notes field, or to the engineer who reviews t
    from any other maker must carry the 0.5 A.
 10. **The external +5 V supply** must hold **4.90 to 5.10 V at the M12 inlet from 0 to at least
     1.5 A** (5.0 V ± 2 %), **with a foldback or hiccup current limit** whose average current into
-    a short is at most 1.2 A and whose knee is at most 4.0 A, the inlet contact's rating (ruling
+    a short is at most 0.8 A (1.5 times under the 1.2 A Q9's and Q10's body diodes carry
+    steadily) and whose knee is at most 4.0 A, the inlet contact's rating (ruling
     161 (m) and its fix round 1, `datasheet-params.toml` `[external_supply_5v]`). The rating is at
     the inlet: no harness drop is budgeted, so set or sense the supply so that the inlet sees 4.90
     to 5.10 V. The +5 V contact feeds two fused branches, each with a PFET for reverse-polarity

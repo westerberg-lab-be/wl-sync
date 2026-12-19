@@ -5036,8 +5036,12 @@ def _check_supply_current_limit(nodes, values, params) -> dict:
         f"[external_supply_5v] current_limit_types {sup['current_limit_types']}: a constant-current limit "
         f"under {' + '.join(sorted(fuses))}'s {i_trip:.1f} A trip holds a short, over it passes J1's "
         f"{m12['rated_current_a']} A contact")
-    assert sup["short_avg_max_a"] <= fet["steady_short_max_a"], (
-        f"a short averages up to {sup['short_avg_max_a']} A, over the PFETs' {fet['steady_short_max_a']} A steady figure")
+    # Task 5b item 0 (the controller's ruling after the Task 6 re-review): the average into a short
+    # sits short_avg_margin_floor (1.5) times under the PFETs' steady figure, not at it.
+    assert sup["short_avg_max_a"] * sup["short_avg_margin_floor"] <= fet["steady_short_max_a"] + 1e-9, (
+        f"a short averages up to {sup['short_avg_max_a']} A, under {sup['short_avg_margin_floor']}x margin "
+        f"to the PFETs' {fet['steady_short_max_a']} A steady figure")
+    assert sup["short_avg_margin_floor"] >= 1.5
     assert sup["current_limit_knee_max_a"] <= m12["rated_current_a"], (
         f"the limit's knee, {sup['current_limit_knee_max_a']} A, over J1's {m12['rated_current_a']} A contact")
     load = (params["plus5v_budget"]["rail_max_ma"] + params["plus5v_fib_budget"]["p5v_fib_max_ma"]) / 1e3
@@ -5064,7 +5068,15 @@ def test_supply_current_limit_fires_on_a_stiff_foldback(nodes, values, params):
     """A foldback that still averages 2.0 A into a short: over the PFETs' 1.2 A."""
     bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
     bad["external_supply_5v"]["short_avg_max_a"] = 2.0
-    with pytest.raises(AssertionError, match=r"averages up to 2\.0 A, over the PFETs' 1\.2 A"):
+    with pytest.raises(AssertionError, match=r"averages up to 2\.0 A, under 1\.5x margin to the PFETs' 1\.2 A"):
+        _check_supply_current_limit(nodes, values, bad)
+
+
+def test_supply_current_limit_fires_on_task_6s_1_2_a_average(nodes, values, params):
+    """Task 6's 1.2 A average: equal to the PFETs' steady figure, 1.0x (the re-review's minor (iii))."""
+    bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
+    bad["external_supply_5v"]["short_avg_max_a"] = 1.2
+    with pytest.raises(AssertionError, match=r"averages up to 1\.2 A, under 1\.5x margin"):
         _check_supply_current_limit(nodes, values, bad)
 
 

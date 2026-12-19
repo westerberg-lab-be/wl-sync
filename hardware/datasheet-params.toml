@@ -507,8 +507,12 @@ i_min_a = 1.5                    # from 0 to at least 1.5 A: [plus5v_budget] 0.6
 # exceeds the M12 inlet's 4.0 A contact rating ([m12_inlet] rated_current_a), and no short-time or
 # overload rating for the contact is on file, so that option is dropped. The limit's knee, where
 # the foldback starts, stays at or under the contact's 4.0 A.
+# Task 5b item 0 (the controller's ruling after the Task 6 re-review, minor (iii)): the average
+# into a short is at most 0.8 A, 1.5x under that 1.2 A (Task 6 had it at 1.2 A, 1.0x: at 85 C and
+# VSD's 1.5 V bound the diode would sit at TJ max).
 current_limit_types = ["foldback", "hiccup"]
-short_avg_max_a = 1.2
+short_avg_max_a = 0.8
+short_avg_margin_floor = 1.5
 current_limit_knee_max_a = 4.0
 # The two ambients (the controller's fix-round-1 ruling, recorded in ruling 161 (m)): fuse holds are
 # checked at 35 C, tests/hardware/test_netlist.py FUSE_AMBIENT_C, the box's operating ambient (the
@@ -3212,7 +3216,7 @@ en_filter_vil_rise_us = 86.5     # tests/hardware/test_booth_fiber.py recomputes
 # (+5V_FIB alone, F6 open, would fall at 17.7 V/ms; +5V alone, F4 open, at 23.0 V/ms, its faster
 # case; with D3, 642.2 mA gave 24.23 and 20.55). Statically the LED is level-held;
 # dynamically a lit LED can stay lit for up to t_kill less the trip's lead over the level at the
-# design slew after its rail passes under its level (+5V 5.68 us, +5V_FIB 5.48 us since ruling 161 (m) fix round 1, +3V3 none), and
+# design slew after its rail passes under its level (lit_tail_us: +5V 5.68 us, +5V_FIB 5.50 us since ruling 161 (m) fix round 1, +3V3 2.07 us), and
 # never more than t_kill at any slew. That extends a pulse a valid command already lit; the enable
 # never starts one (the simulation fails any dark-to-lit edge with a rail under its level). The
 # check (Task 6, fix (b)) is lag < juicer_reject_us / tail_filter_fraction_inv, half the Juicer's
@@ -3232,6 +3236,10 @@ en_filter_vil_rise_us = 86.5     # tests/hardware/test_booth_fiber.py recomputes
 # +5V) drives and which falls with +5V, so there the data path, not the enable, darkens the LED.
 t_kill_us = 6.2
 fall_slew_v_per_ms = { "+5V" = 23.0, "+5V_FIB" = 20.15, "+3V3" = 91.6 }
+# t_kill_us - (trip_v low - valid_level_v) / fall_slew, from the figures above as written (Task 5b
+# item 0; the re-review's minor (i) found the +5V_FIB figure stale at 5.48). The simulation's own
+# lag, from the unrounded trips, is 0.01-0.02 us under these.
+lit_tail_us = { "+5V" = 5.68, "+5V_FIB" = 5.50, "+3V3" = 2.07 }
 juicer_reject_us = 54.9
 tail_filter_fraction_inv = 2.0   # [engineering judgment], Task 6 fix (b)
 # The cases simulated: ramps (ms), staggers (ms), and stalls (V, held stall_hold_ms).

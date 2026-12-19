@@ -2423,6 +2423,10 @@ def _check_reward_enable_through_power_edges(nets, values, params, *, model=None
             # any slew, so the bound holds for a collapse at any rate.
             assert lag < en["juicer_reject_us"] / en["tail_filter_fraction_inv"], (
                 f"{r}: lit up to {lag:.1f} us under its level on a fall")
+            # Task 5b item 0: the lit tail the TOML states, by its own rounded figures.
+            stated = en["t_kill_us"] - (en["trip_v"][r][0] - en["valid_level_v"][r]) / en["fall_slew_v_per_ms"][r] * 1e3
+            assert abs(max(0.0, stated) - en["lit_tail_us"][r]) <= 0.01, (
+                f"[reward_enable] lit_tail_us for {r} is stale: {stated:.3f}")
             got[r] = lag
         bias = ((en["valid_v"]["+5V"][0] - en["vref_v"] - en["vref_err_mv"] / 1e3) / (model["r_bias"] * 1.01) * 1e6,
                 (en["valid_v"]["+5V"][1] - en["vref_v"] + en["vref_err_mv"] / 1e3) / (model["r_bias"] * 0.99) * 1e6)
@@ -2465,6 +2469,14 @@ def _check_reward_enable_through_power_edges(nets, values, params, *, model=None
 
 def test_reward_enable_through_power_edges(nets, values, params):
     _check_reward_enable_through_power_edges(nets, values, params)
+
+
+def test_reward_enable_fires_on_task_6s_stale_tail(nets, values, params):
+    """Task 5b item 0: the 5.48 us the comment carried after Task 6's fix round 1."""
+    bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
+    bad["reward_enable"]["lit_tail_us"] = dict(params["reward_enable"]["lit_tail_us"]) | {"+5V_FIB": 5.48}
+    with pytest.raises(AssertionError, match=r"lit_tail_us for \+5V_FIB is stale: 5\.505"):
+        _check_reward_enable_through_power_edges(nets, values, bad)
 
 
 def test_reward_enable_at_the_hot_threshold(nets, values, params):
