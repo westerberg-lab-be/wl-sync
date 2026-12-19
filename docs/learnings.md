@@ -452,3 +452,22 @@ wider than the corners. Third, an `fp_arc` keeps its sense by swapping its start
 test against angle-0 texts alone would not have seen the first. So compare the stored children
 and pcbnew's in-memory reading together. Use a synthetic footprint for what the real parts lack
 (tests/hardware/test_underside_mount.py).
+
+## Two rows of connectors do not shorten the edge (rev B three-sided, task 8, 2026-12-19)
+
+The plan's hope was that putting the MDR68s under the board would let them overlap the
+top-side BNCs and the DB37, and so shorten the rack edge. A search over orders and sides with a
+holes-only rule (no hole within the hole-to-hole clearance of another) found 375.5 mm, and 442.7
+mm in the order the grounds allow. Neither is buildable. The best came from a BNC standing over
+an underside MDR68's boardlock. Three things stop it, and the hole rule sees none of them.
+First, a top part and an underside part share one edge datum (M-9), so their through-hole
+fields share the same 2 to 16 mm of board. Second, a through-hole tail does not stop at the
+board: an MDR68's tails are 3.40 mm below its seating plane (MH 3700-0121-01), so through 1.6
+mm they stand 1.8 mm out of the other face, under the other side's body. Third, on the panel,
+an underside MDR68's opening and jacksocket holes sit at the height of a top BNC window's
+lower margin, 3.7 mm below the board's top. With the tails kept from under the other side's
+body, the same search gave 467.9 to 485.0 mm. With the panel's web added, an MDR68-to-BNC
+adjacency is 43.5 mm, against 39.3 on the board alone. A second row relieves the panel's height,
+not the board's edge. The edge came down only by moving connectors to a fourth side. Check
+any "overlap them on the other side" layout against the other side's bodies and the panel,
+not just the holes.

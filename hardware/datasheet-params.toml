@@ -944,6 +944,12 @@ boardlock_row = 2
 document_sha256 = "f24b828f45cdde79cb6dd388e46944955b4a44acc3b11229067096e6544f0d27"
 document_file = "MH_3700-0121-01.pdf (MH Connectors 3700-0121-01 REV 3.0, 03-27-15); not in this repository"
 body_height_mm = 9.10
+# Front view (rev B three-sided task 8, 2026-12-19): the tails stand 3.40 +- 0.3 mm below the
+# seating plane. Through the 1.6 mm board they reach 1.80 mm (2.10 at the tolerance) past the
+# other face, so an underside MDR68's tails stand up into the top side's band, and a top part's
+# into the underside's (ruling 164 (b)).
+tail_below_seating_mm = 3.40
+tail_below_seating_tol_mm = 0.3
 panel_thread = "#2-56, 2 places"
 contact_current_rating_a = 0.5   # NOT the 3 A distributors list
 dielectric_withstanding_vac = 500.0
@@ -3362,6 +3368,43 @@ mating_loss_db = 2.0
 margin_floor_db = 3.0
 margin_db = 11.15
 feeds = ["Task 5b"]
+
+[versatile_link_an1035]
+# Rev B three-sided Task 8 (2026-12-19, ruling 169 (g)): the Versatile Link family's application
+# note, for the booth panel's cut-out. Broadcom AV02-0730EN, "Versatile Link Family, Application
+# Note 1035", 20 pp. (prefab broadcom-versatile-link/AV02-0730EN.pdf, outside this repository).
+document = "AV02-0730EN"
+document_sha256 = "56a32bcfe5719a30f9a0e7d479c43c7d58cdbcf27d9a672ee2645954aa11ada3"
+document_file = "broadcom-versatile-link/AV02-0730EN.pdf"
+# p.10, Mechanical Dimensions, Horizontal Package (the same figures as AV02-4369EN p.3).
+length_mm = 18.8
+width_mm = 10.16
+height_mm = 7.62
+standoff_mm = 0.64
+port_axis_above_base_mm = 4.19
+port_axis_from_side_mm = 5.08
+back_to_pin_row_mm = 2.77
+pin_row_to_housing_pins_mm = 7.62
+housing_pins_to_body_step_mm = 1.85
+clip_width_mm = 6.86
+# p.12, Recommended Printed Board Layout, Horizontal: the housing pins "1.85 (0.073) MIN." from the
+# PCB edge; holes 1.01 mm; interlocked housings drawn 7 x 2.54 across two housings.
+housing_pins_to_edge_min_mm = 1.85
+hole_dia_mm = 1.01
+# p.11 and p.12: "It's recommended to interlock (stack) not more than four ... housings together."
+interlock_max = 4
+# DERIVED: the clip's reach past the board edge with the housing pins at the minimum:
+# 18.8 - 2.77 - 7.62 - 1.85. On the KiCad footprint (housing pins at 7.70) it is 6.48.
+clip_beyond_edge_mm = 6.56
+# p.15, Mechanical characteristics of Crimp ring Connectors, retention at 25 C, min/typ (N).
+retention_duplex_latching_n = [50.0, 80.0]     # HFBR-4516Z
+retention_duplex_nonlatching_n = [7.0, 12.0]   # HFBR-4506Z
+# NOT IN THE DOCUMENT: no panel cut-out, bulkhead or panel-mount drawing; the connectors are shown
+# as photographs only (p.14, p.15). The latching styles' latch "should be aligned with the top
+# surface" of the horizontal module (p.14, p.15), so it rides above the 7.62 mm body. The booth
+# cut-out (21.32 x 10.3 mm per interlocked pair, panel-elevations.md S.4) is engineering judgment,
+# gated on a coupon fit.
+feeds = ["Task 8", "Task 16", "Task 17"]
 
 [hub_link_timing]
 # Task 5b item 3, re-cited in fix round 1. The link format is wl-xhub's

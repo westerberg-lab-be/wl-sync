@@ -645,3 +645,200 @@ IO Board's ports (about 64 mm above the floor, `floorplan.md` §6.4), the front 
 **`J19` and the right-hand plate.** `J19`'s shell holes (63.5 mm apart) are 4.65 mm from the
 window, centre to edge; rev A had 5.55. Whether `J19`'s jackposts and flange may touch the
 box at all is the builder's (DESIGN §4 item 3, `constraints.md` Open question 19).
+
+---
+
+## S. Rev B fiber panels: four sides (task 8, 2026-12-19)
+
+**This section supersedes §R for the rev B fiber board.** The board is 300.5 × 240.0 mm
+(`floorplan.md` §S, which has the arithmetic). The judgment calls are rulings 163 to 173 of
+`docs/superpowers/plans/2026-11-22-breakout-routing-rulings.md`. Positions are in the board
+frame (x right, y down). A panel seen from outside the box may be mirrored, so draw each
+panel from the board frame, not from these tables' reading order. Unchanged from §3 to §8:
+the BNC port heights (7 and 23 mm above the seating plane, M-7), the sub-plates' build (§6:
+G-10, stepped, 3.0 mm in the window with a 1.6 mm lip, nuts only), the MDR68 openings and the
+TE 786585-2 jacksockets (§8, R13), and the coupon gate for the MDR68s.
+
+**Heights.** Heights are above the board's top surface. The board stands on **16.0 mm
+standoffs** (ruling 173 (a)), so the board's top is 17.6 mm above the floor. An underside
+MDR68's opening is centred on its #2-56 axis, below the board. MH's drawing does not
+dimension that axis (§8). Taking the front view's 5.80 mm as the axis, the 53.3 × 14.0 mm
+opening spans 14.4 to 0.4 mm below the board's top. If the axis is at the body's mid-height
+instead, it spans 13.15 mm below to 0.85 mm above. The coupon settles which.
+
+### S.1 Faces
+
+| Face | Edge | Board-mounted, in order | Panel only | Thickness |
+|---|---|---|---|---|
+| **Rack** | y = 0, x increasing | `J13`, `J15`, `J17`, `J5` (`DGND`) · `J3` (B, `DGND`) · `J45` (B, NI) · `J59` (`DGND`/`AGND` shells) · `J46`, `J50`, `J43` (`INTAN`) | NI LED window; `D47`'s sight hole in the Intan plate | 3.0 |
+| **Rack-end** | x = 300.5, y increasing from the rack corner | `J36` (B) · `J58` · `J2` (B) · `J19` (`AGND`, `J19` on `ACCESIO_AGND`) | M12 inlet and ground post above `J2`; `AGND` LED window | 3.0 |
+| **Booth** | y = 240, x increasing | 11 ST (`U94`, `U95`, `U100`, `U96`, `U97`, `U101`, `U92`, `U93`, `U85`, `U113`, `U114`) · 4 Versatile Link (`U109`, `U110` \| `U111`, `U112`) | blank from x 229.5 | **2.5** (ruling 169 (f)) |
+| **Pi** | x = 0, y increasing | none | the IO Board's ports (bracketed, §6.5); the `DGND` LED window; the Pi power button (PV2F240NNM01); `J4` (PV6F240SS) | 3.0 |
+
+The camera-PC bodies, from `netlist-contract.json` (pad 1 = port A, the upper hole; pad 3 =
+port B, the lower, per R11):
+
+| Body | Upper hole (port A, pad 1) | Lower hole (port B, pad 3) | Shells |
+|---|---|---|---|
+| `J59` | `A_ACC_CAM` | `BARCODE_CAM` | port A's (pad 2) `AGND`, port B's (pad 4) `DGND` (ruling 158) |
+| `J58` | `A_MIC_CAM` | `A_MIC2_CAM` | both `AGND` |
+
+### S.2 Positions and openings
+
+**Rack** (y = 0):
+
+| Item | x | Height | Opening |
+|---|---|---|---|
+| plate A: `J13`, `J15`, `J17`, `J5` | 13.7, 31.7, 49.7, 67.7; window 3.0 to 78.4 | −3.7 to 33.7 | G-10 sub-plate (§6) |
+| `J3` (B) | 111.2 | below the board (§S, Heights) | 53.3 × 14.0, 84.55 to 137.85; jacksocket holes at 82.24 and 140.17 (§8, R13) |
+| NI LED window (`D48`) | 145.5 to 150.5 | 0 to 8.0 | clear insert |
+| `J45` (B) | 179.0 | below the board | 152.35 to 205.65; holes at 150.04 and 207.97 |
+| plate B: `J59` \| `J46`, `J50`, `J43` | 222.5 \| 241.4, 259.4, 277.4; window 211.8 to 288.1 | −3.7 to 33.7 | one G-10 sub-plate; `J59` at 18.9 mm from `J46` (ruling 164 (c)) |
+| `D47` sight hole, in plate B | 250.4 | Ø2.5, centre 1.5 | a hole in the G-10, no insert needed |
+| blank | 288.1 to 300.5 | | |
+
+The aluminium between a jacksocket hole and the next window is 1.085 mm at `J3`/plate A and
+at `J45`/plate B. §8 accepted 1.05 mm at rev B's `J3`, so **plate A's right lip and plate B's left
+lip stop at their windows and carry no screw**, as §8 already required at `J3` and `J2`. The NI
+window sits above `J45`'s left jacksocket hole with at least 3.4 mm of aluminium between
+them. If the coupon puts the MDR68 opening's top above the board's top, that window's bottom
+rises to 1.0 mm.
+
+**Why `D47` can be seen between the bodies.** `D47` sits in the 2.6 mm gap between `J46`'s and
+`J50`'s courtyards, 2.5 mm in from the edge. The two lower nuts (14.2 mm across the flats,
+turned flat to flat, axes 7 mm up and 18.0 mm apart) leave a clear strip at 1.5 mm up from
+about 5.0 to 13.0 mm off each axis. The hole at 9.0 mm is in the middle of it.
+
+**Rack-end** (x = 300.5):
+
+| Item | y | Height | Opening |
+|---|---|---|---|
+| `J36` (B) | 36.0 | below the board | 9.35 to 62.65; holes at 7.04 and 64.97 |
+| `J58` | 79.5; window 68.8 to 90.2 | −3.7 to 33.7 | G-10 sub-plate, `J58` alone |
+| `J2` (B) | 123.0 | below the board | 96.35 to 149.65; holes at 94.04 and 151.97 |
+| M12 inlet | **110.0** | **15.0** | Ø13.5 + Ø1.2 anti-rotation pin at 45° (`[m12_inlet]`) |
+| ground post | **133.0** | **15.0** | Ø8.33 double-D, 6.35 across the flats (`[binding_post_ground]`); nut inside, 124.4 to 141.6 kept clear as wrench room |
+| `J19` | 190.7 | DB37 | flange 69.32 (Würth 618037231421); shell holes at 158.95 and 222.45 |
+| `AGND` LED window (`D40`, `D41`) | 229.5 to 235.5 | 0 to 8.0 | clear insert |
+
+The inlet's flange spans 6.75 to 23.25 mm up, and the post's nut about 8.1 to 21.9. Both are
+above `J2`'s opening, whose top is at most 0.85 mm up, so the two share no height with it.
+The inlet's leads and the post's wire run inboard over `AGND` to `J1` and `J56` (ruling 166
+(c)). `J58`'s window is 1.085 mm from `J36`'s hole at 64.97 and from `J2`'s at 94.04, so its
+plate carries no lip screw at either end.
+
+**Booth** (y = 240, 2.5 mm aluminium):
+
+| Item | x | Height | Opening |
+|---|---|---|---|
+| 11 ST | 10.5, 26.8, 43.1, 59.4, 75.7, 92.0, 108.3, 124.6, 140.9, 157.2, 173.5 | axis 5.1 (`[hfbr_st_nut]`) | Ø9.8: over the 3/8-32 thread's 9.53 mm, under the washer's 10.41 mm bore (AV02-0176EN p.13) **[engineering judgment]** |
+| Versatile Link pair 1: `U109`, `U110` | 189.41, 199.57; cut-out 183.83 to 205.15 | axis 4.83 (0.64 + 4.19) | 21.32 × 10.3, from the board's top up |
+| Versatile Link pair 2: `U111`, `U112` | 213.73, 223.89; cut-out 208.15 to 229.47 | 4.83 | as pair 1; blanked (S.5) |
+| blank | 229.47 to 300.5 | | none: no copper crosses this side (AMD2) |
+
+An ST nut's corner reaches 2.23 mm below the board's top on the outer face, where nothing
+stands. The ST nuts are 16.3 mm apart, centre to centre (ruling 169 (a)).
+
+**Pi** (x = 0):
+
+| Item | y | Height | Opening |
+|---|---|---|---|
+| IO Board ports | microSD 38.75, USB-C 52.0, USB3 67.0, Ethernet 86.0; HDMI1 112.0 and HDMI0 137.0 behind blank panel | from the IO Board as bracketed, after §6.5's four measurements | |
+| `DGND` LED window (`D42`, `D43`) | 164.0 to 171.0 | 0 to 8.0 | clear insert |
+| Pi power button | **185.0** | **15.0** | Ø16.0 +0.2/−0 (`[pi_power_button]`) |
+| `J4` | **213.0** | **15.0** | Ø16 |
+
+The buttons are 28 mm apart, for rev B's unsourced M16 panel nuts (§R.2). At 15.0 mm up their
+18.00 mm bezels span 6 to 24 mm above the board. No BNC plate is on this panel, so they no
+longer have to clear 33.7 mm.
+
+### S.3 The G-10 windows at `J58` and `J59`
+
+`J58`'s and `J59`'s shells are threaded bushings, like every dual BNC's (§6). Through bare
+aluminium each bushing would touch the chassis. `J59`'s port A shell (`AGND`) and port B
+shell (`DGND`) would then be joined through the panel, ending the separation ruling 158 built
+the part for. `J58`'s `AGND` shells would be bonded to the chassis, a second `AGND` path
+beside `NT1`'s (G-1, G-3). So **both sit in G-10 sub-plate windows**: `J59` on plate B with
+the Intan bodies, and `J58` on a plate of its own on the rack-end. Each bushing then keeps
+§6's 4.3 mm to the window's metal through the plate and 2.5 mm from its nut's corner over
+the plate's face. On plate B, `J59` is 18.9 mm from `J46`, so its nuts' corners keep B-7's
+2.5 mm from `J46`'s `INTAN_GND` nuts over the G-10 (ruling 164 (c)). Between `J59`'s own two
+nuts, `AGND` to `DGND`, the gap is the part's own: the 16.0 mm port pitch, flats turned
+together, 1.8 mm apart. Ruling 158 accepted that with the part.
+
+**Straps.** Each plate keeps §6's strap point for uniformity, and **none may be strapped**.
+Plate A would add a second `DGND`-to-chassis bond (G-3, G-5). Plate B would bond
+`INTAN_GND` and `J59`'s two grounds to the chassis. `J58`'s would bond `AGND` to the chassis.
+The rig-signal plate, the only one §6 allowed to be strapped, is gone with `J20` to `J29`.
+
+### S.4 The booth wall and the Versatile Link cut-out
+
+**Wall: 2.5 mm aluminium, the whole booth panel** (ruling 169 (f)). The ST thread is 5.1
+mm long, and the HFBR-4411Z kit allows a 2.8 mm wall (AV02-0176EN p.4). 2.5 + 0.46 (washer)
++ 1.65 (nut) = 4.61 mm, leaving 0.49 mm of thread. Counterbores in a 3.0 mm panel would leave
+1.3 mm lands between Ø15 seats at 16.3 mm pitch, 11 times.
+
+**The Versatile Link cut-out, from AN1035** (Broadcom AV02-0730EN, "Versatile Link Family,
+Application Note 1035", 20 pp., sha256 `56a32bcf…ada3`, `[versatile_link_an1035]`):
+
+- **What it gives.** p.10, the horizontal module: 18.8 mm long, 10.16 wide, 7.62 tall over a
+  0.64 mm standoff; the port axis 4.19 mm above the body's base and 5.08 from its side; the
+  back face 2.77 mm to the pin row, the housing pins 7.62 mm behind the pin row, and 1.85 mm
+  from them to the body's step, where the clip begins; the clip arms 6.86 mm across. p.12:
+  the housing pins at least 1.85 mm from the PCB edge, holes Ø1.01 mm, and the interlocked
+  layout (7 × 2.54 across two housings). p.11 and p.12: stack no more than four. p.15: the
+  connectors' retention, the duplex latching HFBR-4516Z 50 N minimum at 25 °C.
+- **The clip's reach past the board edge**, with the housing pins at the 1.85 mm minimum:
+  18.8 − 2.77 − 7.62 − 1.85 = **6.56 mm** (p.10 and p.12). On the KiCad footprint, whose
+  housing pins are 7.70 mm behind the pin row, it is 6.48 mm. Through the 2.5 mm wall, 4.06 mm
+  of clip stands beyond the outer face.
+- **What it does not give.** AN1035 has no panel cut-out, bulkhead or panel-mount drawing.
+  The connectors appear only as photographs (p.14 and p.15), undimensioned. The latching
+  styles' latch "should be aligned with the top surface" of the module (p.14, p.15), so
+  it rides above the 7.62 mm body.
+- **The cut-out, per interlocked pair:** the two housings' end view (2 × 10.16 = 20.32 mm
+  wide) plus 0.5 mm a side, **21.32 mm wide**, from the board's top surface (the housing
+  stands 0.64 mm above it) to **10.3 mm** above it: the housing's 8.26 mm plus 2.0 mm for a
+  latch **[engineering judgment]**. The housing touches nothing metal (S.6). No nut, no
+  plate.
+- **Gate: a coupon.** Before the booth panel is cut, fit an HFBR-4516Z and an HFBR-4506Z
+  (AN1035 p.15) to two interlocked AFBR housings on a board edge cut to the 1.85 mm minimum,
+  through a 2.5 mm aluminium coupon cut this way. Keep the cut-out that lets both seat and the
+  latch engage. Record the connector's outline at the panel's plane. The same coupon can check
+  one ST port, nut and washer in a Ø9.8 hole.
+
+### S.5 Caps and blanks (for Tasks 16 and 17)
+
+| Position | State as built | What closes it |
+|---|---|---|
+| any fitted ST port without a fiber | open receptacle | an ST receptacle cap: **L-com DSTCP-RSTADPTN** (nickel-plated brass on a lanyard; `constraints.md` §13), or Broadcom **HFBR-4120Z** ST port plug (AV02-0176EN p.13). The datasheet's own protective caps are "not meant to remain on the part for a long period" (p.14), so Task 16 confirms the plug's long-term use or takes the L-com cap |
+| `U95`, `U113`, `U114` (DNP) | Ø9.8 hole, footprint on the board, no part | a snap-in nylon hole plug for a 3/8 in (9.5 to 9.8 mm) hole in 2.5 mm sheet. A type, not a chosen part: Task 16 picks it from stock |
+| `U111`, `U112` (DNP) cut-out | 21.32 × 10.3 opening | a 1.6 mm aluminium blanking plate on the outer face, two M3 screws, which are chassis metal on chassis metal. It stays until the spares are fitted and in use |
+| `U109`, `U110` (the hub link) | always mated | none; a pulled fiber reads dark (§13) |
+
+### S.6 Optical ports and the chassis
+
+By the sub-plates' rule (§6, AMD1), the question is what metal touches the panel and which
+ground it carries:
+
+- **ST:** the parts are the plastic T option (`[hfbr_1414tz]`, `[hfbr_2412tz]`). The port is
+  plastic, pins 1, 4, 5 and 8 (on `DGND`) carry nothing (AV02-0176EN p.4), and the HFBR-4411Z
+  nut and washer touch only plastic and the panel. **Isolated, straight into the aluminium.**
+  A C (conductive) or M (metal) option would tie the port to `DGND` and bond it to the
+  chassis at every port, so **only the T option may be fitted** (ruling 170 (a)). A C or M
+  part would need a G-10 plate like the BNCs.
+- **Versatile Link:** the housing is plastic and stands in its cut-out with 0.5 mm all
+  round. Its pins 5 and 8 are on `DGND` in the contract. AV02-4369EN p.6 "recommends" them to
+  chassis ground, and this board does not do it, because the chassis meets `DGND` at `NT3`
+  only (G-3, G-5). **Isolated.**
+
+### S.7 The box
+
+Inside the panels the board is 300.5 × 240.0 mm. Outside, the panels add 3.0 (Pi) + 3.0
+(rack-end) in x and 3.0 (rack) + 2.5 (booth) in y, about 306.5 × 245.5 mm before Task 17's
+joints. Height: the board's top is 17.6 mm up. The BNC bodies' tops are at 46.85 mm. The IO
+Board's stack ends at most 28 mm above them, about 75 mm. The rack-end's inlet and post are
+under 41 mm. The Pi buttons' bezels are at most 41.6 mm. The box is free-standing, so no rack
+limit applies. The rack-facing cables leave two adjacent faces and turn the rack corner,
+and the user accepted that (ruling 163). The MDR68 cables' 76.2 mm bend radius (§8) applies
+on both rack-facing panels.
