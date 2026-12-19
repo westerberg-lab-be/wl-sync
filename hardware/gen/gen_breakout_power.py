@@ -1236,13 +1236,14 @@ def _place_rail_test_points(sch, refs):
 
 
 # Rev B three-sided Task 6 (ruling 161; AMD2 goal 8, "Bigger supply, own branch"): the fused
-# +5 V fiber branch. P5_RAW (J1 pin 3) -> F6 -> P5_FIB_FUSED -> Q9 -> +5V_FIB. F4, D3 and +5V
-# are untouched. Q9 is a P-channel MOSFET wired for reverse-polarity protection: drain toward
+# +5 V fiber branch. P5_RAW (J1 pin 3) -> F6 -> P5_FIB_FUSED -> Q9 -> +5V_FIB. (When written, F4,
+# D3 and +5V were untouched; since ruling 161 (l) Q10 stands in D3's place, _place_plus5v_pfet.)
+# Q9 is a P-channel MOSFET wired for reverse-polarity protection: drain toward
 # the supply, source toward the load, gate to DGND through R341. Its body diode (anode at the
 # drain, cathode at the source, by the datasheet's symbol) conducts the first edge of power-up
 # and then the channel turns on (VGS = -V(+5V_FIB)); a reversed supply puts the drain under
 # the source with VGS = 0, so the diode blocks and the channel stays off. Unlike D3 it is not
-# one-way once on: at power-down +5V_FIB can feed P5_RAW, and through F4/D3 the +5V loads
+# one-way once on: at power-down +5V_FIB can feed P5_RAW, and through F4/Q10 the +5V loads
 # ([reward_enable] fall_slew_v_per_ms prices that). A Schottky like D3 drops about 0.4 V, which
 # would leave +5V_FIB under the HFBR parts' 4.75 V ([external_supply_5v]).
 FIB_FUSE_REF, FIB_FUSE_VALUE = "F6", "1206L110-C"   # the F4 part, [polyfuse_1206l110thyr]
@@ -1290,7 +1291,7 @@ def _place_fiber_branch(sch, refs):
         "+5V_FIB (rev B three-sided Task 6, ruling 161): P5_RAW -> F6 (1206L110THYR, the F4 part)",
         "-> Q9 (P-channel, drain to the supply, source to the load, gate 10k to DGND: reverse-",
         "polarity protection at a few tens of mV, where an SS14 would drop ~0.4 V) -> +5V_FIB.",
-        "Q9 and Q10 (+5V, D3's place) are SQD50P04-09L. External +5 V: 5.0 V +-2 % at J1, >= 1.2 A, limit >= 4.4 A or foldback (161).",
+        "Q9 and Q10 (+5V, D3's place) are SQD50P04-09L. External +5 V: 4.90-5.10 V at J1, 0 to >= 1.5 A, foldback/hiccup limit (161).",
     ]):
         sch.text(line, X_FIB, GRID(Y_FIB + 35.56) + i * NOTE7_DY)
     refs["fib_branch"] = {"fuse": FIB_FUSE_REF, "fet": FIB_Q_REF, "gate_r": FIB_R_REF,

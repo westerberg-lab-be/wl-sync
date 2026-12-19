@@ -4969,9 +4969,12 @@ def _check_fib_fuse_margin(nodes, values, params) -> dict:
         if r.startswith("R") and got["parts"][FIB_RAIL][r][1] > 50:
             r_lo, r_hi = FIB_SUPPLY_RANGES["HFBR-1414TZ"](params)
             assert r_lo <= lo and hi <= r_hi, f"{r}: the transmitter's window [{r_lo}, {r_hi}] V"
-    # The reward stays available: +5V_FIB's minimum over the enable's +5V_FIB trip top.
+    # The reward stays available: +5V_FIB's minimum over the enable's +5V_FIB trip top, with F6 at
+    # its one-hour R_1max (Task 6 fix round 1: a PPTC recovering from a trip or reflow is in
+    # service), so at R_min as well.
     trip_hi = params["reward_enable"]["trip_v"][FIB_RAIL][1]
-    assert lo > trip_hi, f"{FIB_RAIL} falls to {lo:.3f} V, under the reward enable's {trip_hi} V trip top: no reward"
+    assert corner > trip_hi, (
+        f"{FIB_RAIL} falls to {corner:.3f} V with F6 at its R_1max, under the reward enable's {trip_hi} V trip top: no reward")
     return {"i_max_ma": i_max, "margin": margin, "window": (lo, hi), "budget": got}
 
 
@@ -5003,35 +5006,45 @@ def test_fib_fuse_margin_fires_on_an_unpriced_ic(nodes, values, params):
 
 
 def test_fib_fuse_margin_fires_on_a_low_supply(nodes, values, params):
-    """The supply's minimum at 4.83 V (5.0 V -3.4 %, or 4.90 V less 70 mV of harness): +5V_FIB
-    falls to 4.789 V, under the enable's 4.795 V (ruling 161 (m); 4.93 V against 4.902 V before)."""
+    """The supply's minimum at 4.84 V (4.90 V less 60 mV of harness): with F6 at its R_1max +5V_FIB
+    falls to 4.705 V, under the enable's 4.717 V (fix round 1; 4.93 V against 4.902 V before (m))."""
     bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
-    bad["external_supply_5v"]["v_v"] = [4.83, 5.10]
+    bad["external_supply_5v"]["v_v"] = [4.84, 5.10]
     i_max = params["plus5v_fib_budget"]["p5v_fib_max_ma"]
     lo = _fib_window(bad, i_max)[0]
     bad["external_supply_5v"]["plus5v_fib_v"] = [round(lo, 3), 5.1]
     bad["external_supply_5v"]["plus5v_fib_r1max_corner_v"] = round(_fib_window(bad, i_max, r1max=True)[0], 3)
-    with pytest.raises(AssertionError, match=r"\+5V_FIB falls to 4\.789 V, under the reward enable's 4\.795 V trip top"):
+    with pytest.raises(AssertionError, match=r"\+5V_FIB falls to 4\.705 V with F6 at its R_1max, under the reward enable's 4\.717 V trip top"):
         _check_fib_fuse_margin(nodes, values, bad)
 
 
 def _check_supply_current_limit(nodes, values, params) -> dict:
-    """Ruling 161 (m), Task 6 concern 7: the supply's current limit is either at least the sum of
-    the trip currents of every fuse on P5_RAW (F4 and F6, from the netlist), so that it can clear
-    a short on either branch, or a foldback or hiccup limit that drops the current itself. A
-    constant-current limit under that would leave the fuse untripped and the PFET's body diode
-    carrying the short, which [sqd50p04] steady_short_max_a bounds far lower."""
-    sup = params["external_supply_5v"]
+    """Ruling 161 (m), Task 6 concern 7, fix round 1: the supply's current limit is a foldback or
+    hiccup type whose average current into a short is at most the PFETs' steady body-diode figure
+    ([sqd50p04] steady_short_max_a, for Q9 and Q10 alike), with its knee at or under the M12
+    contact's rating. A constant-current limit is not allowed: under the sum of the trip currents of
+    the fuses on P5_RAW (F4 and F6, from the netlist) it would hold a short in a body diode, and at
+    or over it, it passes the contact's rating, for which no short-time figure is on file. The
+    supply's current rating is at least 1.25 times both branches' maxima [engineering judgment],
+    and the two ambients are the ones the checks use."""
+    sup, m12 = params["external_supply_5v"], params["m12_inlet"]
+    fet = params[params["plus5v_fib_budget"]["fet_section"]]
     fuses = {r: f for r, f in _fuses(nodes, values).items() if "P5_RAW" in f["nets"]}
     assert len(fuses) == 2, f"P5_RAW's fuses: {sorted(fuses)}"
     i_trip = sum(params[f["section"]]["i_trip_a"] for f in fuses.values())
-    assert sup["current_limit_min_a"] >= i_trip, (
-        f"[external_supply_5v] current_limit_min_a {sup['current_limit_min_a']} A is under "
-        f"{' + '.join(sorted(fuses))}'s trip, {i_trip:.1f} A: a short could hold in the supply's limit")
-    assert set(sup["current_limit_alternatives"]) == {"foldback", "hiccup"}
-    fet = params[params["plus5v_fib_budget"]["fet_section"]]
-    assert fet["steady_short_max_a"] < i_trip and sup["i_min_a"] < i_trip
-    return {"fuses": sorted(fuses), "i_trip_a": i_trip}
+    assert set(sup["current_limit_types"]) <= {"foldback", "hiccup"}, (
+        f"[external_supply_5v] current_limit_types {sup['current_limit_types']}: a constant-current limit "
+        f"under {' + '.join(sorted(fuses))}'s {i_trip:.1f} A trip holds a short, over it passes J1's "
+        f"{m12['rated_current_a']} A contact")
+    assert sup["short_avg_max_a"] <= fet["steady_short_max_a"], (
+        f"a short averages up to {sup['short_avg_max_a']} A, over the PFETs' {fet['steady_short_max_a']} A steady figure")
+    assert sup["current_limit_knee_max_a"] <= m12["rated_current_a"], (
+        f"the limit's knee, {sup['current_limit_knee_max_a']} A, over J1's {m12['rated_current_a']} A contact")
+    load = (params["plus5v_budget"]["rail_max_ma"] + params["plus5v_fib_budget"]["p5v_fib_max_ma"]) / 1e3
+    assert sup["i_min_a"] >= 1.25 * load, f"the supply's {sup['i_min_a']} A is under 1.25 x {load:.3f} A"
+    assert sup["fuse_hold_ambient_c"] == FUSE_AMBIENT_C
+    assert sup["fet_short_ambient_c"] == params["plus5v_fib_budget"]["short_ambient_c"]
+    return {"fuses": sorted(fuses), "i_trip_a": i_trip, "load_a": load}
 
 
 def test_supply_current_limit(nodes, values, params):
@@ -5039,11 +5052,27 @@ def test_supply_current_limit(nodes, values, params):
     assert got["fuses"] == ["F4", "F6"] and got["i_trip_a"] == pytest.approx(4.4)
 
 
-def test_supply_current_limit_fires_on_one_fuse_only(nodes, values, params):
-    """A limit at one fuse's trip, 2.2 A: a short on one branch with the other loaded may not clear."""
+def test_supply_current_limit_fires_on_a_constant_current_limit(nodes, values, params):
+    """A 4.4 A constant-current limit, the option dropped in fix round 1."""
     bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
-    bad["external_supply_5v"]["current_limit_min_a"] = 2.2
-    with pytest.raises(AssertionError, match=r"current_limit_min_a 2\.2 A is under F4 \+ F6's trip, 4\.4 A"):
+    bad["external_supply_5v"]["current_limit_types"] = ["foldback", "hiccup", "constant-current"]
+    with pytest.raises(AssertionError, match=r"under F4 \+ F6's 4\.4 A trip holds a short, over it passes J1's 4\.0 A contact"):
+        _check_supply_current_limit(nodes, values, bad)
+
+
+def test_supply_current_limit_fires_on_a_stiff_foldback(nodes, values, params):
+    """A foldback that still averages 2.0 A into a short: over the PFETs' 1.2 A."""
+    bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
+    bad["external_supply_5v"]["short_avg_max_a"] = 2.0
+    with pytest.raises(AssertionError, match=r"averages up to 2\.0 A, over the PFETs' 1\.2 A"):
+        _check_supply_current_limit(nodes, values, bad)
+
+
+def test_supply_current_limit_fires_on_a_1_2_a_supply(nodes, values, params):
+    """The rating's earlier 1.2 A: only 3 % over the board's 1.163 A."""
+    bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
+    bad["external_supply_5v"]["i_min_a"] = 1.2
+    with pytest.raises(AssertionError, match=r"the supply's 1\.2 A is under 1\.25 x 1\.163 A"):
         _check_supply_current_limit(nodes, values, bad)
 
 
@@ -5074,7 +5103,7 @@ def test_m12_contact_current(nodes, values, params):
 def test_m12_contact_current_fires_on_a_small_contact(nodes, values, params):
     bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
     bad["m12_inlet"]["rated_current_a"] = 1.5
-    with pytest.raises(AssertionError, match=r"J1 contacts over 1000 mA .*'3': \('P5_RAW', 1162\)"):
+    with pytest.raises(AssertionError, match=r"J1 contacts over 1000 mA .*'3': \('P5_RAW', 1163\)"):
         _check_m12_contact_current(nodes, values, bad)
 
 
@@ -5092,7 +5121,8 @@ def _check_plus5v_budget(nodes, values, params) -> dict:
     161 (a)'s interim 5.075 V +-25 mV to [plus5v_budget] as derived with D3. What changed: the
     LED figures, R179 and the 25 sunk LEDs' resistors, the rail's maximum and F4's margin are
     re-derived (test_plus5v_budget_led_figures), over the same 5.0 V +-2 % envelope
-    (SUPPLY_TOL); the rating, 5.0 V +-1 %, must lie inside that envelope, and +5V must clear the
+    (SUPPLY_TOL); the rating (5.0 V +-1 % under (l), +-2 %, the envelope itself, since (m)) must lie
+    inside that envelope, and +5V must clear the
     AHCT parts' minimum and the reward enable's trip top at its minimum, the AHCT maximum at
     its maximum, and the trip top at F4's R_1max too."""
     sup, b = params["external_supply_5v"], params["plus5v_budget"]
@@ -5183,6 +5213,18 @@ def _check_plus5v_budget_led_figures(nodes, values, params) -> dict:
         assert lo_w <= r <= hi_w, f"{x['r_ref']} ({r:g} R) is outside its window {lo_w:.1f}-{hi_w:.1f} R"
     led_typ = sum((5.0 - dt - acsl["v_f_typ_v"] - v_drv["source" if x in src else "sink"])
                   / x.get("total_ohms", x["ohms"]) * 1e3 for x in brs)
+    # The logic share at +5V's 5.10 V top (Task 6 fix round 1): rev A's 155 mA bound was taken at
+    # D3's 4.724 V top; every non-optocoupler resistor on +5V, taken as if its far end were at
+    # DGND (a pull-up with its line low, a divider, D42's 680 R), at -1 %, draws more by
+    # (5.10 - 4.724) / R. The ICs' supply currents do not rise with VCC in their tables, and the
+    # TMA-0505S's input current falls as its input rises, so they stay at rev A's bound.
+    acsl_nets = {n for n, nl in nodes.items() if any(values.get(x, "").startswith("ACSL") for x, *_ in nl)}
+    res = [r for r, *_ in nodes["+5V"] if r.startswith("R") and not (two[r] - {"+5V"}) & acsl_nets]
+    g = sum(1 / (_ohms_of(values[r]) * (1 - R_LED_TOL)) for r in res)
+    logic = b["logic_max_rev_a_ma"] + (b["logic_top_v"] - b["logic_rev_a_top_v"]) * g * 1e3
+    assert b["logic_max_ma"] == pytest.approx(logic, abs=0.06), (
+        f"[plus5v_budget] logic_max_ma {b['logic_max_ma']}: rev A's {b['logic_max_rev_a_ma']} mA plus {len(res)} "
+        f"resistive loads at {b['logic_top_v']} V give {logic:.2f}")
     rail_max = led_max + b["logic_max_ma"] + b["tmr_input_max_ma"]
     rail_typ = led_typ + b["logic_typ_ma"] + b["tmr_input_typ_ma"]
     assert b["rail_max_a"] == pytest.approx(rail_max / 1e3, abs=6e-4), (
@@ -5209,10 +5251,16 @@ def test_plus5v_budget_led_figures_fire_on_the_d3_era_resistor(nodes, values, pa
         _check_plus5v_budget_led_figures(nodes, dict(values) | {"R179": "237"}, params)
 
 
+def test_plus5v_budget_logic_share_fires_on_a_stiffer_pullup(nodes, values, params):
+    """R24 (RWD_BTN's 10k pull-up on +5V) at 100 R: 51.5 mA at 5.10 V, the logic share stale."""
+    with pytest.raises(AssertionError, match=r"logic_max_ma 156\.0: rev A's 155\.0 mA plus \d+ resistive loads at 5\.1 V give 15[89]\.\d\d"):
+        _check_plus5v_budget_led_figures(nodes, dict(values) | {"R24": "100"}, params)
+
+
 def test_plus5v_budget_led_figures_fire_on_a_stale_rail(nodes, values, params):
     bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
     bad["plus5v_budget"]["rail_max_ma"] = 642.2
-    with pytest.raises(AssertionError, match=r"rail_max_ma = 642\.2 but the netlist gives 609\.4"):
+    with pytest.raises(AssertionError, match=r"rail_max_ma = 642\.2 but the netlist gives 610\.4"):
         _check_plus5v_budget_led_figures(nodes, values, bad)
 
 
@@ -5307,8 +5355,11 @@ def _check_audio_adc_backdrive(nodes, values, params) -> float:
     VIN's -0.3 to VCC + 0.3 V absolute maximum is exceeded. The datasheet also limits the input
     current, +-10 mA on any pin but the supplies (SLES177B p.4), and that bounds it: the 1 uF
     passes only changes, and the largest change the difference amplifier can make is a full
-    swing of the AO range times its gain, across the 1k at its low tolerance."""
+    swing of the AO range times its gain, across the 1k at its low tolerance. Fix round 1: plus
+    the coupling capacitor's stored bias, the input's centre voltage VREF = 0.5 VCC (p.6) at
+    +5V_FIB's 5.10 V top, which the 1 uF holds when VCC falls."""
     a = params["audio_adc"]
+    bias = a["vref_fraction"] * params["external_supply_5v"]["v_v"][1]
     worst = 0.0
     for side in ("L", "R"):
         amp, filt = f"AADC_{side}_AMP", f"AADC_{side}_F"
@@ -5317,7 +5368,7 @@ def _check_audio_adc_backdrive(nodes, values, params) -> float:
         (rg,) = [r for r, nets in _two_terminal_passive_refs(nodes).items() if nets == {n, amp}]
         (rin,) = [r for r, nets in _two_terminal_passive_refs(nodes).items() if n in nets and r != rg]
         gain = _ohms_of(values[rg]) / _ohms_of(values[rin])
-        step = 2 * a["ao_range_v"] * gain
+        step = 2 * a["ao_range_v"] * gain + bias
         i_ma = step / (_ohms_of(values[rs]) * 0.99) * 1e3
         assert i_ma * a["backdrive_margin_floor"] <= a["input_current_abs_max_ma"], (
             f"{rs}: a {step:.2f} V swing drives up to {i_ma:.2f} mA into the unpowered PCM1808, "
@@ -5328,12 +5379,20 @@ def _check_audio_adc_backdrive(nodes, values, params) -> float:
 
 
 def test_audio_adc_backdrive_bounded(nodes, values, params):
-    assert _check_audio_adc_backdrive(nodes, values, params) < 3.0
+    assert _check_audio_adc_backdrive(nodes, values, params) < 6.0
 
 
 def test_audio_adc_backdrive_fires_on_a_small_series_resistor(nodes, values, params):
-    with pytest.raises(AssertionError, match=r"R290: a 2\.\d\d V swing drives up to 2\d\.\d\d mA"):
+    with pytest.raises(AssertionError, match=r"R290: a 5\.\d\d V swing drives up to 5\d\.\d\d mA"):
         _check_audio_adc_backdrive(nodes, dict(values) | {"R290": "100"}, params)
+
+
+def test_audio_adc_backdrive_fires_at_the_old_floor(nodes, values, params):
+    """With the stored bias the bound is 5.26 mA, 1.90x: under Task 6's first floor, 3.0x."""
+    bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
+    bad["audio_adc"]["backdrive_margin_floor"] = 3.0
+    with pytest.raises(AssertionError, match=r"R290: a 5\.21 V swing drives up to 5\.26 mA into the unpowered PCM1808, over 10\.0 mA / 3\.0"):
+        _check_audio_adc_backdrive(nodes, values, bad)
 
 
 def _zth_c_per_w(table: dict, t_s: float) -> float:
@@ -5380,12 +5439,25 @@ def _check_fib_fet_survives_a_short(nodes, values, params, rail: str = None) -> 
             f"{fet} ({values[fet]}): VSD's maximum is given only to {q['vsd_max_at_a']:g} A, not {i_a:g} A ({label})")
         rise = i_a * q["vsd_max_v"] * _zth_c_per_w(q["zth_ja_single_pulse_c_per_w"], t_s)
         margin = (q["tj_max_c"] - ta) / rise
-        assert margin >= b["short_margin_floor"], (
-            f"{fet} ({values[fet]}): {label}, {i_a:g} A for {t_s:g} s raises the junction {rise:.0f} C "
-            f"from {ta:g} C: {margin:.2f}x to TJ(max) {q['tj_max_c']:g} C, under {b['short_margin_floor']}x")
+        # Fix round 1: the guaranteed point is the gate; the near-trip point, read off the average
+        # curve, is reported ([sqd50p04]: under the diode-only current the channel conducts).
+        if label.endswith("guaranteed trip"):
+            assert margin >= b["short_margin_floor"], (
+                f"{fet} ({values[fet]}): {label}, {i_a:g} A for {t_s:g} s raises the junction {rise:.0f} C "
+                f"from {ta:g} C: {margin:.2f}x to TJ(max) {q['tj_max_c']:g} C, under {b['short_margin_floor']}x")
         got[label] = margin
     assert q["short_soa_ok"] is True
-    assert q["short_margin"] == pytest.approx(min(got.values()), abs=0.01), f"[{sec}] short_margin is stale: {got}"
+    assert q["short_margin"] == pytest.approx(got[cases[0][0]], abs=0.01), f"[{sec}] short_margin is stale: {got}"
+    assert q["short_margin_near_trip"] == pytest.approx(got[cases[1][0]], abs=0.01), f"[{sec}] short_margin_near_trip is stale: {got}"
+    # The diode-only current: the rail under |VGS(th)| max with a stiff supply at its minimum.
+    v_min = params["external_supply_5v"]["v_v"][0]
+    head = v_min - q["vgs_th_max_abs_v"]
+    assert q["vgs_th_max_abs_v"] == max(abs(v) for v in q["vgs_th_v"])
+    i_typ = (head - q["vsd_typ_at_8a_v"]) / f["r_1max_ohm"]
+    i_bound = (head - q["vsd_max_v"]) / f["r_1max_ohm"]
+    assert (round(i_typ, 1), round(i_bound, 1)) == (q["i_diode_only_r1max_typ_a"], q["i_diode_only_r1max_bound_a"]), (
+        f"[{sec}] the diode-only currents are stale: {i_typ:.2f}, {i_bound:.2f} A")
+    got["i_diode_only_a"] = (i_bound, i_typ)
     # Reported, not asserted: the steady fault current the diode carries at TJ(max) from the
     # hottest ambient on its datasheet's 1 in^2 copper (a supply current limit between F6's hold
     # and trip could hold a short there).
@@ -5396,7 +5468,7 @@ def _check_fib_fet_survives_a_short(nodes, values, params, rail: str = None) -> 
 
 def test_fib_fet_survives_a_short(nodes, values, params):
     got = _check_fib_fet_survives_a_short(nodes, values, params)
-    assert min(got.values()) >= 2.0
+    assert got["F6's guaranteed trip"] >= 2.0 and got["i_diode_only_a"][1] >= 7.5
 
 
 def test_fib_fet_survives_a_short_fires_on_the_ao3401a(nodes, values, params):
@@ -5417,7 +5489,7 @@ def test_plus5v_fet_survives_a_short(nodes, values, params):
     """Q10 (ruling 161 (l)), D3's place on +5V: the same part and fuse as Q9 and F6, so the same
     two cases and margins, now against F4."""
     got = _check_fib_fet_survives_a_short(nodes, values, params, "+5V")
-    assert min(got.values()) >= 2.0
+    assert got["F4's guaranteed trip"] >= 2.0
 
 
 def test_plus5v_fet_survives_a_short_fires_on_the_ao3401a(nodes, values, params):

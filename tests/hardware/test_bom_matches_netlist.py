@@ -290,3 +290,57 @@ def test_sourcing_check_fires_on_a_wholesale_re_export(raw_bom_rows):
     # existing test stays green through a re-export, which is why these exist.
     assert [r["Reference"] for r in reexported] == [r["Reference"] for r in raw_bom_rows]
     assert [r["Value"] for r in reexported] == [r["Value"] for r in raw_bom_rows]
+
+
+# --- the fab README's +5 V LED resistor values (Task 6 fix round 1, 2026-12-19) --------------
+# fab/README.md §5a goes to the assembler with the BOMs. After Q10 replaced D3 its 249 R / 237 R
+# survived there, and 237 R at R179 would drive the ACSL's LED at 16.3 mA, over its 15 mA absolute
+# maximum. The values it states must be the BOM's.
+FAB_README = HW / "fab" / "README.md"
+SUNK_LED_REFS = [f"R{n}" for n in range(122, 170, 2)] + ["R173"]
+
+
+def _bom_value_by_ref(bom_path: Path) -> dict[str, str]:
+    out = {}
+    with bom_path.open(newline="") as f:
+        for row in csv.DictReader(f):
+            for ref in _expand(row["Reference"]):
+                out[ref] = row["Value"]
+    return out
+
+
+def _check_fab_readme_led_resistors(text: str, bom: dict[str, str]) -> dict:
+    sec = text[text.index("### 5a."):]
+    sec = sec[:sec.index("\n### ", 1)] if "\n### " in sec[1:] else sec
+    flat = " ".join(sec.split())
+    m_sink = re.search(r"(\d+) through (\d+) Ω sunk", flat)
+    m_src = re.search(r"`R179`, (\d+) Ω sourced", flat)
+    m_stand = re.search(r"\*\*`R179` stands at (\d+) Ω\*\*", flat)
+    m_sunk = re.search(r"sunk LEDs at \*\*(\d+) Ω\*\*", flat)
+    assert m_sink and m_src and m_stand and m_sunk, "fab README §5a no longer states the +5 V LED resistors"
+    sunk_vals = {bom[r] for r in SUNK_LED_REFS}
+    assert len(sunk_vals) == 1, f"the sunk LED resistors carry {sorted(sunk_vals)} in the BOM"
+    (sunk,) = sunk_vals
+    assert int(m_sink.group(1)) == len(SUNK_LED_REFS)
+    for label, got in (("sunk LEDs", m_sink.group(2)), ("sunk LEDs (window)", m_sunk.group(1))):
+        assert got == sunk, f"fab README §5a gives the {label} {got} Ω, the BOM {sunk}"
+    for label, got in (("R179 (sourced)", m_src.group(1)), ("R179 (stands at)", m_stand.group(1))):
+        assert got == bom["R179"], f"fab README §5a gives {label} {got} Ω, the BOM {bom['R179']}"
+    return {"sunk": sunk, "R179": bom["R179"]}
+
+
+@pytest.mark.parametrize("bom_path", BOMS, ids=lambda p: p.name)
+def test_fab_readme_led_resistors_match_the_bom(bom_path):
+    got = _check_fab_readme_led_resistors(FAB_README.read_text(), _bom_value_by_ref(bom_path))
+    assert got == {"sunk": "301", "R179": "274"}
+
+
+def test_fab_readme_led_resistors_fire_on_the_d3_era_text():
+    """§5a as it stood before fix round 1: 249 Ω sunk, R179 237 Ω."""
+    text = FAB_README.read_text()
+    old = (text.replace("25 through 301 Ω", "25 through 249 Ω").replace("`R179`, 274 Ω", "`R179`, 237 Ω"))
+    with pytest.raises(AssertionError, match=r"gives the sunk LEDs 249 Ω, the BOM 301"):
+        _check_fab_readme_led_resistors(old, _bom_value_by_ref(BOMS[0]))
+    old = text.replace("**`R179` stands at\n274 Ω**", "**`R179` stands at\n237 Ω**")
+    with pytest.raises(AssertionError, match=r"gives R179 \(stands at\) 237 Ω, the BOM 274"):
+        _check_fab_readme_led_resistors(old, _bom_value_by_ref(BOMS[0]))

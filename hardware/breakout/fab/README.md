@@ -58,20 +58,21 @@ Put these on the PCBWay order (its notes field, or to the engineer who reviews t
    drawing, not the 3 A distributors list; `datasheet-params.toml` `[mdr68]`; N-4; rev B adds
    `D48`'s 4.4 mA, task 2). That is 57 % of the rating: no action on the order, but an MDR68
    from any other maker must carry the 0.5 A.
-10. **The external +5 V supply** must be **5.0 V ± 2 % at the M12 inlet (4.90 to 5.10 V), under
-    load, deliver at least 1.2 A, and have a current limit of at least 4.4 A or a foldback or
-    hiccup limit** (ruling 161 (m), `datasheet-params.toml` `[external_supply_5v]`). The rating
-    is at the inlet: no harness drop is budgeted, so set or sense the supply so that the inlet
-    sees 4.90 to 5.10 V. The +5 V contact feeds two fused branches, each with a PFET for
-    reverse-polarity protection: `+5V` (F4, Q10; 609 mA at rev B's 26 lit optocoupler LEDs,
-    `[plus5v_budget]`, §5a) and `+5V_FIB` (F6, Q9; 552 mA, `[plus5v_fib_budget]`). At every
-    point of the rating the reward is available: `+5V_FIB` stays at 4.859 V or more, over the
-    reward enable's 4.795 V trip top. The current limit: F4 and F6 clear a short only if the
-    supply drives them past their 2.2 A trip; a supply that holds a short at a constant
-    current between 1.2 and 4.4 A leaves the fuse untripped and Q9's or Q10's body diode
-    carrying it indefinitely, past what P-16's tab copper allows. A foldback or hiccup limit
-    removes the current itself. For up to an hour after F6 trips, or after reflow, the reward
-    can be unavailable (dark) even within ± 2 %.
+10. **The external +5 V supply** must hold **4.90 to 5.10 V at the M12 inlet from 0 to at least
+    1.5 A** (5.0 V ± 2 %), **with a foldback or hiccup current limit** whose average current into
+    a short is at most 1.2 A and whose knee is at most 4.0 A, the inlet contact's rating (ruling
+    161 (m) and its fix round 1, `datasheet-params.toml` `[external_supply_5v]`). The rating is at
+    the inlet: no harness drop is budgeted, so set or sense the supply so that the inlet sees 4.90
+    to 5.10 V. The +5 V contact feeds two fused branches, each with a PFET for reverse-polarity
+    protection: `+5V` (F4, Q10; 610 mA at rev B's 26 lit optocoupler LEDs, `[plus5v_budget]`, §5a)
+    and `+5V_FIB` (F6, Q9; 552 mA, `[plus5v_fib_budget]`). At every point of the rating the reward
+    is available, including for the hour after F6 trips or after reflow, when F6 may sit at its
+    0.210 Ω R 1max: `+5V_FIB` then stays at 4.765 V or more, over the reward enable's 4.717 V trip
+    top. Why the current limit: F4 and F6 clear a short only if the supply drives them past their
+    2.2 A trip; a constant-current limit under that leaves the fuse untripped and Q9's or Q10's
+    body diode carrying the short, past what P-16's tab copper allows, and one at or over 4.4 A
+    exceeds the inlet contact's 4.0 A, for which no short-time rating is on file. A foldback or
+    hiccup limit removes the current itself.
 11. **Two hole-to-hole spacings PCBWay's CAM may query; both are accepted** (ruling 154). Each
     is an unplated hole beside a via: 0.414 mm from `H2` (the IO Board standoff hole at
     (149.0, 77.0)) to `CAM_FRAME_THR`'s via at (150.8, 77.65), and 0.435 mm from `J45`'s boss
@@ -515,8 +516,8 @@ sourcing CSV keeps one line per value, with each line's reason.
 
 **Rotation.** Both centroids carry KiCad's rotation unchanged. The parts map marks "yes" under
 "Rotation check" each family whose rotation or polarity an assembler should confirm: SOT-23
-(the 37 BAT54SLT1G and two BAV199LT1G), SOT-223 (`U1`), TSOT-23-5 (`U4`), SMA (`D1`-`D3`,
-`D44`), the SOIC parts, the TSSOP-20 buffers, MSOP-10 (`U55`), HVSSOP-8 (`U3`), and the six
+(the 37 BAT54SLT1G and two BAV199LT1G), SOT-223 (`U1`), TSOT-23-5 (`U4`), SMA (`D1`, `D2`,
+`D44`), TO-252 (`Q9`, `Q10`), the SOIC parts, the TSSOP-20 buffers, MSOP-10 (`U55`), HVSSOP-8 (`U3`), and the six
 LEDs, whose cathode is pin 1 (§0 item 6).
 
 ### 5a. `F4`: 1206L110THYR, and the +5 V budget at 26 LEDs
@@ -527,24 +528,26 @@ orders Littelfuse 1206L110THYR on both lists** (rev B design §5, the rev-A BOM 
 approved on 2026-12-07; ruling 145): the PCBWay list kept 1206L110-C until then, and the part
 is now sold under the TH number (the datasheet's note, below).
 
-**Not re-rated** (`[plus5v_budget]`, the arithmetic in full; ruling R1). At rev B's 26 lit
-optocoupler LEDs (design §4a item 11: 24 NI and 2 Intan; 25 through 249 Ω sunk by a '541, one,
-`R179`, 237 Ω sourced), each at its best-case maximum, the LEDs draw 367.2 mA (25 × 14.09 +
-14.81 = 367.15); rev A's logic and regulator share, 155 mA, and the TMR 1-0511's input, 120 mA,
-are carried as upper bounds (rev B only removes load from them). The rail's bound is **642
-mA**. Its typical, 431 mA, is an estimate: the LEDs' 277.6 mA (25 × 10.70 + 10.14) is derived,
-but the logic share's 70 mA is rev A's 392 mA typical less 30 LEDs at this method's 10.72 mA,
-and how rev A split its 392 mA is not recorded. F4's hold at the chassis's 35 °C interpolates
-the 2022 sheet's derating row for 1206L110TH between its 20 °C (1.10 A, the rating's own "20°C
-still air") and 40 °C (0.92 A) columns: 1.10 − 0.18 × 15/20 = **0.965 A, 1.50×** the bound.
-(That sheet has no 23 °C column; the older 1206L110-C sheet's 23 °C column gave 0.973 A,
-1.52×.) Rev A's 615 mA was the same sum with its LEDs nearer typical;
-`tests/hardware/test_netlist.py` now reads the figures from the TOML. **`R179` stands at 237
-Ω**: at the rail's bound the series drop is 0.446 V worst case, which gives it 8.16 mA worst
-and 14.81 mA best, inside its 8-15 mA window (234.0-241.9 Ω). Two corners outside that method,
-reported and not designed to: at the SS14's 1 A data-sheet maximum (0.50 V instead of the 450
-mA estimate) `R179` gives 7.83 mA, and at 1206L110THYR's R 1max (0.210 Ω, up to an hour after
-reflow or a trip) 7.71 mA; both are under the 8 mA guardband and over the ACSL's 7 mA minimum.
+**Not re-rated** (`[plus5v_budget]`, the arithmetic in full; ruling R1; re-derived for rev B
+three-sided Task 6, ruling 161 (l) and (m), 2026-12-19, when `Q10`, a PFET, replaced `D3`). At
+rev B's 26 lit optocoupler LEDs (design §4a item 11: 24 NI and 2 Intan; 25 through 301 Ω sunk by
+a '541, one, `R179`, 274 Ω sourced), each at its best-case maximum, the LEDs draw 334.4 mA
+(25 × 12.81 + 14.08); the logic and regulator share, rev A's 155 mA re-derived at `+5V`'s 5.10 V
+top to 156 mA, and the TMR 1-0511's input, 120 mA, are carried as upper bounds (rev B only
+removes load from them). The rail's bound is **610 mA**. Its typical, 413 mA, is an estimate: the
+LEDs' 259.9 mA is derived, but the logic share's 70 mA is rev A's 392 mA typical less 30 LEDs at
+10.72 mA, and how rev A split its 392 mA is not recorded. F4's hold at the box's 35 °C operating
+ambient interpolates the 2022 sheet's derating row for 1206L110TH between its 20 °C (1.10 A, the
+rating's own "20°C still air") and 40 °C (0.92 A) columns: 1.10 − 0.18 × 15/20 = **0.965 A,
+1.58×** the bound. The series drop is now `F4` plus `Q10`, 0.045 V at most. **`R179` stands at
+274 Ω**: 8.51 mA worst and 14.08 mA best, inside its 8–15 mA window (257.1–291.4 Ω); the 25 sunk
+LEDs at **301 Ω** give 8.60 to 12.81 mA (window 257.1–323.6 Ω). The earlier values, 249 Ω and
+237 Ω, were sized against `D3`'s 0.4 V drop: without it they would give 15.5 and 16.3 mA, over
+the ACSL's 15 mA absolute maximum, so **do not substitute them**. A corner outside that method,
+reported and not designed to: at 1206L110THYR's R 1max (0.210 Ω, up to an hour after reflow or a
+trip) `R179` gives 8.13 mA, still over the 8 mA guardband.
+`tests/hardware/test_netlist.py` reads the figures from the TOML, and
+`test_fab_readme_led_resistors_match_the_bom` checks the values above against the BOM.
 
 What the circuit relies on in the fuse: a hold current that clears the rail's maximum at 35 °C;
 a voltage rating above +5 V; the 100 A fault current; its `R_min` (0.040 Ω), which sets the

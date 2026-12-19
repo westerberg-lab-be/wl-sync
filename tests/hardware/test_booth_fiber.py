@@ -1897,8 +1897,8 @@ def test_reward_light(nets, values, params):
 
 
 def test_reward_light_fires_on_43_ohm(nets, values, params):
-    """R324 at the other transmitters' 43 ohm: 58.2 mA at +5V_FIB's valid level, 4.65 V."""
-    with pytest.raises(AssertionError, match=r"R324 \(43\) gives 58\.\d mA at the worst corner.*\+5V_FIB at 4\.65 V"):
+    """R324 at the other transmitters' 43 ohm: 56.3 mA at +5V_FIB's valid level, 4.57 V."""
+    with pytest.raises(AssertionError, match=r"R324 \(43\) gives 56\.\d mA at the worst corner.*\+5V_FIB at 4\.57 V"):
         _check_reward_light(nets, dict(values) | {"R324": "43"}, params)
 
 
@@ -2511,12 +2511,12 @@ def test_reward_enable_fires_without_the_supervisor(nets, values, params):
 
 
 def test_reward_enable_fires_on_a_trip_under_the_valid_level(nets, values, params):
-    """+5V_FIB's divider at 13.7k / 10.7k: the enable releases at about 4.60 V, under its valid level
-    4.65 V (ruling 161 (m); 10.7k / 8.06k at 4.699 V was this control under 4.75 V)."""
-    bad = dict(values) | {"R329": "13.7k 0.1%"}
+    """+5V_FIB's divider at 10.0k / 8.06k: the enable releases at about 4.52 V, under its valid level
+    4.57 V (ruling 161 (m) fix round 1; 10.7k / 8.06k at 4.699 V was this control under 4.75 V)."""
+    bad = dict(values) | {"R330": "8.06k 0.1%"}
     p = dict(params) | {"reward_enable": dict(params["reward_enable"]) | {"trip_v": {
-        **params["reward_enable"]["trip_v"], "+5V_FIB": [4.604, 4.737]}}}
-    with pytest.raises(AssertionError, match=r"\+5V_FIB: trips as low as 4\.604 V, under its valid level"):
+        **params["reward_enable"]["trip_v"], "+5V_FIB": [4.524, 4.654]}}}
+    with pytest.raises(AssertionError, match=r"\+5V_FIB: trips as low as 4\.524 V, under its valid level"):
         _check_reward_enable_through_power_edges(nets, bad, p)
 
 
@@ -2590,7 +2590,7 @@ def test_reward_enable_fires_on_a_long_tail(nets, values, params):
 
 
 def test_reward_enable_fires_on_a_slow_kill(nets, values, params):
-    """C240 at 33 nF: the comparator's 6 mA takes about 11 us to empty it, so the kill is counted
+    """C240 at 33 nF: the comparator's 4 mA (its VOL row) takes about 16 us to empty it, so the kill is counted
     from the filter, not assumed, and exceeds t_kill_us."""
     with pytest.raises(AssertionError, match=r"the kill takes \d\d\.\d\d us, over t_kill_us"):
         _check_reward_enable_through_power_edges(nets, dict(values) | {"C240": "33nF C0G"}, params)

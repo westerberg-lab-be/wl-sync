@@ -862,10 +862,11 @@ def self_test_ac2010_land(params: dict) -> str:
 
 
 # ---------------------------------------------------------------------------
-# 8. Q9, +5V_FIB's reverse-polarity PFET (Task 6 fix before review, ruling 161 (e)): the
-#    SQD50P04-09L on KiCad's TO-252-2, against Vishay's TO-252AA outline ([sqd50p04] outline_mm)
+# 8. Q9 and Q10, +5V_FIB's and +5V's reverse-polarity PFETs (Task 6 fix before review, ruling 161
+#    (e), (l)): the SQD50P04-09L on KiCad's TO-252-2, against Vishay's TO-252AA outline
+#    ([sqd50p04] outline_mm). Fix round 1: Q10 added, and the tab pad's position checked.
 # ---------------------------------------------------------------------------
-DPAK_REFS = ("Q9",)
+DPAK_REFS = ("Q9", "Q10")
 
 
 def _dpak_pads_fit(params: dict, pads: list[Pad], where: str) -> str:
@@ -886,9 +887,21 @@ def _dpak_pads_fit(params: dict, pads: list[Pad], where: str) -> str:
     check(d.h >= o["b3_max"] and d.w >= o["d1_min"],
           f"{where}: the tab pad is {d.w:g} x {d.h:g} mm, under the tab's {o['d1_min']:g} x {o['b3_max']:g}")
     span = (d.x + d.w / 2) - (g.x - g.w / 2)
+    # The tab's position (fix round 1). With the lead tips on the lead pads' outer edge, the tab
+    # ends H from them, H in [h_min, h_max], and at least D1 of it is exposed inward of that end.
+    # The tab pad must reach the end of the longest part and cover D1 of the shortest:
+    # outer edge >= tip + H max, inner edge <= tip + H min - D1 min.
+    tip = g.x - g.w / 2
+    inner, outer = d.x - d.w / 2, d.x + d.w / 2
+    check(outer >= tip + o["h_max"] - 1e-6,
+          f"{where}: the tab pad's outer edge, {outer - tip:.2f} mm from the lead tips, is short of the tab's end at H max {o['h_max']:g} mm")
+    check(inner <= tip + o["h_min"] - o["d1_min"] + 1e-6,
+          f"{where}: the tab pad's inner edge, {inner - tip:.2f} mm from the lead tips, leaves D1 {o['d1_min']:g} mm of the "
+          f"shortest part's tab (H {o['h_min']:g} mm) uncovered: it must be at most {o['h_min'] - o['d1_min']:.2f} mm")
     check(span >= o["h_max"], f"{where}: the land spans {span:.2f} mm, under the part's {o['h_max']:g} mm H")
     return (f"SQD50P04-09L on {where} (Vishay TO-252AA 64424): leads {g.w:g} x {g.h:g} at +-{s_.y:g}, "
-            f"tab {d.w:g} x {d.h:g}, span {span:.2f} >= H {o['h_max']:g} mm.")
+            f"tab {d.w:g} x {d.h:g} from {inner - tip:.2f} to {outer - tip:.2f} mm off the lead tips "
+            f"(needs <= {o['h_min'] - o['d1_min']:.2f} and >= {o['h_max']:g}), span {span:.2f} >= H {o['h_max']:g} mm.")
 
 
 def verify_dpak_land(params: dict, footprints: dict[str, str]) -> str:
@@ -909,6 +922,34 @@ def self_test_dpak_pitch(params: dict) -> str:
         check("not +-e1/2" in str(e), f"self-test 'dpak pitch': wrong failure: {e}")
         return str(e)
     raise CheckFailure("self-test 'dpak pitch' did NOT raise -- the pitch check is vacuous")
+
+
+def _shift_tab(pads: list[Pad], dx: float) -> list[Pad]:
+    return [Pad(q.number, q.kind, q.shape, q.x + (dx if q.number == "2" or not q.numbered else 0.0), q.y, q.w, q.h, q.drill)
+            for q in pads]
+
+
+def self_test_dpak_tab_inward(params: dict) -> str:
+    """Move the tab pad (and its paste windows) 0.5 mm toward the leads: it stops short of the
+    longest part's tab end."""
+    try:
+        _dpak_pads_fit(params, _shift_tab(footprint_pad_geometry("Package_TO_SOT_SMD", "TO-252-2"), -0.5), "a tab-in copy")
+    except CheckFailure as e:
+        check("short of the tab's end" in str(e),
+              f"self-test 'dpak tab inward': wrong failure: {e}")
+        return str(e)
+    raise CheckFailure("self-test 'dpak tab inward' did NOT raise -- the tab position check is vacuous")
+
+
+def self_test_dpak_tab_outward(params: dict) -> str:
+    """Move the tab pad 1.2 mm away from the leads: the span still passes, but the shortest
+    part's exposed tab is left partly off the pad."""
+    try:
+        _dpak_pads_fit(params, _shift_tab(footprint_pad_geometry("Package_TO_SOT_SMD", "TO-252-2"), 1.2), "a tab-out copy")
+    except CheckFailure as e:
+        check("uncovered" in str(e), f"self-test 'dpak tab outward': wrong failure: {e}")
+        return str(e)
+    raise CheckFailure("self-test 'dpak tab outward' did NOT raise -- the tab's inner-edge check is vacuous")
 
 
 def main() -> int:
@@ -948,6 +989,8 @@ def main() -> int:
             self_test_hfbr_drill_moved(params),
             self_test_ac2010_land(params),
             self_test_dpak_pitch(params),
+            self_test_dpak_tab_inward(params),
+            self_test_dpak_tab_outward(params),
         ]
     except CheckFailure as e:
         print(f"FAIL: {e}", file=sys.stderr)
