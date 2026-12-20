@@ -2432,31 +2432,72 @@ def test_stage_07_arrangement_sees_a_moved_part(monkeypatch, ref, how):
         mod.fixed()
 
 
-# ---- stage 8 (task R9): the analog front ends ----------------------------------------------
+# ---- stage 8 (task R9; rev B fiber, task 11 batch 3): the analog front ends -------------
 STAGE_08_DUE = ["K-23/length", "K-23/vias"]
-_BNC_CH = ["PD1", "PD2", "AMB", "MIC", "ACC", "JOY_X", "JOY_Y", "MISC1", "MISC2", "MISC3"]
 _EYE = ["LX", "LY", "RX", "RY", "LP", "RP"]
-_MISC = ["MISC1", "MISC2", "MISC3"]
-PD_CLAMPS = ["A_PD1_CLAMP", "A_PD2_CLAMP"]
+_MISC = ["MISC2", "MISC3"]
 K23_NETS = [f"A_{m}_{s}" for m in _MISC for s in ("MID", "SHLD_MID", "DIV", "SHLD_DIV")]
-# Every net whose pads are all front-end parts (U16-U30, their series resistors, clamps,
-# feedback and divider parts, J19-J32): the BNC centres, shields and clamp nodes, the two
-# transimpedance stages, the three dividers, the microphone chain's inner nets, the six eye
-# inputs from J19 and J19's own grounds. The A_* outputs are R10's (the distribution).
-# Rev B (task 3, ruling 86; task 10): the 13 shield legs too, R225-R237, whose pads are all
-# front-end parts (a 1k from each pair's shield half to the receiver's -In): the six
-# A_EYE_*_INN and A_{AMB,ACC,JOY_X,JOY_Y,MISC1,MISC2,MISC3}_SHLD_IN.
+# Rev B fiber (ruling 189 (a)): every net between a DAC output and a receiver's or filter's
+# input. The coax side is gone (ruling 157): no BNC centre, shield, clamp or shield leg, no
+# photodiode TIA, no MISC1. What stage 8 completes now:
+# - J19's eye inputs as before: each A_EYE_*_DAC, _CLAMP and _INN, and ACCESIO_AGND/_SHELL;
+# - the hub chain (rulings 159, 172, 178): each DAC channel's output and sense (*_DACO), the
+#   gate switch's output to its filter or receiver (*_DAC), the four Sallen-Key filters on
+#   U115 (*_RCF, *_RCF_SKN, *_RCF_SKP) into AMB/ACC/JOY_X/JOY_Y's INA105s, the lever's and
+#   the button's filter nodes on U118 (*_SKN, *_SKP), the photodiodes' RC nodes at U32
+#   (A_PD1_RC1, A_PD2_RC1), and U116's two spare channels (OUT on SENSEP);
+# - the two microphone chains' inner nets (U23, U77);
+# - MISC2 and MISC3's dividers (K-23).
+_HUB = ["MIC", "MIC2", "ACC", "JOY_X", "AMB", "JOY_Y", "PD1", "PD2", "LEVER", "BUTTON"]
+_RCF = ["AMB", "ACC", "JOY_X", "JOY_Y"]
+_MIC_INT = ["DA", "DAN", "DAP", "S1", "S1_SKN", "S1_SKP", "SKN", "SKP", "SPARE_FB"]
 STAGE_08_COMPLETE = sorted(
-    [f"A_{c}_{s}" for c in _BNC_CH for s in ("RAW", "SHLD", "CLAMP")]
-    + K23_NETS + ["A_PD1_RAWOUT", "A_PD2_RAWOUT"]
-    + [f"A_MIC_{s}" for s in ("DA", "DAN", "DAP", "S1", "S1_SKN", "S1_SKP", "SKN", "SKP",
-                              "SPARE_FB")]
-    + [f"A_EYE_{e}_{s}" for e in _EYE for s in ("DAC", "CLAMP", "INN")]
-    + [f"A_{c}_SHLD_IN" for c in ("AMB", "ACC", "JOY_X", "JOY_Y", "MISC1", "MISC2", "MISC3")]
-    + ["ACCESIO_AGND", "ACCESIO_SHELL"])
-# touched, not complete: -12V, to the clamp diodes D23-D38 (Notes from R3, ruling M-2)
+    [f"A_EYE_{e}_{s}" for e in _EYE for s in ("DAC", "CLAMP", "INN")]
+    + ["ACCESIO_AGND", "ACCESIO_SHELL"]
+    + [f"A_{c}_{s}" for c in _HUB for s in ("DACO", "DAC")]
+    + [f"A_{c}_RCF{s}" for c in _RCF for s in ("", "_SKN", "_SKP")]
+    + [f"A_{c}_{s}" for c in ("LEVER", "BUTTON") for s in ("SKN", "SKP")]
+    + ["A_PD1_RC1", "A_PD2_RC1", "DAC2_C_SPARE", "DAC2_D_SPARE"]
+    + [f"A_{m}_{s}" for m in ("MIC", "MIC2") for s in _MIC_INT]
+    + K23_NETS)
+# touched, not complete: -12V, to the eye clamp diodes D23-D28 (Notes from R3, ruling M-2);
+# D29-D38 went with the coax side
 STAGE_08_PARTIAL = ["-12V"]
-CLAMP_DIODES = [f"D{k}" for k in range(23, 39)]
+CLAMP_DIODES = [f"D{k}" for k in range(23, 29)]
+# ruling 172 (b): the analog run keeps x >= 236 (B-7's band and 1.5 mm more inside AGND),
+# but where a DAC's own pins stand in the straddler slot; there its output joins its sense
+# east of the split (ruling 189 (b))
+LANE_X = 236.0
+DAC_REFS = ("U80", "U81", "U116")
+
+
+def lane_faults(route: dict, mod) -> list:
+    """Ruling 172 (b) and 189 (b) on stage 8's route file: [(net, layer, point)] for each A_*
+    track point or via off the lane: on a layer other than F.Cu or In2.Cu (L1, L3, each over
+    L2's AGND), or west of LANE_X, but for a DAC's own outputs (*_DACO) in its column (its
+    pads' box, 2.6 mm north and south, east of the split)."""
+    pl = mod.placed
+    boxes = []
+    for u in DAC_REFS:
+        ps = [pl.box(f"{q.ref}.{q.num}") for q in pl.pads_of(u)]
+        boxes.append((232.0, min(b[1] for b in ps) - 2.6, LANE_X, max(b[3] for b in ps) + 2.6))
+
+    def ok(q, net):
+        return q[0] >= LANE_X - 1e-9 or (net.endswith("_DACO") and any(
+            b[0] <= q[0] <= b[2] and b[1] <= q[1] <= b[3] for b in boxes))
+    bad = []
+    for t in route["tracks"] + [f["track"] for f in route["fixed"] if "track" in f]:
+        if not t["net"].startswith("A_"):
+            continue
+        if t["layer"] not in ("F.Cu", "In2.Cu"):
+            bad.append((t["net"], t["layer"], t["pts"][0]))
+        bad += [(t["net"], t["layer"], q) for q in t["pts"] if not ok(q, t["net"])]
+    for v in route["vias"] + [f["via"] for f in route["fixed"] if "via" in f]:
+        if v["net"].startswith("A_") and not ok(v["at"], v["net"]):
+            bad.append((v["net"], "via", v["at"]))
+    return bad
+
+
 # Every pad of the footprints named in argv[2] (comma-separated): {"REF.NUM": [x, y]}.
 PAD_AT = r"""
 import json, sys, pcbnew
@@ -2505,8 +2546,9 @@ def neg12_branches(route: dict, pads: dict) -> dict:
     out = {}
     for d in CLAMP_DIODES:
         pad = pads[f"{d}.1"]
-        todo = [i for i, (a, b, w) in enumerate(segs) if min(math.dist(a, pad),
-                                                              math.dist(b, pad)) <= 0.8]
+        # a segment ending at the pad, or passing through it (a later branch's track merged
+        # with this one's, as D25's runs through D27.1 on the fiber board)
+        todo = [i for i, (a, b, w) in enumerate(segs) if _seg_d(pad, a, b) <= 0.8]
         seen, found = set(todo), None
         while todo and found is None:
             i = todo.pop()
@@ -2528,13 +2570,11 @@ def neg12_branches(route: dict, pads: dict) -> dict:
     return out
 
 
-# K-15 (rulings 103 and 107): each receiver's shield leg runs beside its centre conductor.
-# All 13 legs (A_{AMB,ACC,JOY_X,JOY_Y,MISC1,MISC2,MISC3}_SHLD_IN and the six A_EYE_*_INN):
-# every point of the leg within K15_R of the centre's copper (track centre lines, vias) or
-# pads, so the share within is K15_SHARE; a MISC leg's divider tap, its header's pin 2 on to
-# R64/R70/R76 (the mirror twin of the centre's tap, K-23), inside the box round those two
-# pads (s08 misc_tap). And each MISC shield inside its corridor, with no bridge (ruling 107
-# retires ruling 103's).
+# K-15 (rulings 103, 107; rev B fiber ruling 189 (c)): each receiver's shield leg runs beside
+# its centre conductor. The fiber board keeps six legs, the eye inputs' A_EYE_*_INN (R225 to
+# R230 into the receiver's -In); the BNC channels' legs and shields went with the coax side
+# (ruling 157). Every point of a leg within K15_R of its centre's copper (track centre lines,
+# vias) or pads, so the share within is K15_SHARE.
 K15_R = 1.6
 K15_SHARE = 1.0
 K15_STEP = 0.02
@@ -2569,8 +2609,8 @@ def _samples(cu, net):
 
 
 def k15_faults(route: dict, mod) -> list:
-    """K-15's faults on stage 8's route file: [(net, share, bound)] for each leg (or MISC
-    shield) under its bound."""
+    """K-15's faults on stage 8's route file: [(net, share, bound)] for each eye leg under
+    its bound."""
     pl = mod.placed
     cu = route["tracks"] + [f["track"] for f in route["fixed"] if "track" in f]
     vias = route["vias"] + [f["via"] for f in route["fixed"] if "via" in f]
@@ -2587,84 +2627,58 @@ def k15_faults(route: dict, mod) -> list:
         boxes = [pl.box(f"{q.ref}.{q.num}") for n in nets for q in pl.net_pads(n)]
         return lambda q: (any(_seg_d(q, a, b) <= r for a, b in segs)
                           or any(_box_d(q, b) <= r for b in boxes))
-
-    def corridor(nets, own):
-        """s08 corridor(): a rectangle K15_R round each centre segment (ends included) and
-        a square K15_R + 1 round each of the shield's own pads."""
-        segs = [(a, b) for t in cu if t["net"] in nets for a, b in zip(t["pts"], t["pts"][1:])]
-        pads = [pl.at(f"{q.ref}.{q.num}") for q in pl.net_pads(own)]
-
-        def rect(q, a, b, r):
-            L = math.dist(a, b)
-            if L < 1e-9:
-                return abs(q[0] - a[0]) <= r and abs(q[1] - a[1]) <= r
-            ux, uy = (b[0] - a[0]) / L, (b[1] - a[1]) / L
-            t = (q[0] - a[0]) * ux + (q[1] - a[1]) * uy
-            n = -(q[0] - a[0]) * uy + (q[1] - a[1]) * ux
-            return -r <= t <= L + r and abs(n) <= r
-        r = K15_R + K15_TOL
-        return lambda q: (any(rect(q, a, b, r) for a, b in segs)
-                          or any(rect(q, c, c, r + 1.0) for c in pads))
-
-    def inside(areas):
-        bs = [(min(x for x, _ in a.polygon), min(y for _, y in a.polygon),
-               max(x for x, _ in a.polygon), max(y for _, y in a.polygon)) for a in areas]
-        return lambda q: any(_box_d(q, b) <= K15_TOL for b in bs)
-    legs = {f"A_{c}_SHLD_IN": [f"A_{c}_RAW", f"A_{c}_CLAMP"] for c in mod.LEG_CH}
-    legs.update({f"A_EYE_{e}_INN": [f"A_EYE_{e}_DAC", f"A_EYE_{e}_CLAMP"] for e in mod.EYE})
-    taps = {f"A_{c}_SHLD_IN": inside(mod.misc_tap(c)) for c in mod.MISC}
+    legs = {f"A_EYE_{e}_INN": [f"A_EYE_{e}_DAC", f"A_EYE_{e}_CLAMP"] for e in mod.EYE}
     for leg, centre in legs.items():
         nr = near(centre, K15_R + K15_TOL)
-        tap = taps.get(leg, lambda q: False)
-        got = share(leg, lambda q: nr(q) or tap(q))
+        got = share(leg, nr)
         if got < K15_SHARE - 1e-9:
             bad.append((leg, round(got, 3), K15_SHARE))
-    for c in mod.MISC:
-        cor = corridor([f"A_{c}_RAW", f"A_{c}_CLAMP"], f"A_{c}_SHLD")
-        got = share(f"A_{c}_SHLD", cor)
-        if got < 1.0 - 1e-9:
-            bad.append((f"A_{c}_SHLD", round(got, 3), 1.0))
     return bad
 
 
 def test_stage_08_k15_legs():
-    """K-15 (rulings 103 and 107): every shield leg beside its centre conductor (a MISC leg's
-    divider tap in its box), and each MISC shield in its corridor, on the committed stage-8
-    route file; and the negative controls: one front-end leg, one eye leg and one MISC leg
-    each moved 3 mm away fail it; and the MISC leg's two parts each alone, its run (from its
-    1k's pad 2 into the header's pin 2) and its divider tap (pin 2 on to R76), moved 3 mm,
-    fail it too (task 10b's review: neither part is excused by the other's allowance)."""
+    """K-15 (rulings 103, 189 (c)): every eye leg beside its centre conductor on the committed
+    stage-8 route file; and the negative controls: two eye legs, each moved 3 mm north, off
+    the row their clamp comes in along (ruling 189 (c): the clamp enters along its receiver
+    pin's row from outside, so a leg slid along that row would stay beside it), fail it."""
     mod = stage_module(8)
     route = json.loads((REPO / "hardware/breakout/routes/stage-08.json").read_text())
     assert k15_faults(route, mod) == []
-    for leg in ("A_AMB_SHLD_IN", "A_EYE_LY_INN", "A_MISC3_SHLD_IN"):
-        moved = copy.deepcopy(route)
-        for t in moved["tracks"]:
-            if t["net"] == leg:
-                t["pts"] = [[x + 3.0, y] for x, y in t["pts"]]
-        assert [f[0] for f in k15_faults(moved, mod)] == [leg], leg
-    leg = "A_MISC3_SHLD_IN"
-    k = mod.misc_pads("MISC3")["k"]
-    kb = mod.placed.box(f"{k.ref}.{k.num}")
-
-    def on_k(t):
-        return any(kb[0] <= x <= kb[2] and kb[1] <= y <= kb[3] for x, y in t["pts"])
-    for part, pick in (("run", on_k), ("tap", lambda t: not on_k(t))):
+    for leg in ("A_EYE_LX_INN", "A_EYE_LY_INN"):
         moved = copy.deepcopy(route)
         n = 0
         for t in moved["tracks"] + [f["track"] for f in moved["fixed"] if "track" in f]:
-            if t["net"] == leg and pick(t):
-                t["pts"] = [[x + 3.0, y] for x, y in t["pts"]]
+            if t["net"] == leg:
+                t["pts"] = [[x, y - 3.0] for x, y in t["pts"]]
                 n += 1
-        assert n, part                                 # the control moved something
-        assert [f[0] for f in k15_faults(moved, mod)] == [leg], part
+        assert n, leg                                  # the control moved something
+        assert [f[0] for f in k15_faults(moved, mod)] == [leg], leg
+
+
+def test_stage_08_lane_sees_copper_off_it():
+    """Ruling 172 (b)'s lane on the committed stage-8 route file: no A_* copper off F.Cu and
+    In2.Cu, none west of x 236 but inside a DAC's box; and the controls: a hub-chain track
+    moved onto B.Cu, and one moved 6 mm west, each fail it."""
+    mod = stage_module(8)
+    route = json.loads((REPO / "hardware/breakout/routes/stage-08.json").read_text())
+    assert lane_faults(route, mod) == []
+    net = "A_AMB_RCF"
+    for how in ("layer", "west"):
+        moved = copy.deepcopy(route)
+        t = [t for t in moved["tracks"] if t["net"] == net][0]
+        if how == "layer":
+            t["layer"] = "B.Cu"
+        else:
+            t["pts"] = [[230.0, y] for _, y in t["pts"]]
+        assert {f[0] for f in lane_faults(moved, mod)} == {net}, how
 
 
 def check_stage_08(root: Path, tmp: Path, waive: str) -> dict:
-    """Stage 8's acceptance (task R9), on `root`'s board as built through any later stage.
-    Returns the judge's checks."""
+    """Stage 8's acceptance (task R9; rev B fiber, task 11 batch 3), on `root`'s board as
+    built through any later stage. Returns the judge's checks."""
     routes = root / "hardware" / "breakout" / "routes"
     mod = stage_module(8, root)
+    check_routed_on_placement(root, 8)
     assert sorted(mod.DUE) == sorted(STAGE_08_DUE)
     route = json.loads((routes / "stage-08.json").read_text())
     assert route["complete"] == STAGE_08_COMPLETE
@@ -2679,21 +2693,21 @@ def check_stage_08(root: Path, tmp: Path, waive: str) -> dict:
     assert all(t["width"] >= 0.2 - 1e-9 for t in cu)
     assert all(t["width"] >= 0.25 - 1e-9 for t in cu if t["net"].startswith("A_"))
     assert all(t["width"] >= 0.4 - 1e-9 for t in cu if t["net"] == "-12V")
-    # inner layers: In2.Cu only where N-13 leaves no outer-layer way out, J19's second row
-    # (the six eye inputs, from their pins to a via south of the first row), never In1.Cu
+    # inner layers: In2.Cu only (L3, over L2's AGND; ruling 172 (b)), never In1.Cu, In3.Cu
+    # or In4.Cu (the planes, and L4's facing layer, N-17)
     inner = [t for t in cu if t["layer"] not in ("F.Cu", "B.Cu")]
-    assert all(t["layer"] == "In2.Cu" and t["net"] in mod.INNER_NETS for t in inner), inner
-    assert all(max(q[1] for q in t["pts"]) <= mod.INNER_MAX_Y for t in inner), inner
-    # the row's bound, K-11: the summing junctions on F.Cu only, with no via
-    assert not [v for v in vias if v["net"] in PD_CLAMPS]
-    assert all(t["layer"] == "F.Cu" for t in cu if t["net"] in PD_CLAMPS)
-    assert {t["net"] for t in cu} >= set(PD_CLAMPS)
-    # the -12V branches (Notes from R3): every clamp diode's pad 1 reaches the -12V plane
+    assert all(t["layer"] == "In2.Cu" for t in inner), inner
+    # the analog run's lane (ruling 172 (b)): every A_* net on L1 or L3, east of x 236
+    assert lane_faults(route, mod) == [], lane_faults(route, mod)[:10]
+    # K-23/vias' own reading: the dividers on F.Cu with no via
+    assert not [v for v in vias if v["net"] in K23_NETS]
+    assert all(t["layer"] == "F.Cu" for t in cu if t["net"] in K23_NETS)
+    # the -12V branches (Notes from R3): every eye clamp diode's pad 1 reaches the -12V plane
     obs = json.loads(kicad(PAD_AT, str(root / BOARD_PCB), ",".join(CLAMP_DIODES))
                      .strip().splitlines()[-1])
     branches = neg12_branches(route, obs)
     assert all(branches.values()), branches
-    # K-15 (ruling 103): the shield legs beside their centre conductors
+    # K-15 (ruling 103): the eye legs beside their centre conductors
     assert k15_faults(route, mod) == [], k15_faults(route, mod)
     # the contract: nothing of stage 8's lost from the union over the stages built
     assert set(STAGE_08_DUE) <= set((routes / "due.txt").read_text().split())
@@ -2708,26 +2722,19 @@ def check_stage_08(root: Path, tmp: Path, waive: str) -> dict:
     k23 = {cl["key"]: cl for cl in checks["K-23"]["clauses"]}
     for d in STAGE_08_DUE:
         assert k23[d]["status"] == "PASS", (d, k23[d])
-        assert len(k23[d]["evidence"]) == 6, k23[d]        # all six pairs judged
-    # K-11 whole: no via, F.Cu only, no pour, and short (SHORT), on both junctions
-    k11 = {cl["key"]: cl for cl in checks["K-11"]["clauses"]}
-    assert {k: cl["status"] for k, cl in k11.items()} == {
-        "K-11/via": "PASS", "K-11/layer": "PASS", "K-11/pour": "PASS",
-        "K-11/short": "PASS"}, k11
-    short = " ".join(k11["K-11/short"]["evidence"])
-    assert all(f"{n}:" in short for n in PD_CLAMPS), short
+        assert len(k23[d]["evidence"]) == 4, k23[d]        # all four pairs judged
     return {"checks": checks}
 
 
 def test_stage_08_analog_front_ends(tmp_path):
-    """Task R9, routing-brief §3 step 8: the analog front ends (K-11 to K-23). The two
-    photodiode summing junctions on F.Cu only, short, with no via (K-11), and their guard
-    traces on the shield nets (K-12); each BNC's centre and shield from the connector to its
-    receiver (K-15, N-13's 0.6 mm); the three dividers' legs laid out symmetrically (K-23:
-    each signal-leg net within 1.0 mm of its shield-leg twin, with as many vias); the eye
-    inputs from J19; and the -12V branches to the clamp diodes D23-D38. The judge must PASS
-    the R9 row's column (K-23/length, K-23/vias). Judged on the committed board as built
-    through its latest stage, with that stage's waiver."""
+    """Task R9, routing-brief §3 step 8, re-cut for the fiber board (task 11 batch 3, ruling
+    189): the eye inputs from J19 with their clamps, shield legs (K-15) and grounds; the hub
+    chain from each DAC output through its gate switch and filter to its receiver or filter
+    input, on L1 and L3 east of x 236 (ruling 172 (b)); the microphone chains' inner nets;
+    MISC2 and MISC3's dividers laid out symmetrically (K-23: each signal-leg net within
+    1.0 mm of its shield-leg twin, with as many vias); and the -12V branches to the clamp
+    diodes D23-D28. The judge must PASS the R9 row's column (K-23/length, K-23/vias). Judged
+    on the committed board as built through its latest stage, with that stage's waiver."""
     check_stage_08(REPO, tmp_path, stage_waiver(built_through()))
 
 

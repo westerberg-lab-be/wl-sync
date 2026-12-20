@@ -800,3 +800,30 @@ stood 0.1 mm outside the L1 pour's edge and joined nothing. A count that meets i
 nothing about which items make it up. When a total is the evidence, list the items it counts,
 and write a control that removes one stage's items and expects the total to fall by exactly
 that many.
+
+## Reserve a later net's way out, and check S-8 before a driver run (rev B three-sided, task 11 stage 08, 2026-12-21)
+
+Stage 8 routes 86 nets through one dense block: three DACs, three switches, two filter ICs and
+twelve receivers. Most of its probes failed the same way. A net routed early walled the pad
+of a net routed later in the same stage: U89's photodiode output pin, U115's filter outputs,
+U24's pin 3 and its capacitor, the eye legs' 1k pads. The end-of-stage escape probe only
+names later stages' pads, and a net of the stage itself that cannot leave its pad simply
+fails. The fix that held was the probe's own tool: reserve each such pad's way out
+(`escape.ways`, an F.Cu stub to a via site) while the earlier nets are laid. Each late net
+then keeps out of every way but its own. A reservation round only the join between two
+pads (U24.3 to its capacitor) is not enough; the pair needs its way out to the rest of its
+net.
+
+The -12V plane is a tree of 3 to 4.6 mm rows, and S-8 floors every neck at 2.0 mm. One via
+of another net mid-row cuts a row under the floor. Two vias near opposite edges at the same x
+do it too, which a ban on the middle band alone does not prevent. Keep other nets' vias to
+one edge of each narrow row. Then run the judge's S-8 (`plane_necks.s8`) on a search-only
+probe before spending a driver run: the first driver run cost one because S-8 was read only
+on the built board.
+
+The second driver run cost one more for the same reason one level up. S-8 judges each
+plane contact by contact, and it passed. Stage 2's own test reads each plane's whole-pour
+neck, and it failed: two fences of vias, one across a wide -12V column and one across the
++12V strip between two -12V rows, each left a dead-end piece of plane on 1.9 mm. Both
+readings come from `plane_necks.measure()`. A probe check should read every acceptance an
+earlier stage will re-run on the new board, not only the stage's own DUE list.
