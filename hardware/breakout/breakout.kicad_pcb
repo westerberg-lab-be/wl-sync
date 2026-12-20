@@ -130464,11 +130464,11 @@
 	(footprint "Capacitor_SMD:C_0603_1608Metric"
 		(layer "F.Cu")
 		(uuid "f117b7bb-077b-5ee0-9a11-57e8adb309c2")
-		(at 150.45 13.5)
+		(at 150.45 12.7)
 		(descr "Capacitor SMD 0603 (1608 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 76, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf)")
 		(tags "capacitor")
 		(property "Reference" "C131"
-			(at 0.25 -1.5 0)
+			(at 0.25 1.65 0)
 			(layer "F.SilkS")
 			(uuid "82de1ed6-c575-5416-a679-11489ad54ced")
 			(effects
