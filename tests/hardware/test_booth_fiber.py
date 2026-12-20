@@ -1049,8 +1049,10 @@ def _settle_updates(taps: list[float], tol: float) -> int:
 def _check_joystick_latency(params, of=None) -> dict[str, float]:
     """Ruling 177 (Task 5c fix round 1): the joystick channels' target, sample instant to the
     board's DAC output settled, <= 100 us at the 99.9th percentile (wl-xhub design, e30ca1b, §5.3,
-    TARGET). The terms ([joystick_latency]): the hub's anti-alias filter's group delay (§5.3, <= 1
-    frame); the hub's conversion and readout to the frame's start ([engineering judgment]); the
+    TARGET). The terms ([joystick_latency]): the hub's conversion and readout, tick to the sample
+    in the hub's MCU (Task 5f: 10.1 us, SBAS642A p.9, wl-xhub XH-021); the ADS8588S's own
+    third-order low-pass, the joystick and lever anti-alias since wl-xhub's Task 13 (22.1 us, its
+    group delay with the cutoff 10 % low, XH-032; 19.9 us typical; no separate hub filter); the
     whole frame on the wire, CRC included, which the board needs before it may write (§8.3); the
     board's decode, CRC check and the DAC's SPI write ([engineering judgment]); the interpolator,
     from the frame sample to its settled output (`_settle_updates` x 10 us) plus up to one update
@@ -1064,7 +1066,7 @@ def _check_joystick_latency(params, of=None) -> dict[str, float]:
     for src in jl["scope"]:
         taps = [t / hr["interpolator_q15_one"] for t in hr["interpolator_taps_q15"][of[src]]]
         interp_us = _settle_updates(taps, jl["settle_tol"]) * period_us + period_us
-        terms = {"hub anti-alias": jl["hub_antialias_us"], "hub conversion": jl["hub_convert_us"],
+        terms = {"hub conversion": jl["hub_convert_us"], "ADC filter": jl["hub_adc_filter_us"],
                  "wire": jl["frame_wire_us"], "board decode": jl["board_decode_us"],
                  "interpolator": interp_us, "DAC settling": params["hub_dac"]["settling_10v_us"]}
         total = sum(terms.values())
@@ -1080,7 +1082,19 @@ def _check_joystick_latency(params, of=None) -> dict[str, float]:
 
 
 def test_joystick_latency(params):
-    _check_joystick_latency(params)
+    out = _check_joystick_latency(params)
+    jl = params["joystick_latency"]
+    assert "hub_antialias_us" not in jl, "the separate hub anti-alias filter is gone (Task 5f, wl-xhub Task 13)"
+    assert jl["hub_adc_filter_us"] >= jl["hub_adc_filter_typ_us"], "the budget carries the filter's corner, not its typical value"
+    for src in jl["scope"]:
+        assert out[src] == pytest.approx(76.0, abs=0.05), f"{src}: {out[src]:.2f} us"
+
+
+def test_joystick_latency_fires_on_a_slower_adc_filter(params):
+    """Control: an ADC filter group delay of 60 us (its cutoff about 3x low) puts the total over 100."""
+    jl = dict(params["joystick_latency"]) | {"hub_adc_filter_us": 60.0}
+    with pytest.raises(AssertionError, match=r"A_JOY_X: 1\d\d\.\d us from sample instant to DAC settled, over the 100 us target"):
+        _check_joystick_latency(dict(params) | {"joystick_latency": jl})
 
 
 def test_joystick_latency_fires_on_the_half_band(params):
@@ -1339,6 +1353,104 @@ def test_pd_flatness_fires_on_task_5bs_filter(nets, values, params):
     bad, vals = _pd_filter_as(nets, values, "rc_rc")
     with pytest.raises(AssertionError, match=r"A_PD1 \(worst corner .*\): -3\.\d\d"):
         _check_pd_flatness(bad, vals, params, taps=_interpolator_taps(params, "A_PD1"))
+
+
+def _hub_sk_corners(hp: dict) -> list[tuple[str, float, float]]:
+    """(name, f0, Q) of the hub's Sallen-Key at nominal and at each of the 16 mixed corners of its
+    parts (R1, R2 at +-r_tol, the two capacitors at +-c_tol). The table's f0 and Q are scaled by each
+    corner's ratio to the parts' nominal, so a control that changes f0 or Q moves every corner."""
+    def fq(r1, r2, c1, c2):
+        g = math.sqrt(r1 * r2 * c1 * c2)
+        return 1 / (2 * math.pi * g), g / (c2 * (r1 + r2))
+    r, c1, c2 = hp["sk_r_ohm"], hp["sk_c_out_nf"] * 1e-9, hp["sk_c_gnd_nf"] * 1e-9
+    f_nom, q_nom = fq(r, r, c1, c2)
+    out = [("hub nominal", hp["f0_hz"], hp["q"])]
+    for a, b, cc, d in itertools.product((-1, 1), repeat=4):
+        rt, ct = hp["sk_r_tol"], hp["sk_c_tol"]
+        f, q = fq(r * (1 + a * rt), r * (1 + b * rt), c1 * (1 + cc * ct), c2 * (1 + d * ct))
+        name = f"hub R1 {a:+d}, R2 {b:+d}, C_out {cc:+d}, C_gnd {d:+d}"
+        out.append((name, hp["f0_hz"] * f / f_nom, hp["q"] * q / q_nom))
+    return out
+
+
+def _hub_pd_db(hp: dict, f: float, f0: float, q: float, adc_scale: float = 1.0) -> float:
+    """The hub's photodiode path (dB, to DC): TIA pole, Sallen-Key (f0, Q), the ADC's own
+    Butterworth low-pass at its typical cutoff x `adc_scale`. [hub_pd_filter]."""
+    tia = 1 / abs(1 + 1j * f * 2 * math.pi * hp["tia_rf_ohm"] * hp["tia_cf_pf"] * 1e-12)
+    x = f / f0
+    sk = 1 / abs(1 - x * x + 1j * x / q)
+    fc = hp["adc_filter_fc_typ_hz"] * adc_scale
+    adc = 1 / math.sqrt(1 + (f / fc) ** (2 * hp["adc_filter_order"]))
+    return 20 * math.log10(tia * sk * adc)
+
+
+def _check_pd_end_to_end(nets, values, params, hub=None, adc_scale: float = 1.0, hub_corners: bool = True) -> dict:
+    """Task 5f (c): hub plus board, over 0 .. 10 kHz, within pd_flatness_limit_db of DC. The hub's
+    path ([hub_pd_filter]) times the board's (interpolator, hold and netlist filter), every board
+    corner (nominal and the filter's 16 mixed corners) against every hub corner (nominal and the
+    Sallen-Key's 16). `hub` replaces the table (the control). Returns each channel's worst point."""
+    hr = params["hub_reconstruction"]
+    hp = params["hub_pd_filter"] if hub is None else hub
+    lim = hr["pd_flatness_limit_db"]
+    hubs = _hub_sk_corners(hp) if hub_corners else _hub_sk_corners(hp)[:1]
+    out, bad = {}, []
+    for src in INTAN_SRCS:
+        parts = _filter_parts(nets, values, params, src)
+        corners = [0] + [dict(zip(parts, sg)) for sg in itertools.product((-1, 1), repeat=len(parts))]
+        band, k = hr["passband_hz"][src], hr["flat_grid_points"]
+        freqs = [band * i / k for i in range(k + 1)]
+        worst = (0.0, 0.0, "", "")
+        for corner in corners:
+            stages = _filter_stages(nets, values, params, _trace_to_ni(nets, values, src), corner)
+            board = [20 * math.log10(_interpolator(f, params, None, src) * _zoh(f, hr["dac_update_hz"]) * abs(_path_h(stages, f)))
+                     for f in freqs]
+            for name, f0, q in hubs:
+                for f, bdb in zip(freqs, board):
+                    tot = bdb + _hub_pd_db(hp, f, f0, q, adc_scale)
+                    if abs(tot) > abs(worst[0]):
+                        worst = (tot, f, _corner_name(corner) if corner else "board nominal", name)
+        if abs(worst[0]) > lim:
+            bad.append(f"{src} (worst corner {worst[2]}; {worst[3]}): {worst[0]:+.2f} dB at {worst[1] / 1e3:g} kHz, "
+                       f"outside +-{lim} dB end to end")
+        out[src] = {"worst_db": worst[0], "at_hz": worst[1], "board_corner": worst[2], "hub_corner": worst[3],
+                    "board_corners": len(corners) - 1, "hub_corners": len(hubs) - 1}
+    assert not bad, "; ".join(bad)
+    return out
+
+
+def test_pd_end_to_end(nets, values, params):
+    out = _check_pd_end_to_end(nets, values, params)
+    assert out["A_PD1"]["board_corners"] == 16 and out["A_PD1"]["hub_corners"] == 16
+    assert out["A_PD1"]["worst_db"] == pytest.approx(out["A_PD2"]["worst_db"], abs=0.001)
+    # wl-xhub's -0.56 dB (hub +0.10, board -0.66 at 10 kHz): ours is the least gain over the whole band
+    assert out["A_PD1"]["worst_db"] == pytest.approx(params["hub_pd_filter"]["xhub_end_to_end_db"], abs=0.05)
+    # and with the ADC's cutoff 10 % low, wl-xhub's -0.77 dB: still inside the limit
+    _check_pd_end_to_end(nets, values, params, adc_scale=1 - params["hub_pd_filter"]["adc_filter_fc_tol"])
+
+
+def test_hub_pd_sallen_key_parts_give_the_stated_f0_and_q(params):
+    hp = params["hub_pd_filter"]
+    g = math.sqrt(hp["sk_r_ohm"] ** 2 * hp["sk_c_out_nf"] * 1e-9 * hp["sk_c_gnd_nf"] * 1e-9)
+    f0, q = 1 / (2 * math.pi * g), g / (hp["sk_c_gnd_nf"] * 1e-9 * 2 * hp["sk_r_ohm"])
+    assert f0 == pytest.approx(hp["f0_hz"], rel=0.005), f"the parts give f0 {f0:.0f} Hz"
+    assert q == pytest.approx(hp["q"], rel=0.005), f"the parts give Q {q:.3f}"
+    tia_hz = 1 / (2 * math.pi * hp["tia_rf_ohm"] * hp["tia_cf_pf"] * 1e-12)
+    assert tia_hz == pytest.approx(88.4e3, rel=0.005)
+
+
+def test_pd_end_to_end_fires_on_a_hub_filter_at_q_half(nets, values, params):
+    """Control: the hub's Sallen-Key at Q 0.5 droops the 10 kHz point 1.5 dB on its own."""
+    hub = dict(params["hub_pd_filter"]) | {"q": 0.5}
+    with pytest.raises(AssertionError, match=r"A_PD1 \(worst corner .*\): -[12]\.\d\d dB at 10 kHz, outside"):
+        _check_pd_end_to_end(nets, values, params, hub)
+
+
+def test_pd_end_to_end_fires_on_a_hub_filter_at_12_khz(nets, values, params):
+    """Control: f0 12 kHz leaves the hub's Sallen-Key little to lift the 10 kHz point with, and the
+    ADC's roll-off and the board's droop at its worst corners (-1.09 dB there) leave it outside +-1 dB."""
+    hub = dict(params["hub_pd_filter"]) | {"f0_hz": 12000.0}
+    with pytest.raises(AssertionError, match=r"A_PD1 \(worst corner .*\)"):
+        _check_pd_end_to_end(nets, values, params, hub)
 
 
 def _group_delay_us(stages, f: float, df: float = 1.0) -> float:

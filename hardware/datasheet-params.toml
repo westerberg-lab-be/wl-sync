@@ -2715,6 +2715,37 @@ sentinel_reached_ms = { A_ACC = 4.6319, A_JOY_X = 4.6319, A_JOY_Y = 4.6319, A_AM
 acc_dc_error_mv = 2.0125
 feeds = ["Task 5b item 5", "Task 5c (ruling 174)", "firmware plan"]
 
+[hub_pd_filter]
+# Task 5f (ruling 182): the hub's own photodiode path, which sits in front of the board's: wl-xhub's
+# Task 13 (build-1 fcb8083, docs/hardware/parts.md "Photodiodes (design section 5.4)" and "Front
+# ends"; docs/asks/wl-sync.md): the TIA (180 kOhm || 10 pF, Cf was 22 pF), then a unity-gain
+# Sallen-Key (3.83 k, 3.83 k, 3.3 nF, 1 nF) of f0 22.9 kHz and Q 0.91, then the ADS8588S's own
+# third-order low-pass (19.9 us group delay at its typical cutoff, SBAS642A p.9; the cutoff is given
+# as typical only). The board's `pd_response_db` above is the board alone and stays; the end-to-end
+# test multiplies this path by the board's, at every board corner. wl-xhub reports the two together
+# at -0.56 dB at 10 kHz at the worst corners, inside ruling 176's 1 dB.
+f0_hz = 22900.0
+q = 0.91
+# The Sallen-Key's parts, for the corners (wl-xhub: 1 % resistors, 5 % capacitors): R1 = R2 = 3.83 k,
+# 3.3 nF from the junction to the output, 1 nF to AGND (C0G); f0 = 1 / (2 pi sqrt(R1 R2 C1 C2)) =
+# 22.87 kHz, Q = sqrt(R1 R2 C1 C2) / (C2 (R1 + R2)) = 0.908, which the table's two figures round.
+# The diode's 130 pF to 1 nF at the TIA's input (wl-xhub's third corner) moves only the TIA pole,
+# -0.04 dB at 10 kHz, and is not swept here.
+sk_r_ohm = 3830.0
+sk_c_out_nf = 3.3
+sk_c_gnd_nf = 1.0
+sk_r_tol = 0.01
+sk_c_tol = 0.05
+tia_rf_ohm = 180000.0
+tia_cf_pf = 10.0                 # wl-xhub's builder's change from 22 pF (TIA pole 88.4 kHz, -0.04 dB at 10 kHz)
+adc_filter_order = 3             # Butterworth: 19.9 us = 2 / (2 pi 16 kHz) and -29.2 dB at 49 kHz both follow
+adc_filter_fc_typ_hz = 16000.0
+adc_filter_fc_tol = 0.10         # the cutoff 10 % low is wl-xhub's allowance (XH-032), the same one the
+                                 # 22.1 us of [joystick_latency] carries
+xhub_end_to_end_db = -0.56       # wl-xhub's figure at 10 kHz, hub plus board, worst corner (typical ADC cutoff)
+source = "wl-xhub build-1 fcb8083: docs/hardware/parts.md, Front ends (Task 13)"
+feeds = ["Task 5f (ruling 182)", "wl-xhub XH-032"]
+
 [joystick_latency]
 # Ruling 177 (Task 5c fix round 1, the controller's ruling on the review of 3cf86c1): the joystick
 # channels' task-facing target, sample instant to the board's DAC output settled, <= 100 us at the
@@ -2724,12 +2755,17 @@ feeds = ["Task 5b item 5", "Task 5c (ruling 174)", "firmware plan"]
 # sum bounds the 99.9th percentile too; the [engineering judgment] terms are allowances a bench
 # measurement (xhub L4) replaces.
 target_us = 100.0
-hub_antialias_us = 20.0          # xhub §5.3: the hub's joystick anti-alias filter, "second order, group
-                                 # delay <= 1 frame (20 us)" -- the hub's [call], a TARGET, not measured
-hub_convert_us = 5.0             # [engineering judgment]: the hub's conversion and readout before the
-                                 # frame starts: one ADS8588S conversion at its 200 kSPS (xhub §6, TI's
-                                 # product page as xhub read it 2026-12-19; not in prefab) is <= 5 us,
-                                 # read out by PIO
+# Task 5f (ruling 182): wl-xhub's Task 13 (build-1 fcb8083, docs/asks/wl-sync.md) made the
+# ADS8588S's own third-order low-pass the joystick and lever anti-alias, so the separate 20 us hub
+# filter (xhub §5.3's second order, "group delay <= 1 frame") is gone and hub_antialias_us with it.
+hub_convert_us = 10.1            # Task 5f, was 5.0: the tick to the sample in the hub's MCU, R = 3 conversions
+                                 # a frame and the serial read during the next conversion: 6.667 us to the
+                                 # next conversion, then 3.45 us of reading (SBAS642A p.9, typical; wl-xhub
+                                 # XH-021, its ARITH)
+hub_adc_filter_us = 22.1         # Task 5f, new: the ADS8588S's filter group delay with its cutoff 10 % low
+                                 # (wl-xhub XH-032). The data sheet gives the cutoff as typical only, so the
+                                 # 10 % is wl-xhub's allowance [engineering judgment]; its test L4 measures it
+hub_adc_filter_typ_us = 19.9     # the same filter at its typical cutoff (xhub ARITH; SBAS642A p.9: 19 us)
 # Task 5d (ruling 178): link format v1.2 (wl-xhub design at 8028b95, §8.3: "9 + 2·n_ch bytes; 27
 # bytes with 9 channels ... 10.8 µs on the wire"), the lever's position as channel 8, so n_ch 9.
 # The lever and the button are in the target's scope (the lever takes the joystick's front end,
@@ -2752,9 +2788,10 @@ settle_tol = 3.05e-5             # 2 LSB of 16 bits, the DAC's own settling defi
                                  # [engineering judgment] that the interpolator is held to the same)
 interpolator_us = 20.0
 # DAC settling: [hub_dac] settling_10v_us, 8 us (p.9, the 10-V span the +-5 V range uses; the brief's
-# 7 us is p.9's 5-V span). Total: 20 + 5 + 10.8 + 5 + 20 + 8 = 68.8 us, 31.2 us inside the target
-# (Task 5d; 67.2 us with v1.1's 9.2 us frame).
-total_us = 68.8
+# 7 us is p.9's 5-V span). Total (Task 5f): 10.1 + 22.1 + 10.8 + 5 + 20 + 8 = 76.0 us, 24.0 us
+# inside the target (73.8 with the filter at its typical 19.9 us; was 68.8 with the 20 us hub filter
+# and 5 us of conversion, Task 5d; 67.2 us with v1.1's 9.2 us frame).
+total_us = 76.0
 feeds = ["Task 5c fix round 1 (ruling 177)", "Task 5d (ruling 178)", "firmware plan", "wl-xhub L4"]
 
 [lever_button]
