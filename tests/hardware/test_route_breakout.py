@@ -977,7 +977,12 @@ def check_stage_02(root: Path, tmp: Path, waive: str) -> None:
         assert [(p["zone"], p["layer"]) for p in ps] == [(mine[net], layer)], ps
         if plan_through(root) < 12:
             assert len(pieces[net]) == 1, (net, pieces[net], ps[0])
-            assert ps[0]["neck_mm"] == ">12" or ps[0]["neck_mm"] >= 2.0, ps[0]
+            # task 11 (ruling 185): from stage 4, J45's escape vias neck the NI planes (NI_GND
+            # 1.5 mm at the rack-edge strip, NI_5V 1.5), which NECK's whole-pour reading
+            # cannot excuse; S-8, asserted PASS above, judges them contact by contact, with
+            # ruling 185's floors and ruling 126's thin copper that cuts no contact off
+            if not (plan_through(root) >= 4 and net in ("NI_GND", "NI_5V")):
+                assert ps[0]["neck_mm"] == ">12" or ps[0]["neck_mm"] >= 2.0, ps[0]
         # from stage 12 a via may stand on a scrap of fill of its own (ruling 134) and dead
         # copper may hang on a thinner neck (R29); S-8 above judges both, contact by contact
     # and no piece of plane deleted unseen: with island removal off, still one piece of
@@ -1255,8 +1260,9 @@ NI_ISLAND_NETS = (["BARCODE_NI", "EVT_STROBE_NI", "NI_5V", "NI_5V_FB_FILT", "NI_
                    "RWD_CMD_NI", "RWD_DLVR_NI", "STIM_TRIG_NI"]
                   + [f"EVT_D{k}_NI" for k in range(16)])
 STAGE_04_COMPLETE = NI_ISLAND_NETS + ["ISO_5V_RTN", "OPTO_INTAN_SPARE2_OUT", "U63_VIN"]
-# routing-brief §6: each output's via on its own line, in a window 1.475 to 1.725 mm west of
-# the pin's centre (rev A's 65.80 to 66.05 for pins at x 67.525; rev B, task 9, reads the pin)
+# routing-brief §6: each output's via on its own line, in a window 1.475 to 1.725 mm outward of
+# the pin's centre, away from the side line (rev A's 65.80 to 66.05 for pins at x 67.525;
+# rev B, task 9, reads the pin; task 11: outward is east, the island's side of x = NI_X0)
 J2_WINDOW = (1.725, 1.475)
 LINE_TOL = 0.1                      # two grid cells, inside the pin's 0.6 mm pad
 
@@ -1282,33 +1288,45 @@ def j2_escapes(root: Path, route: dict) -> dict:
     pin's outer (west) end along the pin's own line, and the via (if any) that track ends
     at. "On the pin's own line" is within LINE_TOL of the pin's centre, inside its 0.6 mm
     pad: the engine's 0.05 mm grid puts the pin at y 110.905 on the line y 110.85.
-    {pin: (west end x of the on-line track, via x or None, faults)}."""
+    {pin: (outer end x of the on-line track, via x or None, faults)}. Task 11: "outer" is
+    away from the side line x = NI_X0 (east on the four-sided board: s = +1), read from
+    check_breakout_placement."""
     pins = json.loads(kicad(OPTO_OUTPUTS, str(root / BOARD_PCB)).strip().splitlines()[-1])
+    line = cbp_line(root, "U56")
     out = {}
     for key, (net, px, py) in sorted(pins.items()):
+        s = 1 if px > line else -1
         segs = [(a, b) for t in route["tracks"] if t["net"] == net and t["layer"] == "F.Cu"
                 for a, b in zip(t["pts"], t["pts"][1:])]
         faults = []
-        win = (px - J2_WINDOW[0], px - J2_WINDOW[1])
-        # the track that starts in the pad (its west half, 0.975 mm west of the centre to
+        win = sorted((px + s * J2_WINDOW[0], px + s * J2_WINDOW[1]))
+        vias = [v for v in route["vias"] if v["net"] == net
+                and -1.225 <= s * (v["at"][0] - px) <= 3.025 and abs(v["at"][1] - py) < 1.0]
+        # the track that starts in the pad (its outer half, 0.975 mm out from the centre to
         # the centre: B-13)
         on_line = [(a, b) for a, b in segs if abs(a[1] - py) <= LINE_TOL
                    and abs(b[1] - py) <= LINE_TOL
-                   and max(a[0], b[0]) >= px - 0.975 and max(a[0], b[0]) <= px + 1e-3]
+                   and -1e-3 <= min(s * (a[0] - px), s * (b[0] - px)) <= 0.975]
         if not on_line:
             out[key] = (None, None, ["no F.Cu track leaves the pin on its own line"])
             continue
-        west = min(min(a[0], b[0]) for a, b in on_line)
-        vias = [v for v in route["vias"] if v["net"] == net
-                and px - 3.025 <= v["at"][0] <= px + 1.225 and abs(v["at"][1] - py) < 1.0]
+        outer = s * max(s * c[0] for a, b in on_line for c in (a, b))
         for v in vias:
             x, y = v["at"]
             if not (win[0] - 1e-3 <= x <= win[1] + 1e-3 and abs(y - py) <= LINE_TOL):
                 faults.append(f"via at {v['at']} off the window")
-        if west > win[1] + 1e-3:
-            faults.append(f"the on-line track stops at x {west}, east of the window")
-        out[key] = (west, vias[0]["at"][0] if vias else None, faults)
+        if s * (outer - px) < J2_WINDOW[1] - 1e-3:
+            faults.append(f"the on-line track stops at x {outer}, short of the window")
+        out[key] = (outer, vias[0]["at"][0] if vias else None, faults)
     return out
+
+
+def cbp_line(root: Path, ref: str) -> float:
+    """The barrier line `ref` straddles, from `root`'s check_breakout_placement."""
+    sys.path.insert(0, str(root / "hardware" / "gen"))
+    import importlib
+    cbp = importlib.import_module("check_breakout_placement")
+    return cbp.STRADDLER_LINE[ref][1]
 
 
 # P-10 (fix round 1, M-1): the converter's +5V branch, walked on the outer layers from the
@@ -1414,12 +1432,26 @@ def check_stage_04(root: Path, tmp: Path, waive: str) -> None:
     cu = route["tracks"] + [f["track"] for f in route["fixed"] if "track" in f]
     vias = route["vias"] + [f["via"] for f in route["fixed"] if "via" in f]
     nets = {c["net"] for c in cu + vias}
-    # signal on In2.Cu only under J45 (from 3 mm north of its first row, where N-13 leaves
-    # no outer-layer way out; rev A's y >= 226, rev B's row read from the placed board)
+    # task 11: routed on the four-sided board as placed now; no island copper in B-24's
+    # corner (ruling 184 (a), (c))
+    check_routed_on_placement(root, 4)
+    sys.path.insert(0, str(root / "hardware" / "gen"))
+    from hardware.gen.route.stages import ni_island
+    bx, by = ni_island.b24_cut()
+    # signal on In2.Cu only under J45, to ruling 15's depth beyond its row nearest the island
+    # (rev A's y >= 226 against its row at 229.185: 3.185 mm), where N-13 leaves no outer-layer
+    # way out. The depth is the stage's own (ni_island's in2_lim, from TUNED["in2_depth"]), not
+    # retyped: task 11's controller ruling; this test's 3.0 predated task 11. J45's pin 1 is on
+    # that row, and the island is south of it
     j45_y = pad_centre(root, "J45", "1")[1]
+    depth = ni_island.TUNED["in2_depth"]
+    assert depth == 3.185                       # ruling 15
     inner = [t for t in cu if t["layer"] not in ("F.Cu", "B.Cu")]
-    assert all(t["layer"] == "In2.Cu" and min(q[1] for q in t["pts"]) >= j45_y - 3.0
+    assert all(t["layer"] == "In2.Cu" and max(q[1] for q in t["pts"]) <= j45_y + depth + 1e-6
                for t in inner), inner
+    ni = set(NI_ISLAND_NETS)
+    assert not [t for t in cu if t["net"] in ni
+                and any(q[0] > bx and q[1] < by for q in t["pts"])], "NI copper in B-24's corner"
     # P-8: U63_VIN is F.Cu track only, no via
     assert {t["layer"] for t in cu if t["net"] == "U63_VIN"} == {"F.Cu"}
     assert not [v for v in vias if v["net"] == "U63_VIN"]

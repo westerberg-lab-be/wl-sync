@@ -1,5 +1,5 @@
-"""Stage 4 (task R5; re-planned for rev B in task 9, 2026-12-07): the parts on the
-barriers, routing-brief §3 step 4.
+"""Stage 4 (task R5; re-planned for rev B in task 9, 2026-12-07; re-cut for the four-sided
+fiber board, task 11, 2026-12-20): the parts on the barriers, routing-brief §3 step 4.
 
 The straddlers that sit across the two isolation slots, their bypasses and pull-ups, and
 the optocouplers' output escapes (B-12, B-13, P-3, P-7 to P-10, K-34, K-35, G-6). Board
@@ -7,53 +7,58 @@ frame, mm, y down; every via 0.6 mm on a 0.3 mm drill (N-14); no via in, or with
 of, an SMD pad (N-16); every straddler pad left from its outer end, away from its slot
 (B-13, routing-brief §4.1). Rev B: every barrier line is check_breakout_placement's
 STRADDLER_LINE (the NI side line x = NI_X0 with U56-U61, the NI back line y = NI_Y1 with
-U62, the Intan back line y = INTAN_LINE_Y with U65, U63, C162 and U2), and every hand-planned
-point is computed from the placed pads (placed.py).
+U62, and the split x = SPLIT_X with U65, U63, C162 and U2), and every hand-planned point is
+computed from the placed pads (placed.py).
 
 THE NI ISLAND (U56-U62 and everything in the NI region) is task R1d's tuned plan,
-`ni_island.NiIsland(...).route(planes=False)`, parametrized for rev B's island (ni_island's
-docstring): its planes are stage 2's (plan, Notes from R3). It routes each bypass to its own
+`ni_island.NiIsland(...).route(planes=False)`, parametrized for rev B's island and turned half
+a turn for the four-sided board's (ni_island's docstring, ruling 184 (c)): its planes are
+stage 2's (plan, Notes from R3). It routes each bypass to its own
 pin pair on F.Cu (K-35), each output to its own pull-up (K-34), each of pins 11-14 out of its
 outer end along its own line, through J2's via column (routing-brief §6; the via there is
-permitted, not required), pin 16 to its bypass on F.Cu (J3), the U62 output filter (B-22,
+permitted, not required; every pin has a site since C131 moved, ruling 181 (i) amended),
+pin 16 to its bypass on F.Cu (J3), the U62 output filter (B-22,
 DNP, routed as fitted), rev B's NI_5V power-good LED (R261, D48, PGOOD_D48) and test points
 (TP10, TP11), and every J45 escape and join, so it completes every net of the island.
 It is searched on a grid of its own over ni_island.WIN, as R1d tuned it: the engine clips
 each search window to its grid, so on the board-wide grid the same plan meets other
 windows and lays other (equally legal) copper.
 
-THE INTAN CONVERTER (U63 and its parts, on the Intan back line), hand-planned in fixed(),
-because routing-brief §3 step 4 asks for it "tight and fixed in shape". Rev B: U63 stands
-across the line with its pins in one column (1 and 2 DGND-side, 4 and 6 Intan-side), L1 north
-of C162, C161 east of L1, C155/C156 north of C161:
+THE INTAN CONVERTER (U63 and its parts, across the split x = 232), hand-planned in fixed(),
+because routing-brief §3 step 4 asks for it "tight and fixed in shape". Task 11 (ruling
+184 (d)): the four-sided board stands U63 across the split with its pins in one row on
+y 30.25 (1 and 2 DGND-side to the west, 4 and 6 Intan-side to the east), L1 north of pins 1
+and 2, C161 west of L1 on its row, C155 west of U63.1's row and C156 north of C161; C162
+straddles the split south of U63. "Outer" is away from x = 232: west on the DGND side, east
+on the Intan side.
 
 - P-8, U63_VIN: L1.2 -> U63.2, one 0.5 mm F.Cu track (ISO_PWR, N-5), no via, no pour,
-  nothing else on the node; south-west from L1.2 past C162.1's corner, entering U63.2 from
-  the north-east, north of its centre (B-13).
+  nothing else on the node; south-east from L1.2 at 45 degrees into the 1.04 mm between
+  U63.1's and U63.2's pads, and into U63.2's west (outer) half (B-13).
 - P-9, the input loop C161 -> L1 -> U63.2 -> U63.1 -> C161 on F.Cu: C161.2's DGND return
-  runs to U63.1 on F.Cu with no via, west between L1's two pads (0.3 mm in their 0.8 mm
-  gap, 0.25 mm clear of each), so the return lies inside the loop C161/L1/U63 rather than
-  round it, and enters U63.1 from the north-east. C155.2 and C156.2, in parallel with C161
-  on the source side of L1, join C161.2 by F.Cu; their +5V pads join C161.1 and L1.1 the
-  same way. No DGND via is placed on the loop: U63.1's own barrel is where it meets the plane.
+  runs south past C155 (west of it) into C155.2 and east along C155.2's row into U63.1's
+  west (outer) half, with no via: C155's own loop is the tight one, C161's encloses it. C156.2
+  joins C161.2 by F.Cu; the +5V pads C156.1 and C155.1 join C161.1, and C161.1 joins L1.1,
+  by F.Cu along their row. No DGND via is placed on the loop: U63.1's barrel meets the plane.
 - P-7 holds as placed (C161 on the source side, L1 in series, nothing between L1 and pin 2).
 - P-10: the converter's +5V feed is its own branch from the plane: C155.1 to two vias of
-  its own west of it, which nothing else uses.
-- B-13, C162: pad 1 (DGND) to U63.1 by the shortest trace. U63_VIN lies between them on
-  F.Cu, so pad 1 leaves its outer (north) end by an F.Cu stub to a via and crosses to U63.1
-  on B.Cu. Pad 2 (ISO_5V_RTN) leaves its outer (south) end and runs west of C137 to U63.6
-  on F.Cu, entering it south of its centre, never touching INTAN_GND.
+  its own east of it, which nothing else uses; U65's and its pull-ups' +5V pads are kept off
+  the branch (IntanLine.keep_off).
+- B-13, C162: pad 1 (DGND) to U63.1 by the shortest trace on F.Cu, from its west (outer)
+  half north-west into U63.1's west half (U63_VIN no longer lies between them). Pad 2
+  (ISO_5V_RTN) leaves its east (outer) half north-east into U63.6's east (outer) half,
+  never touching INTAN_GND.
 - G-6, G-3: ISO_5V_RTN is a trace net of five pins (U63.6, C137.2, C138.2, C162.2, NT4.1),
-  all on F.Cu, never poured: C137.2 onto C162.2's run, C138.2 east into U63.6, U63.6 south
-  to NT4.1. NT4.2 enters INTAN_GND by two vias beside the tie: the converter's switching
-  return meets the plane at that one point.
-- The output capacitors: C138.1 (10 uF) to U63.4 on F.Cu, entering south of its centre;
-  C137.1 (100 nF), whose ISO_5V pad cannot reach U63.4 without crossing C162.2's return,
-  takes the ISO_5V plane by a via beside its pad (U63.4's barrel is on that plane).
-- P-3, U2's primary: C9.1 (+12V) to U2.3 on F.Cu, entering on the pin's centre line;
-  C9.2 to the DGND plane by its own via. U2.1 is on the DGND plane by its barrel. The +12V
-  feed across the split is stage 7's (G-10 corridor, P-3); U2's secondary (ISO_P15_RAW,
-  ISO_N15_RAW) is stage 5's (P-4, N-12).
+  all on F.Cu, never poured: U63.6 east to NT4.1; C138.2 east of C138 and south onto that
+  run; C137.2 north and east between C138's pads onto C138.2's. NT4.2 enters INTAN_GND by two
+  vias beside the tie: the converter's switching return meets the plane at that one point.
+- The output capacitors: C138.1 (10 uF) to U63.4 on F.Cu, between C137 and U63's pads and
+  into U63.4's east (outer) half; C137.1 (100 nF) onto that run. U63.4's barrel is on the
+  ISO_5V plane.
+- P-3, U2's primary: C9.1 (+12V) to U2.3 on F.Cu along the pin's row, into its west (outer)
+  half; C9.2 to the DGND plane by its own via. U2.1 is on the DGND plane by its barrel. The
+  +12V feed across the split is stage 7's (G-10 corridor, P-3); U2's secondary
+  (ISO_P15_RAW, ISO_N15_RAW) is stage 5's (P-4, N-12).
 
 THE INTAN OPTOCOUPLER U65 (ACSL-6420; rev B removed U64, and U65 now carries the barcode
 and the stim trigger, ruling 77), searched by the engine on the island's primitives: each
@@ -129,7 +134,7 @@ def _v(net, x, y):
 
 
 def fixed() -> list[dict]:
-    P = placed.at
+    P, Bx = placed.at, placed.box
     l1a, l1b = P("L1.1"), P("L1.2")
     c161a, c161b = P("C161.1"), P("C161.2")
     c155a, c155b, c156a, c156b = P("C155.1"), P("C155.2"), P("C156.1"), P("C156.2")
@@ -138,68 +143,88 @@ def fixed() -> list[dict]:
     u1, u2, u4, u6 = P("U63.1"), P("U63.2"), P("U63.4"), P("U63.6")
     nt4a, nt4b = P("NT4.1"), P("NT4.2")
     c9a, c9b, u2_3 = P("C9.1"), P("C9.2"), P("U2.3")
-    l1b_box, c162b_box = placed.box("L1.2"), placed.box("C162.2")
-    u_x1 = placed.box("U63.1")[2]                   # U63's pads' east edge
-    y_gap = (placed.box("L1.1")[3] + placed.box("L1.2")[1]) / 2    # between L1's pads
-    # U63_VIN: from L1.2's south-west corner at 45 degrees to 0.75 mm east of U63's pads,
-    # then into U63.2 north of its centre
-    d = l1b[0] - (u_x1 + 0.75)
-    vin_turn = (u_x1 + 0.75, l1b[1] + d)
-    vin_end = (u_x1 - 0.5, u2[1] - 0.46)
-    # C161.2's return: south out of the pad to the gap's height, west through the gap,
-    # then at 45 degrees into U63.1 north of its centre
-    ret_w = l1b_box[0] - 0.35
-    ret_end = (u_x1 - 0.3, u1[1] - 0.22)
-    # ISO_5V_RTN: west of C137, 2.0 mm east of U63's pads
-    x_rtn = u_x1 + 1.4
-    y_c162s = c162b_box[3] - 0.25                    # C162.2's south (outer) end
-    y_u6 = u6[1] + 0.28                              # into U63.6 south of its centre
-    y_c138 = c138b[1] + 0.275
-    y_u4 = u4[1] + 0.66                              # into U63.4 south of its centre
+    # the outer halves: 0.3 to 0.6 mm from each U63 pin's centre, away from the split
+    o1, o2 = u1[0] - 0.42, u2[0] - 0.46               # west (DGND side)
+    o4, o6 = u4[0] + 0.31, u6[0] + 0.38               # east (Intan side)
+    y_in = Bx("U63.1")[3] - 0.35                       # 0.35 mm inside the pads' south end
+    # U63_VIN: from L1.2 at 45 degrees to the column between U63.1 and U63.2, down it, and
+    # into U63.2's west half
+    x_vin = (Bx("U63.1")[2] + Bx("U63.2")[0]) / 2
+    vin_turn = (x_vin, l1b[1] + x_vin - l1b[0])
+    vin_end = (o2, u2[1])
+    # C161.2's return: south, west of C155, into C155.2, and east into U63.1's west half
+    # ISO_5V and ISO_5V_RTN round C137 and C138: the output run between C137 and U63's pads,
+    # the returns east of C138 and between its pads
+    y_out = (Bx("C137.1")[3] + Bx("U63.6")[1]) / 2
+    y_mid = (Bx("C138.2")[3] + Bx("C138.1")[1]) / 2
+    x_rtn = Bx("C138.2")[2] + 0.6
+    y_rtn = u6[1] - 0.25
+    # C162: each pad from its outer half at 45 degrees toward its U63 pin, then straight in
+    s1 = (c162a[0] - 0.43, c162a[1])
+    s2 = (c162b[0] + 0.53, c162b[1])
+    e1 = (o1 - 0.12, y_in - 0.0)
+    e2 = (o6, y_in)
+    k1 = (e1[0], s1[1] - (s1[0] - e1[0]))
+    k2 = (e2[0], s2[1] - (e2[0] - s2[0]))
+    x_p10 = Bx("C155.1")[2] + 0.85                     # P-10's vias, east of C155.1
+    y_nt4 = (nt4b[1] + 0.25, nt4b[1] + 1.25)
+    x_nt4 = Bx("NT4.2")[2] + 0.9
     return [
-        # P-8: U63_VIN, L1.2 -> U63.2 on F.Cu, entering pin 2 north of its centre (B-13)
-        _t("U63_VIN", W_ISO, l1b, vin_turn, vin_end),
-        # P-9: C161.2's return to U63.1 on F.Cu, between L1's pads, no via
-        _t("DGND", W_RET, c161b, (c161b[0], y_gap), (ret_w, y_gap),
-           (ret_w - (ret_end[1] - y_gap), ret_end[1])),
-        # P-9: C155.2 -> C156.2 -> C161.2, the source-side capacitors' DGND on F.Cu
-        _t("DGND", 0.4, c155b, c156b, (c161b[0] - 1.225, c156b[1]),
-           (c161b[0], c156b[1] + 1.225), c161b),
-        # P-7, P-9: +5V, C155.1 -> L1.1 and C161.1 onto it; C156.1 -> C161.1
-        _t("+5V", 0.8, c155a, (c155a[0], l1a[1] - 0.3)),
-        _t("+5V", 0.8, c161a, (c155a[0], l1a[1] - 0.3)),
-        _t("+5V", 0.6, c156a, (c161a[0], c156a[1] + 0.475), c161a),
-        # P-10: the converter's own +5V branch to the plane, two vias west of C155.1
-        _t("+5V", 0.6, c155a, (c155a[0] - 1.9, c155a[1]), (c155a[0] - 1.9, c155a[1] + 1.175)),
-        _v("+5V", c155a[0] - 1.9, c155a[1]), _v("+5V", c155a[0] - 1.9, c155a[1] + 1.175),
-        # B-13: C162.1 (DGND) leaves north, crosses U63_VIN on B.Cu to U63.1
-        _t("DGND", W_ISO, c162a, (c162a[0], c162a[1] - 1.925)),
-        _v("DGND", c162a[0], c162a[1] - 1.925),
-        _t("DGND", W_ISO, (c162a[0], c162a[1] - 1.925), u1, layer="B.Cu"),
-        # B-13, G-6: ISO_5V_RTN, C162.2 (from its south end) -> U63.6 west of C137; C137.2
-        # onto it; C138.2 -> U63.6 from the west; U63.6 -> NT4.1
-        _t("ISO_5V_RTN", W_ISO, c162b, (c162b[0], y_c162s),
-           (x_rtn, y_c162s + c162b[0] - x_rtn), (x_rtn, c137b[1])),
-        _t("ISO_5V_RTN", W_ISO, (x_rtn, c137b[1]), (x_rtn, y_u6), (u_x1 - 0.6, y_u6)),
-        _t("ISO_5V_RTN", W_ISO, c137b, (x_rtn, c137b[1])),
-        _t("ISO_5V_RTN", W_ISO, c138b, (c138b[0] + 0.9, y_c138), (u_x1 - 1.0, y_c138)),
-        _t("ISO_5V_RTN", W_ISO, u6, (nt4a[0], u6[1] + nt4a[0] - u6[0]), nt4a),
-        # the output capacitors' ISO_5V: C138.1 -> U63.4 (south of its centre, B-13);
-        # C137.1 to the ISO_5V plane by its own via
-        _t("ISO_5V", W_ISO, c138a, (c138a[0] + 1.5, c138a[1]),
-           (c138a[0] + 1.5 + c138a[1] - y_u4, y_u4), (u_x1 - 1.0, y_u4)),
-        _t("ISO_5V", W_ISO, c137a, (c137a[0] + 1.15, c137a[1])),
-        _v("ISO_5V", c137a[0] + 1.15, c137a[1]),
+        # P-8: U63_VIN, L1.2 -> U63.2 on F.Cu, into pin 2's west (outer) half (B-13)
+        _t("U63_VIN", W_ISO, l1b, vin_turn, (x_vin, u2[1] - 0.81), vin_end),
+        # P-9: C161.2's return to U63.1 on F.Cu by C155.2, no via
+        _t("DGND", W_ISO, c161b, (c161b[0], c155b[1]), c155b, (o1, c155b[1])),
+        # P-9: C156.2 -> C161.2 on F.Cu
+        _t("DGND", 0.4, c156b, (c161b[0], c156b[1] + c161b[0] - c156b[0]), c161b),
+        # P-7, P-9: +5V, C161.1 -> L1.1 on their row; C155.1 and C156.1 onto C161.1
+        _t("+5V", 0.8, c161a, (l1a[0], c161a[1])),
+        _t("+5V", 0.8, c155a, (c161a[0], c155a[1] - (c161a[0] - c155a[0])), c161a),
+        _t("+5V", 0.6, c156a, (c161a[0] - 0.79, c156a[1]), (c161a[0], c156a[1] + 0.79),
+           c161a),
+        # P-10: the converter's own +5V branch to the plane, two vias east of C155.1
+        _t("+5V", 0.6, c155a, (x_p10, c155a[1]), (x_p10, c155a[1] + 2.03)),
+        _v("+5V", x_p10, c155a[1] + 1.03), _v("+5V", x_p10, c155a[1] + 2.03),
+        # B-13: C162.1 (DGND) from its west half to U63.1's west half, on F.Cu
+        _t("DGND", W_ISO, s1, k1, e1),
+        # B-13, G-6: ISO_5V_RTN, C162.2 from its east half to U63.6's east half; U63.6 ->
+        # NT4.1; C138.2 east of C138 and down onto it; C137.2 between C138's pads onto that
+        _t("ISO_5V_RTN", W_ISO, s2, k2, e2),
+        _t("ISO_5V_RTN", W_ISO, (o6, y_rtn), (nt4a[0] - 0.6, y_rtn)),
+        _t("ISO_5V_RTN", W_ISO, c138b, (x_rtn, c138b[1]), (x_rtn, y_rtn)),
+        _t("ISO_5V_RTN", W_ISO, c137b, (c137b[0], y_mid), (x_rtn, y_mid)),
+        # the output capacitors' ISO_5V: C138.1 -> U63.4's east half, between C137 and U63's
+        # pads; C137.1 onto that run
+        _t("ISO_5V", W_ISO, c138a, (c138a[0], y_out), (o4 + 0.45, y_out),
+           (o4, y_out + 0.45), (o4, u4[1] - 1.05)),
+        _t("ISO_5V", W_ISO, c137a, (c137a[0], y_out)),
         # G-6: NT4.2 into INTAN_GND by two vias beside the tie
-        _t("INTAN_GND", W_ISO, nt4b, (nt4b[0] + 1.8, nt4b[1])),
-        _t("INTAN_GND", W_ISO, (nt4b[0] + 1.8, nt4b[1] - 0.6), (nt4b[0] + 1.8, nt4b[1] + 0.6)),
-        _v("INTAN_GND", nt4b[0] + 1.8, nt4b[1] - 0.6),
-        _v("INTAN_GND", nt4b[0] + 1.8, nt4b[1] + 0.6),
-        # P-3: C9 at U2's primary; C9.1 -> U2.3 on the pin's centre line, C9.2 to DGND
-        _t("+12V", W_ISO, c9a, u2_3),
-        _t("DGND", W_ISO, c9b, (c9b[0] + 1.125, c9b[1])),
-        _v("DGND", c9b[0] + 1.125, c9b[1]),
+        _t("INTAN_GND", W_ISO, nt4b, (x_nt4, nt4b[1]), (x_nt4, y_nt4[1])),
+        _v("INTAN_GND", x_nt4, y_nt4[0]), _v("INTAN_GND", x_nt4, y_nt4[1]),
+        # P-3: C9 at U2's primary; C9.1 -> U2.3's west (outer) half on its row, C9.2 to DGND
+        _t("+12V", W_ISO, c9a, (u2_3[0] - 0.3, c9a[1])),
+        _t("DGND", W_ISO, c9b, (c9b[0] - 1.125, c9b[1])),
+        _v("DGND", c9b[0] - 1.125, c9b[1]),
     ]
+
+
+def keep_off() -> list[tuple]:
+    """P-10: the converter's +5V branch's outer-layer copper, as rectangles (x0, y0, x1, y1)
+    that no other +5V pad's way to its plane may enter: each of fixed()'s +5V segments and
+    vias, KEEP_OFF mm round (the clearance, and a via's or a track's half-width)."""
+    out = []
+    for f in fixed():
+        if "track" in f and f["track"]["net"] == "+5V":
+            pts = f["track"]["pts"]
+            for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+                out.append((min(ax, bx) - KEEP_OFF, min(ay, by) - KEEP_OFF,
+                            max(ax, bx) + KEEP_OFF, max(ay, by) + KEEP_OFF))
+        if "via" in f and f["via"]["net"] == "+5V":
+            x, y = f["via"]["at"]
+            out.append((x - KEEP_OFF, y - KEEP_OFF, x + KEEP_OFF, y + KEEP_OFF))
+    return out
+
+
+KEEP_OFF = 0.8
 
 
 def zones() -> list[dict]:
@@ -219,6 +244,8 @@ INTAN_OPTOS = ("U65",)
 # every straddler and the barrier line it is on
 LINES = dict(chk.STRADDLER_LINE)
 PROBE_TRACK = 5.0                 # a later stage's escape: an F.Cu stub to a via site
+RESERVE_TRACK = 0.45              # reserve(): the stub's half-width, clearance and margin
+RESERVE_VIA = 0.75                # reserve(): the via's radius, clearance and margin
 
 
 def nets(board_nets: list[str]) -> list[str]:
@@ -245,6 +272,7 @@ class IntanLine:
         self.g, self.res, self.R, self.say = grid, result, rules, log
         self.P = {p.key: p for p in grid.pads}
         self.failed, self.fences = [], []
+        self.reserved = []          # [(net, Area)]: later stages' escapes (reserve())
 
     @staticmethod
     def outer(p):
@@ -302,7 +330,8 @@ class IntanLine:
 
     def go(self, label, net, src, dst, layers, quiet=False, commit=True, **kw):
         from hardware.gen.route.search import route_connection
-        kw["avoid"] = list(kw.get("avoid", [])) + self.fences
+        kw["avoid"] = list(kw.get("avoid", [])) + self.fences + [
+            a for n, a in self.reserved if n != net]
         t = time.time()
         path = route_connection(self.g, net, src, dst, layers, **kw)
         if path is None:
@@ -327,21 +356,28 @@ class IntanLine:
         at most `max_track` mm of track. A capacitor's pads never take the tree: their own
         copper (the bypass track) is that copper, and the plane would be left unreached."""
         from hardware.gen.route.search import Copper, ViaSite
+        from hardware.gen.route.search import rect_area
         net = self.P[key].net
         x0, y0, x1, y1 = self.P[key].bbox
+        # P-10 (task 11): no other +5V pad reaches the plane over the converter's branch
+        avoid = [rect_area(*r, ["F.Cu"]) for r in keep_off()] if net == "+5V" else []
         if tree:
             near = Copper(net, clip=(x0 - reach, y0 - reach, x1 + reach, y1 + reach))
             p = self.go(f"plane-{key}", net, [self.term(key)], [near], ("F.Cu",),
-                        allow_via=False, max_cost=max_track, quiet=True)
+                        allow_via=False, max_cost=max_track, quiet=True, avoid=avoid)
             if p is not None:
                 return p
         return self.go(f"plane-{key}", net, [self.term(key)], [ViaSite()], ("F.Cu",),
-                       allow_via=False, max_cost=max_cost)
+                       allow_via=False, max_cost=max_cost, avoid=avoid)
 
     def route(self):
         self.add_fences(INTAN_OPTOS)
         for pin, cap in BYPASS:                       # K-35: pin to its own capacitor
             self.connect(pin, cap, ("F.Cu",), allow_via=False)
+        own = {self.P[k].net for k in [c for _, c in BYPASS] + PLANE_ONLY} | {
+            self.P[k].net for k, _ in PULLUPS}
+        self.reserve()
+        self.reserved = [(n, a) for n, a in self.reserved if n not in own]
         for key in [cap for _, cap in BYPASS] + PLANE_ONLY:   # each to its plane, own via
             self.to_plane(key)
         # each pull-up's supply to its plane, then each output to its own pull-up (K-34).
@@ -353,6 +389,47 @@ class IntanLine:
             self.connect(pin, f"{r}.2", ("F.Cu", "B.Cu"))
         return self.failed
 
+    def reserve(self):
+        """Task 11 (ruling 184 (d)): before this stage's plane vias and pull-ups, each
+        straddler pad that probe() will ask about gets its escape found now and kept clear
+        of this stage's other copper: the F.Cu stub and its via site, RESERVE_TRACK and
+        RESERVE_VIA mm round (nothing is committed; the later stage finds its own way, and
+        this one is left it). On the fiber board U65's pin 3 (RHS_STIM_OUT) has C141 0.8 mm
+        beyond its outer end and pins 2 and 4's copper either side, and was walled off."""
+        from hardware.gen.route.search import ViaSite, rect_area, route_connection
+        from hardware.gen.route.stages.ni_island import band
+        fences, self.fences = self.fences, []
+        self.add_fences(sorted(r for r in LINES if r != "C162"))
+        for key in self.unrouted():
+            p = self.P[key]
+            path = route_connection(self.g, p.net, [self.term(key)], [ViaSite()], ("F.Cu",),
+                                    allow_via=False, max_cost=PROBE_TRACK, avoid=self.fences)
+            if path is None:
+                continue
+            for t in path.tracks():
+                for a, b in zip(t["pts"], t["pts"][1:]):
+                    self.reserved.append((p.net, band(a, b, RESERVE_TRACK)))
+            for v in path.vias():
+                x, y = v["at"]
+                h = RESERVE_VIA
+                self.reserved.append((p.net, rect_area(x - h, y - h, x + h, y + h,
+                                                       ["F.Cu", "B.Cu"])))
+        self.fences = fences
+
+    def unrouted(self):
+        """The straddler SMD pads of nets of two or more pins with no copper yet."""
+        count = {}
+        for p in self.g.pads:
+            count[p.net] = count.get(p.net, 0) + 1
+        out = []
+        for key, p in sorted(self.P.items()):
+            if p.ref not in LINES or not p.smd or not p.net or count[p.net] < 2:
+                continue
+            if any(self.g.objs[i].kind != "pad" for i in self.g.copper_objs(p.net)):
+                continue                              # it has copper: it has left
+            out.append(key)
+        return out
+
     def probe(self):
         """Every straddler SMD pad of a net of two or more pins, still without copper,
         reaches a via site by an F.Cu stub of at most PROBE_TRACK mm from its outer end,
@@ -361,15 +438,9 @@ class IntanLine:
         from hardware.gen.route.search import ViaSite, route_connection
         self.fences = []
         self.add_fences(sorted(r for r in LINES if r != "C162"))
-        count = {}
-        for p in self.g.pads:
-            count[p.net] = count.get(p.net, 0) + 1
         stuck = []
-        for key, p in sorted(self.P.items()):
-            if p.ref not in LINES or not p.smd or not p.net or count[p.net] < 2:
-                continue
-            if any(self.g.objs[i].kind != "pad" for i in self.g.copper_objs(p.net)):
-                continue                              # it has copper: it has left
+        for key in self.unrouted():
+            p = self.P[key]
             path = route_connection(self.g, p.net, [self.term(key)], [ViaSite()], ("F.Cu",),
                                     allow_via=False, max_cost=PROBE_TRACK,
                                     avoid=self.fences)

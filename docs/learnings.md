@@ -688,3 +688,21 @@ nothing about what the anchor stood in front of. When you place a part beside a 
 pin that can be left only one way, measure that way out at the pin's own net clearance, not
 the board's. Check 11 of `check_breakout_placement.py` (`escape_room_misses`) now does this
 for every straddler's SMD pins. Its control puts C131 back and is caught.
+
+## A rule kept because it costs nothing stops being free when the board moves (rev B three-sided, task 11 stage 4, 2026-12-20)
+
+Three failures in J45's escapes, each found only after a run, came from something carried
+over from rev B unexamined.
+- **A guard outlived its reason.** Rev B's In2.Cu lanes from J45's NI_5V pins protected a
+  thermal on a plane that ruling 122 had since moved to In4.Cu. The code said the lane stayed
+  "because it costs them nothing". On the fiber board it walled two escapes in. When you port a
+  constraint, check that its reason still holds, not just that it once did no harm.
+- **Pin order is not geometry.** R1d's escape order, "by pin number", ran from the far side
+  toward the side line on rev B. On the fiber board J45 is on B.Cu, mirrored, so the same
+  numbers run the other way. A tuned order is a statement about the geometry it was tuned on.
+- **The prune and KiCad disagreed about a T.** A join that retraced part of its own escape left
+  a segment wholly inside another. Its free end lay inside the longer one, so the prune
+  counted it joined, and KiCad's DRC counted it dangling. The prune now drops such segments.
+
+Also: a sweep of orders on the search alone (no judge, about a minute each) found in three
+tries what four one-at-a-time stage runs had not found.

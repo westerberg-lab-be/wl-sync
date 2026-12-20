@@ -58,16 +58,30 @@ F, B, I2 = "F.Cu", "B.Cu", "In2.Cu"
 SIDE = ("U56", "U57", "U58", "U59", "U60", "U61")
 BACK = ("U62",)
 STRADDLERS = SIDE + BACK
-# TASK 11 NOTE (task 9 fix round 1, 2026-12-19): rev B's island was WEST of its side line
-# (x 0 to 75, y 94 to 180), with the optocouplers' NI pins (9 to 16) at -x. Rev B fiber's is
-# EAST of it (x 145 to 213, y 0 to 90) with those pins at +x, and U62's line is the island's
-# maximum y, not its minimum. WIN below is re-derived; every constant after it (VIA_COL,
-# hv_x, join_xmax, the fences, the escape goals, J45's approach) still has rev B's hand and
-# must be mirrored about NI_X, and J45's approach re-read from its B-side pads, by Task 11.
+# Task 11 (2026-12-20, ruling 184 (c)): rev B's island was WEST of its side line (x 0 to 75,
+# y 94 to 180), with the optocouplers' NI pins (9 to 16) at -x and J45 south of it. Rev B
+# fiber's is EAST of it (x 145 to 213, y 0 to 90), with those pins at +x, J45 on the rack edge
+# north of it, and U62's line the island's maximum y: the island turned half a turn. Every
+# oriented constant below is the old one turned with it, through two signs read from the
+# geometry: SX, the side line's island side (+1: east), and BY, U62's line's (-1: north);
+# J45's side (its rows' nearest to the island, and the way the escapes leave) is read from
+# its placed pads in NiIsland.__init__. R1d's plan is unchanged in every other respect.
 NI_X = chk.NI_X0                # the side line (the optocouplers), as rev B's NI_X was
 _H = chk.BAND_MM / 2
 WIN = (chk.NI_X0 + _H, 0.0, chk.NI_X1 - _H, chk.NI_Y1 - _H)   # the NI region less its bands
-VIA_COL = (NI_X - 4.5, NI_X - 1.25)     # pins 11-16's via column, between pads and pull-ups
+SX = 1 if (WIN[0] + WIN[2]) / 2 > NI_X else -1                # the island's side of NI_X
+BY = 1 if (WIN[1] + WIN[3]) / 2 > chk.STRADDLER_LINE["U62"][1] else -1   # ... of U62's line
+# pins 11-16's via column, between the pads and the pull-ups: 1.25 to 4.5 mm into the island
+VIA_COL = tuple(sorted((NI_X + SX * 4.5, NI_X + SX * 1.25)))
+
+
+def _span(a, b):
+    return (min(a, b), max(a, b))
+
+
+def far_side(a, b):
+    """Of a and b, the one further into the island from NI_X."""
+    return a if SX * (a - b) >= 0 else b
 OPTOS = [  # ref, (bypass for pins 10/9), (bypass for pins 15/16), {pin: pull-up}
     ("U56", "C121", "C127", {11: "R129", 12: "R127", 13: "R125", 14: "R123"}),
     ("U57", "C122", "C128", {11: "R137", 12: "R135", 13: "R133", 14: "R131"}),
@@ -77,15 +91,25 @@ OPTOS = [  # ref, (bypass for pins 10/9), (bypass for pins 15/16), {pin: pull-up
     ("U60", "C125", "C131", {11: "R161", 12: "R159", 13: "R157", 14: "R155"}),
 ]
 
+# S-8 (ruling 184 (c)): the via-free box before each of J45's NI_GND pins' exits (s8_exit_areas)
+S8_EXIT_HALF = 1.55          # the disc's 1.0, an antipad's 0.5, 0.05 of rounding
+S8_EXIT_DEPTH = 3.65         # 0.7 + 0.4 + 2.0 + 0.5 + 0.05 from the row's centre line
+
+# S-8 (ruling 184 (c)): the via-free square round each plane contact (contact_room): a 2.0 mm
+# disc touching the contact's ring is clear of a 0.5 mm antipad 1.5 mm from its centre
+CONTACT_NETS = ("NI_GND", "NI_5V")
+S8_CONTACT_HALF = 1.6
+
 # The tuned values (R1d). Each knob is a keyword of NiIsland; R1C holds stage_ni.py's.
 TUNED = dict(
     gnd_via_at_pin16=True,        # R1c: False (the capacitor's own ground via)
     pullup_plane_reach=5.0,       # R1c: 3.0
     pullup_plane_max_track=6.0,   # R1c: None (the nearest via site or copper, whichever)
-    hv_x=NI_X - 13.0,             # exits end west of this x
+    hv_x=NI_X + SX * 13.0,        # exits end beyond this x, into the island
     exit_via_cost=3.0,
-    escape_ymax=None,             # escapes end at or north of this y (None: J45's first
-                                  # row less 5.185 mm, rev A's 224 against 229.185)
+    escape_ymax=None,             # escapes end at or beyond this y, away from J45 (None:
+                                  # 5.185 mm beyond J45's row nearest the island, rev A's
+                                  # 224 against 229.185; the name is rev A's)
     escape_in2_cost=4.0,          # In2.Cu step multiplier (only under J45)
     escape_via_cost=10.0,         # R1c: 3.0
     join_via_cost=3.0,
@@ -93,8 +117,21 @@ TUNED = dict(
     join_prefer=True,
     join_shape="VD",              # R1c: "L"
     join_halves=(1.5, 4.0, 10.0),  # the corridor's half-widths, widening on failure
-    join_xmax=NI_X - 20.0,        # the L's column (join_shape "L" only)
-    join_order="-x",              # R1c: "j45"
+    join_xmax=NI_X + SX * 20.0,   # the L's column (join_shape "L" only)
+    s8_pins=(),                   # task 11: the J45 NI_GND pins given S-8 exits (None: all;
+                                  # (): none, and ruling 185 lists J45's contacts at the floors
+                                  # this plan leaves, the user's decision of 2026-12-20)
+    in2_depth=3.185,              # In2.Cu beyond J45's nearest row, mm (ruling 15)
+    ni5v_in2_lanes=False,         # task 11: rev B's In2.Cu lanes from J45's NI_5V pins
+                                  # (in2_lanes); NI_5V's plane is In4.Cu (ruling 122)
+    escape_order="pin",           # J45's escapes by pin number, inner rows first (R1d's);
+                                  # "far-first": each row from the far side of NI_X first
+    escape_first=("J45.51", "J45.49", "J45.47"),   # task 11: escaped before all others, in
+                                  # this order: three of J45's third row (y 7.0), nearest the
+                                  # field's open east columns. By pin number, J45.49 (GND pin
+                                  # 15 under it) looped round .51 on In2.Cu and walled it in
+    join_order="-x",              # R1c: "j45"; "-x" is rev B's east first, toward the
+                                  # side line first (west first here)
     # Rectangles (x0, y0, x1, y1) where no join may put a via. Empty here: keeping joins'
     # vias out of the strip west of x = 11 widened both necks from 9 to 11 mm on an earlier
     # state (runs r21, r24, r26: 126 vias, length / MST 1.099), but on the final state it
@@ -178,19 +215,74 @@ class NiIsland:
             raise TypeError(f"NiIsland: unknown knobs {sorted(unknown)}")
         self.k = {**TUNED, **knobs}
         self.P = {p.key: p for p in grid.pads if p.net in island_nets}
-        # J45's rows (front edge last): In2.Cu only under J45, from 3.185 mm north of its
-        # first row; its two inner rows have no outer-layer way out (N-13)
+        # J45's rows, nearest the island first (task 11: J45 may stand on either side of
+        # the island; DY is the way from J45 into the island, the escapes' way). In2.Cu
+        # only under J45, to 3.185 mm beyond its nearest row; its two inner rows have no
+        # outer-layer way out (N-13)
         rows = sorted({round(p.at[1], 3) for p in grid.pads if p.ref == "J45"})
+        self.DY = 1 if sum(rows) / len(rows) < (WIN[1] + WIN[3]) / 2 else -1
+        rows = rows if self.DY < 0 else rows[::-1]
+        self.rows = rows
         self.j45_inner = (rows[1], rows[2])
-        self.in2_ymin = rows[0] - 3.185
+        self.in2_lim = rows[0] + self.DY * self.k["in2_depth"]
         if self.k["escape_ymax"] is None:
-            self.k["escape_ymax"] = rows[0] - 5.185
-        self.no_in2 = rect_area(0, WIN[1] - 1.25, NI_X, self.in2_ymin, [I2])
+            self.k["escape_ymax"] = rows[0] + self.DY * 5.185
+        far_y = WIN[3] + 1.25 if self.DY > 0 else WIN[1] - 1.25
+        self.no_in2 = rect_area(*_span(NI_X, far_side(WIN[0], WIN[2]) + SX * 1.25)[:1],
+                                min(self.in2_lim, far_y),
+                                *_span(NI_X, far_side(WIN[0], WIN[2]) + SX * 1.25)[1:],
+                                max(self.in2_lim, far_y), [I2])
+        # B-24 (ruling 184 (a), (c)): no island copper in the trio's corner
+        bx, by = b24_cut()
+        self.b24 = rect_area(bx, WIN[1] - 1.25, WIN[2] + 1.25, by, [F, B, I2])
+        self.s8_exits = self.s8_exit_areas()
         self.fences = []
         self.log, self.failed = [], []
         self.escape_end, self.joined, self.exit_of = {}, set(), {}
 
     # -- primitives (stage_ni.py's) ------------------------------------------------------
+    def s8_exit_areas(self):
+        """S-8 (ruling 184 (c)): where each of J45's NI_GND pins meets the plane's full-width
+        copper on In1.Cu, no via of another net may stand. A pin of the two rows nearer the
+        island leaves the pin field on the island's side, through its own place in the
+        nearer row (its pad, or the web between that row's two pads beside it); a pin of
+        the two farther rows leaves on the rack edge's side the same way. Before each exit,
+        a box S8_EXIT_HALF either side of the pin's x and S8_EXIT_DEPTH deep from that row's
+        centre line holds a 2.0 mm disc of plane clear of every antipad (the pad's 0.7 mm,
+        the relief's 0.4, the disc's 2.0, an antipad's 0.5 and 0.05 of rounding: 3.65)."""
+        out = []
+        rows, d = self.rows, self.DY
+        pins = self.k["s8_pins"]
+        for k, p in self.P.items():
+            if p.ref != "J45" or p.net != "NI_GND" or (pins is not None and k not in pins):
+                continue
+            near = min(range(4), key=lambda i: abs(p.at[1] - rows[i])) < 2
+            y0, s = (rows[0], d) if near else (rows[3], -d)
+            y1 = y0 + s * S8_EXIT_DEPTH
+            out.append(rect_area(p.at[0] - S8_EXIT_HALF, min(y0, y1), p.at[0] + S8_EXIT_HALF,
+                                 max(y0, y1), [F, B, I2]))
+        return out
+
+    def contact_room(self, net, plane_via):
+        """S-8 (ruling 184 (c)): room round each plane contact. A via of NI_GND (the In1.Cu
+        plane's) or NI_5V (In4.Cu's) is its plane's contact, and every via of another net
+        cuts an antipad in that plane; one standing beside a contact leaves it no 2.0 mm of
+        plane to reach it. So a contact being placed (`plane_via`: a search for a via site
+        of NI_GND or NI_5V) keeps S8_CONTACT_HALF (each way) from every via of another net
+        already laid. The vias laid after the contacts (the escapes' and joins') stand by
+        J45, away from the optocouplers' contacts, and are left free. Vias outside WIN are
+        not the island's."""
+        out = []
+        if not (plane_via and net in CONTACT_NETS):
+            return out
+        for v in list(self.res.vias) + [f["via"] for f in self.res.fixed if "via" in f]:
+            x, y = v["at"]
+            if v["net"] == net or not (WIN[0] <= x <= WIN[2] and WIN[1] <= y <= WIN[3]):
+                continue
+            h = S8_CONTACT_HALF
+            out.append(rect_area(x - h, y - h, x + h, y + h, [F, B, I2]))
+        return out
+
     def commit(self, label, path):
         self.res.add_path(path)
         self.g.add_copper(self.res)
@@ -200,10 +292,11 @@ class NiIsland:
     def term(self, key, layers=None):
         """A pad as a terminal. A straddler pad (B-13, routing-brief 4.1) only from the half
         away from the slot, so every track ending in it ends at or west of its centre (the
-        side line), or at or south of it (U62, on the back line)."""
+        side line), or at or south of it (U62, on the back line). Task 11: the outer sign
+        is the island's side of each line (SX, BY)."""
         p = self.P[key]
         if p.ref in STRADDLERS:
-            i, s = (1, 1) if p.ref in BACK else (0, -1)       # the axis, the outer sign
+            i, s = (1, BY) if p.ref in BACK else (0, SX)      # the axis, the outer sign
             c = p.at[i]
             poly = [(p.at[0] + 0.9 * (x - p.at[0]), p.at[1] + 0.9 * (y - p.at[1]))
                     for x, y in p.polygon]
@@ -220,9 +313,14 @@ class NiIsland:
             return Area(tuple(out), tuple(layers or p.layers))
         return p
 
-    def go(self, label, net, src, dst, layers, quiet=False, **kw):
+    def go(self, label, net, src, dst, layers, quiet=False, fences=True, **kw):
         t = time.time()
-        kw["avoid"] = list(kw.get("avoid", [])) + [self.no_in2] + self.fences
+        kw["avoid"] = list(kw.get("avoid", [])) + [self.no_in2, self.b24] + (
+            self.fences if fences else [])
+        if net != "NI_GND":
+            kw["via_avoid"] = list(kw.get("via_avoid") or []) + self.s8_exits
+        kw["via_avoid"] = list(kw.get("via_avoid") or []) + self.contact_room(
+            net, any(isinstance(d, ViaSite) for d in dst))
         path = route_connection(self.g, net, src, dst, layers, **kw)
         dt = time.time() - t
         if path is None:
@@ -294,22 +392,34 @@ class NiIsland:
             if not pads:
                 continue
             bands = sorted((p.bbox[1], p.bbox[3]) for p in pads)
-            x_out = min(p.bbox[0] for p in pads)
+            x_out = (max(p.bbox[2] for p in pads) if SX > 0 else
+                     min(p.bbox[0] for p in pads))          # the pads' outer end
+            x0, x1 = _span(x_out + SX * 0.35, NI_X - SX * 2.0)
             ylo, yhi = bands[0][0] - 1.5, bands[-1][1] + 1.5
             edges = [ylo] + [v for b in bands for v in b] + [yhi]
             for a, b in zip(edges[0::2], edges[1::2]):
                 if b - a > 1e-6:
-                    self.fences.append(rect_area(x_out - 0.35, a + 0.01, NI_X + 2.0,
-                                                 b - 0.01, [F]))
+                    self.fences.append(rect_area(x0, a + 0.01, x1, b - 0.01, [F]))
 
     # -- phases --------------------------------------------------------------------------
     def phase_local(self):
         P = self.P
-        # J45 pins 8 and 14 (NI_5V, N-4): identical 0.6 mm F.Cu stubs straight up between
-        # their NI_GND neighbours to a via each at the same height (the trial's).
-        for x in (P["J45.8"].at[0], P["J45.14"].at[0]):
-            self.fixed("NI_5V", [(x, P["J45.8"].at[1]), (x, P["J45.8"].at[1] - 3.49)], F,
-                       via_end=True)
+        # J45 pins 8 and 14 (NI_5V, N-4): identical 0.6 mm F.Cu stubs straight toward the
+        # island between their NI_GND neighbours to a via each at the same height (the
+        # trial's 3.49 mm). Task 11, ruling 184 (c): the fiber board anchors each pin's
+        # bypass (C133, C134) on its stub's line, so each stub runs through its capacitor's
+        # NI_5V pad to a via beyond the farther pad (N-16's 0.2 mm web, the via's 0.3 and
+        # 0.05), past the S-8 exits of the NI_GND pins beside it, which a via at 3.49 mm
+        # cut (J45.7, .9, .13, .15 to 0.48 mm)
+        xs = (P["J45.8"].at[0], P["J45.14"].at[0])
+        caps = [q for q in P.values() if q.net == "NI_5V" and q.ref != "J45" and q.smd
+                and any(q.bbox[0] < x < q.bbox[2] for x in xs)
+                and 0 < self.DY * (q.at[1] - self.rows[0]) < 6.0]
+        far = max(self.DY * (q.bbox[3] if self.DY > 0 else q.bbox[1]) for q in caps)
+        y_via = self.DY * (far + 0.55)
+        assert self.DY * (y_via - self.rows[0]) > S8_EXIT_DEPTH, (y_via, caps)
+        for x in xs:
+            self.fixed("NI_5V", [(x, P["J45.8"].at[1]), (x, y_via)], F, via_end=True)
         self.tree("C133.1", (F,))
         self.tree("C134.1", (F,))
         self.to_plane("C133.2")
@@ -382,12 +492,27 @@ class NiIsland:
                 self.to_plane(key, allow_tree=True)
 
     def j45_keys(self):
-        """J45's panel signal pins: the inner rows first, then by pin number."""
+        """J45's panel signal pins: the inner rows first, then the rest, each from the far
+        side of NI_X first. R1d took them by pin number, which on rev B ran from the far
+        side toward the side line (J45 on F.Cu, pin 1 at x 13.5, NI_X 75). The fiber board
+        puts J45 on B.Cu, mirrored, with pin 1 at the side line's end (x 158, NI_X 145), so
+        pin number runs the other way; taken by it, J45.49 looped round .51 on In2.Cu and
+        .38 and .40 took the columns .48 and .52 need (task 11, task-11-b1-report.md)."""
         keys = []
         for k, p in self.P.items():
             if p.ref == "J45" and p.net in self.R.panel_nets and p.net != "BARCODE_NI":
                 keys.append((p.at[1], int(p.num), k))
-        keys.sort(key=lambda t: (min(abs(t[0] - y) for y in self.j45_inner) > 0.02, t[1]))
+
+        first = self.k["escape_first"]
+
+        def order(t):
+            if t[2] in first:
+                return (-1, first.index(t[2]))
+            outer = min(abs(t[0] - y) for y in self.j45_inner) > 0.02
+            if self.k["escape_order"] == "pin":
+                return (outer, t[1])
+            return (outer, -SX * self.P[t[2]].at[0])
+        keys.sort(key=order)
         return [k for _, _, k in keys]
 
     def phase_exits(self):
@@ -401,9 +526,11 @@ class NiIsland:
                 net = self.P[f"{ref}.{pin}"].net
                 if net == "BARCODE_NI":
                     continue
+                xs = _span(self.k["hv_x"], far_side(WIN[0], WIN[2]) - SX * 0.5)
+                ys = _span(self.k["escape_ymax"] + self.DY * 2.0,
+                           WIN[3] - 0.25 if self.DY > 0 else WIN[1] + 0.25)
                 p = self.go(f"exit-{ref}.{pin}", net, [Copper(net)],
-                            [rect_area(0.5, WIN[1] + 0.25, self.k["hv_x"],
-                                       self.k["escape_ymax"] - 2.0, [F])], (F, B),
+                            [rect_area(xs[0], ys[0], xs[1], ys[1], [F])], (F, B),
                             via_cost=self.k["exit_via_cost"])
                 if p is not None:
                     self.exit_of[net] = p
@@ -412,7 +539,8 @@ class NiIsland:
         """Above each escape's end not yet joined, a lane kept clear on the outer layers
         (stage_ni.py's), so a later escape or join cannot wall it off."""
         h, ln = self.k["runway_half"], self.k["runway_len"]
-        return [rect_area(x - h, y - ln, x + h, y + 0.05, [F, B])
+        return [rect_area(x - h, min(y + self.DY * ln, y - self.DY * 0.05), x + h,
+                          max(y + self.DY * ln, y - self.DY * 0.05), [F, B])
                 for k, (x, y) in self.escape_end.items() if k != but and k not in self.joined]
 
     def in2_lanes(self):
@@ -425,15 +553,16 @@ class NiIsland:
         goes south, between the third row's pins either side of the pin, then half a pitch
         east, between the fourth row's: the north way out (between the first row's pins) is
         the channel the inner rows' escapes need, and taking it walls one of them off."""
-        rows = sorted({round(p.at[1], 3) for p in self.g.pads if p.ref == "J45"})
+        rows, dy = self.rows, self.DY             # nearest the island first; task 11: turned
         pitch = 2.54
         out = []
         for k, p in self.P.items():
             if p.ref == "J45" and p.net == "NI_5V":
                 x, y = p.at
-                xs = x + pitch / 2
-                for a, b in (((x, y), (x, rows[2] + 0.6)), ((x, rows[2] + 0.6), (xs, rows[3])),
-                             ((xs, rows[3]), (xs, rows[3] + 2.5))):
+                xs = x - SX * pitch / 2
+                for a, b in (((x, y), (x, rows[2] - dy * 0.6)),
+                             ((x, rows[2] - dy * 0.6), (xs, rows[3])),
+                             ((xs, rows[3]), (xs, rows[3] - dy * 2.5))):
                     out.append(self._band(a, b, 0.45, (I2,)))
         return out
 
@@ -451,11 +580,14 @@ class NiIsland:
         escapes): the inner rows first, In2.Cu only under J45."""
         for k in self.j45_keys():
             net = self.P[k].net
-            goal = [rect_area(0.5, WIN[1] + 0.25, NI_X - 2.0, self.k["escape_ymax"], [B])]
+            xs = _span(NI_X + SX * 2.0, far_side(WIN[0], WIN[2]) - SX * 0.25)
+            ys = _span(self.k["escape_ymax"], WIN[3] - 0.25 if self.DY > 0 else WIN[1] + 0.25)
+            goal = [rect_area(xs[0], ys[0], xs[1], ys[1], [B])]
             kw = dict(layer_cost={I2: self.k["escape_in2_cost"]},
                       via_cost=self.k["escape_via_cost"])
+            lanes = self.in2_lanes() if self.k["ni5v_in2_lanes"] else []
             p = self.go(f"escape-{k}", net, [self.P[k]], goal, (F, B, I2),
-                        avoid=self.runways(k) + self.in2_lanes(), **kw)
+                        avoid=self.runways(k) + lanes, **kw)
             if p is not None:
                 _, x, y = p.cells[-1]
                 self.escape_end[k] = (x, y)
@@ -463,8 +595,9 @@ class NiIsland:
     def l_corridor(self, sx, sy, ex, ey, half):
         """stage_ni.py's join corridor: up B.Cu from the escape, then across F.Cu at the
         exit's height, as rectangles `half` mm either side of the L (any layer)."""
-        xcol = min(sx, self.k["join_xmax"])
-        pts = [(sx, sy), (sx, sy - 1.0), (xcol, sy - 2.0), (xcol, ey), (ex, ey)]
+        xcol = far_side(sx, self.k["join_xmax"])
+        d = self.DY
+        pts = [(sx, sy), (sx, sy + d * 1.0), (xcol, sy + d * 2.0), (xcol, ey), (ex, ey)]
         return [rect_area(min(ax, bx) - half, min(ay, by) - half,
                           max(ax, bx) + half, max(ay, by) + half, [F, B])
                 for (ax, ay), (bx, by) in zip(pts, pts[1:])]
@@ -475,7 +608,7 @@ class NiIsland:
         either side (any layer). Every vertical is parallel and every diagonal is parallel,
         so the two layers cross freely and no join needs a second via."""
         yv = ey + (ex - sx)                 # the diagonal x + y = ex + ey through the exit
-        if yv > sy - 1.0:                   # no room to go up first: the L instead
+        if self.DY * (yv - sy) < 1.0:       # no room to go up first: the L instead
             return self.l_corridor(sx, sy, ex, ey, half)
         return [band(a, b, half) for a, b in (((sx, sy), (sx, yv)), ((sx, yv), (ex, ey)))]
 
@@ -488,9 +621,11 @@ class NiIsland:
             net = self.P[k].net
             x, y = self.escape_end[k]
             src = rect_area(x - 0.01, y - 0.01, x + 0.01, y + 0.01, [B])
-            goal = [Copper(net, clip=(0.0, WIN[1] - 0.25, hv + 0.5, y - 1.0))]
+            cx = _span(hv - SX * 0.5, far_side(WIN[0], WIN[2]) + SX * 0.25)
+            cy = _span(y + self.DY * 1.0, WIN[3] + 0.25 if self.DY > 0 else WIN[1] - 0.25)
+            goal = [Copper(net, clip=(cx[0], cy[0], cx[1], cy[1]))]
             ex, ey = (self.exit_of[net].cells[-1][1:] if net in self.exit_of
-                      else (hv, y - 2.0))
+                      else (hv, y + self.DY * 2.0))
             shape = self.k["join_shape"]
             prefer = None
             if self.k["join_prefer"]:
@@ -515,8 +650,8 @@ class NiIsland:
         """stage_ni.py's order (`j45`: the inner rows first, then by pin number), or (R1d,
         `-x`) by the escape's end, east first."""
         keys = [k for k in self.j45_keys() if k in self.escape_end]
-        if self.k["join_order"] == "-x":
-            keys.sort(key=lambda k: (-self.escape_end[k][0], self.escape_end[k][1]))
+        if self.k["join_order"] == "-x":       # toward the side line first (task 11: turned)
+            keys.sort(key=lambda k: (SX * self.escape_end[k][0], -SX * self.escape_end[k][1]))
         return keys
 
     def planes(self):

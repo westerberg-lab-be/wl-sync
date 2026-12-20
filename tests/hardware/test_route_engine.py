@@ -666,3 +666,26 @@ def test_prune_dedup_against_an_anchor(rules):
         out, gone = prune_dangling(res, [a, b], existing=[earlier])
         assert [t["width"] for t in out.tracks] == want, w
         assert gone["tracks"] == 0
+
+
+def test_prune_drops_a_segment_inside_another(rules):
+    """Task 11 (a track_dangling on RWD_DLVR_NI): a join that retraced part of its escape,
+    breaking it at other points, draws a segment wholly inside a longer one of its net and
+    layer. Its free end lies inside the longer one, so it read as joined, but KiCad reads it
+    dangling. It goes; the longer segment and everything it joins stay. A wider inner copy
+    stays (the dedup never narrows copper), and so does a segment that only overlaps."""
+    a = Pad.from_dict(pad("R1", "1", "SIG_A", 10.0, 10.0))
+    b = Pad.from_dict(pad("R2", "1", "SIG_A", 10.0, 17.0))
+    long_ = [[10.0, 17.0], [10.0, 10.0]]
+    res = RouteResult(stage=0, name="inside", rules_sha256=rules.sha256)
+    res.add_track("SIG_A", "F.Cu", 0.2, long_)
+    res.add_track("SIG_A", "F.Cu", 0.2, [[10.0, 10.0], [10.0, 12.35]])
+    out, gone = prune_dangling(res, [a, b])
+    assert [t["pts"] for t in out.tracks] == [long_]
+    for w, inner, n in ((0.4, [[10.0, 10.0], [10.0, 12.35]], 2),
+                        (0.2, [[10.0, 15.0], [10.0, 19.0]], 2)):
+        res = RouteResult(stage=0, name="inside", rules_sha256=rules.sha256)
+        res.add_track("SIG_A", "F.Cu", 0.2, long_)
+        res.add_track("SIG_A", "F.Cu", w, inner)
+        out, _ = prune_dangling(res, [a, b, Pad.from_dict(pad("R3", "1", "SIG_A", 10.0, 19.0))])
+        assert len(out.tracks) == n, (w, inner, out.tracks)

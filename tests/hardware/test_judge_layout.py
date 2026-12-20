@@ -720,10 +720,11 @@ CASES = {
     "S-8/lobe": ("S-8", "every plane feeds its contacts", lobe(2.4), lobe(1.5),
                  "via (192.00, 50.00) is reached only through copper 1."),
     # ruling 131: a listed pin is held to its own floor (fix round 1: ten of its entries hold
-    # on the fiber board, ruling 181 (h))
-    "S-8/listed": ("S-8", "every plane feeds its contacts", j45_field(), j45_field(0.25),
-                   "J45.4 at (161.85, 8.91) is reached only through copper 0.63 mm wide, under "
-                   "its listed 0.70 mm"),
+    # on the fiber board, ruling 181 (h)); task 11: J45.4's is ruling 185's 0.48, and a
+    # 0.25 mm clearance leaves it 0.63, over that floor, so the clearance is raised to
+    # 0.35 mm, which closes J45.4's web
+    "S-8/listed": ("S-8", "every plane feeds its contacts", j45_field(), j45_field(0.35),
+                   "J45.4 at (161.85, 8.91) is cut off from the plane, under its listed 0.48 mm"),
     # ruling 132: and only near the pin. NI_5V's field with no via beside J45, so the listed
     # J45.8 and .14 are its only contacts there, against the same with a 1.0 mm gap in the
     # plane 11 mm south of them (RWD_BTN, 0.25 mm, in a 1.65 mm opening at 0.2 mm clearance)
@@ -1630,26 +1631,35 @@ def s8_evidence(js) -> tuple[str, str]:
 S8_LIST = {("J3.4", "DGND", "In1.Cu"): 0.70, ("J3.18", "DGND", "In1.Cu"): 0.70,
            ("J3.53", "DGND", "In1.Cu"): 0.70, ("J3.12", "DGND", "In1.Cu"): 0.50,
            ("J45.8", "NI_5V", "In4.Cu"): 0.70, ("J45.14", "NI_5V", "In4.Cu"): 0.70,
-           ("J45.4", "NI_GND", "In1.Cu"): 0.70, ("J45.18", "NI_GND", "In1.Cu"): 0.70,
-           ("J45.53", "NI_GND", "In1.Cu"): 0.70, ("J45.12", "NI_GND", "In1.Cu"): 0.45}
+           ("J45.12", "NI_GND", "In1.Cu"): 0.45,
+           # ruling 185 (task 11, the user's decisions of 2026-12-20)
+           ("J45.4", "NI_GND", "In1.Cu"): 0.48, ("J45.18", "NI_GND", "In1.Cu"): 0.48,
+           ("J45.53", "NI_GND", "In1.Cu"): 0.48, ("J45.7", "NI_GND", "In1.Cu"): 1.44,
+           ("J45.9", "NI_GND", "In1.Cu"): 1.44, ("J45.15", "NI_GND", "In1.Cu"): 1.64,
+           ("J45.50", "NI_GND", "In1.Cu"): 1.49, ("J45.44", "NI_GND", "In1.Cu"): 1.49}
+# ruling 132's reach, 4.0 mm, but for five of ruling 185's, each as measured on stage 4's board
+S8_REACH = {"J45.4": 4.5, "J45.18": 4.5, "J45.53": 6.0, "J45.44": 5.75, "J45.50": 12.25}
+# ruling 185's contacts that only stage 4's escape vias cut: on a bare J45 field they are
+# reached through 2.0 mm, and the judge calls them stale
+S8_VIA_CUT = {"J45.7", "J45.9", "J45.15", "J45.44", "J45.50"}
 
 
 def test_s8_list_is_the_ruled_one(judged):
-    """Ruling 131 (the controller's R30) as the fiber board keeps it (ruling 181 (h)): ten
-    contacts by name, each with its floor, its reason and what it feeds, and no more. J45.9,
-    .13 and .15, which stood behind rev B's stage 4 vias, wait for task 14; J45.12's reach,
-    7.0 mm behind those vias, is 4.0 like the rest (each joins full-width copper within 2.0 to
-    2.5 mm on the R3 planes). On J45's bare field the listed pins pass at their own floors,
-    and none is stale."""
+    """Ruling 131 (the controller's R30) as the fiber board keeps it: ten contacts as ruling
+    181 (h) kept them, J45.4, .18 and .53 at 0.48 mm, and J45's NI_GND contacts that stage 4's
+    escape vias cut, J45.7, .9, .15, .44 and .50 (ruling 185, the user's decisions of
+    2026-12-20), each with its floor, its reach, its reason and what it feeds, and no more. On
+    J45's bare field the listed pins of ruling 181 (h) pass at their own floors, and only the
+    five that stage 4's vias cut are stale there."""
     j = _judge_module()
-    assert {e[:3]: e[3] for e in j.S8_LISTED} == S8_LIST and len(j.S8_LISTED) == 10
+    assert {e[:3]: e[3] for e in j.S8_LISTED} == S8_LIST and len(j.S8_LISTED) == 15
     assert all(why and feeds for *_, why, feeds in j.S8_LISTED)
-    assert {e[4] for e in j.S8_LISTED} == {4.0}                              # ruling 132
+    assert {e[0]: e[4] for e in j.S8_LISTED} == {c: S8_REACH.get(c, 4.0) for c, *_ in S8_LIST}
     status, ev = s8_evidence(judged[j45_field()][1])
     assert status == "PASS"
     for n, w in (("4", "0.73"), ("12", "0.53"), ("18", "0.73"), ("53", "0.73")):
         assert re.search(rf"J45\.{n} at \([^)]*\) is reached only through copper {w} mm wide; listed", ev), ev
-    assert "STALE" not in ev, ev
+    assert set(re.findall(r"STALE: (J45\.\d+) ", ev)) == S8_VIA_CUT, ev
 
 
 @pytest.fixture(scope="module")
@@ -1677,7 +1687,7 @@ def test_s8_unlisted_pin_on_the_same_connector_fails(s8_boards):
 
 
 def test_s8_listed_pin_on_the_wrong_net_fails(s8_boards):
-    """J45.4 is listed on NI_GND at 0.70 mm. On NI_5V, at 0.73, its entry does not cover it,
+    """J45.4 is listed on NI_GND at 0.48 mm. On NI_5V, at 0.73, its entry does not cover it,
     and is itself wrong."""
     d, boards = s8_boards
     _, js, _ = run_judge(boards["net"], "--skip-drc", json_out=d / "net.json")
@@ -2373,17 +2383,20 @@ def test_judge_plane_readings_repeat(tmp_path):
 
 # ---- rev B fiber (task 10 of 2026-12-13-breakout-rev-b-three-sided.md) -----------------------
 def test_s8_list_cut_and_k35_exception_withdrawn():
-    """Ruling 181 (h), as fix round 1 amends it. S-8: ten of ruling 131's thirteen contacts
-    stay listed, the MDR68 pin field's webs, which are the connector's and the pour's and
-    measure on the fiber board as on rev B; J45.9, .13 and .15, which stood behind rev B's
-    stage 4 vias, wait for task 14. K-35: ruling 138's exception (U65 pin 9 at 5.5 mm) was
-    measured on rev B's routed copper and is withdrawn, so every optocoupler supply pin is
-    held to 5.0 mm, U65 pin 9 included."""
+    """Ruling 181 (h), as fix round 1 amends it, and ruling 185. S-8: ten of ruling 131's
+    thirteen contacts stay listed, the MDR68 pin field's webs, which are the connector's and the
+    pour's and measure on the fiber board as on rev B; J45.9, .13 and .15, which stood behind
+    rev B's stage 4 vias, waited for task 14, and task 11's stage 4 lists J45.9 and .15 with the
+    rest its vias cut (ruling 185); J45.13 needs no floor of its own. K-35: ruling 138's
+    exception (U65 pin 9 at 5.5 mm) was measured on rev B's routed copper and is withdrawn, so
+    every optocoupler supply pin is held to 5.0 mm, U65 pin 9 included."""
     j = _judge_module()
-    assert len(j.S8_LISTED) == 10 and not {e[0] for e in j.S8_LISTED} & {"J45.9", "J45.13", "J45.15"}
+    assert len(j.S8_LISTED) == 15 and {"J45.9", "J45.15"} <= {e[0] for e in j.S8_LISTED}
+    assert "J45.13" not in {e[0] for e in j.S8_LISTED}
     assert j.K35_EXCEPTIONS == {}
     assert j.k35_limit("U65", "9") == j.k35_limit("U65", "12") == j.K35_MM == 5.0
-    assert "ten of them, J45.9, .13 and .15 waiting for task 14" in j.READINGS["S-8"]
+    assert "fifteen: ten of them as ruling 181 (h) kept" in j.READINGS["S-8"]
+    assert "ruling 185" in j.READINGS["S-8"]
     assert "withdrawn on the fiber board" in j.READINGS["K-35"]
 
 

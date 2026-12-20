@@ -344,6 +344,17 @@ def prune_dangling(result: "RouteResult", pads: list,
             best[k] = i
     segs = [s for i, s in enumerate(segs)
             if s[5] or (best[_key(s)] == i and s[2] > anchor_hw.get(_key(s), -1.0))]
+    # A segment this result drew that lies wholly along another of its net and layer, at
+    # least as wide, is that copper again (a join that retraced part of its own escape,
+    # breaking it at other points): its ends are inside the other, so `touches` would keep
+    # it, but KiCad reads an end lying inside a collinear overlapping track as dangling
+    # (task 11, a track_dangling on RWD_DLVR_NI: x 147.95, y 13.65 to 16.0 inside 13.65 to
+    # 17.05). Dropped; the longer segment carries every connection it made.
+    def _inside(s, o):
+        return (o is not s and o[0] == s[0] and o[1] == s[1] and o[2] >= s[2] - 1e-9
+                and all(_pt_seg(*q, *o[3], *o[4])[0] <= 1e-6 for q in (s[3], s[4]))
+                and math.dist(o[3], o[4]) > math.dist(s[3], s[4]) + 1e-6)
+    segs = [s for s in segs if s[5] or not any(_inside(s, o) for o in segs)]
     vias = ([dict(v, fixed=False) for v in result.vias] +
             [dict(f["via"], fixed=True) for f in result.fixed if "via" in f] +
             [dict(v, fixed=True) for v in old_vias])

@@ -359,10 +359,11 @@ READINGS = {
            "parts over 0.25 mm2 (a square corner rounds off by 0.21), and does not fail (ruling "
            "126 as amended, the controller's R29). A contact listed in S8_LISTED has "
            "a floor of its own, by pad, net and layer (ruling 131, the controller's R30; rev B's "
-           "13 pins of J3 and J45, 0.45 to 0.70 mm; on the fiber board ten of them, J45.9, .13 "
-           "and .15 waiting for task 14, ruling 181 (h)), and holds only near its pin: copper "
-           "that wide must join the pin to the plane's full-width copper within 4.0 mm of its "
-           "centre (ruling 132; rev B's 7.0 for J45.12, .13 and .15, behind stage 4's vias); "
+           "13 pins of J3 and J45, 0.45 to 0.70 mm; on the fiber board fifteen: ten of them as "
+           "ruling 181 (h) kept, and J45's NI_GND contacts at the floors and reaches stage 4's "
+           "escape vias leave, 0.48 to 1.64 mm, ruling 185), and holds only near its pin: copper "
+           "that wide must join the pin to the plane's full-width copper within its reach of its "
+           "centre (ruling 132: 4.0 mm, and 4.5 to 12.25 for five of ruling 185's); "
            "an entry whose pin or net or layer is "
            "not the board's FAILs, and one whose pin now has 2.0 mm is called stale. A via its "
            "plane's fill does not touch, or touches only as a scrap of its own, is no contact if "
@@ -516,10 +517,25 @@ THIN_PART_MM2 = 0.25         # a smaller part under the floor is a corner's roun
 # no stage 4 escape via stands beyond it: on the R3 planes (stage 2's pour settings) each of the
 # ten, J45.12 among them, joins full-width copper between 2.0 and 2.5 mm from its centre, so all
 # hold at 4.0, not rev B's 7.0 for J45.12. J45.9, .13 and .15, which stood behind
-# stage 4's vias, wait for task 14.
+# stage 4's vias, waited for task 14; task 11's stage 4 is that task for J45 (ruling 185).
 _ROW = "inner row: the web between two pads of its row is at most 0.74 mm"
 _PAIR = "inner row, beside pin 13 of its own net, whose relief leaves a web of 0.54 mm"
 _NEAR = 4.0
+# Ruling 185 (task 11; the user's decisions of 2026-12-20): J45's NI_GND contacts at the
+# floors and reaches stage 4 leaves, as measured on its routed board (each reach the least,
+# in 0.25 mm steps, at which copper of the floor joins full-width plane copper). N-13 leaves
+# J45's inner rows no way out on the outer layers, so their escapes run on In2.Cu and, by
+# ruling 15, via out within 3.185 mm of the row nearest the island; the far row's escapes via
+# out in the strip between it and the rack edge, 3.7 mm tall on In1.Cu, where any via leaves
+# under 2.0 mm beside it. Those vias' antipads cut In1.Cu's NI_GND web round the contacts
+# beside them. J45.50's 12.25 mm is the length of that strip's 1.49 mm run to full-width
+# copper. On a plane with no stage 4 vias (stages 2 and 3), J45.7, .9, .15, .44 and .50 are
+# reached through 2.0 mm and are called stale.
+_ESC = ("the In2.Cu escapes' via line (N-13, ruling 15) cuts the web beside it; milliamp "
+        "analog returns, one pin of twelve (ruling 185)")
+_RACK = ("the far row's escapes via out in the rack-edge strip, cutting the web beside it; "
+         "milliamp analog returns, one pin of twelve (ruling 185)")
+_RET = "the NI domain's return, one pin of twelve"
 S8_LISTED = (
     ("J3.4", "DGND", "In1.Cu", 0.70, _NEAR, _ROW, "the task PC's IO Board, a ground pin"),
     ("J3.18", "DGND", "In1.Cu", 0.70, _NEAR, _ROW, "the task PC's IO Board, a ground pin"),
@@ -527,10 +543,15 @@ S8_LISTED = (
     ("J3.12", "DGND", "In1.Cu", 0.50, _NEAR, _PAIR, "the task PC's IO Board, a ground pin"),
     ("J45.8", "NI_5V", "In4.Cu", 0.70, _NEAR, _ROW, "the NI domain's 5 V supply, with pin 14"),
     ("J45.14", "NI_5V", "In4.Cu", 0.70, _NEAR, _ROW, "the NI domain's 5 V supply, with pin 8"),
-    ("J45.4", "NI_GND", "In1.Cu", 0.70, _NEAR, _ROW, "the NI domain's return, one pin of twelve"),
-    ("J45.18", "NI_GND", "In1.Cu", 0.70, _NEAR, _ROW, "the NI domain's return, one pin of twelve"),
-    ("J45.53", "NI_GND", "In1.Cu", 0.70, _NEAR, _ROW, "the NI domain's return, one pin of twelve"),
-    ("J45.12", "NI_GND", "In1.Cu", 0.45, _NEAR, _PAIR, "the NI domain's return, one pin of twelve"),
+    ("J45.12", "NI_GND", "In1.Cu", 0.45, _NEAR, _PAIR, _RET),
+    ("J45.4", "NI_GND", "In1.Cu", 0.48, 4.5, _ESC, _RET),
+    ("J45.18", "NI_GND", "In1.Cu", 0.48, 4.5, _ESC, _RET),
+    ("J45.53", "NI_GND", "In1.Cu", 0.48, 6.0, _ESC, _RET),
+    ("J45.7", "NI_GND", "In1.Cu", 1.44, _NEAR, _ESC, _RET),
+    ("J45.9", "NI_GND", "In1.Cu", 1.44, _NEAR, _ESC, _RET),
+    ("J45.15", "NI_GND", "In1.Cu", 1.64, _NEAR, _ESC, _RET),
+    ("J45.50", "NI_GND", "In1.Cu", 1.49, 12.25, _RACK, _RET),
+    ("J45.44", "NI_GND", "In1.Cu", 1.49, 5.75, _RACK, _RET),
 )
 
 # N-17 (ruling 125): crosstalk between the two facing signal layers, L3 and L4.
