@@ -17,6 +17,7 @@ The one test that searches (`route N`) also needs numpy.
 from __future__ import annotations
 
 import atexit
+import collections
 import copy
 import hashlib
 import json
@@ -2020,6 +2021,109 @@ def test_stage_06_barcode(tmp_path):
     the R7 row's column (K-2, K-4). Judged on the committed board as built through its
     latest stage, with that stage's waiver."""
     check_stage_06(REPO, tmp_path, stage_waiver(built_through()))
+
+
+def _u78_escapes_through(through: int, extra=()) -> dict:
+    """Every U78 pad on a net of two or more pads with no copper of its own net ending in it,
+    on the committed board through stage `through`, with `extra` vias ((net, (x, y))) added:
+    {pad: True if it reaches a via site by an F.Cu stub of at most 5 mm (escape.escapes: the
+    grid search, or escape.fanout's exact first step out of a 0.4 mm pitch pad; a rail pad,
+    +3V3_FIB or +1V1_FIB, at its own 0.2 mm width, escape.probe_width)}."""
+    sys.path.insert(0, str(REPO))
+    from hardware.gen.route.grid import Grid
+    from hardware.gen.route.rules import Rules
+    from hardware.gen.route.stage import RouteResult
+    from hardware.gen.route.stages import escape
+    pl = placement(REPO)
+    obs = pl.obstacles
+    outer = obs["outline"]["outer"]
+    rules = Rules.load(pl.dir)
+    g = Grid((min(q[0] for q in outer), min(q[1] for q in outer),
+              max(q[0] for q in outer), max(q[1] for q in outer)), rules=rules)
+    g.add_obstacles(obs)
+    ends = []
+    for f in sorted((REPO / "hardware" / "breakout" / "routes").glob("stage-*.json")):
+        if int(f.stem.split("-")[1]) <= through:
+            r = RouteResult.from_json(f.read_text())
+            g.add_copper(r)
+            d = r.as_dict()
+            for t in d["tracks"] + [x["track"] for x in d["fixed"] if "track" in x]:
+                ends += [(t["net"], t["pts"][0]), (t["net"], t["pts"][-1])]
+            for v in d["vias"] + [x["via"] for x in d["fixed"] if "via" in x]:
+                ends.append((v["net"], v["at"]))
+    if extra:
+        r = RouteResult()
+        for net, at in extra:
+            r.add_via(net, at, *rules.via)
+        g.add_copper(r)
+    count = collections.Counter(p.net for p in g.pads)
+    out = {}
+    for p in g.pads:
+        if p.ref != "U78" or not p.smd or count[p.net] < 2:
+            continue
+        if any(n == p.net and escape._inside(q[0], q[1], list(p.polygon)) for n, q in ends):
+            continue
+        out[p.key] = escape.escapes(g, p)
+    return out
+
+
+def test_stage_06_u78_keeps_its_escapes():
+    """Fix round 1 (task 11 batch 2), ruling 186 (c) as amended: stage 6's BARCODE_MCU escape
+    leaves every other U78 pad its way out. Before stage 6 every pad probed has one; after it
+    every pad but U78.36 (BARCODE_MCU's own) still has. The first cut left pin 36 by its outer
+    end and dropped to a via on pin 34's row, 0.6 mm out, walling pins 33 to 35; the negative
+    control puts another net's via there and sees pin 34 walled."""
+    if built_through() < 6:
+        pytest.skip("stage 6 is not built")
+    before = _u78_escapes_through(5)
+    assert "U78.36" in before and "U78.34" in before
+    assert all(before.values()), sorted(k for k, v in before.items() if not v)
+    after = _u78_escapes_through(6)
+    assert "U78.36" not in after
+    assert set(after) == set(before) - {"U78.36"}
+    assert all(after.values()), sorted(k for k, v in after.items() if not v)
+    walled = _u78_escapes_through(6, [("BARCODE_MCU", (216.45, 196.6))])
+    assert walled["U78.34"] is False, walled
+
+
+def _turned(placed_mod, ref: str, how: str):
+    """placed.at and placed.box with footprint `ref`'s pads turned 180 degrees about its
+    pads' centre ("turn") or moved 1 mm north ("north")."""
+    at0, box0 = placed_mod.at, placed_mod.box
+    keys = {k for k in placed_mod._board()["pads"] if k.split(".")[0] == ref}
+    pts = [at0(k) for k in keys]
+    cx = sum(q[0] for q in pts) / len(pts)
+    cy = sum(q[1] for q in pts) / len(pts)
+
+    def at(key):
+        x, y = at0(key)
+        if key not in keys:
+            return (x, y)
+        return (2 * cx - x, 2 * cy - y) if how == "turn" else (x, y - 1.0)
+
+    def box(key):
+        x0, y0, x1, y1 = box0(key)
+        if key not in keys:
+            return (x0, y0, x1, y1)
+        if how == "turn":
+            return (2 * cx - x1, 2 * cy - y1, 2 * cx - x0, 2 * cy - y0)
+        return (x0, y0 - 1.0, x1, y1 - 1.0)
+    return at, box
+
+
+@pytest.mark.parametrize("ref, how", [("U15", "turn"), ("U74", "turn"), ("R199", "north"),
+                                      ("U78", "turn")])
+def test_stage_06_arrangement_sees_a_moved_part(monkeypatch, ref, how):
+    """Fix round 1 (task 11 batch 2): stage 6's arrangement() holds the part arrangement its
+    hand-planned pieces were planned for. It passes on the placed board, and raises when
+    U15, U74 or U78 is turned 180 degrees or R199 moved 1 mm north (off pin 11's row)."""
+    mod = stage_module(6, REPO)
+    mod.arrangement()
+    at, box = _turned(mod.placed, ref, how)
+    monkeypatch.setattr(mod.placed, "at", at)
+    monkeypatch.setattr(mod.placed, "box", box)
+    with pytest.raises(AssertionError):
+        mod.arrangement()
 
 
 # ---- stage 7 (task R8): the split crossings ------------------------------------------------

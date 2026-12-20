@@ -745,9 +745,18 @@ Stage 6's first run with `BARCODE_MCU` routed reported 33 of `U78`'s pads walled
 them was walled by stage 6. Probed on the board as stages 2 to 5 left it, no `U78` pad reached
 a via site by the shared probe's F.Cu stub, even with the cost limit raised from 5 to 8; the
 hand-planned escape from pin 36 shows the pin can leave. Before reading a probe failure as a
-wall the stage built, probe the same pads on the board without the stage's copper. A part
-that fails both times goes in the stage's skip set with the measurement, and its stage plans
-its fan-out by hand.
+wall the stage built, probe the same pads on the board without the stage's copper.
+
+Corrected in fix round 1: a part that fails both times is a probe that cannot measure it, not
+a part to skip. A 0.2 mm track on a 0.4 mm pitch pad has exactly 0.2 mm to each neighbour,
+legal, but the grid holds every clearance 0.01 mm wider, so its search cannot take the first
+step out of any such pad. Skipping `U78` hid a real wall: the first cut's escape via stood on
+pin 34's row and walled pins 33 to 35. Fix the probe (`escape.fanout`: the first step laid
+exactly, the grid search after it), check it on the bare board (every signal pad escapes),
+and test it with a control that must fail. Each probe result has to be a measurement; a
+result that is the same on every board is not one. The same holds for a rail pad narrower
+than its rail's track (`U78`'s 0.2 mm pads, N-6's 0.4 mm): probe it at its own width
+(`escape.probe_width`), or it reads walled on every board.
 
 The search also hopped layers where nothing asked it to. With F.Cu priced at 5 x and vias at
 3, the three nets crossing `J8`-`J12`'s pin-1 row (B.Cu) and `BARCODE_CAM`'s B.Cu run took

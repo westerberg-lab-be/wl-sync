@@ -53,10 +53,13 @@ to vias in the body, 17 to a via north of R201.1 and 13 under R201 to a via west
 (R201.2 is a panel net, N-13: no track fits between R201 and R279), all in fixed(); 14 is
 the engine's, to R323.1 and on to Q3. 18 and 15 leave their outer ends east (the engine).
 
-U78's ESCAPE (BARCODE_MCU, pin 36 on the MCU's east side, QFN at 0.4 mm): out of its outer
-end round pin 35's corner to a via between C178 and C177 (fixed()); the engine takes it on
-B.Cu under the body, off the exposed pad's thermal field and the band outside pins 1 to 15,
-to U108.15. U78's other pads are not probed (ruling 186 (c)).
+U78's ESCAPE (BARCODE_MCU, pin 36 on the MCU's east side, QFN at 0.4 mm): in from its inner
+end to a via in the ring between the pins and the exposed pad (fixed()), so that the pins
+beside it keep their ways out east (ruling 186 (c), fix round 1: the first cut left by the
+outer end and round pin 35's corner, and walled pins 33 to 35); the engine takes it on B.Cu
+under the body, off the exposed pad's thermal field and the band outside pins 1 to 15, to
+U108.15. U78's pads are probed like every other part's: a 0.4 mm pitch pad is left by the
+probe's exact first step (escape.fanout).
 
 THE LONG LEGS (the engine, each inside its corridor, CORRIDORS, on B.Cu with F.Cu at a cost):
 - BARCODE_BUF to U60.4 (K-9, DGND only): north above U15, east, and north up the column
@@ -211,14 +214,17 @@ def arrangement() -> None:
     assert r360_via()[0] - 0.3 - _box("R201.2")[2] >= 0.6 + 0.4
     assert r360_via()[1] - 0.3 - _box("R279.1")[3] > 0.6
     assert _box("R279.1")[0] - _box("R201.1")[2] < 1.0      # no track between R201 and R279
-    # U78 (the MCU, QFN, 0.4 mm): pin 36 on its east side, 35 and 34 south of it at 0.4 mm,
-    # C178.1 north-east of it clear of the escape via
+    # U78 (the MCU, QFN, 0.4 mm): pin 36 on its east side, east of the exposed pad, 35 and
+    # 37 either side at 0.4 mm; the via in the ring between them keeps N-16's 0.2 mm (and a
+    # grid cell) from pin 36's inner end and from the exposed pad, and stands beside the
+    # exposed pad's height, so that the B.Cu leg leaves it south round the pad's field
     for n, dy in ((35, 0.4), (34, 0.8), (37, -0.4)):
         assert abs(_x(f"U78.{n}") - _x("U78.36")) < 1e-6, n
         assert abs(_y(f"U78.{n}") - _y("U78.36") - dy) < 1e-6, n
-    assert _x("U78.36") > _box("U78.61")[2] + 1.0
-    assert _box("C178.1")[3] < mcu_via()[1] - 0.3 - 0.4
-    assert _box("C177.1")[1] > mcu_via()[1] + 0.5
+    ep = _box("U78.61")
+    assert _box("U78.36")[0] - (mcu_via()[0] + 0.3) >= 0.25 - 1e-9
+    assert mcu_via()[0] - 0.3 - ep[2] >= 0.25 - 1e-9
+    assert ep[1] < mcu_via()[1] < ep[3]
 
 
 def u15_cx():
@@ -307,9 +313,9 @@ def r360_via():
 
 
 def mcu_via():
-    """BARCODE_MCU's drop to B.Cu, south-east of U78.36 between pins 34-35's ends and the
-    decoupling caps C178 and C177."""
-    return (_box("U78.36")[2] + 0.6, _y("U78.36") + 0.8)
+    """BARCODE_MCU's drop to B.Cu, west of U78.36's inner end, in the ring between the pins
+    and the exposed pad (0.35 mm from the pin, 0.4 mm from the pad)."""
+    return (_box("U78.36")[0] - 0.65, _y("U78.36"))
 
 
 def fixed() -> list[dict]:
@@ -379,10 +385,8 @@ def fixed() -> list[dict]:
         _t("BARCODE_MCU_BUF", r360_via(), (_box("R360.1")[0] + 0.15, _y("R360.1"))),
         _t("BARCODE_EYE_BUF", (_box("U74.14")[0] + 0.25, _y("U74.14")), via14()),
         _v("BARCODE_EYE_BUF", *via14()),
-        # U78.36 (BARCODE_MCU) out of its outer end, round pin 35's corner to a via
-        _t("BARCODE_MCU", (_box("U78.36")[2] - 0.25, _y("U78.36")),
-           (_box("U78.36")[2] + 0.2, _y("U78.36")),
-           (mcu_via()[0], _y("U78.36") + 0.4), mcu_via()),
+        # U78.36 (BARCODE_MCU) in from its inner end to a via in the ring
+        _t("BARCODE_MCU", (_box("U78.36")[0] + 0.25, _y("U78.36")), mcu_via()),
         _v("BARCODE_MCU", *mcu_via()),
     ]
 
@@ -448,8 +452,7 @@ def corridors() -> dict:
 
 
 def keep_out():
-    """Where no long leg goes: the AGND region (K-2), the two islands (their own nets
-    aside), and the clamp chain's field (ruling 112: its 19 links cross both outer layers)."""
+    """Where no long leg goes: the AGND region (K-2), on every copper layer."""
     from hardware.gen.route.search import rect_area
     out = [rect_area(*r, chk.COPPER_LAYERS) for r in chk.REGIONS["AGND"]]
     return out
@@ -472,7 +475,9 @@ def u78_west():
 
 
 def chain_keep():
-    from hardware.gen.route.stages.s07_split_crossings import chain_box
+    """Ruling 112's clamp-chain box (stage 7's frame clamps keep out of it), which the camera
+    syncs keep out of too. From the shared module, not from stage 7's."""
+    from hardware.gen.route.stages.keeps import chain_box
     return chain_box()
 
 
@@ -568,12 +573,4 @@ def probe_near(ctx, line) -> list[str]:
     F.Cu stub of at most PROBE_TRACK mm (the shared probe, escape.probe_near), for the
     barcode family."""
     from hardware.gen.route.stages.escape import probe_near as shared
-    return shared(ctx, line, FAMILY, skip_refs=WALLED_BEFORE, near=PROBE_NEAR,
-                  track=PROBE_TRACK)
-
-
-# Parts whose pads the probe finds walled off before this stage lays any copper (task 11,
-# measured on placement f354a3a8 with stages 2 to 5 built): U78, the MCU, a 0.4 mm QFN-60,
-# none of whose 60 pads reaches a via site by the probe's stub even at cost 8 on that board.
-# This stage's BARCODE_MCU escape is hand-planned (fixed()); the rest are its owner's.
-WALLED_BEFORE = frozenset({"U78"})
+    return shared(ctx, line, FAMILY, near=PROBE_NEAR, track=PROBE_TRACK)
