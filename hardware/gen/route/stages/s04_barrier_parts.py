@@ -143,6 +143,17 @@ def fixed() -> list[dict]:
     u1, u2, u4, u6 = P("U63.1"), P("U63.2"), P("U63.4"), P("U63.6")
     nt4a, nt4b = P("NT4.1"), P("NT4.2")
     c9a, c9b, u2_3 = P("C9.1"), P("C9.2"), P("U2.3")
+    # the arrangement this plan is written for (task 11 fix round 1): U63 across its line
+    # with pins 1 and 2 west of it (DGND), 4 and 6 east (Intan), all in one row; C162 in a
+    # row of its own, pad 1 west; C9 in U2.3's row, west of U2's line, pad 2 west of pad 1
+    from types import SimpleNamespace as _NS
+    for k, side in (("U63.1", -1), ("U63.2", -1), ("U63.4", 1), ("U63.6", 1), ("U2.3", -1)):
+        got = IntanLine.outer(_NS(ref=k.split(".")[0], at=P(k)))
+        assert got == (0, side), (k, got)
+    assert len({P(f"U63.{n}")[1] for n in (1, 2, 4, 6)}) == 1, "U63's row"
+    assert abs(c162a[1] - c162b[1]) < 0.01 and c162a[0] < c162b[0], "C162"
+    assert abs(c9a[1] - u2_3[1]) < (Bx("U2.3")[3] - Bx("U2.3")[1]) / 2 and \
+        c9b[0] < c9a[0] < Bx("U2.3")[0], "C9"
     # the outer halves: 0.3 to 0.6 mm from each U63 pin's centre, away from the split
     o1, o2 = u1[0] - 0.42, u2[0] - 0.46               # west (DGND side)
     o4, o6 = u4[0] + 0.31, u6[0] + 0.38               # east (Intan side)

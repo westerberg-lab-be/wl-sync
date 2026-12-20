@@ -727,3 +727,14 @@ laid a probe track at a fixed offset from a pad. On the turned parts, each probe
 own-net copper: an ISO_P15_FILT run under U3, and U4.1's plane via. The built board carried
 each probe on that net, so the control found nothing foreign. A control placed by offset
 needs re-checking whenever the part it probes is turned.
+
+## Saving a board can change what net its copper is on (rev B three-sided, task 11 fix round 1, 2026-12-20)
+
+`pcbnew.SaveBoard` runs `BuildConnectivity`. Copper that reaches its own net only through a
+zone, or does not reach it at all, takes the net of the pads in its cluster. The replay writes
+each item's net, and the saved file can still hold another. Nothing compared the two. A probe
+written as BARCODE_HB_LED was saved as ISO_P15_FILT, and the P-6 controls passed without
+testing anything. Once an item has been renamed, DRC sees it on the wrong net: a short reads as
+a same-net overlap. The judge's own test boards already guarded against this
+(`test_judge_layout.py`'s ADDED check), and the driver did not. The build now reads the saved
+copper back and refuses any segment or via whose net is not its route file's.

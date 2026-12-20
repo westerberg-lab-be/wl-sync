@@ -119,9 +119,17 @@ def fixed() -> list[dict]:
     return out + raw_drops()
 
 
+RAW_PIN = {"C10": "U2.5", "C16": "U2.4"}   # each input capacitor's U2 secondary pin
+
+
 def raw_via(cin: str) -> tuple[float, float]:
-    """The raw input's via under the filter capacitor's pad 1, 0.95 mm south of its edge."""
-    return (placed.at(f"{cin}.1")[0], placed.box(f"{cin}.1")[3] + 0.95)
+    """The raw input's via under the filter capacitor's pad 1, 0.95 mm south of its edge.
+    Planned for pad 1 standing over its U2 pin (task 11 fix round 1 asserts it): the via
+    lies between the two, over the pin's width."""
+    v = (placed.at(f"{cin}.1")[0], placed.box(f"{cin}.1")[3] + 0.95)
+    u = placed.box(RAW_PIN[cin])
+    assert u[0] < v[0] < u[2] and v[1] + VIA["size"] / 2 < u[1], (cin, v, u)
+    return v
 
 
 def raw_drops() -> list[dict]:

@@ -720,11 +720,16 @@ CASES = {
     "S-8/lobe": ("S-8", "every plane feeds its contacts", lobe(2.4), lobe(1.5),
                  "via (192.00, 50.00) is reached only through copper 1."),
     # ruling 131: a listed pin is held to its own floor (fix round 1: ten of its entries hold
-    # on the fiber board, ruling 181 (h)); task 11: J45.4's is ruling 185's 0.48, and a
-    # 0.25 mm clearance leaves it 0.63, over that floor, so the clearance is raised to
-    # 0.35 mm, which closes J45.4's web
-    "S-8/listed": ("S-8", "every plane feeds its contacts", j45_field(), j45_field(0.35),
-                   "J45.4 at (161.85, 8.91) is cut off from the plane, under its listed 0.48 mm"),
+    # on the fiber board, ruling 181 (h)); task 11: J45.4's is ruling 185's 0.48. A 0.25 mm
+    # clearance leaves it 0.63, over that floor; 0.30 mm thins it to 0.28, under it (task 11
+    # fix round 1: a web that is there but too thin, which only the floor can fail)
+    "S-8/listed": ("S-8", "every plane feeds its contacts", j45_field(), j45_field(0.30),
+                   "J45.4 at (161.85, 8.91) is reached only through copper 0.28 mm wide, "
+                   "under its listed 0.48 mm"),
+    # and 0.35 mm closes J45.4's web altogether
+    "S-8/listed-cut": ("S-8", "every plane feeds its contacts", j45_field(), j45_field(0.35),
+                       "J45.4 at (161.85, 8.91) is cut off from the plane, under its listed "
+                       "0.48 mm"),
     # ruling 132: and only near the pin. NI_5V's field with no via beside J45, so the listed
     # J45.8 and .14 are its only contacts there, against the same with a 1.0 mm gap in the
     # plane 11 mm south of them (RWD_BTN, 0.25 mm, in a 1.65 mm opening at 0.2 mm clearance)

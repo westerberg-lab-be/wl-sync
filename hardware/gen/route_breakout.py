@@ -281,6 +281,40 @@ def _copper_key(cu: dict) -> dict:
     return {"tracks": sorted(segs), "vias": sorted(vias), "zones": sorted(zones)}
 
 
+def _unnetted(cu: dict) -> dict:
+    """{geometry: net} over a copper set's segments and vias, from _copper_key's entries with
+    the net taken out: ("track", layer, width, a, b) or ("via", at, size, drill)."""
+    k, out = _copper_key({"tracks": cu["tracks"], "vias": cu["vias"], "zones": []}), {}
+    for e in k["tracks"]:
+        net, *geo = json.loads(e)
+        out[json.dumps(["track", *geo])] = net
+    for e in k["vias"]:
+        v = json.loads(e)
+        out[json.dumps(["via", v["at"], v["size"], v["drill"]])] = v["net"]
+    return out
+
+
+def net_changes(files: list[Path], saved: dict) -> list[str]:
+    """Every segment and via of the route files whose net on the saved board is not the one
+    the route file gives it, or that is not on the saved board at all, named with its file.
+    pcbnew.SaveBoard runs BuildConnectivity, which gives copper that reaches its own net
+    only through a zone, or not at all, the net of the pads in its cluster (fix round 1 of
+    task 11, the review of 5e2166c..fe581a0); a renamed item is mislabelled to the DRC, or
+    missed by it."""
+    have = _unnetted(saved)
+    out = []
+    for f in files:
+        for geo, net in _unnetted(_copper_of(RouteResult.from_json(Path(f).read_text()))).items():
+            got = have.get(geo)
+            if got != net:
+                kind, *rest = json.loads(geo)
+                where = (f"{rest[0]} {rest[2]} to {rest[3]}" if kind == "track"
+                         else f"at {rest[0]}")
+                out.append(f"{Path(f).name}: {net} {kind} {where} "
+                           + (f"came out as {got}" if got is not None else "is not on the board"))
+    return out
+
+
 def _copper_of(r: RouteResult) -> dict:
     return {"tracks": r.tracks + [f["track"] for f in r.fixed if "track" in f],
             "vias": r.vias + [f["via"] for f in r.fixed if "via" in f], "zones": r.zones}
@@ -505,6 +539,16 @@ def replay(files: dict[int, Path], placement: str, rules: str, through: int | No
     t = time.time()
     got = json.loads(kicad("apply", str(PLACED / BOARD.name), str(built), str(nets_file),
                            *[str(use[n]) for n in sorted(use)]).strip().splitlines()[-1])
+    # the saved board's nets, read back: an item pcbnew renamed on save is refused
+    saved = BUILD / "built-copper.json"
+    kicad("copper", str(built), str(saved))
+    bad = net_changes([use[n] for n in sorted(use)], json.loads(saved.read_text()))
+    if bad:
+        raise Refused(f"the built board does not carry the route files' nets: {len(bad)} "
+                      f"item(s) renamed by pcbnew on save, which joins copper that reaches "
+                      f"its own net only through a zone, or not at all, to the pads of its "
+                      f"cluster: {'; '.join(bad[:12])}"
+                      + (f"; and {len(bad) - 12} more" if len(bad) > 12 else ""))
     if promote is not None:
         os.replace(*promote)
         use = {n: (promote[1] if f == promote[0] else f) for n, f in use.items()}

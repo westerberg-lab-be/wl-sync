@@ -367,7 +367,8 @@ def test_committed_board_passes_the_placement_check(committed_text, contract):
 def test_committed_board_check_fails_a_part_moved_across_a_barrier(committed_text, contract):
     """The control for the test above, on the same committed text: R123, an NI-side pull-up
     (NI_5V), put in the DGND region."""
-    fails, _ = chk.run_checks(_move(committed_text, "R123", 140.0, 60.0), contract)
+    fails, _ = chk.run_checks(_move(committed_text, "R123", 140.0, 60.0), contract,
+                              dru_text=(HW / "breakout.kicad_dru").read_text())
     assert any(f.startswith("4:") and "R123" in f for f in fails), fails[:5]
 
 
@@ -435,7 +436,8 @@ def test_committed_board_check_fails_a_reference_text_under_a_washer(committed_t
     # U60 is turned 180 degrees: its local -x is the board's +x. Rev B's U60 text stands at
     # (83.6, 161.5); label_anchors()'s spot was east of the body, nearer H10 (84, 166).
     bad = moved_text(committed_text, "U60", 0.0, -1.1)
-    fails, _ = chk.run_checks(bad, contract)
+    dru = (HW / "breakout.kicad_dru").read_text()
+    fails, _ = chk.run_checks(bad, contract, dru_text=dru)
     assert any(f.startswith("6: U60's reference text") and "H10" in f for f in fails), fails[:5]
     # C4's text 0.1 mm nearer H3: the board's step toward the hole, turned into the
     # footprint's own frame (a reference's (at) is local)
@@ -451,7 +453,7 @@ def test_committed_board_check_fails_a_reference_text_under_a_washer(committed_t
     moved = moved_text(committed_text, "C4", lx, ly)
     nbox = chk.reference_texts(moved)["C4"]
     assert chk.dist_to_box(hx, hy, nbox) < chk.MOUNTING_KEEPOUT_R_MM
-    fails, _ = chk.run_checks(moved, contract)
+    fails, _ = chk.run_checks(moved, contract, dru_text=dru)
     assert any(f.startswith("6: C4's reference text") for f in fails), fails[:5]
 
 
@@ -795,6 +797,17 @@ def test_straddler_escape_control(built, board_text):
     fails, _ = chk.run_checks(text, json.loads((HW / "netlist-contract.json").read_text()),
                               dru_text=dru)
     assert [f for f in fails if f.startswith("11: U60.14")], fails
+
+
+def test_escape_check_refuses_rules_without_n13(built):
+    """Task 11 fix round 1: check 11 reads N-13's nets from the rules file, and with no rules
+    text, or a rules text with no N-13 rule, it refuses rather than hold every pin to the
+    board's 0.2 mm."""
+    dru = (built / "breakout.kicad_dru").read_text()
+    assert chk.n13_nets(dru)
+    for bad in (None, "", dru.replace('(rule "N-13 panel-side nets', '(rule "renamed')):
+        with pytest.raises(ValueError):
+            chk.n13_nets(bad)
 
 
 def _rotate(text: str, ref: str, x: float, y: float, rot: int) -> str:

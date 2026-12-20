@@ -153,6 +153,14 @@ def fixed() -> list[dict]:
     r342, r341 = P("R342.1"), P("R341.1")
     j56 = P("J56.1")
     q10tab, q9tab = B("Q10.2"), B("Q9.2")
+    # the arrangement this plan is written for (task 11 fix round 1): J1's column west of F2
+    # and F3, F2 north of F3; F4 and F6 standing north-south with pad 2 north (the via rows
+    # north of it), F6 west of F4; Q10 south of F4 and Q9 south of Q10
+    assert B("J1.1")[2] < B("F2.1")[0] and B("F2.1")[3] < B("F3.1")[1], "J1, F2, F3"
+    for f in ("F4", "F6"):
+        assert abs(P(f"{f}.1")[0] - P(f"{f}.2")[0]) < 0.01 and \
+            P(f"{f}.2")[1] < P(f"{f}.1")[1], f
+    assert P("F6.1")[0] < P("F4.1")[0] and B("F4.1")[3] < B("Q10.1")[1] < q9tab[1], "F4, F6, Q"
     x1 = j1[0][0]                                   # J1's column
     # the column between J1 and the fuses (N12_RAW above, P5_RAW below), mid-way
     x_col = (B("J1.1")[2] + B("F2.1")[0]) / 2

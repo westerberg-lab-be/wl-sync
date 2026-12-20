@@ -436,12 +436,18 @@ ESCAPE_N13_CLEAR_MM = 0.6          # N-13's, round a panel-side net
 ESCAPE_PARTS = tuple(r for r in STRADDLER_LINE if r not in ("C162", "U2"))
 
 
-def n13_nets(dru_text: str | None) -> set[str]:
-    """The nets N-13's rule names, read from the rules file (empty without one)."""
+def n13_nets(dru_text: str) -> set[str]:
+    """The nets N-13's rule names, read from the rules file. Refuses a missing or empty
+    rules text, and one with no N-13 rule or no net in it (task 11 fix round 1): check 11
+    would otherwise hold every pin to the board's 0.2 mm, N-13's nets included."""
     if not dru_text:
-        return set()
+        raise ValueError("check 11 needs the rules file's text (N-13's nets); none was given")
     m = re.search(r'\(rule "N-13 panel-side nets.*?\(condition "(.*?)"\)', dru_text, re.S)
-    return set(re.findall(r"A\.NetName == '([^']+)'", m.group(1))) if m else set()
+    nets = set(re.findall(r"A\.NetName == '([^']+)'", m.group(1))) if m else set()
+    if not nets:
+        raise ValueError("the rules file has no N-13 rule naming a net (rule \"N-13 "
+                         "panel-side nets\"); check 11 cannot read N-13's clearance")
+    return nets
 
 
 def escape_room_misses(fps: dict, n13: set[str]) -> list[tuple]:
@@ -1394,7 +1400,8 @@ def run_checks(pcb_text: str, contract: dict,
                pro_text: str | None = None, dru_text: str | None = None,
                owners: dict[str, str] | None = None) -> tuple[list[str], dict]:
     """(failures, report). An empty failure list is a pass. `owners`: each capacitor's owner
-    (check 10); None reads the committed OWNERS_PATH."""
+    (check 10); None reads the committed OWNERS_PATH. `dru_text` None: check 11 reads N-13's
+    nets from the committed DRU_PATH, and check 7's rules clause is skipped."""
     fails: list[str] = []
     report: dict = {}
     board = read_board(pcb_text)
@@ -1881,7 +1888,9 @@ def run_checks(pcb_text: str, contract: dict,
                      + (f" (nearest {c}: {dr:.2f} / {dg:.2f} mm)" if c else ""))
 
     # -- 11. room for each straddler pin's escape (task 11) --------------------------------
-    for pin, q, gap, need in escape_room_misses(by_ref, n13_nets(dru_text)):
+    # None reads the committed rules file (DRU_PATH), as `owners` reads OWNERS_PATH
+    n13 = n13_nets(dru_text if dru_text is not None else DRU_PATH.read_text())
+    for pin, q, gap, need in escape_room_misses(by_ref, n13):
         fails.append(f"11: {pin} has no way out: {q} {gap:.3f} mm beyond its outer end, "
                      f"under the {need} mm of one track and its clearance (B-13, N-13)")
 

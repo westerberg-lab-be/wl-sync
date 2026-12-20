@@ -792,6 +792,46 @@ def test_route_records_the_module_contract(tree):
     assert contract_files(tree)["due.txt"] == ["K-2"]
 
 
+# Fix round 1 of task 11 (the review of 5e2166c..fe581a0): pcbnew.SaveBoard runs
+# BuildConnectivity, which gives copper that reaches its own net only through a zone, or not
+# at all, the net of the pads in its cluster. Each case lies on stage 4's P5_RAW run beside
+# the converter. "iso": a BARCODE_HB_LED track touching nothing of its own; "via": a DGND via
+# joined to its net only by the In1.Cu fill; "padded": a P5_G track from its own pad, R342.1,
+# which keeps its net (a short the DRC reports, not a rename).
+RENAME_CASES = {
+    "iso": {"tracks": [{"net": "BARCODE_HB_LED", "layer": "F.Cu", "width": 0.2,
+                        "pts": [[234.5, 93.6], [234.5, 96.4]]}]},
+    "via": {"vias": [{"net": "DGND", "at": [227.0, 94.9875], "size": 0.6, "drill": 0.3}]},
+    "padded": {"tracks": [{"net": "P5_G", "layer": "F.Cu", "width": 0.2,
+                           "pts": [[222.75, 94.325], [226.6, 94.325], [226.6, 95.0]]}]},
+}
+
+
+@pytest.mark.parametrize("case", sorted(RENAME_CASES))
+def test_build_refuses_copper_pcbnew_renames(full, tmp_path, case):
+    """The build reads the saved board's copper back and refuses any segment or via whose
+    net is not its route file's, naming it, with the board untouched. Pad-joined copper
+    keeps its net and builds."""
+    src, p = full
+    assert p.returncode == 0, p.stdout + p.stderr
+    tree = tmp_path / "wt"
+    shutil.copytree(src, tree, ignore=shutil.ignore_patterns("__pycache__"))
+    write_stage(tree, 99, complete=[], **RENAME_CASES[case])
+    before = (tree / BOARD_PCB).read_bytes()
+    p = drive(tree, "build")
+    if case == "padded":
+        assert p.returncode == 0, p.stdout + p.stderr
+        return
+    assert p.returncode == 1, p.stdout + p.stderr
+    assert "REFUSED: the built board does not carry the route files' nets: 1 item(s)" \
+        in p.stdout, p.stdout
+    what = {"iso": "stage-99.json: BARCODE_HB_LED track F.Cu [234.5, 93.6] to [234.5, 96.4] "
+                   "came out as P5_RAW",
+            "via": "stage-99.json: DGND via at [227.0, 94.9875] came out as P5_RAW"}[case]
+    assert what in p.stdout, p.stdout
+    assert (tree / BOARD_PCB).read_bytes() == before
+
+
 def test_route_refuses_a_due_typo_before_the_search(tree):
     """R2 fix round 2: a DUE entry that is neither a judge check ID nor a check/clause key is
     refused by `route N` before it searches, naming the entry; nothing is written."""
@@ -917,6 +957,32 @@ print(json.dumps(out))
 """
 
 
+# task 11 (ruling 185): from stage 4, J45's escape vias neck the NI planes (NI_GND 1.5 mm at
+# the rack-edge strip, NI_5V 1.5), which NECK's whole-pour reading cannot excuse; S-8 judges
+# them contact by contact, with ruling 185's floors. Their whole-pour neck is held to 1.5 mm
+# from stage 4 (fix round 1), every other plane's to 2.0 mm
+NECK_PLANE_MM = 2.0
+NECK_NI_FROM_STAGE_4_MM = 1.5
+
+
+def check_plane_neck(net: str, pour: dict, through: int) -> None:
+    """A stage 2 plane's NECK reading (the judge's metrics.pours entry) against its floor."""
+    floor = (NECK_NI_FROM_STAGE_4_MM if through >= 4 and net in ("NI_GND", "NI_5V")
+             else NECK_PLANE_MM)
+    assert pour["neck_mm"] == ">12" or pour["neck_mm"] >= floor - 1e-9, (net, floor, pour)
+
+
+def test_plane_neck_floor_control():
+    """check_plane_neck's control: the NI planes hold 1.5 mm from stage 4 and 2.0 before it;
+    any other plane 2.0 throughout."""
+    check_plane_neck("NI_GND", {"neck_mm": 1.5}, 4)
+    check_plane_neck("NI_5V", {"neck_mm": ">12"}, 5)
+    for net, neck, through in (("NI_GND", 1.4, 4), ("NI_5V", 1.4, 5), ("NI_GND", 1.5, 3),
+                               ("DGND", 1.5, 5), ("INTAN_GND", 1.9, 4)):
+        with pytest.raises(AssertionError):
+            check_plane_neck(net, {"neck_mm": neck}, through)
+
+
 def check_stage_02(root: Path, tmp: Path, waive: str) -> None:
     """Stage 2's acceptance (task R3), on `root`'s board as built through any later stage."""
     routes = root / "hardware" / "breakout" / "routes"
@@ -932,10 +998,14 @@ def check_stage_02(root: Path, tmp: Path, waive: str) -> None:
     # notched round each pin 62 from that edge: neither the pad's centre nor the edge beside
     # it is inside the AGND outline
     agnd = zone[("AGND", "In1.Cu")]["outline"]
+    sys.path.insert(0, str(root / "hardware" / "gen"))
+    import check_breakout_placement as chk
+    x_edge = chk.BOARD_W - 0.01                 # just inside the rack-end edge
     for ref in ("J2", "J36"):
         x, y = pad_centre(root, ref, "62")
-        assert not inside_polygon(agnd, x, y) and not inside_polygon(agnd, 319.99, y), (ref, agnd)
-        assert inside_polygon(agnd, 319.99, y + 3.0), (ref, agnd)
+        assert not inside_polygon(agnd, x, y) and not inside_polygon(agnd, x_edge, y), \
+            (ref, agnd)
+        assert inside_polygon(agnd, x_edge, y + 3.0), (ref, agnd)
     # B-24 (task 11, ruling 184 (a)): no NI plane where the trio runs, from J45's pins 62, 68
     # and 33 to its crossing of the island's right side at y 18 to 20
     for net, layer in (("NI_GND", "In1.Cu"), ("NI_5V", "In4.Cu")):
@@ -977,12 +1047,7 @@ def check_stage_02(root: Path, tmp: Path, waive: str) -> None:
         assert [(p["zone"], p["layer"]) for p in ps] == [(mine[net], layer)], ps
         if plan_through(root) < 12:
             assert len(pieces[net]) == 1, (net, pieces[net], ps[0])
-            # task 11 (ruling 185): from stage 4, J45's escape vias neck the NI planes (NI_GND
-            # 1.5 mm at the rack-edge strip, NI_5V 1.5), which NECK's whole-pour reading
-            # cannot excuse; S-8, asserted PASS above, judges them contact by contact, with
-            # ruling 185's floors and ruling 126's thin copper that cuts no contact off
-            if not (plan_through(root) >= 4 and net in ("NI_GND", "NI_5V")):
-                assert ps[0]["neck_mm"] == ">12" or ps[0]["neck_mm"] >= 2.0, ps[0]
+            check_plane_neck(net, ps[0], plan_through(root))
         # from stage 12 a via may stand on a scrap of fill of its own (ruling 134) and dead
         # copper may hang on a thinner neck (R29); S-8 above judges both, contact by contact
     # and no piece of plane deleted unseen: with island removal off, still one piece of
@@ -1420,6 +1485,45 @@ def check_p10(root: Path) -> None:
     assert got["zones"] == 0, got
 
 
+def in_b24_corner(c: dict, bx: float, by: float) -> bool:
+    """Whether a route file's track or via has copper in B-24's corner {x > bx, y < by}
+    (ni_island.b24_cut): any part of any segment, its half-width included, not only its
+    vertices (fix round 1 of task 11); a via by its pad's radius."""
+    if "at" in c:
+        x, y = c["at"]
+        return x + c["size"] / 2 > bx and y - c["size"] / 2 < by
+    h = c["width"] / 2
+    for (ax, ay), (qx, qy) in zip(c["pts"], c["pts"][1:]):
+        lo, hi = 0.0, 1.0                    # the t in [0, 1] with x(t) > bx - h, y(t) < by + h
+        for a, d, bound, above in ((ax, qx - ax, bx - h, True), (ay, qy - ay, by + h, False)):
+            if abs(d) < 1e-12:
+                if (a > bound) != above:
+                    lo, hi = 1.0, 0.0
+                continue
+            t = (bound - a) / d
+            if (d > 0) == above:
+                lo = max(lo, t)
+            else:
+                hi = min(hi, t)
+        if lo < hi:
+            return True
+    return False
+
+
+def test_b24_corner_control():
+    """in_b24_corner's control: a segment through the corner with both ends outside it, a
+    track whose edge alone enters, and a via whose pad alone enters are caught; copper
+    clear of it is not."""
+    bx, by = 10.0, 5.0
+    t = lambda *pts, w=0.2: {"width": w, "pts": [list(q) for q in pts]}   # noqa: E731
+    assert in_b24_corner(t((9.0, 3.0), (12.0, 6.0)), bx, by)      # crosses the corner
+    assert in_b24_corner(t((9.95, 0.0), (9.95, 4.0)), bx, by)     # its edge, 0.05 west
+    assert in_b24_corner({"at": [9.8, 6.0], "size": 0.6}, bx, by) is False
+    assert in_b24_corner({"at": [9.8, 5.2], "size": 0.6}, bx, by)
+    assert not in_b24_corner(t((9.0, 3.0), (9.0, 8.0), (12.0, 8.0)), bx, by)
+    assert not in_b24_corner(t((8.0, 6.0), (11.0, 9.0)), bx, by)
+
+
 def check_stage_04(root: Path, tmp: Path, waive: str) -> None:
     """Stage 4's acceptance (task R5), on `root`'s board as built through any later stage."""
     routes = root / "hardware" / "breakout" / "routes"
@@ -1450,8 +1554,8 @@ def check_stage_04(root: Path, tmp: Path, waive: str) -> None:
     assert all(t["layer"] == "In2.Cu" and max(q[1] for q in t["pts"]) <= j45_y + depth + 1e-6
                for t in inner), inner
     ni = set(NI_ISLAND_NETS)
-    assert not [t for t in cu if t["net"] in ni
-                and any(q[0] > bx and q[1] < by for q in t["pts"])], "NI copper in B-24's corner"
+    inside = [c for c in cu + vias if c["net"] in ni and in_b24_corner(c, bx, by)]
+    assert not inside, ("NI copper in B-24's corner", inside)
     # P-8: U63_VIN is F.Cu track only, no via
     assert {t["layer"] for t in cu if t["net"] == "U63_VIN"} == {"F.Cu"}
     assert not [v for v in vias if v["net"] == "U63_VIN"]

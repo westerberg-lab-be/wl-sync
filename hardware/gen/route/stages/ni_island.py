@@ -91,9 +91,10 @@ OPTOS = [  # ref, (bypass for pins 10/9), (bypass for pins 15/16), {pin: pull-up
     ("U60", "C125", "C131", {11: "R161", 12: "R159", 13: "R157", 14: "R155"}),
 ]
 
-# S-8 (ruling 184 (c)): the via-free box before each of J45's NI_GND pins' exits (s8_exit_areas)
-S8_EXIT_HALF = 1.55          # the disc's 1.0, an antipad's 0.5, 0.05 of rounding
-S8_EXIT_DEPTH = 3.65         # 0.7 + 0.4 + 2.0 + 0.5 + 0.05 from the row's centre line
+# S-8 (ruling 184 (c)): the NI_5V stubs' vias stand beyond this from J45's nearest row, so
+# that a 2.0 mm web of plane is left the NI_GND pins beside them (phase_local): the pad's
+# 0.7 mm, the relief's 0.4, the web's 2.0, an antipad's 0.5 and 0.05 of rounding
+NI5V_VIA_DEPTH = 3.65
 
 # S-8 (ruling 184 (c)): the via-free square round each plane contact (contact_room): a 2.0 mm
 # disc touching the contact's ring is clear of a 0.5 mm antipad 1.5 mm from its centre
@@ -118,9 +119,6 @@ TUNED = dict(
     join_shape="VD",              # R1c: "L"
     join_halves=(1.5, 4.0, 10.0),  # the corridor's half-widths, widening on failure
     join_xmax=NI_X + SX * 20.0,   # the L's column (join_shape "L" only)
-    s8_pins=(),                   # task 11: the J45 NI_GND pins given S-8 exits (None: all;
-                                  # (): none, and ruling 185 lists J45's contacts at the floors
-                                  # this plan leaves, the user's decision of 2026-12-20)
     in2_depth=3.185,              # In2.Cu beyond J45's nearest row, mm (ruling 15)
     ni5v_in2_lanes=False,         # task 11: rev B's In2.Cu lanes from J45's NI_5V pins
                                   # (in2_lanes); NI_5V's plane is In4.Cu (ruling 122)
@@ -235,34 +233,11 @@ class NiIsland:
         # B-24 (ruling 184 (a), (c)): no island copper in the trio's corner
         bx, by = b24_cut()
         self.b24 = rect_area(bx, WIN[1] - 1.25, WIN[2] + 1.25, by, [F, B, I2])
-        self.s8_exits = self.s8_exit_areas()
         self.fences = []
         self.log, self.failed = [], []
         self.escape_end, self.joined, self.exit_of = {}, set(), {}
 
     # -- primitives (stage_ni.py's) ------------------------------------------------------
-    def s8_exit_areas(self):
-        """S-8 (ruling 184 (c)): where each of J45's NI_GND pins meets the plane's full-width
-        copper on In1.Cu, no via of another net may stand. A pin of the two rows nearer the
-        island leaves the pin field on the island's side, through its own place in the
-        nearer row (its pad, or the web between that row's two pads beside it); a pin of
-        the two farther rows leaves on the rack edge's side the same way. Before each exit,
-        a box S8_EXIT_HALF either side of the pin's x and S8_EXIT_DEPTH deep from that row's
-        centre line holds a 2.0 mm disc of plane clear of every antipad (the pad's 0.7 mm,
-        the relief's 0.4, the disc's 2.0, an antipad's 0.5 and 0.05 of rounding: 3.65)."""
-        out = []
-        rows, d = self.rows, self.DY
-        pins = self.k["s8_pins"]
-        for k, p in self.P.items():
-            if p.ref != "J45" or p.net != "NI_GND" or (pins is not None and k not in pins):
-                continue
-            near = min(range(4), key=lambda i: abs(p.at[1] - rows[i])) < 2
-            y0, s = (rows[0], d) if near else (rows[3], -d)
-            y1 = y0 + s * S8_EXIT_DEPTH
-            out.append(rect_area(p.at[0] - S8_EXIT_HALF, min(y0, y1), p.at[0] + S8_EXIT_HALF,
-                                 max(y0, y1), [F, B, I2]))
-        return out
-
     def contact_room(self, net, plane_via):
         """S-8 (ruling 184 (c)): room round each plane contact. A via of NI_GND (the In1.Cu
         plane's) or NI_5V (In4.Cu's) is its plane's contact, and every via of another net
@@ -317,8 +292,6 @@ class NiIsland:
         t = time.time()
         kw["avoid"] = list(kw.get("avoid", [])) + [self.no_in2, self.b24] + (
             self.fences if fences else [])
-        if net != "NI_GND":
-            kw["via_avoid"] = list(kw.get("via_avoid") or []) + self.s8_exits
         kw["via_avoid"] = list(kw.get("via_avoid") or []) + self.contact_room(
             net, any(isinstance(d, ViaSite) for d in dst))
         path = route_connection(self.g, net, src, dst, layers, **kw)
@@ -409,7 +382,7 @@ class NiIsland:
         # trial's 3.49 mm). Task 11, ruling 184 (c): the fiber board anchors each pin's
         # bypass (C133, C134) on its stub's line, so each stub runs through its capacitor's
         # NI_5V pad to a via beyond the farther pad (N-16's 0.2 mm web, the via's 0.3 and
-        # 0.05), past the S-8 exits of the NI_GND pins beside it, which a via at 3.49 mm
+        # 0.05), past the webs of the NI_GND pins beside it, which a via at 3.49 mm
         # cut (J45.7, .9, .13, .15 to 0.48 mm)
         xs = (P["J45.8"].at[0], P["J45.14"].at[0])
         caps = [q for q in P.values() if q.net == "NI_5V" and q.ref != "J45" and q.smd
@@ -417,7 +390,7 @@ class NiIsland:
                 and 0 < self.DY * (q.at[1] - self.rows[0]) < 6.0]
         far = max(self.DY * (q.bbox[3] if self.DY > 0 else q.bbox[1]) for q in caps)
         y_via = self.DY * (far + 0.55)
-        assert self.DY * (y_via - self.rows[0]) > S8_EXIT_DEPTH, (y_via, caps)
+        assert self.DY * (y_via - self.rows[0]) > NI5V_VIA_DEPTH, (y_via, caps)
         for x in xs:
             self.fixed("NI_5V", [(x, P["J45.8"].at[1]), (x, y_via)], F, via_end=True)
         self.tree("C133.1", (F,))
