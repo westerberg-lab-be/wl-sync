@@ -616,3 +616,13 @@ a part that pass 3 used to place, name an owner for each peer that follows it in
 check them. And after any placement change, diff every part's position against the board
 before (17 parts moved here, not 2), then measure the rule across the whole board, not only at
 the part you changed. `check_breakout_placement.py` check 9 now does that for K-35.
+
+Fix round 2 (2026-12-19) paid for it again, from the other side. Round 1's C142 anchor had
+carried C138, U63's own output capacitor, from 4.2 mm to 7.0 mm, and nothing measured it. Then,
+moving decouplers back inside a 5 mm bound, anchoring C181 beside U78 moved 57 parts and left two
+others of U78's ring past 5 mm. An anchor is placed before pass 3, so pass 3 re-deals and
+re-flows round it: an anchor changes the ownership and the positions of its neighbours, not
+only its own. Where the neighbours must not move, put the part down AFTER pass 3 instead
+(`SETTLE` in the generator: C181 and C176 changed places and nothing else moved). Where an
+anchor is right, re-measure every capacitor's owner distance after it, which check 10 now does
+on every build: the generator will not write a board with a decoupler past its bound.

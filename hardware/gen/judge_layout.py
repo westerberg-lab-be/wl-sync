@@ -1943,8 +1943,11 @@ class Judge:
         pkg_y = {u: xy[1] for u in {u for us in cbp.PACKAGE_CROSSINGS.values() for u in us}
                  if (xy := self.fp_xy(u))}
         at_pkg = {net for net, _ln, y, _k in xs if cbp.at_package(net, y, pkg_y)}
-        # every crossing counts towards "once", the package's included (fix round 1): a net
-        # that crosses at its package and again in the corridor crosses twice
+        # every crossing counts towards "once", the package's included (fix round 1). A package
+        # net crosses once at EACH of its packages (ruling 179 (b): DAC_FAULT and DAC_RST_N at
+        # U80, U81 and U116), so it is counted per package (fix round 2): a second crossing at
+        # one package, or any crossing away from its packages, the corridor's included (no
+        # ruling has a package net cross there), is a crossing too many
         every = {}
         for net, ln, y, kind in xs:
             every.setdefault(net, []).append((ln, y, kind))
@@ -1959,9 +1962,30 @@ class Judge:
         foreign = [where(n, *c) for n, lst in sorted(per.items()) for c in lst if n not in G11_NETS]
         r.clause("only G-11 nets cross", self.verdict(foreign), *(foreign or [
             f"{len(xs)} crossings by {len(per)} nets, all in G-11"]))
-        twice = [f"{n} crosses {len(lst)} times: " + ", ".join(f"{ln} y={y:.2f}" for ln, y, _ in lst)
-                 for n, lst in sorted(every.items()) if n in G11_NETS and len(lst) > 1]
-        r.clause("each G-11 net crosses once", self.verdict(twice), *twice)
+        def pkg_of(net, y):
+            near = [u for u in cbp.PACKAGE_CROSSINGS[net]
+                    if u in pkg_y and abs(y - pkg_y[u]) <= cbp.PACKAGE_CROSSING_HALF_MM]
+            return min(near, key=lambda u: abs(y - pkg_y[u])) if near else None
+
+        twice, once_at = [], []
+        for n, lst in sorted(every.items()):
+            seen = ", ".join(f"{ln} y={y:.2f}" for ln, y, _ in lst)
+            if n in cbp.PACKAGE_CROSSINGS:
+                at = {}
+                for ln, y, _k in lst:
+                    at.setdefault(pkg_of(n, y), []).append(y)
+                again = sorted(u for u, ys in at.items() if u and len(ys) > 1)
+                once_at.append(f"{n} once at each of " + ", ".join(sorted(u for u in at if u)))
+                if again or None in at:
+                    twice.append(
+                        f"{n} crosses {len(lst)} times: {seen}; "
+                        + "; ".join([f"{len(at[u])} at {u}" for u in again]
+                                    + ([f"{len(at[None])} away from its packages "
+                                        f"({', '.join(cbp.PACKAGE_CROSSINGS[n])})"]
+                                       if None in at else [])))
+            elif n in G11_NETS and len(lst) > 1:
+                twice.append(f"{n} crosses {len(lst)} times: {seen}")
+        r.clause("each G-11 net crosses once", self.verdict(twice), *(twice or once_at))
         out = [where(n, *c) for n, lst in sorted(per.items()) for c in lst
                if not CORRIDOR_Y[0] <= c[1] <= CORRIDOR_Y[1]]
         r.clause(f"every crossing at y {CORRIDOR_Y[0]:.0f} to {CORRIDOR_Y[1]:.0f}",

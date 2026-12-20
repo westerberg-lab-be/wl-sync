@@ -314,6 +314,16 @@ ANCHORS["U65"] = (SPLIT_X, 21.7, 0)
 #    pad 2 3.4 mm from pin 9, and C137 below it where pass 3 put it. Pass 3 aimed C142 at pin
 #    12 only (ground is a plane) and left pad 2 8.0 mm from pin 9.
 ANCHORS["C142"] = (237.3, 23.5, 270)
+# Ruling 181 (l) (task 10 fix round 2): C138, U63's output 10 uF, back where pass 3 had it
+#    before C142 was anchored (4.18 mm from U63's pin 6); pass 3 then carried it 7.0 mm off,
+#    past the 5.0 mm that holds U63's own capacitors (they close its switching loop, G-6).
+#    An anchor, not a SETTLE entry: after pass 3 the place is R183's and C137's and C142's
+#    texts', and no nearer free place has room for its text. Pass 3 re-flows the resistors east of it (R174,
+#    R180, R183, R185, R205, R208, R258), C137 and TP12; check 10 holds every capacitor among
+#    them. Its text and C142's go above them, U63 below and NT4 east.
+ANCHORS["C138"] = (240.75, 24.75, 270)
+ANCHOR_LABEL["C142"] = (237.6, 21.0)
+ANCHOR_LABEL["C138"] = (241.7, 21.0)
 ANCHORS["U63"] = (SPLIT_X - 5.08, 30.25, 0)     # the line midway between pins 2 and 4
 ANCHORS["C162"] = (SPLIT_X, 37.6, 0)            # B-13: beside U63
 ANCHORS["U2"] = (SPLIT_X - 3.81, 49.28, 90)     # midway between its two pin columns
@@ -616,6 +626,24 @@ ANCHORS["U78"] = (212.0, 195.0, 0)        # behind the hub pair (ruling 169 (b))
 ANCHORS["U108"] = (199.0, 196.0, 0)       # by U78
 ANCHORS["U90"] = (224.0, 197.0, 0)
 ANCHORS["U79"] = (212.0, 208.0, 0)        # +5V_FIB -> +3V3_FIB
+# Ruling 181 (l) (task 10 fix round 2): the Versatile Links' VCC pin (U109's and U111's pin 1,
+#   U110's and U112's pin 3) stands under the body, 3.05 mm in from its courtyard. Pass 3 put
+#   each link's 10 uF over it first and left the 100 nF 5.7 mm off (5.0 mm bound). Each 100 nF
+#   now stands against the courtyard over its VCC pin, pad 1 4.1 mm from it; its 10 uF (bounded
+#   at 10 mm) goes behind it; U110's and U112's own texts, which stood there, move east along
+#   the courtyard. Pass 3 re-flows L3 to L6, R345 and C253 round them; check 10 holds C253.
+ANCHORS["C243"] = (193.6, 226.4, 0)
+ANCHORS["C242"] = (190.0, 224.6, 0)
+ANCHOR_LABEL["C243"] = (194.3, 224.85)
+ANCHORS["C246"] = (199.5, 226.4, 0)
+ANCHORS["C245"] = (204.0, 224.6, 0)
+ANCHOR_LABEL["U110"] = (203.9, 226.6)
+ANCHORS["C249"] = (218.0, 226.4, 0)
+ANCHORS["C248"] = (220.5, 224.4, 0)
+ANCHOR_LABEL["C249"] = (216.7, 224.85)
+ANCHORS["C252"] = (224.0, 226.4, 0)
+ANCHORS["C251"] = (228.3, 224.6, 0)
+ANCHOR_LABEL["U112"] = (228.2, 226.6)
 
 # -- the status LEDs under their windows (ruling 171): long axis perpendicular to the edge.
 for _ref, (_x, _y, _w) in chk.PANEL_LEDS.items():
@@ -778,13 +806,16 @@ OWNER_OVERRIDE: dict[str, list[str]] = {
     "TP24": ["Q9"],                                            # +5V_FIB at its switch, as TP3 at Q10
     "C232": ["U98"], "C235": ["U101"], "C236": ["U101"], "C237": ["U102"], "C241": ["U108"],
     "C244": ["U109"], "C247": ["U110"], "C250": ["U111"], "C253": ["U112"], "C254": ["U114"],
+    # ruling 181 (l): anchored, so named here for check 10 (rule 4 gave them the same owners)
+    "C242": ["U109"], "C243": ["U109"], "C245": ["U110"], "C246": ["U110"],
+    "C248": ["U111"], "C249": ["U111"], "C251": ["U112"], "C252": ["U112"],
 }
 
-GROUND_NETS = {"AGND", "DGND", "NI_GND", "INTAN_GND"}
+GROUND_NETS = set(chk.GROUND_NETS)
 # The supply rails owner_of reads as rails, not signals (ruling 179 (m)): the seed nets and
 # the fiber sheet's three rails, which are not seeds (derive_domains finds their parts'
 # region from their grounds) but are rails to a bypass capacitor or a pull-up.
-OWNER_RAILS = frozenset(chk.SEED_DOMAIN) | {"+3V3_FIB", "+5V_FIB", "+1V1_FIB"}
+OWNER_RAILS = chk.SUPPLY_RAILS
 # Panel parts, for "a part on a net that reaches a panel connector goes at that connector"
 # (K-14, K-15, K-28, K-36).
 PANEL_REFS = set(chk.PANEL) | {"J4"}
@@ -2038,7 +2069,7 @@ def build(net_path: Path = NET_PATH, contract_path: Path = CONTRACT_PATH):
     for ref in sorted(chk.PANEL, key=lambda r: chk.PANEL[r][2] != "B"):
         x, y, rot, back = panel_anchor(ref, comps[ref]["lib_id"])
         pl.fixed(ref, x, y, rot, gap=0.0, back=back,
-                 allow=(pairs[ref],) if ref in pairs else ())
+                 allow=(pairs[ref],) if ref in pairs else (), label=ANCHOR_LABEL.get(ref))
     # --- pass 2: straddlers, ICs and board connectors -----------------------
     for ref, (x, y, rot) in ANCHORS.items():
         assert ref in comps, f"{ref} is anchored and is not in the netlist"
@@ -2116,6 +2147,7 @@ def build(net_path: Path = NET_PATH, contract_path: Path = CONTRACT_PATH):
     order_groups(pl)
     pl._unreserve(["the clamp chain's field"])
     place_chain(pl)
+    settle(pl)              # ruling 181 (l)
 
     # --- the board ----------------------------------------------------------
     b = Board(project="breakout", width=BOARD_W, height=BOARD_H,
@@ -2203,6 +2235,65 @@ def caption_at() -> tuple[float, float]:
     return (round(x1 - 71 * LOCKUP_SCALE, 3), round(y1 + 22 * LOCKUP_SCALE, 3))
 
 
+# Ruling 181 (l) (task 10 fix round 2): capacitors put down again AFTER pass 3, so that nothing
+# else moves. An anchor, placed before pass 3, makes pass 3 re-deal and re-flow its neighbours:
+# anchoring C181 moved 57 parts and left two others of U78's ring past 5 mm.
+# ref: (x, y, rot, reference text). Each place must be free once every part named here has
+# been taken up.
+SETTLE: dict[str, tuple] = {
+    # U78's ring of eleven 100 nF is full, and pass 3 left C181, its +1V1_FIB one, 5.18 mm from
+    # pin 23. C181 and C176 (+3V3_FIB, same footprint) change places: C181 2.2 mm from pin 23,
+    # C176 4.6 mm from pin 30, its rail's nearest pin there. Each takes the other's text place.
+    "C181": (211.75, 201.0, 270, (214.58, 201.0)),
+    "C176": (215.25, 203.0, 0, (218.83, 203.0)),
+}
+
+
+def settle(pl) -> None:
+    """Put the SETTLE capacitors down again, after pass 3: take each up, then set each where the
+    table says, asserting the place is free (COURTYARD_GAP_MM, as pass 3 keeps it), inside its
+    region, and its text's place free."""
+    pl._unreserve([t for r in SETTLE for t in (r, r + " label")])
+    for ref, (x, y, rot, label) in SETTLE.items():
+        box = placed_box(pl.comps[ref]["lib_id"], x, y, rot)
+        # COURTYARD_GAP_MM from every courtyard; a text may touch it, as _label_ok lets a
+        # text touch a courtyard pass 3 had already put down
+        grown = (box[0] - 1.0, box[1] - 1.0, box[2] + 1.0, box[3] + 1.0)
+        hit = pl._hit(box, COURTYARD_GAP_MM, skip={t for c in pl._cells_of(grown)
+                                                    for _b, t in pl._cells.get(c, ())
+                                                    if t.endswith(" label")}) \
+            or pl._hit(box, 0.0)
+        assert hit is None, f"{ref}: its settled place ({x}, {y}, {rot}) lands on {hit}"
+        assert any(chk.box_in_box(box, r) for r in ALLOWED[pl.dom["home"][ref]]), \
+            f"{ref}: its settled place ({x}, {y}, {rot}) is outside its region"
+        assert pl._label_ok(ref, label), f"{ref}: its settled text at {label} is not free"
+        pl._commit(ref, x, y, rot, box, label)
+
+
+# Ruling 181 (l): the IC each anchored capacitor that no OWNER_OVERRIDE names was anchored
+# beside, so that check 10 bounds it too. Not here: C10 and C16, the pi filters' input
+# capacitors at FB1 and FB2 (P-4, P-5), and C162, B-13's capacitor across the barrier.
+ANCHOR_OWNER: dict[str, str] = {
+    "C131": "U60", "C11": "U3", "C12": "U3", "C13": "U3", "C17": "U4", "C208": "U82",
+    "C212": "U82", "C192": "U80", "C197": "U81", "C269": "U116",
+}
+
+
+def decoupler_owners(pl, comps) -> dict[str, str]:
+    """Each capacitor's owner, the part the placement put it beside: pass 3's (owner_of, as
+    logged), and for an anchored capacitor its OWNER_OVERRIDE or ANCHOR_OWNER. Ruling 181 (l)
+    bounds each IC-owned one's distance (check_breakout_placement's check 10)."""
+    out = {}
+    for ref in comps:
+        if not ref.startswith("C"):
+            continue
+        owners = (pl.owner_log.get(ref) or OWNER_OVERRIDE.get(ref)
+                  or ([ANCHOR_OWNER[ref]] if ref in ANCHOR_OWNER else None))
+        if owners:
+            out[ref] = owners[0]
+    return dict(sorted(out.items(), key=lambda kv: _natural_key(kv[0])))
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else list(argv)
     out = OUT
@@ -2240,7 +2331,8 @@ def main(argv: list[str] | None = None) -> int:
     pro_text, dru_text = rules_for(contract)
     panel_nets, direct_nets = panel_side_nets(pin_nets, pl.nets)
 
-    fails, report = chk.run_checks(text, contract, pro_text, dru_text)
+    owners = decoupler_owners(pl, comps)
+    fails, report = chk.run_checks(text, contract, pro_text, dru_text, owners=owners)
     if fails:
         print(f"NOT WRITTEN: the placement fails its own check ({len(fails)} problems)")
         for f in fails[:60]:
@@ -2251,6 +2343,7 @@ def main(argv: list[str] | None = None) -> int:
     pcb_path.write_text(text)
     pro_path.write_text(pro_text)
     dru_path.write_text(dru_text)
+    (out / chk.OWNERS_PATH.name).write_text(json.dumps(owners, indent=1, sort_keys=True) + "\n")
     print(f"wrote {pcb_path} ({pcb_path.stat().st_size} bytes)")
     print(f"{len(b.net_codes) - 1} nets, {len(b.footprints_text)} footprints placed "
           f"({len(chk.PANEL)} panel parts, "

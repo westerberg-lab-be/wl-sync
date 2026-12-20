@@ -92,6 +92,9 @@ REPO = Path(__file__).resolve().parents[2]
 PCB_PATH = REPO / "hardware" / "breakout" / "breakout.kicad_pcb"
 CONTRACT_PATH = REPO / "hardware" / "breakout" / "netlist-contract.json"
 PRO_PATH = REPO / "hardware" / "breakout" / "breakout.kicad_pro"
+# Each capacitor's owner, as the generator placed it (gen_breakout_pcb.decoupler_owners), for
+# check 10; the generator writes it beside the board it builds, and this is the committed one
+OWNERS_PATH = REPO / "hardware" / "breakout" / "decoupler-owners.json"
 DRU_PATH = REPO / "hardware" / "breakout" / "breakout.kicad_dru"
 
 BOARD_W, BOARD_H = 320.0, 240.0  # S-2 rev B fiber: the user's BOARD_W (2026-12-19), ruling 164
@@ -411,6 +414,77 @@ def k35_misses(fps: dict, values: dict[str, str]) -> list[tuple]:
         else:
             near = cand[0] if cand else (None, None, math.inf, math.inf)
             out.append((u, v, g, near[1], round(near[2], 2), round(near[3], 2)))
+    return out
+
+
+# Ruling 181 (l): every capacitor an IC (or regulator) owns on one of its supply pins stands
+# near it, so a placement change anywhere cannot carry one off unseen. Measured from the
+# capacitor's nearer pad to the owner's nearest pad on that pad's net. At most 1 uF:
+# DECOUPLE_SMALL_MM; a bulk capacitor over 1 uF: DECOUPLE_BULK_MM. The isolated DC-DC
+# converters' own capacitors close their switching loop (G-6, P-3), so they are held to
+# DECOUPLE_SMALL_MM whatever their value [engineering judgment]. A supply pin is a pin on one
+# of SUPPLY_RAILS, or one whose contract function is a supply's (SUPPLY_PIN: V+, V-, VCC,
+# VDD, AVDD, AVSS, an output or input of a regulator); a capacitor on a signal pin (a filter,
+# a crystal's load) is not bounded here. A capacitor whose place does not matter to its owner
+# is named in DECOUPLE_EXEMPT with the reason.
+DECOUPLE_SMALL_MM = 5.0
+DECOUPLE_BULK_MM = 10.0
+DECOUPLE_LOOP_OWNERS = ("U2", "U62", "U63")
+SUPPLY_RAILS = frozenset(SEED_DOMAIN) | {"+3V3_FIB", "+5V_FIB", "+1V1_FIB"}
+GROUND_NETS = frozenset({"AGND", "DGND", "NI_GND", "INTAN_GND"})
+SUPPLY_PIN = re.compile(r"^(V\+|V-|VCC|\w*VDD\w*|AVSS|[+-]?V(?:OUT|O|IN|I)|OUT|VREG_\w+|VUSB)"
+                        r"_\d+$", re.IGNORECASE)
+# Capacitors held to a bound of their own, with the reason (ruling 181 (l)). Not a wider limit:
+# each is the place's floor plus 0.5 mm, so that the capacitor cannot drift.
+#   The ST ports' +5V_FIB 100 nF: the port's VCC (pin 2) is in its pin row 4.31 mm inside the
+#   courtyard's inner edge (y 226.8 against 231.11), and its courtyard holds no other part.
+#   A top-side 0603 against that edge has its nearer pad 5.29 mm from pin 2 at the least (the
+#   courtyard gap, then half the part), so 5.0 mm is out of reach; pass 3 puts each 5.45 to
+#   5.61 mm off. Bound: 5.29 + 0.5.
+_ST_PORT = (5.8, "an ST port's VCC is 4.31 mm inside its courtyard; 5.29 mm is the floor")
+DECOUPLE_EXEMPT: dict[str, tuple[float, str]] = {
+    c: _ST_PORT for c in ("C226", "C227", "C228", "C229", "C230", "C231", "C254")}
+_UNIT = {"p": 1e-12, "n": 1e-9, "u": 1e-6, "\u00b5": 1e-6, "\u03bc": 1e-6, "m": 1e-3}
+
+
+def farads(value: str) -> float | None:
+    """A capacitor value's farads ("100nF", "4.7uF/50V", "10u"), or None."""
+    m = re.match(r"\s*([0-9]+(?:\.[0-9]+)?)\s*([pnu\u00b5\u03bcm])", value)
+    return float(m.group(1)) * _UNIT[m.group(2)] if m else None
+
+
+def supply_pins(contract: dict) -> set[tuple[str, str]]:
+    """(part, pin) of every pin whose contract function is a supply's (SUPPLY_PIN)."""
+    return {(u, p) for nodes in contract["nets"].values() for u, p, f, *_ in nodes
+            if SUPPLY_PIN.match(f or "")}
+
+
+def decoupler_misses(fps: dict, contract: dict, owners: dict[str, str]) -> list[tuple]:
+    """(capacitor, owner, mm, limit mm) for each capacitor an IC owns on one of its supply pins
+    that stands farther from it than its limit (ruling 181 (l))."""
+    values = contract["component_values"]
+    sup = supply_pins(contract)
+    out = []
+    for c, o in owners.items():
+        if not o.startswith("U") or c not in fps or o not in fps:
+            continue
+        pads = fps[c].pads
+        if len(pads) != 2:
+            continue
+        nets = {q.net for q in pads if q.net}
+        on_supply = [p for p in fps[o].pads if p.net in nets and p.net not in GROUND_NETS
+                     and (p.net in SUPPLY_RAILS or (o, p.num) in sup)]
+        f = farads(values.get(c, ""))
+        if not on_supply or f is None:
+            continue
+        small = f <= 1.0e-6 * (1 + 1e-9) or o in DECOUPLE_LOOP_OWNERS
+        lim = DECOUPLE_SMALL_MM if small else DECOUPLE_BULK_MM
+        if c in DECOUPLE_EXEMPT:
+            lim = DECOUPLE_EXEMPT[c][0]
+        d = min((math.hypot(q.x - p.x, q.y - p.y) for q in pads for p in fps[o].pads
+                 if p.net == q.net and q.net), default=math.inf)
+        if d > lim:
+            out.append((c, o, round(d, 2), lim))
     return out
 
 # ---------------------------------------------------------------------------
@@ -1121,8 +1195,10 @@ def derive_domains(contract: dict) -> dict:
 # The checks.
 # ---------------------------------------------------------------------------
 def run_checks(pcb_text: str, contract: dict,
-               pro_text: str | None = None, dru_text: str | None = None) -> tuple[list[str], dict]:
-    """(failures, report). An empty failure list is a pass."""
+               pro_text: str | None = None, dru_text: str | None = None,
+               owners: dict[str, str] | None = None) -> tuple[list[str], dict]:
+    """(failures, report). An empty failure list is a pass. `owners`: each capacitor's owner
+    (check 10); None reads the committed OWNERS_PATH."""
     fails: list[str] = []
     report: dict = {}
     board = read_board(pcb_text)
@@ -1607,6 +1683,17 @@ def run_checks(pcb_text: str, contract: dict,
     for u, v, g, c, dr, dg in k35_misses(by_ref, contract["component_values"]):
         fails.append(f"9: K-35: {u} pins {v}/{g}: no capacitor with both pads within {K35_MM} mm"
                      + (f" (nearest {c}: {dr:.2f} / {dg:.2f} mm)" if c else ""))
+
+    # -- 10. ruling 181 (l): every IC-owned capacitor on a rail near its owner -------------
+    if owners is None:
+        owners = json.loads(OWNERS_PATH.read_text()) if OWNERS_PATH.exists() else None
+    if owners is None:
+        fails.append(f"10: no capacitor owner map ({OWNERS_PATH.name}); run gen_breakout_pcb.py")
+    else:
+        for c, o, d, lim in decoupler_misses(by_ref, contract, owners):
+            fails.append(f"10: {c} ({contract['component_values'].get(c)}) is {d:.2f} mm from "
+                         f"its owner {o}, over {lim} mm (ruling 181 (l))")
+        report["decouplers_bounded"] = len(owners)
 
     # -- 7. the project's rules -----------------------------------------------------------
     if pro_text is not None:

@@ -765,6 +765,80 @@ def test_k35_decouplers_control(board_text, contract):
         assert [(u, v, g) for u, v, g, *_ in got] == ([("U65", "12", "9")] if caught else []), (d, got)
 
 
+def _rotate(text: str, ref: str, x: float, y: float, rot: int) -> str:
+    """The board text with one footprint's own `(at ...)` rewritten to (x, y, rot). read_board
+    places the pads by the footprint's rotation, so the pads go with it."""
+    prop = text.index(f'(property "Reference" "{ref}"')
+    start = text.rindex("(footprint ", 0, prop)
+    moved, n = re.subn(r"\(at [^)]*\)", f"(at {x} {y} {rot})", text[start:prop], count=1)
+    assert n == 1
+    return text[:start] + moved + text[prop:]
+
+
+def _owner_mm(fps: dict, cap: str, owner: str) -> float:
+    """Check 10's measure: the capacitor's nearer pad to its owner's same-net pad."""
+    return min(math.hypot(q.x - p.x, q.y - p.y) for q in fps[cap].pads for p in fps[owner].pads
+               if q.net and p.net == q.net)
+
+
+def _slide_until_caught(board_text, contract, cap, owner, limit):
+    """Slide `cap` north, away from its owner below it, in 0.05 mm steps: (mm, check 10's
+    misses) at the last step within `limit` and at the first past it."""
+    fps = {f.ref: f for f in chk.read_board(board_text)["footprints"]}
+    c = fps[cap]
+    prev = None
+    for dy in [k * 0.05 for k in range(1, 400)]:
+        t = _move(board_text, cap, c.x, round(c.y - dy, 4))
+        f = {g.ref: g for g in chk.read_board(t)["footprints"]}
+        d = _owner_mm(f, cap, owner)
+        caught = [m for m in chk.decoupler_misses(f, contract, {cap: owner}) if m[0] == cap]
+        if d > limit:
+            return prev, (d, caught)
+        prev = (d, caught)
+    raise AssertionError(f"{cap} never passed {limit} mm")
+
+
+def test_decouplers_bounded_at_placement(board_text, contract, built):
+    """Ruling 181 (l) (task 10 fix round 2): each capacitor an IC or regulator owns on a supply
+    pin stands within 5.0 mm of it (1 uF or less, or any of U2's, U62's and U63's, which close
+    their switching loops), or 10.0 mm (bulk), its nearer pad to the owner's same-net pad; the
+    ST ports' 100 nF each within its own bound. run_checks carries it as check 10. The owner
+    map is the generator's, committed beside the board, and the committed one is the fresh
+    build's."""
+    owners = json.loads((built / chk.OWNERS_PATH.name).read_text())
+    assert json.loads(chk.OWNERS_PATH.read_text()) == owners
+    fps = {f.ref: f for f in chk.read_board(board_text)["footprints"]}
+    assert chk.decoupler_misses(fps, contract, owners) == []
+    assert owners["C138"] == "U63" and _owner_mm(fps, "C138", "U63") <= 5.0
+    for c, o in (("C181", "U78"), ("C246", "U110"), ("C252", "U112")):
+        assert owners[c] == o and _owner_mm(fps, c, o) <= 5.0, c
+    assert set(chk.DECOUPLE_EXEMPT) == {"C226", "C227", "C228", "C229", "C230", "C231", "C254"}
+    fails, report = chk.run_checks(board_text, contract)
+    assert not [f for f in fails if f.startswith("10:")], fails
+    assert report["decouplers_bounded"] == len(owners)
+
+
+def test_decouplers_bounded_control(board_text, contract, monkeypatch, tmp_path):
+    """The controls: C138 back where fix round 1 left it, (237.75, 37.25, 0), 7.01 mm from U63,
+    is caught by the check and by run_checks; a 100 nF (C246) slid off its link is caught at
+    the first step past 5.0 mm and not before, a 10 uF (C245) the same at 10.0, and an ST
+    port's 100 nF (C226) at its own 5.8; and no owner map at all fails check 10."""
+    owners = json.loads(chk.OWNERS_PATH.read_text())
+    t = _rotate(board_text, "C138", 237.75, 37.25, 0)
+    fps = {f.ref: f for f in chk.read_board(t)["footprints"]}
+    assert round(_owner_mm(fps, "C138", "U63"), 2) == 7.01
+    assert ("C138", "U63", 7.01, 5.0) in chk.decoupler_misses(fps, contract, owners)
+    fails, _ = chk.run_checks(t, contract)
+    assert any(f.startswith("10: C138 ") and "7.01 mm" in f for f in fails), fails
+    for cap, owner, limit in (("C246", "U110", 5.0), ("C245", "U110", 10.0), ("C226", "U92", 5.8)):
+        (d0, before), (d1, after) = _slide_until_caught(board_text, contract, cap, owner, limit)
+        assert d0 <= limit < d1 < limit + 0.06 and before == [], (cap, d0, before)
+        assert [m[:2] + (m[3],) for m in after] == [(cap, owner, limit)], (cap, d1, after)
+    monkeypatch.setattr(chk, "OWNERS_PATH", tmp_path / "none.json")
+    fails, _ = chk.run_checks(board_text, contract)
+    assert any(f.startswith("10: no capacitor owner map") for f in fails), fails
+
+
 @needs_kicad
 def test_converters_straddle_the_split(board_text):
     """Rulings 166 (d), 179 (b), (c): each DAC's and the audio ADC's pins on the side their map

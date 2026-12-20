@@ -250,6 +250,12 @@ BC_DGND = "track('BARCODE_BUF', 'B.Cu', [(100, 60), (105, 60)])"
 # a B.Cu crossing 4 mm south of its centre is within the package's 5 mm
 G10_AT_U80 = ";track('{net}', 'B.Cu', [(230, 151), (234, 151)])"
 G10_PKG = G10 + G10_AT_U80.format(net="DAC_FAULT")
+# Fix round 2: U80, U81 and U116 stand at y = 147, 160 and 173. DAC_FAULT and DAC_RST_N span
+# all three (ruling 179 (b)), so each crosses once at each: DAC_FAULT 4 mm south of each
+# centre and DAC_RST_N 4 mm north, as the review built it (rr1_g10.py)
+G10_THREE = G10 + "".join(f";track('DAC_FAULT', 'B.Cu', [(230, {y + 4}), (234, {y + 4})])"
+                          f";track('DAC_RST_N', 'B.Cu', [(230, {y - 4}), (234, {y - 4})])"
+                          for y in (147, 160, 173))
 BNI = "track('BARCODE_NI', 'F.Cu', [(160, 40), (165, 40)])"
 BINTAN = "track('BARCODE_INTAN', 'F.Cu', [(266, 20), (270, 20)])"
 G1 = "zone('AGND', 'In1.Cu', 300, 100, 310, 110); zone('DGND', 'In2.Cu', 190, 95, 200, 105)"
@@ -595,6 +601,10 @@ CASES = {
     "G-10/pkg-twice": ("G-10", "each G-11 net crosses once", G10_PKG,
                        G10_PKG + ";track('DAC_FAULT', 'F.Cu', [(230, 90), (234, 90)])",
                        "DAC_FAULT crosses 2 times"),
+    # fix round 2: once at each of its three packages passes (the base); twice at one fails
+    "G-10/pkg-again": ("G-10", "each G-11 net crosses once", G10_THREE,
+                       G10_THREE + ";track('DAC_FAULT', 'B.Cu', [(230, 151.8), (234, 151.8)])",
+                       "2 at U80"),
     "K-2": ("K-2", "no barcode copper in AGND", BC_DGND,
             "track('BARCODE_BUF', 'B.Cu', [(260, 100), (265, 100)])", "inside AGND"),
     "K-4/island": ("K-4", "inside its own island", BNI,
