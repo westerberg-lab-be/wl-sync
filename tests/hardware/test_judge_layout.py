@@ -1018,7 +1018,7 @@ def test_g10_returns_ruling_187():
     """Rev B fiber (task 11 batch 2b, ruling 187 (b)): G-10 sets aside two AGND returns. J59's
     shell crosses within 2.0 mm of A_ACC_CAM's crossing on any layer (stage 7 lays it on L6
     under A_ACC_CAM's L1); J45's sense crosses between A_LEVER_NI's and A_BUTTON_NI's on
-    their layer, within 1.5 mm of each. Controls: a shell 2.5 mm off, a sense on another
+    their layer, within 1.5 mm of each. Controls: a shell 2.1 or 2.5 mm off, a sense on another
     layer or outside the pair, and a third AGND crossing are not set aside."""
     j = _judge_module()
     acc, shell = ("A_ACC_CAM", "F.Cu", 74.15, "track"), ("AGND", "B.Cu", 74.3, "track")
@@ -1028,6 +1028,8 @@ def test_g10_returns_ruling_187():
     # the shell on any layer, within 2.0 mm; not 2.5 mm off
     assert j.return_crossings([acc, ("AGND", "F.Cu", 76.1, "track")]) == {1}
     assert j.return_crossings([acc, ("AGND", "B.Cu", 76.65, "track")]) == set()
+    # just past the bound: 2.1 mm off is not set aside either
+    assert j.return_crossings([acc, ("AGND", "B.Cu", 76.25, "track")]) == set()
     # the sense on the pair's layer and between them only
     assert j.return_crossings([lev, ("AGND", "In2.Cu", 84.15, "track"), btn]) == set()
     assert j.return_crossings([lev, ("AGND", "B.Cu", 81.9, "track"), btn]) == set()

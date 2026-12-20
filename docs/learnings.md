@@ -765,15 +765,16 @@ four vias each, dropping back to B.Cu for 2 mm between them. Pricing F.Cu at 3 x
 
 ## Check the placement's keep-outs before planning a crossing on a ruled layer (rev B three-sided, task 11 batch 2b, 2026-12-20)
 
-Rulings 176 and 179 (j), (k) put J59's shell and J45's trio across the AGND/DGND split on L3,
-and G-9's text allows L3 and L4 there. The placed board's `agnd_dgnd_gap` keep-out forbids
+Ruling 179 (k) and B-24 put J45's trio on L3 up to and across the AGND/DGND split (rulings 176
+(c) to (e) and 179 (j) put J59's shell and A_ACC_CAM on L1, not L3), and G-9's text allows L3
+and L4 there. The placed board's `agnd_dgnd_gap` keep-out forbids
 tracks and vias on In1 to In4 along the whole split from the Intan band down, so none of
-those crossings could exist. The scratch checker found it only when a hand-planned piece hit
+the trio's ruled crossing could exist. The scratch checker found it only when a hand-planned piece hit
 it. Before planning any crossing, list the keep-outs and their layers on the placed board
 and check each ruled layer against them; a ruling's layer is a request, the keep-out is the
 placement.
 
-Two smaller ones from the same stage:
+Three smaller ones from the same stage:
 
 - The engine's grid does not read the .kicad_dru's custom exceptions. U11's east row carries
   N-13 panel nets at 0.6 mm, and the .kicad_dru excepts U11's own pads
@@ -785,3 +786,17 @@ Two smaller ones from the same stage:
 - A crossing that turns into a diagonal near the split can cross it off its row: the
   button's L6 diagonal crossed x = 232 at y 85.95, not 85.4, and G-10's "between, within
   1.5 mm" no longer held. Keep each crossing straight across the split.
+
+## A guard that nothing calls, and a total that hides which parts count (rev B three-sided, task 11 stage 07 fix round 1, 2026-12-20)
+
+Stage 7's `arrangement()` held the parts its hand-planned pieces were drawn against, and no code
+called it, so it guarded nothing; its tests passed because nothing ran it. Call the guard
+from the function whose output it protects (`fixed()`), and give it a control that moves a
+part and expects `fixed()` to fail.
+
+P-16's thermal-via count read 9 for Q10, at the floor, and the report attributed all nine to
+the wrong stage. Six of the nine were stage 7's and three were stage 3's; stage 7's other three
+stood 0.1 mm outside the L1 pour's edge and joined nothing. A count that meets its floor says
+nothing about which items make it up. When a total is the evidence, list the items it counts,
+and write a control that removes one stage's items and expects the total to fall by exactly
+that many.

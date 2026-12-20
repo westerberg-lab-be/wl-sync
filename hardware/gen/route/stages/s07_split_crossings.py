@@ -29,7 +29,7 @@ crossing nets go to the inner layers) and off each DAC's west row's way out.
 THE PAIRS (B-17, B-18, ruling 83; pairs()). U32's two buffer outputs into the INA105s' pin 3,
 each sense trace from pin 2 beside it, through vias inside the Intan box (In1 is INTAN_GND
 there, so the sense meets no AGND pour), across the Intan line on L3, east under the band,
-north east of intan_band_right, and west under U32 to the signal's via between U32's pin
+north east of intan_band_right, and east along U32's pin rows to the signal's via between U32's pin
 rows (joined along the row on L1) and the sense's via into L2's AGND beside it. A meander
 on each sense trace takes up the signal's joins: equal to 0.01 mm.
 
@@ -105,7 +105,8 @@ ACC_X, SHELL_X = 215.5, 214.65      # down the DGND strip's west edge (ruling 17
 ACC_Y = 73.1                        # A_ACC_CAM east, under the Intan band (y 71.25)
 ACC_DIP = (232.05, 74.2)            # its V's foot, just east of the split
 SHELL_Y = 74.3                      # the shell's L4 and L6 run, south of A_ACC_CAM
-SHELL_VIA_E = (235.6, SHELL_Y)      # into L2's AGND, between R278/R366 and R367/TP8
+SHELL_VIA_E = (234.95, SHELL_Y)     # into L2's AGND within 3 mm past the split (ruling 176
+#                                     (d)), 0.425 mm off R278.1 (N-16)
 SHELL_VIA_W = (226.0, SHELL_Y)      # L4 to L6, east of the barcode family's L6 (x <= 224.1)
 
 
@@ -281,8 +282,6 @@ V12_W = (231.0, 88.9)               # west of the gap, north of stage 3's L6 P5_
 def stubs() -> list[dict]:
     out = []
     for net, s in STUBS.items():
-        if s is None:
-            continue
         lay, y, vw, end, ve = s
         w = W_RAIL if net == "+3V3" else W
         out += [_v(net, *vw), _t(net, vw, (vw[0] + 0.3, y), end, layer=lay, width=w)]
@@ -349,8 +348,8 @@ def u82() -> list[dict]:
 # Each of U32's two buffer outputs into its INA105's pin 3, its AGND sense trace from pin 2
 # beside it. Both leave the INA105 by F stubs to vias inside the Intan box (In1 there is
 # INTAN_GND, so the sense trace meets no AGND pour), cross the Intan line on L3, run east
-# under the band, north up lanes east of intan_band_right (x 287.75), and west under U32's
-# body: the signal to a via between U32's pin rows and an F stub into its first pin, joined
+# under the band, north up lanes east of intan_band_right (x 287.75), and east along U32's
+# pin rows: the signal to a via between U32's pin rows and an F stub into its first pin, joined
 # along the row on F; the sense trace to a via in L2's AGND within 5 mm of U32 (B-18's "taken
 # at the source"). A_PD1 (U39, the farther west) is the outer pair, A_PD2 inside it, so the
 # two never cross; in each pair the sense trace is the outer line (west at the INA105).
@@ -428,7 +427,9 @@ def pairs() -> list[dict]:
 # ---- P-16: the PFETs' drain copper (the user, 2026-12-20) ----------------------------------
 # Each tab's thermal vias, beside it (N-16: 0.2 mm off every SMD pad, the tab's own too), each
 # joining the tab's L1 pour to its L6 pour. Stage 3's three by each tab count with them: Q10's
-# row north of its tab between its pins (y 101.7), Q9's between its pins (y 114.06).
+# row north of its tab between its pins (y 101.7), Q9's between its pins (y 114.06). So each
+# tab counts 12: stage 3's 3 and stage 7's 9 (fix round 1). P16_MIN_VIAS, 9, is the
+# controller's [engineering judgment] (a 3 x 3 field under each tab), not P-16's text.
 P16_X_WEST = 222.55                 # west of both tabs (x 223.1), east of C6, TP24 and R341
 P16_VIAS = {
     "P5_FUSED": [(P16_X_WEST, y) for y in (103.0, 104.0, 105.0, 106.0, 107.0, 108.0)]
@@ -446,7 +447,10 @@ P16_MIN_VIAS = 9
 # measures the built board.
 P16_X0 = 160.0
 P16_SPLIT = (110.6, 111.1)          # Q10's south edge, Q9's north edge
-P16_E_F, P16_E_B = 229.35, 229.95   # east of the tabs, short of stage 3's L6 x 230.6
+# east of the tabs: L1 to 230.3, so the three vias at x 229.45 (edge 229.75) stand inside the
+# L1 pour (fix round 1: at 229.35 their centres were outside it and none counted), short of
+# the split's In1-In4 keep-out (231.5); L6 short of stage 3's L6 at x 230.6
+P16_E_F, P16_E_B = 230.3, 229.95
 P16_DIAG = 281.0                    # L6: x + y >= this (stage 6's diagonal is x + y ~ 277.3)
 P16_DIAG2 = 276.5                   # south of y 100.65, its other run (x + y = 274.4)
 
@@ -507,9 +511,36 @@ def arrangement() -> None:
     for key in ("Q9.2", "Q10.2"):
         b = _box(key)
         assert _near(b[0], 223.1) and _near(b[2], 228.9), (key, b)
+    # fix round 1: the parts the pieces are planned tightly against
+    near("F4.1", (228.5, 94.9875))          # ACC_TRIG's stub at y 93.5 between F4's pads
+    near("F4.2", (228.5, 92.0125))
+    near("C200.2", (238.5, 142.05))         # FAULT_VIA 0.215 mm off C200.2
+    near("C200.1", (238.5, 143.95))
+    near("NT1.1", (234.0, 82.0))            # the trio's staircase, south-west of NT1.2
+    near("NT1.2", (230.0, 82.0))
+    near("D44.1", (218.5, 79.0))            # and north-east of D44's copper
+    near("D44.2", (223.5, 79.0))
+    near("U65.7", (229.525, 24.875))        # TRIO_JOG: U65.7's way out west
+    near("U65.1", (229.525, 17.255))
+    near("C49.2", (299.5, 31.725))          # _pair_joins' fixed 0.55 and 0.65 mm offsets
+    near("R84.1", (301.175, 34.25))
+    near("C51.2", (301.725, 23.5))
+    near("R85.1", (301.175, 20.25))
+    near("U32.9", (299.475, 28.54))
+    near("U32.14", (299.475, 22.19))
+    near("R284.1", (229.75, 143.425))       # U80's RST into R284.1
+    near("R284.2", (229.75, 145.075))
+    near("R285.1", (200.25, 183.675))       # DAC_FAULT's leg to R285.1
+    near("R285.2", (200.25, 185.325))
+    near("C6.2", (221.5, 102.775))          # P-16's vias at x 222.55, east of C6, TP24, R341
+    near("C6.1", (221.5, 101.225))
+    near("TP24.1", (220.75, 109.5))
+    near("R341.1", (221.575, 112.0))
+    near("R341.2", (219.925, 112.0))
 
 
 def fixed() -> list[dict]:
+    arrangement()
     return (acc_cam() + rail12() + trio() + stubs() + dacs() + u82() + p16_vias()
             + pairs())
 

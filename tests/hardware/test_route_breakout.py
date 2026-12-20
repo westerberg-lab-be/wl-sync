@@ -2197,11 +2197,14 @@ def split_crossings(root: Path) -> list:
 # P-16 (the user, 2026-12-20): each PFET tab's drain copper on the built board, per outer
 # layer: the filled pour islands of its net joined to the tab (through the net's tracks, vias
 # and pads), and the vias joining an F.Cu island of them to a B.Cu one (thermal vias). argv:
-# board, then zone names to leave out, fill and all (a control). Prints JSON {net: {...}}.
+# board, then zone names to leave out, fill and all, and "via@x,y" for vias to leave out (the
+# controls). Prints JSON {net: {...}}.
 P16_COPPER = r"""
 import json, sys, pcbnew
 b = pcbnew.LoadBoard(sys.argv[1])
 ZONES = [z for z in b.Zones() if z.GetZoneName() not in sys.argv[2:]]    # less the dropped
+DROP_V = [tuple(pcbnew.FromMM(float(v)) for v in a[4:].split(",")) for a in sys.argv[2:]
+          if a.startswith("via@")]
 TABS = {"P5_FUSED": ("Q10", "2"), "P5_FIB_FUSED": ("Q9", "2")}
 EPS = pcbnew.FromMM(0.01)
 OUTER = (pcbnew.F_Cu, pcbnew.B_Cu)
@@ -2237,6 +2240,8 @@ for net, (ref, num) in TABS.items():
                     join(k, key)
     vias = [("v%d" % n, t.GetPosition()) for n, t in enumerate(
         t for t in b.GetTracks() if t.GetNetname() == net and t.GetClass() == "PCB_VIA")]
+    vias = [(k, vp) for k, vp in vias
+            if not any(abs(vp.x - x) < EPS and abs(vp.y - y) < EPS for x, y in DROP_V)]
     for vk, vp in vias:
         for lay in OUTER:
             for k in inside(lay, vp):
@@ -2390,6 +2395,41 @@ def test_stage_07_p16_control():
     cu = p16_copper(REPO, names)
     assert all(d["B.Cu"] < mod.P16_MIN_MM2 for d in cu.values()), cu
     assert [net for net, _ in p16_short(cu, mod)] == ["P5_FIB_FUSED", "P5_FUSED"], cu
+
+
+@pytest.mark.parametrize("net", ["P5_FUSED", "P5_FIB_FUSED"])
+def test_stage_07_p16_via_control(net):
+    """Fix round 1 (task 11 batch 3): P-16's via clause alone. On the committed board every
+    one of stage 7's nine vias by a tab counts (Q10's three at x 229.45 stood outside the L1
+    pour until the pour was taken to x 230.3), so each tab counts 12 with stage 3's three;
+    with that tab's nine stage-7 vias left out, its copper is unchanged and the via clause
+    alone fails it."""
+    mod = stage_module(7, REPO)
+    base = p16_copper(REPO)
+    assert base[net]["thermal_vias"] == 12, base
+    cu = p16_copper(REPO, [f"via@{x},{y}" for x, y in mod.P16_VIAS[net]])
+    assert base[net]["thermal_vias"] - cu[net]["thermal_vias"] == len(mod.P16_VIAS[net]) == 9
+    assert min(cu[net]["F.Cu"], cu[net]["B.Cu"]) >= mod.P16_MIN_MM2, cu
+    assert cu[net]["thermal_vias"] < mod.P16_MIN_VIAS, cu
+    assert [n for n, _ in p16_short(cu, mod)] == [net], cu
+
+
+@pytest.mark.parametrize("ref, how", [
+    ("F4", "turn"), ("C200", "turn"), ("NT1", "turn"), ("D44", "north"), ("U65", "turn"),
+    ("C49", "turn"), ("R84", "north"), ("C51", "turn"), ("R85", "north"), ("R284", "north"),
+    ("R285", "north"), ("C6", "north"), ("TP24", "north"), ("R341", "turn"), ("J45", "north")])
+def test_stage_07_arrangement_sees_a_moved_part(monkeypatch, ref, how):
+    """Fix round 1 (task 11 batch 3): fixed() calls arrangement() first, and arrangement()
+    holds every part a hand-planned piece of stage 7 is laid tightly against. It passes on
+    the placed board, and fixed() raises when any of them is turned 180 degrees or moved
+    1 mm north."""
+    mod = stage_module(7, REPO)
+    mod.fixed()
+    at, box = _turned(mod.placed, ref, how)
+    monkeypatch.setattr(mod.placed, "at", at)
+    monkeypatch.setattr(mod.placed, "box", box)
+    with pytest.raises(AssertionError):
+        mod.fixed()
 
 
 # ---- stage 8 (task R9): the analog front ends ----------------------------------------------
