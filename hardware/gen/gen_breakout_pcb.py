@@ -2361,10 +2361,16 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     out.mkdir(parents=True, exist_ok=True)
-    pcb_path.write_text(text)
-    pro_path.write_text(pro_text)
-    dru_path.write_text(dru_text)
-    (out / chk.OWNERS_PATH.name).write_text(json.dumps(owners, indent=1, sort_keys=True) + "\n")
+    # UTF-8 and "\n" whatever the interpreter's locale: the board's bytes are routing's input
+    # (route_breakout hashes them), so they must not depend on who ran the generator
+    def put(path: Path, body: str) -> None:
+        with open(path, "w", encoding="utf-8", newline="\n") as fh:   # 3.9 has no write_text(newline)
+            fh.write(body)
+
+    put(pcb_path, text)
+    put(pro_path, pro_text)
+    put(dru_path, dru_text)
+    put(out / chk.OWNERS_PATH.name, json.dumps(owners, indent=1, sort_keys=True) + "\n")
     print(f"wrote {pcb_path} ({pcb_path.stat().st_size} bytes)")
     print(f"{len(b.net_codes) - 1} nets, {len(b.footprints_text)} footprints placed "
           f"({len(chk.PANEL)} panel parts, "

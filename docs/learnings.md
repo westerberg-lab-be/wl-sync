@@ -654,3 +654,22 @@ with UUIDs masked (identical here), and compare the netlist contract and ERC bod
 committed sheets are the generator's own output (`generator "wl-sync-gen"`, version 20231120),
 and an upgrade rewrites every one of them. When a copy of a scanner exists in two files, grep
 for its twin when you fix one.
+
+## One placed board, whoever runs the generator (rev B three-sided, task 11a fix round 1, 2026-12-20)
+
+A reviewer reported that `python3 hardware/gen/gen_breakout_pcb.py` under the anaconda python3
+gave sha 1bc3caf7... against d8bead67... under KiCad's python, with the decoupler anchors
+(C10, C16, C131, C134) apparently dropped. From this tree it does not reproduce: the anaconda
+3.13.9, the framework 3.13.12, /usr/bin's 3.9.6 and KiCad's 3.9.13, with four different
+PYTHONHASHSEEDs, all write d8bead67... for the same commit. 1bc3caf7... is the byte-for-byte
+sha of an older board (task 10's round-1 baseline, built 2026-12-19 19:21), so the board the
+reviewer hashed was a stale file or a stale checkout, not a different interpreter's output.
+The generator reads only the standard library, the schematic's netlist, the contract and the
+lock-up SVG. What can differ between two people's runs is the netlist: `hardware/breakout/
+breakout.net` is gitignored, so the default `--net` is whatever someone last exported (the
+generator refuses one that disagrees with `netlist-contract.json` on components or nets, but
+not one from an older commit that happens to agree). Before blaming an interpreter, hash the
+file you think you built, check its mtime, and run with `--net` from a fresh export.
+The generator now writes its files as UTF-8 with "\n" whatever the locale, and
+`test_placement_is_the_same_board_under_another_interpreter` builds with KiCad's python and a
+fixed hash seed and compares the bytes.

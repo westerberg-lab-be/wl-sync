@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import re
 import shutil
 import subprocess
@@ -903,18 +904,19 @@ def test_every_decoupler_cap_has_one_of_three_classes(board_text, contract, buil
 
 def test_unclassified_decoupler_control(board_text, contract):
     """The controls: a capacitor re-owned to a part that has none of its nets is in no class
-    and fails check 10, by name and by run_checks; so is C244 owned to U109 again, whose only
+    and fails check 10, by name and by run_checks, a named one (C226, C138) as well as any
+    other; so is C244 owned to U109 again, whose only
     supply pin is on U109_VCC and not +3V3_FIB (the silent drop task 11a closed); so is a cap
     on a supply rail whose owner is missing from the board. A signal cap needs no owner pin."""
     owners = json.loads(chk.OWNERS_PATH.read_text())
     fps = {f.ref: f for f in chk.read_board(board_text)["footprints"]}
     assert _count(_classes(fps, contract, owners))["unclassified"] == 0
-    for cap, wrong in (("C246", "U3"), ("C244", "U109"), ("C226", "U3"), ("C181", "U1")):
+    # C226 and C138 are named, each with a bound of its own: a named cap still has to be
+    # measured, so re-owned to a part with none of its rails each is in no class and fails
+    for cap, wrong in (("C246", "U3"), ("C244", "U109"), ("C226", "U3"), ("C138", "U1"),
+                       ("C181", "U1")):
         bad = {**owners, cap: wrong}
         cls = _classes(fps, contract, bad)
-        if cap == "C226":                        # named: its bound is its own, wherever it is
-            assert cls[cap][0] == "named"
-            continue
         assert cls[cap][0] == "unclassified", (cap, wrong, cls[cap])
         assert [u[0] for u in chk.decoupler_unclassified(fps, contract, bad)] == [cap]
         fails, _ = chk.run_checks(board_text, contract, owners=bad)
@@ -944,16 +946,29 @@ def _pad(fps, ref, num):
 @needs_kicad
 def test_k6_barcode_buffers_beside_j7(board_text):
     """K-6: U15 and U74 beside J7, so BARCODE_RAW is short: its half-perimeter within section
-    15's 53 mm (plus 1), both parts east of J7's pin 11. Controls: U15 40 mm east, and U74
-    west of J7, are each caught."""
+    15's 53 mm (plus 1), both parts east of J7's pin 11. Controls, one per leg: U15 stepped
+    east until the half-perimeter passes 54.0 (it is held until then and caught after), and U74
+    5 mm west of pin 11 fails the east test."""
     fps = {f.ref: f for f in chk.read_board(board_text)["footprints"]}
     assert _half_perimeter(fps, "BARCODE_RAW") <= K6_HALF_PERIMETER_MM
     pin = _pad(fps, "J7", "11")
     assert fps["U15"].x > pin.x and fps["U74"].x > pin.x
-    for ref, x, y in (("U15", fps["U15"].x + 40, fps["U15"].y), ("U74", 60.0, fps["U74"].y)):
-        moved = {f.ref: f for f in chk.read_board(_move(board_text, ref, x, y))["footprints"]}
-        hp = _half_perimeter(moved, "BARCODE_RAW")
-        assert hp > K6_HALF_PERIMETER_MM or moved[ref].x <= _pad(moved, "J7", "11").x, (ref, hp)
+    # leg one: U15 stepped east in 0.1 mm steps; the half-perimeter is held until it passes the
+    # bound and caught at the first step past it (U15's pads are the net's east end)
+    x0 = fps["U15"].x
+    seen = []
+    for k in range(0, 21):
+        moved = {f.ref: f for f in chk.read_board(
+            _move(board_text, "U15", round(x0 + k / 10, 3), fps["U15"].y))["footprints"]}
+        seen.append(_half_perimeter(moved, "BARCODE_RAW"))
+    ok = [h <= K6_HALF_PERIMETER_MM for h in seen]
+    assert ok[0] and not ok[-1] and ok == sorted(ok, reverse=True), seen
+    first = ok.index(False)
+    assert seen[first - 1] <= K6_HALF_PERIMETER_MM < seen[first] < K6_HALF_PERIMETER_MM + 0.11
+    # leg two: U74 west of J7's pin 11 is caught by the "east of pin 11" test on its own
+    moved = {f.ref: f for f in chk.read_board(
+        _move(board_text, "U74", pin.x - 5.0, fps["U74"].y))["footprints"]}
+    assert not moved["U74"].x > _pad(moved, "J7", "11").x
 
 
 # K-21 (constraints.md section 15): "R221 to R223 beside J2" and "R223 moves to U14 pin 17 as a
@@ -980,15 +995,26 @@ def _k21(fps):
 @needs_kicad
 def test_k21_terminations_beside_j2_and_at_u14(board_text):
     """K-21: R221 and R222 within 5 mm of J2, R223 within 3 mm of U14 pin 17. Controls: each
-    moved 40 mm away is caught."""
+    stepped away (R221 and R222 west, R223 east) in 0.25 mm steps is held to its bound and caught at the first step past it."""
     fps = {f.ref: f for f in chk.read_board(board_text)["footprints"]}
     a, b, c = _k21(fps)
     assert a <= K21_BESIDE_MM and b <= K21_BESIDE_MM and c <= K21_AT_PIN_MM, (a, b, c)
+    # the controls: each part stepped away from where it stands in 0.25 mm steps until it is just
+    # past its bound; the last step is held and the first past it is caught
     for ref, idx, lim in (("R221", 0, K21_BESIDE_MM), ("R222", 1, K21_BESIDE_MM),
                           ("R223", 2, K21_AT_PIN_MM)):
-        t = _move(board_text, ref, fps[ref].x - 40.0, fps[ref].y)
-        got = _k21({f.ref: f for f in chk.read_board(t)["footprints"]})
-        assert got[idx] > lim, (ref, got)
+        held = caught = None
+        for k in range(0, 200):
+            away = 0.25 * k * (1 if ref == "R223" else -1)      # R223 east, the others west
+            t = _move(board_text, ref, fps[ref].x + away, fps[ref].y)
+            got = _k21({f.ref: f for f in chk.read_board(t)["footprints"]})
+            if got[idx] <= lim:
+                held = got[idx]
+            else:
+                caught = got[idx]
+                break
+        assert held is not None and caught is not None, (ref, held, caught)
+        assert held <= lim < caught < lim + 0.3, (ref, held, caught)
 
 
 def _b24_drc(text, tmp_path, tracks):
@@ -1028,6 +1054,32 @@ def test_b24_window_lets_a_track_through_and_catches_one_beside(board_text, tmp_
     hit = _b24_drc(board_text, tmp_path, tracks)
     assert set(tracks[:3]).isdisjoint(hit), hit
     assert set(tracks[3:]) <= hit, hit
+
+
+KICAD_PY = Path("/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/"
+                "Versions/Current/bin/python3")
+
+
+@needs_kicad
+@pytest.mark.skipif(not KICAD_PY.exists(), reason="KiCad's python is not installed")
+def test_placement_is_the_same_board_under_another_interpreter(built, board_text, tmp_path):
+    """Routing freezes on one placed board (route_breakout hashes its bytes), so the generator
+    gives the same bytes whoever runs it: KiCad's python 3.9 with another hash seed against the
+    interpreter that built the fixture. Task 11a fix round 1: a reviewer reported another
+    board under the anaconda python3; run from this tree, five interpreters and seeds (anaconda
+    3.13.9, the framework 3.13.12, /usr/bin 3.9.6, KiCad's 3.9.13) all gave one sha, so this
+    holds that. (The default netlist, hardware/breakout/breakout.net, is gitignored: the test
+    passes the one it built from the schematic, as the fixture does.)"""
+    if Path(sys.executable).resolve() == KICAD_PY.resolve():
+        pytest.skip("the fixture was built by KiCad's python already")
+    out = tmp_path / "kicadpy"
+    p = subprocess.run([str(KICAD_PY), str(GEN), "--net", str(built / "breakout.net"),
+                        "--out", str(out)], capture_output=True, text=True, timeout=1800,
+                       env={**os.environ, "PYTHONHASHSEED": "4242"})
+    assert p.returncode == 0, p.stdout[-3000:] + p.stderr[-3000:]
+    other = (out / "breakout.kicad_pcb").read_bytes()
+    assert other == (built / "breakout.kicad_pcb").read_bytes(), "the placed board differs"
+    assert (out / chk.OWNERS_PATH.name).read_bytes() == (built / chk.OWNERS_PATH.name).read_bytes()
 
 
 @needs_kicad

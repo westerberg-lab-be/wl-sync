@@ -542,7 +542,13 @@ def decoupler_class(fps: dict, contract: dict, cap: str, owner: str,
     pads = [q for q in fps[cap].pads if q.net and q.net not in CAP_GROUND_NETS]
     rails = dict(rail_pad_mm(fps, contract, cap, owner))
     if cap in DECOUPLE_EXEMPT:
-        return "named", DECOUPLE_EXEMPT[cap][1]
+        # a named capacitor is still measured, against its own bound (decoupler_misses): it
+        # needs a rail pad on a net its owner has a supply pin on, or it is in no class
+        if rails:
+            return "named", DECOUPLE_EXEMPT[cap][1]
+        return "unclassified", (f"no class: {cap} is named in DECOUPLE_EXEMPT but has no pad "
+                                f"on a net owner {owner} has a supply pin on, so nothing "
+                                f"measures its bound")
     if not pads:
         return "unclassified", f"{cap} has no pad off a ground"
     why = []
