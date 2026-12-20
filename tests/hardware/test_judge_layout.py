@@ -278,25 +278,26 @@ S7 = "zone('NI_GND', 'In1.Cu', 160, 50, 170, 60)"
 X6 = "track('RWD_BTN', 'F.Cu', [(60.1, 4.0), (60.1, 8.0)])"
 P5 = "track('U3_FB', 'F.Cu', [pad_xy('C13', '1'), pad_xy('U3', '2')], 0.2)"
 P8 = "track('U63_VIN', 'F.Cu', [pad_xy('L1', '2'), pad_xy('U63', '2')], 0.5)"
-# P-5/no-via (R6 fix round 1): C14.1 (OUT capacitor, west of U3; (247.4, 59.58)) to U3.1
-# (249.525, 59.93), straight on F.Cu; and the same join through two vias west of C14 and a
-# B.Cu leg under it (the vias clear every SMD pad by 0.2 mm)
-P5_OUT = "track('ISO_P12', 'F.Cu', [pad_xy('C14', '1'), pad_xy('U3', '1')], 0.5)"
-P5_OUT_VIA = ("track('ISO_P12', 'F.Cu', [pad_xy('C14', '1'), (245.2, 59.58)], 0.5);"
-              "via('ISO_P12', 245.2, 59.58);"
-              "track('ISO_P12', 'B.Cu', [(245.2, 59.58), (248.6, 58.75)], 0.5);"
+# P-5/no-via (R6 fix round 1; task 10 fix round 3, ruling 181 (l): C15, the 100 nF, now has
+# the place over U3's pin 1 and C14, the 10 uF, the place north of it): C15.1 ((247.4, 59.405))
+# to U3.1 (249.525, 59.93), straight on F.Cu; and the same join through two vias west of C15
+# and a B.Cu leg under it (the vias clear every SMD pad by 0.2 mm)
+P5_OUT = "track('ISO_P12', 'F.Cu', [pad_xy('C15', '1'), pad_xy('U3', '1')], 0.5)"
+P5_OUT_VIA = ("track('ISO_P12', 'F.Cu', [pad_xy('C15', '1'), (245.2, 59.405)], 0.5);"
+              "via('ISO_P12', 245.2, 59.405);"
+              "track('ISO_P12', 'B.Cu', [(245.2, 59.405), (248.6, 58.75)], 0.5);"
               "via('ISO_P12', 248.6, 58.75);"
               "track('ISO_P12', 'F.Cu', [(248.6, 58.75), pad_xy('U3', '1')], 0.5)")
-# R7 fix round 1 (N-2 of R6's re-review): C15.1 (247.4, 54.285), the 100 nF output capacitor
-# north of C14, to C14.1 on F.Cu round the two capacitors' INTAN_GND pads by x = 246.0; and the
-# same join through a B.Cu hop, its vias clear of every SMD pad by N-16's 0.2 mm
-P5_C15 = ("track('ISO_P12', 'F.Cu', [pad_xy('C15', '1'), (246.0, 54.285), (246.0, 59.58),"
-          " pad_xy('C14', '1')], 0.5)")
-P5_C15_VIA = ("track('ISO_P12', 'F.Cu', [pad_xy('C15', '1'), (245.2, 54.285)], 0.5);"
-              "via('ISO_P12', 245.2, 54.285);"
-              "track('ISO_P12', 'B.Cu', [(245.2, 54.285), (245.2, 59.58)], 0.5);"
-              "via('ISO_P12', 245.2, 59.58);"
-              "track('ISO_P12', 'F.Cu', [(245.2, 59.58), pad_xy('C14', '1')], 0.5)")
+# R7 fix round 1 (N-2 of R6's re-review), as swapped: C14.1 (247.4, 56.01), the other output
+# capacitor, north of C15, to C15.1 on F.Cu round the two capacitors' INTAN_GND pads by
+# x = 246.0; and the same join through a B.Cu hop, its vias clear of every SMD pad by N-16's 0.2
+P5_C15 = ("track('ISO_P12', 'F.Cu', [pad_xy('C14', '1'), (246.0, 56.01), (246.0, 59.405),"
+          " pad_xy('C15', '1')], 0.5)")
+P5_C15_VIA = ("track('ISO_P12', 'F.Cu', [pad_xy('C14', '1'), (245.2, 56.01)], 0.5);"
+              "via('ISO_P12', 245.2, 56.01);"
+              "track('ISO_P12', 'B.Cu', [(245.2, 56.01), (245.2, 59.405)], 0.5);"
+              "via('ISO_P12', 245.2, 59.405);"
+              "track('ISO_P12', 'F.Cu', [(245.2, 59.405), pad_xy('C15', '1')], 0.5)")
 # the NI island's planes, 1 mm inside its region (145, 0, 213, 90), and every NI bypass
 # capacitor and optocoupler supply pin joined to them by a via beside it
 NI_VIAS = ("via_beside_pads([(f'C{n}', p) for n in range(121, 135) for p in ('1', '2')]"
@@ -605,6 +606,11 @@ CASES = {
     "G-10/pkg-again": ("G-10", "each G-11 net crosses once", G10_THREE,
                        G10_THREE + ";track('DAC_FAULT', 'B.Cu', [(230, 151.8), (234, 151.8)])",
                        "2 at U80"),
+    # fix round 3: complete, a package net crosses at every one of its packages; DAC_FAULT at
+    # U80 and U81 only (G10_THREE without its U116 crossing) fails
+    "G-10/pkg-short": ("G-10", "each package net crosses at each of its packages", G10_THREE,
+                       G10_THREE.replace(";track('DAC_FAULT', 'B.Cu', [(230, 177), (234, 177)])", ""),
+                       "DAC_FAULT crosses at U80, U81 of its packages, not at U116"),
     "K-2": ("K-2", "no barcode copper in AGND", BC_DGND,
             "track('BARCODE_BUF', 'B.Cu', [(260, 100), (265, 100)])", "inside AGND"),
     "K-4/island": ("K-4", "inside its own island", BNI,
@@ -778,12 +784,13 @@ CASES = {
     "P-5/no-via": ("P-5", "each input and output capacitor joins its pin with no via",
                    P5 + ";" + P5_OUT + ";" + P5_C15 + ";" + N16_BASE,
                    P5 + ";" + P5_OUT_VIA + ";" + P5_C15 + ";" + N16_BASE,
-                   "C14.1 (247.40,59.58) reaches U3.1"),
-    # R7 fix round 1 (N-2): C15.1 joined to U3's OUT only through a B.Cu hop
+                   "C15.1 (247.40,59.41) reaches U3.1"),
+    # R7 fix round 1 (N-2): the second output capacitor (since fix round 3 C14, north of C15)
+    # joined to U3's OUT only through a B.Cu hop
     "P-5/no-via-C15": ("P-5", "each input and output capacitor joins its pin with no via",
                        P5 + ";" + P5_OUT + ";" + P5_C15 + ";" + N16_BASE,
                        P5 + ";" + P5_OUT + ";" + P5_C15_VIA + ";" + N16_BASE,
-                       "C15.1 (247.40,54.28) reaches U3.1"),
+                       "C14.1 (247.40,56.01) reaches U3.1"),
     # the four cases whose control adds or drops the only via carry N16_BASE's via on both
     # boards, so that N-16 is PASS on both and not N/A on one
     "P-8/via": ("P-8", "no via", P8 + ";" + N16_BASE,

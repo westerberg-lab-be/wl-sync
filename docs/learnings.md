@@ -626,3 +626,11 @@ only its own. Where the neighbours must not move, put the part down AFTER pass 3
 (`SETTLE` in the generator: C181 and C176 changed places and nothing else moved). Where an
 anchor is right, re-measure every capacitor's owner distance after it, which check 10 now does
 on every build: the generator will not write a board with a decoupler past its bound.
+
+Fix round 3 (2026-12-19): a nearest-pad metric can be met by the wrong pad. Check 10 first
+measured a capacitor's nearer pad to its owner. C138 sits across U63's ISO_5V and ISO_5V_RTN
+pins; round 2 moved it so its RTN pad was 4.18 mm from pin 6 and the check passed, while its
+ISO_5V pad had gone from 7.2 to 9.3 mm from pin 4. The measure chose the easy pad. A bound on a
+part with two jobs has to name which pad does which job: check 10 now measures each rail pad
+against the pin on its own net and holds the farther one. When you write a distance check, ask
+which pad an improvement on the metric could come from without improving the circuit.

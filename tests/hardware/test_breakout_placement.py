@@ -775,10 +775,10 @@ def _rotate(text: str, ref: str, x: float, y: float, rot: int) -> str:
     return text[:start] + moved + text[prop:]
 
 
-def _owner_mm(fps: dict, cap: str, owner: str) -> float:
-    """Check 10's measure: the capacitor's nearer pad to its owner's same-net pad."""
-    return min(math.hypot(q.x - p.x, q.y - p.y) for q in fps[cap].pads for p in fps[owner].pads
-               if q.net and p.net == q.net)
+def _owner_mm(fps: dict, contract: dict, cap: str, owner: str) -> float:
+    """Check 10's measure (fix round 3): the farther of the capacitor's rail pads, each to its
+    owner's supply pin on the same net."""
+    return max(mm for _n, mm in chk.rail_pad_mm(fps, contract, cap, owner))
 
 
 def _slide_until_caught(board_text, contract, cap, owner, limit):
@@ -790,7 +790,7 @@ def _slide_until_caught(board_text, contract, cap, owner, limit):
     for dy in [k * 0.05 for k in range(1, 400)]:
         t = _move(board_text, cap, c.x, round(c.y - dy, 4))
         f = {g.ref: g for g in chk.read_board(t)["footprints"]}
-        d = _owner_mm(f, cap, owner)
+        d = _owner_mm(f, contract, cap, owner)
         caught = [m for m in chk.decoupler_misses(f, contract, {cap: owner}) if m[0] == cap]
         if d > limit:
             return prev, (d, caught)
@@ -799,38 +799,49 @@ def _slide_until_caught(board_text, contract, cap, owner, limit):
 
 
 def test_decouplers_bounded_at_placement(board_text, contract, built):
-    """Ruling 181 (l) (task 10 fix round 2): each capacitor an IC or regulator owns on a supply
-    pin stands within 5.0 mm of it (1 uF or less, or any of U2's, U62's and U63's, which close
-    their switching loops), or 10.0 mm (bulk), its nearer pad to the owner's same-net pad; the
-    ST ports' 100 nF each within its own bound. run_checks carries it as check 10. The owner
-    map is the generator's, committed beside the board, and the committed one is the fresh
-    build's."""
+    """Ruling 181 (l) (task 10 fix rounds 2 and 3): each capacitor an IC or regulator owns on a
+    supply pin has each rail pad (each pad not on a ground) within 5.0 mm of its owner's pin on
+    that net (1 uF or less, or any of U2's, U62's and U63's, which close their switching loops),
+    or 10.0 mm (bulk); the ST ports' 100 nF and C138 each within its own bound. A capacitor
+    across two supply pins (U63's ISO_5V and ISO_5V_RTN) has both pads measured. run_checks
+    carries it as check 10. The owner map is the generator's, committed beside the board, and
+    the committed one is the fresh build's."""
     owners = json.loads((built / chk.OWNERS_PATH.name).read_text())
     assert json.loads(chk.OWNERS_PATH.read_text()) == owners
     fps = {f.ref: f for f in chk.read_board(board_text)["footprints"]}
     assert chk.decoupler_misses(fps, contract, owners) == []
-    assert owners["C138"] == "U63" and _owner_mm(fps, "C138", "U63") <= 5.0
-    for c, o in (("C181", "U78"), ("C246", "U110"), ("C252", "U112")):
-        assert owners[c] == o and _owner_mm(fps, c, o) <= 5.0, c
-    assert set(chk.DECOUPLE_EXEMPT) == {"C226", "C227", "C228", "C229", "C230", "C231", "C254"}
+    rails = dict(chk.rail_pad_mm(fps, contract, "C137", "U63"))
+    assert set(rails) == {"ISO_5V", "ISO_5V_RTN"} and max(rails.values()) <= 5.0, rails
+    assert _owner_mm(fps, contract, "C138", "U63") <= chk.DECOUPLE_EXEMPT["C138"][0]
+    for c, o in (("C181", "U78"), ("C246", "U110"), ("C252", "U112"), ("C15", "U3"),
+                 ("C10", "U2"), ("C16", "U2"), ("C236", "U104")):
+        assert owners[c] == o and _owner_mm(fps, contract, c, o) <= 5.0, c
+    assert owners["C235"] == "U104" and _owner_mm(fps, contract, "C235", "U104") <= 10.0
+    assert set(chk.DECOUPLE_EXEMPT) == {"C226", "C227", "C228", "C229", "C230", "C231", "C254",
+                                        "C138"}
     fails, report = chk.run_checks(board_text, contract)
     assert not [f for f in fails if f.startswith("10:")], fails
     assert report["decouplers_bounded"] == len(owners)
 
 
 def test_decouplers_bounded_control(board_text, contract, monkeypatch, tmp_path):
-    """The controls: C138 back where fix round 1 left it, (237.75, 37.25, 0), 7.01 mm from U63,
-    is caught by the check and by run_checks; a 100 nF (C246) slid off its link is caught at
-    the first step past 5.0 mm and not before, a 10 uF (C245) the same at 10.0, and an ST
-    port's 100 nF (C226) at its own 5.8; and no owner map at all fails check 10."""
+    """The controls: C138 back where fix round 2 left it, (240.75, 24.75, 270), its ISO_5V pad
+    9.34 mm from U63's pin 4 though its ISO_5V_RTN pad was 4.18 from pin 6 (the nearer pad
+    passed it), is caught by the check and by run_checks; C137, a 100 nF (C246), a 10 uF (C245)
+    and an ST port's 100 nF (C226), each slid off its owner, are caught at the first 0.05 mm
+    step past 5.0, 5.0, 10.0 and 5.8 mm on the rail pad and not before; and no owner map at all
+    fails check 10."""
     owners = json.loads(chk.OWNERS_PATH.read_text())
-    t = _rotate(board_text, "C138", 237.75, 37.25, 0)
+    t = _rotate(board_text, "C138", 240.75, 24.75, 270)
     fps = {f.ref: f for f in chk.read_board(t)["footprints"]}
-    assert round(_owner_mm(fps, "C138", "U63"), 2) == 7.01
-    assert ("C138", "U63", 7.01, 5.0) in chk.decoupler_misses(fps, contract, owners)
+    rails = {n: round(mm, 2) for n, mm in chk.rail_pad_mm(fps, contract, "C138", "U63")}
+    assert rails == {"ISO_5V": 9.34, "ISO_5V_RTN": 4.18}, rails
+    assert ("C138", "U63", 9.34, chk.DECOUPLE_EXEMPT["C138"][0]) in \
+        chk.decoupler_misses(fps, contract, owners)
     fails, _ = chk.run_checks(t, contract)
-    assert any(f.startswith("10: C138 ") and "7.01 mm" in f for f in fails), fails
-    for cap, owner, limit in (("C246", "U110", 5.0), ("C245", "U110", 10.0), ("C226", "U92", 5.8)):
+    assert any(f.startswith("10: C138 ") and "9.34 mm" in f for f in fails), fails
+    for cap, owner, limit in (("C137", "U63", 5.0), ("C246", "U110", 5.0),
+                              ("C245", "U110", 10.0), ("C226", "U92", 5.8)):
         (d0, before), (d1, after) = _slide_until_caught(board_text, contract, cap, owner, limit)
         assert d0 <= limit < d1 < limit + 0.06 and before == [], (cap, d0, before)
         assert [m[:2] + (m[3],) for m in after] == [(cap, owner, limit)], (cap, d1, after)

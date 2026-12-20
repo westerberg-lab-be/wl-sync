@@ -418,15 +418,17 @@ def k35_misses(fps: dict, values: dict[str, str]) -> list[tuple]:
 
 
 # Ruling 181 (l): every capacitor an IC (or regulator) owns on one of its supply pins stands
-# near it, so a placement change anywhere cannot carry one off unseen. Measured from the
-# capacitor's nearer pad to the owner's nearest pad on that pad's net. At most 1 uF:
+# near it, so a placement change anywhere cannot carry one off unseen. Measured from each
+# rail pad of the capacitor (each pad not on a ground) to the owner's supply pin on that pad's
+# net, the farther one held to the bound (fix round 3: the nearer pad let a capacitor across
+# two supply pins pass on the wrong one, rail_pad_mm). At most 1 uF:
 # DECOUPLE_SMALL_MM; a bulk capacitor over 1 uF: DECOUPLE_BULK_MM. The isolated DC-DC
 # converters' own capacitors close their switching loop (G-6, P-3), so they are held to
 # DECOUPLE_SMALL_MM whatever their value [engineering judgment]. A supply pin is a pin on one
 # of SUPPLY_RAILS, or one whose contract function is a supply's (SUPPLY_PIN: V+, V-, VCC,
 # VDD, AVDD, AVSS, an output or input of a regulator); a capacitor on a signal pin (a filter,
 # a crystal's load) is not bounded here. A capacitor whose place does not matter to its owner
-# is named in DECOUPLE_EXEMPT with the reason.
+# is held to a bound of its own in DECOUPLE_EXEMPT, with the reason.
 DECOUPLE_SMALL_MM = 5.0
 DECOUPLE_BULK_MM = 10.0
 DECOUPLE_LOOP_OWNERS = ("U2", "U62", "U63")
@@ -438,12 +440,19 @@ SUPPLY_PIN = re.compile(r"^(V\+|V-|VCC|\w*VDD\w*|AVSS|[+-]?V(?:OUT|O|IN|I)|OUT|V
 # each is the place's floor plus 0.5 mm, so that the capacitor cannot drift.
 #   The ST ports' +5V_FIB 100 nF: the port's VCC (pin 2) is in its pin row 4.31 mm inside the
 #   courtyard's inner edge (y 226.8 against 231.11), and its courtyard holds no other part.
-#   A top-side 0603 against that edge has its nearer pad 5.29 mm from pin 2 at the least (the
+#   A top-side 0603 against that edge has its rail pad 5.29 mm from pin 2 at the least (the
 #   courtyard gap, then half the part), so 5.0 mm is out of reach; pass 3 puts each 5.45 to
 #   5.61 mm off. Bound: 5.29 + 0.5.
 _ST_PORT = (5.8, "an ST port's VCC is 4.31 mm inside its courtyard; 5.29 mm is the floor")
+#   C138, U63's output 10 uF (fix round 3): both its pads are measured, ISO_5V's against pin 4
+#   and ISO_5V_RTN's against pin 6, 5.08 mm apart. Only one row, between U63's courtyard and
+#   C142, puts both pads of a capacitor within 5.0 mm of the two pins, and it holds one; C137,
+#   the 100 nF, has it. Beside it on end, C138's pads are 7.08 / 6.83 mm off; below U63 they
+#   would be 7.21 / 7.01 at the least. Bound: 7.08 + 0.5.
 DECOUPLE_EXEMPT: dict[str, tuple[float, str]] = {
-    c: _ST_PORT for c in ("C226", "C227", "C228", "C229", "C230", "C231", "C254")}
+    **{c: _ST_PORT for c in ("C226", "C227", "C228", "C229", "C230", "C231", "C254")},
+    "C138": (7.6, "U63's one row within 5 mm of pins 4 and 6 holds C137; 7.08 mm is the floor"),
+}
 _UNIT = {"p": 1e-12, "n": 1e-9, "u": 1e-6, "\u00b5": 1e-6, "\u03bc": 1e-6, "m": 1e-3}
 
 
@@ -459,30 +468,47 @@ def supply_pins(contract: dict) -> set[tuple[str, str]]:
             if SUPPLY_PIN.match(f or "")}
 
 
-def decoupler_misses(fps: dict, contract: dict, owners: dict[str, str]) -> list[tuple]:
-    """(capacitor, owner, mm, limit mm) for each capacitor an IC owns on one of its supply pins
-    that stands farther from it than its limit (ruling 181 (l))."""
-    values = contract["component_values"]
+def rail_pad_mm(fps: dict, contract: dict, cap: str, owner: str) -> list[tuple[str, float]]:
+    """[(net, mm)] for each of `cap`'s rail pads (each pad not on a ground) that `owner` has a
+    supply pin on: the pad's centre to the nearest such pin's centre (ruling 181 (l) as
+    corrected in fix round 3). A capacitor across two supply pins (U63's ISO_5V and
+    ISO_5V_RTN) has both pads measured, each against its own pin."""
     sup = supply_pins(contract)
     out = []
+    for q in fps[cap].pads:
+        if not q.net or q.net in GROUND_NETS:
+            continue
+        pins = [p for p in fps[owner].pads if p.net == q.net
+                and (p.net in SUPPLY_RAILS or (owner, p.num) in sup)]
+        if pins:
+            out.append((q.net, min(math.hypot(q.x - p.x, q.y - p.y) for p in pins)))
+    return out
+
+
+def decoupler_limit(cap: str, owner: str, value: str) -> float | None:
+    """The bound ruling 181 (l) holds `cap` to, or None for a value it cannot read."""
+    if cap in DECOUPLE_EXEMPT:
+        return DECOUPLE_EXEMPT[cap][0]
+    f = farads(value or "")
+    if f is None:
+        return None
+    small = f <= 1.0e-6 * (1 + 1e-9) or owner in DECOUPLE_LOOP_OWNERS
+    return DECOUPLE_SMALL_MM if small else DECOUPLE_BULK_MM
+
+
+def decoupler_misses(fps: dict, contract: dict, owners: dict[str, str]) -> list[tuple]:
+    """(capacitor, owner, mm, limit mm) for each capacitor an IC owns on one of its supply pins
+    whose farther rail pad (rail_pad_mm) stands past its limit (ruling 181 (l))."""
+    values = contract["component_values"]
+    out = []
     for c, o in owners.items():
-        if not o.startswith("U") or c not in fps or o not in fps:
+        if not o.startswith("U") or c not in fps or o not in fps or len(fps[c].pads) != 2:
             continue
-        pads = fps[c].pads
-        if len(pads) != 2:
+        rails = rail_pad_mm(fps, contract, c, o)
+        lim = decoupler_limit(c, o, values.get(c, ""))
+        if not rails or lim is None:
             continue
-        nets = {q.net for q in pads if q.net}
-        on_supply = [p for p in fps[o].pads if p.net in nets and p.net not in GROUND_NETS
-                     and (p.net in SUPPLY_RAILS or (o, p.num) in sup)]
-        f = farads(values.get(c, ""))
-        if not on_supply or f is None:
-            continue
-        small = f <= 1.0e-6 * (1 + 1e-9) or o in DECOUPLE_LOOP_OWNERS
-        lim = DECOUPLE_SMALL_MM if small else DECOUPLE_BULK_MM
-        if c in DECOUPLE_EXEMPT:
-            lim = DECOUPLE_EXEMPT[c][0]
-        d = min((math.hypot(q.x - p.x, q.y - p.y) for q in pads for p in fps[o].pads
-                 if p.net == q.net and q.net), default=math.inf)
+        d = max(mm for _n, mm in rails)
         if d > lim:
             out.append((c, o, round(d, 2), lim))
     return out

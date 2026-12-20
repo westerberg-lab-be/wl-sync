@@ -313,17 +313,19 @@ ANCHORS["U65"] = (SPLIT_X, 21.7, 0)
 #    apart; C142 across from them, rot 270 so pad 1 faces pin 12: pad 1 2.9 mm from pin 12,
 #    pad 2 3.4 mm from pin 9, and C137 below it where pass 3 put it. Pass 3 aimed C142 at pin
 #    12 only (ground is a plane) and left pad 2 8.0 mm from pin 9.
-ANCHORS["C142"] = (237.3, 23.5, 270)
-# Ruling 181 (l) (task 10 fix round 2): C138, U63's output 10 uF, back where pass 3 had it
-#    before C142 was anchored (4.18 mm from U63's pin 6); pass 3 then carried it 7.0 mm off,
-#    past the 5.0 mm that holds U63's own capacitors (they close its switching loop, G-6).
-#    An anchor, not a SETTLE entry: after pass 3 the place is R183's and C137's and C142's
-#    texts', and no nearer free place has room for its text. Pass 3 re-flows the resistors east of it (R174,
-#    R180, R183, R185, R205, R208, R258), C137 and TP12; check 10 holds every capacitor among
-#    them. Its text and C142's go above them, U63 below and NT4 east.
-ANCHORS["C138"] = (240.75, 24.75, 270)
-ANCHOR_LABEL["C142"] = (237.6, 21.0)
+ANCHORS["C142"] = (237.3, 22.7, 270)
+# Ruling 181 (l) (task 10 fix round 3): U63's two output capacitors are measured on both pads,
+#    ISO_5V's against pin 4 and ISO_5V_RTN's against pin 6. Only one row, between U63's
+#    courtyard (y 27.5) and C142, east of U65, puts both pads of a capacitor within 5.0 mm of
+#    the two pins, and it holds one: C137, the 100 nF, pads 4.3 / 4.0 mm. C138, the 10 uF, goes
+#    on end beside it, pads 7.0 / 6.8 mm, held to its own bound (DECOUPLE_EXEMPT); below U63 it
+#    would be 7.2 at the least and take the place U2's C16 needs. C142 moves 0.8 mm north so
+#    that C137's text fits between them, and its own text goes above it.
+ANCHORS["C137"] = (237.5, 26.5, 0)
+ANCHOR_LABEL["C137"] = (237.5, 25.0)
+ANCHORS["C138"] = (240.5, 24.95, 90)
 ANCHOR_LABEL["C138"] = (241.7, 21.0)
+ANCHOR_LABEL["C142"] = (237.55, 19.9)
 ANCHORS["U63"] = (SPLIT_X - 5.08, 30.25, 0)     # the line midway between pins 2 and 4
 ANCHORS["C162"] = (SPLIT_X, 37.6, 0)            # B-13: beside U63
 ANCHORS["U2"] = (SPLIT_X - 3.81, 49.28, 90)     # midway between its two pin columns
@@ -352,12 +354,23 @@ for _y, _c_raw, _fb, _c_filt, _ldo, _lrot in ((70.0 + 18.5, "C10", "FB1", "C11",
     ANCHORS[_fb] = _intan(145.5 + 2.8, _y)
     ANCHORS[_c_filt] = _intan(145.5 - 1.9, _y)
     ANCHORS[_ldo] = _intan(145.5 - 8.5, _y, _lrot)   # U4 turned so VIN faces C17 (P-5, ruling 89)
+# Ruling 181 (l) (task 10 fix round 3): C10 and C16 are U2's +-15 V output capacitors, the pi
+#   filters' first element (P-4: U2 -> C10 -> FB1, U2 -> C16 -> FB2), held to 5.0 mm as U2's
+#   (its switching loop, G-6). At rev A's offsets they stood 9.7 and 23.2 mm from pins 5 and 4.
+#   Each now stands in the strip between U63's courtyard and U2's, over its pin, rail pad 3.3 mm
+#   from it, text above it; FB1 and FB2 stay where P-4's rows put them.
+ANCHORS["C16"] = (237.06, 38.41, 0)
+ANCHOR_LABEL["C16"] = (237.06, 36.36)
+ANCHORS["C10"] = (241.84, 38.41, 0)
+ANCHOR_LABEL["C10"] = (241.84, 36.36)
 # U3's output capacitors (placement.md §7, "U3/U4 output capacitors moved by task R6"): rev B's
 # offsets from U3, turned with it.
 _U3 = ANCHORS["U3"]
 for _ref, (_dx, _dy, _rot, _ldx, _ldy) in {
-    "C14": (-0.85, -3.1, 0, -0.85, -7.85),
-    "C15": (2.72, -3.1, 180, 5.67, -3.1),
+    # ruling 181 (l) (task 10 fix round 3): the 100 nF (C15) where the 10 uF was, over pin 1
+    # (OUT), rail pad 2.2 mm from it (was 6.0); the 10 uF east of it, 4.5 mm (bound 10)
+    "C15": (-0.85, -3.1, 0, -0.85, -7.85),
+    "C14": (2.72, -3.1, 0, 5.67, -3.1),
     "R1": (-4.0, -6.1, 90, -5.8, -4.5),
     "C12": (2.25, 3.5, 270, 4.68, 3.5),
     "C13": (-4.25, -0.75, 90, -4.25, -3.03),
@@ -804,7 +817,7 @@ OWNER_OVERRIDE: dict[str, list[str]] = {
     "C171": ["U79"], "C172": ["U79"], "C173": ["U79"], "C219": ["U90"],
     **{f"C{226 + i}": [f"U{92 + i}"] for i in range(6)},      # C226-C231: U92-U97
     "TP24": ["Q9"],                                            # +5V_FIB at its switch, as TP3 at Q10
-    "C232": ["U98"], "C235": ["U101"], "C236": ["U101"], "C237": ["U102"], "C241": ["U108"],
+    "C232": ["U98"], "C235": ["U104"], "C236": ["U104"], "C237": ["U102"], "C241": ["U108"],
     "C244": ["U109"], "C247": ["U110"], "C250": ["U111"], "C253": ["U112"], "C254": ["U114"],
     # ruling 181 (l): anchored, so named here for check 10 (rule 4 gave them the same owners)
     "C242": ["U109"], "C243": ["U109"], "C245": ["U110"], "C246": ["U110"],
@@ -2271,10 +2284,11 @@ def settle(pl) -> None:
 
 
 # Ruling 181 (l): the IC each anchored capacitor that no OWNER_OVERRIDE names was anchored
-# beside, so that check 10 bounds it too. Not here: C10 and C16, the pi filters' input
-# capacitors at FB1 and FB2 (P-4, P-5), and C162, B-13's capacitor across the barrier.
+# beside, so that check 10 bounds it too. Not here: C162, B-13's capacitor across the barrier
+# (C2 of Traco's input filter, between the two grounds, not a decoupler).
 ANCHOR_OWNER: dict[str, str] = {
-    "C131": "U60", "C11": "U3", "C12": "U3", "C13": "U3", "C17": "U4", "C208": "U82",
+    "C131": "U60", "C10": "U2", "C16": "U2", "C11": "U3", "C12": "U3", "C13": "U3",
+    "C17": "U4", "C208": "U82",
     "C212": "U82", "C192": "U80", "C197": "U81", "C269": "U116",
 }
 

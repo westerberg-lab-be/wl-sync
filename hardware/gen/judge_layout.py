@@ -1331,6 +1331,10 @@ CLASSES = {
         ("all-cross", r"every G-11 net crosses x = ", REQ, lambda j: G11_NETS,
          "G-11 lists the nets that must cross: needs each one's crossing to exist (fix round "
          "1, M-3)"),
+        ("each-pkg", r"each package net crosses at each of its packages", REQ,
+         lambda j: frozenset(cbp.PACKAGE_CROSSINGS),
+         "ruling 179 (b), (c) has each package net cross at every package listed for it: "
+         "judged once those nets are complete (fix round 3)"),
     ],
     "K-2": [("agnd", r"no barcode copper in AGND", PRO, None,
              "any barcode-family copper inside AGND breaks it")],
@@ -1967,7 +1971,7 @@ class Judge:
                     if u in pkg_y and abs(y - pkg_y[u]) <= cbp.PACKAGE_CROSSING_HALF_MM]
             return min(near, key=lambda u: abs(y - pkg_y[u])) if near else None
 
-        twice, once_at = [], []
+        twice, once_at, short_of = [], [], []
         for n, lst in sorted(every.items()):
             seen = ", ".join(f"{ln} y={y:.2f}" for ln, y, _ in lst)
             if n in cbp.PACKAGE_CROSSINGS:
@@ -1976,6 +1980,10 @@ class Judge:
                     at.setdefault(pkg_of(n, y), []).append(y)
                 again = sorted(u for u, ys in at.items() if u and len(ys) > 1)
                 once_at.append(f"{n} once at each of " + ", ".join(sorted(u for u in at if u)))
+                lack = [u for u in cbp.PACKAGE_CROSSINGS[n] if u in pkg_y and u not in at]
+                if lack:
+                    short_of.append(f"{n} crosses at {', '.join(sorted(u for u in at if u)) or 'none'}"
+                                    f" of its packages, not at {', '.join(lack)}")
                 if again or None in at:
                     twice.append(
                         f"{n} crosses {len(lst)} times: {seen}; "
@@ -1996,6 +2004,10 @@ class Judge:
         r.clause(f"every G-11 net crosses x = {SPLIT_X:g}", self.verdict(absent),
                  *([f"{len(absent)} G-11 net(s) do not cross: {short_list(absent, 12)}"] if absent
                    else [f"all {len(G11_NETS & self.present)} G-11 nets on the board cross"]))
+        # fix round 3: a package net crosses at EACH of its packages (ruling 179 (b), (c)); a
+        # net that crosses nowhere is the clause above's
+        r.clause("each package net crosses at each of its packages", self.verdict(short_of),
+                 *(short_of or [f"{len(once_at)} package net(s) crossing, each at all its packages"]))
         cor = self.corridor()
         ys = sorted(y for _, _, y, _ in xs)
         gaps = [(b - a, a, b) for a, b in zip(ys, ys[1:]) if b - a > GAP_MM]
