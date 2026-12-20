@@ -2086,6 +2086,28 @@ def test_stage_06_u78_keeps_its_escapes():
     assert walled["U78.34"] is False, walled
 
 
+def test_probe_width_necks_only_the_listed_pads():
+    """Controller's minor (stage 06 re-review): escape.probe_width probes a pad at its own width
+    only for NECKED (U78's +3V3_FIB and +1V1_FIB pads, pending stage 12's neck ruling). The
+    control: an unlisted pad narrower than its net's track is still probed at the track's
+    width, and a listed pad's net on another part is too."""
+    sys.path.insert(0, str(REPO))
+    from hardware.gen.route.rules import Rules
+    from hardware.gen.route.stage import Pad
+    from hardware.gen.route.stages import escape
+    rules = Rules.load(placement(REPO).dir)
+    g = SimpleNamespace(rules=rules)
+    poly = ((0.0, 0.0), (0.8, 0.0), (0.8, 0.2), (0.0, 0.2))
+    rail = rules.width("+3V3_FIB")
+    assert rail > 0.2 + 1e-9
+    assert escape.probe_width(g, Pad("U78", "38", "+3V3_FIB", ("F.Cu",), True, (0.4, 0.1),
+                                     poly)) == 0.2
+    assert escape.probe_width(g, Pad("U99", "1", "+3V3_FIB", ("F.Cu",), True, (0.4, 0.1),
+                                     poly)) == rail
+    assert escape.probe_width(g, Pad("U78", "36", "BARCODE_MCU", ("F.Cu",), True, (0.4, 0.1),
+                                     poly)) == rules.width("BARCODE_MCU")
+
+
 def _turned(placed_mod, ref: str, how: str):
     """placed.at and placed.box with footprint `ref`'s pads turned 180 degrees about its
     pads' centre ("turn") or moved 1 mm north ("north")."""
@@ -2126,26 +2148,30 @@ def test_stage_06_arrangement_sees_a_moved_part(monkeypatch, ref, how):
         mod.arrangement()
 
 
-# ---- stage 7 (task R8): the split crossings ------------------------------------------------
+# ---- stage 7 (task R8; rev B fiber, task 11 batch 2b): the split crossings ----------------
 STAGE_07_DUE = ["G-10", "B-16", "B-18"]
 # Rev B (task 9): no mux bank (ruling 83), so no address lines and no MUX_OUTn; the B-17
 # signals are U32's two buffer outputs into U39 and U41 (ruling 83)
 B17_SIGNALS = ["A_PD1_NI_BUF", "A_PD2_NI_BUF"]
+# Rev B fiber (task 11 batch 2b): the panel's three analog inputs (J59's A_ACC_CAM, J45's
+# lever and button) and the pairs, laid whole; PD1_COMP_PFI, AADC_FMT and DAC_RST_N joined
+# whole by the engine
 STAGE_07_COMPLETE = sorted(B17_SIGNALS + [
-    "A_MISC1_COMP", "PD1_COMP_PFI_BUF", "CAM_FRAME_EYE_CLAMP", "CAM_FRAME_BEH_CLAMP",
-    "CAM_FRAME_EYE", "CAM_FRAME_BEH", "CAM_FRAME_THR"])
-# touched, not complete: three comparator outputs and the I2C pair taken across to their
-# nearest DGND load (the rest of each is R11's), the sense traces' AGND, and the two rails
-STAGE_07_PARTIAL = ["PD1_COMP", "PD2_COMP", "ACC_TRIG", "I2C_SCL", "I2C_SDA", "AGND",
-                    "+3V3", "+12V"]
+    "A_ACC_CAM", "A_LEVER_NI", "A_BUTTON_NI", "PD1_COMP_PFI", "AADC_FMT", "DAC_RST_N"])
+# touched, not complete: each crossing net's two ends taken to a pad of it on each side; the
+# returns' AGND; the rails; P-16's drain pours and thermal vias
+STAGE_07_PARTIAL = ["+12V", "ACC_TRIG", "+3V3", "I2C_SCL", "I2C_SDA", "LINK_VALID",
+                    "DAC_FAULT", "+5V_FIB", "+5V", "AGND", "P5_FUSED", "P5_FIB_FUSED"]
 CORRIDOR_GAP = 5.0
+RAILS_07 = ("+3V3", "+12V", "+5V_FIB", "+5V")
+ANALOG_07 = B17_SIGNALS + ["A_ACC_CAM", "A_LEVER_NI", "A_BUTTON_NI"]
 
-# Every track segment that crosses x = argv[2] (the AGND/DGND split) at y < argv[3] (from
-# the back edge to the Intan line), any layer: prints JSON [[net, layer, y], ...].
+# Every track segment that crosses x = argv[2] (the AGND/DGND split) at y in argv[3] to
+# argv[4] (the judge's SPLIT_Y), any layer: prints JSON [[net, layer, y], ...].
 SPLIT_CROSSINGS = r"""
 import json, sys, pcbnew
 b = pcbnew.LoadBoard(sys.argv[1])
-X, Y = float(sys.argv[2]), float(sys.argv[3])
+X, Y0, Y1 = (float(v) for v in sys.argv[2:5])
 out = []
 for t in b.GetTracks():
     if t.GetClass() != "PCB_TRACK":
@@ -2155,7 +2181,7 @@ for t in b.GetTracks():
     if (x1 > X) == (x2 > X):
         continue
     y = y1 + (X - x1) / (x2 - x1) * (y2 - y1)
-    if y < Y:
+    if Y0 <= y <= Y1:
         out.append([t.GetNetname(), t.GetLayerName(), round(y, 3)])
 print(json.dumps(sorted(out, key=lambda c: c[2])))
 """
@@ -2165,13 +2191,105 @@ def split_crossings(root: Path) -> list:
     sys.path.insert(0, str(REPO / "hardware" / "gen"))
     import judge_layout as jl
     return json.loads(kicad(SPLIT_CROSSINGS, str(root / BOARD_PCB), str(jl.SPLIT_X),
-                            str(jl.INTAN_LINE_Y)).strip().splitlines()[-1])
+                            *(str(v) for v in jl.SPLIT_Y)).strip().splitlines()[-1])
+
+
+# P-16 (the user, 2026-12-20): each PFET tab's drain copper on the built board, per outer
+# layer: the filled pour islands of its net joined to the tab (through the net's tracks, vias
+# and pads), and the vias joining an F.Cu island of them to a B.Cu one (thermal vias). argv:
+# board, then zone names to leave out, fill and all (a control). Prints JSON {net: {...}}.
+P16_COPPER = r"""
+import json, sys, pcbnew
+b = pcbnew.LoadBoard(sys.argv[1])
+ZONES = [z for z in b.Zones() if z.GetZoneName() not in sys.argv[2:]]    # less the dropped
+TABS = {"P5_FUSED": ("Q10", "2"), "P5_FIB_FUSED": ("Q9", "2")}
+EPS = pcbnew.FromMM(0.01)
+OUTER = (pcbnew.F_Cu, pcbnew.B_Cu)
+out = {}
+for net, (ref, num) in TABS.items():
+    parent = {}
+    def find(a):
+        while parent.setdefault(a, a) != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+    def join(a, c):
+        parent[find(a)] = find(c)
+    isl = []
+    for z in ZONES:
+        if z.GetIsRuleArea() or z.GetNetname() != net:
+            continue
+        for lay in OUTER:
+            if z.IsOnLayer(lay):
+                ps = z.GetFilledPolysList(lay)
+                for i in range(ps.OutlineCount()):
+                    a = abs(ps.Outline(i).Area()) - sum(abs(ps.Hole(i, h).Area())
+                                                        for h in range(ps.HoleCount(i)))
+                    isl.append(("z%d" % len(isl), lay, ps, i, a / 1e12))
+    def inside(lay, pt):
+        return [k for k, l, ps, i, a in isl if l == lay and ps.Contains(pt, i)]
+    pads = [(p, "%s.%s" % (p.GetParentFootprint().GetReference(), p.GetNumber()))
+            for p in b.GetPads() if p.GetNetname() == net]
+    for p, key in pads:
+        for lay in OUTER:
+            if p.IsOnLayer(lay):
+                for k in inside(lay, p.GetPosition()):
+                    join(k, key)
+    vias = [("v%d" % n, t.GetPosition()) for n, t in enumerate(
+        t for t in b.GetTracks() if t.GetNetname() == net and t.GetClass() == "PCB_VIA")]
+    for vk, vp in vias:
+        for lay in OUTER:
+            for k in inside(lay, vp):
+                join(vk, k)
+    ends = []
+    for n, t in enumerate(b.GetTracks()):
+        if t.GetNetname() != net or t.GetClass() != "PCB_TRACK":
+            continue
+        for e in (t.GetStart(), t.GetEnd()):
+            ends.append(("t%d" % n, e))
+            if t.GetLayer() in OUTER:
+                for k in inside(t.GetLayer(), e):
+                    join("t%d" % n, k)
+            for vk, vp in vias:
+                if (vp - e).EuclideanNorm() < EPS:
+                    join("t%d" % n, vk)
+            for p, pk in pads:
+                if p.IsOnLayer(t.GetLayer()) and p.HitTest(e):
+                    join("t%d" % n, pk)
+    for i, (k1, e1) in enumerate(ends):
+        for k2, e2 in ends[i + 1:]:
+            if (e1 - e2).EuclideanNorm() < EPS:
+                join(k1, k2)
+    root = find("%s.%s" % (ref, num))
+    area = {"F.Cu": 0.0, "B.Cu": 0.0}
+    for k, lay, ps, i, a in isl:
+        if find(k) == root:
+            area[b.GetLayerName(lay)] += a
+    thermal = sum(1 for vk, vp in vias
+                  if [k for k in inside(pcbnew.F_Cu, vp) if find(k) == root]
+                  and [k for k in inside(pcbnew.B_Cu, vp) if find(k) == root])
+    out[net] = {"tab": "%s.%s" % (ref, num), "F.Cu": round(area["F.Cu"], 1),
+                "B.Cu": round(area["B.Cu"], 1), "thermal_vias": thermal}
+print(json.dumps(out))
+"""
+
+
+def p16_copper(root: Path, drop=()) -> dict:
+    return json.loads(kicad(P16_COPPER, str(root / BOARD_PCB), *drop).strip().splitlines()[-1])
+
+
+def p16_short(cu: dict, mod) -> list:
+    """The tabs short of P-16 on the measured copper `cu`: under P16_MIN_MM2 on either outer
+    layer, or under P16_MIN_VIAS thermal vias."""
+    return [(net, d) for net, d in sorted(cu.items())
+            if min(d["F.Cu"], d["B.Cu"]) < mod.P16_MIN_MM2 or d["thermal_vias"] < mod.P16_MIN_VIAS]
 
 
 def check_stage_07(root: Path, tmp: Path, waive: str) -> dict:
-    """Stage 7's acceptance (task R8), on `root`'s board as built through any later stage.
-    Returns the crossings and the judge's checks."""
+    """Stage 7's acceptance (task R8; rev B fiber task 11 batch 2b), on `root`'s board as
+    built through any later stage. Returns the crossings and the judge's checks."""
     sys.path.insert(0, str(REPO / "hardware" / "gen"))
+    import check_breakout_placement as cbp
     import judge_layout as jl
     routes = root / "hardware" / "breakout" / "routes"
     mod = stage_module(7, root)
@@ -2179,32 +2297,42 @@ def check_stage_07(root: Path, tmp: Path, waive: str) -> dict:
     route = json.loads((routes / "stage-07.json").read_text())
     assert route["complete"] == STAGE_07_COMPLETE
     assert sorted(route["due"]) == sorted(STAGE_07_DUE)
-    assert not route["zones"]
+    # P-16's four pours, each tab's net on L1 and L6, and nothing else
+    assert sorted((z["net"], z["layer"]) for z in route["zones"]) == sorted(
+        (n, la) for n in ("P5_FUSED", "P5_FIB_FUSED") for la in ("F.Cu", "B.Cu"))
     cu = route["tracks"] + [f["track"] for f in route["fixed"] if "track" in f]
     vias = route["vias"] + [f["via"] for f in route["fixed"] if "via" in f]
     nets = {c["net"] for c in cu + vias}
     assert nets == set(STAGE_07_COMPLETE) | set(STAGE_07_PARTIAL), sorted(nets)
-    # outer layers only (R1d's inner-layer target), and no track under its class's width
-    assert all(t["layer"] in ("F.Cu", "B.Cu") for t in cu)
+    # no track under its class's width
     assert all(t["width"] >= 0.2 - 1e-9 for t in cu)
-    assert all(t["width"] >= 0.25 - 1e-9 for t in cu if t["net"] in B17_SIGNALS)
-    assert all(t["width"] >= 0.4 - 1e-9 for t in cu if t["net"] in ("+3V3", "+12V"))
+    assert all(t["width"] >= 0.25 - 1e-9 for t in cu if t["net"] in ANALOG_07)
+    assert all(t["width"] >= 0.4 - 1e-9 for t in cu if t["net"] in RAILS_07)
     # the contract: nothing of stage 7's lost from the union over the stages built
     assert set(STAGE_07_DUE) <= set((routes / "due.txt").read_text().split())
     assert set(STAGE_07_COMPLETE) <= set((routes / "complete.nets").read_text().split())
     assert nets <= set((routes / "touched.nets").read_text().split())
-    # the row's bounds, measured on the board itself: one corridor, every G-11 net (G-11's
-    # and the rails +12V and +3V3, the judge's G11_NETS) across the split exactly once
+    # measured on the board itself: every crossing of the split on an outer layer (ruling
+    # 188 (a): agnd_dgnd_gap keeps In1 to In4 clear from the Intan band down); every G-11 net
+    # across, once, or once at each of its packages; AGND only as its two returns (ruling
+    # 187); the corridor's crossings in its stretch with no gap over 5 mm
     xs = split_crossings(root)
+    assert {la for _, la, _ in xs} <= {"F.Cu", "B.Cu"}, xs
     per = {}
     for net, layer, y in xs:
         per.setdefault(net, []).append(y)
-    assert set(per) == set(jl.G11_NETS), sorted(set(per) ^ set(jl.G11_NETS))
-    assert all(len(v) == 1 for v in per.values()), {n: v for n, v in per.items() if len(v) > 1}
-    ys = sorted(y for _, _, y in xs)
-    assert jl.CORRIDOR_Y[0] <= ys[0] and ys[-1] <= jl.CORRIDOR_Y[1], (ys[0], ys[-1])
-    gaps = [b - a for a, b in zip(ys, ys[1:])]
-    assert max(gaps) <= CORRIDOR_GAP, max(gaps)
+    pkg = cbp.PACKAGE_CROSSINGS
+    assert set(per) == set(jl.G11_NETS) | {"AGND"} | set(pkg), \
+        sorted(set(per) ^ (set(jl.G11_NETS) | {"AGND"} | set(pkg)))
+    assert len(per.pop("AGND")) == 2, xs
+    assert {n: len(v) for n, v in per.items()} == {n: len(pkg.get(n, "x")) for n in per}, per
+    corridor = sorted(y for n, _, y in xs if n != "AGND" and n not in pkg)
+    assert jl.CORRIDOR_Y[0] <= corridor[0] and corridor[-1] <= jl.CORRIDOR_Y[1], corridor
+    assert max(b - a for a, b in zip(corridor, corridor[1:])) <= CORRIDOR_GAP, corridor
+    # P-16, on the built board: each tab's drain copper on L1 and on L6, and its thermal vias
+    p16 = p16_copper(root)
+    assert set(p16) == {"P5_FUSED", "P5_FIB_FUSED"}, p16
+    assert not p16_short(p16, mod), p16
     # the judge, partial mode
     code, js, stdout = judge_board(root, tmp / "judge07.json", waive)
     assert code == 0, stdout[-6000:]
@@ -2213,13 +2341,16 @@ def check_stage_07(root: Path, tmp: Path, waive: str) -> dict:
     checks = {c["id"]: c for c in js["checks"]}
     for d in STAGE_07_DUE:
         assert checks[d]["status"] == "PASS", (d, checks[d])
-    # G-10 whole: its five clauses judged and PASS, every G-11 net crossing
+    # G-10 whole: its six clauses judged and PASS, every G-11 net crossing, both returns set
+    # aside
     g10 = {cl["key"]: cl for cl in checks["G-10"]["clauses"]}
-    assert sorted(g10) == ["G-10/all-cross", "G-10/corridor", "G-10/foreign", "G-10/once",
-                           "G-10/stretch"], sorted(g10)
+    assert sorted(g10) == ["G-10/all-cross", "G-10/corridor", "G-10/each-pkg", "G-10/foreign",
+                           "G-10/once", "G-10/stretch"], sorted(g10)
     assert {cl["status"] for cl in g10.values()} == {"PASS"}, g10
     assert any(f"all {len(jl.G11_NETS)} G-11 nets on the board cross" in e
                for e in g10["G-10/all-cross"]["evidence"]), g10["G-10/all-cross"]
+    assert len([e for e in g10["G-10/foreign"]["evidence"] if "ruling 187" in e]) == 2, \
+        g10["G-10/foreign"]
     # B-18: every clause judged and PASS for both signals (no NOT CHECKED length)
     b18 = {cl["key"]: cl for cl in checks["B-18"]["clauses"]}
     assert sorted(b18) == ["B-18/at-source", "B-18/beside", "B-18/length", "B-18/once",
@@ -2232,19 +2363,33 @@ def check_stage_07(root: Path, tmp: Path, waive: str) -> dict:
     assert sorted(b16) == ["B-16/primary", "B-16/secondary"], sorted(b16)
     assert {cl["status"] for cl in b16.values()} == {"PASS"}, b16
     assert checks["B-17"]["status"] == "PASS", checks["B-17"]
-    return {"crossings": xs, "checks": checks}
+    return {"crossings": xs, "checks": checks, "p16": p16}
 
 
 def test_stage_07_split_crossings(tmp_path):
-    """Task R8, routing-brief §3 step 7 (rev B, task 9): the split crossings (G-10, G-11),
-    then the four traces into the Intan INA105s (B-17, B-18). Every G-11 net (and the rails
-    +12V and +3V3) crosses the split once, all in one corridor (rev B's CORRIDOR_Y, y 16 to
-    70 beside NT1, no gap over 5 mm; ruling 75); A_PD1_NI_BUF and A_PD2_NI_BUF each cross
-    the Intan line beside their own AGND sense trace, the two the same length (ruling 83);
-    nothing Intan at U2's or U63's primary pins (B-16). The judge must PASS the R8 row's
-    column (G-10 whole, B-16, B-18). Judged on the committed board as built through its
-    latest stage, with that stage's waiver."""
+    """Task R8, routing-brief §3 step 7 (rev B fiber, task 11 batch 2b): the split crossings
+    (G-10, G-11), then the four traces into the Intan INA105s (B-17, B-18), and P-16's drain
+    copper. Every G-11 net crosses the split once (a package net once at each of its DACs and
+    U82, ruling 179 (b), (c)) on L1 or L6 (ruling 188 (a)), in one corridor y 74 to 126 with
+    no gap over 5 mm; AGND only as J59's shell and J45's sense (ruling 187); A_PD1_NI_BUF and
+    A_PD2_NI_BUF each cross the Intan line beside their own AGND sense trace, the two the same
+    length (ruling 83); each PFET tab has at least P16_MIN_MM2 of its drain net on L1 and on
+    L6 and P16_MIN_VIAS thermal vias (P-16, the user's decision of 2026-12-20). The judge must
+    PASS the row's column (G-10 whole, B-16, B-18). Judged on the committed board as built
+    through its latest stage, with that stage's waiver."""
     check_stage_07(REPO, tmp_path, stage_waiver(built_through()))
+
+
+def test_stage_07_p16_control():
+    """P-16's measurement fails a board without its L6 pours: the committed board with the two
+    "... L6 (P-16)" zones deleted leaves each tab no B.Cu drain copper (and so no thermal
+    via), and p16_short names both."""
+    mod = stage_module(7, REPO)
+    names = [z["name"] for z in mod.zones() if z["layer"] == "B.Cu"]
+    assert len(names) == 2, names
+    cu = p16_copper(REPO, names)
+    assert all(d["B.Cu"] < mod.P16_MIN_MM2 for d in cu.values()), cu
+    assert [net for net, _ in p16_short(cu, mod)] == ["P5_FIB_FUSED", "P5_FUSED"], cu
 
 
 # ---- stage 8 (task R9): the analog front ends ----------------------------------------------

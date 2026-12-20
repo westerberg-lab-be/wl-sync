@@ -1014,6 +1014,28 @@ def test_shield_nets_follow_the_netlist():
     assert 'A("G-18", f"The {len(SHIELD_NETS)} shield legs' in JUDGE.read_text()
 
 
+def test_g10_returns_ruling_187():
+    """Rev B fiber (task 11 batch 2b, ruling 187 (b)): G-10 sets aside two AGND returns. J59's
+    shell crosses within 2.0 mm of A_ACC_CAM's crossing on any layer (stage 7 lays it on L6
+    under A_ACC_CAM's L1); J45's sense crosses between A_LEVER_NI's and A_BUTTON_NI's on
+    their layer, within 1.5 mm of each. Controls: a shell 2.5 mm off, a sense on another
+    layer or outside the pair, and a third AGND crossing are not set aside."""
+    j = _judge_module()
+    acc, shell = ("A_ACC_CAM", "F.Cu", 74.15, "track"), ("AGND", "B.Cu", 74.3, "track")
+    lev, btn = ("A_LEVER_NI", "B.Cu", 82.9, "track"), ("A_BUTTON_NI", "B.Cu", 85.4, "track")
+    sense = ("AGND", "B.Cu", 84.15, "track")
+    assert j.return_crossings([acc, shell, lev, sense, btn]) == {1, 3}
+    # the shell on any layer, within 2.0 mm; not 2.5 mm off
+    assert j.return_crossings([acc, ("AGND", "F.Cu", 76.1, "track")]) == {1}
+    assert j.return_crossings([acc, ("AGND", "B.Cu", 76.65, "track")]) == set()
+    # the sense on the pair's layer and between them only
+    assert j.return_crossings([lev, ("AGND", "In2.Cu", 84.15, "track"), btn]) == set()
+    assert j.return_crossings([lev, ("AGND", "B.Cu", 81.9, "track"), btn]) == set()
+    # one each: a third AGND crossing counts
+    third = ("AGND", "B.Cu", 74.9, "track")
+    assert j.return_crossings([acc, shell, third, lev, sense, btn]) == {1, 4}
+
+
 def test_judge_no_misc1():
     """Rev B fiber (task 2, ruling 157): MISC1's channel and its /1-/2 header J28 are gone.
     Nothing in the judge names it, and K-23's pairs are MISC2's and MISC3's, every net of

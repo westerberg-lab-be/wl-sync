@@ -17,11 +17,12 @@ their own protect_ways(); the copies differed only in the parameters below.
   against the true shapes by the grid's own clearance model (Grid._limits) without the
   margin; the grid search goes on from the stub's end to a via site. probe_near() and
   escapes() take it when the grid search finds no way.
-- probe_width(): the width a pad is probed at. Its net's (Rules.width), unless that is wider
-  than the pad itself, as a rail's 0.4 mm (N-6) is on U78's 0.2 mm pads: no such track
-  leaves the pad on any board, so the probe would report the pad walled whatever the stage
-  laid. Such a pad is probed at its own width (never under N-8's 0.2 mm), the neck its owner
-  will need a ruling for; that still measures whether this stage's copper walled it.
+- probe_width(): the width a pad is probed at: its net's (Rules.width), except for the pads
+  of NECKED (U78's +3V3_FIB and +1V1_FIB pads), probed at their own width. A rail's 0.4 mm
+  (N-6) leaves no 0.2 mm pad at 0.4 mm pitch on any board, so the probe would report those
+  pads walled whatever a stage laid; at the pad's width it still measures whether a stage's
+  copper walled them. Listed by name, pending stage 12's neck ruling (like S-5's): any other
+  pad narrower than its track is probed at the track's width, as before.
 
 Not a stage module: the driver loads only sNN_<name>.py.
 """
@@ -111,14 +112,20 @@ def _axis(grid, p):
     return None
 
 
+# The pads probed at their own width, not their net's (probe_width()): U78's rail pads, 0.2 mm
+# wide at 0.4 mm pitch on RAIL_BRANCH nets (0.4 mm), until stage 12 rules their neck (task 11
+# batch 2, the controller's ruling of 2026-12-20).
+NECKED = {"U78": frozenset({"+3V3_FIB", "+1V1_FIB"})}
+
+
 def probe_width(grid, p) -> float:
-    """The width pad p is probed at (module docstring)."""
+    """The width pad p is probed at (module docstring): its net's track width, or for a pad
+    of NECKED narrower than that, its own width (never under N-8's 0.2 mm)."""
     w = grid.rules.width(p.net)
-    x0, y0, x1, y1 = p.bbox
-    short = min(x1 - x0, y1 - y0)
-    if w <= short + 1e-9:
+    if p.net not in NECKED.get(p.ref, ()):
         return w
-    return max(short, 0.2)
+    x0, y0, x1, y1 = p.bbox
+    return min(w, max(min(x1 - x0, y1 - y0), 0.2))
 
 
 def fanout(grid, p, max_cost, avoid=None, reach=0.5, width=None):

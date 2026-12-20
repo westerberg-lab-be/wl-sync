@@ -762,3 +762,26 @@ The search also hopped layers where nothing asked it to. With F.Cu priced at 5 x
 3, the three nets crossing `J8`-`J12`'s pin-1 row (B.Cu) and `BARCODE_CAM`'s B.Cu run took
 four vias each, dropping back to B.Cu for 2 mm between them. Pricing F.Cu at 3 x and a via at
 8 mm let each cross both on F.Cu with one via.
+
+## Check the placement's keep-outs before planning a crossing on a ruled layer (rev B three-sided, task 11 batch 2b, 2026-12-20)
+
+Rulings 176 and 179 (j), (k) put J59's shell and J45's trio across the AGND/DGND split on L3,
+and G-9's text allows L3 and L4 there. The placed board's `agnd_dgnd_gap` keep-out forbids
+tracks and vias on In1 to In4 along the whole split from the Intan band down, so none of
+those crossings could exist. The scratch checker found it only when a hand-planned piece hit
+it. Before planning any crossing, list the keep-outs and their layers on the placed board
+and check each ruled layer against them; a ruling's layer is a request, the keep-out is the
+placement.
+
+Two smaller ones from the same stage:
+
+- The engine's grid does not read the .kicad_dru's custom exceptions. U11's east row carries
+  N-13 panel nets at 0.6 mm, and the .kicad_dru excepts U11's own pads
+  (`memberOfFootprint('U11')`); the grid applies the 0.6 mm and no pad of the row can step
+  off it. A pad that cannot leave at any length on the bare board is a model gap, not a wall.
+- A fixed via that only marks where the engine should start dangles when the engine joins
+  the copper on the via's own layer (DRC `via_dangling`). Lay the via only where something
+  needs the layer change; let the engine start from the track's end.
+- A crossing that turns into a diagonal near the split can cross it off its row: the
+  button's L6 diagonal crossed x = 232 at y 85.95, not 85.4, and G-10's "between, within
+  1.5 mm" no longer held. Keep each crossing straight across the split.

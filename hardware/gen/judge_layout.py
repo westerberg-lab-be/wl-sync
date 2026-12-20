@@ -238,7 +238,11 @@ READINGS = {
             "filled pour island that spans the line counts as one crossing of its net. The one "
             "stated exception (ruling 179 (b), (c); constraints.md §15 G-10, G-11): a net of "
             "the placement check's PACKAGE_CROSSINGS crosses at its straddling converter, "
-            "within 5 mm of the package's y, and that is its crossing",
+            "within 5 mm of the package's y, and that is its crossing. Two AGND traces are "
+            "their signals' returns, not crossings (ruling 187, from rulings 176 and 178 (c)): "
+            "an AGND track crossing within 2.0 mm of A_ACC_CAM's, on any layer (J59's "
+            "shell), and one between an A_LEVER_NI and an A_BUTTON_NI crossing on the same "
+            "layer, within 1.5 mm of each (J45's sense), are set aside, one per signal group",
     "K-4": "\"the shortest path inside their own islands\": BARCODE_NI's copper inside the "
            "NI region and BARCODE_INTAN/_BNC's inside the Intan region, each at most 1.5 x "
            "its MST (SHORT); \"clear of INTAN_AO* and the INA105s\": no Intan barcode track "
@@ -489,6 +493,13 @@ _extend_for_fiber_task_10({
                      "names are left to B-13, so no trace is judged twice"),
         "K-35": ("task 10's carries", "ruling 138's exception is withdrawn until task 14"),
 })
+# Rev B fiber task 11 (ruling 187): G-10 sets aside the two AGND returns rulings 176 and 178
+# (c) lay across the split beside their signals. Not put to the user.
+READINGS_EXTENDED_SINCE_RULING["G-10"] += (
+    "; and by rev B fiber's task 11 (ruling 187 (b)): an AGND track crossing within 2.0 mm "
+    "of A_ACC_CAM's on any layer (J59's shell), and one between J45's lever and button "
+    "crossings on their layer within 1.5 mm of each (its sense), are their signals' returns, "
+    "one per signal group, and are set aside")
 # Two readings are new since the sheet (S-8: ruling 126; N-17: ruling 125). They are not in
 # ACCEPTED_READINGS: the user has not been asked.
 SHORT_RATIO = 1.5
@@ -1264,6 +1275,46 @@ class Result:
 
 GATE_IDS = frozenset(["DRC-RULES", "DRC", "CONNECTIVITY", "PLACEMENT", "REGION", "NET-LISTS"])
 GAP_MM = 5.0        # G-10 [judge's reading]: no gap wider than this inside the corridor
+# G-10, ruling 187 (implementing rulings 176 and 178 (c), 179 (k)): two AGND traces cross the
+# split as their signals' returns, not as crossings of their own: J59's accelerometer shell
+# (J59.2) beside A_ACC_CAM, and J45's AGND sense (J45.62) between A_LEVER_NI and A_BUTTON_NI.
+# Ruling 187 (b): the shell is an AGND track crossing within RETURN_SHELL_MM of A_ACC_CAM's
+# crossing on any layer (it crosses on L6 under A_ACC_CAM's L1, both outer layers being the
+# only ones open at the split); the sense, on the trio's layer between A_LEVER_NI's and
+# A_BUTTON_NI's crossings, within RETURN_BESIDE_MM of each. At most RETURN_MAX in all, the
+# nearest first.
+RETURN_PARTNERS = ("A_ACC_CAM", "A_LEVER_NI", "A_BUTTON_NI")
+RETURN_SHELL_MM = 2.0
+RETURN_BESIDE_MM = 1.5
+RETURN_MAX = 2
+
+
+def return_crossings(xs):
+    """Ruling 187: which of the split crossings `xs` ((net, layer, y, kind) each) are the
+    AGND returns beside their signals. Returns the set of indices into xs set aside: the
+    AGND track crossing nearest A_ACC_CAM's, on any layer, within RETURN_SHELL_MM (J59's
+    shell, ruling 187 (b)); and the one between an A_LEVER_NI and an A_BUTTON_NI crossing on
+    the same layer, within RETURN_BESIDE_MM of each (J45's sense, in the middle by ruling 179
+    (k)). At most one each, RETURN_MAX in all."""
+    agnd = [(i, ln, y) for i, (net, ln, y, kind) in enumerate(xs)
+            if net == "AGND" and kind == "track"]
+    at = {n: [(ln, y) for net, ln, y, kind in xs if net == n and kind == "track"]
+          for n in RETURN_PARTNERS}
+    out = set()
+    shell = sorted((abs(y - y2), i) for i, ln, y in agnd for _l2, y2 in at["A_ACC_CAM"]
+                   if abs(y - y2) <= RETURN_SHELL_MM)
+    if shell:
+        out.add(shell[0][1])
+    sense = sorted((abs(y - (ya + yb) / 2), i) for i, ln, y in agnd if i not in out
+                   for la, ya in at["A_LEVER_NI"] for lb, yb in at["A_BUTTON_NI"]
+                   if la == lb == ln and min(ya, yb) < y < max(ya, yb)
+                   and abs(y - ya) <= RETURN_BESIDE_MM and abs(y - yb) <= RETURN_BESIDE_MM)
+    if sense:
+        out.add(sense[0][1])
+    assert len(out) <= RETURN_MAX
+    return out
+
+
 AT_PINS_MM = 6.0    # P-5 [judge's reading]: "at the pins"
 AT_J19_MM = 10.0    # G-20 [judge's reading]: "R224 is placed at J19"
 K35_MM = 5.0        # K-35 [judge's reading]: "sits at each supply pin pair"
@@ -1946,7 +1997,10 @@ class Judge:
         ruling 179's package crossings left out."""
         pkg_y = {u: xy[1] for u in {u for us in cbp.PACKAGE_CROSSINGS.values() for u in us}
                  if (xy := self.fp_xy(u))}
-        xs = [c for c in self.split_crossings() if not cbp.at_package(c[0], c[2], pkg_y)]
+        xs = self.split_crossings()
+        ret = return_crossings(xs)
+        xs = [c for i, c in enumerate(xs)
+              if i not in ret and not cbp.at_package(c[0], c[2], pkg_y)]
         nt1 = self.fp_xy("NT1") or (SPLIT_X, CORRIDOR_Y[0])
         if not xs:
             return {"crossings": 0}
@@ -1967,6 +2021,11 @@ class Judge:
         # ruling, are set aside here and count only as their net's crossing
         pkg_y = {u: xy[1] for u in {u for us in cbp.PACKAGE_CROSSINGS.values() for u in us}
                  if (xy := self.fp_xy(u))}
+        # ruling 187: the AGND returns beside A_ACC_CAM and J45's trio are their signals',
+        # set aside before anything is counted
+        ret = return_crossings(xs)
+        returns = [xs[i] for i in sorted(ret)]
+        xs = [c for i, c in enumerate(xs) if i not in ret]
         at_pkg = {net for net, _ln, y, _k in xs if cbp.at_package(net, y, pkg_y)}
         # every crossing counts towards "once", the package's included (fix round 1). A package
         # net crosses once at EACH of its packages (ruling 179 (b): DAC_FAULT and DAC_RST_N at
@@ -1986,7 +2045,9 @@ class Judge:
                     f"{abs(y - nt1[1]):.1f} mm from NT1")
         foreign = [where(n, *c) for n, lst in sorted(per.items()) for c in lst if n not in G11_NETS]
         r.clause("only G-11 nets cross", self.verdict(foreign), *(foreign or [
-            f"{len(xs)} crossings by {len(per)} nets, all in G-11"]))
+            f"{len(xs)} crossings by {len(per)} nets, all in G-11"]) + [
+            f"AGND return beside its signal (ruling 187) on {ln} at y {y:.2f}, set aside"
+            for _n, ln, y, _k in returns])
         def pkg_of(net, y):
             near = [u for u in cbp.PACKAGE_CROSSINGS[net]
                     if u in pkg_y and abs(y - pkg_y[u]) <= cbp.PACKAGE_CROSSING_HALF_MM]

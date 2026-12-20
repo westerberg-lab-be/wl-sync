@@ -1,76 +1,46 @@
-"""Stage 7 (task R8; rev B, task 9): the split crossings, routing-brief §3 step 7.
+"""Stage 7 (task R8; rev B, task 9; re-cut by task 11 for the four-sided fiber board): the
+split crossings, routing-brief §3 step 7.
 
-Every net G-11 allows across the AGND/DGND split crosses it once, in one corridor beside
-NT1 (G-10). Rev B's split is x = SPLIT_X (172, ruling 74) from the back edge to the Intan
-line, and its corridor is the stretch y = CORRIDOR_Y (16 to 70) beside the star at the
-back edge (ruling 75): every crossing lies there, sorted by y with no gap over 5 mm. The
-nets are the judge's G11_NETS: the comparator outputs PD1_COMP, PD2_COMP, ACC_TRIG,
-CAM_FRAME_EYE, CAM_FRAME_BEH and A_MISC1_COMP, I2C_SCL and I2C_SDA to U55, the frame-time
-inputs CAM_FRAME_EYE_CLAMP, CAM_FRAME_BEH_CLAMP and CAM_FRAME_THR into U76,
-PD1_COMP_PFI_BUF (R223 at J2), the rails +3V3 to U55 (G-12) and +12V to U2 (P-3), and the
-inlet's P5_RAW and FAN_12V_RAW, which stage 3 laid (y 28.08 and 24.3). Rev B has no mux
-bank (ruling 83), so rev A's 32 address lines and their bundle are gone with it.
+Every net G-11 allows across the AGND/DGND split crosses it once (G-10), on an outer layer
+(ruling 188 (a): agnd_dgnd_gap keeps In1 to In4 clear at x 231.5 to 232.5 from the Intan band
+down, so L3 and L4 cannot cross there), in one corridor beside NT1, y 74 to 126 with no gap
+over 5 mm. The corridor, north to south: A_ACC_CAM on L1 (74.15) with J59's shell under it
+on L6 (74.3); stage 3's FAN_12V_RAW; J45's trio on L6, lever, sense, button at 1.25 mm
+(82.9, 84.15, 85.4); +12V on L6 (88.9); ACC_TRIG (93.5); stage 3's P5_RAW; +3V3, I2C_SCL,
+I2C_SDA, LINK_VALID on L1 (98.9 to 112.0); PD1_COMP_PFI on L6 (116.0, K-21). The two AGND
+traces are their signals' returns, set aside by G-10 (ruling 187 (b)). The package nets
+cross under their straddlers (ruling 179 (b), (c)): each DAC's DAC_RST_N, DAC_FAULT and DVDD
+(+5V_FIB, U116's +5V) on L6 under its body, and U82's +5V_FIB and AADC_FMT on L1 under its
+own; nine of them at the DACs.
 
-Then B-17 and B-18 (ruling 83): A_PD1_NI_BUF and A_PD2_NI_BUF, U32's two buffer outputs,
-into the Intan INA105s' pin 3 (U39, U41), each beside its own AGND sense trace into pin 2,
-taken from the AGND pour within 10 mm of U32 and the same length as the signal. These four
-traces are the only copper across the Intan line's AGND-facing stretch (y = 120, x 172 to
-192). Board frame, mm, y down; every via 0.6 mm on a 0.3 mm drill (N-14), none in or
-within 0.2 mm of an SMD pad (N-16). Every point below is read from the placed pads (the
-`placed` module); nothing is typed from rev A.
+THE FIXED PIECES (fixed(), hand-planned; arrangement() asserts the parts they were planned
+for). A_ACC_CAM and its shell down the DGND strip's west edge from J59 (ruling 176 (d)); the
+trio from R366/R367 by L3 to vias east of the split, across on L6, and by L3 up the strip to
+J45, its sense by L4 round J45's first row into pin 62 (rulings 178 (c), 179 (k)); +12V's via
+pair and its L4 run to U2.3 (P-3); each engine net's crossing stub (STUBS: a DGND-side via,
+the crossing, an AGND-side end); the DACs' and U82's package crossings; P-16's thermal vias;
+and the pairs (below).
 
-THE PAIRS (pairs(), hand-planned, because B-18's length clause is a hand-balanced sum).
-Each signal leaves U32's pin row north (A_PD1_NI_BUF from pin 8, the row's east pin, pin 9
-and R84.1 joined along the row; A_PD2_NI_BUF from pin 14, whose way north C75 covers, so it
-steps west first, pin 13 joined along the row and R85.1 reached from pin 13 between C75.1
-and pin 12), runs north to its lane over the empty AGND field north of the analog rows, west
-to its INA105 and south across the line into pin 3. Its sense trace runs beside it the whole
-way, one INA105 pin pitch (1.27 mm) inside it, because the INA105's pin 2 is east of its pin
-3 (east of it on the drops, south on the lanes, west on the risers), from pin 2 to a via
-into the AGND pour west of the signal's riser at U32's pin row (over pin 9 for A_PD1, beside
-the step for A_PD2: the "taken from the pour within 10 mm of U32"). The sense trace is the
-shorter by the turns and the signal's joins at U32; square bumps on its lane, south, away
-from the signal, take up the difference, so the two lengths are equal to 0.01 mm. A_PD1's
-lanes are the northern (U39 is the farther west, and A_PD1's span holds A_PD2's), so the
-two pairs never cross. Both pairs are ANALOG (0.25 mm), the sense trace too.
+THE ENGINE (route()) joins each stub's two ends to a pad of its net on each side, the split
+walled on every signal layer and the Intan line from the split east (B-17), so nothing
+crosses twice. DGND-side legs keep off L1 and L6 over P-16's pours (the user, 2026-12-20:
+crossing nets go to the inner layers) and off each DAC's west row's way out.
 
-THE CROSSINGS (route(), the engine, LEGS). Each crossing net is routed with x = SPLIT_X
-walled from the back edge to the Intan line except at its own gate, a 0.8 mm window at the
-y GATES gives it, so it crosses exactly once and where the plan says: the gates fill the
-corridor from y 20.5 to 69.0 at most 4.4 mm apart, with stage 3's two inlet crossings
-among them. On the AGND side a net's pads are joined first (each comparator output to its
-pull-up and its test point, TP20 to TP23, ruling 86), inside the comparator field (U54,
-U76 and U55, 3.5 mm east of the split, y 41 to 71); then it is taken to its gate inside the
-field and on from the gate to its DGND loads, in two searches. No via stands within 2.6 mm
-west of the split along the gates (the apron), and each net keeps the other gates' lanes
-(2.6 mm west to 1 mm east, 0.45 mm either side) free, so each leaves its gate square before
-it turns. The DGND side is planar by the gates' order and the layers: I2C_SCL and I2C_SDA
-cross just south of NT3 on F.Cu and run south on F.Cu between J56 and the split to U66,
-entering pins 10 and 9 south of the 1.3 mm east of U66's east column that stage 10's USB
-pair takes (usb_keep(), task 10, ruling 101); every net south of them crosses on B.Cu, under them; the frame clamps, whose resistors are
-at the field's south end but whose loads are at the board's north-west, cross south of the
-J7 nets and run north-west on F.Cu (clamp_field(), kept from the other nets) over the nets
-north of them, which leave south-west on B.Cu, into the band north of PD1_COMP and
-PD1_COMP_PFI_BUF; +12V crosses last, south of the clamps, and runs south under them. As in
-rev A, a net is completed (A_MISC1_COMP, PD1_COMP_PFI_BUF, the frame inputs and clamps) or
-taken to its nearest DGND load (PD1_COMP to U14.3, PD2_COMP to J7.40, ACC_TRIG to J7.22,
-I2C_SCL and I2C_SDA to U66), the rest being the comparator and digital stages' (K-24,
-K-29). +3V3 leaves U55's C120 by a via and ends in a via into its DGND plane (In4.Cu, x
-154.75 to 171.5), and +12V leaves its AGND plane by a via beside the corridor's south end
-and joins stage 4's C9.1-U2.3 copper.
+THE PAIRS (B-17, B-18, ruling 83; pairs()). U32's two buffer outputs into the INA105s' pin 3,
+each sense trace from pin 2 beside it, through vias inside the Intan box (In1 is INTAN_GND
+there, so the sense meets no AGND pour), across the Intan line on L3, east under the band,
+north east of intan_band_right, and west under U32 to the signal's via between U32's pin
+rows (joined along the row on L1) and the sense's via into L2's AGND beside it. A meander
+on each sense trace takes up the signal's joins: equal to 0.01 mm.
 
-Two zones keep F.Cu free on the DGND side (rev A's "band" and "j7", re-derived from rev
-B's pads): band(), between the event buffers U5 to U7 and J7's north row, from 3 mm west of
-U5 to 3 mm east of J7, which stage 11's J7 event nets cross north to their buffers on F.Cu,
-kept from the clamps and the two nets to U14 (U14 keeps a hole); and j7_zone(), round J7's
-rows, kept from the nets that reach J7 and its resistors (R209/R210/C160, R220 and R215
-keep a hole each). As in rev A, the J7 nets are not kept out of band(): in rev B they come
-from the north-east across it, and about 95 mm of their F.Cu lies in it (task 9 report).
-No via stands at the root of +3V3's U5-U7 finger. Then the escape probe of stages 4 and 6.
+P-16 (the user, 2026-12-20; zones()). Each PFET tab's drain net (Q10: P5_FUSED, Q9:
+P5_FIB_FUSED) poured on L1 and on L6 over the DGND field west of the tabs, Q10's north of
+y 110.6 and Q9's south of 111.1, joined by thermal vias beside each tab; at least
+P16_MIN_MM2 a tab a layer and P16_MIN_VIAS vias, measured on the built board by stage 7's
+test (tests/hardware/test_route_breakout.py, P16_COPPER).
 
-COMPLETE: A_MISC1_COMP, PD1_COMP_PFI_BUF, the three frame inputs and the two clamps, and
-A_PD1_NI_BUF and A_PD2_NI_BUF. Partial: PD1_COMP, PD2_COMP, ACC_TRIG, I2C_SCL, I2C_SDA,
-and the plane nets AGND, +3V3 and +12V. DUE: G-10 (whole), B-16, B-18 (the R8 row).
+COMPLETE: A_ACC_CAM, A_LEVER_NI, A_BUTTON_NI, the two pairs' signals, PD1_COMP_PFI, AADC_FMT,
+DAC_RST_N. DUE: G-10 (whole), B-16, B-18.
 """
 from __future__ import annotations
 
@@ -89,10 +59,12 @@ NAME = "split-crossings"
 DUE = ["G-10", "B-16", "B-18"]
 
 F, B = "F.Cu", "B.Cu"
+L3, L4 = chk.SIGNAL_INNER          # In2.Cu, In3.Cu (ruling 122)
 FB = (F, B)
-SIGNALS = (F, *chk.SIGNAL_INNER, B)    # L1, L3, L4 and L6 (ruling 122)
-W_AN = 0.25             # ANALOG: A_PDn_NI_BUF, and its AGND sense trace beside it (B-18)
-W_RAIL = 0.4            # RAIL_BRANCH (N-6): +3V3 to U55, +12V to U2
+SIGNALS = (F, L3, L4, B)
+W = 0.2                 # Default
+W_AN = 0.25             # ANALOG: A_ACC_CAM, the trio, A_PDn_NI_BUF, and their AGND traces
+W_RAIL = 0.4            # RAIL_BRANCH (N-6): +12V, +3V3, +5V_FIB, +5V
 VIA = {"size": 0.6, "drill": 0.3}
 SPLIT_X = chk.SPLIT_X
 LINE_Y = chk.INTAN_LINE_Y
@@ -102,9 +74,10 @@ def _r(v):
     return round(v, 4)
 
 
-def _t(net, *pts, layer=F, width=W_AN):
-    return {"track": {"net": net, "layer": layer, "width": width,
-                      "pts": [[_r(p[0]), _r(p[1])] for p in pts]}}
+def _t(net, *pts, layer=F, width=W):
+    q = [[_r(p[0]), _r(p[1])] for p in pts]
+    q = [p for k, p in enumerate(q) if k == 0 or p != q[k - 1]]
+    return {"track": {"net": net, "layer": layer, "width": width, "pts": q}}
 
 
 def _v(net, x, y):
@@ -123,384 +96,435 @@ def _len(pts):
     return sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
 
 
-# ---- the pairs (B-17, B-18) ----------------------------------------------------------------
-CHAMFER = 2.0           # the sense trace's 45-degree corners (the inner trace's)
-# the lanes: each pair's signal (the outer) on the first y, its sense trace one pitch south
-LANE_GAP = 2.73         # A_PD1's sense lane to A_PD2's signal lane (a 2.48 mm edge gap)
-LANE_N = 10.0           # A_PD1's signal lane, this far north of the Intan line's keep-out
-BUMP_W = 3.0            # the sense trace's square bump: this long, on its lane, south
+def _near(a, b, tol=0.02):
+    return abs(a - b) <= tol
 
 
-def pair_plan() -> list[dict]:
-    """Each pair's signal and sense polylines, joins, sense via and bump (module docstring).
-    A dict per pair: net, ina, signal (pts), joins ([pts]), sense (pts, pin 2 first, via
-    last), via, and the two lengths.
+# ---- the corridor's hand-planned crossings ------------------------------------------------
+ACC_X, SHELL_X = 215.5, 214.65      # down the DGND strip's west edge (ruling 176 (d))
+ACC_Y = 73.1                        # A_ACC_CAM east, under the Intan band (y 71.25)
+ACC_DIP = (232.05, 74.2)            # its V's foot, just east of the split
+SHELL_Y = 74.3                      # the shell's L4 and L6 run, south of A_ACC_CAM
+SHELL_VIA_E = (235.6, SHELL_Y)      # into L2's AGND, between R278/R366 and R367/TP8
+SHELL_VIA_W = (226.0, SHELL_Y)      # L4 to L6, east of the barcode family's L6 (x <= 224.1)
 
-    The INA105's pin 2 (sense) is east of its pin 3 (signal), so the sense trace runs inside
-    the signal the whole way (south on the lanes, east of it on the west drops, west of it
-    on the east risers): its via into the pour is west of the signal's riser at U32."""
+
+def acc_cam() -> list[dict]:
+    """A_ACC_CAM (L1, ANALOG) and J59's shell beside it (AGND, ANALOG width)."""
+    j1, j2 = _at("J59.1"), _at("J59.2")
+    r2 = _at("R278.2")
+    y0 = _box("J59.1")[3] + 1.35                    # below J59's pad row
+    sig = [j1, (j1[0], y0), (ACC_X, y0), (ACC_X, ACC_Y), (ACC_DIP[0] - 1.1, ACC_Y),
+           ACC_DIP, (ACC_DIP[0] + 0.7, ACC_DIP[1] - 0.7), r2]
+    sv = (SHELL_X, SHELL_Y)
+    return [_t("A_ACC_CAM", *sig, width=W_AN),
+            _t("AGND", j2, (SHELL_X, j2[1]), sv, width=W_AN),
+            _v("AGND", *sv),
+            _t("AGND", sv, SHELL_VIA_W, layer=L4, width=W_AN),
+            _v("AGND", *SHELL_VIA_W),
+            _t("AGND", SHELL_VIA_W, SHELL_VIA_E, layer=B, width=W_AN),
+            _v("AGND", *SHELL_VIA_E)]
+
+
+# +12V north on L4, west of U2.1 (the Intan slot's keep-out is 0.64 mm east of U2.1)
+X12_L4 = 226.8
+
+
+def rail12() -> list[dict]:
+    """+12V from its In4.Cu plane east of the split, across on L6 at y 88.9, and north on L4
+    under A_ACC_CAM at right angles (ruling 179 (j)) to U2.3."""
+    u3 = _at("U2.3")
+    # north-west from the via, parallel to the trio's staircase, and north between stage 3's
+    # DGND vias at x 226.5 and 228.4, then to X12_L4 past U2.1
+    xg = 227.45
+    yg = V12_W[1] - (V12_W[0] - xg)
+    return [_v("+12V", *V12_E),
+            _t("+12V", V12_E, V12_W, layer=B, width=W_RAIL),
+            _v("+12V", *V12_W),
+            _t("+12V", V12_W, (xg, yg), (xg, 77.6), (X12_L4, 77.6 - (xg - X12_L4)),
+               (X12_L4, u3[1] + (u3[0] - X12_L4)), u3, layer=L4, width=W_RAIL)]
+
+
+# The trio (ruling 179 (k)): lever, sense, button at TRIO_PITCH on L3; across on L6 at
+# 1.25 mm (N-13 holds the two signals 0.6 mm from everything on the outer layers)
+TRIO_PITCH = 0.65
+TRIO_Y = {"A_LEVER_NI": 82.9, "AGND": 84.15, "A_BUTTON_NI": 85.4}      # across, on L6
+TRIO_XE = 235.95                    # the vias east of the split (x >= NT1.1 + 0.95)
+# the vias west of it, a 45-degree staircase south-west of NT1.2 (the DGND side's only via
+# room for the panel nets there, between NT1.2, D44's DGND copper and stage 3's L6)
+TRIO_VW = {"A_LEVER_NI": (228.8, 84.45), "AGND": (229.9, 85.7),
+           "A_BUTTON_NI": (231.0, 86.35)}      # each signal's crossing straight, at its row:
+#                                     G-10 reads the sense between them within 1.5 mm
+TRIO_X0 = 227.6                     # west of the vias, the three at TRIO_PITCH on L3
+TRIO_COL = 222.55                   # the sense trace's column up the DGND strip
+TRIO_JOG = (28.0, 0.35)             # north of stage 4's vias at x 221 (y 29.3, 30.3), the
+#                                     column steps west by 0.35 mm: U65.7's way out west
+#                                     takes a via at x 223.6 (the escape probe)
+TRIO_TOP = 19.05                    # its row west across x = 213 (B-24: y 18 to 20)
+TRIO_CH = 1.0                       # the sense trace's 45-degree corners
+LEVER_VIA = (235.2, 76.175)         # beside R366.2
+BUTTON_VIA = (238.0, 72.925)        # beside R367.2
+BUTTON_X = 236.6                    # the button's L3 run south, between the vias and J1
+SENSE_VIA_J45 = (203.0, TRIO_TOP)   # the sense trace to L4, round J45's rows to pin 62
+SENSE_L4_Y = 3.6                    # north of J45's first row (y 4.4)
+LEVER_X_J45 = 201.6                 # the lever north beside J45's last column (x <= 200.66)
+
+
+def _offset(pts, d):
+    """A polyline offset by d to its right (y down: heading +x, right is +y), mitred."""
     out = []
-    band_top = LINE_Y - chk.BAND_MM / 2            # the band's north edge, y 118.75
-    lane_sig1 = band_top - LANE_N
-    s = _at("U39.2")[0] - _at("U39.3")[0]          # the INA105's pin pitch, 1.27
-    plans = [
-        # A_PD1_NI_BUF: U32.8 north (the row's east pin); pin 9 and R84.1 joined along the
-        # row; the sense via over pin 9
-        dict(net="A_PD1_NI_BUF", ina="U39", start="U32.8",
-             joins=[[_at("U32.9"), _at("R84.1")]], sig_y=lane_sig1, bump_x=None),
-        # A_PD2_NI_BUF: U32.14, stepped west of C75 (its AGND pad covers pin 14's way north)
-        dict(net="A_PD2_NI_BUF", ina="U41", start="U32.14", joins=None,
-             sig_y=lane_sig1 + s + LANE_GAP, bump_x=None),
-    ]
-    for pl in plans:
-        x3, y3 = _at(f"{pl['ina']}.3")
-        x2, y2 = _at(f"{pl['ina']}.2")
-        px, py = _at(pl["start"])
-        c = CHAMFER
-        d = c + s * (2 - math.sqrt(2))             # the outer trace's chamfer, same diagonal
-        ys = pl["sig_y"]                           # the signal's lane
-        ysn = ys + s                               # the sense trace's, inside it
-        if pl["net"] == "A_PD1_NI_BUF":
-            xs = px                                # the signal's riser: straight up from pin 8
-            head = [(px, py)]
-            x_sense = xs - s                       # over pin 9
-            top = _box("U32.9")[1]                 # pin 9's north end
-            via = (x_sense, top - 0.35 - VIA["size"] / 2)
-            # the bump: east of A_PD2's lanes, which end at x 222.3
-            bump_x = x_sense - c - 1.0 - BUMP_W
+    n = len(pts)
+    for i in range(n):
+        nrm = []
+        for a, b in ([(pts[i - 1], pts[i])] if i > 0 else []) + \
+                    ([(pts[i], pts[i + 1])] if i < n - 1 else []):
+            L = math.dist(a, b)
+            nrm.append((-(b[1] - a[1]) / L, (b[0] - a[0]) / L))
+        if len(nrm) == 1:
+            (nx, ny), k = nrm[0], 1.0
         else:
-            c75 = _box("C75.2")
-            xs = c75[0] - 0.2 - VIA["size"] / 2 - 0.005 - s    # as before C75.2's clearance
-            x_sense = xs - s
-            jog_y = c75[3] + 0.2 + W_AN / 2 + 0.2               # 0.4 mm under C75's pads
-            head = [(px, py), (px, jog_y), (xs, jog_y)]
-            via = (x_sense, jog_y - W_AN / 2 - 0.4 - VIA["size"] / 2)
-            bump_x = (x2 + x_sense) / 2 - BUMP_W / 2
-            p13 = _at("U32.13")
-            r85 = _at("R85.1")
-            c75_1 = _box("C75.1")
-            pin12 = _box("U32.12")
-            # pin 13 to R85.1: out of pin 13's north-east corner at 45 degrees between C75.1
-            # and pin 12, north beside C75.1 (0.265 mm clear), and on into R85.1's west end
-            xr = (c75_1[2] + pin12[0]) / 2 + 0.16
-            y0 = p13[1] - 0.525
-            k = xr - p13[0]
-            y_up = _box("R85.1")[3] + 0.075
-            pl["joins"] = [[p13, _at("U32.14")],
-                           [(p13[0], y0), (xr, y0 - k), (xr, y_up),
-                            (xr + (y_up - r85[1]), r85[1]), r85]]
-        signal = head + [(xs, ys + d), (xs - d, ys), (x3 + d, ys), (x3, ys + d), (x3, y3)]
-        sense_a = [(x2, y2), (x2, ysn + c), (x2 + c, ysn)]
-        sense_b = [(x_sense - c, ysn), (x_sense, ysn + c), via]
-        L_sig = _len(signal) + sum(_len(j) for j in pl["joins"])
-        L_sense0 = _len(sense_a + sense_b)
-        # square bumps south of the lane, clear of the Intan line's band: n of them, each
-        # adding twice its height, BUMP_W long and 2 mm apart
-        total = (L_sig - L_sense0) / 2
-        h_max = band_top - ysn - W_AN / 2 - 0.25
-        n = max(1, math.ceil(total / h_max))
-        h = total / n
-        assert 0.0 <= total, (pl["net"], total)
-        bumps = []
-        for i in range(n):
-            xb = bump_x + i * (BUMP_W + 2.0) - (n - 1) * (BUMP_W + 2.0) / 2
-            bumps += [(xb, ysn), (xb, ysn + h), (xb + BUMP_W, ysn + h), (xb + BUMP_W, ysn)]
-        sense = sense_a + bumps + sense_b
-        out.append(dict(net=pl["net"], ina=pl["ina"], signal=signal, joins=pl["joins"],
-                        sense=sense, via=via, L_sig=L_sig, L_sense=_len(sense)))
+            nx, ny = nrm[0][0] + nrm[1][0], nrm[0][1] + nrm[1][1]
+            m = math.hypot(nx, ny)
+            nx, ny = nx / m, ny / m
+            k = 1.0 / (nx * nrm[0][0] + ny * nrm[0][1])
+        out.append((pts[i][0] + d * k * nx, pts[i][1] + d * k * ny))
+    return out
+
+
+def _chamfer(pts, c):
+    """Each inner corner of a polyline cut at 45 degrees, c along each side."""
+    out = [pts[0]]
+    for a, b, e in zip(pts, pts[1:], pts[2:]):
+        u = ((a[0] - b[0]) / math.dist(a, b), (a[1] - b[1]) / math.dist(a, b))
+        v = ((e[0] - b[0]) / math.dist(e, b), (e[1] - b[1]) / math.dist(e, b))
+        out += [(b[0] + c * u[0], b[1] + c * u[1]), (b[0] + c * v[0], b[1] + c * v[1])]
+    return out + [pts[-1]]
+
+
+def trio_dgnd():
+    """The sense trace's L3 centreline on the DGND side, from TRIO_X0 to J45, and the two
+    signals beside it (the lever on its right, north then east; the button on its left)."""
+    ys = TRIO_VW["AGND"][1]
+    jy, jd = TRIO_JOG
+    col = TRIO_COL - jd
+    sense = _chamfer([(TRIO_X0, ys), (TRIO_COL, ys), (TRIO_COL, jy + jd), (col, jy),
+                      (col, TRIO_TOP), (SENSE_VIA_J45[0] + 1.0, TRIO_TOP)], TRIO_CH)
+    # the jog's two corners are 45 degrees already: keep them, not their chamfers
+    k = sense.index((TRIO_COL, jy + jd + TRIO_CH))
+    sense = sense[:k + 1] + [(TRIO_COL, jy + jd), (col, jy)] + sense[k + 4:]
+    return sense, _offset(sense, TRIO_PITCH), _offset(sense, -TRIO_PITCH)
+
+
+def trio() -> list[dict]:
+    out = []
+    lv, bv = LEVER_VIA, BUTTON_VIA
+    yl, ys, yb = (TRIO_Y[n] for n in ("A_LEVER_NI", "AGND", "A_BUTTON_NI"))
+    # east of the split: the two signals' L1 stubs and L3 runs to their vias
+    out += [_t("A_LEVER_NI", _at("R366.2"), lv, width=W_AN), _v("A_LEVER_NI", *lv),
+            _t("A_LEVER_NI", lv, (lv[0], yl - (TRIO_XE - lv[0])), (TRIO_XE, yl),
+               layer=L3, width=W_AN)]
+    out += [_t("A_BUTTON_NI", _at("R367.2"), bv, width=W_AN), _v("A_BUTTON_NI", *bv),
+            _t("A_BUTTON_NI", bv, (BUTTON_X, bv[1] + (bv[0] - BUTTON_X)),
+               (BUTTON_X, yb - (BUTTON_X - TRIO_XE)), (TRIO_XE, yb), layer=L3, width=W_AN)]
+    # across on L6, from the east vias west and down at 45 degrees to the staircase
+    for n, y in TRIO_Y.items():
+        vw = TRIO_VW[n]
+        d = vw[1] - y
+        out += [_v(n, TRIO_XE, y),
+                _t(n, (TRIO_XE, y), (vw[0] + d, y), vw, layer=B, width=W_AN),
+                _v(n, *vw)]
+    # west of the staircase, on L3: the three close to the pitch at 45 degrees
+    sense, lever, button = trio_dgnd()
+    vl, vs, vb = (TRIO_VW[n] for n in ("A_LEVER_NI", "AGND", "A_BUTTON_NI"))
+    d = vs[1] - TRIO_PITCH - vl[1]
+    out.append(_t("A_LEVER_NI", vl, (vl[0] - d, vl[1] + d), *lever, layer=L3, width=W_AN))
+    out.append(_t("AGND", vs, *sense, layer=L3, width=W_AN))
+    d = vb[1] - vs[1] - TRIO_PITCH
+    out.append(_t("A_BUTTON_NI", vb, (vl[0] + 0.1 + d, vb[1]), (vl[0] + 0.1, vb[1] - d),
+                  *button, layer=L3, width=W_AN))
+    # at J45: the lever north beside its last column into pin 68, the button into pin 33
+    # from the south, the sense trace by L4 round the first row into pin 62
+    le, be = lever[-1], button[-1]
+    p68, p33, p62 = _at("J45.68"), _at("J45.33"), _at("J45.62")
+    out.append(_t("A_LEVER_NI", le, (LEVER_X_J45 + 0.5, le[1]), (LEVER_X_J45, le[1] - 0.5),
+                  (LEVER_X_J45, p68[1]), p68, layer=L3, width=W_AN))
+    out.append(_t("A_BUTTON_NI", be, (p33[0] + 0.5, be[1]), (p33[0], be[1] - 0.5), p33,
+                  layer=L3, width=W_AN))
+    sv = SENSE_VIA_J45
+    out += [_t("AGND", sense[-1], sv, layer=L3, width=W_AN), _v("AGND", *sv),
+            _t("AGND", sv, (sv[0], SENSE_L4_Y), (p62[0], SENSE_L4_Y), p62, layer=L4,
+               width=W_AN)]
+    return out
+
+
+# ---- the engine nets' crossing stubs --------------------------------------------------------
+# net: (layer across, y, the DGND-side via, the AGND-side end, an AGND-side via or None).
+# Each crosses x = SPLIT_X once, here, and the engine joins its two ends with the split
+# walled (route()), so nothing crosses twice. X_E: the AGND-side ends, east of the gap; X_W:
+# the vias, west of it.
+X_E = 232.75
+X_W = 229.55            # between Q10/Q9 (x <= 228.9) and stage 3's L6 P5_FIB_FUSED (x >= 230.1)
+STUBS = {
+    "ACC_TRIG": (F, 93.5, (226.75, 93.5), (232.85, 93.5), (232.85, 93.5)),   # between F4's pads
+    "+3V3": (F, 98.9, (X_W, 98.9), (X_E, 98.9), None),
+    "I2C_SCL": (F, 103.3, (X_W, 103.3), (X_E, 103.3), None),
+    "I2C_SDA": (F, 107.7, (X_W, 107.7), (X_E, 107.7), None),
+    "LINK_VALID": (F, 112.0, (X_W, 112.0), (X_E, 112.0), None),
+    # K-21: on AGND, L6 only; its DGND via 0.65 mm off Q9's tab (N-13)
+    "PD1_COMP_PFI": (B, 116.0, (229.85, 116.0), (X_E, 116.0), None),
+}
+# +12V's crossing on L6 at y 88.9 (rail12()), the trio's above it
+V12_E = (235.8, 88.9)               # in +12V's In4.Cu plane, between NT1's AGND copper and J1
+V12_W = (231.0, 88.9)               # west of the gap, north of stage 3's L6 P5_FIB_FUSED
+
+
+def stubs() -> list[dict]:
+    out = []
+    for net, s in STUBS.items():
+        if s is None:
+            continue
+        lay, y, vw, end, ve = s
+        w = W_RAIL if net == "+3V3" else W
+        out += [_v(net, *vw), _t(net, vw, (vw[0] + 0.3, y), end, layer=lay, width=w)]
+        if ve:
+            out.append(_v(net, *ve))
+    return out
+
+
+# ---- the package crossings (ruling 179 (b), (c)) ---------------------------------------------
+DACS = {"U80": 0.0, "U81": 13.0, "U116": 26.0}    # each DAC's y offset from U80
+DVDD_CAP = {"U80": "C192", "U81": "C197", "U116": "C269"}
+RST_X, FAULT_X = 236.83, 237.26     # each line's run north from its pin's outer end
+RST_VIA = (236.55, 143.5)           # north of the pin-1 edge (U80's frame)
+FAULT_VIA = (FAULT_X, 142.75)       # north of RST's, 0.215 mm off C200.2
+DVDD_VIA_X = 239.05                 # east of the 100 nF's rail pad
+DVDD_L6_Y = 144.45                  # DVDD's L6 run, between RST's and the thermal lands
+RST_VIA_W = (230.75, 143.5)         # the DGND side: beside R284.1
+FAULT_VIA_W = (230.75, 142.25)
+DVDD_VIA_W = (231.0, DVDD_L6_Y)     # north-west of pin 9, clear of the west row's way out
+
+
+def dacs() -> list[dict]:
+    out = []
+    for u, dy in DACS.items():
+        rst, flt = _at(f"{u}.32"), _at(f"{u}.31")
+        rv, fv = (RST_VIA[0], RST_VIA[1] + dy), (FAULT_VIA[0], FAULT_VIA[1] + dy)
+        rw, fw = (RST_VIA_W[0], RST_VIA_W[1] + dy), (FAULT_VIA_W[0], FAULT_VIA_W[1] + dy)
+        out += [_t("DAC_RST_N", rst, (RST_X, rst[1]), (RST_X, rv[1] + 0.28), rv),
+                _v("DAC_RST_N", *rv),
+                _t("DAC_RST_N", rv, rw, layer=B),
+                _v("DAC_RST_N", *rw)]
+        out += [_t("DAC_FAULT", flt, (FAULT_X, flt[1]), fv),
+                _v("DAC_FAULT", *fv),
+                _t("DAC_FAULT", fv, (fw[0] + 0.5, fv[1]), fw, layer=B),
+                _v("DAC_FAULT", *fw)]
+        cap = _at(f"{DVDD_CAP[u]}.1")
+        net = placed.pad(f"{DVDD_CAP[u]}.1").net
+        dv = (DVDD_VIA_X, cap[1])
+        dw = (DVDD_VIA_W[0], DVDD_VIA_W[1] + dy)
+        yl = DVDD_L6_Y + dy
+        out += [_t(net, cap, dv, width=W_RAIL), _v(net, *dv),
+                _t(net, dv, (dv[0] - (dv[1] - yl), yl), dw, layer=B, width=W_RAIL)]
+        if net == "+5V":                # U116's: down to the In4.Cu +5V plane; the others'
+            out.append(_v(net, *dw))    # L6 run is the engine's to go on from
+
+    # U80's RST into R284.1 (U81's and U116's are the engine's, to it)
+    out.append(_t("DAC_RST_N", RST_VIA_W, _at("R284.1")))
+    return out
+
+
+U82_VIA_X = 231.0                   # the DGND side, under U82's body
+U82_VCC_Y, U82_FMT_Y = 132.7, 135.6     # between the pin rows (y 131.875 and 136.125)
+
+
+def u82() -> list[dict]:
+    p3, p12 = _at("U82.3"), _at("U82.12")
+    return [_t("+5V_FIB", p3, (p3[0], U82_VCC_Y), (U82_VIA_X, U82_VCC_Y), width=W_RAIL),
+            _v("+5V_FIB", U82_VIA_X, U82_VCC_Y),
+            _t("AADC_FMT", p12, (p12[0], U82_FMT_Y), (U82_VIA_X, U82_FMT_Y)),
+            _v("AADC_FMT", U82_VIA_X, U82_FMT_Y)]
+
+
+# ---- the pairs (B-17, B-18; ruling 83) -------------------------------------------------------
+# Each of U32's two buffer outputs into its INA105's pin 3, its AGND sense trace from pin 2
+# beside it. Both leave the INA105 by F stubs to vias inside the Intan box (In1 there is
+# INTAN_GND, so the sense trace meets no AGND pour), cross the Intan line on L3, run east
+# under the band, north up lanes east of intan_band_right (x 287.75), and west under U32's
+# body: the signal to a via between U32's pin rows and an F stub into its first pin, joined
+# along the row on F; the sense trace to a via in L2's AGND within 5 mm of U32 (B-18's "taken
+# at the source"). A_PD1 (U39, the farther west) is the outer pair, A_PD2 inside it, so the
+# two never cross; in each pair the sense trace is the outer line (west at the INA105).
+# The sense trace is shorter by the signal's joins at U32; a meander on it takes up the
+# difference to 0.01 mm.
+PAIR_VIA_Y = 68.0                   # inside the Intan box, north of band_back's via ban
+PAIR_RUN = {"A_PD2_NI_BUF": 72.5, "A_PD1_NI_BUF": 73.8}      # the signals' runs east
+PAIR_LANE = {"A_PD2_NI_BUF": 288.6, "A_PD1_NI_BUF": 289.9}   # their lanes north
+PAIR_PITCH = 0.65
+PAIR_CH = 1.0
+PAIR_VIA_X = 297.0                  # the signal's via between U32's pin rows
+PAIR_SENSE_X = 296.0                # the sense trace's via, 0.3 mm off U32's west row
+PAIRS = {"A_PD1_NI_BUF": ("U39", "U32.8"), "A_PD2_NI_BUF": ("U41", "U32.13")}
+
+
+def _pair_joins(net):
+    """F joins along U32's row to the rest of the signal's pads."""
+    if net == "A_PD1_NI_BUF":
+        p8, p9, c, r = _at("U32.8"), _at("U32.9"), _at("C49.2"), _at("R84.1")
+        return [[p8, p9], [p8, c], [c, (r[0] - 0.55, c[1]), (r[0], c[1] + 0.55), r]]
+    p13, p14, c, r = _at("U32.13"), _at("U32.14"), _at("C51.2"), _at("R85.1")
+    return [[p13, p14], [p13, c], [p14, (r[0] - 0.65, p14[1]), (r[0], p14[1] - 0.65), r]]
+
+
+def pair_paths() -> dict:
+    """net: (signal L3 pts, sense L3 pts, signal stub, sense stub, joins, bump depth)."""
+    out = {}
+    c = PAIR_CH
+    for net, (ina, first) in PAIRS.items():
+        p3, p2 = _at(f"{ina}.3"), _at(f"{ina}.2")
+        pin = _at(first)
+        ys, xs = PAIR_RUN[net], PAIR_LANE[net]
+        yn, xn = ys + PAIR_PITCH, xs + PAIR_PITCH
+        sig = [(p3[0], PAIR_VIA_Y), (p3[0], ys - c), (p3[0] + c, ys), (xs - c, ys),
+               (xs, ys - c), (xs, pin[1] + c), (xs + c, pin[1]), (PAIR_VIA_X, pin[1])]
+        top = pin[1] + PAIR_PITCH
+        sense = [(p2[0], PAIR_VIA_Y), (p2[0], yn - c), (p2[0] + c, yn), (xn - c, yn),
+                 (xn, yn - c), (xn, top + c), (xn + c, top)]
+        stub_s = [p3, (p3[0], PAIR_VIA_Y)]
+        stub_n = [p2, (p2[0], PAIR_VIA_Y)]
+        joins = _pair_joins(net)
+        L_sig = _len(stub_s) + _len(sig) + _len([(PAIR_VIA_X, pin[1]), pin]) \
+            + sum(_len(j) for j in joins)
+        L_sense0 = _len(stub_n) + _len(sense + [(PAIR_SENSE_X, top)])
+        depth = (L_sig - L_sense0) / 2          # one square bump: 2 x depth longer
+        if net == "A_PD1_NI_BUF":
+            # south off the run under the band, away from every other line
+            bx = 280.0
+            i = 3
+            sense = sense[:i] + [(bx, yn), (bx, yn + depth), (bx + 1.0, yn + depth),
+                                 (bx + 1.0, yn)] + sense[i:]
+        else:
+            # south off the run west under U32, between A_PD2's and A_PD1's rows
+            bx = xn + c + 1.0
+            sense = sense + [(bx, top), (bx, top + depth), (bx + 1.0, top + depth),
+                             (bx + 1.0, top)]
+        sense = sense + [(PAIR_SENSE_X, top)]
+        out[net] = (sig, sense, stub_s, stub_n, joins, depth, L_sig)
     return out
 
 
 def pairs() -> list[dict]:
     out = []
-    for p in pair_plan():
-        out.append(_t(p["net"], *p["signal"]))
-        for j in p["joins"]:
-            out.append(_t(p["net"], *j))
-        out.append(_t("AGND", *p["sense"]))
-        out.append(_v("AGND", *p["via"]))
+    for net, (sig, sense, stub_s, stub_n, joins, _d, _L) in pair_paths().items():
+        pin = _at(PAIRS[net][1])
+        out += [_t(net, *stub_s, width=W_AN), _v(net, *sig[0]),
+                _t(net, *sig, layer=L3, width=W_AN), _v(net, *sig[-1]),
+                _t(net, sig[-1], pin, width=W_AN)]
+        out += [_t(net, *j, width=W_AN) for j in joins]
+        out += [_t("AGND", *stub_n, width=W_AN), _v("AGND", *sense[0]),
+                _t("AGND", *sense, layer=L3, width=W_AN), _v("AGND", *sense[-1])]
     return out
 
 
-# ---- the rails' hand-placed vias -----------------------------------------------------------
-def v12() -> tuple[float, float]:
-    """+12V's drop from its AGND plane (In4.Cu): beside the corridor's south end, 1.0 mm east
-    of the split's gap, west of R213 (the frame clamp's pull-down column)."""
-    return (SPLIT_X + 1.0, GATES["+12V"])
+# ---- P-16: the PFETs' drain copper (the user, 2026-12-20) ----------------------------------
+# Each tab's thermal vias, beside it (N-16: 0.2 mm off every SMD pad, the tab's own too), each
+# joining the tab's L1 pour to its L6 pour. Stage 3's three by each tab count with them: Q10's
+# row north of its tab between its pins (y 101.7), Q9's between its pins (y 114.06).
+P16_X_WEST = 222.55                 # west of both tabs (x 223.1), east of C6, TP24 and R341
+P16_VIAS = {
+    "P5_FUSED": [(P16_X_WEST, y) for y in (103.0, 104.0, 105.0, 106.0, 107.0, 108.0)]
+    + [(229.45, 104.5), (229.45, 105.5), (229.45, 106.5)],          # between the stubs' vias
+    "P5_FIB_FUSED": [(P16_X_WEST, y) for y in (116.0, 117.0, 118.0, 119.0, 120.0, 121.0)]
+    + [(x, 122.25) for x in (224.4, 226.0, 227.6)],                   # south of Q9's tab
+}
+P16_MIN_MM2 = 645.0                 # 1 in2 a tab a layer (the user, 2026-12-20)
+P16_MIN_VIAS = 9
+# The pours: each tab's net over the DGND field west of it, Q10's north of y P16_SPLIT and
+# Q9's south of it, from x P16_X0 to the split's west side; on L6 west to the barcode
+# family's diagonal (stage 6) and north to its run at y 93.1; on L1 north to the NI band
+# (y 91.25), south to y 126.3 (H8, J18, U66 below). The fill keeps every rule (a pour gives
+# way to tracks), and a later stage's track across a pour costs it area: stage 7's test
+# measures the built board.
+P16_X0 = 160.0
+P16_SPLIT = (110.6, 111.1)          # Q10's south edge, Q9's north edge
+P16_E_F, P16_E_B = 229.35, 229.95   # east of the tabs, short of stage 3's L6 x 230.6
+P16_DIAG = 281.0                    # L6: x + y >= this (stage 6's diagonal is x + y ~ 277.3)
+P16_DIAG2 = 276.5                   # south of y 100.65, its other run (x + y = 274.4)
 
 
-def v33() -> tuple[float, float]:
-    """+3V3's via beside U55's bypass C120.1 (west of it, on the capacitor's row), from
-    which the rail leaves on B.Cu."""
-    x0, y0, x1, y1 = _box("C120.1")
-    return (x0 - 0.2 - VIA["size"] / 2 - 0.05, (y0 + y1) / 2)
+def p16_vias() -> list[dict]:
+    return [_v(net, *xy) for net, xys in P16_VIAS.items() for xy in xys]
 
 
-def rails() -> list[dict]:
-    """The two rail vias, and +3V3's F.Cu from its via through C120.1 into U55.1, ending
-    0.2 mm inside the pad's north edge so that the 0.4 mm track's end keeps 0.2 mm from
-    pin 2 (U55's pitch is 0.5 mm)."""
-    c120 = _at("C120.1")
-    u1 = _at("U55.1")
-    end = (u1[0], _box("U55.1")[1] + W_RAIL / 2 - 0.1)
-    return [_v("+12V", *v12()),
-            _v("+3V3", *v33()), _t("+3V3", v33(), c120, width=W_RAIL),
-            _t("+3V3", c120, (c120[0], end[1] - (u1[0] - c120[0])), end, width=W_RAIL)]
-
-
-def fixed() -> list[dict]:
-    return pairs() + rails()
+def _zone(net, layer, outline, name):
+    return {"net": net, "layer": layer, "outline": [[_r(x), _r(y)] for x, y in outline],
+            "priority": 0, "connect": "solid", "min_width": 0.25, "clearance": 0.2,
+            "name": name}
 
 
 def zones() -> list[dict]:
-    return []
-
-
-# ---- the crossings -------------------------------------------------------------------------
-# Each crossing's gate on x = SPLIT_X (G-10), north to south, beside its AGND-side source.
-# Stage 3's two inlet nets cross at y 24.3 (FAN_12V_RAW) and 28.08 (P5_RAW). No two
-# successive crossings are more than 4.4 mm apart, so the corridor's 5 mm holds with each
-# crossing anywhere in its 0.8 mm window.
-GATES = {
-    "PD1_COMP_PFI_BUF": 20.5,       # to R223 at J2: the back edge's row, east
-    "A_MISC1_COMP": 32.4,           # from R120/TP23 to R121, just west of the split at y 32
-    "PD1_COMP": 36.0,               # TP20's row; to U14
-    "PD2_COMP": 39.8,               # R115's row
-    "+3V3": 43.0,                   # C120's via, west on B.Cu along its row
-    # U55's pins 2 and 3, west under U54; just south of NT3, so that they turn south on F.Cu
-    # at once, between J56 and the split, under which every net south of them leaves on B.Cu
-    "I2C_SCL": 47.0, "I2C_SDA": 48.0,
-    "ACC_TRIG": 50.6,               # U54.13, west under U54
-    # U76's: each source's lane nearer the split the farther south its pin, so they nest
-    "CAM_FRAME_BEH": 53.4, "CAM_FRAME_EYE": 56.4, "CAM_FRAME_THR": 59.6,
-    # R213, R218: north-west on F.Cu, over the nets above, which leave on B.Cu
-    "CAM_FRAME_EYE_CLAMP": 63.0, "CAM_FRAME_BEH_CLAMP": 66.0,
-    "+12V": 69.0,                   # its via beside R213; south, to U2, under the clamps
-}
-GATE_HALF = 0.4
-
-
-def walls(gate: str | None = None):
-    """What the engine may not cross: x = SPLIT_X on every signal layer from the back edge to
-    the Intan line (every crossing is planned, G-10: once each), except at `gate`'s window
-    when one is named; and the Intan line from the split to the island's east side (B-17:
-    only the pairs cross it)."""
-    from hardware.gen.route.search import rect_area
-    y_end = LINE_Y + chk.BAND_MM / 2
-    out = []
-    if gate is None:
-        out.append(rect_area(SPLIT_X - 0.12, -1.0, SPLIT_X + 0.12, y_end, SIGNALS))
-    else:
-        g = GATES[gate]
-        out += [rect_area(SPLIT_X - 0.12, -1.0, SPLIT_X + 0.12, g - GATE_HALF, SIGNALS),
-                rect_area(SPLIT_X - 0.12, g + GATE_HALF, SPLIT_X + 0.12, y_end, SIGNALS)]
-    out.append(rect_area(SPLIT_X - 0.5, LINE_Y - 0.15, chk.INTAN_X1 + chk.BAND_MM / 2,
-                         LINE_Y + 0.15, SIGNALS))
+    n, s = P16_SPLIT
+    yb_n = 93.55                    # L6: south of the barcode family's run at y 93.1
+    yf_n = 91.75                    # L1: south of the NI band (y 91.25)
+    y_s = 126.3
+    out = [
+        _zone("P5_FUSED", F, [(P16_X0, yf_n), (P16_E_F, yf_n), (P16_E_F, n), (P16_X0, n)],
+              "Q10 drain, L1 (P-16)"),
+        _zone("P5_FIB_FUSED", F, [(P16_X0, s), (P16_E_F, s), (P16_E_F, y_s), (P16_X0, y_s)],
+              "Q9 drain, L1 (P-16)"),
+        _zone("P5_FUSED", B, [(P16_DIAG - yb_n, yb_n), (P16_E_B, yb_n), (P16_E_B, n),
+                              (max(P16_X0, P16_DIAG - n), n)], "Q10 drain, L6 (P-16)"),
+        _zone("P5_FIB_FUSED", B, [(P16_DIAG2 - s, s), (P16_E_B, s), (P16_E_B, y_s),
+                                  (P16_DIAG2 - y_s, y_s)], "Q9 drain, L6 (P-16)"),
+    ]
     return out
 
 
-def _hole_rects(outer, holes):
-    """`outer` less `holes` (rectangles), as rectangles on the grid of their edges."""
-    xs = sorted({outer[0], outer[2]} | {v for h in holes for v in (h[0], h[2])
-                                       if outer[0] < v < outer[2]})
-    ys = sorted({outer[1], outer[3]} | {v for h in holes for v in (h[1], h[3])
-                                       if outer[1] < v < outer[3]})
-    out = []
-    for xa, xb in zip(xs, xs[1:]):
-        for ya, yb in zip(ys, ys[1:]):
-            cx, cy = (xa + xb) / 2, (ya + yb) / 2
-            if not any(h[0] <= cx <= h[2] and h[1] <= cy <= h[3] for h in holes):
-                out.append((xa, ya, xb, yb))
-    return out
+def arrangement() -> None:
+    """The part arrangement fixed() was planned for (task 11: a hand-planned piece written
+    in a part's old frame routes cleanly and shorts). Raises AssertionError if it moved."""
+    def near(key, xy, tol=0.02):
+        a = _at(key)
+        assert _near(a[0], xy[0], tol) and _near(a[1], xy[1], tol), (key, a, xy)
+    near("J59.1", (222.5, 14.45))
+    near("R278.2", (233.75, 72.925))
+    near("R366.2", (233.75, 76.175))
+    near("R367.2", (239.5, 72.925))
+    near("U2.3", (228.19, 41.66))
+    near("J45.68", (199.955, 5.1))
+    near("J45.33", (198.685, 10.815))
+    near("J45.62", (192.335, 5.1))
+    near("U32.8", (299.475, 29.81))
+    near("U32.13", (299.475, 23.46))
+    near("U39.3", (262.635, 66.475))
+    near("U41.3", (271.635, 66.475))
+    near("U82.3", (232.325, 131.1375))
+    near("U82.12", (232.325, 136.8625))
+    near("C120.1", (237.3, 104.5), 0.1)
+    for u, dy in DACS.items():
+        near(f"{u}.32", (236.3775, 145.25 + dy))
+        near(f"{u}.31", (236.3775, 145.75 + dy))
+        near(f"{DVDD_CAP[u]}.1", (238.05, 145.725 + dy))
+    for key in ("Q9.2", "Q10.2"):
+        b = _box(key)
+        assert _near(b[0], 223.1) and _near(b[2], 228.9), (key, b)
 
 
-def _parts_box(refs, grow):
-    bs = [placed.box(f"{r}.{p.num}") for r in refs for p in placed.pads_of(r)]
-    return (min(b[0] for b in bs) - grow, min(b[1] for b in bs) - grow,
-            max(b[2] for b in bs) + grow, max(b[3] for b in bs) + grow)
+def fixed() -> list[dict]:
+    return (acc_cam() + rail12() + trio() + stubs() + dacs() + u82() + p16_vias()
+            + pairs())
 
 
-def band():
-    """Rev A's "band", from rev B's pads: F.Cu kept free, for the nets that cross the field
-    between the event buffers U5-U7 and J7 (the frame clamps, and PD1_COMP and
-    PD1_COMP_PFI_BUF to U14), from the buffers' south side to J7's north row and from 3 mm
-    west of U5 to 3 mm east of J7, which stage 11's J7 event nets cross north to their
-    buffers on F.Cu. U14 keeps a 1.5 mm hole."""
-    from hardware.gen.route.search import rect_area
-    bufs = _parts_box(("U5", "U6", "U7"), 0.0)
-    j7 = _parts_box(("J7",), 0.0)
-    outer = (bufs[0] - 3.0, bufs[3] + 1.0, j7[2] + 3.0, j7[1] + 0.2)
-    return [rect_area(*r, (F,)) for r in _hole_rects(outer, [_parts_box(("U14",), 1.5)])]
-
-
-def j7_zone():
-    """Rev A's "j7", from rev B's pads: the nets that reach J7's pins and the resistors
-    round it (PD2_COMP, ACC_TRIG and the three frame inputs) do it on B.Cu, F.Cu kept free
-    from 3.6 mm north of J7's north row to 8 mm south of its south row and from 1 mm west of
-    J7 to 4 mm east of it, so that F.Cu between and beside J7's rows stays free for stage
-    11's event nets north and the comparator outputs' legs south; the SMD loads this stage
-    joins there keep a 1.2 mm hole each (R209/R210/C160, R220, R215)."""
-    from hardware.gen.route.search import rect_area
-    j7 = _parts_box(("J7",), 0.0)
-    outer = (j7[0] - 1.0, j7[1] - 3.6, j7[2] + 4.0, j7[3] + 8.0)
-    holes = [_parts_box(("R209", "R210", "C160"), 1.2), _parts_box(("R220",), 1.2),
-             _parts_box(("R215",), 1.2)]
-    return [rect_area(*r, (F,)) for r in _hole_rects(outer, holes)]
-
-
-def agnd_far():
-    """The AGND side beyond the comparator field, kept from every crossing net but
-    PD1_COMP_PFI_BUF: east of x 197 and south of y 76 (the front ends' and the distribution's
-    field, stages 8 and 9)."""
-    from hardware.gen.route.search import rect_area
-    return [rect_area(197.0, -1.0, chk.BOARD_W + 1, 125.0, FB),
-            rect_area(SPLIT_X + 0.12, 76.0, 197.0, 125.0, FB)]
-
-
-def vias_only_in(boxes):
-    """via_avoid: everywhere but `boxes`."""
-    from hardware.gen.route.search import rect_area
-    out = _hole_rects((-1.0, -1.0, chk.BOARD_W + 1, chk.BOARD_H + 1), boxes)
-    return [rect_area(*r, chk.COPPER_LAYERS) for r in out]
-
-
-RAIL_FROM = {"+3V3": lambda: v33(), "+12V": lambda: v12()}
-# The +3V3 plane's DGND strip (stage 2: x 154.75 to 171.5 from y 30.9), less 0.8 mm
-PLANE_3V3 = (155.55, 31.7, SPLIT_X - 0.5 - 0.8, 118.75 - 0.8)
-# +12V's vias: the hand-placed drop (fixed), and the DGND side near U2 for its way on
-NEAR_U2 = (145.0, 88.0, SPLIT_X - 0.6, 118.0)
-# The gates' apron: no via within 2.6 mm west of the split along the gates' stretch, so a
-# net's via on the DGND side cannot sit in the next net's gate (gates are 1 mm apart)
-APRON = (SPLIT_X - 2.6, 16.0, SPLIT_X - 0.12, 72.0)
-# No via where +3V3's U5-U7 finger (stage 2, In4.Cu) leaves U1's block: the block's only
-# way south past U1's +5V pin, TP9 and stage 3's vias is beside the finger's root, and a via
-# there leaves it a 1.2 mm neck
-FINGER_ROOT = (152.5, 34.5, 157.5, 41.5)
-
-
-def lanes(net, layers=FB):
-    """The other nets' gate lanes, kept free: 2.6 mm west of the split (past NT2 and NT3,
-    whose F.Cu leaves the nets that cross at y 40 to 47 B.Cu only there) and 1.0 mm east of
-    it, 0.45 mm either side of each gate, so each net leaves its gate square to the split before
-    it turns, and none turns across the next gate (they are 1 mm apart)."""
-    from hardware.gen.route.search import rect_area
-    return [rect_area(SPLIT_X - 2.6, g - 0.45, SPLIT_X + 1.0, g + 0.45, layers)
-            for n, g in GATES.items() if n != net]
-
-
-I2C = ("I2C_SCL", "I2C_SDA")
-CLAMPS = ("CAM_FRAME_EYE_CLAMP", "CAM_FRAME_BEH_CLAMP")
-
-
-def i2c_strip():
-    """Where I2C_SCL and I2C_SDA run on the DGND side, F.Cu only: south from their gates
-    between J56 and the split (no via in the gates' apron) to U66's east column."""
-    from hardware.gen.route.search import rect_area
-    u66 = _parts_box(("U66",), 0.0)
-    return [rect_area(SPLIT_X - 1.8, GATES["I2C_SCL"] - 0.6, SPLIT_X - 0.12, u66[3] + 0.6, FB),
-            rect_area(u66[0] + 2.0, u66[1] - 0.6, SPLIT_X - 0.12, u66[3] + 0.6, FB)]
-
-
-def usb_keep():
-    """F.Cu kept east of U66's east column for stage 10's USB pair (N-9), which reaches U66.13
-    and U66.12 from the east: from the pads' outer ends 1.3 mm east (the pair's two tracks,
-    0.2 mm, and I2C's half width), from the strip's north edge to 0.2 mm below U66.12. I2C
-    enters pins 10 and 9 south of it (rev B, task 10, ruling 101)."""
-    from hardware.gen.route.search import rect_area
-    u66 = _parts_box(("U66",), 0.0)
-    x0 = placed.box("U66.13")[2]
-    return [rect_area(x0, u66[1] - 0.6, x0 + 1.3, placed.box("U66.12")[3] + 0.2, (F,))]
-
-
-def clamp_field():
-    """F.Cu kept for the frame clamps between the band's east end and the split, from the
-    band's north edge to y 72: they cross there, NW from their gates at the south, over the
-    nets that leave the gates north of theirs south-west on B.Cu, and enter the band north of
-    PD1_COMP and PD1_COMP_PFI_BUF."""
-    from hardware.gen.route.search import rect_area
-    bufs = _parts_box(("U5", "U6", "U7"), 0.0)
-    j7 = _parts_box(("J7",), 0.0)
-    return [rect_area(j7[2] + 3.0, bufs[3] + 1.0, SPLIT_X - 0.12, 72.0, (F,))]
-
-
-from hardware.gen.route.stages.keeps import chain_box  # noqa: E402 (shared with stage 6)
-
-
-def chain_strip():
-    """Ruling 112's second clause: F.Cu kept from the frame clamps south of chain_box(), over
-    its x-extent, from the buffers' courtyards to J7's. Every net between the buffers and J7
-    crosses there (stage 11's J7 legs, the inputs on to their pairs); with one clamp on F.Cu
-    and one on B.Cu along the box's south edge, both outer layers were walled and task 11d's
-    J7 probe lost EVT_D2_PI and EVT_D3_PI. On B.Cu only, F.Cu stays open to them, as it is
-    to the buffers' pads."""
-    from hardware.gen.route.search import rect_area
-    box = chain_box()[0]
-    x0, _y0, x1, y1 = box.bbox
-    j7 = placed.footprint("J7").crtyd
-    return [rect_area(x0, y1, x1, j7[1], (F,))]
-
-
-def pos3v3_no_via():
-    """Ruling 112's third clause: no frame-clamp via in +3V3's In4.Cu finger along U5 to U7's
-    pin-20 row (stage 2's pos3v3_rects()[1]). Round the rows'
-    south the clamps run beside that finger, and their layer changes at its east end
-    (148.75, 37.95) and (150.9, 36.7) necked the plane to 1.9 mm, under the 2.0 mm that holds
-    until stage 12."""
-    from hardware.gen.route.search import rect_area
-    from hardware.gen.route.stages import s02_planes as s2
-    return [rect_area(*s2.pos3v3_rects()[1], chk.COPPER_LAYERS)]
-
-
-def clamp_field_b():
-    """The clamps' own side of clamp_field(): B.Cu kept from them there, but for their way
-    out of the gates' apron to their vias, so that they cross it on F.Cu."""
-    from hardware.gen.route.search import rect_area
-    bufs = _parts_box(("U5", "U6", "U7"), 0.0)
-    j7 = _parts_box(("J7",), 0.0)
-    # from 1 mm inside the field's west end, so that a via between the band (B.Cu) and the
-    # field (F.Cu) has room on the boundary
-    return [rect_area(j7[2] + 4.0, bufs[3] + 1.0, SPLIT_X - 3.4, 72.0, (B,))]
-
-# The legs, in order: (net, from, to, options). "cu" is the net's copper so far. A leg
-# with "x" crosses at the net's gate; every other leg has the split walled whole.
-# Options: "band" (F.Cu kept out of band()), "j7" (out of j7_zone()), "B" (B.Cu only), "plane3" (ends in a via into
-# the +3V3 plane), "v12" (vias only near U2), "far" (PD1_COMP_PFI_BUF: the AGND side's far
-# field allowed).
-LEGS = [
-    # AGND side: each output to its pull-up and test point (TP20-TP23, ruling 86)
-    ("A_MISC1_COMP", "U54.14", "R120.1", ()), ("A_MISC1_COMP", "cu", "TP23.1", ()),
-    ("PD2_COMP", "U54.1", "R115.1", ()), ("PD2_COMP", "cu", "TP21.1", ()),
-    ("PD1_COMP", "U54.2", "R112.1", ()), ("PD1_COMP", "cu", "TP20.1", ()),
-    ("ACC_TRIG", "U54.13", "R118.1", ()), ("ACC_TRIG", "cu", "TP22.1", ()),
-    ("CAM_FRAME_THR", "U76.4", "U76.6", ()), ("CAM_FRAME_THR", "U76.10", "U76.8", ()),
-    ("CAM_FRAME_THR", "U76.8", "U76.6", ()),     # the two pairs (not "cu": U76.10's own)
-    ("CAM_FRAME_BEH", "U76.1", "R219.1", ()), ("CAM_FRAME_EYE", "U76.2", "R214.1", ()),
-    # across: the nets that leave north-west and south first, over whose F.Cu the rest
-    # cross on B.Cu
-    ("PD1_COMP_PFI_BUF", "R223.1", "U14.17", ("x", "band", "far")),
-    ("A_MISC1_COMP", "cu", "R121.2", ("x",)),
-    ("PD1_COMP", "cu", "U14.3", ("x", "band")),
-    ("+3V3", "cu", "plane3", ("x", "B")),
-    ("I2C_SCL", "U55.2", "U66.10", ("x", "i2c")), ("I2C_SDA", "U55.3", "U66.9", ("x", "i2c")),
-    ("CAM_FRAME_EYE_CLAMP", "R213.1", "D45.3", ("x", "band")),
-    ("CAM_FRAME_EYE_CLAMP", "cu", "R211.2", ("band",)),
-    ("CAM_FRAME_EYE_CLAMP", "cu", "R212.2", ("band",)),
-    ("CAM_FRAME_BEH_CLAMP", "R218.1", "D46.3", ("x", "band")),
-    ("CAM_FRAME_BEH_CLAMP", "cu", "R216.2", ("band",)),
-    ("CAM_FRAME_BEH_CLAMP", "cu", "R217.2", ("band",)),
-    ("PD2_COMP", "cu", "J7.40", ("x", "j7")),
-    ("ACC_TRIG", "cu", "J7.22", ("x", "j7")),
-    ("CAM_FRAME_BEH", "cu", "J7.13", ("x", "j7")), ("CAM_FRAME_BEH", "cu", "R220.2", ("j7",)),
-    ("CAM_FRAME_THR", "cu", "R209.2", ("x", "j7")), ("CAM_FRAME_THR", "cu", "R210.1", ("j7",)),
-    ("CAM_FRAME_THR", "cu", "C160.1", ("j7",)),
-    ("CAM_FRAME_EYE", "cu", "J7.37", ("x", "j7")), ("CAM_FRAME_EYE", "cu", "R215.2", ("j7",)),
-    ("+12V", "cu", "cu12", ("x", "B", "v12")),
-]
-COMPLETE = sorted(["A_MISC1_COMP", "PD1_COMP_PFI_BUF", "CAM_FRAME_EYE_CLAMP",
-                   "CAM_FRAME_BEH_CLAMP", "CAM_FRAME_EYE", "CAM_FRAME_BEH", "CAM_FRAME_THR",
-                   "A_PD1_NI_BUF", "A_PD2_NI_BUF"])
-NETS = sorted(set(COMPLETE) | {"PD1_COMP", "PD2_COMP", "ACC_TRIG", "I2C_SCL", "I2C_SDA",
-                               "AGND", "+3V3", "+12V"})
+# ---- the engine's legs ------------------------------------------------------------------------
+# Each crossing's two ends taken to a pad of its net, the split walled on every signal layer
+# (each net crosses once, at its stub) and the Intan line walled from the split to the Intan
+# island's east side (B-17: only the pairs cross it). DGND-side legs keep off F.Cu and B.Cu
+# over P-16's pours (the user, 2026-12-20: "crossing nets go to the inner layers").
+COMPLETE = sorted(["A_ACC_CAM", "A_LEVER_NI", "A_BUTTON_NI", "A_PD1_NI_BUF", "A_PD2_NI_BUF",
+                   "PD1_COMP_PFI", "AADC_FMT", "DAC_RST_N"])
+PARTIAL = sorted(["+12V", "ACC_TRIG", "+3V3", "I2C_SCL", "I2C_SDA", "LINK_VALID", "DAC_FAULT",
+                  "+5V_FIB", "+5V", "AGND", "P5_FUSED", "P5_FIB_FUSED"])
+NETS = COMPLETE + PARTIAL
+MAX_POPS = 2_000_000
 
 
 def nets(board_nets: list[str]) -> list[str]:
@@ -508,11 +532,74 @@ def nets(board_nets: list[str]) -> list[str]:
 
 
 def layers(net: str) -> tuple[str, ...]:
-    return FB
+    return SIGNALS
 
 
 def order(nets: list[str]) -> list[str]:
     return []
+
+
+def walls():
+    from hardware.gen.route.search import rect_area
+    return [rect_area(SPLIT_X - 0.12, -1.0, SPLIT_X + 0.12, 241.0, SIGNALS),
+            rect_area(SPLIT_X, LINE_Y - 0.15, chk.INTAN_X1 + chk.BAND_MM / 2, LINE_Y + 0.15,
+                      SIGNALS)]
+
+
+def pour_keep():
+    """F.Cu and B.Cu over P-16's pours: the DGND-side legs pass under them."""
+    from hardware.gen.route.search import rect_area
+    return [rect_area(P16_X0, 91.75, P16_E_B + 0.3, 126.3, FB)]
+
+
+def _clip(xy, r=0.35):
+    return (xy[0] - r, xy[1] - r, xy[0] + r, xy[1] + r)
+
+
+# (label, net, from, to, side, options). from/to: a pad key, or a point (the net's copper
+# there). side "w": DGND side (inner layers under the pours); "e": AGND side.
+def legs():
+    dy = DACS
+    lv = lambda u, v: (v[0], v[1] + dy[u])          # noqa: E731
+    return [
+        # AGND side
+        ("PD1_COMP_PFI", (X_E, 116.0), "J2.38", "e", {"layers": (B,)}),     # K-21
+        ("+3V3", (X_E, 98.9), "C120.1", "e", {}),
+        ("ACC_TRIG", (232.85, 93.5), "TP22.1", "e", {}),
+        ("I2C_SCL", (X_E, 103.3), "U55.2", "e", {}),
+        ("I2C_SDA", (X_E, 107.7), "U55.3", "e", {}),
+        ("LINK_VALID", (X_E, 112.0), "U88.1", "e", {}),
+        # DGND side
+        ("AADC_FMT", (U82_VIA_X, U82_FMT_Y), "R298.1", "w", {}),
+        ("DAC_RST_N", lv("U81", RST_VIA_W), RST_VIA_W, "w", {}),
+        ("DAC_RST_N", lv("U116", RST_VIA_W), lv("U81", RST_VIA_W), "w", {}),
+        ("DAC_FAULT", lv("U81", FAULT_VIA_W), FAULT_VIA_W, "w", {}),
+        ("DAC_FAULT", lv("U116", FAULT_VIA_W), lv("U81", FAULT_VIA_W), "w", {}),
+        ("DAC_FAULT", lv("U116", FAULT_VIA_W), "R285.1", "w", {}),
+        ("+5V_FIB", (U82_VIA_X, U82_VCC_Y), DVDD_VIA_W, "w", {}),
+        ("+5V_FIB", lv("U81", DVDD_VIA_W), DVDD_VIA_W, "w", {}),
+        ("+5V_FIB", lv("U81", DVDD_VIA_W), "R308.1", "w", {}),
+        ("I2C_SCL", (X_W, 103.3), "U66.10", "w", {}),
+        ("I2C_SDA", (X_W, 107.7), "U66.9", "w", {}),
+        ("+3V3", (X_W, 98.9), "plane", "w", {}),
+        ("LINK_VALID", (X_W, 112.0), "R308.2", "w", {}),
+        ("PD1_COMP_PFI", (229.85, 116.0), "R223.2", "w", {}),
+        ("ACC_TRIG", (226.75, 93.5), "U11.4", "w", {}),
+    ]
+
+
+def dac_keep():
+    """West of each DAC's west row (pins 9 to 16), the row's way out to vias: no leg."""
+    from hardware.gen.route.search import rect_area
+    return [rect_area(228.6, 144.8 + dy, SPLIT_X - 0.12, 149.2 + dy, SIGNALS)
+            for dy in DACS.values()]
+
+
+def plane_3v3():
+    """Where +3V3's DGND-side via may stand: inside stage 2's In4.Cu +3V3 polygon (its
+    stretch east of x 215.27 to the split, y 111.5 to 139.725), clear of its edges."""
+    from hardware.gen.route.search import rect_area
+    return rect_area(216.0, 112.3, 230.7, 138.9, SIGNALS)
 
 
 def route(ctx) -> None:
@@ -520,109 +607,54 @@ def route(ctx) -> None:
     from hardware.gen.route.stages.s04_barrier_parts import IntanLine
     say = print
     line = IntanLine(ctx.grid, ctx.result, ctx.rules, log=say)
-    line.add_fences(("U2", "U63", "C162"))
     t0 = time.time()
-    v12_box = (v12()[0] - 0.05, v12()[1] - 0.05, v12()[0] + 0.05, v12()[1] + 0.05)
-    # the comparator field, where the AGND-side joins stay
-    field = [rect_area(SPLIT_X + 0.12, 30.0, 196.0, 74.0, FB)]
-
-    def term(key, net, lay):
-        if key == "cu" and net in RAIL_FROM:        # the rail's own via, not its plane's copper
-            x, y = RAIL_FROM[net]()
-            return Copper(net, layers=lay, clip=(x - 0.5, y - 0.5, x + 0.5, y + 0.5))
-        if key == "cu":
-            return Copper(net, layers=lay)
-        if key == "cu12":                   # stage 4's C9.1-U2.3 track
-            return Copper(net, layers=(F,), clip=_parts_box(("C9", "U2"), 0.5))
-        if key == "plane3":
-            return ViaSite()
-        return line.term(key, lay)
-
-    for net, a, b, opt in LEGS:
-        lay = (B,) if "B" in opt else FB
-        kw = {}
-        avoid = walls(net if "x" in opt else None)
-        if "band" in opt:
-            avoid += band()
-        if "j7" in opt:
-            avoid += j7_zone()
-        if "far" not in opt:
-            avoid += agnd_far()
-        if "x" not in opt and "band" not in opt and "j7" not in opt:
-            kw["within"] = field                 # an AGND-side join, on F.Cu where it can
-            kw["layer_cost"] = {B: 4.0}
-        if "plane3" == b:
-            kw["via_avoid"] = vias_only_in([PLANE_3V3])
-            kw["allow_via"] = False
-        if "v12" in opt:
-            lay = FB
-            kw["via_avoid"] = vias_only_in([NEAR_U2, v12_box])
-        if net in ("+3V3", "+12V"):
+    plane = plane_3v3()
+    for net, a, b, side, opt in legs():
+        lay = opt.get("layers", SIGNALS)
+        avoid = walls() + dac_keep() + (pour_keep() if side == "w" else [])
+        kw = {"max_pops": MAX_POPS, "avoid": avoid,
+              "layer_cost": {L3: 1.3, L4: 1.3} if side == "e" else {F: 1.5, B: 1.5}}
+        if net in ("+3V3", "+5V_FIB", "+12V"):
             kw["width"] = W_RAIL
-        kw["via_avoid"] = kw.get("via_avoid", []) + [
-            rect_area(*r, chk.COPPER_LAYERS) for r in (APRON, FINGER_ROOT)]
-        kw["max_pops"] = MAX_POPS
-        kw["avoid"] = avoid + lanes(net, (B,) if net in I2C else FB)
-        if net not in I2C + CLAMPS and ("x" in opt or "band" in opt or "j7" in opt):
-            kw["avoid"] += clamp_field()
-        if net in CLAMPS:
-            kw["avoid"] += clamp_field_b() + chain_box() + chain_strip()
-            kw["via_avoid"] += pos3v3_no_via()
-        src = [term(a, net, lay)]
-        dst = [term(b, net, lay)]
-        t = time.time()
-        if "x" in opt:
-            # across in two searches, each with a good heuristic: to the gate's DGND side,
-            # then on from there (one search round the wall can run out of pops)
-            g = GATES[net]
-            gate = (SPLIT_X - 0.6, g - GATE_HALF, SPLIT_X - 0.25, g + GATE_HALF)
-            k1 = dict(kw)
-            if "far" not in opt:                 # the AGND side stays in the comparator field
-                k1["within"] = [rect_area(SPLIT_X - 0.7, 30.0, 196.0, 74.0, FB)]
-            # I2C crosses on F.Cu and runs south beside the split, so every net south of it
-            # crosses on B.Cu, under it
-            glay = (F,) if "i2c" in opt else (B,) if g > GATES["I2C_SDA"] else lay
-            p = line.go(f"{net}:{a}-gate", net, src, [rect_area(*gate, glay)], lay, **k1)
-            if p is not None:
-                src = [Copper(net, layers=glay, clip=(gate[0] - 0.3, gate[1] - 0.3,
-                                                      gate[2], gate[3] + 0.3))]
-                kw["avoid"] = walls() + kw["avoid"][len(walls(net)):]
-                if "i2c" in opt:
-                    kw["within"] = i2c_strip()
-                    kw["avoid"] = kw["avoid"] + usb_keep()
-                    lay = (F,)
-                    dst = [term(b, net, lay)]
-                p = line.go(f"{net}:gate-{b}", net, src, dst, lay, **kw)
+        src = [Copper(net, layers=lay, clip=_clip(a))]
+        if b == "plane":
+            dst = [ViaSite()]
+            kw["via_avoid"] = [rect_area(0.0, 0.0, 320.0, plane.bbox[1], SIGNALS),
+                               rect_area(0.0, plane.bbox[3], 320.0, 240.0, SIGNALS),
+                               rect_area(0.0, 0.0, plane.bbox[0], 240.0, SIGNALS),
+                               rect_area(plane.bbox[2], 0.0, 320.0, 240.0, SIGNALS)]
+        elif isinstance(b, str):
+            dst = [line.term(b, lay)]
         else:
-            p = line.go(f"{net}:{a}-{b}", net, src, dst, lay, **kw)
+            dst = [Copper(net, layers=lay, clip=_clip(b))]
+        t = time.time()
+        p = line.go(f"{net}:{a}-{b}", net, src, dst, lay, **kw)
         say(f"  {net} {a}-{b}: {'ok' if p else 'FAILED'} {time.time() - t:.1f}s")
     for label in line.failed:
         ctx.failed[label] = [label]
     say(f"split crossings: {time.time() - t0:.0f} s, {len(line.failed)} failed")
-    for p in pair_plan():
-        say(f"  {p['net']}: {p['L_sig']:.3f} mm, its sense trace {p['L_sense']:.3f} mm")
-    # the escape probe (stages 4 and 6's): no later stage walled off. Every straddler pad left
-    # without copper, and every other SMD pad within 3 mm of this stage's copper that no
-    # copper touches, must still reach a via site by an F.Cu stub of at most 5 mm.
-    stuck = line.probe()
-    stuck += [k for k in probe_near(ctx, line) if k not in PRE_STUCK]
+    for net, v in pair_paths().items():
+        say(f"  {net}: {v[6]:.3f} mm, sense bump {v[5]:.3f} mm")
+    stuck = line.probe() + [k for k in probe_near(ctx, line) if k not in PRE_STUCK]
     say(f"escape probe: {len(stuck)} pads walled off {stuck}")
     for key in stuck:
         ctx.failed[f"probe-{key}"] = [key]
 
 
-MAX_POPS = 1_500_000      # a leg that has no way fails in seconds, not minutes
-
 PROBE_NEAR = 3.0
 PROBE_TRACK = 5.0
-# Pads the probe finds walled off before any copper of this stage (rev A's finding, which
-# holds on rev B's U55): U55's threshold outputs, pins 7 to 9, whose ANALOG nets (0.25 mm)
-# cannot leave a 0.5 mm-pitch MSOP pad between its neighbours at 0.2 mm clearance (S-5's
-# 0.15 mm inside U55 is the comparator stage's to use). Pin 6, at the column's end, leaves.
-PRE_STUCK = frozenset({"U55.7", "U55.8", "U55.9"})
+# Pads the probe finds walled off on the board of stages 2 to 6 alone, before any copper of
+# this stage (measured: no F.Cu way to a via site at any length up to 30 mm), which it probes
+# only because this stage's copper comes within PROBE_NEAR of them:
+# - each DAC's rail pins 27 (-12V), 28 (+12V) and 30 (+5V_FIB): a 0.4 mm RAIL_BRANCH track
+#   cannot leave a 0.5 mm-pitch QFN pad between its neighbours at 0.2 mm clearance (U78's
+#   case, stage 12's neck ruling; escape.NECKED does not list them);
+# - U11's east row, pins 14 to 19, beside ACC_TRIG's leg into U11.4.
+PRE_STUCK = frozenset({f"{u}.{n}" for u in DACS for n in (27, 28, 30)}
+                      | {f"U11.{n}" for n in range(14, 20)})
 
 
 def probe_near(ctx, line) -> list[str]:
     """The shared escape probe (escape.probe_near), for this stage's COMPLETE."""
     from hardware.gen.route.stages.escape import probe_near as shared
-    return shared(ctx, line, COMPLETE, near=PROBE_NEAR, track=PROBE_TRACK)
+    return shared(ctx, line, set(COMPLETE), near=PROBE_NEAR, track=PROBE_TRACK)
