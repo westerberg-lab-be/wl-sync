@@ -303,6 +303,10 @@ ANCHORS["U62"] = (180.0, NI_Y1 + 5.08, 180)
 #    and R161, under R157 and over R155, pad 1 is 2.3 mm from pin 15 and pad 2 4.2 mm from
 #    pin 16. Its text goes between it and R157, whose own text moves beside R157 to make room.
 ANCHORS["C131"] = (150.45, 13.5, 0)
+# Task 11a: check 10 now measures the connector's own capacitors. J45 is on B.Cu, so its
+# courtyard holds no top-side part; pass 3 had C134 (100 nF, NI_5V at pin 14) 5.59 mm from the
+# pin, over the 5.0 mm bound. 0.9 mm north, against TP11's courtyard, it is 4.69 mm.
+ANCHORS["C134"] = (173.75, 13.6, 180)
 ANCHOR_LABEL["C131"] = (150.7, 12.0)
 
 # -- Intan barrier, the DGND-facing side x = SPLIT_X, y 0 to 70 (ruling 165 (c)): from the
@@ -818,7 +822,10 @@ OWNER_OVERRIDE: dict[str, list[str]] = {
     **{f"C{226 + i}": [f"U{92 + i}"] for i in range(6)},      # C226-C231: U92-U97
     "TP24": ["Q9"],                                            # +5V_FIB at its switch, as TP3 at Q10
     "C232": ["U98"], "C235": ["U104"], "C236": ["U104"], "C237": ["U102"], "C241": ["U108"],
-    "C244": ["U109"], "C247": ["U110"], "C250": ["U111"], "C253": ["U112"], "C254": ["U114"],
+    # Task 11a: the link modules' 10 uF on +3V3_FIB is the input capacitor of the 1 uH filter
+    # L3 to L6 (+3V3_FIB to U109_VCC to U112_VCC), not of the module, which has no +3V3_FIB
+    # pin: each is owned to its filter inductor, whose pin 1 is on +3V3_FIB, bulk at 10 mm.
+    "C244": ["L3"], "C247": ["L4"], "C250": ["L5"], "C253": ["L6"], "C254": ["U114"],
     # ruling 181 (l): anchored, so named here for check 10 (rule 4 gave them the same owners)
     "C242": ["U109"], "C243": ["U109"], "C245": ["U110"], "C246": ["U110"],
     "C248": ["U111"], "C249": ["U111"], "C251": ["U112"], "C252": ["U112"],

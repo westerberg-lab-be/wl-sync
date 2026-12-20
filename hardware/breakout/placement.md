@@ -299,7 +299,7 @@ this board at all (floorplan §6.4).
 |---|---|---|
 | Muxes `U38` to `U52` | (175 + 8.2 k, 157.5), k = 0 to 7, pin 28 toward the line | B-19 |
 | Intan `INA105`s `U39` to `U53` | (175 + 8.2 k, 171), pins 1 to 4 toward the line | B-17 |
-| `U3`, `U4` and the two pi filters | rows at y = 183.5 and 192: `C10` → `FB1` → `C11` → `U3`, and `C16` → `FB2` → `C17` → `U4`, right to left from `U2` | P-4 |
+| `U3`, `U4` and the two pi filters | rows at y = 183.5 and 192: `C10` → `FB1` → `C11` → `U3`, and `C16` → `FB2` → `C17` → `U4`, right to left from `U2` (rev A's rows; the fiber board's are in "Task 10's fix round 3" below: `C10` and `C16` now stand by `U2`'s pins 5 and 4, `C14` and `C15` swapped at `U3`) | P-4 |
 | `TP5`, `TP7`, `TP6` | (118, 188), (123, 188), (128, 188) | P-15 |
 | `NT4` | (146, 177.5), 5 mm from `U63` pin 6 | G-6 |
 | `U75` | (168, 188) | **[engineering judgment]**: beside `J50`, whose port it buffers |
@@ -431,6 +431,24 @@ boardlock pad); `D47`'s is behind the BNC row (it stands in the 2.6 mm between `
 (164, 85.5) and (271, 32); the "spare" port labels 6.5 mm right of each BNC's centre.
 **[engineering judgment]** for every text position.
 
+### Task 10's fix round 3: where `C10`, `C14`, `C15` and `C16` are now (2026-12-19; ruling 181 (l); task 11a, 2026-12-20)
+
+Check 10 measures each capacitor's rail pad against its owner's supply pin on that net, so
+four of the pi filters' parts moved on the fiber board, and the rows above (§6's P-4 row, §7's
+rev B row, and the R6 table below, which are rev A's and rev B's coordinates) no longer say
+where they are. As placed now, `U2` at (228.19, 49.28, 90), `U3` at (250.5, 57.78, 90):
+
+| Ref | Where (x, y, rot) | Why |
+|---|---|---|
+| `C10` | (241.84, 38.41, 0), anchored | `U2`'s input 10 µF, in the strip between `U63` and `U2`, over pin 5; 3.25 mm, bound 5.0 (`U2`'s caps close a switching loop, G-6) |
+| `C16` | (237.06, 38.41, 0), anchored | the same for pin 4; 3.26 mm |
+| `C14` | (247.4, 55.06, 90) | `U3`'s 10 µF output capacitor, now the second of the pair: 4.46 mm from pin 1 (P-5's 6 mm holds) |
+| `C15` | (247.4, 58.63, 90) | the 100 nF, now over pin 1: 2.19 mm (it was 6.03 mm, the nearer-pad metric had hidden it) |
+
+`C14` and `C15` swapped in `U3`'s offset table; the R6 table's "Now" column below is rev A's
+and rev B's, kept as the record. The `FB1`/`C11`/`U3` and `FB2`/`C17`/`U4` row is at x 250.5
+and 259.0, y 46.5 to 57.8, rot 90.
+
 ### Rev B anchors (task 6, 2026-12-07)
 
 Rev B places 565 footprints: 19 panel connectors, 139 anchors, 394 by the rules above, 2 IO
@@ -445,7 +463,7 @@ with that part. Each group, and why it is there:
 | `U62` | (40, 88.92), rot 0 | Ruling 76: the NI back line y = 94. The slot passes between pins 2 and 4, so pin 1 is 5.08 mm on the `DGND` side. x = 40 is mid-line, away from the corner. Its `DGND` half is under the IO Board's outline (X-3: the underside is 29.25 mm up). Its slot is 2.5 mm (B-3). **[engineering judgment]** for x. |
 | `U65`, `U63`, `C162`, `U2` | x 124, 136.5, 141, 145.5 on y = 120 | Ruling 77: the Intan line's `DGND`-facing part, x 113 to 172. Rev A's order and offsets, without `U64` (removed). `U65`, the barcode optocoupler, at the left end (K-4 rev B). |
 | `U39`, `U41` | (177, 126), (185.2, 126), rot 270 | B-17 rev B (ruling 83): wholly on the island, pins 1 to 4 facing the line's `AGND`-facing part (x 172 to 192), 6 mm behind it as in rev A. |
-| `C10`, `FB1`, `C11`, `U3`; `C16`, `FB2`, `C17`, `U4` | y 138.5 and 147, x from 153 down to 137 | P-4: each pi filter in line, at rev A's offsets from `U2`; §R.3 "U3/U4 about 18 to 27 behind it as in rev A". `U4` is rev B's ADP7182 (TSOT-23-5). |
+| `C10`, `FB1`, `C11`, `U3`; `C16`, `FB2`, `C17`, `U4` | y 138.5 and 147, x from 153 down to 137 (rev B's; **`C10` and `C16` are anchored on the fiber board since task 10's fix round 3, see below**) | P-4: each pi filter in line, at rev A's offsets from `U2`; §R.3 "U3/U4 about 18 to 27 behind it as in rev A". `U4` is rev B's ADP7182 (TSOT-23-5). |
 | `NT4`, `TP5`, `TP7`, `TP6`, `U75` | `NT4` at `U63` + (2.5, 17.58); TPs at y 143; `U75` (124, 153) | G-6 (`NT4` at `U63`'s secondary pins, rev A's offset). P-15. `U75` (rev B: SN74AHCT540) between `U65` and `J46`/`J50`, whose signals it buffers. **[engineering judgment]** for `U75` and the TPs. |
 | `J1`, `NT1`, `NT2`, `NT3`, `J56`, `F1` to `F4`, `D1`, `D2`, `D3`, `D44`, `U1` | `J1` (175.5, 23); `NT1` on x = 172 at y 37.5; the rest round `J1` | Ruling 75 and §R.1: the star at the back edge on the split, beside the M12 inlet. G-1, G-2, G-5, G-15, P-1, P-2, P-13, G-14, G-24: rev A's arrangement round `J1`, relative to it. `J1` clears `J57`'s body (to y 16.0). |
 | `J52`, `J53` | (4, 60), (4, 66), rot 90 | P-14 rev B (ruling 84): `DGND`, by the left side wall, under the IO Board's outline. 12 mm from `FID1`. **[engineering judgment]** for y. |
@@ -459,7 +477,7 @@ with that part. Each group, and why it is there:
 | `U31` to `U34`; `U35` to `U37` | `J36` − 24 + 14i at y 152; `J2` − 20 + 16i at y 26 | K-18, K-19: rev A's offsets from their connectors. |
 | `U16` to `U30`, `U22`, `J28`, `J30`, `J32` | rev A's offsets from `J19` and the BNCs | K-11, K-14, K-16, K-23. |
 | NI pull-ups (`R123` to `R169`, odd) | rev A's offsets from their optocoupler | Tasks J2 and J3 (below), relative to each optocoupler. `_J2_WEST` and `_J3_SOUTH` keep their meaning. |
-| `C14`, `C15`, `R1`, `C12`, `C13` | rev A's offsets from `U3` | Task R6 (below). Rev A's matching set for `U4` (`C20`, `C21`, `R3`, `R4`) does not apply to the ADP7182; pass 3 places it. |
+| `C14`, `C15`, `R1`, `C12`, `C13` | rev A's offsets from `U3` (`C14` and `C15` have since swapped places on the fiber board, see "Task 10's fix round 3") | Task R6 (below). Rev A's matching set for `U4` (`C20`, `C21`, `R3`, `R4`) does not apply to the ADP7182; pass 3 places it. |
 | `R64`, `R70`, `R76`, `D35` to `D38`, `R71` | rev A's offsets from `J26` and `J29` | Task R9 (below). |
 | `R235`, `R236`, `R237` | on the pin-2 column of `J28`, `J30`, `J32` (x 367.27, 340.27, 349.27), y 42.25, rot 270 | K-15, ruling 106: task 10b (below). |
 | LED resistors of `U56` to `U59` (`R122` to `R152`, even) | one column at x 80.6 (NI_X + 5.6), from y 101.83 at 2.96 mm, rot 180 | Task 11b, ruling 108 (below). |

@@ -429,11 +429,37 @@ def k35_misses(fps: dict, values: dict[str, str]) -> list[tuple]:
 # VDD, AVDD, AVSS, an output or input of a regulator); a capacitor on a signal pin (a filter,
 # a crystal's load) is not bounded here. A capacitor whose place does not matter to its owner
 # is held to a bound of its own in DECOUPLE_EXEMPT, with the reason.
+#
+# Task 11a: check 10 is loud. Every capacitor in decoupler-owners.json ends in one of three
+# classes, and one that ends in none fails (decoupler_classes, decoupler_unclassified):
+#   (i) measured: each of its pads not on a ground is on a net its owner has a supply pin on,
+#       and is measured to that pin (rail_pad_mm); the owner may be any part, a regulator's
+#       diode, a filter's inductor or a connector as well as an IC;
+#   (ii) signal: each of its pads not on a ground is on a signal net, one that
+#       SIGNAL_NET_FAMILIES names (a Sallen-Key or RC filter node, a reference, a regulator's
+#       NR / FB / ADJ, a crystal's load, a debounce or timing node);
+#   (iii) named: listed in DECOUPLE_EXEMPT, by ref, with its reason.
 DECOUPLE_SMALL_MM = 5.0
 DECOUPLE_BULK_MM = 10.0
 DECOUPLE_LOOP_OWNERS = ("U2", "U62", "U63")
 SUPPLY_RAILS = frozenset(SEED_DOMAIN) | {"+3V3_FIB", "+5V_FIB", "+1V1_FIB"}
 GROUND_NETS = frozenset({"AGND", "DGND", "NI_GND", "INTAN_GND"})
+# What check 10 reads as a ground and as a rail when it measures a capacitor: the fan's return
+# is a ground to its filter, and two filtered rails, the fan's and NI's +5V after FB3, are
+# rails to the capacitors on them. Not SUPPLY_RAILS itself: the generator's pass 3 reads that.
+CAP_GROUND_NETS = GROUND_NETS | {"FAN_RTN"}
+MEASURED_RAILS = SUPPLY_RAILS | {"FAN_12V", "NI_5V_FB_FILT"}
+# Class (ii): the nets that are signals to a capacitor, by family. A net no family names is no
+# signal net, so a capacitor on a supply net no owner pin serves cannot slip through as one.
+SIGNAL_NET_FAMILIES: tuple[tuple[str, str], ...] = (
+    (r"^A_", "analog chain node: Sallen-Key, RC filter or buffer"),
+    (r"^AADC_", "audio ADC input filter, VREF"),
+    (r"^DAC\d_REFIO$", "DAC reference"),
+    (r"_(NR|NRSS|ADJ|FB|RCEXT|RD)$", "regulator NR / soft-start / ADJ / FB, one-shot RC"),
+    (r"^LINK_(RC_\w+|POR)$", "link-valid RC timing"),
+    (r"^MCU_X(IN|OSC)$", "crystal load"),
+    (r"^RWD_(BTN|EN_N)$", "RC debounce or enable filter"),
+)
 SUPPLY_PIN = re.compile(r"^(V\+|V-|VCC|\w*VDD\w*|AVSS|[+-]?V(?:OUT|O|IN|I)|OUT|VREG_\w+|VUSB)"
                         r"_\d+$", re.IGNORECASE)
 # Capacitors held to a bound of their own, with the reason (ruling 181 (l)). Not a wider limit:
@@ -449,6 +475,7 @@ _ST_PORT = (5.8, "an ST port's VCC is 4.31 mm inside its courtyard; 5.29 mm is t
 #   C142, puts both pads of a capacitor within 5.0 mm of the two pins, and it holds one; C137,
 #   the 100 nF, has it. Beside it on end, C138's pads are 7.08 / 6.83 mm off; below U63 they
 #   would be 7.21 / 7.01 at the least. Bound: 7.08 + 0.5.
+#   (the named class, task 11a: each is still measured when its owner has a pin on its rail)
 DECOUPLE_EXEMPT: dict[str, tuple[float, str]] = {
     **{c: _ST_PORT for c in ("C226", "C227", "C228", "C229", "C230", "C231", "C254")},
     "C138": (7.6, "U63's one row within 5 mm of pins 4 and 6 holds C137; 7.08 mm is the floor"),
@@ -476,10 +503,10 @@ def rail_pad_mm(fps: dict, contract: dict, cap: str, owner: str) -> list[tuple[s
     sup = supply_pins(contract)
     out = []
     for q in fps[cap].pads:
-        if not q.net or q.net in GROUND_NETS:
+        if not q.net or q.net in CAP_GROUND_NETS:
             continue
         pins = [p for p in fps[owner].pads if p.net == q.net
-                and (p.net in SUPPLY_RAILS or (owner, p.num) in sup)]
+                and (p.net in MEASURED_RAILS or (owner, p.num) in sup)]
         if pins:
             out.append((q.net, min(math.hypot(q.x - p.x, q.y - p.y) for p in pins)))
     return out
@@ -496,13 +523,71 @@ def decoupler_limit(cap: str, owner: str, value: str) -> float | None:
     return DECOUPLE_SMALL_MM if small else DECOUPLE_BULK_MM
 
 
+def signal_family(net: str | None) -> str | None:
+    """The SIGNAL_NET_FAMILIES reason `net` is a signal net for, or None."""
+    for pattern, why in SIGNAL_NET_FAMILIES:
+        if net and re.search(pattern, net):
+            return why
+    return None
+
+
+def decoupler_class(fps: dict, contract: dict, cap: str, owner: str,
+                    value: str | None = None) -> tuple[str, str]:
+    """(class, why) for one capacitor and its owner: "named", "measured", "signal" or
+    "unclassified" (task 11a; the three classes are the comment above DECOUPLE_SMALL_MM's)."""
+    if cap not in fps or owner not in fps:
+        return "unclassified", f"{cap if cap not in fps else owner} is not on the board"
+    if len(fps[cap].pads) != 2:
+        return "unclassified", f"{cap} has {len(fps[cap].pads)} pads, not 2"
+    pads = [q for q in fps[cap].pads if q.net and q.net not in CAP_GROUND_NETS]
+    rails = dict(rail_pad_mm(fps, contract, cap, owner))
+    if cap in DECOUPLE_EXEMPT:
+        return "named", DECOUPLE_EXEMPT[cap][1]
+    if not pads:
+        return "unclassified", f"{cap} has no pad off a ground"
+    why = []
+    for q in pads:
+        if q.net in rails:
+            why.append(f"{q.net} {rails[q.net]:.2f} mm to {owner}")
+        elif signal_family(q.net):
+            why.append(f"{q.net}: {signal_family(q.net)}")
+        else:
+            return "unclassified", (f"no class: its pad on {q.net} is neither measured (owner "
+                                    f"{owner} has no supply pin on it) nor on a signal net, "
+                                    f"and {cap} is not in DECOUPLE_EXEMPT")
+    if rails:
+        return "measured", "; ".join(why)
+    return "signal", "; ".join(why)
+
+
+def decoupler_classes(fps: dict, contract: dict,
+                      owners: dict[str, str]) -> dict[str, tuple[str, str]]:
+    """{capacitor: (class, why)} for every entry of the owner map (task 11a)."""
+    return {c: decoupler_class(fps, contract, c, o) for c, o in owners.items()}
+
+
+def decoupler_unclassified(fps: dict, contract: dict, owners: dict[str, str]) -> list[tuple]:
+    """(capacitor, owner, why) for each capacitor of the owner map that is in none of the three
+    classes, or is measured and whose value cannot be read for its bound."""
+    values = contract["component_values"]
+    out = []
+    for c, (cls, why) in decoupler_classes(fps, contract, owners).items():
+        if cls == "unclassified":
+            out.append((c, owners[c], why))
+        elif cls == "measured" and decoupler_limit(c, owners[c], values.get(c, "")) is None:
+            out.append((c, owners[c], f"no class: its value {values.get(c)!r} cannot be read, "
+                                      f"so no bound applies"))
+    return out
+
+
 def decoupler_misses(fps: dict, contract: dict, owners: dict[str, str]) -> list[tuple]:
-    """(capacitor, owner, mm, limit mm) for each capacitor an IC owns on one of its supply pins
-    whose farther rail pad (rail_pad_mm) stands past its limit (ruling 181 (l))."""
+    """(capacitor, owner, mm, limit mm) for each measured or named capacitor whose farther rail
+    pad (rail_pad_mm) stands past its limit (ruling 181 (l)). A capacitor in no class is
+    decoupler_unclassified's, not skipped."""
     values = contract["component_values"]
     out = []
     for c, o in owners.items():
-        if not o.startswith("U") or c not in fps or o not in fps or len(fps[c].pads) != 2:
+        if c not in fps or o not in fps or len(fps[c].pads) != 2:
             continue
         rails = rail_pad_mm(fps, contract, c, o)
         lim = decoupler_limit(c, o, values.get(c, ""))
@@ -1719,6 +1804,11 @@ def run_checks(pcb_text: str, contract: dict,
         for c, o, d, lim in decoupler_misses(by_ref, contract, owners):
             fails.append(f"10: {c} ({contract['component_values'].get(c)}) is {d:.2f} mm from "
                          f"its owner {o}, over {lim} mm (ruling 181 (l))")
+        for c, o, why in decoupler_unclassified(by_ref, contract, owners):
+            fails.append(f"10: {c} ({contract['component_values'].get(c)}), owner {o}: {why}")
+        classes = decoupler_classes(by_ref, contract, owners)
+        report["decoupler_classes"] = {k: sum(1 for v, _w in classes.values() if v == k)
+                                       for k in ("measured", "signal", "named", "unclassified")}
         report["decouplers_bounded"] = len(owners)
 
     # -- 7. the project's rules -----------------------------------------------------------

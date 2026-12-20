@@ -3996,7 +3996,7 @@ def drc_gates(board: Path, work: Path, routed=None):
                        f"unconnected_items set aside, every item on a net not complete "
                        f"({len(aside_nets)} nets); {len(counted)} on a listed net (or a net "
                        "the judge could not read), which count")
-        partial += [f"unconnected on a listed net: " + " - ".join(
+        partial += ["unconnected on a listed net: " + " - ".join(
             it.get("description", "?") for it in v.get("items", [])) for v in counted[:6]]
         if len(unc_items) >= 499:
             partial.append("DRC lists at most 499 unconnected_items, so an entry on a listed "

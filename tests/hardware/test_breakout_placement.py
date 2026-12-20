@@ -850,6 +850,186 @@ def test_decouplers_bounded_control(board_text, contract, monkeypatch, tmp_path)
     assert any(f.startswith("10: no capacitor owner map") for f in fails), fails
 
 
+# The classes of the 233 capacitors of decoupler-owners.json, as task 11a leaves them.
+COUNTS_11A = {"measured": 180, "signal": 45, "named": 8, "unclassified": 0}
+
+
+def _classes(fps, contract, owners):
+    return chk.decoupler_classes(fps, contract, owners)
+
+
+def _count(classes):
+    out = {"measured": 0, "signal": 0, "named": 0, "unclassified": 0}
+    for cls, _why in classes.values():
+        out[cls] += 1
+    return out
+
+
+def test_signal_net_table():
+    """Class (ii)'s one rule: a table of net-name families, each with its reason. A supply
+    rail, a ground and an unlisted name are no signal net."""
+    for net in ("A_MIC_SKP", "A_PD1_RC1", "AADC_VREF", "AADC_L_F", "DAC0_REFIO", "U3_NRSS",
+                "U4_ADJ", "U69_RCEXT", "U69_RD", "ACC_TRIG_FB", "LINK_RC_HUB", "LINK_POR",
+                "MCU_XIN", "MCU_XOSC", "RWD_BTN", "RWD_EN_N"):
+        assert chk.signal_family(net), net
+    for net in ("+3V3_FIB", "+5V_FIB", "AGND", "DGND", "NI_5V", "U109_VCC", "ISO_5V",
+                "MCU_VREG_AVDD", "HUB_TX", "NOPE"):
+        assert chk.signal_family(net) is None, net
+
+
+def test_every_decoupler_cap_has_one_of_three_classes(board_text, contract, built):
+    """Task 11a: each capacitor in decoupler-owners.json is (i) measured, a supply-net pad
+    measured to its owner's pin on that net; (ii) signal, every non-ground pad on a signal net
+    (chk.SIGNAL_NET_FAMILIES); or (iii) named in DECOUPLE_EXEMPT, with its reason. None is
+    unclassified, and the counts are pinned. C244, C247, C250 and C253, the link modules'
+    10 uF on +3V3_FIB, are owned to the filter inductor on that module's VCC (L3 to L6), whose
+    pin 1 is on +3V3_FIB, and measured at 10 mm."""
+    owners = json.loads((built / chk.OWNERS_PATH.name).read_text())
+    fps = {f.ref: f for f in chk.read_board(board_text)["footprints"]}
+    classes = _classes(fps, contract, owners)
+    assert set(classes) == set(owners)
+    assert _count(classes) == COUNTS_11A, (_count(classes), [
+        (c, v) for c, v in classes.items() if v[0] == "unclassified"])
+    for c, (cls, why) in classes.items():
+        assert cls != "unclassified" and why, (c, cls, why)
+        assert (cls == "named") == (c in chk.DECOUPLE_EXEMPT), c
+    for c, o in (("C244", "L3"), ("C247", "L4"), ("C250", "L5"), ("C253", "L6")):
+        assert owners[c] == o and classes[c][0] == "measured", (c, classes[c])
+        assert _owner_mm(fps, contract, c, o) <= chk.DECOUPLE_BULK_MM, c
+    fails, report = chk.run_checks(board_text, contract)
+    assert not [f for f in fails if f.startswith("10:")], fails
+    assert report["decoupler_classes"] == COUNTS_11A
+
+
+def test_unclassified_decoupler_control(board_text, contract):
+    """The controls: a capacitor re-owned to a part that has none of its nets is in no class
+    and fails check 10, by name and by run_checks; so is C244 owned to U109 again, whose only
+    supply pin is on U109_VCC and not +3V3_FIB (the silent drop task 11a closed); so is a cap
+    on a supply rail whose owner is missing from the board. A signal cap needs no owner pin."""
+    owners = json.loads(chk.OWNERS_PATH.read_text())
+    fps = {f.ref: f for f in chk.read_board(board_text)["footprints"]}
+    assert _count(_classes(fps, contract, owners))["unclassified"] == 0
+    for cap, wrong in (("C246", "U3"), ("C244", "U109"), ("C226", "U3"), ("C181", "U1")):
+        bad = {**owners, cap: wrong}
+        cls = _classes(fps, contract, bad)
+        if cap == "C226":                        # named: its bound is its own, wherever it is
+            assert cls[cap][0] == "named"
+            continue
+        assert cls[cap][0] == "unclassified", (cap, wrong, cls[cap])
+        assert [u[0] for u in chk.decoupler_unclassified(fps, contract, bad)] == [cap]
+        fails, _ = chk.run_checks(board_text, contract, owners=bad)
+        assert any(f.startswith(f"10: {cap} ") and "no class" in f for f in fails), fails
+    cls = _classes(fps, contract, {**owners, "C203": "U1", "C29": "U1"})
+    assert cls["C203"][0] == cls["C29"][0] == "signal"
+    gone = {**owners, "C246": "U999"}
+    assert _classes(fps, contract, gone)["C246"][0] == "unclassified"
+
+
+# K-6 (constraints.md section 15): "U15 and U74 beside J7 ... BARCODE_RAW about 53 mm
+# half-perimeter", east of J7's pin 11. The clause gives the net's half-perimeter, so that is
+# what is measured, with 1 mm for the "about".
+K6_HALF_PERIMETER_MM = 54.0
+
+
+def _half_perimeter(fps, net):
+    pts = [(p.x, p.y) for f in fps.values() for p in f.pads if p.net == net]
+    xs, ys = [x for x, _ in pts], [y for _, y in pts]
+    return max(xs) - min(xs) + max(ys) - min(ys)
+
+
+def _pad(fps, ref, num):
+    return next(p for p in fps[ref].pads if p.num == num)
+
+
+@needs_kicad
+def test_k6_barcode_buffers_beside_j7(board_text):
+    """K-6: U15 and U74 beside J7, so BARCODE_RAW is short: its half-perimeter within section
+    15's 53 mm (plus 1), both parts east of J7's pin 11. Controls: U15 40 mm east, and U74
+    west of J7, are each caught."""
+    fps = {f.ref: f for f in chk.read_board(board_text)["footprints"]}
+    assert _half_perimeter(fps, "BARCODE_RAW") <= K6_HALF_PERIMETER_MM
+    pin = _pad(fps, "J7", "11")
+    assert fps["U15"].x > pin.x and fps["U74"].x > pin.x
+    for ref, x, y in (("U15", fps["U15"].x + 40, fps["U15"].y), ("U74", 60.0, fps["U74"].y)):
+        moved = {f.ref: f for f in chk.read_board(_move(board_text, ref, x, y))["footprints"]}
+        hp = _half_perimeter(moved, "BARCODE_RAW")
+        assert hp > K6_HALF_PERIMETER_MM or moved[ref].x <= _pad(moved, "J7", "11").x, (ref, hp)
+
+
+# K-21 (constraints.md section 15): "R221 to R223 beside J2" and "R223 moves to U14 pin 17 as a
+# source termination (K-7's reason); R221, R222 stay beside J2". No number is given, so
+# "beside" is the courtyard within 5 mm of J2's, and "at pin 17" the termination's pad on
+# PD1_COMP_PFI_BUF within 3 mm of the pin (K-7's terminations stand at their pin).
+K21_BESIDE_MM = 5.0
+K21_AT_PIN_MM = 3.0
+
+
+def _crtyd_gap(a, b):
+    dx = max(a.crtyd[0] - b.crtyd[2], b.crtyd[0] - a.crtyd[2], 0.0)
+    dy = max(a.crtyd[1] - b.crtyd[3], b.crtyd[1] - a.crtyd[3], 0.0)
+    return math.hypot(dx, dy)
+
+
+def _k21(fps):
+    pin = _pad(fps, "U14", "17")
+    r223 = min(math.hypot(p.x - pin.x, p.y - pin.y) for p in fps["R223"].pads
+               if p.net == "PD1_COMP_PFI_BUF")
+    return _crtyd_gap(fps["R221"], fps["J2"]), _crtyd_gap(fps["R222"], fps["J2"]), r223
+
+
+@needs_kicad
+def test_k21_terminations_beside_j2_and_at_u14(board_text):
+    """K-21: R221 and R222 within 5 mm of J2, R223 within 3 mm of U14 pin 17. Controls: each
+    moved 40 mm away is caught."""
+    fps = {f.ref: f for f in chk.read_board(board_text)["footprints"]}
+    a, b, c = _k21(fps)
+    assert a <= K21_BESIDE_MM and b <= K21_BESIDE_MM and c <= K21_AT_PIN_MM, (a, b, c)
+    for ref, idx, lim in (("R221", 0, K21_BESIDE_MM), ("R222", 1, K21_BESIDE_MM),
+                          ("R223", 2, K21_AT_PIN_MM)):
+        t = _move(board_text, ref, fps[ref].x - 40.0, fps[ref].y)
+        got = _k21({f.ref: f for f in chk.read_board(t)["footprints"]})
+        assert got[idx] > lim, (ref, got)
+
+
+def _b24_drc(text, tmp_path, tracks):
+    """DRC's items_not_allowed on `text` with one A_LEVER_NI track per (layer, y) from x 205
+    to 220, across the NI island's right side (x 213). {(layer, y): True if flagged}."""
+    segs = "".join(
+        f'\t(segment (start 205 {y}) (end 220 {y}) (width 0.25) (layer "{layer}") '
+        f'(net "A_LEVER_NI") (uuid "00000000-0000-4000-8000-{i:012d}"))\n'
+        for i, (layer, y) in enumerate(tracks))
+    pcb = tmp_path / "b24.kicad_pcb"
+    pcb.write_text(text.rstrip().removesuffix(")") + segs + ")\n")
+    out = tmp_path / "b24.json"
+    subprocess.run(["kicad-cli", "pcb", "drc", "--severity-all", "--format", "json",
+                    "-o", str(out), str(pcb)], check=True, capture_output=True, text=True,
+                   timeout=600)
+    hit = set()
+    for v in json.loads(out.read_text())["violations"]:
+        if v["type"] != "items_not_allowed":
+            continue
+        for it in v["items"]:
+            m = re.search(r"Track \[A_LEVER_NI\] on ([^\s,]+)", it["description"])
+            if m:
+                hit.add((m.group(1), round(it["pos"]["y"], 1)))
+    return hit
+
+
+@needs_kicad
+def test_b24_window_lets_a_track_through_and_catches_one_beside(board_text, tmp_path):
+    """B-24: the trio's window in the NI island's right-hand band, y 18 to 20, is the only
+    place a track crosses x = 213 (B24_WINDOW_Y, band ni_band_b24 with tracks allowed). DRC's
+    rule areas flag a 0.25 mm track that crosses at y 17.9 or 20.1, with an edge in the band
+    on either side of the window, and not one at y 18.2 or 19.8 or 19.0. Each layer holds one
+    track, so each finding names its track."""
+    assert chk.B24_WINDOW_Y == (18.0, 20.0)
+    tracks = [("In2.Cu", 19.0), ("In3.Cu", 18.2), ("B.Cu", 19.8),
+              ("In2.Cu", 17.9), ("In3.Cu", 20.1), ("F.Cu", 12.0)]
+    hit = _b24_drc(board_text, tmp_path, tracks)
+    assert set(tracks[:3]).isdisjoint(hit), hit
+    assert set(tracks[3:]) <= hit, hit
+
+
 @needs_kicad
 def test_converters_straddle_the_split(board_text):
     """Rulings 166 (d), 179 (b), (c): each DAC's and the audio ADC's pins on the side their map
