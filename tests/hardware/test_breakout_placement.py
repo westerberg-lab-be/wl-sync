@@ -766,6 +766,37 @@ def test_k35_decouplers_control(board_text, contract):
         assert [(u, v, g) for u, v, g, *_ in got] == ([("U65", "12", "9")] if caught else []), (d, got)
 
 
+def test_straddler_pins_have_room_to_escape(built, board_text):
+    """Check 11 (task 11, 2026-12-20): every straddler SMD pin can be left from its outer end
+    by one minimum track at its net's clearance (N-13's 0.6 mm for a panel-side net), so no
+    anchored part walls a pin in, as C131 did U60 pin 14 at (150.45, 13.5). With C131 at
+    (150.45, 12.7) it is 0.625 mm clear of a track along pin 14's line."""
+    dru = (built / "breakout.kicad_dru").read_text()
+    n13 = chk.n13_nets(dru)
+    assert "EVT_STROBE_NI" in n13 and "NI_5V" not in n13, sorted(n13)[:5]
+    fps = {f.ref: f for f in chk.read_board(board_text)["footprints"]}
+    assert chk.escape_room_misses(fps, n13) == []
+    fails, _ = chk.run_checks(board_text, json.loads((HW / "netlist-contract.json").read_text()),
+                              dru_text=dru)
+    assert not [f for f in fails if f.startswith("11:")], fails
+
+
+def test_straddler_escape_control(built, board_text):
+    """The control: C131 back at ruling 181 (i)'s (150.45, 13.5) walls in U60 pin 14
+    (EVT_STROBE_NI, an N-13 net), its NI_5V pad 0.775 mm beyond the pin's outer end, and only
+    that pin; run_checks names it. Without N-13 (0.2 mm clearance) the same spot leaves room,
+    so the check reads the net's clearance and not a fixed distance."""
+    dru = (built / "breakout.kicad_dru").read_text()
+    text = _move(board_text, "C131", 150.45, 13.5)
+    fps = {f.ref: f for f in chk.read_board(text)["footprints"]}
+    got = chk.escape_room_misses(fps, chk.n13_nets(dru))
+    assert [(p, q, g) for p, q, g, _n in got] == [("U60.14", "C131.1", 0.775)], got
+    assert chk.escape_room_misses(fps, set()) == []
+    fails, _ = chk.run_checks(text, json.loads((HW / "netlist-contract.json").read_text()),
+                              dru_text=dru)
+    assert [f for f in fails if f.startswith("11: U60.14")], fails
+
+
 def _rotate(text: str, ref: str, x: float, y: float, rot: int) -> str:
     """The board text with one footprint's own `(at ...)` rewritten to (x, y, rot). read_board
     places the pads by the footprint's rotation, so the pads go with it."""

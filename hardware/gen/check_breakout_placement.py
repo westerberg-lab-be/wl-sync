@@ -417,6 +417,85 @@ def k35_misses(fps: dict, values: dict[str, str]) -> list[tuple]:
     return out
 
 
+# Check 11 (task 11, 2026-12-20; ruling 181 (i) amended): room for a straddler pin's escape.
+# A straddler's SMD pin may be left only from its outer end, away from its slotted line (B-13,
+# routing-brief 4.1; J2 puts the NI outputs' vias on that side too). Ruling 181 (i) anchored
+# C131 for K-35, which check 9 held, with its NI_5V pad 0.77 mm beyond U60 pin 14's outer end:
+# under N-13 (0.6 mm round EVT_STROBE_NI) that pin had no way out at all. So: for each SMD
+# pad of a straddler of a fine-pitch package (STRADDLER_LINE's parts but C162 and U2, two-pad
+# and through-hole), on a net, any pad of another part and another net that stands beyond the
+# pad's outer end, across the pad's own band widened by the clearance, must leave at least one
+# minimum track and its clearance on both sides between itself and that end (0.2 mm plus
+# twice the net's clearance, 1.4 mm for an N-13 net and 0.6 mm for any other), or leave a
+# track a straight way out past it across the pad's width (escape_room_misses). Scope: the
+# straddlers' pins; not every fine-pitch pin on the board (a part that does not straddle may
+# be left from any side, and needs a router, not this check, to say whether it can be).
+ESCAPE_TRACK_MM = 0.2              # N-8's floor, the narrowest signal track
+ESCAPE_CLEAR_MM = 0.2              # the board's clearance
+ESCAPE_N13_CLEAR_MM = 0.6          # N-13's, round a panel-side net
+ESCAPE_PARTS = tuple(r for r in STRADDLER_LINE if r not in ("C162", "U2"))
+
+
+def n13_nets(dru_text: str | None) -> set[str]:
+    """The nets N-13's rule names, read from the rules file (empty without one)."""
+    if not dru_text:
+        return set()
+    m = re.search(r'\(rule "N-13 panel-side nets.*?\(condition "(.*?)"\)', dru_text, re.S)
+    return set(re.findall(r"A\.NetName == '([^']+)'", m.group(1))) if m else set()
+
+
+def escape_room_misses(fps: dict, n13: set[str]) -> list[tuple]:
+    """(pin, the pads in its way, the least mm from the pin's outer end to them, mm needed)
+    for each straddler SMD pin (ESCAPE_PARTS) that no track can leave (check 11). A track
+    leaves a pin's outer end straight, its centre anywhere across the pad less half its width,
+    and may turn once past every pad nearer than one track and its clearance (`need`); a pad of
+    another part and net nearer than that closes the centres within the clearance and half a
+    track of it. The pin is a miss when those pads close every centre."""
+    out = []
+    w = ESCAPE_TRACK_MM
+    for ref in ESCAPE_PARTS:
+        f = fps.get(ref)
+        if f is None:
+            continue
+        axis, line = STRADDLER_LINE[ref]
+        i = 0 if axis == "x" else 1
+        for pin in f.pads:
+            if pin.kind != "smd" or not pin.net or pin.net.startswith("unconnected-"):
+                continue
+            c = ESCAPE_N13_CLEAR_MM if pin.net in n13 else ESCAPE_CLEAR_MM
+            need = w + 2 * c
+            bb = pin.box
+            s = 1 if (pin.x, pin.y)[i] > line else -1
+            end = bb[i + 2] if s > 0 else bb[i]                # the pin's outer end
+            lo, hi = bb[1 - i] + w / 2, bb[3 - i] - w / 2      # the track centre's range
+            shut, near = [], []
+            for g in fps.values():
+                if g.ref == ref:
+                    continue
+                for q in g.pads:
+                    if q.net == pin.net or q.kind == "np_thru_hole" or (
+                            g.layer != f.layer and q.kind != "thru_hole"):
+                        continue
+                    qb = q.box
+                    gap = (qb[i] - end) if s > 0 else (end - qb[i + 2])
+                    if not -1e-6 <= gap < need - 1e-6:
+                        continue
+                    a0, a1 = qb[1 - i] - c - w / 2, qb[3 - i] + c + w / 2
+                    if a1 <= lo or a0 >= hi:
+                        continue
+                    shut.append((a0, a1))
+                    near.append((gap, f"{g.ref}.{q.num}"))
+            x = lo                                     # sweep the centres from lo upward
+            for a0, a1 in sorted(shut):
+                if a0 > x + 1e-6:
+                    break
+                x = max(x, a1)
+            if shut and x >= hi - 1e-6:
+                out.append((f"{ref}.{pin.num}", ", ".join(sorted(n for _g, n in near)),
+                            round(min(g for g, _n in near), 3), round(need, 2)))
+    return out
+
+
 # Ruling 181 (l): every capacitor an IC (or regulator) owns on one of its supply pins stands
 # near it, so a placement change anywhere cannot carry one off unseen. Measured from each
 # rail pad of the capacitor (each pad not on a ground) to the owner's supply pin on that pad's
@@ -1800,6 +1879,11 @@ def run_checks(pcb_text: str, contract: dict,
     for u, v, g, c, dr, dg in k35_misses(by_ref, contract["component_values"]):
         fails.append(f"9: K-35: {u} pins {v}/{g}: no capacitor with both pads within {K35_MM} mm"
                      + (f" (nearest {c}: {dr:.2f} / {dg:.2f} mm)" if c else ""))
+
+    # -- 11. room for each straddler pin's escape (task 11) --------------------------------
+    for pin, q, gap, need in escape_room_misses(by_ref, n13_nets(dru_text)):
+        fails.append(f"11: {pin} has no way out: {q} {gap:.3f} mm beyond its outer end, "
+                     f"under the {need} mm of one track and its clearance (B-13, N-13)")
 
     # -- 10. ruling 181 (l): every IC-owned capacitor on a rail near its owner -------------
     if owners is None:

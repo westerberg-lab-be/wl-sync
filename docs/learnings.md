@@ -673,3 +673,18 @@ file you think you built, check its mtime, and run with `--net` from a fresh exp
 The generator now writes its files as UTF-8 with "\n" whatever the locale, and
 `test_placement_is_the_same_board_under_another_interpreter` builds with KiCad's python and a
 fixed hash seed and compares the bytes.
+
+## A part that meets its own bound can still wall in its neighbour (rev B three-sided, task 11, 2026-12-20)
+
+Ruling 181 (i) anchored C131 to bring U60's barcode supply pair within K-35's 5 mm, and check 9
+passed. The anchor put C131's NI_5V pad 0.775 mm beyond the outer end of U60 pin 14, the pin
+beside the pair. That pin carries EVT_STROBE_NI. N-13 keeps a panel-side net 0.6 mm from every
+other net on the outer layers, so one 0.2 mm track out of that pin needs 1.4 mm. Pin 14 had no
+legal way out at all: no track, and no site for J2's via on its line. Stage 4's router found
+this as a 0.0 s failure, after stages 2 and 3 had already been routed on that placement. The
+fix was 0.8 mm of placement (the user's decision, 181 (i) amended), and stages 2 and 3 were
+routed again. The check measured what the anchor was for (the capacitor to its pins) and
+nothing about what the anchor stood in front of. When you place a part beside a fine-pitch
+pin that can be left only one way, measure that way out at the pin's own net clearance, not
+the board's. Check 11 of `check_breakout_placement.py` (`escape_room_misses`) now does this
+for every straddler's SMD pins. Its control puts C131 back and is caught.

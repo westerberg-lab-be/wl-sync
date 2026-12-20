@@ -302,12 +302,16 @@ ANCHORS["U62"] = (180.0, NI_Y1 + 5.08, 180)
 #    J45's body and U60's own resistors taking the near ground; here, between U60's pin row
 #    and R161, under R157 and over R155, pad 1 is 2.3 mm from pin 15 and pad 2 4.2 mm from
 #    pin 16. Its text goes between it and R157, whose own text moves beside R157 to make room.
-ANCHORS["C131"] = (150.45, 13.5, 0)
+#    Task 11 (2026-12-20, the user's decision; ruling 181 (i) amended): 0.8 mm further north,
+#    at y 12.7. At y 13.5 its pad 1 stood 0.775 mm beyond U60 pin 14's outer end, and N-13
+#    (0.6 mm round EVT_STROBE_NI) left that pin no way out and J2 no via site on its line.
+#    Now J2's via there is 0.625 mm from pad 1 and a track along the pin's line 0.825 mm.
+ANCHORS["C131"] = (150.45, 12.7, 0)
 # Task 11a: check 10 now measures the connector's own capacitors. J45 is on B.Cu, so its
 # courtyard holds no top-side part; pass 3 had C134 (100 nF, NI_5V at pin 14) 5.59 mm from the
 # pin, over the 5.0 mm bound. 0.9 mm north, against TP11's courtyard, it is 4.69 mm.
 ANCHORS["C134"] = (173.75, 13.6, 180)
-ANCHOR_LABEL["C131"] = (150.7, 12.0)
+ANCHOR_LABEL["C131"] = (150.7, 14.35)   # task 11: below it, over U60 pin 14's escape (C131 moved north)
 
 # -- Intan barrier, the DGND-facing side x = SPLIT_X, y 0 to 70 (ruling 165 (c)): from the
 #    rack edge U65 (below J59's courtyard), U63, C162, U2. Each puts its DGND pins (pins 1-8;
