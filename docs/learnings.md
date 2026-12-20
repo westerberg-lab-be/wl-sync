@@ -634,3 +634,23 @@ ISO_5V pad had gone from 7.2 to 9.3 mm from pin 4. The measure chose the easy pa
 part with two jobs has to name which pad does which job: check 10 now measures each rail pad
 against the pin on its own net and holds the farther one. When you write a distance check, ask
 which pad an improvement on the metric could come from without improving the circuit.
+
+## A paren scanner that ignores strings fails silently (rev B three-sided, task 5f, 2026-12-20)
+
+`kicad_sch._find_balanced` counted every parenthesis, quoted or not. KiCad 10.0.5's stock
+TPS65131RGE has a Description that ends `1950mA typ),), 2.7-5.5V`; the scan closed the symbol
+one paren early, the flattened sheet loaded as empty, and ERC reported no violations. wl-xhub
+found it (Task 12, from its asks file) and worked round it by drawing the part from its own
+library. The failure is silent twice over: the sheet is wrong and the tool that should say so
+reports a clean pass on nothing. `kicad_pcb._find_balanced` had been string-aware since the
+board generator; the schematic one was never brought level. Both now skip from `"` to the next
+unescaped `"`, honouring `\"` and `\\`. `tests/hardware/test_kicad_sch_balanced.py` holds the
+cases and runs the old algorithm on them as the control.
+
+Two things from checking that the fix changed no sheet. The child generators mint fresh UUIDs
+on every run, so a regenerated sheet is never byte-identical to the committed one; compare
+with UUIDs masked (identical here), and compare the netlist contract and ERC body, which are
+(identical). And do not run `kicad-cli sch upgrade` on the sheets before comparing: the
+committed sheets are the generator's own output (`generator "wl-sync-gen"`, version 20231120),
+and an upgrade rewrites every one of them. When a copy of a scanner exists in two files, grep
+for its twin when you fix one.

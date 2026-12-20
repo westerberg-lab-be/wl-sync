@@ -74,15 +74,30 @@ def uid() -> str:
 
 
 def _find_balanced(text: str, start: int) -> str:
-    """Return the balanced-paren s-expression block starting at `start`."""
+    """Return the balanced-paren s-expression block starting at `start`. String-aware: the
+    contents of a `"..."` string (honouring `\\"` and `\\\\`) are opaque, so a parenthesis inside
+    one never changes the depth (KiCad 10.0.5's TPS65131RGE Description ends `typ),), 2.7-5.5V`).
+    Same approach as kicad_pcb.py's _find_balanced."""
     depth = 0
-    for i in range(start, len(text)):
-        if text[i] == "(":
+    in_str = False
+    i = start
+    n = len(text)
+    while i < n:
+        c = text[i]
+        if in_str:
+            if c == "\\":
+                i += 1  # skip the escaped character too
+            elif c == '"':
+                in_str = False
+        elif c == '"':
+            in_str = True
+        elif c == "(":
             depth += 1
-        elif text[i] == ")":
+        elif c == ")":
             depth -= 1
             if depth == 0:
                 return text[start : i + 1]
+        i += 1
     raise AssertionError("unbalanced parens")
 
 
