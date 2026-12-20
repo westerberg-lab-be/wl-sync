@@ -582,3 +582,23 @@ multiplies it out against the netlist (`test_recording_ni_rate_fits_the_aggregat
 A second, smaller lesson: when a rate changes, a control built on one folded frequency (the 70 kHz
 image) can stop firing or fold out of band; re-derive controls, do not copy their strings.
 
+
+## A geometry flip turns a filter into a blindfold (rev B three-sided, task 10, 2026-12-19)
+
+The judge's G-10 looked for split crossings at `0 <= y < INTAN_LINE_Y`: on rev B the split ran
+from the rack edge to the Intan island, so the filter was right. The fiber board turned the
+floorplan over (the Intan island at the rack edge, the split below it), the constant moved from
+120 to 70, and the filter silently came to mean "only the Intan island's own side", where no
+G-11 net crosses. G-10 saw no crossing in the corridor at all, so its prohibitions (a foreign
+net, a second crossing, a crossing outside the corridor) could never fire there; no test failed,
+because the controls were still written in rev B's coordinates and did not build. Re-cutting
+the negative controls for the new geometry is what exposed it: the G-10 controls "passed" with
+"nothing crosses x = 232". Two lessons. A region bound written as an inequality on one constant
+encodes which side the region is on, and a re-placement can flip that without touching the
+constant's name: derive such extents from the region table (`SPLIT_Y` from `REGIONS["AGND"]`).
+And a negative-control suite written in absolute coordinates protects nothing after a
+re-placement until every case is rebuilt and seen to fail for the stated reason; budget that
+re-cut as its own task (here 99 cases, most of a day), and treat a control that "passes" as a
+finding about the check, not about the case. The same re-cut found B-13-ALL double-judging
+B-13's pads once both read `STRADDLER_LINE`, and two decouplers past K-35's 5 mm on the placed
+board (C131, C142), which no placement check measures.

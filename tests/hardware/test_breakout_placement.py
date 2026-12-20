@@ -640,7 +640,6 @@ def test_h1_keepout_control(board_text, contract):
     assert "6: no rule area mh_H1 for mounting hole H1 (M-16, ruling 168)" in fails, fails[:5]
 
 
-@needs_kicad
 def _barcode_in_agnd(fps: dict) -> list:
     """Every pad on a BARCODE net, and every non-straddling part with one, that stands in
     AGND on the board as placed."""
@@ -653,6 +652,7 @@ def _barcode_in_agnd(fps: dict) -> list:
     return out
 
 
+@needs_kicad
 def test_acc_barcode_body_home(board_text):
     """K-2 (ruling 176): J59, the barcode's and the accelerometer's camera-PC body, stands
     wholly in the DGND strip, and no barcode-family pad or part stands in AGND, read from the
@@ -663,6 +663,7 @@ def test_acc_barcode_body_home(board_text):
     assert _barcode_in_agnd(fps) == []
 
 
+@needs_kicad
 def test_acc_barcode_body_home_control(board_text):
     """The control: R279, on BARCODE_CAM, moved into the AGND column is caught."""
     fps = {f.ref: f for f in chk.read_board(_move(board_text, "R279", 300.0, 120.0))

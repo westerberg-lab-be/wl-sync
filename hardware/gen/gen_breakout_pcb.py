@@ -771,6 +771,12 @@ OWNER_RAILS = frozenset(chk.SEED_DOMAIN) | {"+3V3_FIB", "+5V_FIB", "+1V1_FIB"}
 # Panel parts, for "a part on a net that reaches a panel connector goes at that connector"
 # (K-14, K-15, K-28, K-36).
 PANEL_REFS = set(chk.PANEL) | {"J4"}
+# The booth side's panel parts are the fiber ports, and nothing else (M-3, AMD2): eleven ST and
+# four Versatile Link. Light, not a conductor, leaves the box through them, so no mis-plug
+# voltage can reach their pins: N-13 is about the electrical connectors only (ruling 181 (b)).
+OPTICAL_PORTS = frozenset(r for r, (side, _c, _l) in chk.PANEL.items() if side == "booth")
+assert len(OPTICAL_PORTS) == 15, sorted(OPTICAL_PORTS)
+N13_PANEL_REFS = PANEL_REFS - OPTICAL_PORTS
 
 # ---------------------------------------------------------------------------
 # Search parameters. None is a dimension of the design: they shape where the generator
@@ -1310,13 +1316,15 @@ def slot_sections(pl: Placer) -> dict[str, list[tuple[float, float, float]]]:
 # ===========================================================================
 # Net classes and rules (constraints.md §4; V-2: entered before routing starts).
 # ===========================================================================
-NET_CLASS_WIDTH_MM = {   # N-1 .. N-8
+DEFAULT_WIDTH_MM = 0.2        # N-8: DIGITAL is the default class
+# constraints.md §4's curve fit to IPC-2221's conductor charts: k by layer, a 10 C rise, 35 um
+IPC_K_OUTER, IPC_K_INNER, IPC_RISE_C, COPPER_UM = 0.048, 0.024, 10.0, 35.0
+NET_CLASS_WIDTH_MM = {   # N-1 .. N-8, and N-18 (rev B fiber, ruling 181 (a))
     "INLET": 1.0, "INLET_N12": 0.8, "FAN": 0.8, "NI_PWR": 0.6, "ISO_PWR": 0.5,
     "RAIL_BRANCH": 0.4, "ANALOG": 0.25,
 }
 NET_CLASS_RULE = {"INLET": "N-1", "INLET_N12": "N-2", "FAN": "N-3", "NI_PWR": "N-4",
-                  "ISO_PWR": "N-5", "RAIL_BRANCH": "N-6", "ANALOG": "N-7"}
-DEFAULT_WIDTH_MM = 0.2        # N-8: DIGITAL is the default class
+                  "ISO_PWR": "N-5", "RAIL_BRANCH": "N-6", "ANALOG": "N-7", "FIBER_TX": "N-18"}
 DEFAULT_CLEARANCE_MM = 0.2    # N-11
 MIN_TRACK_GAP_MM = 0.15       # S-5
 VIA_DRILL_MM, VIA_PAD_MM = 0.3, 0.6   # N-14
@@ -1333,10 +1341,60 @@ N16_EXEMPT_PARTS, N16_EXEMPT_PAD = ("U3",), "9"
 FINE_PITCH_PARTS = ("U55", "U3")
 
 
+def ipc2221_width_mm(current_a: float, outer: bool = False) -> float:
+    """The conductor width that carries `current_a` at a 10 C rise in 35 um copper, by
+    constraints.md §4's curve fit to IPC-2221: I = k * dT^0.44 * A^0.725, A in square mils,
+    k = 0.048 outer and 0.024 inner."""
+    k = IPC_K_OUTER if outer else IPC_K_INNER
+    area_sq_mil = (current_a / (k * IPC_RISE_C ** 0.44)) ** (1 / 0.725)
+    return area_sq_mil / (COPPER_UM / 25.4) * 0.0254
+
+
+# The booth fiber's optical transmitters (rev B fiber, task 10, ruling 181 (a)): each one's
+# drive loop is its LED's own nets, from the drive resistor to the switch. The HFBR-1414TZ's
+# anode and cathode nets (U85, U100, U101 and the spare U113), the reward transmitter's switched
+# supply RWD_TX_VOUT (U104 to R324), and each AFBR-1624Z's filtered VCC (U109, the spare U111),
+# which carries its LED driver's current. Their class width is the larger of N-8's floor and
+# what their largest current needs at §4's inner-layer figure, rounded up to 0.05 mm:
+# [reward_tx] 98.7 mA (39 ohm), [hfbr_1414tz] 89.6 mA (43 ohm), [afbr_1624z] 31 mA.
+FIBER_TX_NETS = ("U85_A", "U85_K", "U100_A", "U100_K", "U101_A", "U101_K", "U113_A", "U113_K",
+                 "RWD_TX_VOUT", "U109_VCC", "U111_VCC")
+FIBER_TX_CURRENTS_A = (chk._toml_numbers("reward_tx")["if_max_ma"] / 1000,
+                       chk._toml_numbers("hfbr_1414tz")["if_max_ma"] / 1000,
+                       chk._toml_numbers("afbr_1624z")["icc_max_ma"] / 1000)
+# The booth-fiber sheet's analog nets that carry no A_ prefix (ruling 181 (a)): the audio ADC's
+# input amplifiers, filters and reference (U83, U82 pins 1, 13, 14), the DACs' references and
+# spare outputs, the hub chain's spare amplifiers' feedback, the accelerometer copy's clamp
+# (U91), the sentinel level (U87, U83C), and the reward enable's reference and sense dividers
+# (U103, U102), which a comparator reads as levels, as N-7's *_THR nets. The I2S and mode
+# lines (AADC_BCLK, _LRCK, _DOUT, _SCKI, _FMT, _MD0, _MD1) and the SPI bus are DIGITAL.
+FIBER_ANALOG = frozenset([
+    *(f"AADC_{s}_{n}" for s in "LR" for n in ("AMP", "F", "N", "P")),
+    "AADC_VINL", "AADC_VINR", "AADC_VREF", "AADC_SPARE4_FB",
+    "DAC0_REFIO", "DAC1_REFIO", "DAC2_REFIO", "DAC2_C_SPARE", "DAC2_D_SPARE",
+    "NI5D_SPARE4_FB", "RCF5D_SPARE3_FB", "RCF5D_SPARE4_FB",
+    "ACC_CLAMP_FB", "ACC_CLAMP_LVL", "ACC_CLAMP_OUT", "ACC_CLAMP_VN",
+    "SENT_N5V", "SENT_REF", "RWD_EN_REF", "RWD_SNS_3V3", "RWD_SNS_5V", "RWD_SNS_FIB",
+])
+# The booth fiber's rails (ruling 181 (a)): branches to pins, as N-6's. None is a plane (S-7).
+FIBER_RAILS = ("+5V_FIB", "+3V3_FIB", "+1V1_FIB")
+NET_CLASS_WIDTH_MM["FIBER_TX"] = max(
+    DEFAULT_WIDTH_MM, math.ceil(round(max(ipc2221_width_mm(i) for i in FIBER_TX_CURRENTS_A) / 0.05,
+                                      6)) * 0.05)
+
+
 def net_class_of(net: str) -> str | None:
     """constraints.md §4's membership, by name. None is the default class (N-8)."""
     if net in ("P12_RAW", "P5_RAW", "P12_FUSED", "P5_FUSED"):
         return "INLET"                                         # N-1
+    if net == "P5_FIB_FUSED":
+        return "INLET"         # N-1: +5V_FIB's branch behind F6, F4's part (ruling 181 (a))
+    if net in FIBER_RAILS:
+        return "RAIL_BRANCH"                                   # N-6 (ruling 181 (a))
+    if net in FIBER_TX_NETS:
+        return "FIBER_TX"                                      # N-18 (ruling 181 (a))
+    if net in FIBER_ANALOG:
+        return "ANALOG"                                        # N-7 (ruling 181 (a))
     if net in ("N12_RAW", "N12_FUSED"):
         return "INLET_N12"                                     # N-2
     if net in ("FAN_12V_RAW", "FAN_12V", "FAN_RTN"):
@@ -1403,7 +1461,8 @@ def panel_side_nets(pin_nets, nets: dict[str, list]) -> tuple[list[str], list[st
     for net, nodes in nets.items():
         if net in chk.SEED_DOMAIN or net.startswith("unconnected-"):
             continue
-        if not any(r in PANEL_REFS for r, _ in nodes):
+        # rev B fiber (ruling 181 (b)): an optical port's pins see no mis-plug voltage
+        if not any(r in N13_PANEL_REFS for r, _ in nodes):
             continue
         every.append(net)
         series = False

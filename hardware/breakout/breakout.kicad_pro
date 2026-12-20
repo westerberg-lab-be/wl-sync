@@ -147,6 +147,23 @@
         "schematic_color": "rgba(0, 0, 0, 0.000)"
       },
       {
+        "name": "FIBER_TX",
+        "clearance": 0.2,
+        "track_width": 0.2,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "diff_pair_width": 0.2,
+        "diff_pair_gap": 0.2,
+        "diff_pair_via_gap": 0.25,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "bus_width": 12,
+        "wire_width": 6,
+        "line_style": 0,
+        "pcb_color": "rgba(0, 0, 0, 0.000)",
+        "schematic_color": "rgba(0, 0, 0, 0.000)"
+      },
+      {
         "name": "USB",
         "clearance": 0.2,
         "track_width": 0.2,
@@ -172,11 +189,23 @@
     "netclass_patterns": [
       {
         "netclass": "RAIL_BRANCH",
+        "pattern": "+1V1_FIB"
+      },
+      {
+        "netclass": "RAIL_BRANCH",
         "pattern": "+3V3"
       },
       {
         "netclass": "RAIL_BRANCH",
+        "pattern": "+3V3_FIB"
+      },
+      {
+        "netclass": "RAIL_BRANCH",
         "pattern": "+5V"
+      },
+      {
+        "netclass": "RAIL_BRANCH",
+        "pattern": "+5V_FIB"
       },
       {
         "netclass": "RAIL_BRANCH",
@@ -185,6 +214,70 @@
       {
         "netclass": "RAIL_BRANCH",
         "pattern": "-12V"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "AADC_L_AMP"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "AADC_L_F"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "AADC_L_N"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "AADC_L_P"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "AADC_R_AMP"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "AADC_R_F"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "AADC_R_N"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "AADC_R_P"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "AADC_SPARE4_FB"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "AADC_VINL"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "AADC_VINR"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "AADC_VREF"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "ACC_CLAMP_FB"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "ACC_CLAMP_LVL"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "ACC_CLAMP_OUT"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "ACC_CLAMP_VN"
       },
       {
         "netclass": "ANALOG",
@@ -863,6 +956,26 @@
         "pattern": "A_PD2_RC1"
       },
       {
+        "netclass": "ANALOG",
+        "pattern": "DAC0_REFIO"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "DAC1_REFIO"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "DAC2_C_SPARE"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "DAC2_D_SPARE"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "DAC2_REFIO"
+      },
+      {
         "netclass": "FAN",
         "pattern": "FAN_12V"
       },
@@ -931,12 +1044,20 @@
         "pattern": "N12_RAW"
       },
       {
+        "netclass": "ANALOG",
+        "pattern": "NI5D_SPARE4_FB"
+      },
+      {
         "netclass": "NI_PWR",
         "pattern": "NI_5V"
       },
       {
         "netclass": "NI_PWR",
         "pattern": "NI_GND"
+      },
+      {
+        "netclass": "INLET",
+        "pattern": "P5_FIB_FUSED"
       },
       {
         "netclass": "INLET",
@@ -955,8 +1076,84 @@
         "pattern": "P12_RAW"
       },
       {
+        "netclass": "ANALOG",
+        "pattern": "RCF5D_SPARE3_FB"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "RCF5D_SPARE4_FB"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "RWD_EN_REF"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "RWD_SNS_3V3"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "RWD_SNS_5V"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "RWD_SNS_FIB"
+      },
+      {
+        "netclass": "FIBER_TX",
+        "pattern": "RWD_TX_VOUT"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "SENT_N5V"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "SENT_REF"
+      },
+      {
         "netclass": "ISO_PWR",
         "pattern": "U63_VIN"
+      },
+      {
+        "netclass": "FIBER_TX",
+        "pattern": "U85_A"
+      },
+      {
+        "netclass": "FIBER_TX",
+        "pattern": "U85_K"
+      },
+      {
+        "netclass": "FIBER_TX",
+        "pattern": "U100_A"
+      },
+      {
+        "netclass": "FIBER_TX",
+        "pattern": "U100_K"
+      },
+      {
+        "netclass": "FIBER_TX",
+        "pattern": "U101_A"
+      },
+      {
+        "netclass": "FIBER_TX",
+        "pattern": "U101_K"
+      },
+      {
+        "netclass": "FIBER_TX",
+        "pattern": "U109_VCC"
+      },
+      {
+        "netclass": "FIBER_TX",
+        "pattern": "U111_VCC"
+      },
+      {
+        "netclass": "FIBER_TX",
+        "pattern": "U113_A"
+      },
+      {
+        "netclass": "FIBER_TX",
+        "pattern": "U113_K"
       },
       {
         "netclass": "USB",
