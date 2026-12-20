@@ -2,16 +2,15 @@
 name = "wl-sync"
 version = "0.1.0"
 description = "Sync box: master timebase for recording rigs"
-requires-python = ">=3.12"
+requires-python = ">=3.13"
 dependencies = ["pydantic>=2.6"]
 
 # No upper Python bound, deliberately: the sync box installs this on the Pi 5's
-# system Python, and Raspberry Pi OS Trixie ships 3.13; a cap would break the
-# forward compatibility Pi 5 was chosen for. The floor is 3.12 because wl-xcon
-# installs wl-sync on the task PC, which runs 3.12: PsychoPy 2026.2.3 declares
-# <3.13. The lab rule is 3.13 only, with this exception (wl-orchestrator
-# learnings/python-version.md, 2026-12-20). The old 3.11 floor pointed at
-# wl-preproc's Kilosort4/PyTorch cap, which wl-xpreproc retired on 2026-08-13.
+# system Python, Raspberry Pi OS Trixie's 3.13, and a cap would break the forward
+# compatibility Pi 5 was chosen for. The floor is the lab's one tested version
+# (wl-orchestrator learnings/python-version.md, 2026-12-20). The old 3.11 floor
+# pointed at wl-preproc's Kilosort4/PyTorch cap, which wl-xpreproc retired on
+# 2026-08-13.
 
 [project.optional-dependencies]
 # piolib is NOT in here: it is a C library reached by ctypes, through a shim built

@@ -11,14 +11,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Both ends of the supported range, and each is load-bearing:
-        #   3.12 — the task PC's Python, where wl-xcon installs this package
-        #          (PsychoPy 2026.2.3 declares <3.13).
-        #   3.13 — what Raspberry Pi OS Trixie ships, so it is what the sync box
-        #          runs on.
-        # The lab tests 3.13 only, with wl-xcon and wl-sync the exception
-        # (wl-orchestrator learnings/python-version.md, 2026-12-20).
-        python-version: ["3.12", "3.13"]
+        # 3.13 is what Raspberry Pi OS Trixie ships, so it is what the sync box
+        # runs on, and the lab's one tested version (wl-orchestrator
+        # learnings/python-version.md, 2026-12-20).
+        python-version: ["3.13"]
 
     steps:
       - uses: actions/checkout@v4
