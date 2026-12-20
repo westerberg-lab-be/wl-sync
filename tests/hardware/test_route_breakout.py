@@ -1913,17 +1913,23 @@ def test_stage_05_p6_sees_copper_with_no_net(full, tmp_path):
 
 # ---- stage 6 (task R7): the barcode family ---------------------------------------------------
 STAGE_06_DUE = ["K-2", "K-4"]
-# constraints.md §5.1's family, as the judge reads K-2 (fix round 1 of R2): every net named
-# BARCODE_* or CAM_SYNC_*, 21 on this board. BARCODE_NI is stage 4's (the NI island, R5);
-# stage 6 completes the other 20, BARCODE_INTAN extended from stage 4's copper.
+# constraints.md §5.1's family, as the judge reads K-2 (fix round 1 of R2; ruling 158 (c)):
+# every net named BARCODE_* or CAM_SYNC_*, 27 on the fiber board (task 11: the camera PC's,
+# the eye tracker's and the MCU's copies joined rev B's 21). BARCODE_NI is stage 4's (the NI
+# island, R5); stage 6 completes the other 26, BARCODE_INTAN extended from stage 4's copper.
 BARCODE_FAMILY = sorted([
     "BARCODE_RAW", "BARCODE_BUF", "BARCODE_INTAN_BUF", "BARCODE_PI", "BARCODE_HB",
     "BARCODE_HB_LED", "BARCODE_NI", "BARCODE_NI_LEDA", "BARCODE_INTAN", "BARCODE_INTAN_LEDA",
     "BARCODE_INTAN_BNC", "CAM_SYNC_EYE", "CAM_SYNC_EYE_BUF", "CAM_SYNC_BEH1",
     "CAM_SYNC_BEH1_BUF", "CAM_SYNC_BEH2", "CAM_SYNC_BEH2_BUF", "CAM_SYNC_BEH3",
-    "CAM_SYNC_BEH3_BUF", "CAM_SYNC_BEH4", "CAM_SYNC_BEH4_BUF"])
+    "CAM_SYNC_BEH3_BUF", "CAM_SYNC_BEH4", "CAM_SYNC_BEH4_BUF",
+    "BARCODE_CAM", "BARCODE_CAM_BUF", "BARCODE_EYE_BUF", "BARCODE_MCU", "BARCODE_MCU_BUF",
+    "BARCODE_MCU_IN"])
 STAGE_06_COMPLETE = [n for n in BARCODE_FAMILY if n != "BARCODE_NI"]
 BARCODE_BOUND = 1.5                 # the R7 row: each barcode net at most 1.5 x its MST
+# Ruling 186: CAM_SYNC_BEH1_BUF (U15 pin 16 to R199.1), whose resistor stands on pin 11's
+# row, runs round U15's body, about 9.3 mm against a 4.4 mm MST; held to this instead.
+BARCODE_BOUND_EXCEPT = {"CAM_SYNC_BEH1_BUF": 2.2}
 
 # Every net's routed track length (KiCad's own, segments only) and its pads' positions, for
 # the nets named in argv[2] (comma-separated). Prints JSON {net: [length_mm, [[x, y], ...]]}.
@@ -1986,10 +1992,10 @@ def check_stage_06(root: Path, tmp: Path, waive: str) -> dict:
     checks = {c["id"]: c for c in js["checks"]}
     for d in STAGE_06_DUE:
         assert checks[d]["status"] == "PASS", (d, checks[d])
-    # K-2: all 21 nets judged, no copper in AGND
+    # K-2: all 27 nets judged, no copper in AGND
     k2 = {cl["key"]: cl for cl in checks["K-2"]["clauses"]}
     assert k2["K-2/agnd"]["status"] == "PASS", k2
-    assert any("21 nets checked" in e for e in k2["K-2/agnd"]["evidence"]), k2
+    assert any("27 nets checked" in e for e in k2["K-2/agnd"]["evidence"]), k2
     # K-4: all three clauses judged and PASS, SHORT on the three isolated nets
     k4 = {cl["key"]: cl for cl in checks["K-4"]["clauses"]}
     assert sorted(k4) == ["K-4/clear", "K-4/island", "K-4/short"], sorted(k4)
@@ -1999,7 +2005,8 @@ def check_stage_06(root: Path, tmp: Path, waive: str) -> dict:
         assert f"{n}:" in short, short
     # the row's bound: every barcode-family net at most 1.5 x its MST
     lengths = barcode_lengths(root)
-    over = {n: v for n, v in lengths.items() if v[2] is None or v[2] > BARCODE_BOUND + 1e-9}
+    over = {n: v for n, v in lengths.items()
+            if v[2] is None or v[2] > BARCODE_BOUND_EXCEPT.get(n, BARCODE_BOUND) + 1e-9}
     assert not over, over
     return lengths
 

@@ -738,3 +738,18 @@ testing anything. Once an item has been renamed, DRC sees it on the wrong net: a
 a same-net overlap. The judge's own test boards already guarded against this
 (`test_judge_layout.py`'s ADDED check), and the driver did not. The build now reads the saved
 copper back and refuses any segment or via whose net is not its route file's.
+
+## The escape probe cannot leave a 0.4 mm QFN (rev B three-sided, task 11 batch 2, 2026-12-20)
+
+Stage 6's first run with `BARCODE_MCU` routed reported 33 of `U78`'s pads walled off. None of
+them was walled by stage 6. Probed on the board as stages 2 to 5 left it, no `U78` pad reached
+a via site by the shared probe's F.Cu stub, even with the cost limit raised from 5 to 8; the
+hand-planned escape from pin 36 shows the pin can leave. Before reading a probe failure as a
+wall the stage built, probe the same pads on the board without the stage's copper. A part
+that fails both times goes in the stage's skip set with the measurement, and its stage plans
+its fan-out by hand.
+
+The search also hopped layers where nothing asked it to. With F.Cu priced at 5 x and vias at
+3, the three nets crossing `J8`-`J12`'s pin-1 row (B.Cu) and `BARCODE_CAM`'s B.Cu run took
+four vias each, dropping back to B.Cu for 2 mm between them. Pricing F.Cu at 3 x and a via at
+8 mm let each cross both on F.Cu with one via.
