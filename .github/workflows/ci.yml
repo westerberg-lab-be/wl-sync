@@ -12,14 +12,13 @@ jobs:
       fail-fast: false
       matrix:
         # Both ends of the supported range, and each is load-bearing:
-        #   3.11 — wl-preproc's floor, capped there by the Kilosort4/PyTorch
-        #          pin for Pascal (sm_61, CUDA 12.x). This package must import
-        #          cleanly under it.
+        #   3.12 — the task PC's Python, where wl-xcon installs this package
+        #          (PsychoPy 2026.2.3 declares <3.13).
         #   3.13 — what Raspberry Pi OS Trixie ships, so it is what the sync box
-        #          will actually run on.
-        # A change that works on one and not the other is exactly the failure
-        # this matrix exists to catch.
-        python-version: ["3.11", "3.13"]
+        #          runs on.
+        # The lab tests 3.13 only, with wl-xcon and wl-sync the exception
+        # (wl-orchestrator learnings/python-version.md, 2026-12-20).
+        python-version: ["3.12", "3.13"]
 
     steps:
       - uses: actions/checkout@v4

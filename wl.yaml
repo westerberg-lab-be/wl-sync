@@ -193,8 +193,8 @@ builds_on: [dws]
 
 third_party:
   - name: python
-    constraint: ">=3.11"
-    why: The floor this project supports, and the one wl-preproc matches.
+    constraint: ">=3.12"
+    why: The task PC runs 3.12 (PsychoPy 2026.2.3 declares <3.13) and wl-xcon installs wl-sync there; the sync box runs Trixie's 3.13. Lab rule 2026-12-20, wl-orchestrator learnings/python-version.md.
   - name: libgpiod
     constraint: ">=2"
     where: rig/sync
