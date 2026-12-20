@@ -363,6 +363,56 @@ def at_package(net: str, y: float, package_y: dict[str, float]) -> bool:
     return any(abs(y - package_y[u]) <= PACKAGE_CROSSING_HALF_MM
                for u in PACKAGE_CROSSINGS.get(net, ()) if u in package_y)
 
+
+# K-35 at placement (task 10 fix round 1): an optocoupler's supply pair has its own capacitor,
+# on that rail and ground, with both pads within K35_MM of the pins, pad centre to pin centre,
+# as judge_layout.py's K-35 measures it. The pairs are K-35's own (the ACSL-6400's 10/9 and
+# 15/16) and ruling 136's (the ACSL-6420's 12/9, VDD2 and GND2).
+K35_MM = 5.0
+
+
+def k35_pairs(values: dict[str, str]) -> list[tuple[str, str, str]]:
+    """(optocoupler, supply pin, ground pin) for each straddling ACSL-6400 and ACSL-6420."""
+    out = []
+    for u in sorted(STRADDLERS):
+        v = values.get(u, "")
+        if v.startswith("ACSL-6400"):
+            out += [(u, "10", "9"), (u, "15", "16")]
+        elif v.startswith("ACSL-6420"):
+            out.append((u, "12", "9"))
+    return out
+
+
+def k35_misses(fps: dict, values: dict[str, str]) -> list[tuple]:
+    """The pairs with no capacitor of their own within K35_MM on both pads: (optocoupler,
+    supply pin, ground pin, nearest capacitor or None, its rail pad's mm, its ground pad's mm).
+    Each capacitor serves one pair, nearest first, as the judge deals them."""
+    pairs = []
+    for u, v, g in k35_pairs(values):
+        pads = {p.num: p for p in fps[u].pads} if u in fps else {}
+        if v in pads and g in pads:
+            pairs.append((u, v, g, pads[v], pads[g]))
+    used, out = set(), []
+    for u, v, g, pv, pg in pairs:
+        cand = []
+        for ref, f in fps.items():
+            if not ref.startswith("C") or ref in used or len(f.pads) != 2:
+                continue
+            by = {q.net: q for q in f.pads}
+            if set(by) != {pv.net, pg.net}:
+                continue
+            dr = math.hypot(by[pv.net].x - pv.x, by[pv.net].y - pv.y)
+            dg = math.hypot(by[pg.net].x - pg.x, by[pg.net].y - pg.y)
+            cand.append((max(dr, dg), ref, dr, dg))
+        cand.sort()
+        fits = [c for c in cand if c[0] <= K35_MM]
+        if fits:
+            used.add(fits[0][1])
+        else:
+            near = cand[0] if cand else (None, None, math.inf, math.inf)
+            out.append((u, v, g, near[1], round(near[2], 2), round(near[3], 2)))
+    return out
+
 # ---------------------------------------------------------------------------
 # Panel positions: floorplan.md §S.1 and §S.2, panel-elevations.md §S, rulings 163, 164, 169.
 # M-2 makes them the panel's: "the panel is drawn from the placed footprints". Recorded in
@@ -468,7 +518,7 @@ PANEL_LEDS: dict[str, tuple[float, float, str]] = {
 #        of Wurth 618037231421's Recommended Hole Pattern, and not the stock footprint's 9.90;
 #        the shell holes are 1.42 mm in from it (2.84 between the rows, 1.42 from the far
 #        one), 11.64 from the edge, and pin 1's row 1.42 mm farther in.
-def _toml_numbers(section: str) -> dict[str, float]:
+def toml_numbers(section: str) -> dict[str, float]:
     """`key = number` lines of one [section] of hardware/datasheet-params.toml. Not tomllib:
     this module is imported by judge_layout.py under KiCad's Python 3.9, which has none."""
     out: dict[str, float] = {}
@@ -485,7 +535,7 @@ def _toml_numbers(section: str) -> dict[str, float]:
     return out
 
 
-_WURTH_J19 = _toml_numbers("wurth_618037231421")
+_WURTH_J19 = toml_numbers("wurth_618037231421")
 BNC_PAD1_TO_BODY_FACE_MM = 14.45
 MDR_ROW1_TO_EDGE_MM = 5.10
 DSUB_SHELL_TO_EDGE_MM = round(_WURTH_J19["edge_of_pcb_to_near_row_mm"]
@@ -1552,6 +1602,11 @@ def run_checks(pcb_text: str, contract: dict,
             fails.append(f"8: {name}: {a} and {b}: their straight links cross, so their nets "
                          f"cross (ruling 117)")
         report["event_links"][name] = len(bad)
+
+    # -- 9. K-35: each optocoupler supply pair's capacitor at both its pins ----------------
+    for u, v, g, c, dr, dg in k35_misses(by_ref, contract["component_values"]):
+        fails.append(f"9: K-35: {u} pins {v}/{g}: no capacitor with both pads within {K35_MM} mm"
+                     + (f" (nearest {c}: {dr:.2f} / {dg:.2f} mm)" if c else ""))
 
     # -- 7. the project's rules -----------------------------------------------------------
     if pro_text is not None:

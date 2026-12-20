@@ -297,11 +297,23 @@ for _ref, _y in NI_OPTO_Y.items():
 #    which at this line is +y; rot 180 runs its pin row across the line. x = 180, the line's
 #    middle, away from both corners (ruling 165 (b)).
 ANCHORS["U62"] = (180.0, NI_Y1 + 5.08, 180)
+# K-35 (fix round 1): U60's barcode supply pair, pins 15 (NI_5V) and 16 (NI_GND), has its
+#    100 nF with both pads within 5.0 mm of them. Placed by pass 3 it stood 6.1/6.2 mm off,
+#    J45's body and U60's own resistors taking the near ground; here, between U60's pin row
+#    and R161, under R157 and over R155, pad 1 is 2.3 mm from pin 15 and pad 2 4.2 mm from
+#    pin 16. Its text goes between it and R157, whose own text moves beside R157 to make room.
+ANCHORS["C131"] = (150.45, 13.5, 0)
+ANCHOR_LABEL["C131"] = (150.7, 12.0)
 
 # -- Intan barrier, the DGND-facing side x = SPLIT_X, y 0 to 70 (ruling 165 (c)): from the
 #    rack edge U65 (below J59's courtyard), U63, C162, U2. Each puts its DGND pins (pins 1-8;
 #    C162's pad 1; U63's pins 1-2; U2's pins 1 and 3) at -x.
 ANCHORS["U65"] = (SPLIT_X, 21.7, 0)
+# K-35 (fix round 1): U65's one supply pair, pins 12 (ISO_5V) and 9 (INTAN_GND), 3.8 mm
+#    apart; C142 across from them, rot 270 so pad 1 faces pin 12: pad 1 2.9 mm from pin 12,
+#    pad 2 3.4 mm from pin 9, and C137 below it where pass 3 put it. Pass 3 aimed C142 at pin
+#    12 only (ground is a plane) and left pad 2 8.0 mm from pin 9.
+ANCHORS["C142"] = (237.3, 23.5, 270)
 ANCHORS["U63"] = (SPLIT_X - 5.08, 30.25, 0)     # the line midway between pins 2 and 4
 ANCHORS["C162"] = (SPLIT_X, 37.6, 0)            # B-13: beside U63
 ANCHORS["U2"] = (SPLIT_X - 3.81, 49.28, 90)     # midway between its two pin columns
@@ -560,8 +572,9 @@ for _ref, (_u, _dx, _dy, _rot, _ldx, _ldy) in NI_PULLUPS.items():
     _oy = NI_OPTO_Y[_u]
     ANCHORS[_ref] = (round(NI_X0 - _dx, 3), round(_oy - _dy, 3), (_rot + 180) % 360)
     ANCHOR_LABEL[_ref] = (round(NI_X0 - _ldx, 3), round(_oy - _ldy, 3))
-# R157's text, rev B's below it, would now stand on J45's boardlock pad: it goes below R157
-ANCHOR_LABEL["R157"] = (ANCHORS["R157"][0], round(ANCHORS["R157"][1] + 1.53, 3))
+# R157's text, rev B's below it, would now stand on J45's boardlock pad; below R157 is
+# C131's (K-35, fix round 1), so it goes beside R157, on the +x side, where C131 stood
+ANCHOR_LABEL["R157"] = (round(ANCHORS["R157"][0] + 3.9, 3), ANCHORS["R157"][1])
 # the optocouplers' own texts: between the LED column and the pairs' via columns
 for _u, _y in NI_OPTO_Y.items():
     ANCHOR_LABEL[_u] = (NI_X0 - 8.65, _y + 1.4)
@@ -707,8 +720,12 @@ OWNER_OVERRIDE: dict[str, list[str]] = {
     # P-7, P-9: C161 on the source side of L1; C155, C156 beside C161, not beside pin 2.
     "L1": ["U63"], "C161": ["L1"], "C155": ["C161"], "C156": ["C161"],
     "C137": ["U63"], "C138": ["U63"],               # G-6: the loop closes at the part
-    # K-35: rev A's owners from rule 5's dealing, kept.
+    # K-35: rev A's owners from rule 5's dealing, kept (C142 is anchored, fix round 1).
     "C142": ["U65"], "C158": ["U75"],
+    # K-35: U61's pins 15/16 cap. Rule 5 dealt the twelve NI 100 nF round U56 to U61 in
+    # order; C131 is anchored (fix round 1) and so leaves the deal, which would hand C132 to
+    # U60. It stays U61's.
+    "C132": ["U61"],
     # P-5: output capacitors and the FB / NR parts at the LDO pins.
     "C14": ["U3"], "C15": ["U3"], "C20": ["U4"], "C21": ["U4"],
     "R262": ["U4"], "C164": ["U4"],
@@ -1359,9 +1376,9 @@ def ipc2221_width_mm(current_a: float, outer: bool = False) -> float:
 # [reward_tx] 98.7 mA (39 ohm), [hfbr_1414tz] 89.6 mA (43 ohm), [afbr_1624z] 31 mA.
 FIBER_TX_NETS = ("U85_A", "U85_K", "U100_A", "U100_K", "U101_A", "U101_K", "U113_A", "U113_K",
                  "RWD_TX_VOUT", "U109_VCC", "U111_VCC")
-FIBER_TX_CURRENTS_A = (chk._toml_numbers("reward_tx")["if_max_ma"] / 1000,
-                       chk._toml_numbers("hfbr_1414tz")["if_max_ma"] / 1000,
-                       chk._toml_numbers("afbr_1624z")["icc_max_ma"] / 1000)
+FIBER_TX_CURRENTS_A = (chk.toml_numbers("reward_tx")["if_max_ma"] / 1000,
+                       chk.toml_numbers("hfbr_1414tz")["if_max_ma"] / 1000,
+                       chk.toml_numbers("afbr_1624z")["icc_max_ma"] / 1000)
 # The booth-fiber sheet's analog nets that carry no A_ prefix (ruling 181 (a)): the audio ADC's
 # input amplifiers, filters and reference (U83, U82 pins 1, 13, 14), the DACs' references and
 # spare outputs, the hub chain's spare amplifiers' feedback, the accelerometer copy's clamp

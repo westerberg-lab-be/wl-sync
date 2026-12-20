@@ -728,6 +728,43 @@ def test_every_converter_supply_pin_is_decoupled_control(board_text, contract):
     assert ("U80", "30") in {(u, n) for u, n, *_ in _decoupling_misses(fps, hundred)}
 
 
+def test_k35_decouplers_within_5mm_of_both_pins(board_text, contract):
+    """K-35 at placement (task 10 fix round 1): each optocoupler supply pair (the ACSL-6400's
+    10/9 and 15/16, the ACSL-6420's 12/9, ruling 136) has its own capacitor on that rail and
+    ground with both pads within 5.0 mm of the pins, pad centre to pin centre, so routing
+    cannot be handed a pair it has to rule by name. run_checks carries it as check 9."""
+    fps = {f.ref: f for f in chk.read_board(board_text)["footprints"]}
+    pairs = chk.k35_pairs(contract["component_values"])
+    assert len(pairs) == 13 and ("U65", "12", "9") in pairs, pairs        # six 6400s, one 6420
+    assert chk.k35_misses(fps, contract["component_values"]) == []
+    fails, _ = chk.run_checks(board_text, contract)
+    assert not [f for f in fails if f.startswith("9:")], fails
+
+
+def test_k35_decouplers_control(board_text, contract):
+    """The controls: C131 back where pass 3 put it (6.09 / 6.21 mm from U60's pins 15 / 16) and
+    C142 back at (236.75, 19.25) (pad 2 8.0 mm from U65's pin 9) are each caught, by the check
+    and by run_checks; and C142 slid 0.6 mm toward the rack edge from a spot with pad 2 at
+    4.7 mm is caught at 5.3, so the limit is 5.0 and not a looser one."""
+    vals = contract["component_values"]
+    text = _move(_move(board_text, "C131", 153.0, 9.5), "C142", 236.75, 19.25)
+    fps = {f.ref: f for f in chk.read_board(text)["footprints"]}
+    misses = chk.k35_misses(fps, vals)
+    assert {(u, v) for u, v, *_ in misses} == {("U60", "15"), ("U65", "12")}, misses
+    fails, _ = chk.run_checks(text, contract)
+    assert [f for f in fails if f.startswith("9:")] and any("U65 pins 12/9" in f for f in fails), fails
+    fps = {f.ref: f for f in chk.read_board(board_text)["footprints"]}
+    pin9 = next(p for p in fps["U65"].pads if p.num == "9")
+    c142 = fps["C142"]
+    gnd = next(q for q in c142.pads if q.net == pin9.net)
+    for d, caught in ((4.7, False), (5.3, True)):
+        # C142 slid along y until its ground pad is d mm from pin 9, toward the rack edge
+        dy = math.sqrt(d * d - (gnd.x - pin9.x) ** 2)
+        t = _move(board_text, "C142", c142.x, round(c142.y + (pin9.y - dy - gnd.y), 4))
+        got = chk.k35_misses({g.ref: g for g in chk.read_board(t)["footprints"]}, vals)
+        assert [(u, v, g) for u, v, g, *_ in got] == ([("U65", "12", "9")] if caught else []), (d, got)
+
+
 @needs_kicad
 def test_converters_straddle_the_split(board_text):
     """Rulings 166 (d), 179 (b), (c): each DAC's and the audio ADC's pins on the side their map

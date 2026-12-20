@@ -246,9 +246,13 @@ TRIVIAL = "track('RWD_BTN', 'F.Cu', [(28, 28), (31, 28)])"   # makes the copy di
 G10 = ("track('PD1_COMP_PFI', 'F.Cu', [(230, 86), (234, 86)]);"
        "track('I2C_SCL', 'F.Cu', [(230, 88), (234, 88)])")
 BC_DGND = "track('BARCODE_BUF', 'B.Cu', [(100, 60), (105, 60)])"
+# U80 (DAC_FAULT's and DAC_RST_N's package, PACKAGE_CROSSINGS) stands at y = 147 on the split:
+# a B.Cu crossing 4 mm south of its centre is within the package's 5 mm
+G10_AT_U80 = ";track('{net}', 'B.Cu', [(230, 151), (234, 151)])"
+G10_PKG = G10 + G10_AT_U80.format(net="DAC_FAULT")
 BNI = "track('BARCODE_NI', 'F.Cu', [(160, 40), (165, 40)])"
 BINTAN = "track('BARCODE_INTAN', 'F.Cu', [(266, 20), (270, 20)])"
-G1 = "zone('AGND', 'In1.Cu', 300, 100, 310, 110); zone('DGND', 'In2.Cu', 315, 100, 325, 110)"
+G1 = "zone('AGND', 'In1.Cu', 300, 100, 310, 110); zone('DGND', 'In2.Cu', 190, 95, 200, 105)"
 H1 = "track('DGND', 'F.Cu', [(80.5, 27.5), (82.5, 27.5)])"   # H1's hole: (77, 27.5), 2.7 mm
 FANF = "zone('FAN_RTN', 'F.Cu', 100, 40, 110, 50)"
 # J56's pad 1 (216, 98) to NT3's (222.5, 87), up x = 216 and along y = 87; the cut leaves a
@@ -297,10 +301,10 @@ NI_PLANES = ("zone('NI_GND', 'In1.Cu', 146, 1, 212, 89); zone('NI_5V', 'In4.Cu',
 NI_GND_NOTCH = ("zonepoly('NI_GND', 'In1.Cu', [(146, 1), (178.8, 1), (178.8, 8.7), (183.0, 8.7),"
                 " (183.0, 1), (212, 1), (212, 89), (146, 89)]);"
                 "zone('NI_5V', 'In4.Cu', 146, 1, 212, 89);" + NI_VIAS)
-# K-35's base: the placed board's C131 stands 6.09 / 6.21 mm from U60 pins 15/16, beyond
-# K-35's 5.0 mm (task 10's report: a placement finding for task 14), so here it is moved to
-# (150.5, 13.5), its pads 3.35 / 3.24 mm from the pins, for the clause to have a passing base
-K35_BASE = "move('C131', 150.5, 13.5);" + NI_PLANES
+# K-35's base: the NI planes. Since fix round 1 the placement puts every optocoupler's
+# capacitor within 5.0 mm of both its pins (C131 2.30 / 4.22 mm from U60 pins 15/16;
+# check_breakout_placement's check 9), so the placed board is the base as it stands
+K35_BASE = NI_PLANES
 N4_STUBS = ("zone('NI_GND', 'In1.Cu', 146, 1, 212, 89);"
             "x, y = pad_xy('J45', '8'); track('NI_5V', 'F.Cu', [(x, y), (x, y - 2.0)], 0.6);"
             "x, y = pad_xy('J45', '14'); track('NI_5V', 'F.Cu', [(x, y), (x, y - 2.0)], 0.6)")
@@ -425,9 +429,11 @@ PIN_OF = ("pin_of = lambda ref, n: next(p.GetNumber() for p in"
 
 
 # S-8 judges what a plane feeds (ruling 126 as amended, R29), so each board has vias of the
-# plane's net. NI_GND's plane pinched to `w` mm at x = 40 by two notches, with a via on each
-# side; 0 cuts it in two
-NECK_VIAS = "; via('NI_GND', 15, 150); via('NI_GND', 55, 150)"
+# plane's net. NI_GND's plane pinched to `w` mm at x = 188 by two notches, with a via on each
+# side; 0 cuts it in two. These probes stand in the NI island's open middle, x 158 to 212 and
+# y 40 to 60, clear of its parts (fix round 1: rev B's x 10 to 62, y 140 to 160, moved by
+# (+148, -100), the same shapes)
+NECK_VIAS = "; via('NI_GND', 163, 50); via('NI_GND', 203, 50)"
 
 
 def necked(w):
@@ -435,11 +441,11 @@ def necked(w):
 
 
 def necked_plane(w):
-    y0, y1 = 150 - w / 2, 150 + w / 2
+    y0, y1 = 50 - w / 2, 50 + w / 2
     if not w:
-        return "zone('NI_GND', 'In1.Cu', 10, 140, 39, 160); zone('NI_GND', 'In1.Cu', 41, 140, 60, 160)"
-    return ("zonepoly('NI_GND', 'In1.Cu', [(10, 140), (38, 140), (38, %s), (42, %s), (42, 140),"
-            " (60, 140), (60, 160), (42, 160), (42, %s), (38, %s), (38, 160), (10, 160)])"
+        return "zone('NI_GND', 'In1.Cu', 158, 40, 187, 60); zone('NI_GND', 'In1.Cu', 189, 40, 208, 60)"
+    return ("zonepoly('NI_GND', 'In1.Cu', [(158, 40), (186, 40), (186, %s), (190, %s), (190, 40),"
+            " (208, 40), (208, 60), (190, 60), (190, %s), (186, %s), (186, 60), (158, 60)])"
             % (y0, y0, y1, y1))
 
 
@@ -447,20 +453,20 @@ def necked_plane(w):
 # mm strip with a via at one end; a plane with a 30 mm finger 1.0 mm wide, a via in the plane
 # and, with `tip`, one at the finger's end; and a 4 x 3 mm lobe with a via in it, on a neck
 def strip(w):
-    return f"zone('NI_GND', 'In1.Cu', 10, {150 - w / 2}, 40, {150 + w / 2}); via('NI_GND', 12, 150)"
+    return f"zone('NI_GND', 'In1.Cu', 158, {50 - w / 2}, 188, {50 + w / 2}); via('NI_GND', 160, 50)"
 
 
 def finger(tip):
-    return ("zonepoly('NI_GND', 'In1.Cu', [(10, 140), (32, 140), (32, 149.5), (62, 149.5),"
-            " (62, 150.5), (32, 150.5), (32, 160), (10, 160)]); via('NI_GND', 12, 150)"
-            + ("; via('NI_GND', 61.4, 150)" if tip else ""))
+    return ("zonepoly('NI_GND', 'In1.Cu', [(158, 40), (180, 40), (180, 49.5), (210, 49.5),"
+            " (210, 50.5), (180, 50.5), (180, 60), (158, 60)]); via('NI_GND', 160, 50)"
+            + ("; via('NI_GND', 209.4, 50)" if tip else ""))
 
 
 def lobe(w):
-    y0, y1 = 150 - w / 2, 150 + w / 2
-    return (f"zonepoly('NI_GND', 'In1.Cu', [(10, 140), (40, 140), (40, {y0}), (42, {y0}),"
-            f" (42, 148.5), (46, 148.5), (46, 151.5), (42, 151.5), (42, {y1}), (40, {y1}),"
-            " (40, 160), (10, 160)]); via('NI_GND', 12, 150); via('NI_GND', 44, 150)")
+    y0, y1 = 50 - w / 2, 50 + w / 2
+    return (f"zonepoly('NI_GND', 'In1.Cu', [(158, 40), (188, 40), (188, {y0}), (190, {y0}),"
+            f" (190, 48.5), (194, 48.5), (194, 51.5), (190, 51.5), (190, {y1}), (188, {y1}),"
+            " (188, 60), (158, 60)]); via('NI_GND', 160, 50); via('NI_GND', 192, 50)")
 
 
 # What S-8 leaves out, a pad's own relief, must not hide a neck: +12V's plane with a 3.6 mm
@@ -474,6 +480,24 @@ def relieved(thermal):
             + ("; [(q.SetPadConnection(pcbnew.ZONE_CONNECTION_THERMAL),"
                " q.SetThermalReliefGap(F(0.4)), q.SetThermalReliefSpokeWidth(F(0.6)))"
                " for q in b.Zones() if q.GetZoneName() == 'test_+12V_In4.Cu']" if thermal else ""))
+
+
+# J45's pin field on NI_GND's plane, poured as stage 2 pours it but for the clearance, with a
+# via in the plane south of it (the NI island, 1 mm inside its region). At 0.2 mm the web beside
+# J45.4 (listed at 0.70 mm, ruling 131) is 0.73 mm; at 0.25 it is 0.63
+def j45_field(clearance=0.2, net="NI_GND", layer="In1.Cu"):
+    return (f"zone('{net}', '{layer}', 146, 1, 212, 89); via('{net}', 196, 60);"
+            f"[(q.SetLocalClearance(F({clearance})),"
+            " q.SetPadConnection(pcbnew.ZONE_CONNECTION_THERMAL), q.SetThermalReliefGap(F(0.4)),"
+            " q.SetThermalReliefSpokeWidth(F(0.6)))"
+            f" for q in b.Zones() if q.GetZoneName() == 'test_{net}_{layer}']")
+
+
+# NI_5V's field cut across at y = 20, 11 mm south of J45's pin rows, by RWD_BTN on In4.Cu
+# from beyond one edge of the plane to beyond the other, but for a gap at x = 180
+NI5V_GAP = (j45_field(net="NI_5V", layer="In4.Cu")
+            + ";track('RWD_BTN', 'In4.Cu', [(145.6, 20), (180, 20)], 0.25)"
+            ";track('RWD_BTN', 'In4.Cu', [(180 + {}, 20), (212.4, 20)], 0.25)")
 
 
 # N-17: a victim on In2.Cu from (250, 110) to (255, 110), and RWD_BTN on In3.Cu along `pts`
@@ -557,6 +581,20 @@ CASES = {
                           "track('PD1_COMP_PFI', 'F.Cu', [(230, 86), (234, 86)]);"
                           "track('I2C_SCL', 'F.Cu', [(230, 96), (234, 96)])",
                           "gap of 10.00 mm between y = 86.00 and 96.00"),
+    # ruling 179 (b), (c): a PACKAGE_CROSSINGS net crosses at its own converter, outside the
+    # corridor (G10_PKG: DAC_FAULT on B.Cu at y = 151, 4 mm from U80's centre). Any other net
+    # there, the same net far from its package, a net at a package not its own, and a package
+    # net that also crosses in the corridor each fail
+    "G-10/pkg-foreign": ("G-10", "only G-11 nets cross", G10_PKG, G10 + G10_AT_U80.format(net="RWD_BTN"),
+                         "RWD_BTN on B.Cu at (232, 151.00)"),
+    "G-10/pkg-far": ("G-10", "every crossing at y", G10_PKG,
+                     G10 + ";track('DAC_FAULT', 'B.Cu', [(230, 200), (234, 200)])",
+                     "DAC_FAULT on B.Cu at (232, 200.00)"),
+    "G-10/pkg-wrong": ("G-10", "every crossing at y", G10_PKG, G10 + G10_AT_U80.format(net="AADC_FMT"),
+                       "AADC_FMT on B.Cu at (232, 151.00)"),
+    "G-10/pkg-twice": ("G-10", "each G-11 net crosses once", G10_PKG,
+                       G10_PKG + ";track('DAC_FAULT', 'F.Cu', [(230, 90), (234, 90)])",
+                       "DAC_FAULT crosses 2 times"),
     "K-2": ("K-2", "no barcode copper in AGND", BC_DGND,
             "track('BARCODE_BUF', 'B.Cu', [(260, 100), (265, 100)])", "inside AGND"),
     "K-4/island": ("K-4", "inside its own island", BNI,
@@ -628,13 +666,13 @@ CASES = {
                   "on ACCESIO_SHELL"),
     "G-20/R224": ("G-20", "R224 within", TRIVIAL, TRIVIAL + ";move('R224', 280.0, 228.0)", "to J19.SH"),
     "S-7/layer": ("S-7", "each plane net on its plane layer", S7,
-                  S7 + ";zone('NI_GND', 'In4.Cu', 30, 150, 40, 160)", "S-6/S-7 put NI_GND on In1.Cu"),
+                  S7 + ";zone('NI_GND', 'In4.Cu', 180, 50, 190, 60)", "S-6/S-7 put NI_GND on In1.Cu"),
     # ruling 123: one ground plane, so no ground and no rail on a layer the stack added (the
     # rail on L5 is right, the same rail on L2 is not)
     "S-7/rail-layer": ("S-7", "each plane net on its plane layer",
-                       "zone('NI_5V', 'In4.Cu', 10, 150, 20, 160)",
-                       "zone('NI_5V', 'In4.Cu', 10, 150, 20, 160);"
-                       "zone('NI_5V', 'In1.Cu', 30, 150, 40, 160)", "S-6/S-7 put NI_5V on In4.Cu"),
+                       "zone('NI_5V', 'In4.Cu', 160, 40, 170, 50)",
+                       "zone('NI_5V', 'In4.Cu', 160, 40, 170, 50);"
+                       "zone('NI_5V', 'In1.Cu', 180, 40, 190, 50)", "S-6/S-7 put NI_5V on In4.Cu"),
     # the flood check on the two signal layers: a signal net's pour (a ground's would fail the
     # clause above too), on each of them
     "S-7/flood-L3": ("S-7", "no pour on L3 or L4", S7,
@@ -652,7 +690,7 @@ CASES = {
     # ruling 126: a plane necked to 1.8 mm by two notches against one necked to 2.6, a via on
     # each side, and a plane in two pieces
     "S-8/neck": ("S-8", "every plane feeds its contacts", necked(2.6), necked(1.8),
-                 "NI_GND on In1.Cu: via (55.00, 150.00) is reached only through copper 1.79"),
+                 "NI_GND on In1.Cu: via (203.00, 50.00) is reached only through copper 1.79"),
     # at the floor: 2.0 mm holds, 1.96 does not, though NECK's 0.1 mm steps read both as 2.0
     "S-8/at-floor": ("S-8", "every plane feeds its contacts", necked(2.0), necked(1.96),
                      "is reached only through copper 1.9"),
@@ -662,11 +700,20 @@ CASES = {
     "S-8/strip": ("S-8", "every plane feeds its contacts", strip(2.6), strip(1.0),
                   "NI_GND on In1.Cu: no copper in it is 2.0 mm wide"),
     "S-8/finger": ("S-8", "every plane feeds its contacts", finger(False), finger(True),
-                   "via (61.40, 150.00) is reached only through copper "),
+                   "via (209.40, 50.00) is reached only through copper "),
     "S-8/lobe": ("S-8", "every plane feeds its contacts", lobe(2.4), lobe(1.5),
-                 "via (44.00, 150.00) is reached only through copper 1."),
-    # ruling 131's listed pins (S8_LISTED) were measured on rev B's routed copper; the list is
-    # empty on the fiber board until task 14, and its two cases return with it
+                 "via (192.00, 50.00) is reached only through copper 1."),
+    # ruling 131: a listed pin is held to its own floor (fix round 1: ten of its entries hold
+    # on the fiber board, ruling 181 (h))
+    "S-8/listed": ("S-8", "every plane feeds its contacts", j45_field(), j45_field(0.25),
+                   "J45.4 at (161.85, 8.91) is reached only through copper 0.63 mm wide, under "
+                   "its listed 0.70 mm"),
+    # ruling 132: and only near the pin. NI_5V's field with no via beside J45, so the listed
+    # J45.8 and .14 are its only contacts there, against the same with a 1.0 mm gap in the
+    # plane 11 mm south of them (RWD_BTN, 0.25 mm, in a 1.65 mm opening at 0.2 mm clearance)
+    "S-8/listed-far": ("S-8", "every plane feeds its contacts", NI5V_GAP.format(5.0),
+                       NI5V_GAP.format(1.65), "J45.8 at (166.94, 8.91) is reached only through "
+                       "copper 0.73 mm wide; its listed 0.70 mm holds only near the pin"),
     # and the exclusion's own: a neck through a pad's thermal relief is a neck
     "S-8/relief": ("S-8", "every plane feeds its contacts", relieved(False), relieved(True),
                    "+12V on In4.Cu: via ("),
@@ -1553,7 +1600,7 @@ def test_s8_lists_thin_copper_that_feeds_nothing(judged):
     s8 = checks(js)["S-8"]
     assert s8["status"] == "PASS"
     listed = [e for e in s8["clauses"][0]["evidence"] if "under 2.0 mm wide" in e]
-    assert len(listed) == 1 and "(32.0,149.5)-(62.0,150.5)" in listed[0], s8
+    assert len(listed) == 1 and "(180.0,49.5)-(210.0,50.5)" in listed[0], s8
     assert [p["neck_mm"] for p in js["metrics"]["pours"]] == [">12"]     # NECK sees no split
     assert ">12 mm" not in stdout and "29." in listed[0], listed
 
@@ -1563,16 +1610,92 @@ def s8_evidence(js) -> tuple[str, str]:
     return c["status"], " | ".join(c["evidence"])
 
 
-# Ruling 131's list and its four tests (the list as ruled, an unlisted pin on the same
-# connector, a listed pin on the wrong net, an entry on the wrong net or layer) were measured
-# on rev B's J45 field. S8_LISTED is empty on the fiber board until task 14 routes it
-# (test_s8_and_k35_lists_empty_until_routed), and they return with it.
+S8_LIST = {("J3.4", "DGND", "In1.Cu"): 0.70, ("J3.18", "DGND", "In1.Cu"): 0.70,
+           ("J3.53", "DGND", "In1.Cu"): 0.70, ("J3.12", "DGND", "In1.Cu"): 0.50,
+           ("J45.8", "NI_5V", "In4.Cu"): 0.70, ("J45.14", "NI_5V", "In4.Cu"): 0.70,
+           ("J45.4", "NI_GND", "In1.Cu"): 0.70, ("J45.18", "NI_GND", "In1.Cu"): 0.70,
+           ("J45.53", "NI_GND", "In1.Cu"): 0.70, ("J45.12", "NI_GND", "In1.Cu"): 0.45}
 
 
-# Ruling 134 (the controller's R31): a plane of NI_GND with a via in it, and a via 10 mm off it
-OFF_VIA = necked(10) + ";via('NI_GND', 70, 150)"
-OFF_TRACK = ";track('NI_GND', 'F.Cu', [(70, 150), ({}, 150)], 0.4)"
-SCRAP = ";zone('NI_GND', 'In1.Cu', 69, 149, 71, 151)"         # 4 mm2 of fill of its own
+def test_s8_list_is_the_ruled_one(judged):
+    """Ruling 131 (the controller's R30) as the fiber board keeps it (ruling 181 (h)): ten
+    contacts by name, each with its floor, its reason and what it feeds, and no more. J45.9,
+    .13 and .15, which stood behind rev B's stage 4 vias, wait for task 14; J45.12's reach,
+    7.0 mm behind those vias, is 4.0 like the rest (each joins full-width copper within 2.0 to
+    2.5 mm on the R3 planes). On J45's bare field the listed pins pass at their own floors,
+    and none is stale."""
+    j = _judge_module()
+    assert {e[:3]: e[3] for e in j.S8_LISTED} == S8_LIST and len(j.S8_LISTED) == 10
+    assert all(why and feeds for *_, why, feeds in j.S8_LISTED)
+    assert {e[4] for e in j.S8_LISTED} == {4.0}                              # ruling 132
+    status, ev = s8_evidence(judged[j45_field()][1])
+    assert status == "PASS"
+    for n, w in (("4", "0.73"), ("12", "0.53"), ("18", "0.73"), ("53", "0.73")):
+        assert re.search(rf"J45\.{n} at \([^)]*\) is reached only through copper {w} mm wide; listed", ev), ev
+    assert "STALE" not in ev, ev
+
+
+@pytest.fixture(scope="module")
+def s8_boards(tmp_path_factory):
+    """J45's field with one pin's net changed on the board: pin 22, unlisted and in pin 4's
+    row, put on NI_GND; and pin 4, listed on NI_GND, put on NI_5V with that plane poured.
+    Neither has a neighbour on its new net, so each has the row's whole web."""
+    d = tmp_path_factory.mktemp("s8-listed")
+    codes = {"unlisted": "set_pad_net('J45', '22', 'NI_GND');" + j45_field(),
+             "net": "set_pad_net('J45', '4', 'NI_5V');" + j45_field(net="NI_5V", layer="In4.Cu"),
+             "base": j45_field()}
+    boards = make_boards(d, list(codes.values()))
+    return d, {n: boards[c] for n, c in codes.items()}
+
+
+def test_s8_unlisted_pin_on_the_same_connector_fails(s8_boards):
+    """J45.22 at 0.73 mm, as wide as its listed neighbour J45.4 has: it is not on the list.
+    (J45.22 is unconnected on the fiber board; put on NI_GND it is a contact like J45.4.)"""
+    d, boards = s8_boards
+    _, js, _ = run_judge(boards["unlisted"], "--skip-drc", json_out=d / "unlisted.json")
+    status, ev = s8_evidence(js)
+    assert status == "FAIL"
+    assert re.search(r"J45\.22 at \([^)]*\) is reached only through copper 0\.73 mm wide( \||$)", ev), ev
+    assert "J45.4 at (161.85, 8.91) is reached only through copper 0.73 mm wide; listed" in ev, ev
+
+
+def test_s8_listed_pin_on_the_wrong_net_fails(s8_boards):
+    """J45.4 is listed on NI_GND at 0.70 mm. On NI_5V, at 0.73, its entry does not cover it,
+    and is itself wrong."""
+    d, boards = s8_boards
+    _, js, _ = run_judge(boards["net"], "--skip-drc", json_out=d / "net.json")
+    status, ev = s8_evidence(js)
+    assert status == "FAIL"
+    assert re.search(r"NI_5V on In4\.Cu: J45\.4 at \([^)]*\) is reached only through copper "
+                     r"0\.73 mm wide( \||$)", ev), ev
+    assert "S8_LISTED has J45.4 as NI_GND on In1.Cu: the pad is on NI_5V" in ev, ev
+
+
+@pytest.mark.parametrize("change, fault", [
+    ("(c, n, 'In4.Cu' if c == 'J45.4' else ln, *q)", "S8_LISTED has J45.4 as NI_GND on In4.Cu"),
+    ("(c, 'DGND' if c == 'J45.4' else n, ln, *q)", "S8_LISTED has J45.4 as DGND on In1.Cu"),
+    ("('J45.99' if c == 'J45.4' else c, n, ln, *q)", "S8_LISTED has J45.99 as NI_GND on In1.Cu"),
+])
+def test_s8_entry_on_the_wrong_net_or_layer_fails(s8_boards, change, fault):
+    """The same board, with J45.4's entry changed: the entry no longer covers the pin, which
+    fails at 0.73 mm, and the entry itself is refused."""
+    d, boards = s8_boards
+    out = d / f"{key(change)}.json"
+    code = (f"import sys; sys.path.insert(0, {str(JUDGE.parent)!r}); import judge_layout as j;"
+            f"j.S8_LISTED = tuple({change} for c, n, ln, *q in j.S8_LISTED);"
+            f"j.main([{str(boards['base'])!r}, '--skip-drc', '--json', {str(out)!r}])")
+    p = subprocess.run([str(KICAD_PY), "-c", code], capture_output=True, text=True, timeout=600)
+    assert out.exists(), p.stdout[-2000:] + p.stderr[-2000:]
+    status, ev = s8_evidence(json.loads(out.read_text()))
+    assert status == "FAIL" and fault in ev, ev
+    assert re.search(r"J45\.4 at \([^)]*\) is reached only through copper 0\.73 mm wide( \||$)", ev), ev
+
+
+# Ruling 134 (the controller's R31): a plane of NI_GND with a via in it, and a via 3 mm off its
+# east end, inside the NI island (rev B's stood 10 mm off; the island ends at x = 213)
+OFF_VIA = necked(10) + ";via('NI_GND', 211, 50)"
+OFF_TRACK = ";track('NI_GND', 'F.Cu', [(211, 50), ({}, 50)], 0.4)"
+SCRAP = ";zone('NI_GND', 'In1.Cu', 210, 49, 212, 51)"         # 4 mm2 of fill of its own
 
 
 def test_s8_via_off_its_plane(tmp_path):
@@ -1581,12 +1704,12 @@ def test_s8_via_off_its_plane(tmp_path):
     only overlaps the other's end. Controls: with no track it fails; joined only to a contact
     that itself fails S-8 (the lobe's via, on a 1.0 mm neck) it fails as well; and a second
     piece of 5 mm2 or more is a split plane, whatever joins it."""
-    bad_lobe = lobe(1.0) + ";via('NI_GND', 70, 150)" + OFF_TRACK.format(44)
-    codes = {"track": OFF_VIA + OFF_TRACK.format(55), "scrap": OFF_VIA + SCRAP + OFF_TRACK.format(55),
-             "touch": OFF_VIA + OFF_TRACK.format(60)
-             + ";track('NI_GND', 'F.Cu', [(59.85, 150), (55, 150)], 0.4)",
-             "none": OFF_VIA, "short": OFF_VIA + OFF_TRACK.format(60), "lobe": bad_lobe,
-             "piece": OFF_VIA + ";zone('NI_GND', 'In1.Cu', 66, 146, 74, 154)" + OFF_TRACK.format(55)}
+    bad_lobe = lobe(1.0) + ";via('NI_GND', 211, 50)" + OFF_TRACK.format(192)
+    codes = {"track": OFF_VIA + OFF_TRACK.format(203), "scrap": OFF_VIA + SCRAP + OFF_TRACK.format(203),
+             "touch": OFF_VIA + OFF_TRACK.format(208)
+             + ";track('NI_GND', 'F.Cu', [(207.85, 50), (203, 50)], 0.4)",
+             "none": OFF_VIA, "short": OFF_VIA + OFF_TRACK.format(208), "lobe": bad_lobe,
+             "piece": OFF_VIA + ";zone('NI_GND', 'In1.Cu', 209.5, 46, 212.5, 54)" + OFF_TRACK.format(203)}
     boards = make_boards(tmp_path, list(codes.values()))
     got = {}
     for n, c in codes.items():
@@ -1594,13 +1717,13 @@ def test_s8_via_off_its_plane(tmp_path):
         got[n] = s8_evidence(js)
     for n in ("track", "scrap", "touch"):
         assert got[n][0] == "PASS", (n, got[n])
-        assert re.search(r"via \(70\.00, 150\.00\) is no contact: .* joins it to via "
-                         r"\(55\.00, 150\.00\) \(ruling 134\)", got[n][1]), got[n]
+        assert re.search(r"via \(211\.00, 50\.00\) is no contact: .* joins it to via "
+                         r"\(203\.00, 50\.00\) \(ruling 134\)", got[n][1]), got[n]
     for n in ("none", "short", "lobe"):
         assert got[n][0] == "FAIL", (n, got[n])
-        assert ("via (70.00, 150.00) is cut off from the plane, and no track joins it to a "
+        assert ("via (211.00, 50.00) is cut off from the plane, and no track joins it to a "
                 "contact that passes") in got[n][1], got[n]
-    assert "via (44.00, 150.00) is reached only through copper 0.99" in got["lobe"][1], got["lobe"]
+    assert "via (192.00, 50.00) is reached only through copper 0.99" in got["lobe"][1], got["lobe"]
     assert got["piece"][0] == "FAIL" and "in 2 pieces" in got["piece"][1], got["piece"]
 
 
@@ -1627,8 +1750,8 @@ def test_k35_judges_the_acsl_6420(tmp_path):
     as the others are, in a clause of its own. Ruling 138's exception (pin 9 within 5.5 mm) is
     withdrawn on the fiber board until task 14, so pin 9 is held to 5.0 mm as every other
     supply pin is: with C142 slid until its pad 2 stands 4.8 mm from pin 9 the pair PASSes;
-    at 5.3 mm, which ruling 138 let through on rev B, it FAILs. As placed, C142 stands 8.0 mm
-    off (task 10's report)."""
+    at 5.3 mm, which ruling 138 let through on rev B, it FAILs. As placed (fix round 1), C142
+    stands 2.85 / 3.39 mm from pins 12 / 9."""
     j = _judge_module()
     nets = json.loads((REPO / "hardware/breakout/netlist-contract.json").read_text())["nets"]
     fn = {p: (n, f) for n, nodes in nets.items() for u, p, f, *_ in nodes if u == "U65"}
@@ -1918,29 +2041,23 @@ def contract(tmp_path_factory):
     return run
 
 
-# The MDR68 contacts whose webs in the pin field, at stage 2's pour settings, are under S-8's
-# 2.0 mm: ruling 131 listed them (and J45.9, .13 and .15, behind stage 4's vias). The webs are
-# the connector's and the pour's, so the fiber board measures as rev B did; S8_LISTED is
-# empty until task 14 (the brief), so on the R3 planes they fail, and nothing else does.
-S8_UNLISTED_ON_R3 = {"J3.4": "0.73", "J3.12": "0.53", "J3.18": "0.73", "J3.53": "0.73",
-                     "J45.4": "0.73", "J45.8": "0.73", "J45.12": "0.53", "J45.14": "0.73",
-                     "J45.18": "0.73", "J45.53": "0.73"}
-
-
 def test_contract_r3_planes_pass(contract):
     """R3's shape: the plane nets touched, none complete, DUE = S-7, the G-1 plane clause and
-    G-3. The DRC-clean planes pass every gate, DRC run, G-1 waived for its hardware clause,
-    and fail S-8 only, on exactly the MDR68 contacts ruling 131 listed and task 14 is to list
-    again (S8_UNLISTED_ON_R3); the reviewer's own board (which DRC faults for zones_intersect
-    and isolated_copper, its own drawing) fails on the skipped DRC and on S-8 (ruling 126),
-    and passes S-7."""
+    G-3. The DRC-clean planes exit 0, DRC run, G-1 waived for its hardware clause, S-8 passing
+    with the ten MDR68 contacts ruling 181 (h) keeps listed held at their floors (without the
+    list they are the S-8 failures); the reviewer's own board (which DRC faults for
+    zones_intersect and isolated_copper, its own drawing) fails on the skipped DRC and on S-8
+    (ruling 126), and passes S-7."""
     code, out, stdout = contract("r3", touched=PLANE_NETS, due=R3_DUE,
                                  extra=("--allow-not-checked", "G-1"))
-    assert out["not_passing"] == ["S-8"] and code == 1, (out["not_passing"], stdout[-3000:])
-    s8 = checks(out)["S-8"]["clauses"][0]
-    failing = dict(re.findall(r"(J\d+\.\d+) at \([^)]*\) is reached only through copper "
-                              r"([\d.]+) mm wide(?:$|;)", "\n".join(s8["evidence"]), re.M))
-    assert failing == S8_UNLISTED_ON_R3, failing
+    assert out["not_passing"] == [] and code == 0, (out["not_passing"], stdout[-3000:])
+    s8 = checks(out)["S-8"]
+    assert s8["status"] == "PASS", s8
+    held = dict(re.findall(r"(J\d+\.\d+) at \([^)]*\) is reached only through copper "
+                           r"([\d.]+) mm wide; listed", "\n".join(s8["clauses"][0]["evidence"])))
+    assert held == {"J3.4": "0.73", "J3.12": "0.53", "J3.18": "0.73", "J3.53": "0.73",
+                    "J45.4": "0.73", "J45.8": "0.73", "J45.12": "0.53", "J45.14": "0.73",
+                    "J45.18": "0.73", "J45.53": "0.73"}, held
     g = gates_of(out)
     assert g["CONNECTIVITY"]["status"] == g["NET-LISTS"]["status"] == g["DRC"]["status"] == "PASS"
     st = checks(out)
@@ -2129,7 +2246,7 @@ SUBSET = {
 def test_due_requirement_needs_every_net(seams, name):
     """NB-1: a due requirement is not met by the subset of its nets that has copper. Each
     board routes one net or pair (B-18: A_PD2_NI_BUF; K-23: A_MISC2_MID's pair, A_MISC3's bare; K-33: EVT_D0_BUF;
-    K-35: the NI planes only, C131 moved within reach as in K35_BASE), on which the clause alone would PASS."""
+    K-35: the NI planes only, K35_BASE), on which the clause alone would PASS."""
     which, due, rid, bare = SUBSET[name]
     _, base, _ = seams(which)                     # not due: PENDING, so far PASS on the subset
     assert checks(base)[rid]["status"] == "PENDING", checks(base)[rid]
@@ -2235,16 +2352,18 @@ def test_judge_plane_readings_repeat(tmp_path):
 
 
 # ---- rev B fiber (task 10 of 2026-12-13-breakout-rev-b-three-sided.md) -----------------------
-def test_s8_and_k35_lists_empty_until_routed():
-    """Ruling 131's 13 S-8 contacts and ruling 138's K-35 exception were measured on rev B's
-    routed copper. The fiber board is re-placed and carries none, so both lists are empty
-    until it is routed again (task 14): every plane contact is held to S-8's 2.0 mm and every
-    optocoupler supply pin to K-35's 5.0 mm, U65 pin 9 included."""
+def test_s8_list_cut_and_k35_exception_withdrawn():
+    """Ruling 181 (h), as fix round 1 amends it. S-8: ten of ruling 131's thirteen contacts
+    stay listed, the MDR68 pin field's webs, which are the connector's and the pour's and
+    measure on the fiber board as on rev B; J45.9, .13 and .15, which stood behind rev B's
+    stage 4 vias, wait for task 14. K-35: ruling 138's exception (U65 pin 9 at 5.5 mm) was
+    measured on rev B's routed copper and is withdrawn, so every optocoupler supply pin is
+    held to 5.0 mm, U65 pin 9 included."""
     j = _judge_module()
-    assert j.S8_LISTED == () and j.K35_EXCEPTIONS == {}
+    assert len(j.S8_LISTED) == 10 and not {e[0] for e in j.S8_LISTED} & {"J45.9", "J45.13", "J45.15"}
+    assert j.K35_EXCEPTIONS == {}
     assert j.k35_limit("U65", "9") == j.k35_limit("U65", "12") == j.K35_MM == 5.0
-    assert "S8_LISTED is empty" not in j.READINGS["S-8"]       # the reading says so in words
-    assert "until it is routed again, task 14" in j.READINGS["S-8"]
+    assert "ten of them, J45.9, .13 and .15 waiting for task 14" in j.READINGS["S-8"]
     assert "withdrawn on the fiber board" in j.READINGS["K-35"]
 
 
@@ -2458,6 +2577,38 @@ def test_drc_exceptions_are_scoped():
            _v("clearance", "Pad 1 [HUB_TX] of U78 on F.Cu", "Pad 2 [HUB_RX] of U78 on F.Cu")]
     got, other = j.drc_classify(bad)
     assert got == {} and sorted(other) == ["clearance", "silk_edge_clearance", "silk_overlap"]
+
+
+# Fix round 1: what the DRC gate's own controls do on the placed board. A track across the
+# Intan barrier, x = 232 at y = 60 (B-6: nothing crosses a barrier line but its straddlers),
+# against the same track stopping in DGND 2.75 mm short of the line; and the pair U109/U110
+# with U110 gone, so each of the pair's exceptions finds fewer than it accepts
+X232_BASE = "track('RWD_BTN', 'In3.Cu', [(220, 60), (229.25, 60)])"
+X232_CROSS = "track('RWD_BTN', 'In3.Cu', [(220, 60), (240, 60)])"
+NO_U110 = "b.Remove(b.FindFootprintByReference('U110'))"
+
+
+def test_drc_gate_catches_a_barrier_crossing_and_a_changed_count(tmp_path):
+    """B-6 on the Intan barrier, x = 232 at y < 70, where G-10 does not look (its split runs
+    y 70 to 240): the keep-out band and slot rule areas (B-7, B-8) make a crossing track a
+    DRC items_not_allowed, which no exception names, so the DRC gate FAILs; the same track
+    stopping in DGND is not one. And an exception's count is exact: the interlocked pair
+    U109/U110 with U110 removed finds 0 of each of its four accepted findings, and FAILs."""
+    boards = make_boards(tmp_path, [X232_BASE, X232_CROSS, NO_U110])
+    got = {}
+    for code in (X232_BASE, X232_CROSS, NO_U110):
+        _, js, _ = run_judge(boards[code], json_out=tmp_path / f"{key(code)}.json")
+        g = gates_of(js)["DRC"]
+        got[code] = " | ".join(g["evidence"])
+        assert g["status"] == "FAIL", g          # unconnected_items: an unrouted board
+    assert "items_not_allowed" not in got[X232_BASE], got[X232_BASE]
+    assert ("items_not_allowed: 1 on parts no exception names, accepted 0: Track [RWD_BTN] "
+            "on In3.Cu, length 20.0000 mm") in got[X232_CROSS], got[X232_CROSS]
+    for t, n in (("courtyards_overlap", 1), ("silk_over_copper", 1), ("silk_overlap", 4),
+                 ("silk_edge_clearance on U110", 2)):
+        line = f"{t} on U109/U110: 0, accepted {n}" if " on " not in t else f"{t}: 0, accepted {n}"
+        assert line in got[NO_U110], (line, got[NO_U110])
+    assert "U109/U110" not in got[X232_BASE]
 
 
 def test_g1_names_the_shared_parts():

@@ -151,9 +151,17 @@ def _drc_exceptions() -> dict:
 
 
 DRC_EXCEPTIONS = _drc_exceptions()
-ACCEPTED_DRC: dict = {}
-for (_t, _refs), (_n, _why) in DRC_EXCEPTIONS.items():
-    ACCEPTED_DRC[_t] = ACCEPTED_DRC.get(_t, 0) + _n
+
+
+def _accepted_drc() -> dict:
+    """Each accepted DRC type's total over its exceptions."""
+    out: dict = {}
+    for (kind, _refs), (n, _why) in DRC_EXCEPTIONS.items():
+        out[kind] = out.get(kind, 0) + n
+    return out
+
+
+ACCEPTED_DRC = _accepted_drc()
 _DRC_REF = re.compile(r"(?:\bof|^Footprint) (\S+?)(?: on |$)")
 
 
@@ -175,6 +183,8 @@ def drc_classify(violations) -> tuple[dict, dict]:
         else:
             other.setdefault(v["type"], []).append(v)
     return got, other
+
+
 SPLIT_X = cbp.SPLIT_X                                # the AGND/DGND split (B-1, ruling 74)
 INTAN_LINE_Y = cbp.INTAN_LINE_Y                      # the Intan island's back (ruling 77)
 # B-13's own pads: each left from its outer end (and B-13-ALL leaves them to it)
@@ -349,10 +359,11 @@ READINGS = {
            "parts over 0.25 mm2 (a square corner rounds off by 0.21), and does not fail (ruling "
            "126 as amended, the controller's R29). A contact listed in S8_LISTED has "
            "a floor of its own, by pad, net and layer (ruling 131, the controller's R30; rev B's "
-           "13 pins of J3 and J45, 0.45 to 0.70 mm; on the fiber board the list is empty "
-           "until it is routed again, task 14), and holds only near its pin: copper "
+           "13 pins of J3 and J45, 0.45 to 0.70 mm; on the fiber board ten of them, J45.9, .13 "
+           "and .15 waiting for task 14, ruling 181 (h)), and holds only near its pin: copper "
            "that wide must join the pin to the plane's full-width copper within 4.0 mm of its "
-           "centre, or 7.0 for J45.12, .13 and .15 (ruling 132); an entry whose pin or net or layer is "
+           "centre (ruling 132; rev B's 7.0 for J45.12, .13 and .15, behind stage 4's vias); "
+           "an entry whose pin or net or layer is "
            "not the board's FAILs, and one whose pin now has 2.0 mm is called stale. A via its "
            "plane's fill does not touch, or touches only as a scrap of its own, is no contact if "
            "the net's tracks join it to a contact that passes; it is listed with the nearest, and "
@@ -453,8 +464,17 @@ READINGS_EXTENDED_BY["K-35"] = "task 11o"
 # 2026-12-19): readings whose words named rev B's geometry or parts, moved with the floorplan
 # (floorplan.md §S; rulings 165, 166) or a dated ruling (158, 161 (l), 179). None has been put
 # to the user.
-_FIB = "by rev B fiber's task 10 after the sheet ({}): "
-for _k, _why in {
+def _extend_for_fiber_task_10(extended: dict) -> None:
+    """READINGS_EXTENDED_SINCE_RULING and READINGS_EXTENDED_BY for task 10's readings."""
+    fib = "by rev B fiber's task 10 after the sheet ({}): "
+    for rid, (src, what) in extended.items():
+        txt = "extended " + fib.format(src) + what
+        READINGS_EXTENDED_SINCE_RULING[rid] = (READINGS_EXTENDED_SINCE_RULING[rid] + "; and " + txt
+                                               if rid in READINGS_EXTENDED_SINCE_RULING else txt)
+        READINGS_EXTENDED_BY[rid] = "rev B fiber task 10"
+
+
+_extend_for_fiber_task_10({
         "G-10": ("rulings 166, 179 (b), (c), 181 (g)", "the corridor is x = 232, y 74 to 126, "
                  "beside NT1 mid-board, on the split from the Intan island's corner (y = 70) to "
                  "the booth edge, where DGND faces AGND; the converters' package crossings are "
@@ -467,11 +487,7 @@ for _k, _why in {
                      "slotted line and are not judged; C162's and U63's four pads that B-13 "
                      "names are left to B-13, so no trace is judged twice"),
         "K-35": ("task 10's carries", "ruling 138's exception is withdrawn until task 14"),
-}.items():
-    _txt = "extended " + _FIB.format(_why[0]) + _why[1]
-    READINGS_EXTENDED_SINCE_RULING[_k] = (READINGS_EXTENDED_SINCE_RULING[_k] + "; and " + _txt
-                                          if _k in READINGS_EXTENDED_SINCE_RULING else _txt)
-    READINGS_EXTENDED_BY[_k] = "rev B fiber task 10"
+})
 # Two readings are new since the sheet (S-8: ruling 126; N-17: ruling 125). They are not in
 # ACCEPTED_READINGS: the user has not been asked.
 SHORT_RATIO = 1.5
@@ -494,12 +510,28 @@ THIN_PART_MM2 = 0.25         # a smaller part under the floor is a corner's roun
 # mm of the pin's centre, copper that wide must join it to the plane's full-width copper. The
 # pins reach it within 2.5 to 3.5 mm on the stage 10 board, the three behind stage 4's escape
 # vias within 5.25 to 6.75. (contact, net, layer, floor mm, reach mm, why, what it feeds)
-# Rev B fiber (task 10): emptied until the board is routed again (task 14). Ruling 131's
-# 13 contacts were J3's and J45's pins on rev B's routed copper; the re-placed board has no
-# copper yet, and the pins' webs will be measured anew. Rev B's list, for the record:
-# J3.4, .18, .53 (DGND, 0.70), J3.12 (DGND, 0.50); J45.8, .14 (NI_5V, 0.70); J45.4, .18, .53
-# (NI_GND, 0.70); J45.12, .9, .13, .15 (NI_GND, 0.45; .12, .13, .15 within 7.0 mm).
-S8_LISTED: tuple = ()
+# Rev B fiber (task 10 fix round 1, ruling 181 (h)): the webs are the MDR68 pin field's and the
+# pour's, not the routing's, so the fiber board measures as rev B did, and ten of ruling 131's
+# entries hold at their ruled floors. J45.12's reach is re-measured on the fiber board, where
+# no stage 4 escape via stands beyond it: on the R3 planes (stage 2's pour settings) each of the
+# ten, J45.12 among them, joins full-width copper between 2.0 and 2.5 mm from its centre, so all
+# hold at 4.0, not rev B's 7.0 for J45.12. J45.9, .13 and .15, which stood behind
+# stage 4's vias, wait for task 14.
+_ROW = "inner row: the web between two pads of its row is at most 0.74 mm"
+_PAIR = "inner row, beside pin 13 of its own net, whose relief leaves a web of 0.54 mm"
+_NEAR = 4.0
+S8_LISTED = (
+    ("J3.4", "DGND", "In1.Cu", 0.70, _NEAR, _ROW, "the task PC's IO Board, a ground pin"),
+    ("J3.18", "DGND", "In1.Cu", 0.70, _NEAR, _ROW, "the task PC's IO Board, a ground pin"),
+    ("J3.53", "DGND", "In1.Cu", 0.70, _NEAR, _ROW, "the task PC's IO Board, a ground pin"),
+    ("J3.12", "DGND", "In1.Cu", 0.50, _NEAR, _PAIR, "the task PC's IO Board, a ground pin"),
+    ("J45.8", "NI_5V", "In4.Cu", 0.70, _NEAR, _ROW, "the NI domain's 5 V supply, with pin 14"),
+    ("J45.14", "NI_5V", "In4.Cu", 0.70, _NEAR, _ROW, "the NI domain's 5 V supply, with pin 8"),
+    ("J45.4", "NI_GND", "In1.Cu", 0.70, _NEAR, _ROW, "the NI domain's return, one pin of twelve"),
+    ("J45.18", "NI_GND", "In1.Cu", 0.70, _NEAR, _ROW, "the NI domain's return, one pin of twelve"),
+    ("J45.53", "NI_GND", "In1.Cu", 0.70, _NEAR, _ROW, "the NI domain's return, one pin of twelve"),
+    ("J45.12", "NI_GND", "In1.Cu", 0.45, _NEAR, _PAIR, "the NI domain's return, one pin of twelve"),
+)
 
 # N-17 (ruling 125): crosstalk between the two facing signal layers, L3 and L4.
 # The capacitance per mm between two parallel 0.25 mm tracks of 35 um copper, one on each, by
@@ -545,17 +577,18 @@ COMPARATOR_REFS = ("U54",)
 # table's dark worst case less V_IH 2.0 V and the 0.15 V guard. SPARE_ST_RX (U114, DNP, R348)
 # is left out: its pull-up has no worst case in the sources.
 _VIH = "3.135 V (+3V3 5% low) less V_IH 2.0 V and the 0.15 V guard"
-_WIT = cbp._toml_numbers("reward_witness_pullup")
-_JST = cbp._toml_numbers("juicer_status_pullup")
-_STRX = cbp._toml_numbers("st_rx_pullups")
+_WIT = cbp.toml_numbers("reward_witness_pullup")
+_JST = cbp.toml_numbers("juicer_status_pullup")
+_STRX = cbp.toml_numbers("st_rx_pullups")
 XTALK_LOGIC = {
     "RWD_WIT_CLAMP": ((), round(_WIT["v_dark_worst_v"] - _WIT["v_ih_v"] - _WIT["guard_v"], 3),
                       f"dark worst case {_WIT['v_dark_worst_v']} V less V_IH {_WIT['v_ih_v']} V "
                       f"and the {_WIT['guard_v']} V guard (datasheet-params.toml "
                       "[reward_witness_pullup])"),
-    "JUICER_STATUS": ((), round(_JST["v_dark_worst_v"] - 2.0 - 0.15, 3),
-                      f"dark worst case {_JST['v_dark_worst_v']} V less V_IH 2.0 V (SN74LVC541A) "
-                      "and the 0.15 V guard (datasheet-params.toml [juicer_status_pullup])"),
+    "JUICER_STATUS": ((), round(_JST["v_dark_worst_v"] - _JST["v_ih_v"] - _JST["guard_v"], 3),
+                      f"dark worst case {_JST['v_dark_worst_v']} V less V_IH {_JST['v_ih_v']} V "
+                      f"(SN74LVC541A) and the {_JST['guard_v']} V guard (datasheet-params.toml "
+                      "[juicer_status_pullup])"),
     **{n: ((), round(_STRX["signal_v_dark_worst_v"] - _STRX["signal_v_ih_v"] - _STRX["guard_v"], 3),
            f"dark worst case {_STRX['signal_v_dark_worst_v']} V less V_IH {_STRX['signal_v_ih_v']} V "
            f"and the {_STRX['guard_v']} V guard (datasheet-params.toml [st_rx_pullups])")
@@ -1910,6 +1943,11 @@ class Judge:
         pkg_y = {u: xy[1] for u in {u for us in cbp.PACKAGE_CROSSINGS.values() for u in us}
                  if (xy := self.fp_xy(u))}
         at_pkg = {net for net, _ln, y, _k in xs if cbp.at_package(net, y, pkg_y)}
+        # every crossing counts towards "once", the package's included (fix round 1): a net
+        # that crosses at its package and again in the corridor crosses twice
+        every = {}
+        for net, ln, y, kind in xs:
+            every.setdefault(net, []).append((ln, y, kind))
         xs = [c for c in xs if not cbp.at_package(c[0], c[2], pkg_y)]
         per = {}
         for net, ln, y, kind in xs:
@@ -1922,7 +1960,7 @@ class Judge:
         r.clause("only G-11 nets cross", self.verdict(foreign), *(foreign or [
             f"{len(xs)} crossings by {len(per)} nets, all in G-11"]))
         twice = [f"{n} crosses {len(lst)} times: " + ", ".join(f"{ln} y={y:.2f}" for ln, y, _ in lst)
-                 for n, lst in sorted(per.items()) if n in G11_NETS and len(lst) > 1]
+                 for n, lst in sorted(every.items()) if n in G11_NETS and len(lst) > 1]
         r.clause("each G-11 net crosses once", self.verdict(twice), *twice)
         out = [where(n, *c) for n, lst in sorted(per.items()) for c in lst
                if not CORRIDOR_Y[0] <= c[1] <= CORRIDOR_Y[1]]

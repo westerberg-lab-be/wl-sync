@@ -602,3 +602,17 @@ re-cut as its own task (here 99 cases, most of a day), and treat a control that 
 finding about the check, not about the case. The same re-cut found B-13-ALL double-judging
 B-13's pads once both read `STRADDLER_LINE`, and two decouplers past K-35's 5 mm on the placed
 board (C131, C142), which no placement check measures.
+
+
+## Anchoring one part can re-deal its peers (rev B three-sided, task 10 fix round 1, 2026-12-20)
+
+To bring C131 within K-35's 5 mm of U60, it was anchored in the generator. The rebuilt board
+then had C132, U61's capacitor, 16 mm from U61. A capacitor with no owner by name is dealt to
+an IC by its index in the list of its peers (same sheet, value and nets), and that list leaves
+out anchored parts. Taking C131 out moved C132 down one place, so the deal gave it to U60. One
+fix exposed the next fault, and no test caught it. The reviewer's K-35 metric did, because it
+measures every optocoupler pair and not just the one being moved. Two lessons. When you anchor
+a part that pass 3 used to place, name an owner for each peer that follows it in the deal, or
+check them. And after any placement change, diff every part's position against the board
+before (17 parts moved here, not 2), then measure the rule across the whole board, not only at
+the part you changed. `check_breakout_placement.py` check 9 now does that for K-35.

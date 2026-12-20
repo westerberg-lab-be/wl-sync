@@ -3412,6 +3412,8 @@ rail = "+3V3"
 vcc_v = [3.235, 3.365]           # +3V3 ([st_rx_pullups] rail_v)
 reader = "SN74LVC541APW"         # U7 channel 4 (taskpc-digital)
 reader_leak_ua = 5.0             # SCAS298O p.7, II
+v_ih_v = 2.0                     # U7's V_IH, TI SCAS298O p.6 (VCC 2.7-3.6 V), as [reward_witness_pullup]'s
+guard_v = 0.15                   # wl-juicer draft 2.2's guard band, its pull-up rule
 r_max_ohm = 4255.0
 r_min_ohm = 421.0
 # The dark level at two named corners (fix round 1; R +1 % in both, test_status_dark_corners).
