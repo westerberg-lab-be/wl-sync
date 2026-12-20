@@ -117,10 +117,40 @@ PLANE_ZONE = dict(priority=0, connect="thermal", min_width=0.25, clearance=0.2,
                   thermal_gap=0.5, spoke_width=0.6)
 
 
+B24_CLEAR = 2.5        # B-24: NI copper stands 2.5 mm off each side of the trio
+B24_PINS = ("J45.62", "J45.68", "J45.33")   # AI SENSE 2, AI16 (A_LEVER_NI), AI17 (A_BUTTON_NI)
+
+
+def b24_cut() -> tuple[float, float]:
+    """B-24 (ruling 178 (c)) inside the island (task 11, ruling 184 (a)): (x, y), the corner
+    of the window cleared of the NI planes. The trio crosses the island's right side at
+    y 18 to 20 (chk.B24_WINDOW_Y) and ends at J45's pins 62, 68 and 33, which stand east of
+    every NI pin of J45. Whatever way the trio takes between them, it stays inside the
+    rectangle from the window's right side west to B24_CLEAR beyond the westmost of the three
+    pads, and from the rack edge south to B24_CLEAR beyond the window, so no NI plane is
+    poured in it. The rectangle holds no NI pad (asserted)."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import placed
+    x = min(placed.box(k)[0] for k in B24_PINS) - B24_CLEAR
+    y = chk.B24_WINDOW_Y[1] + B24_CLEAR
+    ni = [k for k, p in placed._board()["pads"].items() if p.net in ("NI_GND", "NI_5V")
+          and p.x + p.hx > x and p.y - p.hy < y]
+    assert not ni, f"B-24's cut holds NI plane pads: {ni}"
+    return (round(x, 4), round(y, 4))
+
+
+def plane_outline() -> list[list[float]]:
+    """The island's plane outline: the window less B-24's corner (b24_cut())."""
+    x, y = b24_cut()
+    return [[WIN[0], WIN[1]], [x, WIN[1]], [x, y], [WIN[2], y], [WIN[2], WIN[3]],
+            [WIN[0], WIN[3]]]
+
+
 def plane_zones(**settings) -> list[dict]:
-    """The NI_GND (In1.Cu) and NI_5V (In4.Cu) planes over the island's window, as zone
-    dicts for RouteResult.add_zone, with PLANE_ZONE's settings (any given here instead)."""
-    rect = [[WIN[0], WIN[1]], [WIN[2], WIN[1]], [WIN[2], WIN[3]], [WIN[0], WIN[3]]]
+    """The NI_GND (In1.Cu) and NI_5V (In4.Cu) planes over the island's window less B-24's
+    corner (plane_outline()), as zone dicts for RouteResult.add_zone, with PLANE_ZONE's
+    settings (any given here instead)."""
+    rect = plane_outline()
     return [dict(PLANE_ZONE, **settings, net=net, layer=layer, outline=rect, name=name)
             for net, layer, name in (("NI_GND", chk.GROUND_LAYER, "NI_GND plane (S-6)"),
                                      ("NI_5V", chk.POWER_LAYER, "NI_5V plane (S-7)"))]

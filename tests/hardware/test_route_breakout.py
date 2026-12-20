@@ -217,6 +217,25 @@ def placed_ctx(root: Path = REPO) -> SimpleNamespace:
     return SimpleNamespace(placed=pl.board, obstacles=pl.obstacles)
 
 
+def check_routed_on_placement(root: Path, n: int) -> None:
+    """Task 11: stage n's route file was routed on the placement `root`'s generator builds
+    now (the frozen four-sided board), not on an earlier one (placement() refuses a tree with
+    any stale route file; this names the stage)."""
+    got = json.loads((root / "hardware" / "breakout" / "routes" / f"stage-{n:02d}.json")
+                     .read_text())["placement_sha256"]
+    want = placement(root).sha256
+    assert got == want, f"stage-{n:02d}.json was routed on placement {got[:12]}, not {want[:12]}"
+
+
+def inside_polygon(poly, x: float, y: float) -> bool:
+    """Whether (x, y) is inside the polygon `poly` ([[x, y], ...]), by the even-odd rule."""
+    c = False
+    for (x1, y1), (x2, y2) in zip(poly, poly[1:] + poly[:1]):
+        if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1:
+            c = not c
+    return c
+
+
 def connectivity(out: str) -> tuple[int, int]:
     m = re.search(r"connectivity: complete nets (\d+) unconnected .*; whole board (\d+) "
                   r"unconnected", out)
@@ -906,6 +925,25 @@ def check_stage_02(root: Path, tmp: Path, waive: str) -> None:
     route = json.loads((routes / "stage-02.json").read_text())
     assert route["complete"] == [] and sorted(route["due"]) == sorted(mod.DUE)
     assert not route["tracks"] and not route["vias"] and not route["fixed"]
+    # task 11: routed on the four-sided board as placed now
+    check_routed_on_placement(root, 2)
+    zone = {(z["net"], z["layer"]): z for z in route["zones"]}
+    # K-20 (task 11): J2 and J36 stand on the rack-end edge x = BOARD_W, and the AGND plane is
+    # notched round each pin 62 from that edge: neither the pad's centre nor the edge beside
+    # it is inside the AGND outline
+    agnd = zone[("AGND", "In1.Cu")]["outline"]
+    for ref in ("J2", "J36"):
+        x, y = pad_centre(root, ref, "62")
+        assert not inside_polygon(agnd, x, y) and not inside_polygon(agnd, 319.99, y), (ref, agnd)
+        assert inside_polygon(agnd, 319.99, y + 3.0), (ref, agnd)
+    # B-24 (task 11, ruling 184 (a)): no NI plane where the trio runs, from J45's pins 62, 68
+    # and 33 to its crossing of the island's right side at y 18 to 20
+    for net, layer in (("NI_GND", "In1.Cu"), ("NI_5V", "In4.Cu")):
+        out = zone[(net, layer)]["outline"]
+        for ref, pin in (("J45", "62"), ("J45", "68"), ("J45", "33")):
+            assert not inside_polygon(out, *pad_centre(root, ref, pin)), (net, ref, pin)
+        assert not inside_polygon(out, 211.0, 19.0), (net, out)
+        assert inside_polygon(out, 150.0, 19.0), (net, out)
     # the contract: nothing of stage 2's lost from the union over the stages built
     assert set(mod.DUE) <= set((routes / "due.txt").read_text().split())
     assert set(PLANE_NETS) <= set((routes / "touched.nets").read_text().split())
@@ -929,11 +967,16 @@ def check_stage_02(root: Path, tmp: Path, waive: str) -> None:
             plane.setdefault(p["net"], []).append(p)
     mine = {z["net"]: z["name"] for z in route["zones"]}
     assert sorted(plane) == sorted(PLANE_NETS), sorted(plane)
+    # one piece is one piece of 5 mm2 or more, S-8's and NECK's reading (task 11): the four-
+    # sided board's ST ports hold 2x4 through-hole pin fields with DGND pins, and the plane
+    # leaves a pocket of 2 to 3 mm2 between four pins, which touches its DGND pins and which
+    # island removal therefore keeps
+    pieces = plane_pieces(root, "board")
     for net, ps in plane.items():
         layer = "In1.Cu" if net in GROUNDS else "In4.Cu"
         assert [(p["zone"], p["layer"]) for p in ps] == [(mine[net], layer)], ps
         if plan_through(root) < 12:
-            assert ps[0]["islands"] == 1, ps[0]
+            assert len(pieces[net]) == 1, (net, pieces[net], ps[0])
             assert ps[0]["neck_mm"] == ">12" or ps[0]["neck_mm"] >= 2.0, ps[0]
         # from stage 12 a via may stand on a scrap of fill of its own (ruling 134) and dead
         # copper may hang on a thinner neck (R29); S-8 above judges both, contact by contact
@@ -973,12 +1016,15 @@ PROBE_99_NET = "FAN_RTN"
 
 
 def probe_99_track(tree: Path) -> dict:
-    """A FAN_RTN track from C148.2 north, then east to C147.2, both ends in a pad, so it dangles nowhere (rev
-    B, task 9: rev A's probe at y 65 was in free board; on rev B's partial board a free end
-    is a track_dangling the partial judge counts). The pads are read from the placed board."""
-    (ax, ay), (bx, by) = pad_centre(tree, "C148", "2"), pad_centre(tree, "C147", "2")
+    """A FAN_RTN track from C147.2 east, then down to NT2.1, both ends in a pad, so it dangles
+    nowhere (rev B, task 9: rev A's probe at y 65 was in free board; on rev B's partial board a
+    free end is a track_dangling the partial judge counts). Task 11: the four-sided board puts
+    C148, D44 and C147 in one column on x = 218.5, so task 9's probe (C148.2 down that column
+    to C147.2) ran over FAN_12V's pads; this one runs from C147.2 to NT2.1, beside it on the
+    row. The pads are read from the placed board."""
+    (ax, ay), (bx, by) = pad_centre(tree, "C147", "2"), pad_centre(tree, "NT2", "1")
     return {"net": PROBE_99_NET, "layer": "F.Cu", "width": 0.8,
-            "pts": [[ax, ay], [ax, by], [bx, by]]}
+            "pts": [[ax, ay], [bx, ay], [bx, by]]}
 
 
 def test_stage_02_survives_a_later_stage(full, tmp_path):
@@ -1014,16 +1060,18 @@ def test_stage_02_sees_a_severed_plane(full, tmp_path):
     removal off it is two pieces, which check_stage_02 refuses. (Until task R6 one In2.Cu cut
     across the INA105 strip at x = 200 did this, because the strip's east half had no
     contact. Stage 5 gives every INA105's pin 4 a via in the strip, so a cut across it now
-    leaves two contacted pieces, which island removal keeps and the judge sees.)"""
+    leaves two contacted pieces, which island removal keeps and the judge sees.) Task 11: the
+    ring is in ISO_N12's spine south of TP6, where no stage puts a via."""
     src, p = full
     assert p.returncode == 0, p.stdout + p.stderr
     tree = tmp_path / "wt"
     shutil.copytree(src, tree, ignore=shutil.ignore_patterns("__pycache__"))
-    # rev B (task 9): the ring in the U4 band's east part, 8 to 13 mm in from the band's
-    # east end and 0.8 to 3.8 mm in from its south edge (a piece over 5 mm2 inside), read
-    # from stage 2's module
-    *_, (bx0, by0, bx1, by1) = stage_module(2, tree).ison12_rects()
-    x0, x1, y0, y1 = bx1 - 13.0, bx1 - 8.0, by1 - 3.8, by1 - 0.8
+    # task 11: the ring in ISO_N12's spine (ison12_rects()[3]), 0.8 to 4.2 mm in from its
+    # west side and 5 to 10 mm south of TP6's row, read from stage 2's module and the pad (a
+    # piece over 5 mm2 inside)
+    bx0, by0, bx1, by1 = stage_module(2, tree).ison12_rects()[3]
+    ty = pad_centre(tree, "TP6", "1")[1]
+    x0, x1, y0, y1 = bx0 + 0.8, bx0 + 4.2, ty + 5.0, ty + 10.0
     ring = {"net": NET, "layer": "In4.Cu", "width": 0.25,
             "pts": [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]}
     write_stage(tree, 99, complete=[], tracks=[ring])
