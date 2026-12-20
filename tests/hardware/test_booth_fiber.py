@@ -1090,6 +1090,20 @@ def test_joystick_latency(params):
         assert out[src] == pytest.approx(76.0, abs=0.05), f"{src}: {out[src]:.2f} us"
 
 
+def test_joystick_latency_fallback(params):
+    """Ruling 182 (b), amending 178 (h): at 12.5 MBd the frame is 7 + 2 n_ch bytes in either fallback
+    layout (wl-xhub design 8.3: flag 10 slow word only, 11 digital word only), the lever's position
+    (channel 8) is among the nine channels of every frame, and the position's latency is the 25 MBd
+    total with the wire term swapped. The pressed bit and the button ride layout 11 only."""
+    jl = params["joystick_latency"]
+    nbytes = 7 + 2 * jl["n_ch"]
+    wire = nbytes * 10 / jl["fallback_baud_mbd"]
+    assert jl["fallback_frame_bytes"] == nbytes and jl["fallback_frame_wire_us"] == pytest.approx(wire, abs=0.005)
+    total = _check_joystick_latency(params)["A_JOY_X"] - jl["frame_wire_us"] + wire
+    assert jl["fallback_total_us"] == pytest.approx(total, abs=0.05), f"the fallback total is {total:.2f}"
+    assert total <= jl["target_us"]
+
+
 def test_joystick_latency_fires_on_a_slower_adc_filter(params):
     """Control: an ADC filter group delay of 60 us (its cutoff about 3x low) puts the total over 100."""
     jl = dict(params["joystick_latency"]) | {"hub_adc_filter_us": 60.0}
@@ -1099,7 +1113,7 @@ def test_joystick_latency_fires_on_a_slower_adc_filter(params):
 
 def test_joystick_latency_fires_on_the_half_band(params):
     """The 19-tap half-band on the joysticks: 17 updates to settle plus the slot, 180 us of
-    interpolator alone and 227.2 us in all, past the 100 us target (why ruling 177 splits the
+    interpolator alone and 236.0 us in all, past the 100 us target (why ruling 177 splits the
     obligation)."""
     of = dict(params["hub_reconstruction"]["interpolator_of"]) | {"A_JOY_X": "half_band", "A_JOY_Y": "half_band"}
     with pytest.raises(AssertionError, match=r"A_JOY_X: 2\d\d\.\d us from sample instant to DAC settled, over the 100 us target"):
@@ -1384,7 +1398,7 @@ def _hub_pd_db(hp: dict, f: float, f0: float, q: float, adc_scale: float = 1.0) 
     return 20 * math.log10(tia * sk * adc)
 
 
-def _check_pd_end_to_end(nets, values, params, hub=None, adc_scale: float = 1.0, hub_corners: bool = True) -> dict:
+def _check_pd_end_to_end(nets, values, params, hub=None, adc_scale: float = 1.0) -> dict:
     """Task 5f (c): hub plus board, over 0 .. 10 kHz, within pd_flatness_limit_db of DC. The hub's
     path ([hub_pd_filter]) times the board's (interpolator, hold and netlist filter), every board
     corner (nominal and the filter's 16 mixed corners) against every hub corner (nominal and the
@@ -1392,7 +1406,7 @@ def _check_pd_end_to_end(nets, values, params, hub=None, adc_scale: float = 1.0,
     hr = params["hub_reconstruction"]
     hp = params["hub_pd_filter"] if hub is None else hub
     lim = hr["pd_flatness_limit_db"]
-    hubs = _hub_sk_corners(hp) if hub_corners else _hub_sk_corners(hp)[:1]
+    hubs = _hub_sk_corners(hp)
     out, bad = {}, []
     for src in INTAN_SRCS:
         parts = _filter_parts(nets, values, params, src)
@@ -1425,7 +1439,17 @@ def test_pd_end_to_end(nets, values, params):
     # wl-xhub's -0.56 dB (hub +0.10, board -0.66 at 10 kHz): ours is the least gain over the whole band
     assert out["A_PD1"]["worst_db"] == pytest.approx(params["hub_pd_filter"]["xhub_end_to_end_db"], abs=0.05)
     # and with the ADC's cutoff 10 % low, wl-xhub's -0.77 dB: still inside the limit
-    _check_pd_end_to_end(nets, values, params, adc_scale=1 - params["hub_pd_filter"]["adc_filter_fc_tol"])
+    low = 1 - params["hub_pd_filter"]["adc_filter_fc_tol"]
+    out_low = _check_pd_end_to_end(nets, values, params, adc_scale=low)
+    assert out_low["A_PD1"]["worst_db"] == pytest.approx(-0.77, abs=0.05)
+    # the ADC's passband shape is inferred (see [hub_pd_filter]): its droop at 10 kHz as modeled, and how
+    # much more the 1 dB limit tolerates, pinned so a change of model shows
+    hp, lim = params["hub_pd_filter"], params["hub_reconstruction"]["pd_flatness_limit_db"]
+    droop = lambda sc: -10 * math.log10(1 + (1e4 / (hp["adc_filter_fc_typ_hz"] * sc)) ** (2 * hp["adc_filter_order"]))
+    assert hp["adc_droop_10k_db"]["typical"] == pytest.approx(droop(1), abs=0.0006)
+    assert hp["adc_droop_10k_db"]["low_cutoff"] == pytest.approx(droop(low), abs=0.0006)
+    assert hp["adc_droop_tolerance_db"]["typical"] == pytest.approx(lim - abs(out["A_PD1"]["worst_db"]), abs=0.005)
+    assert hp["adc_droop_tolerance_db"]["low_cutoff"] == pytest.approx(lim - abs(out_low["A_PD1"]["worst_db"]), abs=0.005)
 
 
 def test_hub_pd_sallen_key_parts_give_the_stated_f0_and_q(params):
@@ -1445,11 +1469,11 @@ def test_pd_end_to_end_fires_on_a_hub_filter_at_q_half(nets, values, params):
         _check_pd_end_to_end(nets, values, params, hub)
 
 
-def test_pd_end_to_end_fires_on_a_hub_filter_at_12_khz(nets, values, params):
-    """Control: f0 12 kHz leaves the hub's Sallen-Key little to lift the 10 kHz point with, and the
-    ADC's roll-off and the board's droop at its worst corners (-1.09 dB there) leave it outside +-1 dB."""
-    hub = dict(params["hub_pd_filter"]) | {"f0_hz": 12000.0}
-    with pytest.raises(AssertionError, match=r"A_PD1 \(worst corner .*\)"):
+def test_pd_end_to_end_fires_on_a_hub_filter_at_10_khz(nets, values, params):
+    """Control: f0 10 kHz puts the hub's -3 dB near the band's top (the end-to-end response is -2.35 dB at
+    10 kHz), well outside +-1 dB."""
+    hub = dict(params["hub_pd_filter"]) | {"f0_hz": 10000.0}
+    with pytest.raises(AssertionError, match=r"A_PD1 \(worst corner .*\): -2\.\d\d dB at 10 kHz, outside"):
         _check_pd_end_to_end(nets, values, params, hub)
 
 

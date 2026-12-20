@@ -2742,6 +2742,16 @@ adc_filter_order = 3             # Butterworth: 19.9 us = 2 / (2 pi 16 kHz) and 
 adc_filter_fc_typ_hz = 16000.0
 adc_filter_fc_tol = 0.10         # the cutoff 10 % low is wl-xhub's allowance (XH-032), the same one the
                                  # 22.1 us of [joystick_latency] carries
+# THE ADC'S PASSBAND SHAPE IS INFERRED, NOT A DATA-SHEET TABLE: SBAS642A gives the filter's group delay
+# (p.9, 19 us typical) and its cutoff as typical only. The third-order Butterworth at 16 kHz is the shape
+# that reproduces wl-xhub's 19.9 us, its -29.2 dB at 49 kHz and its +0.23 dB hub lift at 10 kHz, so
+# test_pd_end_to_end reproduces wl-xhub's arithmetic; it does not check it independently. At 10 kHz the
+# model droops -0.25 dB (-0.251) at the typical cutoff and -0.46 dB at 10 % low; neither figure is the data sheet's.
+# The 1 dB limit leaves this much more ADC droop at 10 kHz than modeled (limit less the end-to-end worst,
+# test-computed and pinned so a model change shows). wl-xhub's test L4 measures the passband at 10 kHz
+# (agreed 2026-12-20, in its build ledger).
+adc_droop_10k_db = { typical = -0.251, low_cutoff = -0.462 }
+adc_droop_tolerance_db = { typical = 0.44, low_cutoff = 0.23 }
 xhub_end_to_end_db = -0.56       # wl-xhub's figure at 10 kHz, hub plus board, worst corner (typical ADC cutoff)
 source = "wl-xhub build-1 fcb8083: docs/hardware/parts.md, Front ends (Task 13)"
 feeds = ["Task 5f (ruling 182)", "wl-xhub XH-032"]
@@ -2752,13 +2762,14 @@ feeds = ["Task 5f (ruling 182)", "wl-xhub XH-032"]
 # 99.9th percentile (wl-xhub docs/superpowers/specs/2026-12-19-wl-xhub-design.md at e30ca1b, §5.3:
 # "the bound from sample instant to the board's DAC settled is <= 100 us at the 99.9th percentile,
 # TARGET"; xhub test L4 in §13). Read by `_check_joystick_latency`. Every term is a bound, so their
-# sum bounds the 99.9th percentile too; the [engineering judgment] terms are allowances a bench
+# sum bounds the 99.9th percentile too, except hub_convert_us, which is a typical (SBAS642A p.9 gives
+# no limit; Task 5f); the [engineering judgment] terms are allowances a bench
 # measurement (xhub L4) replaces.
 target_us = 100.0
 # Task 5f (ruling 182): wl-xhub's Task 13 (build-1 fcb8083, docs/asks/wl-sync.md) made the
 # ADS8588S's own third-order low-pass the joystick and lever anti-alias, so the separate 20 us hub
 # filter (xhub §5.3's second order, "group delay <= 1 frame") is gone and hub_antialias_us with it.
-hub_convert_us = 10.1            # Task 5f, was 5.0: the tick to the sample in the hub's MCU, R = 3 conversions
+hub_convert_us = 10.1            # Task 5f, was 5.0, a TYPICAL (SBAS642A p.9 gives no maximum), so the total is a typical-based bound: the tick to the sample in the hub's MCU, R = 3 conversions
                                  # a frame and the serial read during the next conversion: 6.667 us to the
                                  # next conversion, then 3.45 us of reading (SBAS642A p.9, typical; wl-xhub
                                  # XH-021, its ARITH)
@@ -2783,7 +2794,7 @@ board_decode_us = 5.0            # [engineering judgment]: the CRC (the RP2350's
 # The interpolator's term: the updates from the frame sample to the causal FIR's settled output
 # (to settle_tol of the step), x 10 us, plus up to one 10 us update period waiting for the next DAC
 # slot. Linear: 1 update + 1 period = 20 us. The 19-tap half-band: 17 updates + 1 period = 180 us,
-# 1.8x the whole target on its own; with the other terms 227.2 us (the control).
+# 1.8x the whole target on its own; with the other terms 236.0 us (the control; 227.2 before ruling 182).
 settle_tol = 3.05e-5             # 2 LSB of 16 bits, the DAC's own settling definition ([hub_dac] p.9;
                                  # [engineering judgment] that the interpolator is held to the same)
 interpolator_us = 20.0
@@ -2792,6 +2803,17 @@ interpolator_us = 20.0
 # inside the target (73.8 with the filter at its typical 19.9 us; was 68.8 with the 20 us hub filter
 # and 5 us of conversion, Task 5d; 67.2 us with v1.1's 9.2 us frame).
 total_us = 76.0
+# The 12.5 MBd fallback (178 (h); wl-xhub design §8.3 at fcb8083): the frame is `7 + 2 n_ch` bytes in
+# either fallback layout (flag 10 slow word only, 11 digital word only; the hub alternates them),
+# 25 bytes with n_ch 9, 20.0 us on the wire. All nine channels, the lever's position (channel 8)
+# among them, ride every frame in both layouts, so the position's latency is the 25 MBd total with
+# the wire term swapped: 76.0 - 10.8 + 20.0 = 85.2 us (the old 9.2 us was a coincidence with v1.1's
+# frame, not a derivation). The lever's pressed bit and the button ride the digital word, in the
+# layout-11 frames only: the same latency from their sample, but a resolution of 40 us (every second frame).
+fallback_baud_mbd = 12.5
+fallback_frame_bytes = 25
+fallback_frame_wire_us = 20.0
+fallback_total_us = 85.2
 feeds = ["Task 5c fix round 1 (ruling 177)", "Task 5d (ruling 178)", "firmware plan", "wl-xhub L4"]
 
 [lever_button]
