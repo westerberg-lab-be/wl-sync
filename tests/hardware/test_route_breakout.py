@@ -1088,9 +1088,10 @@ STAGE_03_DUE = ["G-1/overlap", "G-3", "G-4", "G-5", "G-6", "N-1", "N-2", "G-10/f
                 "G-10/once", "G-10/stretch"]
 # the nets stage 3 finishes: the fuse and diode chains of P-2 (less the fan pair FAN_12V and
 # FAN_RTN, R13's), and CHASSIS_GND from J56 to NT3 (G-5). The plane nets it extends (AGND,
-# DGND, +12V, -12V, +5V) are touched, not complete.
+# DGND, +12V, -12V, +5V) are touched, not complete. Task 11 (ruling 184 (b)): the PFET chains'
+# own nets (Q10's gate P5_G; F6 -> Q9, P5_FIB_FUSED, and Q9's gate P5_FIB_G) are stage 3's.
 STAGE_03_COMPLETE = ["CHASSIS_GND", "FAN_12V_RAW", "N12_FUSED", "N12_RAW", "P12_FUSED",
-                     "P12_RAW", "P5_FUSED", "P5_RAW"]
+                     "P12_RAW", "P5_FIB_FUSED", "P5_FIB_G", "P5_FUSED", "P5_G", "P5_RAW"]
 STAGE_03_TOUCHED = STAGE_03_COMPLETE + ["+12V", "+5V", "-12V", "AGND", "DGND"]
 
 # G-8: the F.Cu copper joined to NT1 without passing a via or another part's pad, walked
@@ -1173,6 +1174,15 @@ def check_stage_03(root: Path, tmp: Path, waive: str) -> None:
     vias = route["vias"] + [f["via"] for f in route["fixed"] if "via" in f]
     assert all(t["layer"] in ("F.Cu", "B.Cu") for t in cu)
     assert not [v for v in vias if v["net"] in ("P5_RAW", "FAN_12V_RAW")]
+    assert all(t["layer"] == "F.Cu" for t in cu if t["net"] in ("P5_RAW", "FAN_12V_RAW"))
+    # task 11: routed on the four-sided board as placed now
+    check_routed_on_placement(root, 3)
+    # the via rule: each of P5_FUSED's and P5_FIB_FUSED's layer changes is three vias (1.1 A
+    # of fuse hold at 0.5 A a via), and P5_RAW, which carries both fuses' 2.2 A of hold, is at
+    # least the IPC-2221 outer-layer width for it, 0.89 mm (ruling 184 (b))
+    for net in ("P5_FUSED", "P5_FIB_FUSED"):
+        assert len([v for v in vias if v["net"] == net]) == 6, net
+    assert min(t["width"] for t in cu if t["net"] == "P5_RAW") >= 0.89
     # the contract: nothing of stage 3's lost from the union over the stages built
     assert set(STAGE_03_DUE) <= set((routes / "due.txt").read_text().split())
     assert set(STAGE_03_COMPLETE) <= set((routes / "complete.nets").read_text().split())
@@ -1207,7 +1217,8 @@ def test_stage_03_star_inlet(tmp_path):
     """Task R4, routing-brief §3 step 3: the star and the inlet. The fuse and diode chains
     of P-2 at J1 (N-1 to N-3 widths), the two forced split crossings P5_RAW and
     FAN_12V_RAW (G-10, G-11), the star at NT1 with NT2 and NT3 beside it (G-1 to G-8, G-15),
-    J56 to NT3 by its own trace (G-5), D3 to the +5V plane at 1.0 mm (N-1), D2 to the -12V
+    J56 to NT3 by its own trace (G-5), Q10's source to the +5V plane at 1.0 mm (N-1; D3's
+    place, ruling 161 (l)), D2 to the -12V
     plane at 0.8 mm (N-2), and the entry capacitors to their own sides' grounds (G-14).
     The judge must PASS the R4 row's column; nothing narrower than 2 mm joins NT1 (G-8).
     Judged on the committed board as built through its latest stage, with that stage's
