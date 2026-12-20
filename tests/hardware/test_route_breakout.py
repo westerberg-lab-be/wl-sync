@@ -1696,6 +1696,8 @@ def check_stage_05(root: Path, tmp: Path, waive: str) -> None:
     assert route["complete"] == sorted(STAGE_05_COMPLETE)
     assert sorted(route["due"]) == sorted(STAGE_05_DUE)
     assert not route["zones"]                   # every plane is stage 2's
+    # task 11: routed on the four-sided board as placed now
+    check_routed_on_placement(root, 5)
     cu = route["tracks"] + [f["track"] for f in route["fixed"] if "track" in f]
     vias = route["vias"] + [f["via"] for f in route["fixed"] if "via" in f]
     nets = {c["net"] for c in cu + vias}
@@ -1767,8 +1769,11 @@ def test_stage_05_p6_sees_foreign_copper(full, tmp_path):
     tree = tmp_path / "wt"
     shutil.copytree(src, tree, ignore=shutil.ignore_patterns("__pycache__"))
     x, y = pad_centre(tree, "U3", "9")       # rev B (task 9): across pad 9, from the pad
+    # task 11: from 1.2 mm north of pad 9's centre, not 2.0. U3 turned, and stage 5's B.Cu
+    # ISO_P15_FILT run under its pin row at y - 2.08 now lies across the old start; the
+    # built board carried the probe on that net, and the control saw nothing foreign
     probe = {"net": NET, "layer": "B.Cu", "width": 0.2,
-             "pts": [[x + 1.0, y - 2.0], [x + 1.0, y + 2.0]]}
+             "pts": [[x + 1.0, y - 1.2], [x + 1.0, y + 2.6]]}
     write_stage(tree, 99, complete=[], tracks=[probe])
     p = drive(tree, "build")
     assert p.returncode == 0, p.stdout + p.stderr
@@ -1786,10 +1791,12 @@ def test_stage_05_p6_sees_copper_with_no_net(full, tmp_path):
     assert p.returncode == 0, p.stdout + p.stderr
     tree = tmp_path / "wt"
     shutil.copytree(src, tree, ignore=shutil.ignore_patterns("__pycache__"))
-    x, y = pad_centre(tree, "U4", "2")       # rev B (task 9): between U4's pin columns
-    x0 = (x + pad_centre(tree, "U4", "5")[0]) / 2
+    # task 11: U4 turned, its pin rows east-west. Rev B's probe, between pins 2 and 5, now
+    # runs through U4.1's plane via (INTAN_GND, between the rows), and the built board
+    # carried it on that net. Under pins 3 and 4 instead, from row to row on B.Cu
+    (x0, y3), (_, y4) = pad_centre(tree, "U4", "3"), pad_centre(tree, "U4", "4")
     probe = {"net": "", "layer": "B.Cu", "width": 0.2,
-             "pts": [[x0, y - 1.5], [x0, y + 1.5]]}
+             "pts": [[x0, min(y3, y4) - 0.5], [x0, max(y3, y4) + 0.5]]}
     write_stage(tree, 99, complete=[], tracks=[probe])
     p = drive(tree, "build")
     assert p.returncode == 0, p.stdout + p.stderr

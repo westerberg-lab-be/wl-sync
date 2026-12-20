@@ -706,3 +706,24 @@ over from rev B unexamined.
 
 Also: a sweep of orders on the search alone (no judge, about a minute each) found in three
 tries what four one-at-a-time stage runs had not found.
+
+## A hand-planned piece written in a part's old frame routes cleanly and shorts (rev B three-sided, task 11 stage 5, 2026-12-20)
+
+Stage 5's `fixed()` tied U3's pin 4 into pad 9 with a track laid "along pin 4's own line" from
+the pin's east end. That was right while U3's pin rows ran north-south. Task 11 turned U3, and
+the same arithmetic laid the tie across pins 1 to 3, shorting ISO_P12 to INTAN_GND. The search
+treats fixed copper as given and routed around it, so the driver reported success. Only the
+judge's DRC saw the short. A fixed piece computed from pad positions must assert the
+orientation it was planned for, and say which way it leaves the pad. The tie now checks which
+way pin 4's pad is long and goes due north when the rows run east-west.
+
+The tie had also, by accident, blocked a channel east of U3. Once the tie was fixed, the
+channel opened and a later join took it, round U3's east side, walling in pins 5 to 8. A
+fixed piece that is wrong can still be holding up the search's choices. When you correct one,
+run the search alone again before spending a stage run on it.
+
+The same turn broke both P-6 negative controls without failing them for the right reason. Each
+laid a probe track at a fixed offset from a pad. On the turned parts, each probe now crossed
+own-net copper: an ISO_P15_FILT run under U3, and U4.1's plane via. The built board carried
+each probe on that net, so the control found nothing foreign. A control placed by offset
+needs re-checking whenever the part it probes is turned.
