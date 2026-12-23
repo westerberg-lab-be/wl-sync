@@ -25,6 +25,10 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
        This replaces the same day's earlier "no hardware lockout".
      - One press of the button will give 1 to 8 doses, set by a dial on the box (4 as shipped). The comparison has to
        expect these: wl-xcon did not command them.
+   - Report each manual button command to wl-xcon as its own event (wl-juicer, 2026-12-23): it delays wl-xcon's own
+     doses and belongs in the animal's total. The box already captures `rwd_cmd` and `rwd_dlvr` apart, so a
+     `rwd_dlvr` edge with no `rwd_cmd` edge is the button. A command that overlaps the button's pulse merges with it
+     and comes out one dose short; the comparison must show that.
    - Give wl-xcon the witnessed dose count, and the Juicer's `cfg=<N>rev` field unchanged.
    - Whether the box is recording, answerable at session close (wl-xcon's XC-740), in place of a person's tick.
    - Fix `wl_sync/rp1/harness.py` `SPARE_PINS` **before any rev B board is connected**: GPIO18 and GPIO19 are
