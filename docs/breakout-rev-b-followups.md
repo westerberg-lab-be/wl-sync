@@ -10,6 +10,11 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
    - Inputs: wl-xhub's design §8 (format v1.2) and its `golden/link-v1.2/`; rulings 159 (o), 177, 178.
    - Covers: hub and speaker framing, the nine DAC channels and the not-measured level, lever and button,
      reward available, the photodiode cross-check, threshold relay and read-back, and I2C to the CM5.
+   - From wl-xhub's final review (relayed by wl-xcon, 2026-12-23; link format v1.2 unchanged): a lasting `0x8000` in
+     slow-word sub-slots 11 and 12 means "hub threshold not confirmed". Report it as that, never as a default: light onsets
+     may be timed at the wrong level. If the hub's converter stops, the button stays measured; its channels and the lever do not.
+   - Pass "not measured" on as it is and never hold the last value. Until the hub's board changes, a booth cable fault can
+     look like a button press for 3 to 11 ms. The box itself never rewards a press; wl-xcon was told (2026-12-23).
 2. **The sync box software for rev B.** No design yet.
    - The Juicer's status line on GPIO19 (PIO UART), logged and passed on.
    - Reward available, read from U78 over I2C, logged and reported to wl-xcon.
