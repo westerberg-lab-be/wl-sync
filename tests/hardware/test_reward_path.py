@@ -321,7 +321,19 @@ LIGHT_ON = ("RWD_BTN_PULSE stuck high", "RWD_CMD stuck high", "RWD_DLVR stuck hi
             "RWD_DLVR_TX stuck high", "U10 pin 5 (RWD_DLVR_TX) open, reads high", "U10 all outputs high",
             "U12 pin 1 (RWD_CMD) open, reads high", "U12 pin 2 (RWD_BTN_PULSE) open, reads high",
             "U12 all outputs high", "U122 pin 2 (RWD_DLVR) open, reads high", "U122 all outputs high")
-ACCEPTED = {"DOSE_1 stuck low", "DOSE_2 stuck low", "DOSE_4 stuck low", "RWD_BTN_DEB stuck high", *LIGHT_ON}
+# The lockout lost, in silence: a command held through a rail dip lights the LED twice (B's fault, back again)
+UNLOCKED = {"RWD_EN_OK stuck high", "RWD_LOCK_Q stuck high", "U120 pin 1 (RWD_EN_OK) open, reads high",
+            "U120 pin 4 (+5V) open, reads low", "U120 all outputs high", "U122 pin 1 (RWD_LOCK_Q) open, reads high"}
+ACCEPTED = {"DOSE_1 stuck low", "DOSE_2 stuck low", "DOSE_4 stuck low", "RWD_BTN_DEB stuck high", *LIGHT_ON, *UNLOCKED}
+# C3 lost: a sequence that a disarm did not end goes on after the re-arm, still at most N in all
+RESUMES = {"SEQ_CLR_A stuck high", "SEQ_CLR_N stuck high", "SEQ_RUN stuck high", "SEQ_RUN_N stuck high",
+           "SEQ_STEP_MR stuck high", "SEQ_STEP_N stuck high", "U12 pin 9 (RWD_BTN_PULSE) open, reads high",
+           "U12 pin 10 (SEQ_RUN_N) open, reads high", "U69 pin 3 (SEQ_RUN) open, reads high",
+           "U120 pin 10 (+5V) open, reads low", "U120 pin 13 (SEQ_CLR_N) open, reads high", "U120 all outputs high",
+           "U122 pin 5 (SEQ_STEP_N) open, reads high", "U122 pin 9 (SEQ_CLR_A) open, reads high",
+           "U123 pin 12 (DGND) open, reads high", "U124 pin 6 (SEQ_STEP_MR) open, reads high", "U124 all outputs high",
+           "U123 oscillator (pins 1 to 3, R369, R370, C282): fast",
+           "U124 oscillator (pins 1 to 3, R371, R372, C283): stopped"}
 # The task's rewards stopped: (its last five commands' edges on RWD_DLVR, RWD_DLVR then, the witness dark, U104 on)
 ASKED_NOT_SENT, HELD_ON, NO_COMMAND, SWITCH_OFF = (5, 0, 0, 1), (0, 1, 0, 1), (0, 0, 0, 1), (5, 0, 0, 0)
 LOST = {ASKED_NOT_SENT: {
@@ -356,10 +368,13 @@ def test_single_faults():
     assert len(res) == len(rpm.faults(rpm.CIRCUIT)) >= 200
     for name in ACCEPTED:                                   # and no more than claimed
         for (dial, scenario, _on), x in res[name].items():
-            presses = {"tasks": 0, "second": 2}.get(scenario, 1)
+            presses = {"tasks": 0, "dip": 0, "second": 2}.get(scenario, 1)
             most = (8 * presses if name.startswith("DOSE") else dial * max(1, presses) if "BTN_DEB" in name
                     else dial * presses + 1)
             assert x["extra"] <= most, f"{name}, dial {dial}, {scenario}: {x['extra']}"
+        if name in UNLOCKED:                                # nothing but the dip shows it
+            assert not any(x["extra"] > rpf.allowed(sc, d) for (d, sc, _o), x in res[name].items() if sc != "dip")
+    assert {n for n, out in res.items() if rpf.late(out)} == RESUMES
     lost = {}
     for name, out in res.items():
         for x in out.values():
