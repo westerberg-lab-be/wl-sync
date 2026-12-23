@@ -96,6 +96,9 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
 - First rig, `J45`'s cable (ruling 178; asked by wl-xcon, 2026-12-23): measure how much the digital lines disturb the lever
   and the button (AI16, AI17) inside the shared SHC68-68-EPM. Record both with the digital lines idle, then with event
   codes and barcodes running. Nothing we have read gives this figure. wl-xcon looks at the lever's noise from its side.
+- First board, port caps: with the chosen cap on each open ST receiver, shine the room's light and a bright lamp on it and
+  see that its output stays dark. No maker found publishes a cap's opacity at 820 nm (wl-juicer, 2026-12-23), and an open
+  witness port can read room light as "armed". The cap in the design is L-com DSTCP-RSTADPTN.
 - Clock sync over PTP on the CM5. **Unverified:** these come from a satpulse.net article of 2026-11-29 on CM4/CM5
   PTP. We have not measured any of them, and each must be checked at its source before use.
   - Comparing the network chip's clock (BCM54210PE) with the system clock by `PTP_SYS_OFFSET_EXTENDED`'s midpoint
