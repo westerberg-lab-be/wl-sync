@@ -45,11 +45,12 @@ PARAMS = tomllib.loads((Path(__file__).parents[1] / "datasheet-params.toml").rea
 # (rail, depth V, fall V/ms, held us, rise V/ms), at the tests' slopes: today's; a trip and back at once; each
 # rail to where its load just goes dark; and both 5 V rails together
 RAIL_TOP = {"+5V": 5.0, "+5V_FIB": 5.0, "+3V3": 3.3}
-DIPS = (("+5V", 3.0, 20.0, 60.0, 20.0), ("+5V", 1.95, 20.0, 400.0, 20.0), ("+5V_FIB", 4.65, 100.0, 0.0, 300.0),
+DIPS = (("+5V", 3.0, 20.0, 60.0, 20.0), ("+5V", 1.95, 20.0, 400.0, 20.0), ("+5V_FIB", 4.5, 100.0, 0.0, 300.0),
         ("+5V_FIB", 1.95, 20.0, 60.0, 20.0), ("+3V3", 1.29, 20.0, 60.0, 20.0), ("+5V and +5V_FIB", 2.4, 20.0, 300.0, 20.0))
 # U102 at its slowest and weakest, U104 at its quickest to return: the corner that lets a relight through
 WEAK = {"resp+5V": 1.0, "respD": 1.0, "isink": 0.0, "trip+5V": 0.0, "ton": 0.0}
-WEAKEST = WEAK | {"ledmin": 1.0, "cmdmin": 1.0}         # and the LED and U7 go dark at the highest rail
+# and the LED and U7 go dark at the highest rail; U104 opens early and U126 sees RWD_EN_N low late, on a middling U102
+WEAKEST = WEAK | {"ledmin": 1.0, "cmdmin": 1.0, "von": 1.0, "vtm_en": 0.0, "vtp_en": 0.0, "trip+5V_FIB": 0.5, "resp+5V_FIB": 0.5}
 DOSE_LINES = {"DOSE_1", "DOSE_2", "DOSE_4"}
 
 

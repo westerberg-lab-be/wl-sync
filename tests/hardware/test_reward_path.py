@@ -13,6 +13,7 @@ committed board (c694e47), which has not got 5h's parts yet. The controls are cu
 from __future__ import annotations
 
 import itertools
+import math
 import random
 import re
 import sys
@@ -881,19 +882,18 @@ def test_lead_figures():
     # 30 m of coax charged to 1 kV, plugged onto a wire already at 5 V
     over = 30 * 100e-12 * 1000 / c
     assert 4.2 < over < 4.4
-    # D59, D60: C293 empties what is over +5V into them. BAT54S (1.6 ohm typical, 30 to 100 mA) would carry over four
-    # times its 0.6 A, which has no figure for under 10 ms. BAV199LT1G: at most 1.1 V at 50 mA and 1.25 V at 150 mA;
-    # its 2.0 A row prints "1.0 ms" twice, read as 1 us (Diodes Inc. and Infineon give 4.0 and 4.5 A there)
-    assert (over - 0.3) / 1.6 > 4 * 0.6
-    slope = (1.25 - 1.10) / 0.10
-    peak = (over - (1.10 - 0.05 * slope)) / slope
-    assert 2.1 < peak < 2.3 and peak ** 2 * slope * c / 2 < 2.0 ** 2 * 1e-6 * 0.7      # A2s, the pulse decaying in 1.05 us
-    # U13 behind 1k: 20 mA is its input clamp's limit. Without D59 or D60 at all, and with a 24 V supply on J5
-    assert (over - 0.5) / val["R401"] < 0.005 and (24 - 5.5) / val["R401"] < 0.020
-    # the levels: pressed, with both pull-downs and the 1k; at rest, with D59's leakage; and a 50 ohm terminator as the cap
+    # a line that rings can put twice that on the capacitor: 13.6 V, on 16 V parts. U13 behind 1k: 20 mA is its input
+    # clamp's limit. No clamp diode at J5, so nothing ties the jack to +5V
+    peak = 5.0 + 2 * over
+    assert 13.4 < peak < 13.7 < 16
+    low = val["R401"] * 0.99
+    assert 0.007 < (peak - 4.75 - 0.5) / low < 0.009
+    # a 24 V supply plugged into J5 by mistake: U13 survives (under 20 mA), the 16 V capacitors are over their rating
+    assert (24 - 4.75 - 0.5) / low < 0.020 and 24 > 16
+    # the levels: pressed, with both pull-downs and the 1k; at rest, with U13's leakage; and a 50 ohm terminator as the cap
     up, down = val["R380"], 1 / (1 / val["R24"] + 1 / val["R382"])
     assert 4.75 * down / (up + down) - (rpm.VTP_HCT14[1] + 0.75) > 1.0
-    assert (80e-9 + 1e-6) * (val["R24"] + val["R401"]) < rpm.VTM_HCT14[0] / 2
+    assert 1e-6 * (val["R24"] + val["R401"]) < rpm.VTM_HCT14[0] / 2
     assert 5.25 * 50 / (50 + val["R381"]) < 0.12
     # RWD_BTN is pulled down on the board, not at the remote: a shield off ground moves only the common
     assert rpm.VTP_HCT14[0] + 0.35 > 1.5                    # its volts before it even reads as not at rest
@@ -904,7 +904,11 @@ def test_small_resistors_of_5h(params):
     """M3 to M5: edges into gates (500 ns at 4.5 V, 10 to 90 %), U72's load, and D56's low level into U10."""
     val = {ref: x for ref, (x, _t) in rpm.VALUES_5H.items()}
     assert 2.2 * val["R383"] * rpm.C_OR < 500e-9 < 2.2 * val["R390"] * rpm.C_CLAMP      # the second is a known exception:
-    # LOCK2_CLR_N rises in 1.3 us, into a clear, with U128's clock still; U102 cannot sink a stiffer R390
+    # LOCK2_CLR_N rises in 1.3 us, into a clear, with U128's clock still; U102 cannot sink a stiffer R390.
+    # So is RWD_DLVR_TX2's fall, into U10: 44 ns/V at 30 pF, where AHCT541 asks for 20. A few ns of chatter as the
+    # light ends, far under the Juicer's 55 us filter
+    slope = 1e9 * val["R389"] * rpm.C_CLAMP * math.log(2.0 / 0.8) / (2.0 - 0.8)
+    assert 40 < slope < 60
     assert 5.25 * (1 / rpm.VALUES_5H["R377"][0] + 1 / 13e3) / 0.99 * 1e3 > params["reward_enable"]["lm339b_isink_at_vol_ma"] / 2
     assert (5.25 - 0.35) / val["R385"] < 8e-3               # U72, AHCT541
     ma = (5.25 - 0.4) / val["R389"] * 1e3
@@ -1368,24 +1372,30 @@ def test_press_after_a_dip_fires_without_the_timers_reset(params):
         _check_press_after_a_dip(params, NO_ENABLE_RESET)
 
 
-def _check_power_up(params, circuit=None):
-    """B1, B3: +5V from 0 V with RWD_CMD high and the button held, slow and fast, every state random as the logic wakes:
-    no light, and no sequence once the enable first releases. 5h's latch can wake set, in about 1 power-up in 50: a
-    pulse on RWD_BTN_PULSE while +5V is still rising, with U104 off, which the enable then ends."""
-    for seed, ms in itertools.product(range(40), (0.1, 1.0, 20.0)):
+def _check_power_up(params, circuit=None) -> int:
+    """B1, B3: +5V from 0 V with RWD_CMD high, the button held or not, slow and fast, every state random as the logic
+    wakes: no light, and no sequence once the enable first releases. 5h's latch can wake set on a ramp of 1 ms or
+    slower: a pulse on RWD_BTN_PULSE, and so on RWD_DLVR and its recorded copies, while U104 is off. It ends before the
+    enable releases. Returns how many power-ups did that."""
+    woke = 0
+    for held, seed, ms in itertools.product((True, False), range(40), (0.1, 1.0, 20.0)):
         r = _rig(circuit, seed=seed, params=params, settle_ms=800.0)
         r.at(0, r.en.dip, {"+5V": rpm.dip_wave(5.0, 0.0, 50.0, 2000.0, 5.0 / ms)})
         r.at(1, r.en.set_cmd, 1)                            # while the board is off
-        r.at(1, r.c.press)
+        if held:
+            r.at(1, r.c.press)
         r.run(6000)
         assert not r.lights(), f"seed {seed}: lit at power-up ({ms} ms ramp)"
         assert not r.j.request_from and not r.e.v["SEQ_RUN"]
         released = r.e.edges("RWD_EN_OK")[-1]
-        assert released > r.t0 and all(b < released for _a, b in r.button_pulses()), f"seed {seed}: a button command at power-up"
+        late = [b for _a, b in r.button_pulses() if b >= released]
+        assert released > r.t0 and not late, f"seed {seed}: a button command at power-up"
+        woke += bool(r.button_pulses())
+    return woke
 
 
 def test_power_up(params):
-    _check_power_up(params)
+    assert _check_power_up(params) > 0
 
 
 def test_power_up_fires_on_todays_circuit(params):

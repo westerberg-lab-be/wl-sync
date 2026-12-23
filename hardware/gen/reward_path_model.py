@@ -150,10 +150,7 @@ CIRCUIT_5H: dict[str, tuple[str, dict[str, str]]] = _moved(CIRCUIT, {
     "C293": ("C", {"1": "RWD_REM_COM", "2": "DGND"}),
     "D54": ("BAV70", {"1": "RWD_BTN_COM", "2": "RWD_REM_COM", "3": "BTN_COM_OR"}),
     "R382": ("R", {"1": "BTN_COM_OR", "2": "DGND"}), "C297": ("C", {"1": "BTN_COM_OR", "2": "DGND"}),
-    # J5's centres: a clamp at each, and 1k into U13, for a charged cable (test_lead_figures). BAV199, not BAT54S:
-    # a charged cable's pulse is over the 0.6 A a BAT54S is rated for. Pin 2 is +5V here; on D56 and D57 it stays open
-    "D59": ("BAV199", {"1": "DGND", "2": "+5V", "3": "RWD_BTN"}),
-    "D60": ("BAV199", {"1": "DGND", "2": "+5V", "3": "RWD_REM_COM"}),
+    # 1k into U13, for a charged cable on J5 (test_lead_figures). No clamp: it would tie an outside jack to +5V
     "R401": ("R", {"1": "RWD_BTN", "2": "BTN_NO_IN"}), "R402": ("R", {"1": "BTN_COM_OR", "2": "BTN_COM_IN"}),
     # the latch: set with both high, cleared with both low, else it holds
     "U126": ("SN74HCT14", {"1": "BTN_NO_N", "2": "BTN_NO_B", "3": "BTN_COM_N", "4": "BTN_COM_B",
@@ -359,8 +356,7 @@ def faults(circuit: dict) -> list[tuple]:
     """Every single fault: ("net", net, level), ("pin", "U1.2", level), ("part", name), ("package", ref,
     level: all its outputs), ("enable", name), and for 5h ("lead", name) and ("mcu", U78's pin, level it is held at).
     U13 pin 11 (and pin 1 on the first circuit, U126 pin 11 on 5h's) are RC inputs: open, they are their output's net stuck."""
-    rc = {("U13", "11")} | ({("D54", "1"), ("D54", "2"), ("D58", "1"), ("D58", "2"), ("U126", "11"),
-                               ("D59", "3"), ("D60", "3")} if "U126" in circuit else {("U13", "1")})
+    rc = {("U13", "11")} | ({("D54", "1"), ("D54", "2"), ("D58", "1"), ("D58", "2"), ("U126", "11")} if "U126" in circuit else {("U13", "1")})
     logic = {p[k] for ref, (t, p) in circuit.items() if t in OUTPUTS for k in (*OUTPUTS[t], *INPUTS[t])
              if k in p and (ref, k) not in rc} - {"LIT2_RC"}
     nets = sorted(logic - {"+5V", "DGND"}) + ["U104_ON"]
@@ -617,8 +613,6 @@ class Circuit:
 
     def _bat54s(self, ref, pins):
         """One diode of the pair, from a node its resistor feeds down to pin 3: the node is low if either is."""
-        if pins["1"] == "DGND":
-            return                                          # D59, D60: clamps, at rest
         node, r = pins["1"], self.on_net(pins["1"], "R")
         src = next(n for n in self.c[r][1].values() if n != node)
         self.gate(f"{ref}.1", [src, pins["3"]], node, lambda a, b: a & b, (0.003, 1.2e6 * self.val[r][0] * C_CLAMP))
@@ -913,7 +907,6 @@ class Contacts:
         self.g = {n: 1 / value(circ.on_net(net, "R", far[n])) for n, net in self.NETS.items()}      # A's is the pull-down
         vp, vm = k.at("vtp_btn", *VTP_HCT14), k.at("vtm_btn", *VTM_HCT14)
         self.vp, self.vm, self.drop = vp, min(vm, vp - 0.4), k.at("vf_btn", 0.35, 0.75)     # BAV70 at up to 0.2 mA [eng. judgment]
-        self.leak = k.at("ileak_d59", 0.0, 80e-9)           # D59, from +5V: 80 nA at 75 V and 150 C (BAV199LT1/D)
         self.travel = k.at("travel", 0.2, 2.0) * MS
         self.bounce = [k.at(f"bounce{i}", 0.0, 0.6) * MS for i in range(4)]
         self.v = dict.fromkeys("APRO", 0.0)
@@ -959,8 +952,7 @@ class Contacts:
             c = sum(self.cap[x] for x in nodes) + (self.cap["O"] if feeds else 0.0)
             up = sum(self.g[x] for x in nodes if x != "A")
             down = (self.g["A"] if "A" in nodes else 0.0) + (self.g["O"] if feeds and up else 0.0)
-            leak = self.leak if "A" in nodes else 0.0
-            self.sol[n] = (min(5.0, (5.0 * up + leak) / (up + down)), 1e6 * c / (up + down))
+            self.sol[n] = (5.0 * up / (up + down), 1e6 * c / (up + down))
             self.v[n] = sum(old[x] * self.cap[x] for x in nodes) / sum(self.cap[x] for x in nodes)  # joined, they share charge
         for n in "PR":
             if "D" + n not in self.cut and self.sol[n][0] > 1.0:
