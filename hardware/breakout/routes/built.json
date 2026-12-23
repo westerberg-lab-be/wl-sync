@@ -2,19 +2,19 @@
  "board": "breakout.kicad_pcb",
  "counts": {
   "copper drawings": 0,
-  "footprints": 740,
+  "footprints": 810,
   "other": 44,
-  "tracks": 956,
-  "vias": 256,
-  "zones": 36
+  "tracks": 0,
+  "vias": 0,
+  "zones": 24
  },
  "digests": {
   "copper drawings": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-  "footprints": "6e8671a14f9892a3a3735bb4084b807a8ec9ac53298268cf5e9fa20312a4fcf3",
-  "other": "ecdbab65780533f7364de0c2210d877e0487760081993e520a8d92578b1761cd",
-  "tracks": "cb7f5f4e123a3e5ccbc9579c4caae195462d0c53b2b2bbaec5112cb28129183a",
-  "vias": "1c383468545d4c284baee4f55cbe8f2ea5c71ac16355b3e03428ddb5484e4a96",
-  "zones": "de3ffbdb85f6cb607f7b3ab9727f230d7315a424313a72fa46eb630a7d46cd93"
+  "footprints": "50684ff22a95f084cf1767c8ffe3722f665831e53ddf08fcbb2a3600e64b7a9a",
+  "other": "798f4940396f39e289a0f35736d16caf74f2415e11d8769a121b97d63fd9b3cc",
+  "tracks": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "vias": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "zones": "ebadf1ff1a092d578e89a82a0869f43ce3ced2591410e20c2cfb18838fbe23f4"
  },
  "route_files": {
   "stage-02.json": "49867004cf8c1d1c35debd7f1ab9a47a25eb926ba15bcc786a370193cab6c764",
@@ -24,6 +24,6 @@
   "stage-06.json": "fc12a214fd798ffde660c2c280e16b3dca56732c4df3051d767c3ae712f10ab0"
  },
  "schema": "wl-sync-route-built",
- "through": 6,
+ "through": 0,
  "version": 1
 }

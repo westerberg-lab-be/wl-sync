@@ -190,7 +190,7 @@ label on a live input, so:
 
 | Port | Face | Hole | Label |
 |---|---|---|---|
-| J5B | front | lower | **spare** |
+| J5B | front | lower | **REMOTE COM** (the reward remote's common; "spare" until 2026-12-23, rulings 193 and 194) |
 | J17B | back | lower | **CAM FRAME EYE** (or equivalent — one exposure strobe per camera group) |
 | J6B | back | lower | **CAM FRAME BEH** |
 
@@ -566,7 +566,7 @@ upper hole; pad 3 = port B, the lower, per R11):
 | `J50` | `RHS_STIM_BNC` | spare (no net) | `INTAN_GND` |
 | `J43` | `INTAN_AO1` | `INTAN_AO2` | `INTAN_GND` |
 
-The other bodies' ports are §4's. Two spares now: `J5B` and `J50B`, both front.
+The other bodies' ports are §4's. Two spares then: `J5B` and `J50B`, both front; `J5B` is the remote's common since 2026-12-23.
 
 **Rev B task 6b, 2026-12-07 (the user's decision; ruling R15, rulings file ruling 93): `J5B`
 is no longer spare.** It is the **reward witness input**, wl-juicer's "reward delivered"
@@ -578,7 +578,8 @@ spare port is `J50B`. No hole, body or position changes.
 **Rev B three-sided Task 5h, 2026-12-23 (rulings 160 and 193):** the witness came off `J5B` with its move to fiber, and
 the port now carries the **remote reward button's common** (`RWD_REM_COM`). Label the upper hole **REWARD REMOTE, NO** and
 the lower **REWARD REMOTE, COM (cap if no remote)**. The front's button is now CIT `CH1NASS`: 16.0 mm hole, 17.85 mm
-bezel, 35.65 mm deep with its lugs. The depth, and the silkscreen's `J5B` label, are for the placement step to check.
+bezel, 35.65 mm deep with its lugs. Checked at placement (Task 11d, ruling 194): the depth is
+free (§S.2), and the board's label is "J5B REMOTE COM".
 
 ### R.2 Positions and windows
 
@@ -755,11 +756,20 @@ stands. The ST nuts are 16.3 mm apart, centre to centre (ruling 169 (a)).
 | IO Board ports | microSD 38.75, USB-C 52.0, USB3 67.0, Ethernet 86.0; HDMI1 112.0 and HDMI0 137.0 behind blank panel | from the IO Board as bracketed, after §6.5's four measurements | |
 | `DGND` LED window (`D42`, `D43`) | 164.0 to 171.0 | 0 to 8.0 | clear insert |
 | Pi power button | **185.0** | **15.0** | Ø16.0 +0.2/−0 (`[pi_power_button]`) |
-| `J4` | **213.0** | **15.0** | Ø16 |
+| `J4`, the reward button (CIT `CH1NASS`) | **213.0** | **15.0** | Ø16.0 |
+| `SW2`, the dose dial (Grayhill `26ASD45-01-1-AJS`, knob Keystone 8567) | **213.0** | **42.0** | Ø6.5 with two flats 5.3 apart (ruling 194) |
 
 The buttons are 28 mm apart, for rev B's unsourced M16 panel nuts (§R.2). At 15.0 mm up their
 18.00 mm bezels span 6 to 24 mm above the board. No BNC plate is on this panel, so they no
 longer have to clear 33.7 mm.
+
+**The dial and the longer button (Task 11d, 2026-12-23, ruling 194).** The knob's pointer sweeps a radius of
+9.15 mm: 8.85 mm from `J4`'s bezel, 20.75 from the power button's, 17.85 from the booth edge. The dial's body
+clears `J4`'s nut by 6.6 mm. Its figures 1 to 8 stand on a radius of about 12.5 mm at 45 degrees, the gap
+between 8 and 1 straight down, so the lid's underside must be at least 57 mm above the board's top. The button
+reaches 32.65 mm behind the panel, lugs included, and 40 mm is free for it with its leads: under it, from y 204
+to 222, stand only `H6`'s screw, `C228`, `C229` and other low parts, and `J4`'s wires (x 27.5 to 32.5) and
+`SW2`'s (x 9 to 16.6) rise at y 196, 9 mm beside its body. Fit `H6`'s screw before the button.
 
 ### S.3 The G-10 windows at `J58` and `J59`
 

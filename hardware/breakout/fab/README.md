@@ -499,7 +499,7 @@ no components (S-4):
   strokes (the italic "lab"'s hairlines, away from their tapered tips) are 0.19 mm and its
   narrowest gaps (the notches where two italic strokes meet) 0.17 mm, over PCBWay's 0.15 mm
   least line; the open circle's ring is 0.75 mm.
-- **The caption** `wl-sync breakout`, lower case like the wordmark, KiCad's stroke font,
+- **The caption** `wl-xtick breakout` (the user, 2026-12-23; `wl-sync breakout` before), lower case like the wordmark, KiCad's stroke font,
   2.5 mm, 0.375 mm stroke, one clear space under the lockup, its left edge on the
   wordmark's.
 - **Where (rev B, task 6)**: the art box is board x 278.1 to 412.0, y 104.0 to 133.5

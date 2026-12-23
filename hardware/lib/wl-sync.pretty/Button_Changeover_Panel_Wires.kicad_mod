@@ -13,7 +13,7 @@
 		(effects (font (size 1 1) (thickness 0.15)))
 	)
 	(fp_text value "Button_Changeover_Panel_Wires"
-		(at 2.54 2.6 0)
+		(at 2.54 4.4 0)
 		(layer "F.Fab")
 		(effects (font (size 1 1) (thickness 0.15)))
 	)
@@ -36,8 +36,8 @@
 		(layers "*.Cu" "*.Mask")
 		(remove_unused_layers no)
 	)
-	(fp_text user "G"
-		(at 2.54 -2.2 0)
+	(fp_text user "GND"
+		(at 2.54 2.2 0)
 		(layer "F.SilkS")
 		(effects (font (size 1 1) (thickness 0.15)))
 	)
@@ -48,7 +48,7 @@
 		(layers "*.Cu" "*.Mask")
 		(remove_unused_layers no)
 	)
-	(fp_text user "C"
+	(fp_text user "COM"
 		(at 5.08 -2.2 0)
 		(layer "F.SilkS")
 		(effects (font (size 1 1) (thickness 0.15)))
@@ -62,14 +62,14 @@
 	)
 	(fp_rect
 		(start -1.4 -3.1)
-		(end 6.48 1.4)
+		(end 6.8 3.1)
 		(stroke (width 0.12) (type solid))
 		(fill no)
 		(layer "F.SilkS")
 	)
 	(fp_rect
 		(start -1.65 -3.35)
-		(end 6.73 1.65)
+		(end 7.05 3.35)
 		(stroke (width 0.05) (type solid))
 		(fill no)
 		(layer "F.CrtYd")

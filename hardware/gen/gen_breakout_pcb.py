@@ -518,7 +518,7 @@ EXIT_BOT_DY, EXIT_TURN_PITCH, EXIT_VIA_R, PAD_HH = 0.6, 0.8, 0.3, 0.225   # s11'
 EXIT_SOUTH = round(EXIT_BOT_DY - PAD_HH + 3 * EXIT_TURN_PITCH + EXIT_VIA_R, 3)
 EXIT_STRIP_PAIRS = ("U8", "U9")
 PAIR_FOOTPRINT = "Package_SO:Texas_PW0020A_TSSOP-20_4.4x6.5mm_P0.65mm"
-J4_FOOTPRINT = "Button_Switch_THT:SW_PUSH-12mm"
+J4_FOOTPRINT = "wl-sync:Button_Changeover_Panel_Wires"
 PAIR_LATE_CAPS = ("C27",)
 
 
@@ -679,12 +679,12 @@ BARRIER_TEXT = [
 ]
 
 # M-20: the board's port labels match the panel's (panel-elevations.md §4, §S). The ports whose
-# labels differ from their body's use: the lower holes (port B, pad 3) of J5 and J17 (rack,
-# spares since the witness and the camera frame times arrive on fiber) and J50 (rack, rev B's
-# spare). Each label is behind its body, right of its reference text. They are reserved before pass 3, so no part is put
+# labels differ from their body's use: the lower holes (port B, pad 3) of J5 (rack, the remote
+# reward button's common since ruling 193), J17 (rack, a spare since the camera frame times
+# arrive on fiber) and J50 (rack, rev B's spare). Each label is behind its body, right of its reference text. They are reserved before pass 3, so no part is put
 # on them. (text, centre, height)
 PORT_LABELS = [
-    ("J5B spare", (PANEL_CENTRES["J5"] + 6.5, 17.6), 0.8),
+    ("J5B REMOTE COM", (PANEL_CENTRES["J5"] + 7.25, 17.6), 0.8),
     ("J17B spare", (PANEL_CENTRES["J17"] + 6.5, 17.6), 0.8),
     ("J50B spare", (PANEL_CENTRES["J50"] + 6.5, 17.6), 0.8),
 ]
@@ -715,7 +715,7 @@ LOCKUP_SVG = OUT / "art" / "westerberg-lab-domain-black.svg"
 LOCKUP_SCALE = 0.2
 LOCKUP_AT = (177.3, 160.4)
 LOCKUP_TOL_MM = 0.005           # chord error of the flattened curves on the board
-CAPTION = "wl-sync breakout"
+CAPTION = "wl-xtick breakout"
 CAPTION_SIZE = 2.5
 
 # The CM5 IO Board (floorplan §6.3, §6.6, §R.1): outline, and its two inboard standoff holes.
@@ -833,6 +833,13 @@ OWNER_OVERRIDE: dict[str, list[str]] = {
     # ruling 181 (l): anchored, so named here for check 10 (rule 4 gave them the same owners)
     "C242": ["U109"], "C243": ["U109"], "C245": ["U110"], "C246": ["U110"],
     "C248": ["U111"], "C249": ["U111"], "C251": ["U112"], "C252": ["U112"],
+    # Task 11d (ruling 194): the reward sequencer's capacitors, placed by REWARD_BLOCK and so
+    # named here for check 10. C285 to C290 are U120 to U125's 100 nF, in the ICs' order, and
+    # C298 to C301 those of U126 to U129.
+    **{f"C{285 + i}": [f"U{120 + i}"] for i in range(6)},
+    **{f"C{298 + i}": [f"U{126 + i}"] for i in range(4)},
+    "C282": ["U123"], "C283": ["U124"], "C296": ["U129"], "C284": ["U13"], "C291": ["U69"],
+    "C294": ["U69"], "C295": ["U126"], "C292": ["U13"], "C293": ["U13"], "C297": ["U13"],
 }
 
 GROUND_NETS = set(chk.GROUND_NETS)
@@ -2220,7 +2227,13 @@ def build(net_path: Path = NET_PATH, contract_path: Path = CONTRACT_PATH):
     # buffers; that field is kept for them, so no other part of pass 3 is put in it
     field = chain_field(pl)
     pl._reserve(field, "the clamp chain's field")
-    todo = sorted((r for r in comps if r not in pl.at), key=_natural_key)
+    # task 11d: the reward sequencer waits for place_reward; the three capacitors that grew
+    # go down here at their old size
+    held = set(REWARD_BLOCK) - set(REWARD_RESIZED)
+    real = {r: comps[r]["lib_id"] for r in REWARD_RESIZED}
+    for r, old in REWARD_RESIZED.items():
+        comps[r]["lib_id"] = old
+    todo = sorted((r for r in comps if r not in pl.at and r not in held), key=_natural_key)
     left = _pass3(pl, [r for r in todo if r.startswith("C") and r not in PAIR_LATE_CAPS],
                   partial=True)
     band = pair_band(pl)
@@ -2237,6 +2250,9 @@ def build(net_path: Path = NET_PATH, contract_path: Path = CONTRACT_PATH):
     reseat_k19_k22(pl, contract["nets"])     # task 11c: K-19's and K-22's resistors
     place_blocks(pl)        # task 11c: the filter blocks, by hand
     settle(pl)              # ruling 181 (l)
+    for r, lib in real.items():
+        comps[r]["lib_id"] = lib
+    place_reward(pl)        # task 11d: the reward sequencer, by hand
 
     # --- the board ----------------------------------------------------------
     b = Board(project="breakout", width=BOARD_W, height=BOARD_H,
@@ -2418,7 +2434,7 @@ FILTER_BLOCKS: dict[str, tuple] = {
     "R362": (254.55, 168.45, 180, (254.65, 166.95), {'1': 'A_LEVER_SKN', '2': 'A_LEVER_SKP'}),
     "C276": (258.0, 167.35, 0, (261.4, 167.75), {'1': 'A_LEVER_SKN', '2': 'A_LEVER'}),
     "C277": (251.3, 168.45, 180, (254.5, 164.25), {'1': 'A_LEVER_SKP', '2': 'AGND'}),
-    # U77 (A_MIC2): the feedback capacitor between R272 and R273
+    # U77 (A_MIC2): the feedback capacitor, south of R272 and R273
     "C169": (283.25, 172.5, 0, (283.25, 174.03), {'1': 'A_MIC2_SKN', '2': 'A_MIC2'}),
     # U82's inputs: AADC_R_F at C205, AADC_L_F at C203
     "R295": (240.0, 135.5, 180, (240.0, 132.4), {'1': 'AADC_R_AMP', '2': 'AADC_R_F'}),
@@ -2442,49 +2458,58 @@ BLOCK_TEXTS: dict[str, tuple] = {
 }
 
 
-def block_faults(at: dict, pin_nets: dict) -> list[str]:
-    """What is not as FILTER_BLOCKS was planned: a part of BLOCK_PLANNED_AT elsewhere, or a
-    block part whose pads are on other nets. [] when all is as planned."""
+def block_faults(at: dict, pin_nets: dict, planned: dict | None = None,
+                 table: dict | None = None) -> list[str]:
+    """What is not as a hand table (FILTER_BLOCKS, or `table` with its `planned`) was planned:
+    a neighbour elsewhere, or a part whose pads are on other nets (a table entry whose nets
+    are None is not compared). [] when all is as planned."""
+    planned = BLOCK_PLANNED_AT if planned is None else planned
+    table = FILTER_BLOCKS if table is None else table
     out = []
-    for ref, want in BLOCK_PLANNED_AT.items():
+    for ref, want in planned.items():
         got = at.get(ref)
         if got is None or any(abs(a - b) > 1e-6 for a, b in zip(got, want)):
-            out.append(f"{ref} is at {got}, and the filter blocks were planned with it at {want}")
-    for ref, (_x, _y, _r, _text, nets) in FILTER_BLOCKS.items():
-        if pin_nets.get(ref) != nets:
+            out.append(f"{ref} is at {got}, and the hand table was planned with it at {want}")
+    for ref, (_x, _y, _r, _text, nets) in table.items():
+        if nets is not None and pin_nets.get(ref) != nets:
             out.append(f"{ref}'s pads are on {pin_nets.get(ref)}, planned on {nets}")
     return out
 
 
-def place_blocks(pl) -> list[str]:
-    """Take every FILTER_BLOCKS part up and put each, and its text, where the table says;
-    move the texts BLOCK_TEXTS names from where they were to where it says. Asserts the
-    arrangement (block_faults), each text it moves still where it was, each courtyard
-    COURTYARD_GAP_MM from every other courtyard and text and inside its region, and each text
-    clear of every courtyard and text and inside its part's region. Returns the parts placed."""
-    faults = block_faults({r: pl.at.get(r) for r in BLOCK_PLANNED_AT},
-                          {r: pl.pin_nets.get(r) for r in FILTER_BLOCKS})
-    assert not faults, "the filter blocks (task 11c): " + "; ".join(faults)
-    pl.take_up(list(FILTER_BLOCKS))
-    bad = []
-    for t, (was, _is) in BLOCK_TEXTS.items():
-        if math.dist(pl.label_at[t], was) > 0.01:
-            bad.append(f"{t}'s text is at {pl.label_at[t]}, and the blocks were planned with it at {was}")
-    assert not bad, "the filter blocks (task 11c): " + "; ".join(bad)
-    pl._unreserve([t + " label" for t in BLOCK_TEXTS])
-    for ref, (x, y, rot, _text, _nets) in FILTER_BLOCKS.items():
+def text_faults(label_at: dict, texts: dict) -> list[str]:
+    """The texts a hand table moves ({ref: (was, now)}) that are not where they were."""
+    return [f"{t}'s text is at {label_at.get(t)}, and the hand table was planned with it at {was}"
+            for t, (was, _now) in texts.items()
+            if t not in label_at or math.dist(label_at[t], was) > 0.01]
+
+
+def place_table(pl, what: str, table: dict, planned: dict, moved_texts: dict) -> list[str]:
+    """Take every part of `table` that is already placed up and put each, and its text, where
+    the table says; move the texts `moved_texts` names from where they were to where it says.
+    Asserts the arrangement (block_faults), each text it moves still where it was, each
+    courtyard COURTYARD_GAP_MM from every other courtyard and text and inside its region, and
+    each text clear of every courtyard and text and inside its part's region. Returns the
+    parts placed."""
+    bad = block_faults({r: pl.at.get(r) for r in planned}, {r: pl.pin_nets.get(r) for r in table},
+                       planned, table)
+    assert not bad, f"{what}: " + "; ".join(bad)
+    pl.take_up([r for r in table if r in pl.at])
+    bad = text_faults(pl.label_at, moved_texts)
+    assert not bad, f"{what}: " + "; ".join(bad)
+    pl._unreserve([t + " label" for t in moved_texts])
+    for ref, (x, y, rot, _text, _nets) in table.items():
         box = placed_box(pl.comps[ref]["lib_id"], x, y, rot)
         hit = pl._hit(box, COURTYARD_GAP_MM)
         if hit is not None:
-            bad.append(f"{ref}: its block place ({x}, {y}, {rot}) lands on {hit}")
+            bad.append(f"{ref}: its place ({x}, {y}, {rot}) lands on {hit}")
         if not any(chk.box_in_box(box, r) for r in ALLOWED[pl.dom["home"][ref]]):
-            bad.append(f"{ref}: its block place ({x}, {y}, {rot}) is outside its region")
+            bad.append(f"{ref}: its place ({x}, {y}, {rot}) is outside its region")
         pl.at[ref] = (x, y, rot)
         pl.boxes[ref] = box
         pl.pads[ref] = placed_pads(pl.comps[ref]["lib_id"], x, y, rot)
         pl._reserve(box, ref)
-    texts = {r: v[3] for r, v in FILTER_BLOCKS.items()}
-    texts.update({t: now for t, (_was, now) in BLOCK_TEXTS.items()})
+    texts = {r: v[3] for r, v in table.items()}
+    texts.update({t: now for t, (_was, now) in moved_texts.items()})
     for t, pos in texts.items():
         w, h = label_size(t)
         lb = (pos[0] - w / 2, pos[1] - h / 2, pos[0] + w / 2, pos[1] + h / 2)
@@ -2493,10 +2518,164 @@ def place_blocks(pl) -> list[str]:
             bad.append(f"{t}: its text at {pos} lands on {pl._hit(lb, 0.0, courtyard=False)}")
         pl.label_at[t] = pos
         pl._reserve(lb, t + " label")
-    assert not bad, "the filter blocks (task 11c): " + "; ".join(bad)
-    return list(FILTER_BLOCKS)
+    assert not bad, f"{what}: " + "; ".join(bad)
+    return list(table)
 
 
+def place_blocks(pl) -> list[str]:
+    """The filter blocks (task 11c), by place_table."""
+    return place_table(pl, "the filter blocks (task 11c)", FILTER_BLOCKS, BLOCK_PLANNED_AT, BLOCK_TEXTS)
+
+
+# Task 11d (ruling 194): THE REWARD SEQUENCER, BY HAND, after pass 3 as the filter blocks are, so
+# that no other part re-flows. Same entry form; an IC's nets are None (test_reward_path.py's
+# test_board_is_the_model holds the ICs' pins).
+#   Ten ICs in two columns west of J7 and a row north of it. Their order and turns are the
+#   shortest links with few crossings that a search over the places found (task-11d-report.md),
+#   with two places fixed first: U126 beside C295, the film capacitor on its pin 11, which is
+#   too tall for the ground under the IO Board; and the corner north and east of U13 for the
+#   button inputs, so that the two wires from outside meet nothing else.
+#   Each timer's R, C, R stand in a row of three at its pins 1 to 3, in pin order, their
+#   oscillator pads in one line on the far side: nothing crosses.
+REWARD_PLANNED_AT: dict[str, tuple] = {
+    "J4": J4_ANCHOR, "U10": (131.0, 68.0, 0), "U12": (106.0, 132.0, 0), "U13": (106.0, 108.0, 0),
+    "U69": (106.0, 120.0, 0), "U102": (84.0, 212.0, 0), "U104": (98.0, 213.0, 0),
+    "U90": (224.0, 197.0, 0), "C31": (108.5, 101.5, 90),
+    "R25": (91.5, 133.0, 0), "R119": (113.0, 85.5, 0),
+    "U70": (122.0, 107.0, 0), "U71": (122.0, 94.0, 0), "C30": (109.25, 126.25, 0),
+    "C153": (125.0, 62.75, 90), "R325": (135.75, 58.25, 90), "U78": (212.0, 195.0, 0),
+    "R348": (215.5, 179.75, 180), "R330": (87.0, 219.5, 270),
+    "R331": (89.5, 212.0, 180), "R332": (89.5, 213.75, 0), "C236": (94.0, 214.0, 180),
+    "C222": (224.5, 203.25, 0), "C176": (215.25, 203.0, 0), "D51": (228.25, 206.0, 90),
+    "D52": (221.5, 209.25, 90),
+}
+REWARD_BLOCK: dict[str, tuple] = {
+    # the press latch, its inverters and the second lockout, north of J7: U126 with U13's outputs,
+    # U128 beside it, U127 below. U126 stands off the IO Board (x 0 to 90) because C295 needs that
+    "U126": (96.5, 91.0, 0, (99.0, 96.2), None),
+    "C298": (98.7, 85.4, 180, (95.2, 85.4), {'1': '+5V', '2': 'DGND'}),
+    "U127": (89.25, 102.2, 180, (83.3, 105.9), None),
+    "C299": (86.4, 107.8, 0, (83.1, 108.4), {'1': '+5V', '2': 'DGND'}),
+    "U128": (84.0, 91.0, 0, (78.3, 91.0), None),
+    "C300": (86.2, 85.4, 180, (82.7, 85.4), {'1': '+5V', '2': 'DGND'}),
+    "R390": (90.25, 90.8, 180, (90.25, 92.2), {'1': 'EN_OK2', '2': 'LOCK2_CLR_N'}),
+    "D57": (90.25, 88.0, 0, (90.25, 85.6),
+            {'1': 'LOCK2_CLR_N', '2': 'unconnected-(D57-K-Pad2)', '3': 'RWD_EN_OK'}),
+    "R399": (90.0, 94.3, 0, (90.0, 95.8), {'1': 'RWD_LOCK2_Q', '2': 'MCU_LOCK'}),
+    # the second lit timer's RC at U126 pin 11: the bleed, the diode, the film capacitor (5.7 mm
+    # tall, so east of the IO Board), in that order along the node
+    "R386": (102.65, 87.4, 180, (102.65, 86.0), {'1': 'LIT2_RC', '2': 'DGND'}),
+    "D58": (102.65, 90.2, 0, (102.65, 92.6), {'1': 'LIT2_CHG', '2': 'LIT2_CHG', '3': 'LIT2_RC'}),
+    "C295": (111.4, 90.75, 0, (107.6, 86.05), {'1': 'LIT2_RC', '2': 'DGND'}),
+    "R385": (102.65, 84.6, 180, (102.65, 83.2), {'1': 'WIT_DARK2', '2': 'LIT2_CHG'}),
+    # the button inputs, at U13 pins 1 and 13 (C29 and R24 held where they stood): each wire's pull-up and capacitor, the diode OR,
+    # then the OR's load, its capacitor and the series resistor in a column toward pin 13
+    "C29": (103.5, 101.5, 90, (103.5, 99.25), {'1': 'RWD_BTN', '2': 'DGND'}),
+    "R24": (106.0, 100.25, 90, (106.0, 98.0), {'1': 'RWD_BTN', '2': 'DGND'}),
+    "R401": (100.85, 104.8, 270, (99.1, 97.6), {'1': 'RWD_BTN', '2': 'BTN_NO_IN'}),
+    "C292": (102.8, 96.0, 0, (102.75, 97.6), {'1': 'RWD_BTN_COM', '2': 'DGND'}),
+    "R380": (107.8, 96.0, 0, (109.25, 97.6), {'1': '+5V', '2': 'RWD_BTN_COM'}),
+    "C293": (116.2, 95.9, 0, (112.7, 95.9), {'1': 'RWD_REM_COM', '2': 'DGND'}),
+    "R381": (116.2, 97.8, 0, (112.9, 97.4), {'1': '+5V', '2': 'RWD_REM_COM'}),
+    "D61": (115.4, 102.0, 180, (115.6, 99.4),
+            {'1': 'RWD_BTN_COM', '2': 'RWD_REM_COM', '3': 'BTN_COM_OR'}),
+    "C297": (111.7, 100.3, 180, (111.9, 98.9), {'1': 'BTN_COM_OR', '2': 'DGND'}),
+    "R382": (111.7, 103.1, 180, (111.6, 101.7), {'1': 'BTN_COM_OR', '2': 'DGND'}),
+    "R402": (111.7, 105.0, 180, (115.1, 105.0), {'1': 'BTN_COM_OR', '2': 'BTN_COM_IN'}),
+    # U13 pin 11: the lit delay's RC; pin 9: the first ready line's 100k
+    "C284": (111.5, 107.3, 0, (114.9, 107.3), {'1': 'SEQ_LIT_RC', '2': 'DGND'}),
+    "R373": (111.5, 109.1, 180, (114.9, 109.1), {'1': 'SEQ_LIT_N', '2': 'SEQ_LIT_RC'}),
+    "R391": (111.5, 110.85, 0, (114.9, 110.85), {'1': 'SEQ_LIT_OK', '2': 'MCU_LIT'}),
+    # the two flip-flops of U120 and the gates U122, in the column west of J7
+    "U122": (89.25, 114.4, 0, (83.7, 114.4), None),
+    "C287": (91.4, 108.8, 180, (89.75, 107.4), {'1': '+5V', '2': 'DGND'}),
+    "R398": (83.75, 110.6, 180, (80.3, 110.6), {'1': 'RWD_LOCK_Q', '2': 'MCU_LOCK'}),
+    "U120": (89.25, 126.0, 0, (83.7, 126.0), None),
+    "C285": (91.4, 120.4, 180, (87.9, 120.4), {'1': '+5V', '2': 'DGND'}),
+    # the lit timer: R, C, R at pins 1, 2, 3
+    "U123": (89.25, 138.6, 0, (83.7, 141.1), None),
+    "C288": (88.0, 133.0, 180, (84.6, 132.6), {'1': '+5V', '2': 'DGND'}),
+    "R369": (83.75, 134.35, 180, (80.4, 134.35), {'1': 'LIT_RTC', '2': 'LIT_OSC'}),
+    "C282": (83.75, 136.06, 180, (80.4, 136.06), {'1': 'LIT_CTC', '2': 'LIT_OSC'}),
+    "R370": (83.75, 137.77, 180, (80.4, 137.77), {'1': 'LIT_RS', '2': 'LIT_OSC'}),
+    # the dark timer, the same; its two outputs' 100k; the wait's diodes between it and U127
+    "U129": (74.5, 102.2, 0, (74.5, 107.4), None),
+    "C301": (77.2, 96.6, 180, (80.7, 96.4), {'1': '+5V', '2': 'DGND'}),
+    "R387": (69.0, 97.95, 180, (65.65, 97.95), {'1': 'DARK_RTC', '2': 'DARK_OSC'}),
+    "C296": (69.0, 99.66, 180, (65.65, 99.66), {'1': 'DARK_CTC', '2': 'DARK_OSC'}),
+    "R388": (69.0, 101.37, 180, (65.65, 101.37), {'1': 'DARK_RS', '2': 'DARK_OSC'}),
+    "R393": (69.0, 104.74, 180, (65.65, 104.74), {'1': 'LIT2', '2': 'MCU_LIT2'}),
+    "R396": (79.93, 105.6, 0, (80.05, 107.1), {'1': 'DARK_LONG', '2': 'MCU_SEQ'}),
+    "D55": (83.3, 100.0, 0, (83.3, 97.7), {'1': 'LIT2_N', '2': 'SEQ_RUN_N', '3': 'SEQ_WAIT'}),
+    "R383": (83.3, 102.9, 180, (83.3, 104.4), {'1': 'SEQ_WAIT', '2': 'DGND'}),
+    # the budget counter, and its one-shot's RC at U69 pin 7
+    "U125": (74.5, 113.3, 180, (68.9, 113.3), None),
+    "C290": (71.5, 119.5, 0, (68.0, 119.5), {'1': '+5V', '2': 'DGND'}),
+    "R379": (100.85, 120.78, 270, (101.2, 114.1), {'1': '+5V', '2': 'BGT_RCEXT'}),
+    "C291": (100.85, 124.0, 270, (101.2, 126.5), {'1': 'BGT_RCEXT', '2': 'DGND'}),
+    # the step timer, as the other two
+    "U124": (74.5, 126.0, 0, (74.5, 131.2), None),
+    "C289": (77.2, 120.3, 180, (80.7, 120.3), {'1': '+5V', '2': 'DGND'}),
+    "R371": (69.0, 121.75, 180, (65.65, 121.75), {'1': 'STEP_RTC', '2': 'STEP_OSC'}),
+    "C283": (69.0, 123.46, 180, (65.65, 123.46), {'1': 'STEP_CTC', '2': 'STEP_OSC'}),
+    "R372": (69.0, 125.17, 180, (65.65, 125.17), {'1': 'STEP_RS', '2': 'STEP_OSC'}),
+    # the dose counter; the dial's pull-ups in the order of its pins 10, 1, 15; SEQ_RUN's 100k
+    "U121": (74.5, 138.6, 180, (68.9, 138.15), None),
+    "C286": (72.0, 144.9, 0, (68.6, 144.9), {'1': '+5V', '2': 'DGND'}),
+    "R376": (69.0, 134.9, 0, (65.65, 134.9), {'1': '+5V', '2': 'DOSE_4'}),
+    "R395": (69.0, 136.7, 180, (65.65, 136.7), {'1': 'SEQ_RUN', '2': 'MCU_SEQ'}),
+    "R375": (69.0, 139.6, 0, (65.65, 139.6), {'1': '+5V', '2': 'DOSE_2'}),
+    "R374": (69.0, 141.4, 0, (65.65, 141.4), {'1': '+5V', '2': 'DOSE_1'}),
+    # U69 pin 9: SEQ_RUN's delay
+    "R384": (111.5, 122.0, 180, (114.9, 123.2), {'1': 'SEQ_RUN', '2': 'SEQ_RUN_DLY'}),
+    "C294": (111.5, 123.8, 0, (114.9, 124.7), {'1': 'SEQ_RUN_DLY', '2': 'DGND'}),
+    # U10 pin 5: the command's series resistor and the second lockout's diode
+    "D56": (129.9, 56.9, 0, (129.9, 54.45),
+            {'1': 'RWD_DLVR_TX2', '2': 'unconnected-(D56-K-Pad2)', '3': 'RWD_LOCK2_Q'}),
+    "R389": (129.9, 53.0, 180, (129.9, 51.6), {'1': 'RWD_DLVR_TX', '2': 'RWD_DLVR_TX2'}),
+    # the alarm lines' 4.7k, U78's pins 43 to 40 west to east
+    "R400": (211.5, 174.5, 0, (211.5, 173.0), {'1': 'MCU_LOCK', '2': 'DGND'}),
+    "R397": (215.25, 174.5, 0, (215.25, 173.0), {'1': 'MCU_SEQ', '2': 'DGND'}),
+    "R394": (219.0, 174.5, 0, (219.0, 173.0), {'1': 'MCU_LIT2', '2': 'DGND'}),
+    "R392": (222.75, 174.5, 0, (222.75, 173.0), {'1': 'MCU_LIT', '2': 'DGND'}),
+    # the enable: its pull-up at U102 pin 14, the tap's divider at pin 9 (R340 held
+    # where it stood)
+    "R377": (89.5, 207.4, 180, (89.5, 205.9), {'1': '+5V', '2': 'RWD_EN_OK'}),
+    "R378": (89.5, 215.47, 180, (92.9, 215.47), {'1': 'RWD_EN_N', '2': 'RWD_EN_TAP'}),
+    "R339": (90.6, 217.18, 0, (94.1, 217.18), {'1': 'RWD_EN_TAP', '2': 'RWD_EN_ON'}),
+    "R340": (102.0, 214.0, 0, (102.0, 212.47), {'1': 'RWD_EN_ON', '2': 'DGND'}),
+    # the dial's wires beside J4, C toward the panel; the probe pads, clear of the IO Board
+    "SW2": (9.0, 196.0, 0, (12.8, 198.4),
+            {'1': 'DOSE_1', '2': 'DOSE_2', '4': 'DOSE_4', 'C': 'DGND'}),
+    "TP25": (95.5, 81.0, 0, (95.5, 78.8), {'1': 'SEQ_DONE'}),
+    "TP26": (100.5, 81.0, 0, (100.5, 78.8), {'1': 'BGT_LEFT'}),
+    # the three timing capacitors that grew from 0603 to 0805 (ruling 192 (i)): each as near
+    # its 0603's place as the larger courtyard lets it; and two of U69's parts, held where
+    # they stood, which pass 3 re-flows now that C163 and R238 are gone
+    "C149": (111.65, 116.54, 0, (111.5, 114.9), {'1': 'U69_RCEXT', '2': 'DGND'}),
+    "C220": (229.0, 200.5, 270, (228.75, 203.03), {'1': 'LINK_RC_HUB', '2': 'DGND'}),
+    "C221": (221.65, 204.2, 270, (221.75, 206.55), {'1': 'LINK_RC_HB', '2': 'DGND'}),
+    "C150": (111.5, 113.5, 0, (114.9, 113.5), {'1': '+5V', '2': 'DGND'}),
+    "R191": (111.5, 118.5, 180, (111.5, 120.03), {'1': '+5V', '2': 'U69_RCEXT'}),
+}
+# Pass 3 places these three with the footprint they had, so that no neighbour re-flows; the
+# table above then seats the real one.
+REWARD_RESIZED = {"C149": "Capacitor_SMD:C_0603_1608Metric", "C220": "Capacitor_SMD:C_0603_1608Metric",
+                  "C221": "Capacitor_SMD:C_0603_1608Metric"}
+REWARD_TEXTS: dict[str, tuple] = {
+    "R331": ((89.5, 210.47), (89.5, 209.05)),
+    "R332": ((89.5, 215.28), (89.5, 210.45)),
+    "C236": ((94.0, 215.53), (97.65, 215.6)),
+    "Q4": ((92.0, 218.5), (92.0, 223.4)),
+    "C222": ((224.5, 204.78), (224.72, 204.78)),
+    "C176": ((218.83, 203.0), (218.6, 203.0)),
+}
+
+
+def place_reward(pl) -> list[str]:
+    """The reward sequencer and the three resized capacitors (task 11d), by place_table."""
+    return place_table(pl, "the reward sequencer (task 11d)", REWARD_BLOCK, REWARD_PLANNED_AT,
+                       REWARD_TEXTS)
 
 
 # Task 11c (USER DECISION 2026-12-21): K-19's 100 ohm at its op-amp's output pin, and K-22's
@@ -2519,8 +2698,7 @@ def reseat_k19_k22(pl, contract_nets: dict) -> list[str]:
         pl.reseat(ref, [(pin, [pl.pad_xy(u, num)])])
     for ref in K22_TO_RETURN:
         ret = chk.K22_PAIRS[ref]
-        RESEAT_TEXTS_MOVED.update(pl.reseat(ref, [(n, [pl.pad_xy(ret, n)]) for n in ("1", "2")],
-                                            lift=K22_LIFT.get(ref, ())))
+        pl.reseat(ref, [(n, [pl.pad_xy(ret, n)]) for n in ("1", "2")], lift=K22_LIFT.get(ref, ()))
     return list(K19_AT_OUTPUT) + list(K22_TO_RETURN)
 
 
@@ -2528,13 +2706,15 @@ def reseat_k19_k22(pl, contract_nets: dict) -> list[str]:
 # moves 1.1 mm up (task 11c). In any other order, or without the lift, one pair stays over
 # chk.K22_MM (R286 3.6 to 5.3 mm, or R222 9.3 to 9.5 mm; task-11c-report.md).
 K22_LIFT = {"R286": ("R288",)}
-RESEAT_TEXTS_MOVED: dict[str, tuple] = {}
 
 
 # Ruling 181 (l): the IC each anchored capacitor that no OWNER_OVERRIDE names was anchored
 # beside, so that check 10 bounds it too. Not here: C162, B-13's capacitor across the barrier
 # (C2 of Traco's input filter, between the two grounds, not a decoupler).
 ANCHOR_OWNER: dict[str, str] = {
+    # C150, U69's 100 nF, held by REWARD_BLOCK: named here and not in OWNER_OVERRIDE, which would
+    # take it out of pass 3's pairing and move C153 from U72 to U71 (task 11d)
+    "C150": "U69",
     "C131": "U60", "C10": "U2", "C16": "U2", "C11": "U3", "C12": "U3", "C13": "U3",
     "C17": "U4", "C208": "U82",
     "C212": "U82", "C192": "U80", "C197": "U81", "C269": "U116",

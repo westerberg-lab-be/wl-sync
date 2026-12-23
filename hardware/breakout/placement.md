@@ -92,6 +92,7 @@ Intan island cannot be narrower and the row cannot be wider.
 
 Nothing is at X ≥ 310, the fan strip (M-6).
 
+(Since 2026-12-23 `J4` is three wire holes, ruling 194; what follows is the earlier footprint.)
 **`J4`** has the footprint of a board-mounted 12 mm push switch, whose plunger points up,
 not at the panel. Whether it is on the board or on the panel is constraints Open question
 14. It is placed in the `DGND` tongue with its courtyard 1 mm from the front edge.
@@ -515,6 +516,34 @@ C203, C209, C217, C255, R44, R266, R294, U80, U117, U118), and R288's 1.1 mm up 
 | `R368` | (316.25, 148.25, 180) | (253.25, 138.75, 0) | K-19: at its op-amp's output pin (check 14) |
 | `R68` | (271.25, 224.5, 270) | (280.25, 222, 0) | K-22: beside its return partner (check 13) |
 | `R74` | (283.25, 227, 270) | (292.25, 222, 0) | K-22: beside its return partner (check 13) |
+
+### The reward sequencer, by hand (task 11d, 2026-12-23, ruling 194)
+
+72 new parts, five moved ones, and nothing else: `REWARD_BLOCK`, placed after pass 3. From placement
+`2c3070d3` to `fa0dc8d6`. `C163` and `R238` left the board.
+
+| Moved part | Was (x, y, rot) | Now | Why |
+|---|---|---|---|
+| `C149` | (111.5, 116.75, 0) | (111.65, 116.54, 0) | 0603 to 0805 (ruling 192 (i)) |
+| `C220` | (228.75, 200.75, 270) | (229, 200.5, 270) | the same |
+| `C221` | (221.75, 204, 270) | (221.65, 204.2, 270) | the same |
+| `J4` | (23.75, 193.5, 0) | (27.46, 196, 0) | the new footprint's origin; the pads' centre stays (30, 196) |
+| `R339` | (97, 216.5, 90) | (90.6, 217.18, 0) | it now hangs on `RWD_EN_TAP`, at `U102` pin 9 beside `R378` |
+
+`C150`, `R191`, `C29`, `R24` and `R340` stand where they stood; the table holds them because pass 3 re-flows them on the
+new netlist. Reference texts moved, their parts not: `C150`, `C176`, `C222`, `C236`, `Q4`, `R331`, `R332`. No part of
+ruling 190 moved (`FILTER_BLOCKS`, K-19, K-22: 68 parts, compared one by one).
+
+- **Two columns west of `J7`**, north to south: `U127`, `U122`, `U120`, `U123`; and `U129`, `U125`, `U124`, `U121`.
+  **A row north of it:** `U128`, `U126`, then `C295`. The order is a search's: shortest links with few airline crossings.
+- **`C295`, 5.7 mm tall, is east of the IO Board** (x 105.2 to 117.7), at `U126` pin 11 with `R386` and `D58`.
+- **The button inputs** have the corner north and east of `U13` to themselves.
+- **Timing nodes** span 2.2 to 4.3 mm, `LIT2_RC` 7.9 (check 15).
+- **The alarm lines:** each 100k at its source, each 4.7k near `U78`, 19 mm north of pins 40 to 43, where the first
+  free ground is. The dividers' low side, and so what the ADC sees of its ground, is at the reader.
+- **`TP25` (`SEQ_DONE`) and `TP26` (`BGT_LEFT`)** are 5.5 mm and more east of the IO Board's edge.
+
+Places (x, y, rot): `U126` (96.5, 91, 0); `C298` (98.7, 85.4, 180); `U127` (89.25, 102.2, 180); `C299` (86.4, 107.8, 0); `U128` (84, 91, 0); `C300` (86.2, 85.4, 180); `R390` (90.25, 90.8, 180); `D57` (90.25, 88, 0); `R399` (90, 94.3, 0); `R386` (102.65, 87.4, 180); `D58` (102.65, 90.2, 0); `C295` (111.4, 90.75, 0); `R385` (102.65, 84.6, 180); `R401` (100.85, 104.8, 270); `C292` (102.8, 96, 0); `R380` (107.8, 96, 0); `C293` (116.2, 95.9, 0); `R381` (116.2, 97.8, 0); `D61` (115.4, 102, 180); `C297` (111.7, 100.3, 180); `R382` (111.7, 103.1, 180); `R402` (111.7, 105, 180); `C284` (111.5, 107.3, 0); `R373` (111.5, 109.1, 180); `R391` (111.5, 110.85, 0); `U122` (89.25, 114.4, 0); `C287` (91.4, 108.8, 180); `R398` (83.75, 110.6, 180); `U120` (89.25, 126, 0); `C285` (91.4, 120.4, 180); `U123` (89.25, 138.6, 0); `C288` (88, 133, 180); `R369` (83.75, 134.35, 180); `C282` (83.75, 136.06, 180); `R370` (83.75, 137.77, 180); `U129` (74.5, 102.2, 0); `C301` (77.2, 96.6, 180); `R387` (69, 97.95, 180); `C296` (69, 99.66, 180); `R388` (69, 101.37, 180); `R393` (69, 104.74, 180); `R396` (79.93, 105.6, 0); `D55` (83.3, 100, 0); `R383` (83.3, 102.9, 180); `U125` (74.5, 113.3, 180); `C290` (71.5, 119.5, 0); `R379` (100.85, 120.78, 270); `C291` (100.85, 124, 270); `U124` (74.5, 126, 0); `C289` (77.2, 120.3, 180); `R371` (69, 121.75, 180); `C283` (69, 123.46, 180); `R372` (69, 125.17, 180); `U121` (74.5, 138.6, 180); `C286` (72, 144.9, 0); `R376` (69, 134.9, 0); `R395` (69, 136.7, 180); `R375` (69, 139.6, 0); `R374` (69, 141.4, 0); `R384` (111.5, 122, 180); `C294` (111.5, 123.8, 0); `D56` (129.9, 56.9, 0); `R389` (129.9, 53, 180); `R400` (211.5, 174.5, 0); `R397` (215.25, 174.5, 0); `R394` (219, 174.5, 0); `R392` (222.75, 174.5, 0); `R377` (89.5, 207.4, 180); `R378` (89.5, 215.47, 180); `SW2` (9, 196, 0); `TP25` (95.5, 81, 0); `TP26` (100.5, 81, 0).
 
 ### Rev B anchors (task 6, 2026-12-07)
 
@@ -1060,6 +1089,7 @@ centre).
 | Text | Was | Now | Why |
 |---|---|---|---|
 | `J5B spare` | none | (81.0, 221.5), 0.8 mm | M-20: the front's one spare port (`panel-elevations.md` §4), behind `J5` |
+| `J5B REMOTE COM` (2026-12-23, ruling 194; the row above before) | `J5B spare` | (74.95, 17.6), 0.8 mm | the port carries the reward remote's common (`RWD_REM_COM`) |
 | `J17B CAM FRAME EYE` | none | (45.5, 23.7), 0.8 mm | M-20: the eye camera's frame-time input, behind `J17`, beside its clamp `D45` (K-28) |
 | `J6B CAM FRAME BEH` | none | (63.5, 27.4), 0.8 mm | M-20: the behaviour cameras' frame-time input, behind `J6`, beside its clamp `D46` |
 | `C25` | (81.0, 122.53) | (83.25, 119.4) | was 2.4 mm from `H6`'s centre (task R0's review, M-3) |

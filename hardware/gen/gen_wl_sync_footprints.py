@@ -779,14 +779,16 @@ def build_button_wires() -> str:
     """J4, the manual reward button (rev B three-sided Task 5h, ruling 193): three plated wire holes in a row,
     2.54 mm apart, for a panel changeover button. The order matters: 1 NO, 2 ground (the button's NC), 3 common. With
     ground in the middle a reversed plug gives a button that dies, never one that rests as pressed
-    (reward_path_model.Contacts.J4_FITS). 1.0 mm holes take 22 AWG stranded wire or a 2.54 mm header."""
-    els = [fp_text_ref(2.54, -4.4), fp_text_val(2.54, 2.6, "Button_Changeover_Panel_Wires")]
-    for i, name in enumerate(("NO", "G", "C")):
+    (reward_path_model.Contacts.J4_FITS). 1.0 mm holes take 22 AWG stranded wire or a 2.54 mm header.
+    The marks are NO, GND and COM (Task 11d, ruling 194): three letters are nearly the pitch wide, so GND stands on
+    the other side of its hole."""
+    els = [fp_text_ref(2.54, -4.4), fp_text_val(2.54, 4.4, "Button_Changeover_Panel_Wires")]
+    for i, (name, y) in enumerate((("NO", -2.2), ("GND", 2.2), ("COM", -2.2))):
         els.append(fp_pad(str(i + 1), 2.54 * i, 0, 1.8, 1.0, "rect" if i == 0 else "circle"))
-        els.append(f'\t(fp_text user "{name}"\n\t\t(at {_fmt(2.54 * i)} -2.2 0)\n\t\t(layer "F.SilkS")\n'
+        els.append(f'\t(fp_text user "{name}"\n\t\t(at {_fmt(2.54 * i)} {_fmt(y)} 0)\n\t\t(layer "F.SilkS")\n'
                    f"\t\t(effects (font (size 1 1) (thickness 0.15)))\n\t)")
-    els += [fp_rect(-1.27, -1.27, 6.35, 1.27, "F.Fab", 0.1), fp_rect(-1.4, -3.1, 6.48, 1.4, "F.SilkS", 0.12),
-            fp_rect(-1.65, -3.35, 6.73, 1.65, "F.CrtYd", 0.05)]
+    els += [fp_rect(-1.27, -1.27, 6.35, 1.27, "F.Fab", 0.1), fp_rect(-1.4, -3.1, 6.8, 3.1, "F.SilkS", 0.12),
+            fp_rect(-1.65, -3.35, 7.05, 3.35, "F.CrtYd", 0.05)]
     return assemble("Button_Changeover_Panel_Wires",
                     "Three wire holes for the panel reward button (CIT CH1NASS, changeover): 1 NO, 2 its NC to "
                     "ground, 3 common",

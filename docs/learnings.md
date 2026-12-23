@@ -885,3 +885,18 @@ Task 5h numbered a diode D54, the next free number in the netlist. A fix round i
 day later, so no netlist on the main line ever held it; only comments said so. The test that lists retired numbers did not
 have it either. **Before minting a number, search the generators and tests for it as text, not only the netlist,** and when a
 number is retired, add it to the test's list in the same commit.
+
+## A part can move because its net changed, not its place in the list (rev B three-sided, task 11d, 2026-12-23)
+
+The automatic placer puts each small part beside the IC it serves, found from its nets. When the reward circuit was
+redrawn, five parts nobody had touched (C29, R24, C150, R191, R340) were about to move: two sat on a net that now ends
+elsewhere, and three lost a neighbour that had pushed them where they were. A guard that compares each neighbour with the place the
+hand table was planned against stopped the build and named them. **After a netlist change, compare every part's place
+with the last board's, not only the parts the change names,** and hold by table what must not move.
+
+A new check earns its place on its first run: check 15 (timing nodes off the button's wires) failed the first complete
+layout, where the second lit timer's bleed resistor stood 3 mm from the button's capacitor. By eye it had looked fine.
+
+The committed board must be written by the routing driver, also when it has no copper yet
+(`route_breakout.py build --through 0`). The generator with `--force` writes the same placement but not
+`routes/built.json`, and the driver then refuses every build as a hand edit.

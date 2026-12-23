@@ -4193,7 +4193,14 @@ delta_icc_ma = 1.5               # SCLS269Q p.5: one AHCT541 input at 3.4 V, the
 dial_mpn = "26ASD45-01-1-AJS"
 dial_sha256 = "70eac55270961abc1e75cbb8ec8c42329226a095df23d3aafac953a33ba5ec5c"
 dial_shipped_at = 4              # the user, 2026-12-23
+dial_body_dia_mm = 12.7          # +-0.38
+dial_tol_mm = 0.76               # the body's whole tolerance band
+dial_behind_panel_mm = 13.0      # 8.43 of body and 4.57 of terminals, without the wires
 knob_mpn = "8567"                # Keystone, black, 0.125 in shaft, two 4-40 set screws, a line on its side
+knob_sha256 = "5b9e7b8300748895aa038f2e1ee489f51d84d11805350e456b925f1cfeedfce7"   # Keystone catalog p.100
+knob_dia_mm = 12.7
+knob_max_width_mm = 15.5         # across the pointer, on one side only: the sweep's radius is this less half knob_dia_mm
+knob_height_mm = 12.7
 stock = "DigiKey 2026-12-23: SN74HC74DR 20,935 and SN74HC08DR 37,319 (search results), SN74HC193DR 3,800, CD4541BM96 5,039, 26ASD45-01-1-AJS 760, Keystone 8567 337 (product pages), all Active; Newark not checked"
 # Task 5h (ruling 193): the button, its latch, the second lit timer, the dark timer and the second lockout.
 # hardware/gen/reward_path_model.py holds the figures it simulates, each with its source.

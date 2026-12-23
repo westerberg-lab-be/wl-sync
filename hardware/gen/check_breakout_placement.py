@@ -584,7 +584,7 @@ K19_SERIES = tuple([f"R{n}" for n in range(78, 105) if n != 100]
 
 def k19_distances(fps: dict, contract: dict) -> dict[str, tuple[str, float]]:
     """{resistor: (driving pin, mm)} for K19_SERIES: its pad on a net an IC's output pin drives,
-    to that pin."""
+    to that pin, the nearest one where several drive it."""
     drives = {}
     for net, nodes in contract["nets"].items():
         for nd in nodes:
@@ -596,8 +596,11 @@ def k19_distances(fps: dict, contract: dict) -> dict[str, tuple[str, float]]:
         for q in (f.pads if f else ()):
             for u, num in drives.get(q.net, ()):
                 o = next((p for p in fps[u].pads if p.num == num), None) if u in fps else None
-                if o is not None:
-                    out[r] = (f"{u}.{num}", round(math.dist((q.x, q.y), (o.x, o.y)), 2))
+                if o is None:
+                    continue
+                mm = round(math.dist((q.x, q.y), (o.x, o.y)), 2)
+                if r not in out or mm < out[r][1]:
+                    out[r] = (f"{u}.{num}", mm)
     return out
 
 
@@ -607,6 +610,50 @@ def k19_misses(fps: dict, contract: dict) -> list[tuple]:
     got = k19_distances(fps, contract)
     out = [(r, None, None) for r in K19_SERIES if r not in got]
     return out + [(r, pin, mm) for r, (pin, mm) in got.items() if mm > K19_MM + 1e-9]
+
+
+# Check 15 (task 11d, ruling 194): the reward sequencer's timing nodes. A pulse coupled into one
+# moves a dose, so each is short (its pads within TIMER_NODE_MM of each other) and stands off
+# the button's wires from the panel and the remote, which bring in whatever they pick up (every
+# pad TIMER_CLEAR_MM from every pad on them). Both bounds are [engineering judgment], a little
+# over what the placement holds. C295, LIT2_RC's film capacitor, is 5.7 mm tall and stands clear
+# of the IO Board, whose own underside parts nobody has measured there.
+TIMER_NODES = ("LIT_RTC", "LIT_CTC", "LIT_RS", "LIT_OSC", "STEP_RTC", "STEP_CTC", "STEP_RS",
+               "STEP_OSC", "DARK_RTC", "DARK_CTC", "DARK_RS", "DARK_OSC", "LIT2_RC",
+               "BGT_RCEXT", "RWD_EN_TAP", "SEQ_LIT_RC", "SEQ_RUN_DLY")
+TIMER_NODE_MM = 8.0
+TIMER_WIRES = ("RWD_BTN", "RWD_BTN_COM", "RWD_REM_COM")
+TIMER_CLEAR_MM = 5.0
+TALL_PARTS = ("C295",)
+
+
+def timer_node_faults(fps: dict) -> list[str]:
+    """What check 15 finds: a timing net missing, too long, or near a button wire's pad; and a
+    TALL_PARTS part under the IO Board."""
+    on: dict[str, list] = {}
+    for r, f in fps.items():
+        for q in f.pads:
+            if q.net in TIMER_NODES or q.net in TIMER_WIRES:
+                on.setdefault(q.net, []).append((r, q.num, q.x, q.y))
+    wires = [p for n in TIMER_WIRES for p in on.get(n, [])]
+    out = []
+    for net in TIMER_NODES:
+        pads = on.get(net, [])
+        if len(pads) < 2:
+            out.append(f"{net} has {len(pads)} pads on the board")
+            continue
+        span = max(math.dist(a[2:], b[2:]) for a in pads for b in pads)
+        if span > TIMER_NODE_MM + 1e-9:
+            out.append(f"{net}, a timing node, spans {span:.2f} mm, over {TIMER_NODE_MM} mm")
+        if wires:
+            d, a, w = min((math.dist(a[2:], w[2:]), a, w) for a in pads for w in wires)
+            if d < TIMER_CLEAR_MM - 1e-9:
+                out.append(f"{net} at {a[0]}.{a[1]} is {d:.2f} mm from the button wire at "
+                           f"{w[0]}.{w[1]}, under {TIMER_CLEAR_MM} mm")
+    for r in TALL_PARTS:
+        if r in fps and boxes_overlap(fps[r].crtyd, IO_BOARD_OUTLINE):
+            out.append(f"{r} is under the IO Board, and too tall for it")
+    return out
 
 
 # Ruling 181 (l): every capacitor an IC (or regulator) owns on one of its supply pins stands
@@ -651,6 +698,12 @@ SIGNAL_NET_FAMILIES: tuple[tuple[str, str], ...] = (
     (r"^LINK_(RC_\w+|POR)$", "link-valid RC timing"),
     (r"^MCU_X(IN|OSC)$", "crystal load"),
     (r"^RWD_(BTN|EN_N)$", "RC debounce or enable filter"),
+    (r"^(LIT|STEP|DARK)_CTC$", "CD4541B timer's oscillator capacitor (rulings 192, 193)"),
+    (r"^(LIT|STEP|DARK)_OSC$", "CD4541B timer's oscillator node (rulings 192, 193)"),
+    (r"^SEQ_LIT_RC$", "the lit edge's RC delay at U13 (ruling 192)"),
+    (r"^LIT2_RC$", "the second lit timer's RC at U126 (ruling 193)"),
+    (r"^SEQ_RUN_DLY$", "SEQ_RUN's RC delay at U69 (ruling 193)"),
+    (r"^(RWD_(BTN|REM)_COM|BTN_COM_OR)$", "a button common's debounce RC (ruling 193)"),
 )
 SUPPLY_PIN = re.compile(r"^(V\+|V-|VCC|\w*VDD\w*|AVSS|[+-]?V(?:OUT|O|IN|I)|OUT|VREG_\w+|VUSB)"
                         r"_\d+$", re.IGNORECASE)
@@ -863,8 +916,12 @@ IO_BOARD_PORTS: dict[str, float] = {
     "HDMI0": 137.0,
 }
 PI_PANEL_PARTS: dict[str, float] = {"Pi power button": 185.0, "J4's panel button": 213.0}
+# Task 11d (ruling 194): the Pi panel, in (y, height above the board's top): both buttons' axes
+# at PI_BUTTON_HEIGHT_MM, and the dose dial SW2 straight above J4's button.
+PI_BUTTON_HEIGHT_MM = 15.0
+PI_PANEL_DIAL = (213.0, 42.0)
 
-# J4's board pads, the Pi panel button's wire (§S.1, ruling 79): the mean of its four pads.
+# J4's board pads, the Pi panel button's three wires (§S.1, ruling 79): the mean of its pads.
 J4_PAD_CENTRE = (30.0, 196.0)
 # The status-LED windows (ruling 171, §S.1): name -> (side, from, to) along the side. The rack's
 # Intan sight hole is a 2.5 mm hole centred at x 250.4.
@@ -2011,6 +2068,9 @@ def run_checks(pcb_text: str, contract: dict,
     for r, pin, mm in k19_misses(by_ref, contract):
         fails.append(f"14: K-19: {r} is {mm} mm from its op-amp's output {pin}, over {K19_MM} mm"
                      if pin else f"14: K-19: {r} has no op-amp output on its nets")
+
+    # -- 15 (task 11d): the reward sequencer's timing nodes, and the tall capacitor --------
+    fails += [f"15: {x} (ruling 194)" for x in timer_node_faults(by_ref)]
 
     # -- 10. ruling 181 (l): every IC-owned capacitor on a rail near its owner -------------
     if owners is None:

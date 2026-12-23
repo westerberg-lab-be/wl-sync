@@ -417,15 +417,16 @@ def test_ignored_dru_rules_finds_an_ignored_rule():
 
 
 def test_committed_board_check_fails_a_reference_text_under_a_washer(committed_text, contract):
-    """Ruling 143 (task 13; ruling 139's U60): check 6 refuses a reference text inside a
-    mounting hole's MOUNTING_KEEPOUT_R_MM. On the committed board the nearest text is C4's,
-    3.62 mm from H3 by the check's own box; U60's, moved back to where label_anchors() had put
-    it (3.21 mm from H10, ruling 139), fails, and so does C4's brought 0.1 mm nearer H3."""
+    """Ruling 143 (task 13): check 6 refuses a reference text inside a
+    mounting hole's MOUNTING_KEEPOUT_R_MM. Whichever text is nearest a hole on the committed
+    board, by the check's own box, passes, and fails brought just inside the radius (task 11d:
+    it was C4's and U60's by name, and the four-sided board put others near the holes)."""
     texts = chk.reference_texts(committed_text)
     near = min((chk.dist_to_box(hx, hy, box), r, h)
                for h, (hx, hy) in {**chk.MOUNTING_HOLES, **chk.IO_BOARD_HOLES}.items()
                for r, box in texts.items() if r != h)
-    assert near[1:] == ("C4", "H3") and chk.MOUNTING_KEEPOUT_R_MM < near[0] < 3.7, near
+    dist, ref, hole = near
+    assert chk.MOUNTING_KEEPOUT_R_MM <= dist < 4.0, near
 
     def moved_text(text, ref, dx, dy):
         i = text.index(f'(property "Reference" "{ref}"')
@@ -433,28 +434,23 @@ def test_committed_board_check_fails_a_reference_text_under_a_washer(committed_t
         x, y = float(m.group(1)) + dx, float(m.group(2)) + dy
         return text[:m.start()] + f"(at {x:g} {y:g}" + text[m.end():]
 
-    # U60 is turned 180 degrees: its local -x is the board's +x. Rev B's U60 text stands at
-    # (83.6, 161.5); label_anchors()'s spot was east of the body, nearer H10 (84, 166).
-    bad = moved_text(committed_text, "U60", 0.0, -1.1)
     dru = (HW / "breakout.kicad_dru").read_text()
-    fails, _ = chk.run_checks(bad, contract, dru_text=dru)
-    assert any(f.startswith("6: U60's reference text") and "H10" in f for f in fails), fails[:5]
-    # C4's text 0.1 mm nearer H3: the board's step toward the hole, turned into the
+    # the nearest text, 0.05 mm inside the radius: the board's step toward the hole, turned into the
     # footprint's own frame (a reference's (at) is local)
-    hx, hy = chk.MOUNTING_HOLES["H3"]
-    box = texts["C4"]
+    hx, hy = {**chk.MOUNTING_HOLES, **chk.IO_BOARD_HOLES}[hole]
+    box = texts[ref]
     cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
-    k = 0.1 / math.hypot(cx - hx, cy - hy)
-    rot = next(f.rot for f in chk.read_board(committed_text)["footprints"] if f.ref == "C4")
+    k = (dist - chk.MOUNTING_KEEPOUT_R_MM + 0.05) / math.hypot(cx - hx, cy - hy)
+    rot = next(f.rot for f in chk.read_board(committed_text)["footprints"] if f.ref == ref)
     ux = chk.place_point(0.0, 0.0, rot, 1.0, 0.0)
     uy = chk.place_point(0.0, 0.0, rot, 0.0, 1.0)
     bx, by = (hx - cx) * k, (hy - cy) * k
     lx, ly = bx * ux[0] + by * ux[1], bx * uy[0] + by * uy[1]
-    moved = moved_text(committed_text, "C4", lx, ly)
-    nbox = chk.reference_texts(moved)["C4"]
+    moved = moved_text(committed_text, ref, lx, ly)
+    nbox = chk.reference_texts(moved)[ref]
     assert chk.dist_to_box(hx, hy, nbox) < chk.MOUNTING_KEEPOUT_R_MM
     fails, _ = chk.run_checks(moved, contract, dru_text=dru)
-    assert any(f.startswith("6: C4's reference text") for f in fails), fails[:5]
+    assert any(f.startswith(f"6: {ref}'s reference text") for f in fails), fails[:5]
 
 
 @pytest.mark.parametrize("where", ["NI", "INTAN", "IO"])
@@ -895,8 +891,10 @@ def test_decouplers_bounded_control(board_text, contract, monkeypatch, tmp_path)
     assert any(f.startswith("10: no capacitor owner map") for f in fails), fails
 
 
-# The classes of the 233 capacitors of decoupler-owners.json, as task 11a leaves them.
-COUNTS_11A = {"measured": 180, "signal": 45, "named": 8, "unclassified": 0}
+# The classes of the 252 capacitors of decoupler-owners.json. Task 11a left 233 (180 measured, 45
+# signal, 8 named); task 11d took C163 (signal) and brought ten ICs' 100 nF and ten timing or
+# debounce capacitors.
+COUNTS_11D = {"measured": 190, "signal": 54, "named": 8, "unclassified": 0}
 
 
 def _classes(fps, contract, owners):
@@ -915,10 +913,12 @@ def test_signal_net_table():
     rail, a ground and an unlisted name are no signal net."""
     for net in ("A_MIC_SKP", "A_PD1_RC1", "AADC_VREF", "AADC_L_F", "DAC0_REFIO", "U3_NRSS",
                 "U4_ADJ", "U69_RCEXT", "U69_RD", "ACC_TRIG_FB", "LINK_RC_HUB", "LINK_POR",
-                "MCU_XIN", "MCU_XOSC", "RWD_BTN", "RWD_EN_N"):
+                "MCU_XIN", "MCU_XOSC", "RWD_BTN", "RWD_EN_N", "LIT_CTC", "STEP_CTC", "DARK_CTC",
+                "DARK_OSC", "SEQ_LIT_RC", "BGT_RCEXT", "LIT2_RC", "SEQ_RUN_DLY", "RWD_BTN_COM",
+                "RWD_REM_COM", "BTN_COM_OR"):
         assert chk.signal_family(net), net
     for net in ("+3V3_FIB", "+5V_FIB", "AGND", "DGND", "NI_5V", "U109_VCC", "ISO_5V",
-                "MCU_VREG_AVDD", "HUB_TX", "NOPE"):
+                "MCU_VREG_AVDD", "HUB_TX", "NOPE", "LIT2", "SEQ_RUN", "BTN_COM_N", "DARK_LONG"):
         assert chk.signal_family(net) is None, net
 
 
@@ -933,7 +933,7 @@ def test_every_decoupler_cap_has_one_of_three_classes(board_text, contract, buil
     fps = {f.ref: f for f in chk.read_board(board_text)["footprints"]}
     classes = _classes(fps, contract, owners)
     assert set(classes) == set(owners)
-    assert _count(classes) == COUNTS_11A, (_count(classes), [
+    assert _count(classes) == COUNTS_11D, (_count(classes), [
         (c, v) for c, v in classes.items() if v[0] == "unclassified"])
     for c, (cls, why) in classes.items():
         assert cls != "unclassified" and why, (c, cls, why)
@@ -943,7 +943,7 @@ def test_every_decoupler_cap_has_one_of_three_classes(board_text, contract, buil
         assert _owner_mm(fps, contract, c, o) <= chk.DECOUPLE_BULK_MM, c
     fails, report = chk.run_checks(board_text, contract)
     assert not [f for f in fails if f.startswith("10:")], fails
-    assert report["decoupler_classes"] == COUNTS_11A
+    assert report["decoupler_classes"] == COUNTS_11D
 
 
 def test_unclassified_decoupler_control(board_text, contract):
@@ -1492,7 +1492,7 @@ def test_local_nodes_are_local(board_text, contract):
     is the board's other local nets' (16.24 mm at most, A_MIC_SKN) rounded up."""
     fps = {f.ref: f for f in chk.read_board(board_text)["footprints"]}
     spans = chk.local_node_spans(fps)
-    assert len(spans) == 16, sorted(spans)
+    assert len(spans) == 19, sorted(spans)     # 16, and the three CD4541Bs' own
     assert chk.local_node_misses(fps) == [], chk.local_node_misses(fps)
     assert max(spans.values()) <= chk.LOCAL_NODE_MM
     fails, _ = chk.run_checks(board_text, contract)
@@ -1555,17 +1555,107 @@ def test_k19_control(board_text, contract, ref):
     assert [m[0] for m in chk.k19_misses(fps, contract)] == [ref]
 
 
-def test_filter_blocks_assert_their_arrangement():
-    """The hand-placed filter blocks (gen.FILTER_BLOCKS) were planned against their op-amps'
-    places and their pads' nets: a moved op-amp or a pad on another net is a fault."""
+def _tables():
     sys.path.insert(0, str(REPO / "hardware" / "gen"))
     import gen_breakout_pcb as gen
-    at = dict(gen.BLOCK_PLANNED_AT)
-    nets = {r: dict(v[4]) for r, v in gen.FILTER_BLOCKS.items()}
-    assert gen.block_faults(at, nets) == []
-    at2 = dict(at)
-    at2["U115"] = (261.0, 160.0, 0)
-    assert gen.block_faults(at2, nets) and "U115" in gen.block_faults(at2, nets)[0]
-    nets2 = {r: dict(v) for r, v in nets.items()}
-    nets2["C257"] = {"1": "A_AMB_RCF", "2": "A_AMB_RCF_SKN"}
-    assert [f for f in gen.block_faults(at, nets2) if "C257" in f]
+    return gen, {"filter": (gen.FILTER_BLOCKS, gen.BLOCK_PLANNED_AT, gen.BLOCK_TEXTS),
+                 "reward": (gen.REWARD_BLOCK, gen.REWARD_PLANNED_AT, gen.REWARD_TEXTS)}
+
+
+@pytest.mark.parametrize("which", ["filter", "reward"])
+def test_every_hand_table_neighbour_and_text_is_guarded(which):
+    """Each hand table (gen.FILTER_BLOCKS, gen.REWARD_BLOCK) was planned against its neighbours'
+    places, its own pads' nets and the places of the texts it moves. Each planned neighbour
+    moved, each part's nets changed and each text elsewhere is a fault that names it."""
+    gen, tables = _tables()
+    table, planned, texts = tables[which]
+    nets = {r: dict(v[4]) for r, v in table.items() if v[4] is not None}
+    assert gen.block_faults(dict(planned), nets, planned, table) == []
+    assert planned and not set(planned) & set(table)
+    for ref, (x, y, rot) in planned.items():
+        for wrong in ((x + 0.25, y, rot), (x, y, (rot + 90) % 360), None):
+            got = gen.block_faults({**planned, ref: wrong}, nets, planned, table)
+            assert len(got) == 1 and got[0].startswith(f"{ref} is at "), (ref, wrong, got)
+    for ref in nets:
+        got = gen.block_faults(dict(planned), {**nets, ref: {"1": "X", "2": "Y"}}, planned, table)
+        assert len(got) == 1 and ref in got[0], (ref, got)
+    was = {t: w for t, (w, _now) in texts.items()}
+    assert was and gen.text_faults(was, texts) == []
+    for t, (x, y) in was.items():
+        for wrong in ({**was, t: (x + 0.1, y)}, {k: v for k, v in was.items() if k != t}):
+            got = gen.text_faults(wrong, texts)
+            assert len(got) == 1 and got[0].startswith(f"{t}'s text"), (t, got)
+
+
+def test_reward_parts_stand_where_the_table_says(board_text):
+    """Task 11d: the reward sequencer's parts, on the board, at the table's places, the last
+    thing placed: nothing after place_reward moves one."""
+    gen, tables = _tables()
+    fps = {f.ref: f for f in chk.read_board(board_text)["footprints"]}
+    got = {r: (round(fps[r].x, 3), round(fps[r].y, 3), round(fps[r].rot) % 360)
+           for r in gen.REWARD_BLOCK}
+    assert got == {r: (v[0], v[1], v[2]) for r, v in gen.REWARD_BLOCK.items()}
+
+
+def test_reward_timing_nodes_are_short_and_off_the_button(board_text, contract):
+    """Check 15 (task 11d, ruling 194): each timing node of the reward sequencer within
+    chk.TIMER_NODE_MM, and chk.TIMER_CLEAR_MM from the button wires; C295 off the IO Board."""
+    fps = {f.ref: f for f in chk.read_board(board_text)["footprints"]}
+    assert chk.timer_node_faults(fps) == []
+    # the list is every net the sequencer's timing capacitors and resistors make
+    assert set(chk.TIMER_NODES) <= set(contract["nets"])
+
+
+@pytest.mark.parametrize("ref,at,says", [
+    ("C282", (60.0, 150.0), "LIT_CTC, a timing node, spans"),
+    ("C291", (104.0, 98.0), "BGT_RCEXT at C291"),
+    ("C295", (80.0, 100.0), "C295 is under the IO Board")])
+def test_reward_timing_nodes_control(board_text, contract, ref, at, says):
+    """The controls: a timer's capacitor far off, the one-shot's by the button's C29, and the
+    tall capacitor under the IO Board each fail check 15."""
+    fails, _ = chk.run_checks(_move(board_text, ref, *at), contract)
+    assert [f for f in fails if f.startswith("15:") and says in f], fails[:8]
+
+
+def test_the_dial_fits_the_pi_panel():
+    """The dose dial SW2 and its knob on the Pi panel (task-11d, ruling 194): the pointer's sweep
+    clears both buttons' bezels and the panel's edge, and the dial's body clears J4's nut. The
+    control: between the two buttons, at their height, it does not fit."""
+    import tomllib
+    rs = tomllib.loads((REPO / "hardware/datasheet-params.toml").read_text())["reward_sequencer"]
+    sweep = rs["knob_max_width_mm"] - rs["knob_dia_mm"] / 2
+    body = (rs["dial_body_dia_mm"] + rs["dial_tol_mm"] / 2) / 2
+    bezel, nut, gap = 18.0 / 2, 24.0 / math.sqrt(3), 3.0     # bezel 17.85; an M16 nut's corners
+    hs = [(y, chk.PI_BUTTON_HEIGHT_MM) for y in chk.PI_PANEL_PARTS.values()]
+
+    def faults(at):
+        out = []
+        for h in hs:
+            if math.dist(at, h) - bezel - sweep < gap:
+                out.append(("bezel", h))
+            if math.dist(at, h) - nut - body < 1.0:
+                out.append(("nut", h))
+        if chk.BOARD_H - at[0] - sweep < gap:
+            out.append(("edge", at))
+        return out
+    assert faults(chk.PI_PANEL_DIAL) == []
+    assert {k for k, _h in faults((199.0, chk.PI_BUTTON_HEIGHT_MM))} == {"bezel", "nut"}
+
+
+def test_k19_measures_to_the_nearest_driving_pin():
+    """chk.k19_distances: where two outputs drive a resistor's net, the nearer one counts,
+    whichever the contract lists first."""
+    class P:
+        def __init__(self, num, net, x):
+            self.num, self.net, self.x, self.y = num, net, x, 0.0
+
+    class F:
+        def __init__(self, *pads):
+            self.pads = pads
+    r = chk.K19_SERIES[0]
+    fps = {r: F(P("1", "OUT", 0.0), P("2", "LOAD", 2.0)), "U1": F(P("1", "OUT", 30.0)),
+           "U2": F(P("7", "OUT", 3.0))}
+    for order in (["U1", "U2"], ["U2", "U1"]):
+        pin = {"U1": "1", "U2": "7"}
+        con = {"nets": {"OUT": [[u, pin[u], "", "output"] for u in order]}}
+        assert chk.k19_distances(fps, con)[r] == ("U2.7", 3.0), order
