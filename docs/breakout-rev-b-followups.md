@@ -93,6 +93,9 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
   - Press at 4, disarm during the first dose, re-arm: at most one dose may follow. A dead step timer gives more.
   - Check each of the two dose limits alone, at its test point: `TP25` (`SEQ_DONE`) and `TP26` (`BGT_LEFT`).
   - Hold a reward command, dip +5V, and see that the light does not come back.
+- First rig, `J45`'s cable (ruling 178; asked by wl-xcon, 2026-12-23): measure how much the digital lines disturb the lever
+  and the button (AI16, AI17) inside the shared SHC68-68-EPM. Record both with the digital lines idle, then with event
+  codes and barcodes running. Nothing we have read gives this figure. wl-xcon looks at the lever's noise from its side.
 - Clock sync over PTP on the CM5. **Unverified:** these come from a satpulse.net article of 2026-11-29 on CM4/CM5
   PTP. We have not measured any of them, and each must be checked at its source before use.
   - Comparing the network chip's clock (BCM54210PE) with the system clock by `PTP_SYS_OFFSET_EXTENDED`'s midpoint
