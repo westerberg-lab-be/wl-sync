@@ -14,6 +14,9 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
    - The Juicer's status line on GPIO19 (PIO UART), logged and passed on.
    - Reward available, read from U78 over I2C, logged and reported to wl-xcon.
    - The stall warning: witness dark for `T_fault` while armed, and every unexpected disarm with its reason.
+   - One status shape for wl-xcon (its XC-747, XC-750 and XC-755). Carry the Juicer's `armed` and `why` in it, not
+     only witness-dark and reward-unavailable: a pump jam reads `armed=0 why=gate`, which witness-dark alone misses.
+   - Whether the box is recording, answerable at session close (wl-xcon's XC-740), in place of a person's tick.
    - Fix `wl_sync/rp1/harness.py` `SPARE_PINS` **before any rev B board is connected**: GPIO18 and GPIO19 are
      driven inputs on rev B, and the harness would drive against them.
    - Update the pin map, then tell wl-phantom and wl-xpreproc.
