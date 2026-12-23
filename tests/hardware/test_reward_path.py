@@ -361,7 +361,11 @@ DIAL = {"DOSE_1 stuck low", "DOSE_2 stuck low", "DOSE_4 stuck low"}
 PULSE_ON = {"SEQ_PULSE stuck high", "U122 pin 12 (SEQ_PULSE) open, reads high"}
 # The witness reads lit for good, before both timers: a press while disarmed is held in the Juicer, one dose a press
 WITNESS_LIT = {"RWD_WIT_CLAMP stuck low"}
-ACCEPTED = LIGHT_ON | PRESSED | DIAL | PULSE_ON | WITNESS_LIT
+# Ahead of both lockouts, in the enable that clears them: a command held high through a dip of the rail concerned
+# lights the LED twice. RWD_EN_OK stuck high is behind it, but leaves only U126's low threshold on RWD_EN_N.
+AHEAD = {"RWD_EN_N stuck high", "U102 dead: its outputs never pull low", "+5V_FIB trip never fires", "+3V3 trip never fires"}
+ENABLE = AHEAD | {"RWD_EN_OK stuck high"}
+ACCEPTED = LIGHT_ON | PRESSED | DIAL | PULSE_ON | WITNESS_LIT | ENABLE
 # The task's rewards stopped: (its last five commands' edges on RWD_DLVR, RWD_DLVR then, the witness dark, U104 on)
 ASKED_NOT_SENT, HELD_ON, NO_COMMAND, SWITCH_OFF = (5, 0, 0, 1), (0, 1, 0, 1), (0, 0, 0, 1), (5, 0, 0, 0)
 LOST = {ASKED_NOT_SENT: {
@@ -381,16 +385,17 @@ LOST = {ASKED_NOT_SENT: {
                      "U12 all outputs low"},
         SWITCH_OFF: {"U104_ON stuck low"}}
 # What 5h adds: all in the second lockout, all "asked and not sent", so what shows today's lockout faults shows these.
-LOST_BY_5H = {"RWD_EN_N stuck low", "EN_BAD2 stuck high", "EN_OK2 stuck low", "LOCK2_CLR_N stuck low",
+LOST_BY_5H = {"EN_BAD2 stuck high", "EN_OK2 stuck low", "LOCK2_CLR_N stuck low",
               "RWD_LOCK2_Q stuck low", "RWD_DLVR_TX2 stuck low", "RWD_DLVR_TX2 stuck high",
               "U126 pin 5 (RWD_EN_N) open, reads low", "U126 pin 13 (EN_BAD2) open, reads high", "U126 all outputs low",
               "U128 pin 11 (RWD_DLVR) open, reads low", "U128 pin 11 (RWD_DLVR) open, reads high",
               "U128 pin 12 (+5V) open, reads low", "U128 pin 13 (LOCK2_CLR_N) open, reads low", "U128 all outputs low"}
 # The board's own list of what 5h takes away: (more than N, or an unasked dose), a disarm outlived, a press that waited
 BOARD_ONLY = {"over": ("SEQ_LIT_OK stuck high", "U12 pin 12 (SEQ_LIT_OK) open, reads high", "SEQ_RUN stuck high",
-                       "U123 pin 12 (DGND) open, reads high", "RWD_LOCK_Q stuck high", "RWD_EN_OK stuck high",
+                       "U123 pin 12 (DGND) open, reads high", "RWD_LOCK_Q stuck high",
                        "U120 pin 1 (RWD_EN_OK) open, reads high", "U122 pin 1 (RWD_LOCK_Q) open, reads high",
-                       "U120 pin 4 (+5V) open, reads low"),
+                       "U120 pin 4 (+5V) open, reads low",
+                       "SEQ_DONE stuck low", "U121 all outputs low", "U121 pin 11 (SEQ_RUN) open, reads low"),
               "late": ("U124 oscillator (pins 1 to 3, R371, R372, C283): stopped", "SEQ_STEP_N stuck high",
                        "SEQ_CLR_N stuck high", "SEQ_RUN_N stuck high", "SEQ_RUN stuck high"),
               "stale": ("SEQ_RUN stuck high", "U69 pin 3 (SEQ_RUN) open, reads high", "U120 pin 10 (+5V) open, reads low")}
@@ -427,19 +432,43 @@ def test_single_faults(sweeps):
     assert len(res) == len(rpm.faults(DESIGN)) >= 340
     for name in ACCEPTED:                                   # and no more than claimed
         for (dial, scenario, _on), x in res[name].items():
-            presses = {"tasks": 0, "dip": 0, "second": 2, "disarmed": 5 if name in WITNESS_LIT else 0}.get(scenario, 1)
+            presses = {"tasks": 0, "dip": 0, "second": 2, "taps": 1, "disarmed": 5 if name in WITNESS_LIT else 0}.get(scenario, 1)
             most = (8 * presses if name in DIAL else dial * max(1, presses) if name in PRESSED else dial * presses + 1)
             if scenario == "disarmed" and name in WITNESS_LIT:
                 most = presses                              # one a press, whatever the dial
             assert x["extra"] <= most, f"{name}, dial {dial}, {scenario}: {x['extra']}"
+        if name in ENABLE:                                  # nothing but the dip shows it
+            assert rpf.excess(res[name])[0] == 1
+            assert not any(x["extra"] > rpf.allowed(sc, d) for (d, sc, _o), x in res[name].items() if sc != "dip")
+    for name in ("U105 dead: its output never pulls low", "+5V trip never fires"):       # each covers the other
+        assert rpf.excess(res[name])[0] == 0
+
+
+def test_taps_in_a_sequence_with_the_count_lost():
+    """The sweep's "taps" on the design with and without R384 and C294: a press inside a sequence loads no new budget."""
+    for fault in (("net", "SEQ_DONE", 0), ("net", "SEQ_LIT_OK", 1)):
+        assert rpf.run(DESIGN, fault, "taps", 4, None)["extra"] == 0
+        assert rpf.run(rpm.rewire(DESIGN, {("U69", "9"): "DGND"}), fault, "taps", 4, None)["extra"] >= 3, fault
+
+
+def test_worst_pair_of_unseen_faults_has_no_end():
+    """Two faults that nobody would notice one at a time: with both dose limits' ends lost, one press gives doses
+    for as long as the box is lit."""
+    r = rpm.Rig(seed=0, doses=4, fault=("both", ("net", "BGT_LEFT", 1), ("net", "RWD_WIT_DARK", 0)))
+    r.tap()
+    r.run(60000)
+    half = len([t for t in r.j.request_from if t < r.t0 + 30000 * MS])
+    assert half > 50 and len(r.j.request_from) > 1.9 * half
 
 
 def test_single_faults_that_stop_the_tasks_rewards(sweeps):
-    """Before and after: the board's 35, and 15 more, all in the second lockout and all of one kind."""
+    """Before and after: the board's 35; 14 more in the second lockout, all of one kind; and RWD_EN_N low, which holds
+    U104 off (true of the board too, where no logic reads that net and the sweep does not list it)."""
     assert _lost(sweeps["5g"]) == LOST
     moved = {n.replace("U10 pin 5 (RWD_DLVR_TX)", "U10 pin 5 (RWD_DLVR_TX2)") for n in LOST[ASKED_NOT_SENT]}
-    assert _lost(sweeps["5h"]) == LOST | {ASKED_NOT_SENT: moved | LOST_BY_5H}
-    assert not LOST_BY_5H & moved and len(LOST_BY_5H) == 15
+    assert _lost(sweeps["5h"]) == LOST | {ASKED_NOT_SENT: moved | LOST_BY_5H,
+                                    SWITCH_OFF: LOST[SWITCH_OFF] | {"RWD_EN_N stuck low"}}
+    assert not LOST_BY_5H & moved and len(LOST_BY_5H) == 14
 
 
 def test_single_faults_fire_on_the_board(sweeps):
@@ -639,8 +668,9 @@ def _set_fit(r, fit):
 
 
 def test_no_press_no_dose_whatever_is_plugged_in():
-    """From any fitting to any other while the box runs, by way of nothing at all and straight. Only a cable from J5A to
-    J5B is a press, since that is what the remote's press does."""
+    """From any fitting to any other while the box runs, by way of nothing at all and straight. Two things are a
+    press: a cable from J5A to J5B, since that is what the remote's press does, and a remote with NO and NC exchanged
+    inside, whose rest is one."""
     gave = set()
     for a, b, seed in itertools.product(rpm.Contacts.FITS, rpm.Contacts.FITS, range(3)):
         def swap(r):
@@ -651,8 +681,8 @@ def test_no_press_no_dose_whatever_is_plugged_in():
             _chatter(r, lambda: _set_fit(r, b), lambda: _set_fit(r, a), seed, 5000)
         for act in (swap, straight):
             if _no_press(a, seed, act):
-                gave.add(b if a != "jumper" else a)
-    assert gave == {"jumper"}
+                gave.add(b if a not in ("jumper", "miswired") else a)
+    assert gave == {"jumper", "miswired"}
 
 
 # doses for three presses 6 s apart: (of the panel button, of the remote)
@@ -660,15 +690,15 @@ FITS = {"cap": ((2, 2, 2), (0, 0, 0)), "none": ((2, 0, 0), (0, 0, 0)), "remote":
         "only A": ((2, 0, 0), (0, 0, 0)), "only B": ((2, 2, 2), (0, 0, 0)), "swapped": ((0, 0, 0), (2, 0, 0)),
         "cap on A": ((0, 0, 0), (0, 0, 0)), "two-wire on A": ((2, 2, 2), (0, 0, 0)),
         "two-wire on A, no cap": ((2, 0, 0), (0, 0, 0)), "two-wire on B": ((2, 0, 0), (0, 0, 0)),
-        "jumper": ((0, 0, 0), (0, 0, 0))}
+        "jumper": ((0, 0, 0), (0, 0, 0)), "miswired": ((0, 0, 0), (2, 2, 2))}
 
 
-def _presses(circuit, fit, who, seed, act=None) -> tuple:
+def _presses(circuit, fit, who, seed, act=None, hold_ms=80) -> tuple:
     r = rpm.Rig(circuit, seed=seed, doses=2, **({"fit": fit} if fit else {}))
     if act:
         act(r)
     for k in range(3):
-        r.tap(2000 + 6000 * k, 80, who)
+        r.tap(2000 + 6000 * k, hold_ms, who)
     r.run(21000)
     at = [(t - r.t0) / MS for t in r.j.request_from]
     assert not [t for t in at if t < 2000], "a dose with no press"
@@ -680,7 +710,8 @@ def test_what_each_fitting_does():
     for fit, want in FITS.items():
         for who, w in zip(("panel", "remote"), want):
             for seed in range(8):
-                assert _presses(None, fit, who, seed) == w, f"{fit}, {who}, seed {seed}"
+                # miswired, its press is a release, which takes up to 89 ms to be read
+                assert _presses(None, fit, who, seed, hold_ms=300 if fit == "miswired" else 80) == w, f"{fit}, {who}, seed {seed}"
 
 
 def test_a_press_with_any_lead_fault_gives_at_most_n():
@@ -718,11 +749,104 @@ def test_chatter_fires_on_the_board():
     assert min(got) >= 6, got                               # three sequences or more for one press
 
 
-def test_a_pressed_buttons_wire_shorting_to_ground_by_turns_is_a_residual():
-    """What a changeover switch cannot tell from its own release: held down, its pressed wire touching ground and
-    letting go is a release and a press. Each gives N, never more."""
-    got = [_held_with_chatter(DESIGN, seed, "NO to ground") for seed in range(12)]
-    assert max(got) > 2
+def _more_than_n(fit, who, name) -> bool:
+    """Whether a button held 18 s gives more than N while a lead fault comes and goes."""
+    for seed in range(6):
+        r = rpm.Rig(seed=seed, doses=2, fit=fit)
+        r.at(0, r.c.press, who)
+        _chatter(r, lambda: r.c.contacts.fault(name), lambda: r.c.contacts.fault(name, False), seed, 18000)
+        r.at(20000, r.c.release, who)
+        r.run(26000)
+        if len(r.button_pulses()) > 2:
+            return True
+    return False
+
+
+def test_a_held_button_grounded_by_turns_is_a_residual():
+    """What a changeover switch cannot tell from its own release: held down, its live side touching ground and letting
+    go is a release and a press. Each gives N, never more. The live side is RWD_BTN and the held button's common, and
+    ground is also the other button's common, at rest. These, and no other lead fault."""
+    got = {(fit, who, name) for fit, who in (("cap", "panel"), ("remote", "panel"), ("remote", "remote"))
+           for name in rpm.LEAD_FAULTS if _more_than_n(fit, who, name)}
+    panel = {"NO to ground", "panel common to ground", "remote leads A and B together", "panel common to remote lead B"}
+    remote = {"NO to ground", "remote lead B to ground", "NO to panel common", "panel common to remote lead B"}
+    assert got == {(f, "panel", n) for f in ("cap", "remote") for n in panel} | {("remote", "remote", n) for n in remote}
+
+
+def _wired(lead, seed, live=False, fit="cap", **kw):
+    """A box whose panel button is wired as `lead`, from power-up or plugged in while it runs."""
+    r = rpm.Rig(seed=seed, doses=2, fit=fit, settle_ms=1)
+
+    def wire():
+        r.c.contacts.lead = lead
+        r.c.contacts.change()
+    r.at(1400 if live else 0, wire)
+    r.run(1300)
+    r.t0 = r.e.t
+    return r
+
+
+# J4's holes in the order NO, ground, common: doses for three presses 6 s apart, from power-up
+J4_GIVES = {"right": (2, 2, 2), "reversed": (2, 0, 0), "one along": (0, 0, 0), "one back": (0, 0, 0)}
+
+
+def _check_j4(fits):
+    for name, seed, live in itertools.product(fits, range(6), (False, True)):
+        r = _wired(rpm.Contacts.J4_FITS.get(name, name), seed, live)
+        r.run(9000)
+        assert not r.j.request_from, f"{name}, live {live}, seed {seed}: a dose with no press"
+        for k in range(3):
+            r.tap(6000 * k, 300)
+        t0 = r.e.t
+        r.run(20000)
+        got = tuple(sum(6000 * k <= (t - t0) / MS < 6000 * (k + 1) for t in r.j.request_from) for k in range(3))
+        assert max(got) <= 2
+        assert live or name not in J4_GIVES or got == J4_GIVES[name], f"{name}, seed {seed}: {got}"
+
+
+def test_j4_put_on_wrongly():
+    """Reversed or one hole along: no dose without a press, and a button that is dead by its second press."""
+    _check_j4(J4_GIVES)
+
+
+def test_j4_fires_with_the_common_in_the_middle():
+    """The order NO, common, NC: reversed, the button rests as pressed."""
+    with pytest.raises(AssertionError, match="a dose with no press"):
+        _check_j4([rpm.Contacts.J4_FITS["NO and NC exchanged"]])
+
+
+def _bring_up(r, who, times=2) -> bool:
+    """The bench check of a button: hold it 5 s at dial 2, twice. Each time the doses must start within 100 ms, while it
+    is held, and none may come on or after its release."""
+    t0 = r.e.t
+    for k in range(times):
+        r.tap(500 + 12000 * k, 5000, who)
+    r.run(12000 * times)
+    at = [[a for a in ((t - t0) / MS - 12000 * k for t in r.j.request_from) if 0 < a < 12000] for k in range(times)]
+    return all(len(a) == 2 and 500 < a[0] < 600 and a[-1] < 5500 for a in at)
+
+
+def test_bring_up_check_of_each_button():
+    """It passes a right one and no other. NO and NC exchanged gives exactly N a press, so counting doses is not enough;
+    J4 reversed passes one hold, so one is not enough."""
+    assert _bring_up(_wired(rpm.Contacts.J4_FITS["reversed"], 0), "panel", times=1)
+    for seed in range(6):
+        for name, lead in rpm.Contacts.J4_FITS.items():
+            assert _bring_up(_wired(lead, seed), "panel") == (name == "right"), (name, seed)
+        for fit in rpm.Contacts.FITS:
+            assert _bring_up(_wired("APG", seed, fit=fit), "remote") == (fit == "remote"), (fit, seed)
+
+
+def test_exchanged_no_and_nc_bring_the_first_fault_back():
+    """Why the check matters: such a button, untouched, gives doses while its wire touches ground on and off."""
+    for lead, some in (("GPA", True), ("APG", False)):
+        got = []
+        for seed in range(6):
+            r = _wired(lead, seed)
+            _chatter(r, lambda: r.c.contacts.fault("NO to ground"), lambda: r.c.contacts.fault("NO to ground", False), seed, 18000)
+            r.run(24000)
+            got.append(len(r.j.request_from))
+        assert min(got) >= 6 if some else max(got) == 0, (lead, got)
 
 
 def test_panel_button_and_remote_together():
@@ -749,18 +873,43 @@ def test_panel_button_and_remote_together():
 
 
 def test_lead_figures():
-    """Long leads, a static discharge and a remote whose shield is off ground, against the latch's thresholds."""
-    c, tol = rpm.VALUES_5H["C293"]
-    lead = 30 * 100e-12                                     # 30 m of coax
-    assert lead / (c * (1 - tol)) < 0.005
-    zap = 150e-12 * 8000 / (c * (1 - tol))                  # IEC 61000-4-2 contact: the charge into the capacitor
-    assert 1.6 < zap < 1.8
-    up, down = rpm.VALUES_5H["R380"][0], 1 / (1 / rpm.VALUES_5H["R24"][0] + 1 / rpm.VALUES_5H["R382"][0])
-    pressed = 4.75 * down / (up + down)                     # both pull-downs taken at the same node: the low side
-    assert pressed - (rpm.VTP_HCT14[1] + 0.75) > 1.0, pressed
+    """Long leads, static, a charged cable, a 50 ohm cap and a remote whose shield is off ground."""
+    val = {ref: x for ref, (x, _t) in rpm.VALUES_5H.items()}
+    c = val["C293"] * (1 - rpm.VALUES_5H["C293"][1])
+    assert 30 * 100e-12 / c < 0.005                         # 30 m of coax
+    assert 1.6 < 150e-12 * 8000 / c < 1.8                   # a person: IEC 61000-4-2, 8 kV, V on the capacitor
+    # 30 m of coax charged to 1 kV, plugged onto a wire already at 5 V
+    over = 30 * 100e-12 * 1000 / c
+    assert 4.2 < over < 4.4
+    # D59, D60: C293 empties what is over +5V into them. BAT54S (1.6 ohm typical, 30 to 100 mA) would carry over four
+    # times its 0.6 A, which has no figure for under 10 ms. BAV199LT1G: at most 1.1 V at 50 mA and 1.25 V at 150 mA;
+    # its 2.0 A row prints "1.0 ms" twice, read as 1 us (Diodes Inc. and Infineon give 4.0 and 4.5 A there)
+    assert (over - 0.3) / 1.6 > 4 * 0.6
+    slope = (1.25 - 1.10) / 0.10
+    peak = (over - (1.10 - 0.05 * slope)) / slope
+    assert 2.1 < peak < 2.3 and peak ** 2 * slope * c / 2 < 2.0 ** 2 * 1e-6 * 0.7      # A2s, the pulse decaying in 1.05 us
+    # U13 behind 1k: 20 mA is its input clamp's limit. Without D59 or D60 at all, and with a 24 V supply on J5
+    assert (over - 0.5) / val["R401"] < 0.005 and (24 - 5.5) / val["R401"] < 0.020
+    # the levels: pressed, with both pull-downs and the 1k; at rest, with D59's leakage; and a 50 ohm terminator as the cap
+    up, down = val["R380"], 1 / (1 / val["R24"] + 1 / val["R382"])
+    assert 4.75 * down / (up + down) - (rpm.VTP_HCT14[1] + 0.75) > 1.0
+    assert (80e-9 + 1e-6) * (val["R24"] + val["R401"]) < rpm.VTM_HCT14[0] / 2
+    assert 5.25 * 50 / (50 + val["R381"]) < 0.12
     # RWD_BTN is pulled down on the board, not at the remote: a shield off ground moves only the common
     assert rpm.VTP_HCT14[0] + 0.35 > 1.5                    # its volts before it even reads as not at rest
     assert 5.25 / up < 0.0025
+
+
+def test_small_resistors_of_5h(params):
+    """M3 to M5: edges into gates (500 ns at 4.5 V, 10 to 90 %), U72's load, and D56's low level into U10."""
+    val = {ref: x for ref, (x, _t) in rpm.VALUES_5H.items()}
+    assert 2.2 * val["R383"] * rpm.C_OR < 500e-9 < 2.2 * val["R390"] * rpm.C_CLAMP      # the second is a known exception:
+    # LOCK2_CLR_N rises in 1.3 us, into a clear, with U128's clock still; U102 cannot sink a stiffer R390
+    assert 5.25 * (1 / rpm.VALUES_5H["R377"][0] + 1 / 13e3) / 0.99 * 1e3 > params["reward_enable"]["lm339b_isink_at_vol_ma"] / 2
+    assert (5.25 - 0.35) / val["R385"] < 8e-3               # U72, AHCT541
+    ma = (5.25 - 0.4) / val["R389"] * 1e3
+    low = 0.33 * ma / 4 + 0.32 + 0.08 * (ma - 1) / 9        # U128's VOL at 4 mA, 85 C; BAT54S 0.32 V at 1 mA, 0.40 at 10
+    assert 2.0 < ma < 2.4 and low < 0.55                    # U10's VIL is 0.8
 
 
 def _check_unseen_dose_ends_it(circuit=None):
@@ -828,7 +977,7 @@ def _check_presses_in_a_sequence(circuit=None):
     for seed in SEEDS:
         for at in (20.0 + 77.0 * seed, 650.0, 1100.0, 1700.0):
             r = _rig(circuit, seed=seed, doses=4)
-            r.tap(0, 5)
+            r.tap(0, 20)                                    # 5h reads the contact 1.5 to 6 ms after it starts to move
             for k in range(3):
                 r.tap(max(at, 100) + 160 * k, 5)
             r.run(12000)
@@ -972,7 +1121,7 @@ def test_command_path_is_never_blocked():
 # ---------------------------------------------------------------------------
 # B: the lockout
 # ---------------------------------------------------------------------------
-RAIL_TOP = {"+5V": 5.0, "+5V_FIB": 5.0, "+3V3": 3.3}
+RAIL_TOP, WEAK = rpf.RAIL_TOP, rpf.WEAK
 
 
 def _dips(params) -> list[tuple[str, float, float, float, float]]:
@@ -987,9 +1136,6 @@ def _dips(params) -> list[tuple[str, float, float, float, float]]:
                     out.append((rail, depth, fall, held, rise))
     return out
 
-
-# U102 at its slowest and weakest, U104 at its quickest to return: the corner that lets a relight through
-WEAK = {"resp+5V": 1.0, "respD": 1.0, "isink": 0.0, "trip+5V": 0.0, "ton": 0.0}
 
 
 def _dip_rig(circuit, params, seed, dip, clear=None, lit_ms=0.02) -> rpm.Rig:
@@ -1047,8 +1193,8 @@ def _second_requests(params, circuit, fault, every=7) -> tuple[int, int]:
     return twice, len(dips)
 
 
-def test_lockout_with_any_fault_in_it(params):
-    """5h's fourth fault. On the board, each of the lockout's own faults gives a second dose after most dips and
+def test_lockout_with_a_fault_behind_the_enable(params):
+    """5h's fourth fault, for the lockouts' own parts; test_lockout_with_a_fault_ahead_of_it has the enable's. On the board, each of the lockout's own faults gives a second dose after most dips and
     nothing else shows it. With the second lockout none does, but for a few dips with RWD_EN_OK stuck high: U104
     opens and closes again without RWD_EN_N falling to the inverter's threshold, the clear that is left."""
     for fault in LOCKOUT_LOST:
@@ -1059,10 +1205,36 @@ def test_lockout_with_any_fault_in_it(params):
         assert _second_requests(params, DESIGN, fault)[0] == 0, fault
 
 
+def test_lockout_with_a_fault_ahead_of_it(params):
+    """What remains: both lockouts are cleared from RWD_EN_N, so a fault in what makes it defeats both. +5V alone is
+    covered twice, by U102 and U105."""
+    for name in rpm.ENABLE_FAULTS:
+        fault = ("net", "RWD_EN_N", 1) if name == "RWD_EN_N stuck high" else ("enable", name)
+        got = rpf.run(DESIGN, fault, "dip", 1, None)["extra"]
+        assert got == (name in AHEAD), (name, got)
+
+
+@pytest.mark.parametrize("rail,name", [("+5V_FIB", "+5V_FIB trip never fires"), ("+3V3", "+3V3 trip never fires"),
+                                       ("+5V_FIB", "U102 dead: its outputs never pull low"), ("+5V_FIB", "RWD_EN_N stuck high"),
+                                       ("+3V3", "RWD_EN_OK stuck high"), ("+5V", None), ("+5V_FIB", None), ("+3V3", None)])
+def test_bring_up_check_of_the_lockouts(params, rail, name):
+    """The check at the bench: RWD_CMD held high, one rail at a time taken 0.5 V under its trip for 1 ms and back. Both
+    lockouts must be low after it. A healthy board passes on every rail; each fault ahead of the lockouts fails."""
+    fault = None if name is None else ("net", name.split()[0], 1) if name.startswith("RWD_") else ("enable", name)
+    for seed in range(6):
+        r = rpm.Rig(seed=seed, params=params, fault=fault)
+        r.at(0, r.en.set_cmd, 1)
+        r.run(2)
+        assert r.e.v["RWD_LOCK_Q"] and r.e.v["RWD_LOCK2_Q"]
+        r.at(0, r.en.dip, {rail: rpm.dip_wave(RAIL_TOP[rail], params["reward_enable"]["trip_v"][rail][0] - 0.5, 20.0, 1000.0, 20.0)})
+        r.run(6)
+        assert (not r.e.v["RWD_LOCK_Q"] and not r.e.v["RWD_LOCK2_Q"]) == (name is None), (seed, name)
+
+
 def test_lockout_fires_on_a_clear_under_the_switchs_threshold(params):
     """An HCT14 on RWD_EN_N (VT- as low as 0.5 V): U104 opens and closes again with the flip-flop still set."""
     with pytest.raises(AssertionError, match="times for one command"):
-        _check_lockout(params, clear=0.5)
+        _check_lockout(params, BOARD, clear=0.5)
 
 
 def _check_one_request(params, falls, lit_ms, circuit=None, seeds=4):
@@ -1111,7 +1283,7 @@ def test_juicer_filter():
         assert 54.9 <= min(lit) and max(lit) <= 238
 
 
-def _check_clear_margins(params, values) -> dict:
+def _check_clear_margins(params, values, leak_ua=0.0) -> dict:
     """The clear is asserted at any RWD_EN_N at which U104 might not be on, and released at any it has
     when every rail is over its trip."""
     en, sw, t = params["reward_enable"], params["tps22918"], params["reward_enable"]["on_divider_tol"]
@@ -1122,7 +1294,8 @@ def _check_clear_margins(params, values) -> dict:
     clr_lo = (en["vref_v"] - err) * (1 + r1 * lo / ((r2 + r3) * hi))
     clr_hi = (en["vref_v"] + err) * (1 + r1 * hi / ((r2 + r3) * lo))
     low = (r1 + r2 + r3) * lo
-    steady = low / (low + 150e3 * hi) * en["trip_v"]["+5V"][1]
+    top = low / (low + 150e3 * hi)
+    steady = top * en["trip_v"]["+5V"][1] - leak_ua * 1e-6 * top * 150e3 * hi     # an input drawing on the settled node
     assert clr_lo - v_on >= 0.1, f"cleared under {clr_lo:.3f} V, but U104 may be off up to {v_on:.3f} V"
     assert steady - clr_hi >= 0.1, f"released over {clr_hi:.3f} V, but RWD_EN_N settles at {steady:.3f} V"
     return {"u104_on_by": v_on, "clear": (clr_lo, clr_hi), "steady": steady}
@@ -1131,6 +1304,10 @@ def _check_clear_margins(params, values) -> dict:
 def test_clear_margins(params):
     got = _check_clear_margins(params, rpm.VALUES)
     assert [round(x, 2) for x in (got["u104_on_by"], *got["clear"], got["steady"])] == [2.04, 2.24, 2.31, 2.61]
+    got = _check_clear_margins(params, rpm.VALUES_5H, leak_ua=1.0)      # 5h: U126 pin 5, +-1 uA
+    assert round(got["steady"], 2) == 2.52 and round(got["steady"] - got["clear"][1], 2) == 0.21
+    with pytest.raises(AssertionError, match="settles at"):
+        _check_clear_margins(params, rpm.VALUES_5H, leak_ua=3.0)
 
 
 def test_clear_margins_fire_without_the_tap(params):
@@ -1193,15 +1370,18 @@ def test_press_after_a_dip_fires_without_the_timers_reset(params):
 
 def _check_power_up(params, circuit=None):
     """B1, B3: +5V from 0 V with RWD_CMD high and the button held, slow and fast, every state random as the logic wakes:
-    no light, no command."""
-    for seed, ms in itertools.product(SEEDS, (0.1, 1.0)):
+    no light, and no sequence once the enable first releases. 5h's latch can wake set, in about 1 power-up in 50: a
+    pulse on RWD_BTN_PULSE while +5V is still rising, with U104 off, which the enable then ends."""
+    for seed, ms in itertools.product(range(40), (0.1, 1.0, 20.0)):
         r = _rig(circuit, seed=seed, params=params, settle_ms=800.0)
         r.at(0, r.en.dip, {"+5V": rpm.dip_wave(5.0, 0.0, 50.0, 2000.0, 5.0 / ms)})
         r.at(1, r.en.set_cmd, 1)                            # while the board is off
         r.at(1, r.c.press)
         r.run(6000)
         assert not r.lights(), f"seed {seed}: lit at power-up ({ms} ms ramp)"
-        assert not [p for p in r.button_pulses() if p[1] - p[0] > 1.0], f"seed {seed}: a button command at power-up"
+        assert not r.j.request_from and not r.e.v["SEQ_RUN"]
+        released = r.e.edges("RWD_EN_OK")[-1]
+        assert released > r.t0 and all(b < released for _a, b in r.button_pulses()), f"seed {seed}: a button command at power-up"
 
 
 def test_power_up(params):

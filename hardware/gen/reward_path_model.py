@@ -33,8 +33,8 @@ Below 2.0 V on +5V the 74HC parts, and below 3.0 V the CD4541Bs, lose their stat
 every flip-flop, counter and timer takes a random one.
 
 THE ENABLE (ruling 160 (j), (m)) is integrated over each dip: C240 on RWD_EN_N, U102, U105 and U104,
-each threshold and delay anywhere in its range. Existing test_booth_fiber.py stays the proof of the
-enable alone; this one adds what the lockout's clear sees.
+each threshold and delay anywhere in its range. Its own faults are ENABLE_FAULTS. Existing test_booth_fiber.py
+stays the proof of the enable alone; this one adds what the lockout's clear sees.
 
 Time is in microseconds.
 """
@@ -135,19 +135,26 @@ def _moved(circuit: dict, moves: dict[tuple[str, str], str], drop: tuple = ()) -
 CIRCUIT_5H: dict[str, tuple[str, dict[str, str]]] = _moved(CIRCUIT, {
     ("R24", "1"): "RWD_BTN", ("R24", "2"): "DGND",                    # a pull-down now
     ("C292", "1"): "RWD_BTN_COM",                                     # from C29's side to the common's
-    ("U13", "2"): "BTN_NO_N", ("U13", "13"): "BTN_COM_OR", ("U13", "12"): "BTN_COM_N",
+    ("U13", "1"): "BTN_NO_IN", ("U13", "2"): "BTN_NO_N", ("U13", "13"): "BTN_COM_IN", ("U13", "12"): "BTN_COM_N",
     ("U10", "5"): "RWD_DLVR_TX2",
     ("U69", "1"): "SEQ_HOLD", ("U69", "9"): "SEQ_RUN_DLY",
     ("U125", "14"): "BGT_CLR",
 }) | {
     # The button. Panel and remote are each a changeover switch: common to its own pulled-up wire, NC to
     # ground, NO to RWD_BTN, which is pulled DOWN. Pressed, the common rises and takes RWD_BTN with it. So
-    # RWD_BTN is high only through a common, and no short to ground anywhere can look like a press.
+    # RWD_BTN is high only through a common, and no short to ground anywhere can look like a press. That holds only
+    # for a switch wired right: with NO and NC exchanged it rests as pressed. So J4's holes are NO, ground, common
+    # (Contacts.J4_FITS), and the bring-up check holds each button down, twice (test_bring_up_check_of_each_button).
     "R380": ("R", {"1": "+5V", "2": "RWD_BTN_COM"}),
     "R381": ("R", {"1": "+5V", "2": "RWD_REM_COM"}),
     "C293": ("C", {"1": "RWD_REM_COM", "2": "DGND"}),
     "D54": ("BAV70", {"1": "RWD_BTN_COM", "2": "RWD_REM_COM", "3": "BTN_COM_OR"}),
     "R382": ("R", {"1": "BTN_COM_OR", "2": "DGND"}), "C297": ("C", {"1": "BTN_COM_OR", "2": "DGND"}),
+    # J5's centres: a clamp at each, and 1k into U13, for a charged cable (test_lead_figures). BAV199, not BAT54S:
+    # a charged cable's pulse is over the 0.6 A a BAT54S is rated for. Pin 2 is +5V here; on D56 and D57 it stays open
+    "D59": ("BAV199", {"1": "DGND", "2": "+5V", "3": "RWD_BTN"}),
+    "D60": ("BAV199", {"1": "DGND", "2": "+5V", "3": "RWD_REM_COM"}),
+    "R401": ("R", {"1": "RWD_BTN", "2": "BTN_NO_IN"}), "R402": ("R", {"1": "BTN_COM_OR", "2": "BTN_COM_IN"}),
     # the latch: set with both high, cleared with both low, else it holds
     "U126": ("SN74HCT14", {"1": "BTN_NO_N", "2": "BTN_NO_B", "3": "BTN_COM_N", "4": "BTN_COM_B",
                            "5": "RWD_EN_N", "6": "EN_BAD2", "13": "EN_BAD2", "12": "EN_OK2",
@@ -207,10 +214,11 @@ PASSIVES = {
 PASSIVES_5H = PASSIVES | {
     "R24": ("30.9k", 0.01), "R380": ("2.2k", 0.01), "R381": ("2.2k", 0.01), "R382": ("30.9k", 0.01),
     "C293": ("1uF", 0.30), "C297": ("1uF", 0.30),
-    "R383": ("47k", 0.01), "R384": ("10k", 0.01), "C294": ("1nF C0G", 0.05),
-    "R385": ("470", 0.01), "R386": ("97.6k", 0.01), "C295": ("2.2uF PET film", 0.10),    # 5 %, and 5 % for heat and age
+    "R401": ("1k", 0.01), "R402": ("1k", 0.01),
+    "R383": ("10k", 0.01), "R384": ("10k", 0.01), "C294": ("1nF C0G", 0.05),
+    "R385": ("1k", 0.01), "R386": ("97.6k", 0.01), "C295": ("2.2uF PET film", 0.10),    # 5 %, and 5 % for heat and age
     "R387": ("82.5k", 0.01), "R388": ("165k", 0.01), "C296": ("3.3nF C0G", 0.05),
-    "R389": ("1.5k", 0.01), "R390": ("20.0k", 0.01),     # R390: RWD_EN_OK's open collector sinks it too
+    "R389": ("2.2k", 0.01), "R390": ("20.0k", 0.01),     # R390: RWD_EN_OK's open collector sinks it too
     "R391": ("47k", 0.01), "R392": ("47k", 0.01), "R393": ("47k", 0.01), "R394": ("47k", 0.01),
     "R395": ("100k", 0.01), "R396": ("100k", 0.01), "R397": ("47k", 0.01),
     "R398": ("100k", 0.01), "R399": ("100k", 0.01), "R400": ("47k", 0.01),
@@ -254,8 +262,8 @@ VTM_HCT14 = (0.5, 1.4)
 # gate delays, us (min, max): datasheet maxima at 4.5 V, -40..85 C, rounded up; the minima
 # are [engineering judgment], a tenth of the maximum
 D_GATE = (0.003, 0.040)         # HCT32 30 ns, HCT14 40 ns, HC08 25 ns, AHCT541 10 ns
-D_OR = (0.003, 1.6)             # BAV70 into 47k: the fall is the pull-down's, 20 pF, to 0.8 V [eng. judgment]
-C_CLAMP = 30e-12                # a gate and a BAT54S after 1.5k or 20k; it rises to HC's 3.5 V in 1.2 RC [engineering judgment]
+C_OR = 20e-12                   # a gate, D55 and a track on R383: it falls to HCT's 0.8 V in 1.9 RC [engineering judgment]
+C_CLAMP = 30e-12                # a gate and a BAT54S after 2.2k or 20k; it rises to HC's 3.5 V in 1.2 RC [engineering judgment]
 D_FF = (0.005, 0.050)           # HC74
 D_123 = (0.007, 0.064)
 D_193 = (0.007, 0.065)
@@ -324,6 +332,12 @@ LEAD_FAULTS = {
 }
 
 
+# Faults ahead of both lockouts, in the enable that clears them, as Enable takes them. An output that fails is taken
+# as open: it never pulls low. (RWD_EN_N held low, or an output that always does, stops the task's rewards.)
+ENABLE_FAULTS = ("RWD_EN_N stuck high", "U102 dead: its outputs never pull low", "U105 dead: its output never pulls low",
+                 "+5V trip never fires", "+5V_FIB trip never fires", "+3V3 trip never fires")
+
+
 def mcu_upsets(circuit: dict, values: dict, pin: str, volts: float) -> list[str]:
     """The nets that an MCU pin held at `volts` pulls out of their logic level through its resistors. Each net's
     driver is taken as 500 ohm (a CD4541B; the 74HC parts are stiffer) [engineering judgment], and the
@@ -343,9 +357,10 @@ def mcu_upsets(circuit: dict, values: dict, pin: str, volts: float) -> list[str]
 
 def faults(circuit: dict) -> list[tuple]:
     """Every single fault: ("net", net, level), ("pin", "U1.2", level), ("part", name), ("package", ref,
-    level: all its outputs), and for 5h ("lead", name) and ("mcu", U78's pin, level it is held at). U13 pin 11 (and
-    pin 1 on the first circuit, U126 pin 11 on 5h's) are RC inputs: open, they are their output's net stuck."""
-    rc = {("U13", "11")} | ({("D54", "1"), ("D54", "2"), ("D58", "1"), ("D58", "2"), ("U126", "11")} if "U126" in circuit else {("U13", "1")})
+    level: all its outputs), ("enable", name), and for 5h ("lead", name) and ("mcu", U78's pin, level it is held at).
+    U13 pin 11 (and pin 1 on the first circuit, U126 pin 11 on 5h's) are RC inputs: open, they are their output's net stuck."""
+    rc = {("U13", "11")} | ({("D54", "1"), ("D54", "2"), ("D58", "1"), ("D58", "2"), ("U126", "11"),
+                               ("D59", "3"), ("D60", "3")} if "U126" in circuit else {("U13", "1")})
     logic = {p[k] for ref, (t, p) in circuit.items() if t in OUTPUTS for k in (*OUTPUTS[t], *INPUTS[t])
              if k in p and (ref, k) not in rc} - {"LIT2_RC"}
     nets = sorted(logic - {"+5V", "DGND"}) + ["U104_ON"]
@@ -355,6 +370,7 @@ def faults(circuit: dict) -> list[tuple]:
                 if p[k] != ("DGND", "+5V")[lv] and not (t == "SN74HCT14" and HCT14_OUT[k] not in p)
                 and DIODE_OPEN.get(t, lv) == lv]
         out += [("package", ref, lv) for lv in (0, 1) if t in OUTPUTS and t not in DIODE_OPEN]
+    out += [("enable", n) for n in ENABLE_FAULTS if not ("U126" in circuit and n == "RWD_EN_N stuck high")]
     if "U126" not in circuit:
         return out + [("part", n) for n in ANALOG_FAULTS if "U69 pin 7" not in n or "U125" in circuit]
     out += [("part", n) for n in ANALOG_FAULTS_5H] + [("lead", n) for n in LEAD_FAULTS]
@@ -448,6 +464,8 @@ class Circuit:
             build = getattr(self, "_" + typ.lower(), None)
             if build:
                 build(ref, pins)
+        for ref in ("R401", "R402") if self.contacts else ():
+            self.gate(ref, [circuit[ref][1]["1"]], circuit[ref][1]["2"], lambda a: a, D_FF)     # 1k into a gate's 10 pF
         if "R384" in circuit:
             self._follow("SEQ_RUN", "SEQ_RUN_DLY")
         self._light()
@@ -594,10 +612,13 @@ class Circuit:
     def _bav70(self, ref, pins):
         if pins["3"] in ("BTN_COM_OR", "LIT2_RC"):
             return                                          # D54: part of Contacts; D58: of _drain
-        self.gate(f"{ref}.3", [pins["1"], pins["2"]], pins["3"], lambda a, b: a | b, D_OR)
+        self.gate(f"{ref}.3", [pins["1"], pins["2"]], pins["3"], lambda a, b: a | b,
+                  (0.003, 1.9e6 * self.val[self.on_net(pins["3"], "R")][0] * C_OR))
 
     def _bat54s(self, ref, pins):
         """One diode of the pair, from a node its resistor feeds down to pin 3: the node is low if either is."""
+        if pins["1"] == "DGND":
+            return                                          # D59, D60: clamps, at rest
         node, r = pins["1"], self.on_net(pins["1"], "R")
         src = next(n for n in self.c[r][1].values() if n != node)
         self.gate(f"{ref}.1", [src, pins["3"]], node, lambda a, b: a & b, (0.003, 1.2e6 * self.val[r][0] * C_CLAMP))
@@ -867,26 +888,32 @@ class Contacts:
       remote    a changeover remote          only A, only B   one of its plugs out
       swapped   its two plugs exchanged      cap on A  the cap on the wrong port
       two-wire on A (+ cap), two-wire on B   an ordinary normally-open button, centre to shell
-      jumper    a cable from J5A to J5B
+      jumper    a cable from J5A to J5B    miswired  a remote with NO and NC exchanged inside
+    `lead` is how the panel button's three wires (NO, common, NC) land on J4, as nodes: J4_FITS.
     `cut` and `shorts` hold the lead faults (LEAD_FAULTS)."""
 
     NETS = {"A": "RWD_BTN", "P": "RWD_BTN_COM", "R": "RWD_REM_COM", "O": "BTN_COM_OR"}
     FITS = ("cap", "none", "remote", "only A", "only B", "swapped", "cap on A", "two-wire on A", "two-wire on A, no cap",
-            "two-wire on B", "jumper")
+            "two-wire on B", "jumper", "miswired")
+    REMOTE = {"remote": "ARG", "swapped": "RAG", "only B": "-RG", "miswired": "GRA"}     # its NO, common and NC
+    # J4's holes are NO, ground, common. A plug or a row of wires can go in reversed, or one hole along
+    J4_FITS = {"right": "APG", "reversed": "PAG", "one along": "G-P", "one back": "-GA", "NO and NC exchanged": "GPA"}
 
     def __init__(self, circ: Circuit):
         self.e, k = circ.e, circ.k
         self.at = {"panel": 0, "remote": 0}                 # 0 rest, 1 pressed, None between
-        self.fit, self.cut, self.shorts = "cap", set(), set()
+        self.fit, self.lead, self.cut, self.shorts = "cap", "APG", set(), set()
         self.gen, self.mgen = 0, {"panel": 0, "remote": 0}
 
         def value(ref):
             nom, tol = circ.val[ref]
             return circ.over.get(ref, nom) * k.at(ref, 1 - tol, 1 + tol)
         self.cap = {n: value(circ.on_net(net, "C")) for n, net in self.NETS.items()}
-        self.g = {n: 1 / value(circ.on_net(net, "R")) for n, net in self.NETS.items()}      # A's is the pull-down
+        far = {"A": "DGND", "P": "+5V", "R": "+5V", "O": "DGND"}
+        self.g = {n: 1 / value(circ.on_net(net, "R", far[n])) for n, net in self.NETS.items()}      # A's is the pull-down
         vp, vm = k.at("vtp_btn", *VTP_HCT14), k.at("vtm_btn", *VTM_HCT14)
         self.vp, self.vm, self.drop = vp, min(vm, vp - 0.4), k.at("vf_btn", 0.35, 0.75)     # BAV70 at up to 0.2 mA [eng. judgment]
+        self.leak = k.at("ileak_d59", 0.0, 80e-9)           # D59, from +5V: 80 nA at 75 V and 150 C (BAV199LT1/D)
         self.travel = k.at("travel", 0.2, 2.0) * MS
         self.bounce = [k.at(f"bounce{i}", 0.0, 0.6) * MS for i in range(4)]
         self.v = dict.fromkeys("APRO", 0.0)
@@ -897,27 +924,16 @@ class Contacts:
         self.change()
 
     def joins(self) -> list[tuple[str, str]]:
-        c, on, rest, fit = self.cut, self.at["panel"] == 1, self.at["panel"] == 0, self.fit
-        out = [tuple(s) for s in self.shorts]
-        if "COM" not in c:
-            out += [("P", "G")] if rest and "NC" not in c else [("P", "A")] if on and "NO" not in c else []
-        on, rest = self.at["remote"] == 1, self.at["remote"] == 0
-        a, b, gnd = "RA" not in c, "RB" not in c, "RG" not in c
-        if fit == "remote":
-            out += [("R", "G")] if rest and b and gnd else [("R", "A")] if on and a and b else []
-        elif fit == "swapped":                              # its common is on J5A
-            out += [("A", "G")] if rest and a and gnd else [("R", "A")] if on and a and b else []
-        elif fit == "only B":
-            out += [("R", "G")] if rest and b and gnd else []
-        elif fit in ("cap", "two-wire on A"):
-            out += [("R", "G")]
-        elif fit == "cap on A":
-            out += [("A", "G")]
-        elif fit == "jumper":
-            out += [("A", "R")]
-        if fit.startswith("two-wire") and on:
+        fit, out = self.fit, [tuple(s) for s in self.shorts]
+        wires = [("-" if t in self.cut else x) for t, x in zip(("NO", "COM", "NC"), self.lead)]
+        lost = {x for x, w in (("A", "RA"), ("R", "RB"), ("G", "RG")) if w in self.cut}
+        remote = ["-" if x in lost else x for x in self.REMOTE.get(fit, "---")]
+        for at, (no, com, nc) in ((self.at["panel"], wires), (self.at["remote"], remote)):
+            out += [(com, nc)] if at == 0 else [(com, no)] if at else []
+        out += {"cap": [("R", "G")], "two-wire on A": [("R", "G")], "cap on A": [("A", "G")], "jumper": [("A", "R")]}.get(fit, [])
+        if fit.startswith("two-wire") and self.at["remote"]:
             out += [("R" if "on B" in fit else "A", "G")]
-        return out
+        return [j for j in out if "-" not in j]
 
     def _advance(self):
         dt, self.t = self.e.t - self.t, self.e.t
@@ -943,7 +959,8 @@ class Contacts:
             c = sum(self.cap[x] for x in nodes) + (self.cap["O"] if feeds else 0.0)
             up = sum(self.g[x] for x in nodes if x != "A")
             down = (self.g["A"] if "A" in nodes else 0.0) + (self.g["O"] if feeds and up else 0.0)
-            self.sol[n] = (5.0 * up / (up + down), 1e6 * c / (up + down))
+            leak = self.leak if "A" in nodes else 0.0
+            self.sol[n] = (min(5.0, (5.0 * up + leak) / (up + down)), 1e6 * c / (up + down))
             self.v[n] = sum(old[x] * self.cap[x] for x in nodes) / sum(self.cap[x] for x in nodes)  # joined, they share charge
         for n in "PR":
             if "D" + n not in self.cut and self.sol[n][0] > 1.0:
@@ -1196,6 +1213,19 @@ class Enable:
         self.led_min = at("ledmin", en["led_emit_min_v"], 3.5)      # where the LED is dark on +5V_FIB
         self.cmd_min = at("cmdmin", 1.0, 2.7)                       # where U7 stops passing RWD_CMD
         self.cmd = 0
+        self.force = None                   # RWD_EN_N shorted: its level, V
+
+    def fault(self, name: str):
+        """One of ENABLE_FAULTS."""
+        if name == "RWD_EN_N stuck high":
+            self.force = 5.0
+        elif name.startswith("U102"):
+            self.trip, self.clear = dict.fromkeys(self.trip, -1.0), -1.0
+        elif name.startswith("U105"):
+            self.sv = self.sv | {"vpor_max_v": -1.0, "vit_minus_v": -1.0}
+            self.vit = -1.0
+        else:
+            self.trip = self.trip | {name.split()[0]: -1.0}
 
     def set_cmd(self, val: int):
         self.cmd = val
@@ -1241,6 +1271,8 @@ class Enable:
         self.vn += (vth - self.vn) * (1 - math.exp(-dt / self.tau))
         if sink:
             self.vn = max(min(self.vn, self.vol), self.vn - sink / self.cap * dt * 1e-6)
+        if self.force is not None:
+            self.vn = min(self.force, v5)
         want = int(self.d * self.vn > self.von and v["+5V_FIB"] > self.led_min)
         if want != self.want:
             self.want, self.sw_t = want, e.t
@@ -1289,6 +1321,12 @@ class Rig:
             self.c.dial(doses)
         self.j = Juicer(self.e, k, turns, **juicer)
         self.en = Enable(self.e, self.c, params, k, circuit, values) if params else None
+        for f in (fault[1:] if fault and fault[0] == "both" else [fault] if fault else ()):
+            if self.en and (f[0] == "enable" or f[:2] == ("net", "RWD_EN_N")):      # the short holds U104 and U102.D's tap too
+                name = f[1] if f[0] == "enable" else "RWD_EN_N stuck high"
+                self.at(onset_ms or 0.0, self.en.fault, name)
+                if f[2:] == (0,):
+                    self.at(onset_ms or 0.0, setattr, self.en, "force", 0.0)
         if self.c.contacts:
             self.c.contacts.fit = fit
             self.c.contacts.change()
@@ -1304,14 +1342,18 @@ class Rig:
         """One of `faults()`, from power-up or from `onset_ms` after it."""
         kind, name, *level = fault
         e, nets = self.e, []
+        if kind == "both":                                  # two faults at once, from power-up
+            circuit, a = self._fault(circuit, fault[1], None)
+            circuit, b = self._fault(circuit, fault[2], None)
+            return circuit, a | b
         if kind == "part":
             return circuit, (ANALOG_FAULTS_5H if "U126" in circuit else ANALOG_FAULTS)[name]
-        if kind == "lead":
+        if kind in ("lead", "enable"):
             return circuit, {}
         if kind == "mcu":                                   # a pin driven, or dead and clamping at 0 V
             nets = mcu_upsets(circuit, values_for(circuit), name, 3.3 * level[0])
         elif kind == "net":
-            nets = [name]
+            nets = [name] + (["U104_ON", "RWD_EN_OK"] if (name, *level) == ("RWD_EN_N", 0) else [])
         elif kind == "package":
             nets = [p for k, p in circuit[name][1].items() if k in OUTPUTS[circuit[name][0]]]
         else:                                               # the pin leaves its net for one of its own
