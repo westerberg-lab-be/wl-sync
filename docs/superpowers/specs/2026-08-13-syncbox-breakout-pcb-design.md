@@ -749,6 +749,10 @@ on eight. This is a benefit: analog and digital ride physically separate shielde
 
 ### 9.3 NI device selection and the analog scan rate
 
+> **Amended 2026-12-23: the task PC's card is a PCIe-6353 (781049-01)**, and there are three rigs, not two (the owner,
+> relayed by wl-xcon). No board change: `docs/breakout-rev-b-followups.md`, "Rigs, boxes and NI cards". The text below is
+> the 2026-08-13 choice.
+
 **Recording: PXIe-6353. Task PC: PCIe-6343.** Both Active, both quoted at 12–13 weeks.
 
 | | Card | Each | AI rate | Load |

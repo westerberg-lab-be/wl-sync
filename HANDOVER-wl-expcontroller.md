@@ -392,6 +392,9 @@ question.**
 
 ## 7. XC-327: the line-out, and `PD1_COMP` as a start trigger
 
+> **Note, 2026-12-23.** The task PC's card is now a PCIe-6353, not the PCIe-6343 this section names. Every pin used here is
+> the same on both (NI 370784K-01, Figures A-5 and A-18).
+
 **Both parts are committed for this board revision, before layout** (decided 2026-10-18; spec §12
 item 11). Both of your assumptions were right: no speaker tap exists here until Ask 3's assignment
 above, and the misc inputs are input-only. One thing in our own spec was wrong, and it matters for

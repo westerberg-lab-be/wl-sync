@@ -95,6 +95,9 @@ These are independent of every design task below and are on the critical path. D
 12–13 week lead time, fixed and independent of this board's pace. **Verified against NI's own
 product pages 2026-08-13; both Active.**
 
+**Superseded 2026-12-23:** three rigs, each with a PXIe-6353 and a **PCIe-6353** (not the 6343), and 12 cables; none ordered
+yet. wl-xcon holds the order rows. See `docs/breakout-rev-b-followups.md`.
+
 | Qty | Part | Each | For |
 |---|---|---|---|
 | 2 | **PXIe-6353** | $2,999 | recording chassis, one per rig |
