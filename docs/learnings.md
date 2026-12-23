@@ -878,3 +878,10 @@ figures while writing the generator, with no calculation behind them. Every chec
 trusted the sheet. **Never type a derived figure into a note: format it from the model or the parameter file, and have a
 test read it back from the committed sheet,** with a control that puts a wrong figure in. Statements of direction ("more",
 "fewer") need the same care. KiCad does not keep the order of text lines in the file, so keep each fact on one line.
+
+## A new number can collide with one that was retired between two reviews (rev B three-sided, task 5h, 2026-12-23)
+
+Task 5h numbered a diode D54, the next free number in the netlist. A fix round in Task 5 had used D54 and retired it a
+day later, so no netlist on the main line ever held it; only comments said so. The test that lists retired numbers did not
+have it either. **Before minting a number, search the generators and tests for it as text, not only the netlist,** and when a
+number is retired, add it to the test's list in the same commit.

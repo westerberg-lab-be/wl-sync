@@ -83,7 +83,7 @@ from kicad_sch import (  # noqa: E402
 # directory already follows.
 BNC_PORT_SHELL = {"1": "2", "3": "4"}
 BNC_DUAL_FOOTPRINT = "wl-sync:BNC_Dual_RA_Isolated"
-PANEL_BUTTON_FOOTPRINT = "Button_Switch_THT:SW_PUSH-12mm"
+PANEL_BUTTON_FOOTPRINT = "wl-sync:Button_Changeover_Panel_Wires"      # Task 5h (ruling 193); SW_PUSH-12mm before
 
 DEFAULT_NET_PATH = Path("/tmp/breakout.net")
 DEFAULT_BREAKOUT_SCH = Path(__file__).resolve().parent.parent / "breakout" / "breakout.kicad_sch"
@@ -589,30 +589,26 @@ def _check_outbound_channel(
 # REV B THREE-SIDED TASK 5 (2026-12-16, ruling 160 (c)) moves it onto fiber: an HFBR-2412TZ on
 # booth-fiber pulls RWD_WIT_CLAMP low when lit (AV02-0176EN p.25, open-collector DATA), 2.2k 1%
 # to +3V3 pulls it up (wl-juicer draft 8750b11 2.2's rule; [reward_witness_pullup]), the BAT54S
-# stays, and the same LVC541 input carries it to RWD_WIT_PI -> J7 pin 12 (GPIO18). J5B is a
-# spare again and carries nothing; the 100R panel series resistor (R264) left with it.
+# stays, and the same LVC541 input carries it to RWD_WIT_PI -> J7 pin 12 (GPIO18). The 100R panel
+# series resistor (R264) left with it. J5B carries the remote button's common since Task 5h (ruling 193).
 WITNESS_PI_NET = "RWD_WIT_PI"
 WITNESS_CLAMP_NET = "RWD_WIT_CLAMP"
 WITNESS_HEADER_PAD = ("J7", "12")
-WITNESS_SPARE_PAD = ("J5", "3")
 WITNESS_RX_VALUE = "HFBR-2412TZ"
 WITNESS_RX_DATA_PIN = "6"
 WITNESS_PULLUP = "2.2k"
 
 
 def _check_reward_witness(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
-    bnc_ref, bnc_pad = WITNESS_SPARE_PAD
-    panel = [name for name, nl in nets.items() if any(n.ref == bnc_ref and n.pin == bnc_pad for n in nl)]
-    check(len(panel) <= 1 and all(p.startswith("unconnected-") for p in panel),
-          f"J5 pad 3 (J5B centre) is on {panel}: J5B is a spare since Task 5, the witness arrives on fiber")
     check("RWD_WIT_BNC" not in nets, f"RWD_WIT_BNC remains: {nets.get('RWD_WIT_BNC')} (the witness BNC left in Task 5)")
     clamp = WITNESS_CLAMP_NET
     check(clamp in nets, f"missing net: {clamp!r}")
     cn = nets[clamp]
-    check(len(cn) == 5, f"{clamp}: expected exactly 5 nodes (fiber receiver DATA, BAT54S, 2.2k pull-up, one LVC541 input, one AHCT541 input), found {cn}")
-    # Task 5g (ruling 192): the dose sequencer reads the same node through U10, on +5V.
-    check([(n.ref, n.pin) for n in cn if values.get(n.ref) == "SN74AHCT541PW"] == [("U10", "6")],
-          f"{clamp}: the sequencer reads it on U10 pin 6 (Task 5g), found {cn}")
+    check(len(cn) == 6, f"{clamp}: expected exactly 6 nodes (fiber receiver DATA, BAT54S, 2.2k pull-up, one LVC541 input, two AHCT541 inputs), found {cn}")
+    # Task 5g (ruling 192): the dose sequencer reads the same node through U10, on +5V; Task 5h (ruling 193): its
+    # second lit timer through U72, another chip, so that one buffer's fault cannot hold both timers "ready".
+    check({(n.ref, n.pin) for n in cn if values.get(n.ref) == "SN74AHCT541PW"} == {("U10", "6"), ("U72", "6")},
+          f"{clamp}: the sequencer reads it on U10 pin 6 (Task 5g) and U72 pin 6 (Task 5h), found {cn}")
 
     rx = [n for n in cn if values.get(n.ref) == WITNESS_RX_VALUE and n.pin == WITNESS_RX_DATA_PIN]
     check(len(rx) == 1, f"{clamp}: expected one {WITNESS_RX_VALUE} DATA pin (6) driving it, found {cn}")
@@ -647,7 +643,7 @@ def _check_reward_witness(nets: dict[str, list[Node]], values: dict[str, str]) -
     return (
         f"Reward witness (Task 5, ruling 160 (c)): {rx[0].ref} ({WITNESS_RX_VALUE}) DATA -> {clamp} "
         f"({d} BAT54S to +5V/DGND, {pu} 2.2k pull-UP to +3V3, no pull-down) -> {u.ref} pin {u.pin} "
-        f"-> pin {y_pin} -> {WITNESS_PI_NET} -> J7.12 (GPIO18). J5B is a spare."
+        f"-> pin {y_pin} -> {WITNESS_PI_NET} -> J7.12 (GPIO18)."
     )
 
 
@@ -661,14 +657,44 @@ def _check_sequencer(nets: dict[str, list[Node]], values: dict[str, str]) -> str
     for ref, (kind, pins) in CIRCUIT.items():
         want = BOARD_VALUE.get(kind) or PASSIVES.get(ref, (None,))[0]
         if want is not None:
-            check(values.get(ref) == want, f"{ref}: expected Value {want!r} (Task 5g), found {values.get(ref)!r}")
+            check(values.get(ref) == want, f"{ref}: expected Value {want!r} (Tasks 5g, 5h), found {values.get(ref)!r}")
         for pin, net in pins.items():
             check(at.get((ref, pin)) == net, f"{ref} pin {pin}: expected on {net} (the simulated circuit), found {at.get((ref, pin))}")
             count += 1
     for ref in RETIRED_REWARD_PARTS:
         check(ref not in values, f"{ref} is retired (Task 5g) and must not be fitted again")
-    return (f"Reward path (Task 5g, ruling 192): {len(CIRCUIT)} parts, {count} pins, as simulated in "
-            f"reward_path_model.py: the button starts a sequence of 1 to 8 doses, two limits, and the lockout.")
+    return (f"Reward path (Tasks 5g and 5h, rulings 192 and 193): {len(CIRCUIT)} parts, {count} pins, as simulated in "
+            f"reward_path_model.py: the button's latch, a sequence of 1 to 8 doses, two limits, two lit timers, the "
+            f"dark timer and two lockouts.")
+
+
+# The button's two connectors: J4's three wire holes in this order, and both ports of J5 (Task 5h, ruling 193)
+BUTTON_PADS = {("J4", "1"): "RWD_BTN", ("J4", "2"): "DGND", ("J4", "3"): "RWD_BTN_COM",
+               ("J5", "1"): "RWD_BTN", ("J5", "2"): "DGND", ("J5", "3"): "RWD_REM_COM", ("J5", "4"): "DGND"}
+
+
+def _check_button(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
+    """The changeover button and its remote (Task 5h, ruling 193), beyond _check_sequencer()'s pins: where the wires
+    go, that RWD_BTN is pulled DOWN and by nothing up, that each common is pulled UP, and that pin 2 of the two
+    lockout diodes is open. RWD_BTN_DEB, the latch's output, idles LOW and rises at a press, the polarity an OR
+    with RWD_CMD needs: `HIGH OR anything` would hold the reward on (fix round 1, finding 1)."""
+    at = {(n.ref, n.pin): net for net, nl in nets.items() for n in nl}
+    for pad, net in BUTTON_PADS.items():
+        check(at.get(pad) == net, f"{pad[0]} pad {pad[1]}: expected on {net}, found {at.get(pad)}: with the button's "
+                                  f"wires in another order it can rest as pressed")
+    for net, rail in (("RWD_BTN", "DGND"), ("RWD_BTN_COM", "+5V"), ("RWD_REM_COM", "+5V")):
+        rs = [n for n in nets[net] if n.ref.startswith("R")]
+        far = {n.ref: at.get((n.ref, "2" if n.pin == "1" else "1")) for n in rs}
+        pulls = {k: v for k, v in far.items() if v in ("DGND", "+5V", "+3V3")}
+        check(list(pulls.values()) == [rail], f"{net}: expected one resistor to a rail, to {rail}, found {pulls}")
+    for d in ("D56", "D57"):
+        check((at.get((d, "2")) or "").startswith("unconnected-"),
+              f"{d} pin 2 is on {at.get((d, '2'))}: it must be open, or the diode clamps the line to it")
+    deb = {(n.ref, n.pin) for n in nets["RWD_BTN_DEB"]}
+    check(deb == {("U128", "5"), ("U69", "10"), ("U120", "11")},
+          f"RWD_BTN_DEB: expected the latch's Q (U128 pin 5) into U69 and U120 only, found {sorted(deb)}")
+    return ("The button (Task 5h, ruling 193): J4 is NO, ground, common; J5A the remote's NO, J5B its common; RWD_BTN "
+            "pulled down, both commons pulled up; RWD_BTN_DEB from the latch, idle-LOW; D56 and D57 pin 2 open.")
 
 
 def _check_one_led_per_driver_pin(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
@@ -915,61 +941,10 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str], footprints: dict
         f"bypassed",
     )
 
-    # --- THE DOSE SEQUENCER AND THE LOCKOUT (Task 5g, ruling 192): every pin and value of the circuit
-    # that reward_path_model.py simulates, against this netlist. (Until Task 5g: U69 alone, between
-    # button and OR.) ---
+    # --- THE BUTTON'S LATCH, THE DOSE SEQUENCER AND THE LOCKOUTS (Tasks 5g and 5h, rulings 192 and 193): what a
+    # person can get wrong first, then every pin and value of the circuit that reward_path_model.py simulates. ---
+    summary.append(_check_button(nets, values))
     summary.append(_check_sequencer(nets, values))
-
-    debounce_refs = {n.ref for n in nets.get("RWD_BTN", []) if values.get(n.ref) == "SN74HCT14D"}
-    check(len(debounce_refs) == 1, f"RWD_BTN: expected exactly 1 SN74HCT14D input node, found {debounce_refs}")
-    deb_ref = next(iter(debounce_refs))
-    check(
-        any(n.ref == deb_ref and n.pin == "1" for n in nets["RWD_BTN"]),
-        f"RWD_BTN: expected {deb_ref} pin 1, found {nets['RWD_BTN']}",
-    )
-
-    # --- SAME-POLARITY structural check (fix round 1, finding 1 -- CRITICAL). RWD_CMD
-    # reaches the OR gate via SN74LVC541APW, a NON-inverting buffer (0 inversions,
-    # already confirmed above: the "right part in the right role" check pins down
-    # SN74LVC541APW is a '541-family octal buffer, and place_octal_buffer()'s own Ai->Yi
-    # pairing this file's inbound walk already verifies never inverts). RWD_BTN_DEB must
-    # therefore ALSO reach the OR gate via an ODD number of inversions from its own
-    # active-LOW raw source (RWD_BTN idles HIGH via the 10k pull-up, reads LOW while
-    # pressed) for the two OR inputs to share one active-HIGH convention -- exactly ONE
-    # Schmitt inversion, deb_ref's own pin 1 (input) directly to pin 2 (output, SAME
-    # unit), not a second series stage through a middle net (the pre-fix-round-1 defect:
-    # a PAIR of inversions would leave RWD_BTN_DEB idle-HIGH, and `HIGH OR anything` is
-    # permanently HIGH -- see place_debounce_inverter()'s own docstring). Checking pin 2
-    # specifically (not merely "RWD_BTN_DEB is driven by deb_ref somewhere") is what
-    # catches a reintroduced second stage: a PAIR's own final output lands on pin 4 of
-    # the SAME reference, one gate further downstream.
-    deb_out = [n for n in nets.get("RWD_BTN_DEB", []) if n.ref == deb_ref]
-    check(
-        len(deb_out) == 1 and deb_out[0].pin == "2",
-        f"RWD_BTN_DEB: expected {deb_ref} pin 2 (ONE Schmitt inversion from RWD_BTN's "
-        f"own pin 1 -- same polarity as RWD_CMD's non-inverting SN74LVC541APW path), "
-        f"found {deb_out}. Landing on pin 4 (or any pin besides 2) would mean a SECOND "
-        f"series inversion is back in the debounce path -- the exact defect that makes "
-        f"RWD_DLVR assert permanently (`HIGH OR anything` = HIGH); see "
-        f"place_debounce_inverter()'s own docstring.",
-    )
-
-    pullup_refs = {n.ref for n in nets["RWD_BTN"] if n.ref.startswith("R")}
-    check(len(pullup_refs) == 1, f"RWD_BTN: expected exactly 1 pull-up resistor node, found {nets['RWD_BTN']}")
-    pullup_ref = next(iter(pullup_refs))
-    check(
-        any(n.ref == pullup_ref for n in nets.get("+5V", [])),
-        f"RWD_BTN pull-up {pullup_ref} has no pin on +5V",
-    )
-    check(values.get(pullup_ref) == "49.9k", f"{pullup_ref}: expected Value '49.9k' (Task 5g: a quiet release), found {values.get(pullup_ref)!r}")
-
-    btn_hdr_refs = {n.ref for n in nets["RWD_BTN"] if n.ref.startswith("J")}
-    check(
-        btn_hdr_refs == {n.ref for n in nets["DGND"] if n.ref in btn_hdr_refs},
-        f"RWD_BTN's own button/jack connector(s) {btn_hdr_refs} should each also have a "
-        f"pin on DGND (the switch's other terminal)",
-    )
-    check(len(btn_hdr_refs) == 2, f"RWD_BTN: expected 2 connectors (panel button + remote jack), found {btn_hdr_refs}")
 
     # --- CHANGE B (panel-instrumentation task, 2026-08-15): the three reward positions
     # are now REAL connectors, not Connector_Generic:Conn_01x02 placeholders -- "the
@@ -992,9 +967,9 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str], footprints: dict
     if footprints:
         check("J4" in footprints, "J4 (manual reward button) not found in the netlist's own component list")
         check(
-            footprints.get("J4") == "Button_Switch_THT:SW_PUSH-12mm",
-            f"J4: expected footprint 'Button_Switch_THT:SW_PUSH-12mm' (a real panel/"
-            f"chassis-mount momentary pushbutton), found {footprints.get('J4')!r}",
+            footprints.get("J4") == PANEL_BUTTON_FOOTPRINT,
+            f"J4: expected footprint {PANEL_BUTTON_FOOTPRINT!r} (three wire holes for the panel "
+            f"changeover button), found {footprints.get('J4')!r}",
         )
         # FINDING F6 (2026-08-15): the two reward BNCs are now the two PORTS of one dual
         # body, so there is one reference here where there used to be two. Stated over the
@@ -1009,7 +984,7 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str], footprints: dict
         fib_j = [n for n in nets.get("RWD_DLVR_FIB", []) if n.ref.startswith("J")]
         check(not fib_j, f"RWD_DLVR_FIB reaches a connector {fib_j}: it drives the fiber transmitter only")
         reward_ports = {}
-        for label, net in (("remote reward jack", "RWD_BTN"),):
+        for label, net in (("remote reward jack", "RWD_BTN"), ("the remote's common", "RWD_REM_COM")):
             # RWD_BTN also carries J4, the panel pushbutton, whose pin "1" would otherwise
             # read as a centre conductor -- so the button is excluded BY ITS OWN footprint.
             # Deliberately not the inverse (selecting only things that already carry the BNC
@@ -1040,7 +1015,8 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str], footprints: dict
                 f"{ref} port {centre}/{shell} ({label}): this port's own shell is not on DGND",
             )
             reward_ports[net] = (ref, centre)
-        check(len(reward_ports) == 1, f"reward BNC ports: {reward_ports}, expected the remote jack only")
+        check(reward_ports == {"RWD_BTN": ("J5", "1"), "RWD_REM_COM": ("J5", "3")},
+              f"reward BNC ports: {reward_ports}, expected both ports of J5, the remote's")
         # No 3.5mm TRS footprint anywhere on the whole board -- spec Sec.9.6: "the 3.5mm
         # TRS leaves the design with it [the reward remote's own move to BNC]". Checked
         # against EVERY footprint in the whole exported netlist (not just this sheet's
@@ -1048,27 +1024,18 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str], footprints: dict
         trs_footprints = {ref: fp for ref, fp in footprints.items() if "TRS" in fp.upper() or "3.5" in fp}
         check(not trs_footprints, f"a 3.5mm TRS footprint still exists on the board: {trs_footprints}")
         summary.append(
-            f"Reward positions confirmed real connectors: J4 (Button_Switch_THT:SW_PUSH-"
-            f"12mm, recessed panel pushbutton), J5A (the remote jack, a right-angle isolated "
-            f"BNC port; J6 left in Task 5). No 3.5mm TRS footprint anywhere on the board "
+            f"Reward positions confirmed real connectors: J4 ({PANEL_BUTTON_FOOTPRINT}, "
+            f"the panel changeover button), J5 (the remote, both ports of a right-angle isolated "
+            f"dual BNC; J6 left in Task 5). No 3.5mm TRS footprint anywhere on the board "
             f"({len(footprints)} footprints checked)."
         )
 
     summary.append(
         f"Reward OR confirmed: RWD_CMD (A) + RWD_BTN_PULSE (B) -> {or_ref} (SN74HCT32D) "
-        f"pin 3 -> RWD_DLVR. Debounce confirmed: RWD_BTN (button {sorted(btn_hdr_refs)} + "
-        f"49.9k pull-up {pullup_ref} to +5V, idle-HIGH/active-LOW) -> {deb_ref} (SN74HCT14D) "
-        f"pin 1 -> ONE Schmitt inversion -> pin 2 -> RWD_BTN_DEB (idle-LOW/active-HIGH). "
-        f"Same-polarity confirmed: RWD_CMD arrives via SN74LVC541APW (non-inverting, 0 "
-        f"inversions) and RWD_BTN_DEB, after exactly 1 inversion, rises at a press and starts the "
-        f"sequencer, whose pulses idle LOW, so `HIGH OR anything` cannot latch RWD_DLVR "
-        f"permanently (fix round 1, finding 1)."
+        f"pin 3 -> RWD_DLVR, both idle-LOW."
     )
 
-    # --- The debounce IC's one spare inverter (gate 6) has its input on DGND. The OR gates and the other
-    # inverters are all in use since Task 5g; _check_sequencer() walks each of their pins. ---
-    check((deb_ref, "13") in _pins_on(nets, "DGND"), f"{deb_ref} pin 13, the spare inverter's input, must be on DGND")
-    summary.append(f"No floating logic-gate inputs: {deb_ref}'s spare inverter has its input on DGND.")
+
 
     # --- Right part in the right role. ---
     expected_families = {}
@@ -1077,7 +1044,7 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str], footprints: dict
     for ref in buf_refs | outbound_refs:
         expected_families[ref] = "SN74AHCT541PW"
     expected_families[or_ref] = "SN74HCT32D"
-    expected_families[deb_ref] = "SN74HCT14D"
+    expected_families["U13"] = expected_families["U126"] = "SN74HCT14D"
     for ref, expected in expected_families.items():
         check(values.get(ref) == expected, f"{ref}: expected Value {expected!r}, found {values.get(ref)!r}")
     summary.append(f"Component values confirmed for the right part in the right role: {expected_families}.")
@@ -1392,29 +1359,23 @@ def self_test(
         f"{msg}"
     )
 
-    # --- NEW (fix round 1, finding 1 -- CRITICAL): reward-OR polarity regression.
-    # Simulate the exact pre-fix-round-1 defect reintroduced by accident -- a second
-    # series Schmitt stage back in the debounce path -- by moving RWD_BTN_DEB's own node
-    # from deb_ref pin 2 (one inversion) to pin 4 (where a PAIR's own final output would
-    # land). This is precisely the "OR's two inputs are same-polarity" control the
-    # finding asked for: it proves the same-polarity check actually fires on a genuine
-    # polarity regression, not just a wrong-pin-number typo.
-    deb_ref_for_test = next(
-        n.ref for n in good_nets["RWD_BTN"] if good_values.get(n.ref) == "SN74HCT14D"
-    )
-    repolarized = copy.deepcopy(good_nets)
-    dlvr_idx = next(i for i, n in enumerate(repolarized["RWD_BTN_DEB"]) if n.ref == deb_ref_for_test)
-    repolarized["RWD_BTN_DEB"][dlvr_idx] = Node(
-        ref=deb_ref_for_test, pin="4", pinfunction="4Y", pintype="output",
-    )
-    msg = _assert_fails(
-        repolarized, good_values, "expected", "reward debounce repolarized (pair reintroduced)",
-    )
-    results.append(
-        f"Reward-OR same-polarity regression (RWD_BTN_DEB moved from {deb_ref_for_test} "
-        f"pin 2 to pin 4, simulating a reintroduced second Schmitt stage / the exact "
-        f"pre-fix-round-1 permanent-assert defect): caught -- {msg}"
-    )
+    # --- Task 5h (ruling 193): the button. Each control is one wire. ---
+    def _moved(ref, pin, to):
+        bad = {k: [n for n in v if (n.ref, n.pin) != (ref, pin)] for k, v in good_nets.items()}
+        (node,) = [n for v in good_nets.values() for n in v if (n.ref, n.pin) == (ref, pin)]
+        bad[to] = bad[to] + [node]
+        return bad
+    for ref, pin, to, match, why in (
+        ("J4", "1", "DGND", "J4 pad 1: expected on RWD_BTN", "J4's NO hole on ground"),
+        ("J5", "3", "RWD_BTN", "J5 pad 3: expected on RWD_REM_COM", "the remote's common on its NO"),
+        ("R24", "2", "+5V", "RWD_BTN: expected one resistor to a rail, to DGND", "RWD_BTN pulled up again"),
+        ("R381", "1", "DGND", "RWD_REM_COM: expected one resistor to a rail, to +5V", "the remote's common pulled down"),
+        ("D56", "2", "+5V", "D56 pin 2 is on +5V", "a lockout diode clamped"),
+        ("U128", "5", "BTN_NO_B", "RWD_BTN_DEB: expected the latch's Q", "the latch's output off RWD_BTN_DEB"),
+        ("U72", "6", "DGND", "expected exactly 6 nodes", "the second lit timer off the witness"),
+    ):
+        msg = _assert_fails(_moved(ref, pin, to), good_values, match, why)
+        results.append(f"{ref} pin {pin} moved to {to} ({why}): caught -- {msg}")
 
     # --- NEW (fix round 1, finding 3): analog-channel permutation on Connector 0 -- the
     # same permutation class the MDR68 physical-pin self-test above exercises for
@@ -1467,11 +1428,6 @@ def self_test(
     results.append(f"One-shot bypassed ({or_ref_for_test} pin 2 wired directly to RWD_BTN_DEB): caught -- {msg}")
 
     # Task 5g: the sequencer. Each control is one wire or one part.
-    def _moved(ref, pin, to):
-        bad = {k: [n for n in v if (n.ref, n.pin) != (ref, pin)] for k, v in good_nets.items()}
-        (node,) = [n for v in good_nets.values() for n in v if (n.ref, n.pin) == (ref, pin)]
-        bad[to] = bad[to] + [node]
-        return bad
     for ref, pin, to, why in (
         ("U69", "3", "+5V", "RD-bar off SEQ_RUN: a pulse outside a sequence, at power-up too"),
         ("U69", "14", "SEQ_RUN", "CEXT off DGND"),
@@ -1479,10 +1435,13 @@ def self_test(
         ("U120", "1", "+5V", "the lockout never cleared"),
         ("U10", "5", "RWD_DLVR", "the transmitter driven past the lockout"),
         ("U125", "14", "DGND", "the second limit kept through a disarm"),
+        ("U69", "1", "SEQ_DONE", "Task 5h: the second lit timer bypassed"),
+        ("U128", "13", "+5V", "Task 5h: the second lockout never cleared"),
+        ("U78", "42", "DGND", "Task 5h: an alarm line grounded"),
     ):
         msg = _assert_fails(_moved(ref, pin, to), good_values, f"{ref} pin {pin}: expected on", why)
         results.append(f"{ref} pin {pin} moved to {to} ({why}): caught -- {msg}")
-    for ref, bad_value in (("U69", "74HC123"), ("R191", "100k"), ("C149", "1uF"), ("R371", "15.4k")):
+    for ref, bad_value in (("U69", "74HC123"), ("R191", "100k"), ("C149", "1uF"), ("R371", "15.4k"), ("C295", "1uF")):
         msg = _assert_fails(good_nets, dict(good_values) | {ref: bad_value}, f"{ref}: expected Value", f"{ref} value drift")
         results.append(f"{ref} value drift ({good_values[ref]} -> {bad_value}): caught -- {msg}")
     msg = _assert_fails(good_nets, dict(good_values) | {"R238": "442k"}, "R238 is retired", "R238 fitted again")
@@ -1605,7 +1564,7 @@ def self_test(
     msg = _assert_fails(back, good_values, "rev A second-leg net(s)", "EVT_STROBE_INTAN_BUF put back")
     results.append(f"EVT_STROBE_INTAN_BUF put back: caught -- {msg}")
 
-    # --- Rev B task 6b: the reward witness on J5B. ---
+    # --- Rev B task 6b: the reward witness. ---
     # (w1) Its pull-up returned to DGND -- the other inbound channels' pattern, wrong here.
     w_pu = next(n.ref for n in good_nets["RWD_WIT_CLAMP"] if n.ref.startswith("R")
                 and any(m.ref == n.ref for m in good_nets["+3V3"]))
@@ -1615,17 +1574,14 @@ def self_test(
     down["DGND"] = down["DGND"] + [w_node]
     msg = _assert_fails(down, good_values, "is a pull-down to DGND", f"{w_pu} returned to DGND")
     results.append(f"Witness pull-up returned to DGND ({w_pu}): caught -- {msg}")
-    # (w2) Task 5: the witness BNC put back on J5B.
-    back5 = copy.deepcopy(good_nets)
-    j5 = next(n for k, v in good_nets.items() if k.startswith("unconnected-") for n in v if (n.ref, n.pin) == ("J5", "3"))
-    back5 = {k: v for k, v in back5.items() if not (k.startswith("unconnected-") and any((n.ref, n.pin) == ("J5", "3") for n in v))}
-    back5["RWD_WIT_BNC"] = [j5, Node("R264", "1", "~", "passive")]
-    msg = _assert_fails(back5, good_values, "J5B is a spare", "witness BNC put back on J5B")
-    results.append(f"Witness BNC put back on J5B: caught -- {msg}")
+    # (w2) Task 5: the witness BNC's net put back.
+    back5 = dict(good_nets) | {"RWD_WIT_BNC": [Node("R264", "1", "~", "passive")]}
+    msg = _assert_fails(back5, good_values, "RWD_WIT_BNC remains", "witness BNC net put back")
+    results.append(f"Witness BNC net put back: caught -- {msg}")
     # (w3) The fiber receiver's DATA taken off the clamp node (the witness reads nothing).
     rxless = copy.deepcopy(good_nets)
     rxless["RWD_WIT_CLAMP"] = [n for n in rxless["RWD_WIT_CLAMP"] if good_values.get(n.ref) != "HFBR-2412TZ"]
-    msg = _assert_fails(rxless, good_values, "expected exactly 5 nodes", "witness receiver removed")
+    msg = _assert_fails(rxless, good_values, "expected exactly 6 nodes", "witness receiver removed")
     results.append(f"Witness fiber receiver removed: caught -- {msg}")
     # (w4) The old 15k returned (fails the wl-juicer draft's leakage rule; ruling 160 (c)).
     old = dict(good_values) | {w_pu: "15k"}

@@ -196,7 +196,7 @@ def late(res: dict) -> int:
 
 
 def circuits() -> dict[str, dict]:
-    return {"5h": rpm.CIRCUIT_5H, "5g": rpm.CIRCUIT, "one": rpm.one_limit(rpm.CIRCUIT)}
+    return {"5h": rpm.CIRCUIT, "5g": rpm.CIRCUIT_5G, "one": rpm.one_limit(rpm.CIRCUIT_5G)}
 
 
 def sweep(name: str = "5h") -> dict:
@@ -207,7 +207,7 @@ def sweep(name: str = "5h") -> dict:
 def _states(fault) -> list[tuple]:
     """What the four alarm lines are made of: as the enable first releases, then every 50 ms through a sequence, a
     disarm and a re-arm."""
-    r = rpm.Rig(rpm.CIRCUIT_5H, seed=0, doses=4, fault=fault, params=PARAMS, settle_ms=5)
+    r = rpm.Rig(rpm.CIRCUIT, seed=0, doses=4, fault=fault, params=PARAMS, settle_ms=5)
     nets = ("SEQ_LIT_OK", "LIT2", "SEQ_RUN", "DARK_LONG", "RWD_LOCK_Q", "RWD_LOCK2_Q")
     out = [tuple(r.e.v[n] for n in nets)]
     r.run(1200)
@@ -222,7 +222,7 @@ def _states(fault) -> list[tuple]:
 
 def _at_dial_4(fault) -> dict:
     return {s: {k: x[k] for k in ("extra", "late", "stale", "lost")} for s in SCENARIOS
-            for x in [run(rpm.CIRCUIT_5H, fault, s, 4, None)]}
+            for x in [run(rpm.CIRCUIT, fault, s, 4, None)]}
 
 
 def _wrong(pair) -> dict:
@@ -239,7 +239,7 @@ def pairs() -> tuple[list, set, dict]:
     """(the logic and timing faults that change nothing at dial 4, those of them that move an alarm line for over
     300 ms or as the enable first releases, {pair: its wrong doses}). One draw, both from power-up; a pin or net is not
     paired with itself at the other level. Lead, enable and MCU faults are left out."""
-    faults = [f for f in rpm.faults(rpm.CIRCUIT_5H) if f[0] not in ("lead", "mcu", "enable")]
+    faults = [f for f in rpm.faults(rpm.CIRCUIT) if f[0] not in ("lead", "mcu", "enable")]
     with ProcessPoolExecutor() as ex:
         good, sound = _at_dial_4(None), _states(None)
         silent = [f for f, x in zip(faults, ex.map(_at_dial_4, faults, chunksize=4)) if x == good]

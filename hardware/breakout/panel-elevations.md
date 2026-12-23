@@ -575,6 +575,11 @@ is no longer spare.** It is the **reward witness input**, wl-juicer's "reward de
 `J5`'s upper hole stays `RWD_BTN`, the reward remote; its shells stay on `DGND`. Rev B's one
 spare port is `J50B`. No hole, body or position changes.
 
+**Rev B three-sided Task 5h, 2026-12-23 (rulings 160 and 193):** the witness came off `J5B` with its move to fiber, and
+the port now carries the **remote reward button's common** (`RWD_REM_COM`). Label the upper hole **REWARD REMOTE, NO** and
+the lower **REWARD REMOTE, COM (cap if no remote)**. The front's button is now CIT `CH1NASS`: 16.0 mm hole, 17.85 mm
+bezel, 35.65 mm deep with its lugs. The depth, and the silkscreen's `J5B` label, are for the placement step to check.
+
 ### R.2 Positions and windows
 
 | Item | Face | x (board frame) | Height (axis above the board's top) | Opening |

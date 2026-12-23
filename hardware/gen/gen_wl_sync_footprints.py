@@ -775,6 +775,45 @@ def build_dial_wires() -> str:
                     "rotary switch BCD panel dial wires", els)
 
 
+def build_button_wires() -> str:
+    """J4, the manual reward button (rev B three-sided Task 5h, ruling 193): three plated wire holes in a row,
+    2.54 mm apart, for a panel changeover button. The order matters: 1 NO, 2 ground (the button's NC), 3 common. With
+    ground in the middle a reversed plug gives a button that dies, never one that rests as pressed
+    (reward_path_model.Contacts.J4_FITS). 1.0 mm holes take 22 AWG stranded wire or a 2.54 mm header."""
+    els = [fp_text_ref(2.54, -4.4), fp_text_val(2.54, 2.6, "Button_Changeover_Panel_Wires")]
+    for i, name in enumerate(("NO", "G", "C")):
+        els.append(fp_pad(str(i + 1), 2.54 * i, 0, 1.8, 1.0, "rect" if i == 0 else "circle"))
+        els.append(f'\t(fp_text user "{name}"\n\t\t(at {_fmt(2.54 * i)} -2.2 0)\n\t\t(layer "F.SilkS")\n'
+                   f"\t\t(effects (font (size 1 1) (thickness 0.15)))\n\t)")
+    els += [fp_rect(-1.27, -1.27, 6.35, 1.27, "F.Fab", 0.1), fp_rect(-1.4, -3.1, 6.48, 1.4, "F.SilkS", 0.12),
+            fp_rect(-1.65, -3.35, 6.73, 1.65, "F.CrtYd", 0.05)]
+    return assemble("Button_Changeover_Panel_Wires",
+                    "Three wire holes for the panel reward button (CIT CH1NASS, changeover): 1 NO, 2 its NC to "
+                    "ground, 3 common",
+                    "push button changeover panel wires", els)
+
+
+# C295, KYOCERA AVX CB162D0225JBC (2.2 uF PET film, case 4030): body 10.5 x 7.6 mm, DigiKey's page, 2026-12-23. The
+# maker's datasheet, with its own land pattern, could not be read: the pads are [engineering judgment], 3.0 mm
+# deep, reaching 0.75 mm past the body's end, and MUST be checked against cb-petht.pdf before the boards are ordered.
+FILM_L, FILM_W, FILM_PAD_L, FILM_PAD_W, FILM_TOE = 10.5, 7.6, 3.0, 7.4, 0.75
+
+
+def build_film_4030() -> str:
+    name = "C_Film_4030_10.5x7.6mm"
+    cx = FILM_L / 2 + FILM_TOE - FILM_PAD_L / 2
+    x, y = FILM_L / 2, FILM_W / 2
+    els = [fp_text_ref(0, -y - 1.6), fp_text_val(0, y + 1.6, name)]
+    for num, sx in (("1", -1), ("2", 1)):
+        els.append(f'\t(pad "{num}" smd rect\n\t\t(at {_fmt(sx * cx)} 0)\n\t\t(size {_fmt(FILM_PAD_L)} {_fmt(FILM_PAD_W)})\n'
+                   f'\t\t(layers "F.Cu" "F.Mask" "F.Paste")\n\t)')
+    els += [fp_rect(-x, -y, x, y, "F.Fab", 0.1),
+            fp_line(-2.5, -y - 0.12, 2.5, -y - 0.12, "F.SilkS"), fp_line(-2.5, y + 0.12, 2.5, y + 0.12, "F.SilkS"),
+            fp_rect(-x - FILM_TOE - 0.25, -y - 0.25, x + FILM_TOE + 0.25, y + 0.25, "F.CrtYd", 0.05)]
+    return assemble(name, "SMD film capacitor, case 4030 (10276 metric), KYOCERA AVX CB series; body 10.5 x 7.6 mm. Pads "
+                    "by engineering judgment: check them against the maker's cb-petht.pdf", "capacitor film SMD", els, "smd")
+
+
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     parts = [
@@ -786,6 +825,8 @@ def main() -> None:
         ("HFBR_ST_Tx.kicad_mod", build_hfbr_st("tx"), 8),
         ("HFBR_ST_Rx.kicad_mod", build_hfbr_st("rx"), 8),
         ("Dial_BCD_Panel_Wires.kicad_mod", build_dial_wires(), 4),
+        ("Button_Changeover_Panel_Wires.kicad_mod", build_button_wires(), 3),
+        ("C_Film_4030_10.5x7.6mm.kicad_mod", build_film_4030(), 2),
     ]
     for filename, text, n_pads in parts:
         modname = filename[: -len(".kicad_mod")]

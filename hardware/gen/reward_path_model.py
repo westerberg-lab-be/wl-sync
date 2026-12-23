@@ -1,9 +1,9 @@
 """A behavioural model of the reward path (rev B three-sided Tasks 5g and 5h), for
 tests/hardware/test_reward_path.py: the manual button, the 1 to 8 dose sequence and the lockout.
 
-WHAT IT SIMULATES. `CIRCUIT` is the board's netlist, by pin (ruling 192); `CIRCUIT_5H` is the next one (Task 5h: the
-changeover button and its remote, the second lit timer, the dark timer, the second lockout, the alarm resistors),
-which the board has not got yet. The simulator is built from either:
+WHAT IT SIMULATES. `CIRCUIT` is the board's netlist, by pin (rulings 192 and 193: the dose sequencer, the changeover
+button and its remote, two lit timers, the dark timer, two lockouts, the alarm resistors). `CIRCUIT_5G` is the one before Task 5h
+(c694e47), kept as the failing control and as the table that CIRCUIT is written against. The simulator is built from either:
 each part is instantiated from its pins, so a test's control is a rewired pin or a changed value,
 not a different program. test_reward_path.py's test_board_is_the_model holds the committed contract
 and this netlist equal, pin by pin and value by value. `TODAY`
@@ -54,8 +54,8 @@ INF = math.inf
 # ---------------------------------------------------------------------------
 # The circuit. type, value or None, {pin: net}. "nc" pins are left out.
 # ---------------------------------------------------------------------------
-CIRCUIT: dict[str, tuple[str, dict[str, str]]] = {
-    # already on the board; the pins marked * change
+CIRCUIT_5G: dict[str, tuple[str, dict[str, str]]] = {
+    # on the board before Task 5g; the pins marked * changed then
     "U10": ("SN74AHCT541", {"5": "RWD_DLVR_TX",                       # * was RWD_DLVR
                             "15": "RWD_DLVR_FIB",
                             "6": "RWD_WIT_CLAMP", "14": "RWD_WIT_DARK"}),   # * was DGND, nc
@@ -121,9 +121,8 @@ CIRCUIT: dict[str, tuple[str, dict[str, str]]] = {
     "R340": ("R", {"1": "RWD_EN_ON", "2": "DGND"}),
 }
 # ---------------------------------------------------------------------------
-# Task 5h: the circuit with protection against four single faults (the button's wiring, "ready" stuck on,
-# the step timer dead, the lockout lost). NOT ON THE BOARD YET: CIRCUIT above is the committed netlist
-# (c694e47) and stays the control; the schematic step replaces it with this one.
+# Task 5h (ruling 193): THE BOARD. Protection against single faults in the button's wiring, "ready" stuck on, the step
+# timer dead and the lockout lost, as the changes to CIRCUIT_5G above. "Task 5h" and "5h" below mean this one.
 # ---------------------------------------------------------------------------
 def _moved(circuit: dict, moves: dict[tuple[str, str], str], drop: tuple = ()) -> dict:
     c = {r: (t, dict(p)) for r, (t, p) in circuit.items() if r not in drop}
@@ -132,7 +131,7 @@ def _moved(circuit: dict, moves: dict[tuple[str, str], str], drop: tuple = ()) -
     return c
 
 
-CIRCUIT_5H: dict[str, tuple[str, dict[str, str]]] = _moved(CIRCUIT, {
+CIRCUIT: dict[str, tuple[str, dict[str, str]]] = _moved(CIRCUIT_5G, {
     ("R24", "1"): "RWD_BTN", ("R24", "2"): "DGND",                    # a pull-down now
     ("C292", "1"): "RWD_BTN_COM",                                     # from C29's side to the common's
     ("U13", "1"): "BTN_NO_IN", ("U13", "2"): "BTN_NO_N", ("U13", "13"): "BTN_COM_IN", ("U13", "12"): "BTN_COM_N",
@@ -148,7 +147,7 @@ CIRCUIT_5H: dict[str, tuple[str, dict[str, str]]] = _moved(CIRCUIT, {
     "R380": ("R", {"1": "+5V", "2": "RWD_BTN_COM"}),
     "R381": ("R", {"1": "+5V", "2": "RWD_REM_COM"}),
     "C293": ("C", {"1": "RWD_REM_COM", "2": "DGND"}),
-    "D54": ("BAV70", {"1": "RWD_BTN_COM", "2": "RWD_REM_COM", "3": "BTN_COM_OR"}),
+    "D61": ("BAV70", {"1": "RWD_BTN_COM", "2": "RWD_REM_COM", "3": "BTN_COM_OR"}),
     "R382": ("R", {"1": "BTN_COM_OR", "2": "DGND"}), "C297": ("C", {"1": "BTN_COM_OR", "2": "DGND"}),
     # 1k into U13, for a charged cable on J5 (test_lead_figures). No clamp: it would tie an outside jack to +5V
     "R401": ("R", {"1": "RWD_BTN", "2": "BTN_NO_IN"}), "R402": ("R", {"1": "BTN_COM_OR", "2": "BTN_COM_IN"}),
@@ -198,7 +197,7 @@ CIRCUIT_5H: dict[str, tuple[str, dict[str, str]]] = _moved(CIRCUIT, {
 }
 # The one table of values: each passive's Value as the board writes it, and its tolerance; and the board's
 # part for each model type. check_taskpc_digital_netlist.py and test_reward_path.py import both.
-PASSIVES = {
+PASSIVES_5G = {
     "R191": ("442k", 0.01), "C149": ("22nF C0G", 0.05),
     "R24": ("49.9k", 0.01), "C29": ("1uF", 0.30), "C292": ("1uF", 0.30),   # X7R: 10 %, temperature, bias [engineering judgment]
     "R369": ("15.4k", 0.01), "R370": ("30.9k", 0.01), "C282": ("3.3nF C0G", 0.05),
@@ -208,7 +207,7 @@ PASSIVES = {
     "R379": ("10k", 0.01), "C291": ("1nF C0G", 0.05),
     "R378": ("20.0k", 0.01), "R339": ("80.6k", 0.01), "R340": ("100k", 0.01),
 }
-PASSIVES_5H = PASSIVES | {
+PASSIVES = PASSIVES_5G | {
     "R24": ("30.9k", 0.01), "R380": ("2.2k", 0.01), "R381": ("2.2k", 0.01), "R382": ("30.9k", 0.01),
     "C293": ("1uF", 0.30), "C297": ("1uF", 0.30),
     "R401": ("1k", 0.01), "R402": ("1k", 0.01),
@@ -222,7 +221,8 @@ PASSIVES_5H = PASSIVES | {
 }
 BOARD_VALUE = {"SN74AHCT541": "SN74AHCT541PW", "SN74HCT32": "SN74HCT32D", "SN74HCT14": "SN74HCT14D",
                "74HCT123": "74HCT123D", "SN74HC74": "SN74HC74DR", "SN74HC193": "SN74HC193DR",
-               "SN74HC08": "SN74HC08DR", "CD4541B": "CD4541BM96", "LM339B_D": "LM339BIDR"}
+               "SN74HC08": "SN74HC08DR", "CD4541B": "CD4541BM96", "LM339B_D": "LM339BIDR",
+               "BAV70": "BAV70", "BAT54S": "BAT54S", "RP2354A": "RP2354A"}
 
 
 def value_of(text: str) -> float:
@@ -231,13 +231,13 @@ def value_of(text: str) -> float:
     return float(m[1] + {"": "", "R": "", "k": "e3", "M": "e6", "m": "e-3", "u": "e-6", "n": "e-9", "p": "e-12"}[m[2]])
 
 
-VALUES = {ref: (value_of(text), tol) for ref, (text, tol) in PASSIVES.items()}      # nominal, relative tolerance
-VALUES_5H = {ref: (value_of(text), tol) for ref, (text, tol) in PASSIVES_5H.items()}
+VALUES_5G = {ref: (value_of(text), tol) for ref, (text, tol) in PASSIVES_5G.items()}      # nominal, relative tolerance
+VALUES = {ref: (value_of(text), tol) for ref, (text, tol) in PASSIVES.items()}
 
 
 def values_for(circuit: dict) -> dict:
     """The passives' values that go with a circuit: 5h's button has U126 behind it."""
-    return VALUES_5H if "U126" in circuit else VALUES
+    return VALUES if "U126" in circuit else VALUES_5G
 
 # The board at ec4897e: the button straight into the one-shot, RWD_DLVR straight to the transmitter.
 TODAY = {
@@ -245,7 +245,7 @@ TODAY = {
     "U12": ("SN74HCT32", {"1": "RWD_CMD", "2": "RWD_BTN_PULSE", "3": "RWD_DLVR"}),
     "U13": ("SN74HCT14", {"1": "RWD_BTN", "2": "RWD_BTN_DEB"}),
     "U69": ("74HCT123", {"1": "DGND", "2": "RWD_BTN_DEB", "3": "+5V", "13": "RWD_BTN_PULSE", "15": "U69_RCEXT"}),
-    "R191": CIRCUIT["R191"], "C149": CIRCUIT["C149"], "R24": CIRCUIT["R24"], "C29": CIRCUIT["C29"],
+    "R191": CIRCUIT_5G["R191"], "C149": CIRCUIT_5G["C149"], "R24": CIRCUIT_5G["R24"], "C29": CIRCUIT_5G["C29"],
 }
 TODAY_VALUES = {"R191": (442e3, 0.01), "C149": (1e-6, 0.10), "R24": (10e3, 0.01), "C29": (1e-6, 0.30)}
 
@@ -315,7 +315,7 @@ ANALOG_FAULTS_5H = {k: v for k, v in ANALOG_FAULTS.items() if not k.startswith((
     "R384 open, or C294 shorted: SEQ_RUN_DLY stays low": {"SEQ_RUN_DLY": INF},
     "C29 open": {"C29": 1e-12}, "C292 open": {"C292": 1e-12}, "C293 open": {"C293": 1e-12}, "C297 open": {"C297": 1e-12},
 }
-# Faults of the button's two leads and of D54 behind them, as Contacts takes them: a broken wire, or two wires (or a
+# Faults of the button's two leads and of D61 behind them, as Contacts takes them: a broken wire, or two wires (or a
 # wire and ground or +5V) shorted. Steady; test_lead_faults runs each one chattering, and with every way to fit the remote.
 LEAD_FAULTS = {
     "panel NO wire broken": ("cut", "NO"), "panel common broken": ("cut", "COM"), "panel NC wire broken": ("cut", "NC"),
@@ -325,7 +325,7 @@ LEAD_FAULTS = {
     "remote lead B to ground": ("short", "R", "G"), "remote leads A and B together": ("short", "A", "R"),
     "panel common to remote lead B": ("short", "P", "R"),
     "NO to +5V": ("short", "A", "V"), "panel common to +5V": ("short", "P", "V"), "remote lead B to +5V": ("short", "R", "V"),
-    "D54 pin 1 open": ("cut", "DP"), "D54 pin 2 open": ("cut", "DR"),
+    "D61 pin 1 open": ("cut", "DP"), "D61 pin 2 open": ("cut", "DR"),
 }
 
 
@@ -356,7 +356,7 @@ def faults(circuit: dict) -> list[tuple]:
     """Every single fault: ("net", net, level), ("pin", "U1.2", level), ("part", name), ("package", ref,
     level: all its outputs), ("enable", name), and for 5h ("lead", name) and ("mcu", U78's pin, level it is held at).
     U13 pin 11 (and pin 1 on the first circuit, U126 pin 11 on 5h's) are RC inputs: open, they are their output's net stuck."""
-    rc = {("U13", "11")} | ({("D54", "1"), ("D54", "2"), ("D58", "1"), ("D58", "2"), ("U126", "11")} if "U126" in circuit else {("U13", "1")})
+    rc = {("U13", "11")} | ({("D61", "1"), ("D61", "2"), ("D58", "1"), ("D58", "2"), ("U126", "11")} if "U126" in circuit else {("U13", "1")})
     logic = {p[k] for ref, (t, p) in circuit.items() if t in OUTPUTS for k in (*OUTPUTS[t], *INPUTS[t])
              if k in p and (ref, k) not in rc} - {"LIT2_RC"}
     nets = sorted(logic - {"+5V", "DGND"}) + ["U104_ON"]
@@ -607,7 +607,7 @@ class Circuit:
 
     def _bav70(self, ref, pins):
         if pins["3"] in ("BTN_COM_OR", "LIT2_RC"):
-            return                                          # D54: part of Contacts; D58: of _drain
+            return                                          # D61: part of Contacts; D58: of _drain
         self.gate(f"{ref}.3", [pins["1"], pins["2"]], pins["3"], lambda a, b: a | b,
                   (0.003, 1.9e6 * self.val[self.on_net(pins["3"], "R")][0] * C_OR))
 
@@ -876,7 +876,7 @@ class Contacts:
 
     Nodes: A = RWD_BTN (both NO contacts, J5A; pulled down), P = RWD_BTN_COM (the panel's common), R =
     RWD_REM_COM (the remote's common, J5B), G = ground. Each switch joins its common to G at rest and to A
-    pressed; it breaks before it makes, and bounces. O = BTN_COM_OR follows the higher common through D54 and falls
+    pressed; it breaks before it makes, and bounces. O = BTN_COM_OR follows the higher common through D61 and falls
     through R382 and C297, as A does through R24 and C29: two separate delays on a release. `fit` is what is on J5:
       cap       a shorting cap on J5B        none      nothing
       remote    a changeover remote          only A, only B   one of its plugs out
@@ -1302,7 +1302,7 @@ class Rig:
         self.rng = random.Random(seed)
         k = Corner(self.rng, pinned, default)
         self.e, self.k = Engine(), k
-        circuit = circuit or CIRCUIT_5H
+        circuit = circuit or CIRCUIT
         values = values or values_for(circuit)
         self.e.v["RWD_WIT_CLAMP"] = 1
         override, self.fault = {}, fault
@@ -1384,7 +1384,7 @@ class Rig:
 
 
 def corners(circuit=None, values=None) -> dict[str, tuple[float, float]]:
-    """The timers' ranges, us: every figure at its low end, then at its high end. Of the committed board unless told."""
+    """The timers' ranges, us: every figure at its low end, then at its high end. Of the board unless told."""
     circuit = circuit or CIRCUIT
     out = {}
     for u in (0.0, 1.0):
@@ -1398,7 +1398,7 @@ def corners(circuit=None, values=None) -> dict[str, tuple[float, float]]:
 
 def limits(name: str, unit: str = "ms", values=None) -> str:
     """One of corners() as the notes write it: limits("lit") is "362 to 552 ms"."""
-    digits = {"lit": 0, "button_open": 0, "pulse": 1, "step": 2 if unit == "s" else 0}[name]
+    digits = 2 if unit == "s" else {"pulse": 1}.get(name, 0)
     lo, hi = (t / MS / {"ms": 1, "s": 1000}[unit] for t in corners(values=values)[name])
     return f"{lo:.{digits}f} to {hi:.{digits}f} {unit}"
 

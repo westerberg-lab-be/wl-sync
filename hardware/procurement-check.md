@@ -157,6 +157,15 @@ Sourcing, checked 2026-08-15:
   momentary, 2 A 48 VDC, solder lugs, IP65, panel 1–10 mm; DigiKey EG5434-ND, 708 in stock,
   $12.84 on 2026-12-06. Chassis furniture: bought with the panel hardware, not by the board
   assembler (`breakout/fab/README.md` §1d).
+  **Replaced 2026-12-23 (ruling 193): CIT `CH1NASS`,** a changeover switch wired to three holes
+  (`wl-sync:Button_Changeover_Panel_Wires`). DigiKey 40 in stock, $12.62, Active: buy it early. Alternatives:
+  E-Switch `PVB3F2B0SS3R1` (929), C&K `8121SHZGE` (2,814).
+- **`C295`, 2.2 uF PET film, 5 %, 63 V (2026-12-23, ruling 193):** KYOCERA AVX `CB162D0225JBC`, DigiKey 478-11453-1-ND,
+  6,596, $5.32, Active. **Read the maker's drawing (cb-petht.pdf) before the order:** the land in our library is an estimate,
+  and the height is 4.50 mm on DigiKey's page but 5.7 mm on Octopart's.
+- **`D55`, `D58`, `D61`, BAV70 (2026-12-23):** onsemi `BAV70LT1G`, DigiKey 309,522, Active. Diodes Incorporated's
+  `BAV70-7-F` had no stock.
+- **`R386`, 97.6k 1 % 0603 (2026-12-23):** Yageo `RC0603FR-0797K6L`, DigiKey 1,476, Active, 24 weeks to restock.
 - **Isolated BNC × 2 more/board = 10 more (J5, J6 — now real, were generic headers).** Folds
   into §5.2's own existing Amphenol RF BNC-family conclusion (1,000+ units/candidate MPN at
   DigiKey, no supply risk) — not a new part class, two more populated positions of the same
@@ -411,7 +420,7 @@ DigiKey unless noted. "Active" = manufacturer lifecycle status, not a comment on
 | Isolated BNC, right-angle, PCB-mount — **now locked: Amphenol RF `031-6575`, DUAL port** | 18 × 5 = 90 *[corrected 2026-11-21 from 17 × 5 = 85: J57 added 2026-10-18; still 3 trays of 40]* | DigiKey | Multiple compatible MPNs, 1,000+ units each ("Immediate") | — | No risk — 1,000+ units at DigiKey, and the part is now **locked rather than a family**. **This row was right before the schematic was**: it already named the right-angle `031-6575`/`031-6576` family while the board still carried `Connector_Coaxial:BNC_PanelMountable_Vertical`, a part whose axis is perpendicular to the PCB — which is exactly finding F6. Qty FELL 31→17 because the 031-6575 is a DUAL: one connector serves two panel ports, so 17 bodies cover all 31 ports plus 3 spares. Ordered in trays of 40, so a 5-board run is 85 pieces = 3 trays. Pinned to Amphenol customer outline drawing 31-6575 rev A in `hardware/datasheet-params.toml` |
 | `M12A-05PFFP-SF8001` (5-pos inlet) | 1 × 5 = 5 | DigiKey | 811 | 15 weeks | Re-confirmed independently this session — same 811-unit figure hardware/README.md already recorded at Task 7. Current stock covers the run; 15-week figure only matters if DigiKey depletes first |
 | ~~3.5 mm TRS, PCB mount (remote reward jack)~~ **REMOVED FROM THE DESIGN, 2026-08-15** | — | — | — | — | **Closed, not a supply question any more.** The remote reward jack (`J5`) is a real BNC now, not a TRS — no 3.5mm TRS footprint exists anywhere on this board (confirmed by grep and by `check_taskpc_digital_netlist.py`'s own whole-board footprint scan). Do not source a TRS jack against this board. See the panel-instrumentation addendum below for the full account |
-| Recessed panel momentary pushbutton (`J4`, manual reward button) — **E-Switch `PV6F240SS`, chosen 2026-12-06 [the user]** | 1 × 5 = 5 | DigiKey | 708 (2026-12-06) | — | No risk — commodity 12mm panel-pushbutton class (APEM/E-Switch and equivalents commonly offer a recessed/flush actuator). Layout-stage MPN decision, same status as the BNC family above. New position, panel-instrumentation task 2026-08-15 — see the addendum below |
+| Recessed panel momentary pushbutton (`J4`, manual reward button) — **CIT `CH1NASS`, a changeover switch, since 2026-12-23 (ruling 193)**; before it E-Switch `PV6F240SS`, chosen 2026-12-06 [the user] | 1 × 5 = 5 | DigiKey | 40 (`CH1NASS`, 2026-12-23) | — | **Low stock: buy early**, or take an alternative above. Until 2026-12-23: No risk — commodity 12mm panel-pushbutton class (APEM/E-Switch and equivalents commonly offer a recessed/flush actuator). Layout-stage MPN decision, same status as the BNC family above. New position, panel-instrumentation task 2026-08-15 — see the addendum below |
 | `Conn_02x03` + 2-gang shorting block (misc ÷1/÷2 jumpers) | 3 headers + 3 blocks per bd | — | Generic 2.54 mm pin-header family, multiple manufacturers (Sullins, TE, Amphenol, Adam Tech) | — | No risk — this is a commodity part class; not individually spot-checked beyond confirming the family is common, since the design's own footprint/pad-adjacency requirement (README's "Contact arrangement" discipline applied to this connector) is already independently enforced by `check_breakout_analog_frontend_netlist.py`'s `verify_footprint_pad_adjacency()`, not a sourcing question |
 
 ### 5.3 Other active components (specialty analog / power)

@@ -220,8 +220,11 @@ each fix.
 
 **Superseded in part by rev B three-sided Task 5g (2026-12-23, ruling 192):** a press now starts a
 sequence of 1 to 8 doses, as the dial `SW2` is set (4 as shipped), each a 2.7 to 6.2 ms pulse
-(`C149` is 22 nF, `R24` 49.9k), sent only while the Juicer's witness is lit. A lockout keeps a rail dip
-from sending a command twice. The circuit, its timing and its faults: `hardware/gen/reward_path_model.py`
+(`C149` is 22 nF), sent only while the Juicer's witness is lit. A lockout keeps a rail dip
+from sending a command twice. **Since Task 5h (the same day, ruling 193)** the button and its remote are changeover
+switches with three wires and a latch behind them, so a noisy or shorted wire is not a press; a second lit timer, a
+dark timer (`U129`) and a second lockout stand behind the first ones; and four alarm lines go to the board MCU,
+which nothing reads yet. `J5`'s second port carries the remote's common, and needs a shorting cap when no remote is fitted. The circuit, its timing and its faults: `hardware/gen/reward_path_model.py`
 and `reward_path_faults.py`. The next paragraphs are the first design's record.
 
 **Panel-instrumentation task (2026-08-15), Changes A+B — manual reward becomes a one-shot,

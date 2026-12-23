@@ -8,7 +8,7 @@ The barcode counter is derived from the wall clock, and the RTC is what carries 
 
 ## Machine all 36 BNC panel holes
 
-Include the one remaining spare on the front face (J5B). See `hardware/breakout/panel-elevations.md` for the per-port label table. Two ports that were spare are now the camera frame-time inputs and must NOT be labelled "spare".
+Rev B's one spare is J50B, on the front face. (Rev A's was J5B; on rev B it carries the remote reward button's common.) See `hardware/breakout/panel-elevations.md` for the per-port label table. Two ports that were spare are now the camera frame-time inputs and must NOT be labelled "spare".
 
 The count is 36 since `J57` was added (2026-10-18); this heading said 34 until
 2026-11-21.

@@ -1264,12 +1264,25 @@ SYM_DIAL = build_ic_symbol(
     "wl-sync:Dial_BCD_Panel_Wires", DIAL_PINS["left"], DIAL_PINS["right"],
 )
 
+# Button_Changeover_Panel -- J4, the manual reward button (rev B three-sided Task 5h, ruling 193): CIT CH1NASS, a
+# panel changeover push button wired to three holes. The order NO, ground, common is part of the design: see
+# gen_wl_sync_footprints.py's build_button_wires().
+BUTTON_PINS = {"left": [("1", "NO", "passive"), ("2", "NC", "passive")], "right": [("3", "COM", "passive")]}
+SYM_BUTTON = build_ic_symbol(
+    "Button_Changeover_Panel", "CH1NASS",
+    "CIT CH1NASS panel push button, momentary changeover, wired to the board: 1 NO, 2 NC (to ground), 3 common. "
+    "Rev B three-sided Task 5h.",
+    "push button changeover SPDT panel CIT", "",
+    "wl-sync:Button_Changeover_Panel_Wires", BUTTON_PINS["left"], BUTTON_PINS["right"],
+)
+
 SYMBOLS = [
     SYM_MDR68, SYM_TA4M, SYM_TA5M, SYM_ACCESIO, SYM_PI5_HEADER,
     SYM_TPS7A4901, SYM_TPS7A3001, SYM_ADG1206YRUZ, SYM_ACSL6400, SYM_ACSL6420,
     SYM_BNC_DUAL,
     SYM_DAC81404, SYM_PCM1808, SYM_HFBR1414, SYM_HFBR2412, SYM_TMUX6234,
     SYM_USB_B, SYM_TPS22918, SYM_TLV803E_R, SYM_AFBR1624, SYM_AFBR2624, SYM_DIAL,
+    SYM_BUTTON,
 ]
 _SYMBOL_NAMES = [
     "MDR68_Male", "MiniXLR_TA4M", "MiniXLR_TA5M",
@@ -1278,6 +1291,7 @@ _SYMBOL_NAMES = [
     "BNC_Dual_RA_Isolated",
     "DAC81404", "PCM1808", "HFBR-1414TZ", "HFBR-2412TZ", "TMUX6234",
     "USB_B_Receptacle", "TPS22918", "TLV803E_R", "AFBR-1624Z", "AFBR-2624Z", "Dial_BCD_Panel",
+    "Button_Changeover_Panel",
 ]
 # {name: pins per unit, in unit order}. Single-unit parts carry a one-entry list, so the
 # self-check below has one shape to reason about rather than two.
@@ -1295,6 +1309,7 @@ _EXPECTED_PIN_COUNTS = {
     "DAC81404": [33], "PCM1808": [14], "HFBR-1414TZ": [8], "HFBR-2412TZ": [8],
     "TMUX6234": [20], "USB_B_Receptacle": [5], "TPS22918": [6], "TLV803E_R": [3],
     "AFBR-1624Z": [6], "AFBR-2624Z": [6], "Dial_BCD_Panel": [4],
+    "Button_Changeover_Panel": [3],
 }
 # Pins whose NUMBER is a footprint pad NAME rather than a position in the 1..N run. Only
 # the DB37's shell (ruling R2): its footprint calls the shell pads "SH". They are counted

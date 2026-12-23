@@ -498,7 +498,7 @@ by this section, the part the BOMs order (1206L110THYR), since task 13's check a
 v_nom_v = 5.0
 tol_v = 0.10
 v_v = [4.90, 5.10]
-i_min_a = 1.5                    # from 0 to at least 1.5 A: [plus5v_budget] 0.621 A (0.618 before Task 5g) + [plus5v_fib_budget] 0.499 A = 1.120 A, 1.34x (1.117 A at Task 5d fix round 1; 1.109 A, 1.35x before) (0.552 A, 1.29x, before Task 5b)
+i_min_a = 1.5                    # from 0 to at least 1.5 A: [plus5v_budget] 0.629 A (0.621 before Task 5h, 0.618 before Task 5g) + [plus5v_fib_budget] 0.499 A = 1.128 A, 1.33x (1.120 A, 1.34x at Task 5g; 1.117 A at Task 5d fix round 1; 1.109 A, 1.35x before) (0.552 A, 1.29x, before Task 5b)
 # The supply's current limit (ruling 161 (m), Task 6 concern 7; fix round 1 per the controller): a
 # foldback or hiccup limit, whose average current into a short is at most [sqd50p04]
 # steady_short_max_a, 1.2 A, the steady body-diode current Q9 and Q10 carry from 85 C on 1 in^2 of
@@ -530,19 +530,19 @@ fet_short_ambient_c = 85.0
 envelope_v = [4.90, 5.10]
 envelope_nom_v = 5.0
 # The rails that follow at the rating, V [min, max], reproduced by tests/hardware/test_netlist.py:
-#   +5V     = [4.90 - 0.621 A x (F4 R_min 0.040 + Q10 0.019 x 1.81 hot), 5.10]: no drop at no load
+#   +5V     = [4.90 - 0.629 A x (F4 R_min 0.040 + Q10 0.019 x 1.81 hot), 5.10]: no drop at no load
 #   +5V_FIB = [4.90 - 0.5523 A x (F6 R_min 0.040 + Q9 0.019 x 1.81 hot), 5.10]
-plus5v_v = [4.854, 5.10]
+plus5v_v = [4.853, 5.10]
 plus5v_fib_v = [4.863, 5.10]     # Task 5d: 4.862 with U116's DVDD on +5V_FIB; back to 4.863 since its fix round 1
 # The one-hour corner: for up to an hour after reflow or a trip, a polyfuse may sit at its R_1max,
-# 0.210 ohm ([polyfuse_1206l110thyr]). Then +5V can fall to 4.90 - 0.621 x (0.210 + 0.034) = 4.748 V (4.749 V before Task 5g, 4.751 V before Task 5d fix round 1; over the AHCT 4.5 V and the enable's 4.594 V: the reward
+# 0.210 ohm ([polyfuse_1206l110thyr]). Then +5V can fall to 4.90 - 0.629 x (0.210 + 0.034) = 4.746 V (4.748 V before Task 5h, 4.749 V before Task 5g, 4.751 V before Task 5d fix round 1; over the AHCT 4.5 V and the enable's 4.594 V: the reward
 # stays available), and +5V_FIB to 4.90 - 0.4983 x (0.210 + 0.034) = 4.778 V (over the enable's
 # 4.717 V trip top since fix round 1: the reward stays available; over the HFBR receivers' 4.75 V
 # by 28 mV; task 5b: 4.765 V and 15 mV before the hub link left +5V_FIB). Since fix round 1 +5V_FIB's availability is designed to this corner, not reported:
 # test_fib_fuse_margin asserts it. At every in-service corner of the rating +5V_FIB is then out of
 # the enable's window, over its top, so the trip needs no hysteresis there (the controller's fix
 # round 1 minor); the window is crossed only on the way up and down.
-plus5v_r1max_corner_v = 4.748     # Task 5g: 4.749 before the dose sequencer's 2.8 mA; Task 5d fix round 1: 4.751 before U116's DVDD (8 mA) moved onto +5V
+plus5v_r1max_corner_v = 4.746     # Task 5h: 4.748 before its button, latch and second timers (8.3 mA); Task 5g: 4.749 before the dose sequencer's 2.8 mA; Task 5d fix round 1: 4.751 before U116's DVDD (8 mA) moved onto +5V
 plus5v_fib_r1max_corner_v = 4.778   # Task 5d: 4.776 with U116's DVDD on +5V_FIB; 4.778 again since its fix round 1; over the HFBR receivers' 4.75 V by 28 mV
 # Brown-out residual (ruling 161 (c), kept as the controller asked): the enable's +5V trip low end,
 # 4.466 V, is under the AHCT parts' 4.5 V minimum. In a brown-out that holds +5V between 4.466 and
@@ -576,7 +576,7 @@ led_source_count = 1             # R179 274 R (237 R with D3), sourced by U10/U7
 # drop = F4 + Q10 at rail_max_a, iterated to it: 0.0317 typ, 0.0453 max (with D3: SS14 at its
 # 450 mA estimate, 0.35 typ / 0.42 max, + F4: 0.376 / 0.446).
 led_max_ma_each = [12.81, 14.07]          # 301 R sunk, 274 R sourced (14.08 before Task 5d fix round 1) (with D3: 249 R 14.09, 237 R 14.81)
-led_max_ma = 334.4                        # 25 x 12.814 + 14.076 = 334.42 (367.2 with D3)
+led_max_ma = 334.3                        # 334.33 at Task 5h (334.42 before it): 25 x 12.814 + 14.076 = 334.42 (367.2 with D3)
 led_typ_ma = 259.8                        # 25 x 9.993 + 10.02 = 259.84 (259.89 before Task 5g; 277.6 with D3)
 # Everything else on +5V, carried from rev A as an upper bound: audit-handoff.md's split of
 # the 495 mA, "~340 mA LED supply" and "the ~155 mA logic/regulator branch" (LD1117 for +3V3,
@@ -595,8 +595,9 @@ logic_max_rev_a_ma = 155.0
 logic_rev_a_top_v = 4.724
 logic_top_v = 5.10
 # Task 5g (ruling 192, 2026-12-23): R238 leaves, R24 goes 10k -> 49.9k, and R374-R377 and R379 come:
-# 156.24 (156.0 before).
-logic_max_ma = 156.2
+# 156.24 (156.0 before). Task 5h (ruling 193): R24 goes to ground, and the two buttons' commons (R380, R381,
+# 2.2k each) and the pull-ups on the new nets come: 156.58.
+logic_max_ma = 156.6
 logic_typ_ma = 70.3
 # The TMR 1-0511 making ISO_5V, F5's figures (63/91 mA out at 76 %): carried from rev A as an
 # upper bound; rev B's ISO_5V loses U64's VDD2 side and gains D47's 4.4 mA.
@@ -611,16 +612,19 @@ dac_dvdd_ma = [8.0, 8.0]
 # ICC maxima U120 0.04, U121 and U125 0.08 each, U122 0.02, U123 and U124 0.15 each = 0.52 mA; U10's
 # witness input at 3.3 V, delta ICC 1.5 mA; the two CD4541B oscillator nodes, each taken as held at a
 # rail, 0.59 mA. Typical = maximum. U12, U13, U69 and U102 were on +5V already.
-sequencer_ma = 2.615
-rail_typ_ma = 423.8                       # with the sequencer's 2.6 (421.2 before Task 5g): 259.8 + 70.3 + 83.0 + 8.0 (413.2 before Task 5d fix round 1; 430.9 with D3)
-rail_max_ma = 621.2                       # 334.4 + 156.2 + 120.0 + 8.0 + 2.6; 618.4 before Task 5g: 334.4 + 156.0 + 120.0 + 8.0 (610.4 before Task 5d fix round 1; 609.4 with logic at 155.0; 642.2 with D3)
-rail_max_a = 0.621                        # the current the series drop is evaluated at (0.618 before Task 5g, 0.609 before fix round 1, 0.643 with D3)
+# Task 5h (ruling 193), +7.9 mA: U126, U127 0.02 each, U128 0.04, U129 0.15; U12 and U13 0.02 each, now priced; U72's
+# witness input 1.5; U129's oscillator node; the two buttons' commons, 2.2k to ground at rest, 2.34 mA
+# each; and every new pull-down as if its net stood at 5.10 V.
+sequencer_ma = 10.502
+rail_typ_ma = 431.6                       # 423.8 before Task 5h: with the sequencer's 2.6 (421.2 before Task 5g): 259.8 + 70.3 + 83.0 + 8.0 (413.2 before Task 5d fix round 1; 430.9 with D3)
+rail_max_ma = 629.4                       # 334.3 + 156.6 + 120.0 + 8.0 + 10.5; 621.2 before Task 5h: 334.4 + 156.2 + 120.0 + 8.0 + 2.6; 618.4 before Task 5g: 334.4 + 156.0 + 120.0 + 8.0 (610.4 before Task 5d fix round 1; 609.4 with logic at 155.0; 642.2 with D3)
+rail_max_a = 0.629                        # the current the series drop is evaluated at (0.621 before Task 5h, 0.618 before Task 5g, 0.609 before fix round 1, 0.643 with D3)
 # F4 (1206L110THYR, [polyfuse_1206l110thyr], the 2022 sheet): hold at FUSE_AMBIENT_C 35 C,
 # interpolated between its 20 C (1.10 A) and 40 C (0.92 A) columns: 1.10 - 0.18 x 15/20 =
 # 0.965 A. (Task 13 first used the older 1206L110-C sheet's 23 C column: 0.973 A, 1.52x.)
 # test_netlist.py checks f4_hold_35c_a against its own interpolation of that table.
 f4_hold_35c_a = 0.965
-f4_margin = 1.55                          # 0.965 / 0.6212 (1.56 at 0.61838 before Task 5g; 1.58 at 0.61042 before Task 5d fix round 1; 1.58 at 0.60942, 1.50 with D3 at 0.64215)
+f4_margin = 1.53                          # 0.965 / 0.6294 (1.55 at 0.6212 before Task 5h; 1.56 at 0.61838 before Task 5g; 1.58 at 0.61042 before Task 5d fix round 1; 1.58 at 0.60942, 1.50 with D3 at 0.64215)
 f4_rerated = false
 # Task 5 (ruling 160, 2026-12-16) on +5V, against the maxima above (rail_max_ma stands): added
 # U98 (SN74AHCT540, ICC 0.04 mA), U102 (LM339B, IQ 1.2 mA, SLCS006Z p.7), the LM4040's bias
@@ -641,17 +645,17 @@ f4_rerated = false
 # With Q10 (ruling 161 (l)):
 #   window: (5.10 - 0.0317 - 1.25) / (0.015 x 0.99) = 257.1 R  to  (4.90 - 0.0453 - 1.80 - 0.70) /
 #   (0.008 x 1.01) = 291.4 R (291.3 R since Task 5d fix round 1: U116's 8 mA on +5V, the drop
-#   0.0460 V max; the sunk window's top 323.6 -> 323.5 R, R179's best 14.08 -> 14.07 mA). 237 R is out (16.3 mA best case); 274 R (E96), near the window's
+#   0.0460 V max; Task 5h: 0.0468 V max, 291.2 and 323.4 R; the sunk window's top 323.6 -> 323.5 R, R179's best 14.08 -> 14.07 mA). 237 R is out (16.3 mA best case); 274 R (E96), near the window's
 #   geometric middle: worst (4.90 - 0.0453 - 2.50) / (274 x 1.01) = 8.51 mA, best 3.818 / (274 x
 #   0.99) = 14.08 mA. The 25 sunk LEDs' window is 257.1 to (4.90 - 0.0453 - 2.24) / 0.00808 =
 #   323.6 R: 301 R, the ISO_5V LEDs' value, 8.60 to 12.81 mA.
 # With D3 (task 13): worst (4.90 - 0.446 - 1.80 - 0.70) / (237 x 1.01) = 8.16 mA, best (5.10 - 0.376
 # - 1.25) / (237 x 0.99) = 14.81 mA, window 234.0 to 241.9 R.
-r179_window_ohm = [257.1, 291.3]          # 274 R (237 R and [234.0, 241.9] with D3)
-r179_worst_ma = 8.51
-sink_window_ohm = [257.1, 323.5]          # 301 R
+r179_window_ohm = [257.1, 291.2]          # 274 R (237 R and [234.0, 241.9] with D3)
+r179_worst_ma = 8.50
+sink_window_ohm = [257.1, 323.4]          # 301 R
 # A corner outside the method above, reported and not designed to: F4 at 1206L110THYR's R_1max
-# 0.210 ohm, up to an hour after reflow or a trip, drop 0.621 x 0.244 = 0.152 V (0.618 A, 0.151 V before Task 5g): R179 8.13 mA, the
+# 0.210 ohm, up to an hour after reflow or a trip, drop 0.629 x 0.244 = 0.154 V (0.621 A, 0.152 V before Task 5h; 0.618 A, 0.151 V before Task 5g): R179 8.13 mA, the
 # 301 R LEDs 8.25 mA (8.26 at 0.610 A), both over 8 mA. (With D3, R179 7.71 mA; and SS14 at its 1.0 A maximum, 0.50 V,
 # R179 7.83 mA. That corner went with D3.)
 r179_worst_post_reflow_ma = 8.13
@@ -669,7 +673,7 @@ this section was derived at, with the same maximum, so every figure here stands.
 The envelope is still 5.0 V +-2 %; the rating, 5.0 V +-1 %, lies inside it. Since ruling 161 (m) the
 rating is 5.0 V +-2 %, the envelope itself. Fix round 1: the logic share re-derived at 5.10 V,
 156 mA, so the rail's maximum is 610.4 mA; F4 still 1.58x. Task 5d fix round 1 (ruling 178 (i)): U116's
-DVDD, 8 mA, moved here from +5V_FIB (dac_dvdd_ma): the rail's maximum is 618.4 mA, F4 1.56x. Task 5g: 621.2 mA, 1.55x.]
+DVDD, 8 mA, moved here from +5V_FIB (dac_dvdd_ma): the rail's maximum is 618.4 mA, F4 1.56x. Task 5g: 621.2 mA, 1.55x. Task 5h: 629.4 mA, 1.53x.]
 Rev B three-sided, Task 3 (2026-12-16): U74 channel 3 now drives BARCODE_CAM through R279 (47
 ohm) into the camera PC's DAQ. The load is AC-coupled in effect: a DAQ input draws no DC from a
 0 to 5 V logic line, and the buffer's quiescent current is the same with or without it. As a
@@ -1144,12 +1148,12 @@ rated_voltage_v = 60.0
 # ground (parametric-audit.md, the ruling that the shield bonds through the metal shell). Five
 # positions, all used. tests/hardware/test_netlist.py test_m12_contact_current checks J1 against it.
 pin_map = { "1" = "P12_RAW", "2" = "N12_RAW", "3" = "P5_RAW", "4" = "AGND", "5" = "AGND" }
-# Pin 3 carries both +5 V branches: [plus5v_budget] 621.2 mA (618.4 before Task 5g, 610.4 before Task 5d fix round 1, 609.4 before Task 6 fix round 1, 642.2 with D3) + [plus5v_fib_budget] 498.69 mA (498.25 before Task 5d)
+# Pin 3 carries both +5 V branches: [plus5v_budget] 629.4 mA (621.2 before Task 5h, 618.4 before Task 5g, 610.4 before Task 5d fix round 1, 609.4 before Task 6 fix round 1, 642.2 with D3) + [plus5v_fib_budget] 498.69 mA (498.25 before Task 5d)
 # = p5_contact_ma 1108.6 mA (552.3 mA of +5V_FIB, 1162.7 in all, before Task 5b moved the hub link to the AFBR pair). The
 # ground pins are checked as if one carried every return (1.72 A; 1.78 A before Task 5b). [engineering judgment] the
 # fuses' 1.5x floor.
 contact_margin_floor = 1.5
-p5_contact_ma = 1119.89          # Task 5g: the dose sequencer (1117.09 before); Task 5d: + U116 and R359 (1108.6 before); its fix round 1 only moves U116's DVDD between the two branches
+p5_contact_ma = 1128.09          # Task 5h: 1119.89 before; Task 5g: the dose sequencer (1117.09 before); Task 5d: + U116 and R359 (1108.6 before); its fix round 1 only moves U116's DVDD between the two branches
 contact_plating = "Au over CuZn"
 standard = "IEC 61076-2-101"
 feeds = ["R1"]
@@ -2027,19 +2031,19 @@ v_ih_v = 2.0                        # LVC541 V_IH, TI SCAS298O p.6 (VCC 2.7-3.6 
 guard_v = 0.15                      # the draft's guard band
 rx_ioh_max_ua = 250.0               # [hfbr_2412tz]: AV02-0176EN p.26, IOH max (VO = 18 V, PR < -40 dBm)
 # Our own leakage on the node: one LVC541 input (SCAS298O p.7, 5 uA) and one BAT54S (onsemi
-# BAT54SLT1/D Rev. 18 p.2, 2 uA), and since Task 5g (ruling 192) one AHCT541 input, 1 uA. Total 258 uA.
-own_leak_ua = 8.0                   # 7.0 until Task 5g: one AHCT541 input more, U10 channel 4 (SCLS269Q, II 1 uA)
-r_max_ohm = 3817.0                  # (3.235 - 2.0 - 0.15) / 258 uA = 4.21k; the draft's 3.135 V gives 3.82k: the lower is taken
+# BAT54SLT1/D Rev. 18 p.2, 2 uA), and since Task 5g (ruling 192) one AHCT541 input, 1 uA, and since Task 5h (ruling 193) a second, U72 channel 5. Total 259 uA.
+own_leak_ua = 9.0                   # 8.0 until Task 5h: U72 pin 6; 7.0 until Task 5g: one AHCT541 input more, U10 channel 4 (SCLS269Q, II 1 uA)
+r_max_ohm = 3803.0                  # (3.235 - 2.0 - 0.15) / 259 uA = 4.19k; the draft's 3.135 V gives 3.80k: the lower is taken
 r_min_ohm = 421.0                   # 3.365 / 8 mA
-v_dark_worst_v = 2.662              # 3.235 - 2.222k x 258 uA, over 2.15 V by 0.51 V
-v_dark_juicer_rail_v = 2.562        # at the draft's 3.135 V
+v_dark_worst_v = 2.66               # 3.235 - 2.222k x 259 uA, over 2.15 V by 0.51 V
+v_dark_juicer_rail_v = 2.56         # at the draft's 3.135 V
 # Unpowered (Task 5 brief): +5V_FIB absent, +3V3 present. AV02-0176EN p.25: "the absence of an
 # internal pull-up resistor allows the open-collector output to be used with logic families such
 # as CMOS requiring voltage excursions much higher than VCC", and p.26 rates VO to 18 V against
 # VCC's 7 V: DATA has no clamp to VCC, so an unpowered receiver's output is an off transistor.
 # Its leakage unpowered is not published; [engineering judgment] (ruling 160 (c)) IOH max bounds
-# it, a bench item. RWD_WIT then reads 2.562 V or more: HIGH.
-v_unpowered_worst_v = 2.562
+# it, a bench item. RWD_WIT then reads 2.560 V or more: HIGH.
+v_unpowered_worst_v = 2.56
 i_lit_max_ma = 1.545                # 3.365 / (2.2k x 0.99): under the 8 mA at which VOL <= 0.5 V
 feeds = ["Task 5", "Task 6"]
 note = """WHY A PULL-UP. Dark is the witness's HIGH: dose, fault, disarmed, box off, or no fiber
@@ -3826,8 +3830,15 @@ ahct_ci_max_pf = 10.0            # SCLS269Q p.5
 ahct_ii_max_ua = 1.0             # SCLS269Q p.5, -40..125 C
 barcode_raw_inputs = 14          # '541 inputs on BARCODE_RAW: U15 x 8, U74 x 6 (13 before Task 5d)
 barcode_levels_v = [4.354, 0.1]
-# U78's GPIOs after Task 5d: GPIO24 BARCODE_MCU, GPIO25 DAC_CS2; GPIO26-29 (the ADC pins) spare.
-spare_gpio = [26, 27, 28, 29]
+# U78's GPIOs after Task 5d: GPIO24 BARCODE_MCU, GPIO25 DAC_CS2. Task 5h (ruling 193): GPIO26-29 (the ADC pins)
+# take the reward path's four alarm lines, so none is spare. Nothing reads them yet. Each is a divider from +5V logic:
+# at most 2.6 V with U78 on. With U78 off (+5V_FIB lost, +5V up) a pin's limit is 0.5 V, and a line can put up to
+# alarm_off_ma into its clamp diode: over the published voltage limit. The datasheet gives no current limit; we take 0.2 mA as harmless
+# [engineering judgment]. Read them by ADC with the input buffer off (RP2350-E9).
+alarm_gpio = { "26" = "MCU_LIT", "27" = "MCU_LIT2", "28" = "MCU_SEQ", "29" = "MCU_LOCK" }
+alarm_v_max = 2.6
+alarm_off_ma = 0.11
+spare_gpio = []
 lvc_voh_drop_v = 0.2             # SCAS298O p.7, VOH = VCC - 0.2 V at IOH -100 uA
 lvc_vol_v = 0.2                  # SCAS298O p.7, IOL 100 uA
 lvc_ci_pf = 4.0                  # SCAS298O p.7, typical (no maximum is given)
@@ -3985,7 +3996,7 @@ en_filter_vil_rise_us = 87.2     # tests/hardware/test_booth_fiber.py recomputes
 # 195 to 252 us). Whether the LED is then lit depends on +5V_FIB and on Q4's gate, which U10 (on
 # +5V) drives and which falls with +5V, so there the data path, not the enable, darkens the LED.
 t_kill_us = 6.2
-# Task 5g: 621.2 mA over 27.2 uF (six more 100 nF) is 22.8 V/ms, slower; +5V keeps 23.3.
+# Task 5g: 621.2 mA over 27.2 uF (six more 100 nF) is 22.8 V/ms, slower; +5V keeps 23.3. Task 5h: 629.4 mA over 27.6 uF (four more): 22.8.
 fall_slew_v_per_ms = { "+5V" = 23.3, "+5V_FIB" = 20.15, "+3V3" = 91.6 }
 # t_kill_us - (trip_v low - valid_level_v) / fall_slew, from the figures above as written (Task 5b
 # item 0; the re-review's minor (i) found the +5V_FIB figure stale at 5.48). The simulation's own
@@ -4168,8 +4179,11 @@ hc08_sha256 = "9eeed55264c38aa6e2420be46f590cbd9cb8d06460e9fda81cc779704a8b1659"
 cd4541b_document = "TI SCHS085E, CD4541B"
 cd4541b_sha256 = "1c648629cd0ba6ed23056f1337c82dd2537f41ff444727656ee5ff8e50c77711"
 # ICC maximum, mA, inputs at a rail: the HC parts at 6 V, SN74 grade, to 85 C; the CD4541B IDD at 5 V, 85 C.
-icc_max_ma = { SN74HC74DR = 0.04, SN74HC193DR = 0.08, SN74HC08DR = 0.02, CD4541BM96 = 0.15 }
-delta_icc_ma = 1.5               # SCLS269Q p.5: one AHCT541 input at 3.4 V, the rest at a rail; U10 pin 6
+# The HCT14 and HCT32 (the prefab folder's TI sheets, 85 C) since Task 5h: U126 and U127, and U12 and U13 with them.
+icc_max_ma = { SN74HC74DR = 0.04, SN74HC193DR = 0.08, SN74HC08DR = 0.02, CD4541BM96 = 0.15, SN74HCT14D = 0.02, SN74HCT32D = 0.02 }
+# Task 5h (ruling 193): the resistors to ground that the new logic drives
+pulldown_refs = ["R24", "R382", "R383", "R386", "R392", "R394", "R397", "R400"]
+delta_icc_ma = 1.5               # SCLS269Q p.5: one AHCT541 input at 3.4 V, the rest at a rail; U10 pin 6, U72 pin 6
 # The dial, SW2: Grayhill series 26. Shaft 0.125 in, 1/4-28 bushing with flats, adjustable stops ("two
 # stop pins ... are supplied"), stop strength 5 in-lb or more.
 dial_mpn = "26ASD45-01-1-AJS"
@@ -4177,7 +4191,17 @@ dial_sha256 = "70eac55270961abc1e75cbb8ec8c42329226a095df23d3aafac953a33ba5ec5c"
 dial_shipped_at = 4              # the user, 2026-12-23
 knob_mpn = "8567"                # Keystone, black, 0.125 in shaft, two 4-40 set screws, a line on its side
 stock = "DigiKey 2026-12-23: SN74HC74DR 20,935 and SN74HC08DR 37,319 (search results), SN74HC193DR 3,800, CD4541BM96 5,039, 26ASD45-01-1-AJS 760, Keystone 8567 337 (product pages), all Active; Newark not checked"
-feeds = ["Task 5g", "ruling 192"]
+# Task 5h (ruling 193): the button, its latch, the second lit timer, the dark timer and the second lockout.
+# hardware/gen/reward_path_model.py holds the figures it simulates, each with its source.
+button_mpn = "CH1NASS"           # CIT Relay & Switch: changeover, momentary, 16 mm hole, 35.65 mm deep with its lugs
+button_sha256 = "8d6769823e26bc0cea00dae76e41f36bd3adcf1b7faeca5d6b9095c8d425bb94"
+c295_mpn = "CB162D0225JBC"       # KYOCERA AVX, 2.2 uF 5 % PET film. Its land in the lab's library is [engineering
+                                 # judgment]; the maker's drawing (cb-petht.pdf) must be read before an order.
+c295_size_mm = [10.5, 7.6]
+c295_height_mm = 5.7             # Octopart; DigiKey's page says 4.50 max: the larger is kept for clearance
+bav70_mpn = "BAV70LT1G"          # onsemi; the simulated figures are the Diodes Incorporated sheet's
+stock_5h = "DigiKey 2026-12-23: CH1NASS 40, CB162D0225JBC 6,596, BAV70LT1G 309,522 (product pages), all Active; Newark not checked"
+feeds = ["Tasks 5g and 5h", "rulings 192 and 193"]
 
 [juicer_fiber]
 # The fiber for every Juicer link (wl-juicer draft 8750b11 1 and 4, correction 3): glass multimode

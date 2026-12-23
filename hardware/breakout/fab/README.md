@@ -296,39 +296,28 @@ checked against a drawing in this pass.
 Amphenol's drawing (above) settled the row spacing: 1A is 2.54 mm, 1B 2.84 mm. Nothing on the
 board moved.
 
-## 1d. `J4`, the reward button: E-Switch PV6F240SS, panel-mounted
+## 1d. `J4`, the reward button: CIT CH1NASS, a changeover switch, panel-mounted
 
-**Decided [the user, 2026-12-06]** (Open question 14, `constraints.md`): `J4` is
-panel-mounted and wired to the board's pads, and the button is **E-Switch `PV6F240SS`**.
+**Changed 2026-12-23 (ruling 193):** the button must be a changeover switch, with three wires. A noisy or shorted
+wire then cannot look like a press. It replaces E-Switch `PV6F240SS` (one contact), the user's choice of 2026-12-06.
 
-- The board's `J4` is KiCad's `Button_Switch_THT:SW_PUSH-12mm`, a board tact-switch
-  footprint (its description cites E-Switch's TL1100): four 1.3 mm plated holes, pads 1-1
-  12.5 mm apart and 2-2 5.0 mm below them. Its plunger would point up, not at the panel
-  (`placement.md`:63); its courtyard sits 1 mm from the front edge so panel wiring can reach
-  the pads. The button's two leads land on pins 1 and 2 (each pair of holes is common).
-- The button belongs on the front face (M-19), recessed "so a sleeve or cable cannot dispense
-  fluid" (SPEC §3.1), with 20.0 mm of panel width for "12 mm pushbutton + bezel"
-  (`panel-elevations.md`:67). Its hole is in the front window's insulating sub-plate, 3.0 mm
-  thick (`panel-elevations.md`, "The front is one window because of the reward button").
-- **`PV6F240SS`** (PV6: F flat actuator, 2 solder lug, 4 Off-(On), 0 2 A 48 VDC, S stainless
-  body, S stainless actuator): 16 mm cutout, M16 × 1.0 thread, bezel Ø18 mm standing 1.50 mm
-  off the panel, 20.0 mm behind it, panel 1-10 mm; SPST-NO momentary, IP65. DigiKey
-  EG5434-ND, 708 in stock, $12.84 on 2026-12-06
-  ([DigiKey](https://www.digikey.com/en/products/detail/e-switch/PV6F240SS/4028824);
-  [PV6 datasheet](https://configured-product-images.s3.amazonaws.com/Datasheets/PV6.pdf),
-  8.28.2025). Its actuator is flush with its bezel, not below it.
-- **It is chassis furniture, not a board placement**, the way the docs treat the M12 inlet,
-  the BNC nuts and the MDR68 jacksockets (`procurement-check.md`'s table): bought with the
-  panel hardware and wired at build. JLCPCB's side is unchanged (`J4` was never placed: it
-  stays hand-fit and is in neither JLCPCB file). **On the PCBWay side it is off the turnkey
-  order** (`PCBWay` "off" in the parts map, like `J56`): PCBWay assembles boards, and a
-  panel button with flying leads is no part of that; buying it loose from PCBWay would add a
-  line with nothing for PCBWay to fit. The parts map, `breakout-bom-order.csv`:24 and
-  `procurement-check.md` carry the MPN.
-
-The other candidate considered was APEM AV0630C900K (16.2 mm cutout, flat actuator, NO
-momentary, 200 mA 48 VDC, screw terminals; DigiKey 182 in stock, $18.83;
-[APEM AV catalogue](https://www.farnell.com/datasheets/1817214.pdf), p. B2-80 and B2-82).
+- **`CH1NASS`** (CIT Relay & Switch): momentary, solder lugs, 16.0 mm hole, 17.85 mm bezel, nut 19.0 mm across flats,
+  **35.65 mm deep with its lugs** (the old button: 20.0 mm). DigiKey: 40 in stock, $12.62, Active, 2026-12-23. **Buy it
+  early.** Alternatives, both changeover: E-Switch `PVB3F2B0SS3R1` (929, $20.62), C&K `8121SHZGE` (2,814, $18.09).
+  Check the hole and the depth of either.
+- **Wires:** `J4` on the board is three wire holes. Hole 1 to the switch's NO, hole 2 (ground) to its NC, hole 3 to its
+  common, C.
+- **Check it before the box is used, and again whenever the button or a remote is replaced:** the two-hold check in
+  `docs/breakout-rev-b-followups.md`. A button wired in another order can give doses with nobody touching it.
+- **The remote** needs the same kind of switch and two coaxial leads: its NO on `J5`'s first port, its common on the
+  second, its NC to the shells. **With no remote, fit a BNC shorting cap on the second port.** Without the cap the
+  panel button gives nothing.
+- The button belongs on the front face (M-19), in the front window's insulating sub-plate, 3.0 mm thick
+  (`panel-elevations.md`), recessed "so a sleeve or cable cannot dispense fluid" (SPEC §3.1). The room behind the
+  panel for 35.65 mm is not checked yet.
+- **It is chassis furniture, not a board placement:** bought with the panel hardware and wired at build, **off the
+  PCBWay turnkey order** (`PCBWay` "off" in the parts map, like `J56`), and in neither JLCPCB file. The parts map still
+  names the old button: correct it when this folder is next generated.
 
 ## 1e. `SW2`, the dose dial, and its knob: panel-mounted, hand-fitted
 
@@ -610,7 +599,7 @@ so does `datasheet-params.toml`; the post-reflow corner is the one above.
   part), the SN74AHCT541PWRG3 (Last Time Buy), `R47`'s RT0603BRD0711KL, `J19`'s 35-piece
   stock.
 - **Rev B's DFM against PCBWay's figures** (§4 is rev A's).
-- **The panel drawings**, after the cable coupon test-fit; `J4`'s button (`PV6F240SS`) and
+- **The panel drawings**, after the cable coupon test-fit; `J4`'s button (`CH1NASS`) and
   `J56`'s stud are bought with the panel hardware (§1d).
 - **Open question 8's remainder**: corner radius, standoffs' material, stiffness,
   impedance control. The IO Board's standoffs at `H1` and `H2` are decided: nylon, with nylon

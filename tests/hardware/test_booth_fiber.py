@@ -2667,15 +2667,24 @@ SWITCH_VALUE, SUPERVISOR_VALUE, ESD_VALUE = "TPS22918DBVR", "TLV803EA42RDBZR", "
 U10_VALUE = "SN74AHCT541PW"
 
 
-RWD_TX_IN = "RWD_DLVR_TX"
+RWD_LOCK_OUT, RWD_TX_IN = "RWD_DLVR_TX", "RWD_DLVR_TX2"
 
 
 def _lockout_gate(nets, values, pm) -> str:
-    """The one driver of RWD_DLVR_TX (Task 5g, ruling 192): an SN74HC08 on +5V, RWD_DLVR AND the lockout."""
-    (u,) = [r for r, p, _f in nets[RWD_TX_IN] if values.get(r) == "SN74HC08DR"] or [None]
-    assert u, f"{RWD_TX_IN}: no SN74HC08 drives it"
-    assert (pm[u]["1"], pm[u]["2"], pm[u]["3"], pm[u]["14"]) == ("RWD_LOCK_Q", "RWD_DLVR", RWD_TX_IN, "+5V"), (
-        f"{u}: {RWD_TX_IN} is not RWD_DLVR AND RWD_LOCK_Q")
+    """The one driver of RWD_DLVR_TX (Task 5g, ruling 192): an SN74HC08 on +5V, RWD_DLVR AND the lockout. Then
+    the second lockout (Task 5h, ruling 193): one resistor to RWD_DLVR_TX2, which U10 reads, and D56, a diode that
+    can only pull that net down, to the second lockout's output. Nothing else is on RWD_DLVR_TX2."""
+    (u,) = [r for r, p, _f in nets[RWD_LOCK_OUT] if values.get(r) == "SN74HC08DR"] or [None]
+    assert u, f"{RWD_LOCK_OUT}: no SN74HC08 drives it"
+    assert (pm[u]["1"], pm[u]["2"], pm[u]["3"], pm[u]["14"]) == ("RWD_LOCK_Q", "RWD_DLVR", RWD_LOCK_OUT, "+5V"), (
+        f"{u}: {RWD_LOCK_OUT} is not RWD_DLVR AND RWD_LOCK_Q")
+    ser = _bridge(nets, pm, RWD_LOCK_OUT, RWD_TX_IN)
+    assert [values[r] for r in ser] == ["2.2k"], f"{RWD_TX_IN}: its resistor from {RWD_LOCK_OUT} is {ser}"
+    rest = [(r, p) for r, p, _f in nets[RWD_TX_IN] if r not in ser and values.get(r) != U10_VALUE]
+    assert len(rest) == 1 and values[rest[0][0]] == "BAT54S" and rest[0][1] == "1", (
+        f"{RWD_TX_IN}: {rest} could light the LED, or the second lockout is gone")
+    d = rest[0][0]
+    assert pm[d]["3"] == "RWD_LOCK2_Q" and pm[d]["2"].startswith("unconnected-"), f"{d}: {pm[d]}"
     return u
 
 
@@ -2752,6 +2761,8 @@ def _check_reward_tx_dark_when_off(nets, values, params) -> dict:
     for ref, p, _f in nets[EN_N]:
         if ref in ups or ref == r_top or ref in filt:
             continue
+        if values.get(ref) == "SN74HCT14D" and _pin_type(nets, ref, p) == "input":
+            continue                                    # Task 5h (ruling 193): U126, the second lockout's view of it
         assert values.get(ref) in (LM339B_VALUE, SUPERVISOR_VALUE) and _pin_type(nets, ref, p) == "open_collector", (
             f"{EN_N}: {ref} could source the gate")
         sinks.append(ref)
@@ -2817,6 +2828,13 @@ def test_reward_tx_dark_fires_on_a_capacitor_from_5v_onto_the_enable(nets, value
     bad["DGND"] = [n for n in nets["DGND"] if n[0] != "C240"]
     bad["+5V"] = list(nets["+5V"]) + [("C240", "2", "")]
     with pytest.raises(AssertionError, match=r"RWD_EN_N: C240 could source the gate"):
+        _check_reward_tx_dark_when_off(bad, values, params)
+
+
+def test_reward_tx_dark_fires_on_an_inverter_output_on_the_enable(nets, values, params):
+    """Control (Task 5h): only an input of U126 may sit on RWD_EN_N. Its pin 6, an output, could drive it high."""
+    bad = _rewire_pin(nets, "U126", "6", EN_N, "EN_BAD2")
+    with pytest.raises(AssertionError, match=r"RWD_EN_N: U126 could source the gate"):
         _check_reward_tx_dark_when_off(bad, values, params)
 
 
@@ -3038,10 +3056,13 @@ REMOVED_BNC_NETS = ("RWD_DLVR_BNC", "RWD_WIT_BNC", "CAM_FRAME_EYE_BNC", "CAM_FRA
 def _check_removed_electrical_paths(nets, values) -> None:
     back = [r for r in REMOVED_REFS_T5 if r in values]
     assert not back, f"{back} are back: Task 5 (and Task 2 for J20, J57) removed them"
-    for j in ("J5", "J17"):
+    # J5's second port is the remote's common since Task 5h (ruling 193): two wires of one switch, no signal out
+    for j, want in (("J5", ["1", "3"]), ("J17", ["1"])):
         used = [pad for pad in ("1", "3")
                 if any(r == j and p == pad for n, nl in nets.items() if not n.startswith("unconnected-") for r, p, _f in nl)]
-        assert len(used) == 1, f"{j}: centre pads {used} used, expected exactly one port"
+        assert used == want, f"{j}: centre pads {used} used, expected {want}"
+    j5b = [n for n, nl in nets.items() for r, p, _f in nl if (r, p) == ("J5", "3")]
+    assert j5b == ["RWD_REM_COM"], f"J5B is on {j5b}, expected the remote's common"
     left = [n for n in nets if n.endswith("_BNC") and (n in REMOVED_BNC_NETS or n.startswith(("RWD_", "CAM_FRAME_")))]
     assert not left, f"{left}: a *_BNC net remains for the reward, witness or frame time"
 
@@ -3056,9 +3077,9 @@ def test_removed_electrical_paths_fire_on_j6_back(nets, values):
 
 
 def test_removed_electrical_paths_fire_on_a_witness_bnc(nets, values):
-    bad = {k: v for k, v in nets.items() if not (k.startswith("unconnected-") and any(r == "J5" and p == "3" for r, p, _f in v))}
+    bad = {k: v for k, v in nets.items() if not (k == "RWD_REM_COM")}
     bad["RWD_WIT_BNC"] = [("J5", "3", "B_In"), ("R264", "1", "")]
-    with pytest.raises(AssertionError, match=r"J5: centre pads \['1', '3'\] used"):
+    with pytest.raises(AssertionError, match=r"J5B is on \['RWD_WIT_BNC'\]"):
         _check_removed_electrical_paths(bad, values)
 
 
@@ -4549,8 +4570,9 @@ def test_barcode_tap_fires_on_another_input(nets, values, params):
 
 def _check_mcu_gpio_budget(nets, values, params) -> dict:
     """Revision 1 item 5 (original requirement 5): U78's GPIOs after Task 5d. DAC_CS2 is GPIO25 and
-    the barcode tap GPIO24, both FT pins ([rp2350] ft_gpio_max); GPIO26-29, the ADC pins, are the
-    spares and stay unconnected."""
+    the barcode tap GPIO24, both FT pins ([rp2350] ft_gpio_max); GPIO26-29, the ADC pins, take
+    the reward path's alarm lines since Task 5h (ruling 193): each a divider from +5V logic, so its level is
+    under IOVDD, and what it can push into an unpowered U78 is small."""
     rp, m = params["rp2350"], params["mcu_status_inputs"]
     mcu = _one(values, MCU_VALUE)
     on = {}
@@ -4563,18 +4585,42 @@ def _check_mcu_gpio_budget(nets, values, params) -> dict:
     assert on[25] == "DAC_CS2" and on[24] == "BARCODE_MCU", f"GPIO24 {on.get(24)}, GPIO25 {on.get(25)}"
     assert max(24, 25) <= rp["ft_gpio_max"]
     assert spare == m["spare_gpio"], f"spare GPIOs {spare}, [mcu_status_inputs] spare_gpio {m['spare_gpio']}"
+    assert {str(g): on[g] for g in range(26, 30)} == m["alarm_gpio"], f"alarm lines {[on[g] for g in range(26, 30)]}"
+    v_max, ma_off, top = 0.0, 0.0, params["plus5v_budget"]["logic_top_v"]
+    for net in m["alarm_gpio"].values():
+        rs = {r: _ohms(values[r]) for r, _p, _f in nets[net] if r != mcu}
+        down = [v for r, v in rs.items() if _other(_pinmap(nets), r, net) == "DGND"]
+        up = [v for r, v in rs.items() if _other(_pinmap(nets), r, net) != "DGND"]
+        assert len(down) == 1 and up, f"{net}: {rs}"
+        g = sum(1 / (v * 0.99) for v in up)
+        v_max, ma_off = max(v_max, top * g / (g + 1 / (down[0] * 1.01))), max(ma_off, top * g * 1e3)
+    assert v_max <= m["alarm_v_max"] <= 3.235, f"an alarm line reaches {v_max:.2f} V, over {m['alarm_v_max']} V"
+    assert ma_off <= m["alarm_off_ma"], f"an alarm line pushes {ma_off:.3f} mA into an unpowered U78"
     return {"spare": spare}
 
 
 def test_mcu_gpio_budget(nets, values, params):
-    assert _check_mcu_gpio_budget(nets, values, params)["spare"] == [26, 27, 28, 29]
+    assert _check_mcu_gpio_budget(nets, values, params)["spare"] == []
 
 
-def test_mcu_gpio_budget_fires_on_a_spare_used(nets, values, params):
+def test_mcu_gpio_budget_fires_on_a_moved_alarm(nets, values, params):
     old = _pinmap(nets)["U78"]["40"]
     bad = _rewire_pin(nets, "U78", "40", "DAC_FAULT", old)
-    with pytest.raises(AssertionError, match=r"spare GPIOs \[27, 28, 29\]"):
+    with pytest.raises(AssertionError, match=r"alarm lines \['DAC_FAULT', 'MCU_LIT2'"):
         _check_mcu_gpio_budget(bad, values, params)
+
+
+@pytest.mark.parametrize("ref, ohms, match", [("R392", "470k", r"reaches 4\.6\d V"), ("R391", "22k", r"reaches 3\.5\d V")])
+def test_mcu_gpio_budget_fires_on_a_high_alarm_line(nets, values, params, ref, ohms, match):
+    with pytest.raises(AssertionError, match=match):
+        _check_mcu_gpio_budget(nets, dict(values) | {ref: ohms}, params)
+
+
+def test_reward_tx_dark_fires_without_the_second_lockout(nets, values, params):
+    """Control (Task 5h): D56's anode off RWD_DLVR_TX2, so the second lockout cannot hold the light off."""
+    bad = _rewire_pin(nets, "D56", "1", "DGND", RWD_TX_IN)
+    with pytest.raises(AssertionError, match=r"the second lockout is gone"):
+        _check_reward_tx_dark_when_off(bad, values, params)
 
 
 def _recording_ni_ai_channels(nets) -> list[str]:

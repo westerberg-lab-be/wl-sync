@@ -163,6 +163,7 @@ _MCU_GPIO = {
     3: "RWD_AVAIL_MCU", 7: "PD1_EDGE_MCU", 8: "PD2_EDGE_MCU",   # Task 5b items 2, 6 (U108)
     9: "SPARE_VL_TX", 14: "SPARE_VL_RX", 15: "SPARE_ST_TX", 23: "SPARE_ST_RX",   # Task 5b item 4, DNP
     24: "BARCODE_MCU", 25: "DAC_CS2",   # Task 5d (ruling 178): U108 channel 3; the third DAC's SYNC
+    26: "MCU_LIT", 27: "MCU_LIT2", 28: "MCU_SEQ", 29: "MCU_LOCK",   # Task 5h (ruling 193): the reward path's alarm lines, ADC0-3
 }
 _MCU_GPIO_PIN = {
     0: "2", 1: "3", 2: "4", 3: "5", 4: "7", 5: "8", 6: "9", 7: "10", 8: "12", 9: "13", 10: "14",

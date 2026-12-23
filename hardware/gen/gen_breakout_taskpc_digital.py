@@ -73,10 +73,13 @@ Four stages, matching the brief's own step numbering:
   4. Reward OR: RWD_CMD (already produced in stage 2, the LVC541 bank's own 3.3V output,
      ASSUMED active-HIGH -- idle-LOW, pulses HIGH on delivery, this design's other event
      lines' own convention; SN74LVC541APW does not invert) and a manual panel button
-     (RWD_BTN: R24, 49.9k, with C29 and C292, 1uF each) combine in a 74HCT32 OR gate to
+     combine in a 74HCT32 OR gate to
      produce RWD_DLVR. Since rev B Task 5g (ruling 192) the button reaches the gate through the
      dose sequencer (SEQ_ICS), and RWD_DLVR reaches the reward's fiber transmitter through the
-     lockout, as RWD_DLVR_TX. RWD_DLVR itself is what the NI and the Pi record.
+     lockout, as RWD_DLVR_TX, and since Task 5h (ruling 193) through a second one, as RWD_DLVR_TX2. RWD_DLVR
+     itself is what the NI and the Pi record. Since Task 5h the button is a changeover switch into a latch: RWD_BTN,
+     its NO wire, is pulled DOWN and goes high only through a button's common. The fix-round text below
+     is the first design's record.
 
      FIX ROUND 1 (task-8-report.md, finding 1 -- CRITICAL): the debounce stage places a
      SINGLE 74HCT14 Schmitt inverter, not the task-8-brief.md-specified "Schmitt inverter
@@ -359,15 +362,9 @@ FOOTPRINT_BNC = BNC_DUAL_FOOTPRINT  # FINDING F6, 2026-08-15.
 # independent -- which is what the ten separately-routed per-connector shields depend on.
 # Registered in fp-lib-table already; the wl-sync library entry the dual footprint lives in
 # was likewise already registered (Task 6), so no new library entry is needed here either.
-FOOTPRINT_PANEL_PUSHBUTTON = "Button_Switch_THT:SW_PUSH-12mm"  # generic 12mm panel/
-# chassis-mount momentary pushbutton -- a real stock KiCad footprint (2 electrical
-# terminals, each broken out to a redundant pair of pads for mechanical strength -- read
-# directly from the .kicad_mod, not assumed: pad numbers "1"/"1"/"2"/"2", so the footprint
-# itself already ties same-numbered pads to one net; nothing here depends on a THIRD,
-# ambiguous adjacency the way the Task 10a MISC shunt jumper did). Like every BNC on this
-# board, the exact recessed-bezel manufacturer part is a layout-stage/procurement
-# decision this schematic-capture task does not make (same status as FOOTPRINT_BNC's own
-# MPN) -- see hardware/README.md.
+FOOTPRINT_PANEL_BUTTON = "wl-sync:Button_Changeover_Panel_Wires"  # J4 (Task 5h, ruling 193): three wire holes,
+# NO, ground, common, for the panel's changeover button, CIT CH1NASS. Until then SW_PUSH-12mm, two nets on four holes.
+FOOTPRINT_C_FILM = "wl-sync:C_Film_4030_10.5x7.6mm"      # C295, the second lit timer's film capacitor
 
 # ---------------------------------------------------------------------------
 # Layout grid -- every coordinate an exact multiple of 1.27mm (KiCad's schematic
@@ -413,7 +410,7 @@ X_PARALLEL = GRID(560)
 Y_PARALLEL = [GRID(60.96), GRID(137.16), GRID(213.36), GRID(289.56)]
 
 # Reward OR block.
-X_RWD_BTN, Y_RWD_BTN = GRID(20), GRID(300)
+X_RWD_BTN, Y_RWD_BTN = GRID(45), GRID(275)
 X_RWD_JACK, Y_RWD_JACK = GRID(20), GRID(315)
 X_RWD_PULLUP, Y_RWD_PULLUP = GRID(50), GRID(295)
 X_RWD_CAP, Y_RWD_CAP = GRID(50), GRID(310)
@@ -600,18 +597,18 @@ REWARD_OR_UNITS = {                                                  # U12, SN74
     5: {"14": "+5V", "7": "DGND"},
 }
 REWARD_INV_UNITS = {                                                 # U13, SN74HCT14D
-    1: {"1": "RWD_BTN", "2": "RWD_BTN_DEB"},
+    1: {"1": "BTN_NO_IN", "2": "BTN_NO_N"},                          # the button's NO wire (Task 5h)
     2: {"3": "RWD_EN_OK", "4": "RWD_EN_BAD"},
     3: {"5": "SEQ_DONE", "6": "SEQ_DONE_N"},
     4: {"9": "SEQ_LIT_OK", "8": "SEQ_LIT_N"},
     5: {"11": "SEQ_LIT_RC", "10": "SEQ_LIT_DLY"},                    # the count settles before the pulse
-    6: {"13": "DGND", "12": None},
+    6: {"13": "BTN_COM_IN", "12": "BTN_COM_N"},                      # either button's common
     7: {"14": "+5V", "7": "DGND"},
 }
 REWARD_ONESHOT_UNITS = {                                             # U69, 74HCT123D
-    1: {"1": "SEQ_DONE", "2": "SEQ_LIT_DLY", "3": "SEQ_RUN", "4": "SEQ_PULSE_N", "13": "SEQ_PULSE",
+    1: {"1": "SEQ_HOLD", "2": "SEQ_LIT_DLY", "3": "SEQ_RUN", "4": "SEQ_PULSE_N", "13": "SEQ_PULSE",
         "14": "DGND", "15": "U69_RCEXT"},                            # pin 14 grounded: Nexperia Fig 13 note
-    2: {"9": "DGND", "10": "RWD_BTN_DEB", "11": "+5V", "5": None, "12": "BGT_LOAD_N", "6": "DGND", "7": "BGT_RCEXT"},
+    2: {"9": "SEQ_RUN_DLY", "10": "RWD_BTN_DEB", "11": "+5V", "5": None, "12": "BGT_LOAD_N", "6": "DGND", "7": "BGT_RCEXT"},
     3: {"16": "+5V", "8": "DGND"},
 }
 # ref: (library, symbol, value, footprint key, decoupler, {unit: pins})
@@ -638,8 +635,30 @@ SEQ_ICS = {
             "8": "SEQ_STEP_N", "9": "+5V", "10": "DGND", "11": None, "12": "DGND", "13": "DGND", "14": "+5V"}}),
     "U125": ("74xx", "74HC193", "SN74HC193DR", 16, "C290", {         # the second limit: N pulses per press
         1: {"15": "DOSE_1", "1": "DOSE_2", "10": "DOSE_4", "9": "+5V", "11": "BGT_LOAD_N", "5": "SEQ_PULSE_N",
-            "4": "BGT_LEFT", "14": "RWD_EN_BAD", "7": "BGT_LEFT", "2": None, "3": None, "6": None, "12": None,
+            "4": "BGT_LEFT", "14": "BGT_CLR", "7": "BGT_LEFT", "2": None, "3": None, "6": None, "12": None,
             "13": None, "16": "+5V", "8": "DGND"}}),
+    # Task 5h (ruling 193)
+    "U126": ("74xx", "74HC14", "SN74HCT14D", 14, "C298", {
+        1: {"1": "BTN_NO_N", "2": "BTN_NO_B"},
+        2: {"3": "BTN_COM_N", "4": "BTN_COM_B"},
+        3: {"5": "RWD_EN_N", "6": "EN_BAD2"},                        # the second lockout's own view of the enable
+        4: {"9": "LIT2", "8": "LIT2_N"},
+        5: {"11": "LIT2_RC", "10": "LIT2"},                          # the second lit timer's threshold
+        6: {"13": "EN_BAD2", "12": "EN_OK2"},
+        7: {"14": "+5V", "7": "DGND"}}),
+    "U127": ("74xx", "74LS32", "SN74HCT32D", 14, "C299", {
+        1: {"1": "BTN_NO_N", "2": "BTN_COM_N", "3": "BTN_SET_N"},    # pressed: both wires high
+        2: {"4": "BTN_NO_B", "5": "BTN_COM_B", "6": "BTN_RST_N"},    # released: both low
+        3: {"9": "SEQ_DONE", "10": "SEQ_WAIT", "8": "SEQ_HOLD"},
+        4: {"12": "RWD_EN_BAD", "13": "DARK_LONG", "11": "BGT_CLR"},
+        5: {"14": "+5V", "7": "DGND"}}),
+    "U128": ("74xx", "74HC74", "SN74HC74DR", 14, "C300", {           # the button's latch; the second lockout
+        1: {"1": "BTN_RST_N", "2": "DGND", "3": "DGND", "4": "BTN_SET_N", "5": "RWD_BTN_DEB", "6": None},
+        2: {"13": "LOCK2_CLR_N", "12": "+5V", "11": "RWD_DLVR", "10": "+5V", "9": "RWD_LOCK2_Q", "8": None},
+        3: {"14": "+5V", "7": "DGND"}}),
+    "U129": ("Timer", "CD4541BM", "CD4541BM96", 14, "C301", {        # the dark timer: no steady light for this long
+        1: {"1": "DARK_RTC", "2": "DARK_CTC", "3": "DARK_RS", "4": None, "5": "+5V", "6": "LIT2", "7": "DGND",
+            "8": "DARK_LONG", "9": "DGND", "10": "DGND", "11": None, "12": "DGND", "13": "DGND", "14": "+5V"}}),
 }
 # (ref, value, net 1, net 2)
 SEQ_PASSIVES = [
@@ -650,7 +669,35 @@ SEQ_PASSIVES = [
     ("R373", "10k", "SEQ_LIT_N", "SEQ_LIT_RC"), ("C284", "1nF C0G", "SEQ_LIT_RC", "DGND"),
     ("R374", "10k", "+5V", "DOSE_1"), ("R375", "10k", "+5V", "DOSE_2"), ("R376", "10k", "+5V", "DOSE_4"),
     ("R379", "10k", "+5V", "BGT_RCEXT"), ("C291", "1nF C0G", "BGT_RCEXT", "DGND"),
-    ("C292", "1uF", "RWD_BTN", "DGND"),        # C29's double: either may open and the release stays filtered
+    # Task 5h (ruling 193). The button: each common pulled up, RWD_BTN (R24, C29) pulled down
+    ("C292", "1uF", "RWD_BTN_COM", "DGND"), ("R380", "2.2k", "+5V", "RWD_BTN_COM"),
+    ("R381", "2.2k", "+5V", "RWD_REM_COM"), ("C293", "1uF", "RWD_REM_COM", "DGND"),
+    ("R382", "30.9k", "BTN_COM_OR", "DGND"), ("C297", "1uF", "BTN_COM_OR", "DGND"),
+    ("R401", "1k", "RWD_BTN", "BTN_NO_IN"), ("R402", "1k", "BTN_COM_OR", "BTN_COM_IN"),
+    # the second lit timer, and what it gates
+    ("R385", "1k", "WIT_DARK2", "LIT2_CHG"), ("R386", "97.6k", "LIT2_RC", "DGND"),
+    ("C295", "2.2uF PET film", "LIT2_RC", "DGND"), ("R383", "10k", "SEQ_WAIT", "DGND"),
+    ("R384", "10k", "SEQ_RUN", "SEQ_RUN_DLY"), ("C294", "1nF C0G", "SEQ_RUN_DLY", "DGND"),
+    # the dark timer
+    ("R387", "82.5k", "DARK_RTC", "DARK_OSC"), ("R388", "165k", "DARK_RS", "DARK_OSC"),
+    ("C296", "3.3nF C0G", "DARK_CTC", "DARK_OSC"),
+    # the second lockout
+    ("R390", "20.0k", "EN_OK2", "LOCK2_CLR_N"), ("R389", "2.2k", "RWD_DLVR_TX", "RWD_DLVR_TX2"),
+    # the alarm lines to the board MCU (U78, booth-fiber): dividers only
+    ("R391", "47k", "SEQ_LIT_OK", "MCU_LIT"), ("R392", "47k", "MCU_LIT", "DGND"),
+    ("R393", "47k", "LIT2", "MCU_LIT2"), ("R394", "47k", "MCU_LIT2", "DGND"),
+    ("R395", "100k", "SEQ_RUN", "MCU_SEQ"), ("R396", "100k", "DARK_LONG", "MCU_SEQ"), ("R397", "47k", "MCU_SEQ", "DGND"),
+    ("R398", "100k", "RWD_LOCK_Q", "MCU_LOCK"), ("R399", "100k", "RWD_LOCK2_Q", "MCU_LOCK"),
+    ("R400", "47k", "MCU_LOCK", "DGND"),
+]
+# (ref, part, {pin: net}): BAV70 is two anodes (1, 2) onto one cathode (3), an OR; BAT54S one section, an AND, its
+# pin 2 open: on +5V or ground it would clamp the line
+SEQ_DIODES = [
+    ("D61", "BAV70", {"1": "RWD_BTN_COM", "2": "RWD_REM_COM", "3": "BTN_COM_OR"}),
+    ("D55", "BAV70", {"1": "LIT2_N", "2": "SEQ_RUN_N", "3": "SEQ_WAIT"}),
+    ("D58", "BAV70", {"1": "LIT2_CHG", "2": "LIT2_CHG", "3": "LIT2_RC"}),
+    ("D56", "BAT54S", {"1": "RWD_DLVR_TX2", "2": None, "3": "RWD_LOCK2_Q"}),
+    ("D57", "BAT54S", {"1": "LOCK2_CLR_N", "2": None, "3": "RWD_EN_OK"}),
 ]
 SEQ_DIAL_REF, SEQ_DIAL_VALUE = "SW2", "Dose dial 1-8 (panel, BCD rotary)"
 SEQ_DIAL = {"C": "DGND", "1": "DOSE_1", "2": "DOSE_2", "4": "DOSE_4"}
@@ -689,11 +736,11 @@ def place_debounce_inverter(sch, x, y, dy, refs):
     """The hex Schmitt inverter, SN74HCT14D (REWARD_INV_UNITS), on 74xx:74HC14 (no 74HCT14 symbol exists):
     units 1-6 the inverters, unit 7 the supply.
 
-    THE BUTTON IS INVERTED ONCE, not twice (fix round 1, task-8-report.md, finding 1, CRITICAL). RWD_BTN
-    idles HIGH (pull-up to +5V) and reads LOW while pressed; one inversion makes RWD_BTN_DEB idle LOW and
-    rise at a press, which is what U120's clock and U69's section B want. A pair would idle HIGH: with the
-    circuit of the day, a reward driver held on. check_taskpc_digital_netlist.py checks it. Units 2-5 serve
-    the sequencer since Task 5g; unit 6 is the one spare, input on DGND."""
+    Units 1 and 6 read the button's two wires (Task 5h, ruling 193): RWD_BTN, its NO wire, and BTN_COM_OR, either
+    button's common, each through 1k. U126 inverts both again, and U127 and U128A make the latch: RWD_BTN_DEB rises
+    when both wires are high, falls when both are low, and else holds. So it still idles LOW and rises at a press,
+    which is what U120's clock and U69's section B want; check_taskpc_digital_netlist.py checks it. Units 2-5 serve the
+    sequencer since Task 5g."""
     ref = sch.next_ref("U")
     for unit, nets in REWARD_INV_UNITS.items():
         place_nets(sch, "74xx", "74HC14", ref, "SN74HCT14D", x, y + (unit - 1) * dy, nets, unit, FOOTPRINT_SOIC14,
@@ -712,12 +759,13 @@ def place_reward_oneshot(sch, x, y, dy, r_x, c_x, ic_ref, r_ref, c_ref, cdec_ref
     rising edge and needs 1 ms (its draft 6), and a short pulse is over before a dose can be interrupted. The
     first pulse fires as RD-bar (SEQ_RUN) rises at the press. The others fire when SEQ_LIT_DLY rises, one R373,
     C284 delay after the lit timer passes, so that U121 has counted that return and, at the last one, SEQ_DONE
-    already holds A high.
+    already holds A high. Since Task 5h A is SEQ_HOLD: SEQ_DONE, or the second lit timer not yet passed (U127C).
     RD-bar is SEQ_RUN, so nothing fires outside a sequence and the power-up trigger state (Nexperia
     12.2) is covered by the run flip-flop's clear; rev B's own RC on RD-bar (R238, C163) is retired.
 
     SECTION B, the spare until Task 5g, loads the second limit (U125) for about 5 us at each press of the
-    button, from the press edge alone (10k, 1 nF C0G).
+    button, from the press edge alone (10k, 1 nF C0G). Since Task 5h its A is SEQ_RUN a moment late, so a press inside
+    a sequence grants no new budget.
 
     PIN MAP, checked pin by pin against Nexperia's datasheet (Rev. 03 Table 3 and Fig. 5; Rev. 10 agrees)
     and against KiCad's own 74xx:74HCT123: 1 1A, 2 1B, 3 1RD, 4 1Q-bar, 5 2Q, 6 2CEXT, 7 2REXT/CEXT, 8 GND,
@@ -755,8 +803,12 @@ def _place_reward_sequencer(sch, refs):
         y = GRID(y + 50.8)
     for i, (ref, value, n1, n2) in enumerate(SEQ_PASSIVES):
         two_pin(sch, "Device", ref[0], ref[0], value, GRID(X_SEQ - 38.1 + (i % 7) * 20.32), GRID(y + (i // 7) * 25.4),
-                n1, n2, footprint=FOOTPRINT_R if ref[0] == "R" else FOOTPRINT_C_SMALL, ref=ref)
-    y = GRID(y + 63.5)
+                n1, n2, footprint=FOOTPRINT_R if ref[0] == "R" else FOOTPRINT_C_FILM if ref == "C295" else FOOTPRINT_C_SMALL,
+                ref=ref)
+    y = GRID(y + (len(SEQ_PASSIVES) // 7 + 1) * 25.4)
+    for i, (ref, part, nets) in enumerate(SEQ_DIODES):
+        place_nets(sch, "Diode", part, ref, part, GRID(X_SEQ + i * 38.1), y, nets, footprint=FOOTPRINT_SOT23)
+    y = GRID(y + 38.1)
     place_nets(sch, "wl-sync", "Dial_BCD_Panel", SEQ_DIAL_REF, SEQ_DIAL_VALUE, X_SEQ, y, SEQ_DIAL,
                footprint="wl-sync:Dial_BCD_Panel_Wires")
     for i, (ref, net) in enumerate(SEQ_TEST_POINTS):
@@ -769,14 +821,18 @@ def _place_reward_sequencer(sch, refs):
 # Every time here is the model's own (rpm.limits), and test_reward_path.py reads them back from the sheet. One
 # fact to a line: KiCad does not keep the lines' order in the file.
 SEQ_NOTES = [
-    "THE DOSE SEQUENCER AND THE LOCKOUT (Task 5g, ruling 192; simulated in hardware/gen/reward_path_model.py).",
+    "THE DOSE SEQUENCER AND THE LOCKOUTS (Tasks 5g and 5h, rulings 192 and 193; simulated in hardware/gen/reward_path_model.py).",
     "",
     "One press gives the dial's N doses (SW2: 1 to 8, shipped at 4). U120B (SEQ_RUN) starts at a press only if SEQ_LIT_OK",
     "is high: the Juicer's witness lit, and the reward enable good, without a break for the lit timer's time.",
     f"THE LIT TIMER U123: {rpm.limits('lit')}. Any dark, or a bad enable, starts it again.",
     f"U69A's pulse: {rpm.limits('pulse')}, one at the press, and one at each return of the light but the Nth.",
     "THE FIRST LIMIT: each return of the light (SEQ_LIT_OK rising) counts U121 up from 8 - N; at 8, SEQ_DONE ends the sequence.",
-    "THE SECOND LIMIT: at each press U69B loads U125 from the dial with N pulses to spend. Each pulse of U69A spends one, and",
+    f"THE SECOND LIT TIMER, R386 and C295: {rpm.limits('lit2')}. It has its own copy of the witness (U72) and another kind of timer.",
+    "Each pulse needs both timers (SEQ_WAIT, SEQ_HOLD), so 'ready' stuck on in one of them gives nothing while the Juicer is disarmed.",
+    "Nothing on this board can see RWD_WIT_CLAMP itself stuck low: then each press sends one command, armed or not.",
+    f"THE DARK TIMER U129: {rpm.limits('dark', 's')} without a steady light (LIT2) empties U125, so no dose is left to give after a disarm.",
+    "THE SECOND LIMIT: at each press that finds no sequence open U69B loads U125 from the dial with N pulses to spend. Each pulse of U69A spends one, and",
     "U122D passes a pulse only while BGT_LEFT is high. Either limit alone stops at N, so no single failed counter, load or",
     "timer gives more than the N that the dial's lines ask for.",
     "TP25 (SEQ_DONE) and TP26 (BGT_LEFT) let each limit be checked alone on the first board.",
@@ -785,11 +841,15 @@ SEQ_NOTES = [
     "THE LOCKOUT: U120A is cleared while the enable is not good (RWD_EN_OK, U102 section D on booth-fiber) and set by the",
     "next RISING edge of RWD_DLVR; U122A passes RWD_DLVR to the transmitter only then. A command held high through a power",
     "dip cannot light the Juicer again when power returns.",
+    "THE SECOND LOCKOUT: U128B does the same after it, on R389 and D56, with its own view of RWD_EN_N (U126) for its clear.",
+    "RWD_EN_N, U102, U105 and their dividers are ahead of both: a fault there can still give one extra dose if a rail dips",
+    "during a command. Accepted by the user, 2026-12-23. Pin 2 of D56 and D57 stays open: tied to a rail, it clamps the line.",
+    "THE ALARM LINES, dividers only, to the board MCU's ADC (U78 on booth-fiber): MCU_LIT and MCU_LIT2, the two lit timers;",
+    "MCU_SEQ, a sequence open or a dark timer that has run out; MCU_LOCK, the two lockouts. NOTHING READS THEM YET.",
     "THE DIAL SW2: a closed line is at ground, and position 8 closes all three (1, 2, 4).",
     "An open dial line gives the same or FEWER doses than set;",
     "a line shorted to ground gives the same or MORE, up to 8. Check its wires for shorts to ground at the bench.",
-    "Fit its stop pin between 8 and 1. A turn during a sequence acts at the next press: that press starts no new sequence,",
-    "but it loads U125 again, so a dial turned down can end the running sequence early. U121 still stops it at the first N.",
+    "Fit its stop pin between 8 and 1. A turn during a sequence acts at the next press that starts a sequence.",
 ]
 
 
@@ -855,7 +915,7 @@ OUTBOUND_CHANNELS = [
 # or RWD_DLVR, so opto-intan's U64 and its three LEDs are gone, and with them the legs on
 # U10 channels 3, 4 and 7 (EVT_STROBE_INTAN_BUF, RWD_CMD_INTAN_BUF, RWD_DLVR_INTAN_BUF).
 # Channel 7 is a spare, tied off by place_octal_buffer() (input -> DGND, output -> no-connect);
-# channels 3 and 4 carry the reward path (REWARD_FIBER_LEG, REWARD_WITNESS_LEG). U72 mirrors all three as spares. The barcode's Intan LED moved
+# channels 3 and 4 carry the reward path (REWARD_FIBER_LEG, REWARD_WITNESS_LEG). U72 has 3 as a spare and 4 as the witness's second copy (Task 5h). The barcode's Intan LED moved
 # from U64 to U65 channel 1, but its leg was never on this sheet (pi-interface's
 # BARCODE_OPTO_LEGS); the stim trigger's moved from U65 channel 1 to channel 2.
 #
@@ -938,9 +998,12 @@ JUICER_STATUS_CH = (4, "JUICER_STATUS", "JUICER_STATUS_PI")
 # Only on U10: its U72 mirror drives LEDs, and this leg drives one MOSFET gate.
 # Task 5g (ruling 192): its input is RWD_DLVR_TX, RWD_DLVR behind the lockout (U122A). Channel 4 carries the
 # witness line onto +5V logic for the sequencer: RWD_WIT_DARK, HIGH = dark.
+# Task 5h (ruling 193): RWD_DLVR_TX2, behind the second lockout too (U128B, R389, D56).
 # (channel index on U10, input net, output net)
-REWARD_FIBER_LEG = (3, "RWD_DLVR_TX", "RWD_DLVR_FIB")
+REWARD_FIBER_LEG = (3, "RWD_DLVR_TX2", "RWD_DLVR_FIB")
 REWARD_WITNESS_LEG = (4, "RWD_WIT_CLAMP", "RWD_WIT_DARK")
+# The second lit timer's own copy of the witness, on U72, so that one buffer cannot fail both (Task 5h, ruling 193)
+REWARD_WITNESS_LEG2 = (4, "RWD_WIT_CLAMP", "WIT_DARK2")
 
 # The two comparator outputs whose NI optocoupler LED used to hang directly off the LM339
 # -- a SECOND, independent defect on the same nets, and the one that survives even with
@@ -1463,6 +1526,9 @@ def _place_parallel_legs(sch, refs):
         buf_channels[bank][buf_channel(bank, local)] = (clamp_net, buf_net)   # ruling 117
     for local, in_net, out_net, _dest in SECOND_LEG_CHANNELS:
         buf_channels[2][local] = (in_net, out_net)
+    w_local, w_in, w_out = REWARD_WITNESS_LEG2                       # not a mirror: its own output net
+    assert w_local not in buf_channels[2], f"U72 channel {w_local} is taken"
+    buf_channels[2][w_local] = (w_in, w_out)
 
     # Mirror of the outbound package's LED-driving channels ONLY. Its other four outputs
     # (PD1_COMP_TPC, PD2_COMP_TPC, ACC_TRIG_TPC, RHS_STIM_OUT_TPC) go to Connector 1's
@@ -1529,11 +1595,11 @@ def _place_reward_or(sch, refs):
 
     TASK 5g (ruling 192, 2026-12-23) puts the dose sequencer between the two: RWD_BTN_DEB clocks the run
     flip-flop, and RWD_BTN_PULSE is U69's pulse behind the second limit (SEQ_ICS, REWARD_ONESHOT_UNITS).
-    R24 is 49.9k. With C29 and C292 it covers the contact's bounce and the
-    remote BNC's connector transient (rpm.corners()["button_open"]). It replaces change A, a single pulse per press.
+    TASK 5h (ruling 193, 2026-12-23) makes the button a changeover switch into a latch, and the remote uses both ports of J5.
+    What follows about RWD_BTN's pull-up and debounce is the first design's record.
 
     CHANGE B (real connectors, replacing three Conn_01x02 placeholders):
-      - RWD_BTN (J4): Switch:SW_Push, a real 2-terminal panel/chassis-mount momentary
+      - RWD_BTN (J4; three wire holes since Task 5h): Switch:SW_Push, a real 2-terminal panel/chassis-mount momentary
         pushbutton footprint (SW_PUSH-12mm) -- RECESSED per spec Sec.3.1 ("Panel button is
         recessed so a sleeve or cable cannot dispense fluid"), a bezel/mounting detail this
         schematic-capture step records as a requirement (on-sheet, below) rather than a
@@ -1561,13 +1627,13 @@ def _place_reward_or(sch, refs):
       - Reward driver out (J6): now a real BNC, same footprint/symbol as J5, wiring
         unchanged (RWD_DLVR / DGND).
 
-    RWD_BTN wiring (unchanged in substance from before this task): J4 and J5 both land on
+    RWD_BTN wiring (until Task 5h; unchanged in substance from before this task): J4 and J5 both land on
     the same RWD_BTN node (spec Sec.9.1's own "panel momentary button + remote jack, 1+1"
     -- either shorts the node to DGND when actuated), 10k pull-up to +5V, 1uF debounce cap
     to DGND (was 100nF -- see CHANGE A above).
 
-    POLARITY -- FIX ROUND 1 (task-8-report.md, finding 1, CRITICAL), unaffected by this
-    task and restated here unchanged: the debounce stage places a SINGLE Schmitt inversion
+    POLARITY -- FIX ROUND 1 (task-8-report.md, finding 1, CRITICAL), as it stood until Task 5h
+    (RWD_BTN_DEB still idles LOW and rises at a press, now from the latch U128A): the debounce stage places a SINGLE Schmitt inversion
     (place_debounce_inverter()). Traced: RWD_BTN idles HIGH (10k pull-up to +5V) and reads
     LOW while pressed; ONE inversion makes RWD_BTN_DEB idle-LOW and read HIGH while pressed
     -- active-HIGH, which is what the new one-shot's own B trigger input wants (see
@@ -1588,15 +1654,8 @@ def _place_reward_or(sch, refs):
     above) for Task 11's opto-ni/opto-intan sheets to pick up directly.
     """
     btn_ref = sch.next_ref("J")
-    btn_pins = sch.place(
-        "Switch", "SW_Push", btn_ref,
-        "Manual reward button (panel, recessed)", X_RWD_BTN, Y_RWD_BTN,
-        footprint=FOOTPRINT_PANEL_PUSHBUTTON,
-    )
-    x, y = pin_pos(X_RWD_BTN, Y_RWD_BTN, btn_pins["1"])
-    sch.label("RWD_BTN", x, y)
-    x, y = pin_pos(X_RWD_BTN, Y_RWD_BTN, btn_pins["2"])
-    sch.label("DGND", x, y)
+    place_nets(sch, "wl-sync", "Button_Changeover_Panel", btn_ref, "Manual reward button (panel, changeover)",
+               X_RWD_BTN, Y_RWD_BTN, {"1": "RWD_BTN", "2": "DGND", "3": "RWD_BTN_COM"}, footprint=FOOTPRINT_PANEL_BUTTON)
 
     # FINDING F6: BNCs become dual right-angle bodies (see bnc_dual.py). THIS SHEET IS THE
     # ONE PLACE THE TWO PORTS OF A BODY MUST NOT BE PAIRED WITH EACH OTHER.
@@ -1607,8 +1666,8 @@ def _place_reward_or(sch, refs):
     # FRONT beside the recording equipment and the driver output on the BACK. A dual body is
     # one piece of plastic through one panel; two ports of it cannot be on two faces.
     #
-    # So each reward BNC gets its OWN body, and each body's second port is left as a
-    # deliberate, wired spare. Cost: one extra connector against the 16 a pure per-sheet
+    # So each reward BNC gets its OWN body, and each body's second port was left as a
+    # deliberate, wired spare (J5's carries the remote's common since Task 5h). Cost: one extra connector against the 16 a pure per-sheet
     # pairing would need. It buys keeping a spec decision that was made for real ergonomic
     # reasons, and a labelled spare BNC on each face is useful rather than waste -- worth
     # colour-coding along with the reward group itself (spec Sec.9.6's own note).
@@ -1619,7 +1678,7 @@ def _place_reward_or(sch, refs):
     bnc = DualBncAllocator.for_sheet(sch)
     jack_ref, jack_centre, jack_shell = bnc.place_port(
         sch,
-        "Remote reward BNC (parallel to panel button; locking -- no TRS mating transient)",
+        "Remote reward button, its NO lead",
         X_RWD_JACK, Y_RWD_JACK, footprint=FOOTPRINT_BNC,
     )
     x, y = pin_pos(X_RWD_JACK, Y_RWD_JACK, jack_centre)
@@ -1627,22 +1686,19 @@ def _place_reward_or(sch, refs):
     x, y = pin_pos(X_RWD_JACK, Y_RWD_JACK, jack_shell)
     sch.label("DGND", x, y)
 
-    # Close J5's body on a spare FRONT-panel port, so the driver-out BNC below starts a new
-    # body rather than becoming this one's second port.
-    y_spare_jack = GRID(315 + 10)
-    #
-    # Rev B task 6b (2026-12-07) made that second port the reward WITNESS input; rev B
-    # three-sided Task 5 (2026-12-16) moved the witness to fiber, so J5B is a spare again:
-    # shell on DGND, centre a no-connect. Still take_spare(): it consumes no refdes.
-    _r, spare_centre, spare_shell = bnc.place_port(
-        sch, "Spare (2nd port of the reward remote's dual body, FRONT face)",
-        X_RWD_JACK, y_spare_jack, footprint=FOOTPRINT_BNC, spare=True,
+    # J5's second port carries the remote's common (Task 5h, ruling 193); the remote's NC closes it to the shell at
+    # rest. With no remote it needs a shorting cap: without one the panel button works once and is then dead. It was the witness input in
+    # rev B task 6b and a spare from Task 5 to 5g. spare=True: it consumes no refdes, so no later J moves.
+    y_com_jack = GRID(315 + 10)
+    _r, com_centre, com_shell = bnc.place_port(
+        sch, "its common, shorting cap when no remote",
+        X_RWD_JACK, y_com_jack, footprint=FOOTPRINT_BNC, spare=True,
     )
-    sch.no_connect(*pin_pos(X_RWD_JACK, y_spare_jack, spare_centre))
-    sch.label("DGND", *pin_pos(X_RWD_JACK, y_spare_jack, spare_shell))
+    sch.label("RWD_REM_COM", *pin_pos(X_RWD_JACK, y_com_jack, com_centre))
+    sch.label("DGND", *pin_pos(X_RWD_JACK, y_com_jack, com_shell))
 
-    pullup_ref = two_pin(
-        sch, "Device", "R", "R", "49.9k", X_RWD_PULLUP, Y_RWD_PULLUP, "+5V", "RWD_BTN",
+    pulldown_ref = two_pin(
+        sch, "Device", "R", "R", "30.9k", X_RWD_PULLUP, Y_RWD_PULLUP, "RWD_BTN", "DGND",
         footprint=FOOTPRINT_R,
     )
     debounce_c_ref = two_pin(
@@ -1679,17 +1735,20 @@ def _place_reward_or(sch, refs):
     refs["reward_btn_hdr"] = btn_ref
     refs["reward_jack_hdr"] = jack_ref
     refs["reward_bnc_hdr"] = bnc_ref
-    refs["reward_pullup_r"] = pullup_ref
+    refs["reward_pulldown_r"] = pulldown_ref
     refs["reward_debounce_c"] = debounce_c_ref
 
     for line_idx, line in enumerate([
-        "Reward OR polarity (fix round 1, finding 1 -- CRITICAL): RWD_BTN idles HIGH",
-        "(49.9k pull-up to +5V), reads LOW while pressed. A SINGLE 74HCT14 Schmitt",
-        "inverter (NOT a pair) inverts ONCE, so RWD_BTN_DEB idles LOW and rises at a press.",
-        "It clocks the run flip-flop (U120B) and loads the second dose limit (U69B). The",
-        "sequencer's pulses, RWD_BTN_PULSE, active-HIGH, are what reaches the OR gate.",
-        f"49.9k with C29 and C292 (Task 5g): {rpm.limits('button_open')} open before a release is taken,",
-        "so a bouncing release is not a second press.",
+        "THE BUTTON (Task 5h, ruling 193): a changeover switch at J4 (CIT CH1NASS), and the same at J5 for a remote. Each",
+        "common is pulled UP (R380, R381) and rests on ground through its own NC; RWD_BTN, the NO wire, is pulled DOWN",
+        "(R24). Pressed, the common rises and takes RWD_BTN with it. The latch U128A sets RWD_BTN_DEB when both wires are high,",
+        "clears it when both are low, and else holds: no short to ground, break or bounce in the leads looks like a press.",
+        "J4's HOLES: NO, ground, common, in that order. A reversed plug then gives a button that dies, not one that rests as pressed.",
+        "J5: the remote's NO on J5A's centre, its common on J5B's centre, its NC on J5B's shell. An ordinary two-wire button does not work.",
+        "WITH NO REMOTE, J5B NEEDS A SHORTING CAP. Without one the panel button works once and is then dead.",
+        "CHECK EACH BUTTON AND REMOTE when it is fitted or replaced: hold it down, twice. The doses must start while it is held, both times.",
+        "RWD_BTN_DEB idles LOW and rises at a press. It clocks the run flip-flop (U120B) and loads the second dose limit (U69B).",
+        "The sequencer's pulses, RWD_BTN_PULSE, active-HIGH, are what reaches the OR gate.",
         "RWD_CMD polarity is ASSUMED ACTIVE-HIGH",
         "(idle-LOW, pulses HIGH on delivery -- this design's other event lines' own",
         "convention, and SN74LVC541APW does not invert): stated explicitly because this",
@@ -1704,12 +1763,12 @@ def _place_reward_or(sch, refs):
         "THE REWARD ONE-SHOT, U69 (Nexperia 74HCT123D; Task 5g, ruling 192). It gives the",
         "Juicer a rising edge per dose, not a dose's length: the Juicer sets that.",
         "",
-        f"Section A: 442k x 22 nF C0G, 0.45 x R x C: {rpm.limits('pulse')} at the corners (the",
-        "Juicer needs 1 ms). RD-bar = SEQ_RUN, whose rise fires the first pulse; B = SEQ_LIT_DLY, a",
-        "return of the armed light, fires the rest; A = SEQ_DONE stops the last. Nothing fires outside",
-        "a sequence, at power-up either (R238 and C163, RD-bar's own RC, are retired).",
+        f"Section A: 442k x 22 nF C0G, 0.45 x R x C: {rpm.limits('pulse')} at the corners.",
+        "RD-bar = SEQ_RUN, whose rise fires the first pulse; B = SEQ_LIT_DLY, a",
+        "return of the armed light, fires the rest; A = SEQ_HOLD waits for the second lit timer and stops the last.",
+        "Nothing fires outside a sequence (R238 and C163, RD-bar's own RC, are retired).",
         "",
-        "Section B: 10k x 1 nF C0G, 5 us or so, at each press: loads the second limit, U125.",
+        "Section B: 10k x 1 nF C0G, a few microseconds, at a press that finds no sequence open: loads the second limit, U125.",
         "",
         "Pins 6 and 14 (CEXT) on DGND: Nexperia Fig 13 note. Rext from +5V to REXT/CEXT, Cext",
         "from there to DGND. The sequencer itself is the block right of the parallel buffers.",
