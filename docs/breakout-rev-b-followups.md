@@ -16,6 +16,9 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
    - The stall warning: witness dark for `T_fault` while armed, and every unexpected disarm with its reason.
    - One status shape for wl-xcon (its XC-747, XC-750 and XC-755). Carry the Juicer's `armed` and `why` in it, not
      only witness-dark and reward-unavailable: a pump jam reads `armed=0 why=gate`, which witness-dark alone misses.
+   - Status line silent for 2500 ms: an alarm of its own, since the stall warning needs `armed=1` to count.
+   - Compare rewards commanded with doses witnessed. The reward enable does not check the command line, so a rail
+     dip during a pulse can give a second edge; the manual button bypasses wl-xcon's pause.
    - Whether the box is recording, answerable at session close (wl-xcon's XC-740), in place of a person's tick.
    - Fix `wl_sync/rp1/harness.py` `SPARE_PINS` **before any rev B board is connected**: GPIO18 and GPIO19 are
      driven inputs on rev B, and the harness would drive against them.
@@ -26,9 +29,8 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
 
 ## Owed to other repositories
 
-- **wl-xhub:** read `golden/link-v1.2/` and confirm or correct the readings its `docs/asks/wl-sync.md` lists
-  (asks 1 to 4 and 6). The set stays provisional until then.
-- **wl-juicer:** a last read of `docs/fiber-interface-draft.md` as it now stands. It awaits its peers' review.
+- **wl-juicer:** agree `docs/fiber-interface-draft.md` once its next version answers our review of 2026-12-23
+  (nine findings at `d0b9144`; the first, on a lost status line, blocks agreement).
 - **wl-pcbr:** the six-layer exporter fix and the quote-aware `kicad_sch` fix (`c723ac2`).
 - **wl-shook, wl-juicer:** the `kicad_sch` fix, once it is on `origin/main` (`wlo forks --of wl-sync`).
 
