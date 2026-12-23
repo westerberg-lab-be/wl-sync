@@ -74,13 +74,21 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
 - **The task PC's card is the PCIe-6353 (781049-01), in all three rigs** (the owner, 2026-12-23, relayed by wl-xcon). It
   replaces the PCIe-6343; the recording card stays the PXIe-6353. **No board change.** NI 370784K-01's Figures A-5 and A-18
   differ only at pin 20 of each connector (NC on the 6343, APFI 0 and 1 on the 6353), which `J2` and `J3` leave open.
-- **No margin gets worse.** The figures are from the PXIe versions' specifications of 2026-01-12; the PCIe-6353's own is still
-  to be read (wl-xcon, before the order).
+- **No margin gets worse.** The PXIe versions' specifications of 2026-01-12 and the PCIe-6353's own (NI, 2024-04-25, in
+  the prefab folder) agree on every figure below.
   - P0's worst high-level curve (55 C, 4.5 V) reads the same in both, so the event inputs' 2.24 V margin stands.
   - One analog reading at +-5 V: 1.20 mV worst case, against 1.53 mV.
   - AO 0/1: the same +-10 V and 0.2 ohm.
   - Switched off, an analog input is 820 ohm to ground, against 1,200 ohm. No margin of ours uses that figure.
   - The analog outputs' power-on glitch is 1.5 V for 200 ms, against 2 V for 500 ms.
+- **+5 V:** the PCIe-6353 without its disk-drive power plug gives at most 0.59 A, digital lines included. This board takes no
+  +5 V from the task card (`J2` and `J3` pins 8 and 14 are open). `NI_5V` comes from the recording card, on `J45`.
+- **The box sits on top of the rack** (the user, 2026-12-23), not on a shelf between the booth and the rack (AMD1 3.1) and
+  not inside the rack. An SHC68-68-EPM needs about 150 mm beside the panel: a 67.3 mm plug and a 76.2 mm bend radius (NI
+  drawing 192061-XX). With cables on all four sides the box therefore needs about 480 mm of width at its narrowest, against
+  a 450 mm opening. The 480 is an estimate: about 250 mm of box, 150 for the NI side and 80 for the fiber side.
+- **The NI cables are 2 m** (192061-02; the owner, relayed by wl-xcon). Measure the route from each computer's card up to the
+  top of the rack, bends included, before they are ordered. It depends on where the computers sit in the rack.
 - **Owed:** `hardware/datasheet-params.toml` ([task_pc_input_pulldown], [lever_button], [audio_adc]), its tests, the
   generators' comments and the sheet notes still name the 6343. They change with the next schematic step (Task 5h step 3).
 

@@ -68,6 +68,9 @@ The user put all four on rev B before the order.
 
 ### 3.1 Where the box sits
 
+> **Amended 2026-12-23 (the user): the box sits on top of the rack**, not on a shelf beside it. The sides stay as they are.
+> `docs/breakout-rev-b-followups.md`, "Rigs, boxes and NI cards".
+
 The box sits on a shelf between the booth and the rack:
 
 - the **booth side** faces the booth wall;
