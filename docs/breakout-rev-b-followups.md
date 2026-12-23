@@ -80,6 +80,7 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
   silent in normal use, so only a check finds them:
   - Measure both button timers against their limits: the CD4541B's datasheet gives no tolerance.
     The step timer must stay under 3.4 s, wl-juicer's hard ceiling: past it, a disarm and re-arm could pass as a dose.
+  - Press while the Juicer is disarmed, then re-arm: no dose may come. A stuck "ready" signal would queue every press.
   - Press at 4, disarm during the first dose, re-arm: at most one dose may follow. A dead step timer gives more.
   - Check each of the two dose limits alone, at its test point: `TP25` (`SEQ_DONE`) and `TP26` (`BGT_LEFT`).
   - Hold a reward command, dip +5V, and see that the light does not come back.
