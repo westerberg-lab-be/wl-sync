@@ -685,12 +685,12 @@ SEQ_PASSIVES = [
     ("C296", "3.3nF C0G", "DARK_CTC", "DARK_OSC"),
     # the second lockout
     ("R390", "20.0k", "EN_OK2", "LOCK2_CLR_N"), ("R389", "2.2k", "RWD_DLVR_TX", "RWD_DLVR_TX2"),
-    # the alarm lines to the board MCU (U78, booth-fiber): dividers only
-    ("R391", "47k", "SEQ_LIT_OK", "MCU_LIT"), ("R392", "47k", "MCU_LIT", "DGND"),
-    ("R393", "47k", "LIT2", "MCU_LIT2"), ("R394", "47k", "MCU_LIT2", "DGND"),
-    ("R395", "100k", "SEQ_RUN", "MCU_SEQ"), ("R396", "100k", "DARK_LONG", "MCU_SEQ"), ("R397", "47k", "MCU_SEQ", "DGND"),
+    # the alarm lines to the board MCU (U78, booth-fiber): dividers only, each under 0.5 V, U78's limit when it is off
+    ("R391", "100k", "SEQ_LIT_OK", "MCU_LIT"), ("R392", "4.7k", "MCU_LIT", "DGND"),
+    ("R393", "100k", "LIT2", "MCU_LIT2"), ("R394", "4.7k", "MCU_LIT2", "DGND"),
+    ("R395", "100k", "SEQ_RUN", "MCU_SEQ"), ("R396", "100k", "DARK_LONG", "MCU_SEQ"), ("R397", "4.7k", "MCU_SEQ", "DGND"),
     ("R398", "100k", "RWD_LOCK_Q", "MCU_LOCK"), ("R399", "100k", "RWD_LOCK2_Q", "MCU_LOCK"),
-    ("R400", "47k", "MCU_LOCK", "DGND"),
+    ("R400", "4.7k", "MCU_LOCK", "DGND"),
 ]
 # (ref, part, {pin: net}): BAV70 is two anodes (1, 2) onto one cathode (3), an OR; BAT54S one section, an AND, its
 # pin 2 open: on +5V or ground it would clamp the line
@@ -820,6 +820,9 @@ def _place_reward_sequencer(sch, refs):
         sch.text(line, GRID(X_SEQ - 38.1), GRID(y + 25.4) + i * NOTE_DY)
 
 
+# The alarm lines at their highest, V.
+ALARM_TOP_V = max(v for x in rpm.alarm_levels(rpm.CIRCUIT, rpm.VALUES).values() for _least, v in x)
+
 # Every time here is the model's own (rpm.limits), and test_reward_path.py reads them back from the sheet. One
 # fact to a line: KiCad does not keep the lines' order in the file.
 SEQ_NOTES = [
@@ -848,6 +851,8 @@ SEQ_NOTES = [
     "during a command. Accepted by the user, 2026-12-23. Pin 2 of D56 and D57 stays open: tied to a rail, it clamps the line.",
     "THE ALARM LINES, dividers only, to the board MCU's ADC (U78 on booth-fiber): MCU_LIT and MCU_LIT2, the two lit timers;",
     "MCU_SEQ, a sequence open or a dark timer that has run out; MCU_LOCK, the two lockouts. NOTHING READS THEM YET.",
+    f"READ THEM BY ADC ONLY, about 0.2 V for each source that is high, at most {ALARM_TOP_V:.2f} V: a digital input always reads low. So U78 can be",
+    "off while +5V is up: its pins' limit is then 0.5 V. Keep the 100k and 4.7k values.",
     "THE DIAL SW2: a closed line is at ground, and position 8 closes all three (1, 2, 4).",
     "An open dial line gives the same or FEWER doses than set;",
     "a line shorted to ground gives the same or MORE, up to 8. Check its wires for shorts to ground at the bench.",
@@ -1378,7 +1383,7 @@ def _place_inbound(sch, refs):
         "REWARD WITNESS (rev B three-sided Task 5, ruling 160): the booth-fiber sheet's",
         "HFBR-2412TZ DATA -> RWD_WIT_CLAMP (D49 BAT54S to +5V/DGND, R265 2.2k 1% PULL-UP",
         "to +3V3) -> U7 A3 -> Y3 -> RWD_WIT_PI -> GPIO18. Lit = LOW = armed and idle; dark,",
-        "a pulled fiber or the receiver unpowered = HIGH = fault. J5B and R264 are gone.",
+        "a pulled fiber or the receiver unpowered = HIGH = fault. The witness left J5B; R264 is gone.",
         "",
         "JUICER STATUS (Task 5b item 1): booth-fiber's HFBR-2412TZ DATA -> JUICER_STATUS",
         "(R321 2.2k 1% to +3V3 there) -> U7 A4 -> Y4 -> JUICER_STATUS_PI -> GPIO19 (J7 pin 35).",
@@ -1744,8 +1749,11 @@ def _place_reward_or(sch, refs):
         "THE BUTTON (Task 5h, ruling 193): a changeover switch at J4 (CIT CH1NASS), and the same at J5 for a remote. Each",
         "common is pulled UP (R380, R381) and rests on ground through its own NC; RWD_BTN, the NO wire, is pulled DOWN",
         "(R24). Pressed, the common rises and takes RWD_BTN with it. The latch U128A sets RWD_BTN_DEB when both wires are high,",
-        "clears it when both are low, and else holds: no short to ground, break or bounce in the leads looks like a press.",
+        "clears it when both are low, and else holds: while it is not held, no short to ground, break or bounce in the leads looks like a press.",
+        "WHILE IT IS HELD, a live wire that touches ground and lets go is a release and a press: the dial's doses again. Accepted by the user.",
         "J4's HOLES: NO, ground, common, in that order. A reversed plug then gives a button that dies, not one that rests as pressed.",
+        "Go by the names, not the numbers: CIT terminal 2 (NO) to hole 1, 3 (NC) to hole 2, 1 (COM) to hole 3.",
+        "Number to number is the order that looks dead and is unsafe.",
         "J5: the remote's NO on J5A's centre, its common on J5B's centre, its NC on J5B's shell. An ordinary two-wire button does not work.",
         "WITH NO REMOTE, J5B NEEDS A SHORTING CAP. Without one the panel button works once and is then dead.",
         "CHECK EACH BUTTON AND REMOTE when it is fitted or replaced: hold it down, twice. The doses must start while it is held, both times.",

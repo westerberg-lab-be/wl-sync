@@ -588,32 +588,34 @@ def test_dark_timer_fires(circuit, values, why):
         _check_dark_timer(circuit, values)
 
 
-def _check_alarm_resistors(values) -> dict:
-    """U78's pin driven to either rail, or dead and clamping a volt up: no net moves out of its logic level.
-    And no pin sees over 3.3 V. Returns each pin's levels, V, for every state of its nets."""
+def _check_alarm_resistors(values, params) -> dict:
+    """U78's pin driven to either rail, or dead and clamping a volt up: no net moves out of its logic level. No pin sees
+    over 0.5 V (U78's limit when it is off) with +5V at its top. And its levels and smallest step are those the parameters
+    give the firmware. Returns {pin: [(least, most) V with 0, 1, ... sources high]}."""
     for pin, volts in itertools.product(BOARD["U78"][1], (0.0, 1.0, 3.3)):
         assert not rpm.mcu_upsets(BOARD, values, pin, volts), f"U78 pin {pin} at {volts} V upsets {rpm.mcu_upsets(BOARD, values, pin, volts)}"
-    levels = {}
-    for pin, node in BOARD["U78"][1].items():
-        rs = {next(n for n in p.values() if n != node): 1 / values[ref][0]
-              for ref, (t, p) in BOARD.items() if t == "R" and node in p.values()}
-        nets = sorted(set(rs) - {"DGND"})
-        for up in itertools.product((0, 1), repeat=len(nets)):
-            v = 5.25 * sum(rs[n] for n, x in zip(nets, up) if x) / sum(rs.values())
-            assert v < 3.3, f"U78 pin {pin} sees {v:.2f} V"
-            levels.setdefault(pin, set()).add(round(v, 2))
+    m = params["mcu_status_inputs"]
+    levels = rpm.alarm_levels(BOARD, values)
+    for pin, got in levels.items():
+        assert got[-1][1] < m["alarm_off_limit_v"], f"U78 pin {pin} sees {got[-1][1]:.3f} V"
+        step = min(b[0] - a[1] for a, b in zip(got, got[1:]))
+        assert step >= m["alarm_step_min_v"], f"U78 pin {pin}: two states are only {step:.3f} V apart"
+        want = m["alarm_levels_v"]["one_source" if len(got) == 2 else "two_sources"]
+        assert all(v == pytest.approx(w, abs=1.1e-3) for v, w in zip(got, want, strict=True)), f"U78 pin {pin}: {got}, the parameters {want}"
     return levels
 
 
-def test_alarm_resistors():
-    got = _check_alarm_resistors(rpm.VALUES)
-    assert got == {"40": {0.0, 2.62}, "41": {0.0, 2.62}, "42": {0.0, 1.27, 2.54}, "43": {0.0, 1.27, 2.54}}
+def test_alarm_resistors(params):
+    got = _check_alarm_resistors(rpm.VALUES, params)
+    assert {p: len(v) for p, v in got.items()} == {"40": 2, "41": 2, "42": 3, "43": 3}
 
 
-@pytest.mark.parametrize("values,why", [({"R391": (100.0, 0.01)}, "upsets"), ({"R392": (470e3, 0.01)}, "sees")])
-def test_alarm_resistors_fire(values, why):
+@pytest.mark.parametrize("values,why", [
+    ({"R391": (100.0, 0.01)}, "upsets"), ({"R392": (47e3, 0.01)}, "pin 40 sees"), ({"R397": (5.6e3, 0.01)}, "pin 42 sees"),
+    ({"R398": (30e3, 0.01), "R400": (1e3, 0.01)}, "pin 43: two states are only"), ({"R394": (4.3e3, 0.01)}, "the parameters")])
+def test_alarm_resistors_fire(params, values, why):
     with pytest.raises(AssertionError, match=why):
-        _check_alarm_resistors(rpm.VALUES | values)
+        _check_alarm_resistors(rpm.VALUES | values, params)
 
 
 def test_flip_flop_rule():
@@ -1589,3 +1591,55 @@ def test_sheet_notes_fire_when_the_model_moves(monkeypatch):
     monkeypatch.setattr(rpm, "VALUES", moved)
     with pytest.raises(AssertionError, match="THE LIT TIMER"):
         _check_sheet_notes(_sheet_notes())
+
+
+# ---------------------------------------------------------------------------
+# The button's wires in every text that gives them, against J4's holes (step 3, fix round 1). CIT numbers its
+# terminals 1 common, 2 NO, 3 NC (CH.pdf p.4); the board's holes are NO, ground, common. Number to number is unsafe.
+# ---------------------------------------------------------------------------
+WIRING = re.compile(r"CIT terminal (\d) \((\w+)\) to hole (\d), (\d) \((\w+)\) to hole (\d), (\d) \((\w+)\) to hole (\d)")
+CIT_TERMINALS = {"1": "COM", "2": "NO", "3": "NC"}
+WIRE_NET = {"NO": "RWD_BTN", "NC": "DGND", "COM": "RWD_BTN_COM"}
+WIRING_TEXTS = {"fab README": REPO / "hardware" / "breakout" / "fab" / "README.md",
+                "order BOM": REPO / "hardware" / "breakout" / "breakout-bom-order.csv",
+                "bring-up text": REPO / "docs" / "breakout-rev-b-followups.md", "sheet note": SHEET}
+
+
+def _check_wiring_texts(texts: dict[str, str], nets: dict) -> None:
+    hole = {p: net for net, nodes in nets.items() for r, p, *_ in nodes if r == "J4"}
+    for where, text in texts.items():
+        text = re.sub(r"\s+", " ", text)
+        found = WIRING.findall(text)
+        assert len(found) == 1, f"the {where} gives the button's wires {len(found)} times"
+        assert "Number to number is the order that looks dead and is unsafe" in text, f"the {where} does not warn of number to number"
+        assert re.search(r"by the names[^.:]*, not (?:its|the) numbers", text), f"the {where} does not say to go by the names"
+        for num, name, at in (found[0][i:i + 3] for i in (0, 3, 6)):
+            assert CIT_TERMINALS[num] == name, f"the {where}: CIT's terminal {num} is {CIT_TERMINALS[num]}, not {name}"
+            assert hole[at] == WIRE_NET[name], f"the {where} puts {name} in hole {at}, which is on {hole[at]}"
+        assert {found[0][i] for i in (2, 5, 8)} == set(hole)
+
+
+def test_wiring_texts_agree_with_the_holes():
+    _check_wiring_texts({k: p.read_text() for k, p in WIRING_TEXTS.items()}, _contract()[0])
+
+
+@pytest.mark.parametrize("where", WIRING_TEXTS)
+@pytest.mark.parametrize("was,now,match", [
+    (r"terminal 2 \(NO\) to hole 1", "terminal 2 (NO) to hole 2", "puts NO in hole 2, which is on DGND"),
+    (r"terminal 2 \(NO\)", "terminal 1 (NO)", "CIT's terminal 1 is COM, not NO"),
+    (r"CIT terminal 2 \(NO\)", "NO", "wires 0 times"), (r"Number\s+to\s+number", "Some order", "does not warn")])
+def test_wiring_texts_fire(where, was, now, match):
+    text = WIRING_TEXTS[where].read_text()
+    bad = re.sub(was, now, text)
+    assert bad != text
+    with pytest.raises(AssertionError, match=re.escape(match)):
+        _check_wiring_texts({where: bad}, _contract()[0])
+
+
+def test_wiring_texts_fire_on_moved_holes():
+    nets = _contract()[0]
+    pads = {"RWD_BTN": "DGND", "DGND": "RWD_BTN"}
+    moved = {n: [x for x in nl if x[0] != "J4"] + [x for m, ml in nets.items() if pads.get(m, m) == n for x in ml if x[0] == "J4"]
+             for n, nl in nets.items()}
+    with pytest.raises(AssertionError, match="puts NO in hole 1, which is on DGND"):
+        _check_wiring_texts({k: p.read_text() for k, p in WIRING_TEXTS.items()}, moved)

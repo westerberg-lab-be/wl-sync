@@ -215,9 +215,10 @@ PASSIVES = PASSIVES_5G | {
     "R385": ("1k", 0.01), "R386": ("97.6k", 0.01), "C295": ("2.2uF PET film", 0.10),    # 5 %, and 5 % for heat and age
     "R387": ("82.5k", 0.01), "R388": ("165k", 0.01), "C296": ("3.3nF C0G", 0.05),
     "R389": ("2.2k", 0.01), "R390": ("20.0k", 0.01),     # R390: RWD_EN_OK's open collector sinks it too
-    "R391": ("47k", 0.01), "R392": ("47k", 0.01), "R393": ("47k", 0.01), "R394": ("47k", 0.01),
-    "R395": ("100k", 0.01), "R396": ("100k", 0.01), "R397": ("47k", 0.01),
-    "R398": ("100k", 0.01), "R399": ("100k", 0.01), "R400": ("47k", 0.01),
+    # the alarm lines: under U78's 0.5 V limit with it off (RP2350 datasheet, Table 1680), and 4.7k is under erratum E9's 8.2k
+    "R391": ("100k", 0.01), "R392": ("4.7k", 0.01), "R393": ("100k", 0.01), "R394": ("4.7k", 0.01),
+    "R395": ("100k", 0.01), "R396": ("100k", 0.01), "R397": ("4.7k", 0.01),
+    "R398": ("100k", 0.01), "R399": ("100k", 0.01), "R400": ("4.7k", 0.01),
 }
 BOARD_VALUE = {"SN74AHCT541": "SN74AHCT541PW", "SN74HCT32": "SN74HCT32D", "SN74HCT14": "SN74HCT14D",
                "74HCT123": "74HCT123D", "SN74HC74": "SN74HC74DR", "SN74HC193": "SN74HC193DR",
@@ -349,6 +350,27 @@ def mcu_upsets(circuit: dict, values: dict, pin: str, volts: float) -> list[str]
         high, low = 5.0 - (5.0 - volts) * 500 / (500 + rs), volts * 500 / (500 + rs)
         if high < 4.2 or low > 0.4:                         # HC's VIH at 5.5 V is 3.85, HCT's VIL 0.8
             out.append(net)
+    return out
+
+
+def alarm_levels(circuit: dict, values: dict, high=(4.646, 5.10), low=(0.0, 0.1), leak_a: float = 1e-6) -> dict[str, list]:
+    """{U78's pin: [(least, most) V with 0, 1, ... of its sources high]}, at every corner of the resistors, of a source's
+    high and low, and of the pin's leakage (RP2350 datasheet: 1 uA). A high is +5V, 4.746 to 5.10 V
+    ([external_supply_5v]), less 0.1 V at its least [engineering judgment: 50 uA from an HC part or a CD4541B]."""
+    out = {}
+    for pin, node in circuit["U78"][1].items():
+        rs = [(next(n for n in p.values() if n != node), *values[ref]) for ref, (t, p) in circuit.items()
+              if t == "R" and node in p.values()]
+        ups = [(r, tol) for net, r, tol in rs if net != "DGND"]
+        ((down, tol_d),) = [(r, tol) for net, r, tol in rs if net == "DGND"]
+        levels = [[] for _ in range(len(ups) + 1)]
+        for state in itertools.product((0, 1), repeat=len(ups)):
+            for signs in itertools.product((-1, 1), repeat=len(ups) + 1):
+                gs = [1 / (r * (1 + s * tol)) for (r, tol), s in zip([*ups, (down, tol_d)], signs)]
+                for hi, lo, leak in itertools.product(high, low, (-leak_a, leak_a)):
+                    v = (sum(g * (hi if x else lo) for g, x in zip(gs, state)) + leak) / sum(gs)
+                    levels[sum(state)].append(max(0.0, v))
+        out[pin] = [(min(v), max(v)) for v in levels]
     return out
 
 

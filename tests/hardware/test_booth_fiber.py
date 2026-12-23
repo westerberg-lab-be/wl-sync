@@ -4571,8 +4571,8 @@ def test_barcode_tap_fires_on_another_input(nets, values, params):
 def _check_mcu_gpio_budget(nets, values, params) -> dict:
     """Revision 1 item 5 (original requirement 5): U78's GPIOs after Task 5d. DAC_CS2 is GPIO25 and
     the barcode tap GPIO24, both FT pins ([rp2350] ft_gpio_max); GPIO26-29, the ADC pins, take
-    the reward path's alarm lines since Task 5h (ruling 193): each a divider from +5V logic, so its level is
-    under IOVDD, and what it can push into an unpowered U78 is small."""
+    the reward path's alarm lines since Task 5h (ruling 193): each a divider from +5V logic that stays under
+    0.5 V, the pad's limit with U78 off (Table 1680: IOVDD + 0.5 V), with +5V at its top and every source high."""
     rp, m = params["rp2350"], params["mcu_status_inputs"]
     mcu = _one(values, MCU_VALUE)
     on = {}
@@ -4586,16 +4586,18 @@ def _check_mcu_gpio_budget(nets, values, params) -> dict:
     assert max(24, 25) <= rp["ft_gpio_max"]
     assert spare == m["spare_gpio"], f"spare GPIOs {spare}, [mcu_status_inputs] spare_gpio {m['spare_gpio']}"
     assert {str(g): on[g] for g in range(26, 30)} == m["alarm_gpio"], f"alarm lines {[on[g] for g in range(26, 30)]}"
-    v_max, ma_off, top = 0.0, 0.0, params["plus5v_budget"]["logic_top_v"]
+    v_max, top = 0.0, params["external_supply_5v"]["plus5v_v"][1]
     for net in m["alarm_gpio"].values():
         rs = {r: _ohms(values[r]) for r, _p, _f in nets[net] if r != mcu}
         down = [v for r, v in rs.items() if _other(_pinmap(nets), r, net) == "DGND"]
         up = [v for r, v in rs.items() if _other(_pinmap(nets), r, net) != "DGND"]
         assert len(down) == 1 and up, f"{net}: {rs}"
         g = sum(1 / (v * 0.99) for v in up)
-        v_max, ma_off = max(v_max, top * g / (g + 1 / (down[0] * 1.01))), max(ma_off, top * g * 1e3)
-    assert v_max <= m["alarm_v_max"] <= 3.235, f"an alarm line reaches {v_max:.2f} V, over {m['alarm_v_max']} V"
-    assert ma_off <= m["alarm_off_ma"], f"an alarm line pushes {ma_off:.3f} mA into an unpowered U78"
+        v = top * g / (g + 1 / (down[0] * 1.01))
+        assert v <= m["alarm_off_limit_v"], f"{net} reaches {v:.3f} V, over {m['alarm_off_limit_v']} V, U78's limit when it is off"
+        assert down[0] <= 8200, f"{net}: {down[0]:g} ohm to ground does not hold erratum E9's leakage"
+        v_max = max(v_max, v)
+    assert m["alarm_v_max"] == pytest.approx(v_max, abs=1e-3), f"[mcu_status_inputs] alarm_v_max {m['alarm_v_max']}: the netlist gives {v_max:.4f}"
     return {"spare": spare}
 
 
@@ -4610,7 +4612,9 @@ def test_mcu_gpio_budget_fires_on_a_moved_alarm(nets, values, params):
         _check_mcu_gpio_budget(bad, values, params)
 
 
-@pytest.mark.parametrize("ref, ohms, match", [("R392", "470k", r"reaches 4\.6\d V"), ("R391", "22k", r"reaches 3\.5\d V")])
+@pytest.mark.parametrize("ref, ohms, match", [
+    ("R392", "47k", r"MCU_LIT reaches 1\.65\d V"), ("R393", "39k", r"MCU_LIT2 reaches 0\.5\d\d V"),
+    ("R397", "5.6k", r"MCU_SEQ reaches 0\.52\d V"), ("R398", "47k", r"MCU_LOCK reaches 0\.6\d\d V")])
 def test_mcu_gpio_budget_fires_on_a_high_alarm_line(nets, values, params, ref, ohms, match):
     with pytest.raises(AssertionError, match=match):
         _check_mcu_gpio_budget(nets, dict(values) | {ref: ohms}, params)

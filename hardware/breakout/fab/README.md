@@ -84,6 +84,12 @@ Put these on the PCBWay order (its notes field, or to the engineer who reviews t
     `H2`, `CAM_FRAME_BEH` and `CAM_FRAME_THR` run 1.63 mm from the hole's centre on both faces,
     under the standoff's seat, behind solder mask only. `H1` takes the same. The next
     revision gives both holes a keep-out like `H3` to `H10`'s.
+13. **Solder `C295` by hand, after reflow** (ruling 193). `C295` is a PET film capacitor (KYOCERA AVX `CB162D0225JBC`,
+    10.5 × 7.6 mm). Swelling and cracks in this family are put down to too much heat in reflow: the time within 5 °C
+    of the peak must stay inside the maker's profile (DigiKey's forum, 2026-01-09). So: no paste on its pads, not in the
+    oven, fitted with an iron afterwards. **Before the order, confirm its solder profile, its land and its height
+    against the maker's drawing** (cb-petht.pdf; not read yet). Our land is an estimate, and two sellers give 4.50 and
+    5.7 mm for the height. Only if the assembler's profile fits the maker's may it go through reflow.
 
 ## 1. The JLCPCB comparison quote
 
@@ -305,8 +311,9 @@ wire then cannot look like a press. It replaces E-Switch `PV6F240SS` (one contac
   **35.65 mm deep with its lugs** (the old button: 20.0 mm). DigiKey: 40 in stock, $12.62, Active, 2026-12-23. **Buy it
   early.** Alternatives, both changeover: E-Switch `PVB3F2B0SS3R1` (929, $20.62), C&K `8121SHZGE` (2,814, $18.09).
   Check the hole and the depth of either.
-- **Wires:** `J4` on the board is three wire holes. Hole 1 to the switch's NO, hole 2 (ground) to its NC, hole 3 to its
-  common, C.
+- **Wires:** `J4` on the board is three wire holes. **Go by the names on the switch, not its numbers:**
+  CIT terminal 2 (NO) to hole 1, 3 (NC) to hole 2, 1 (COM) to hole 3. Hole 2 is ground.
+  **Number to number is the order that looks dead and is unsafe:** a wire that then touches ground gives doses.
 - **Check it before the box is used, and again whenever the button or a remote is replaced:** the two-hold check in
   `docs/breakout-rev-b-followups.md`. A button wired in another order can give doses with nobody touching it.
 - **The remote** needs the same kind of switch and two coaxial leads: its NO on `J5`'s first port, its common on the
@@ -594,7 +601,8 @@ so does `datasheet-params.toml`; the post-reflow corner is the one above.
 - **Task 14**, rev B's pre-fab review, and the user's sign-off after it.
 - **The order notes of §0**, put to PCBWay: the stack-up questions (items 2-4), the plugged
   vias under `U3` (item 5), the LEDs' cathode mark (item 6), the MDR68s' source (item 8),
-  the two hole-to-hole spacings (item 11) and nylon at `H1` and `H2` (item 12).
+  the two hole-to-hole spacings (item 11), nylon at `H1` and `H2` (item 12) and `C295` by hand after reflow (item 13).
+- **`C295`'s solder profile, land and height**, against the maker's drawing, before the order (item 13).
 - **The stock to watch** (§1a): `U3`'s DGNT reel (none at DigiKey; the DGNR reel is the same
   part), the SN74AHCT541PWRG3 (Last Time Buy), `R47`'s RT0603BRD0711KL, `J19`'s 35-piece
   stock.

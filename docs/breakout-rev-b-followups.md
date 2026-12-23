@@ -38,10 +38,14 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
        GPIO18 lit while the Juicer's status says disarmed. The second is the only sign of a witness line stuck low; the
        Juicer would then save each press, up to 15, and give them all at the re-arm (193 (g)). GPIO18 is not captured yet.
    - **The reward path's four alarm lines** (ruling 193 (h)), in U78's firmware, reported over I2C. Nothing reads them today.
-     - Pins 40 to 43 are `MCU_LIT`, `MCU_LIT2`, `MCU_SEQ` and `MCU_LOCK`. **Read them with the ADC, the input buffer off:** the RP2350's
-       erratum E9 can hold a digital input near 2.2 V unless 8.2k or less pulls it down, and here it is 47k.
-     - The first two differ for over about 0.7 s: one lit timer has failed. `MCU_SEQ` has SEQ_RUN at one step and DARK_LONG
-       at the other: a sequence open past 30 s, or no DARK_LONG after 3 s without light, is a fault.
+     - Pins 40 to 43 are `MCU_LIT`, `MCU_LIT2`, `MCU_SEQ` and `MCU_LOCK`. **They can be read by ADC only:** they never pass
+       0.46 V, so a digital input always reads low. That keeps them inside U78's limit when it is off and +5V is up (0.5 V).
+       Input buffer and pulls off, never outputs: the RP2350's erratum E9 (stepping A2) leaks into an enabled input.
+     - Levels, worst case: no source high, under 0.02 V; one, 0.19 to 0.24 V; two (`MCU_SEQ`, `MCU_LOCK`), 0.38 to 0.46 V. A
+       step is about 270 counts of 4096. Compare with 0.10 and 0.31 V.
+     - The first two differ for over about 0.7 s: one lit timer has failed. `MCU_SEQ` counts SEQ_RUN and DARK_LONG, and
+       one step does not say which: with `MCU_LIT2` high it is SEQ_RUN. A sequence open past 30 s, or no step at all after 3 s
+       without light, is a fault.
      - Read `MCU_LOCK` **before the enable first releases** after power-up. A lockout stuck high shows only then.
      - One press of the button gives 1 to 8 doses, set by a dial on the box (4 as shipped). The comparison has to
        expect these: wl-xcon did not command them.
@@ -124,6 +128,8 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
 - Bench day for the recorder: `next-session.md`, Step B.
 - First board, reward path (rulings 192 and 193, `hardware/gen/reward_path_model.py`; in the schematic, not yet placed). These
   failures are silent in normal use, so only a check finds them:
+  - **Wire the button by the names on the switch, not its numbers:** CIT terminal 2 (NO) to hole 1, 3 (NC) to hole 2, 1 (COM) to hole 3.
+    Number to number is the order that looks dead and is unsafe.
   - **Hold each button and each remote down, twice. On every new board, and again whenever a button or a remote is
     replaced or rewired.** Dial at 2, the Juicer armed and disconnected from the animal. Hold the button 5 s, let go, wait, and do it again.
     Both times two doses must start within about 0.1 s, while it is held, and none may come when it is let go.
@@ -141,8 +147,9 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
   - Press while the Juicer is disarmed, then re-arm: no dose may come. A witness line stuck low would queue every press.
   - Press at 4, disarm during the first dose, re-arm: at most one dose may follow. A dead step timer and a dead dark timer together give more.
   - Check each of the two dose limits alone, at its test point: `TP25` (`SEQ_DONE`) and `TP26` (`BGT_LEFT`).
-  - **Before the order:** read the maker's drawing for `C295` (KYOCERA AVX, cb-petht.pdf). Its land in our library is an
-    estimate, and two sellers give different heights, 4.50 and 5.7 mm.
+  - **Before the order:** confirm `C295`'s solder profile, land and height against the maker's drawing (KYOCERA AVX,
+    cb-petht.pdf). Its land in our library is an estimate, and two sellers give different heights, 4.50 and 5.7 mm. Until
+    then it is soldered by hand after reflow, since its cracks are put down to reflow heat (`hardware/breakout/fab/README.md` §0 item 13).
 - First rig, `J45`'s cable (ruling 178; asked by wl-xcon, 2026-12-23): measure how much the digital lines disturb the lever
   and the button (AI16, AI17) inside the shared SHC68-68-EPM. Record both with the digital lines idle, then with event
   codes and barcodes running. Nothing we have read gives this figure. wl-xcon looks at the lever's noise from its side.

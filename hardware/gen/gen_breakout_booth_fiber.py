@@ -154,7 +154,7 @@ MCU_GPIO = {
     # Task 5d (ruling 178): the third DAC's SYNC, and the barcode through U108 channel 3.
     24: "BARCODE_MCU", 25: "DAC_CS2",
     # Task 5h (ruling 193): the reward path's alarm lines, ADC0-3, from resistor dividers on taskpc-digital
-    # (R391-R400). Firmware sets these four as ADC inputs with no pull; nothing reads them yet.
+    # (R391-R400), under 0.5 V. Firmware reads these four by ADC only, no pull; nothing reads them yet.
     26: "MCU_LIT", 27: "MCU_LIT2", 28: "MCU_SEQ", 29: "MCU_LOCK",
 }
 MCU_GPIO_PIN = {0: "2", 1: "3", 2: "4", 3: "5", 4: "7", 5: "8", 6: "9", 7: "10", 8: "12",
@@ -407,7 +407,8 @@ def _mcu(sch: Sch, refs: dict) -> None:
           'GPIO16-19 (RX: both SDOs) + CS1 GPIO20, FAULT GPIO21, LDAC GPIO22; PCM1808 I2S on GPIO10-12, SCKI on',
           'GPIO13 (GPOUT0). Firmware obligations: ruling 159 (a), (o).',
           'GPIO26-29 (ADC0-3): the reward path alarm lines MCU_LIT, MCU_LIT2, MCU_SEQ, MCU_LOCK, dividers on',
-          'taskpc-digital (Task 5h, ruling 193). ADC inputs, pulls off, never outputs. Nothing reads them yet.'],
+          'taskpc-digital (Task 5h, ruling 193). By ADC only: they stay under 0.5 V, always a digital low. Input',
+          'buffer and pulls off, never outputs. Nothing reads them yet.'],
           GRID(254.0), GRID(330.2))
 
 

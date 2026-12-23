@@ -5436,11 +5436,18 @@ def _check_plus5v_budget_led_figures(nodes, values, params) -> dict:
     seq += sum(b["logic_top_v"] * 1e3 / (_ohms_of(values[r]) * (1 - R_LED_TOL))
                for n in ("LIT_OSC", "STEP_OSC", "DARK_OSC") for r, *_ in nodes[n] if r.startswith("R"))
     # Task 5h (ruling 193): the two buttons' commons rest on ground, all the time, so their pull-ups' whole current
-    # counts (rev A's bound has no such load; the logic share above takes part of it a second time). And each new pull-down as if its net stood at the rail.
+    # counts (rev A's bound has no such load; the logic share above takes part of it a second time). And each new pull-down as if
+    # its net stood at the rail, but an alarm line's through its sources' resistors, all high: more cannot flow.
     commons = [r for n in ("RWD_BTN_COM", "RWD_REM_COM") for r, *_ in nodes[n] if r.startswith("R") and "+5V" in two[r]]
     downs = sorted(r for r in rs["pulldown_refs"] if "DGND" in two[r])
     assert len(commons) == 2 and downs == sorted(rs["pulldown_refs"]), f"the button's pull-ups {commons}, the pull-downs {downs}"
-    seq += sum(b["logic_top_v"] * 1e3 / (_ohms_of(values[r]) * (1 - R_LED_TOL)) for r in [*commons, *downs])
+    alarms = set(params["mcu_status_inputs"]["alarm_gpio"].values())
+
+    def path_ohms(ref: str) -> float:
+        (net,) = two[ref] - ({"+5V"} if ref in commons else {"DGND"})
+        ups = [_ohms_of(values[r]) for r, *_ in nodes[net] if net in alarms and r.startswith("R") and r != ref]
+        return _ohms_of(values[ref]) + (1 / sum(1 / u for u in ups) if ups else 0.0)
+    seq += sum(b["logic_top_v"] * 1e3 / (path_ohms(r) * (1 - R_LED_TOL)) for r in [*commons, *downs])
     assert b["sequencer_ma"] == pytest.approx(seq, abs=0.006), (
         f"[plus5v_budget] sequencer_ma {b['sequencer_ma']}: the netlist's parts give {seq:.3f} mA")
     rail_max = led_max + b["logic_max_ma"] + b["tmr_input_max_ma"] + b["dac_dvdd_ma"][1] + seq
@@ -5479,14 +5486,20 @@ def test_plus5v_budget_logic_share_fires_on_a_stiffer_pullup(nodes, values, para
 def test_plus5v_budget_fires_on_an_unpriced_sequencer_part(nodes, values, params):
     """Control: a third CD4541B on +5V, not in sequencer_ma."""
     extra = dict(nodes) | {"+5V": [*nodes["+5V"], ("U999", "14", "V_{DD}_14", "power_in")]}
-    with pytest.raises(AssertionError, match=r"sequencer_ma 10\.502: the netlist's parts give 10\.652 mA"):
+    with pytest.raises(AssertionError, match=r"sequencer_ma 10\.35: the netlist's parts give 10\.500 mA"):
         _check_plus5v_budget_led_figures(extra, dict(values) | {"U999": "CD4541BM96"}, params)
+
+
+def test_plus5v_budget_counts_an_alarm_line_through_its_divider(nodes, values, params):
+    """Control (Task 5h step 3, fix round 1): R391 at 1k passes 0.90 mA into R392, where 100k passes 0.05."""
+    with pytest.raises(AssertionError, match=r"sequencer_ma 10\.35: the netlist's parts give 11\.20\d mA"):
+        _check_plus5v_budget_led_figures(nodes, dict(values) | {"R391": "1k"}, params)
 
 
 def test_plus5v_budget_led_figures_fire_on_a_stale_rail(nodes, values, params):
     bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
     bad["plus5v_budget"]["rail_max_ma"] = 642.2
-    with pytest.raises(AssertionError, match=r"rail_max_ma = 642\.2 but the netlist gives 629\.43"):
+    with pytest.raises(AssertionError, match=r"rail_max_ma = 642\.2 but the netlist gives 629\.28"):
         _check_plus5v_budget_led_figures(nodes, values, bad)
 
 

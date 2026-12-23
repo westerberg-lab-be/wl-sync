@@ -161,8 +161,9 @@ Sourcing, checked 2026-08-15:
   (`wl-sync:Button_Changeover_Panel_Wires`). DigiKey 40 in stock, $12.62, Active: buy it early. Alternatives:
   E-Switch `PVB3F2B0SS3R1` (929), C&K `8121SHZGE` (2,814).
 - **`C295`, 2.2 uF PET film, 5 %, 63 V (2026-12-23, ruling 193):** KYOCERA AVX `CB162D0225JBC`, DigiKey 478-11453-1-ND,
-  6,596, $5.32, Active. **Read the maker's drawing (cb-petht.pdf) before the order:** the land in our library is an estimate,
-  and the height is 4.50 mm on DigiKey's page but 5.7 mm on Octopart's.
+  6,596, $5.32, Active. **Confirm its solder profile, land and height against the maker's drawing (cb-petht.pdf) before the order:** the
+  land in our library is an estimate, and the height is 4.50 mm on DigiKey's page but 5.7 mm on Octopart's. Until then it
+  is soldered by hand after reflow (`breakout/fab/README.md` §0 item 13).
 - **`D55`, `D58`, `D61`, BAV70 (2026-12-23):** onsemi `BAV70LT1G`, DigiKey 309,522, Active. Diodes Incorporated's
   `BAV70-7-F` had no stock.
 - **`R386`, 97.6k 1 % 0603 (2026-12-23):** Yageo `RC0603FR-0797K6L`, DigiKey 1,476, Active, 24 weeks to restock.
