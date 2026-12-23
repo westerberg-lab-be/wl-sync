@@ -136,6 +136,11 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
     without a network carrier; our note also says "ptp_minor_version 0", without the reason.
   - `SYNC_OUT` only, and the IO Board's silkscreen says pin 9 for what is pin 6.
 - The boxes' addresses on the isolated lab network are not assigned yet. Do not pick one: `wlo learn network`.
+- **What the box needs from the lab network** (asked by wl-works and wl-stack, 2026-12-23): one port per box, copper RJ45, 1 Gb/s
+  (the CM5 IO Board's only port), with PTP; no power over Ethernet. About 40 KB/s of recording. A copper SFP module in a 25G
+  switch is untested with the box: the port and module must run at 1 Gb/s and still timestamp PTP in hardware.
+  **Use unshielded cable:** a shield could join the board's ground to the switch's, a second path beside `J56` [engineering
+  judgment, not measured].
 - Lab time on the box, agreed on paper with wl-time (2026-12-23; nothing built or measured, and any change to the box
   is the user's to approve):
   - The barcode and systemd-timesyncd stay, with the lab clock as the only NTP source. `ptp4l` sets only the network
