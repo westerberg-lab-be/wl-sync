@@ -1459,3 +1459,113 @@ def test_two_clamp_parts_swapped_fail(board_text, contract):
         assert any(a in f and b in f for f in got), (group, fails[:10])
         assert report["ordered_groups"][group] > 0
         assert all(report["ordered_groups"][n] == 0 for n in chk.ORDERED_GROUPS if n != group)
+
+
+# ---- task 11c (USER DECISION 2026-12-21): filters, K-22 pairs and K-19 at the outputs --------
+# Where placement f354a3a8 (task 11's, routed by stages 02 to 08 at dc2805a) stood each part
+# task 11c moved: (x, y, rot). The controls put them back.
+F354 = {
+    # the Sallen-Key filters' feedback capacitors, each beside a downstream IC
+    "C169": (291.5, 55.75, 0), "C261": (244.5, 212.75, 0), "C276": (302.5, 125.75, 180),
+    "C259": (283.5, 200.0, 0), "C263": (257.5, 213.0, 0), "C257": (270.5, 200.0, 0),
+    # the audio ADC's input filters
+    "R290": (255.0, 140.5, 180), "C202": (260.0, 140.0, 0),
+    "R295": (251.5, 153.75, 270), "C204": (269.25, 154.5, 0),
+    # K-22
+    "R286": (302.75, 157.5, 180), "R291": (303.5, 160.0, 270), "R222": (304.0, 154.5, 180),
+    "R68": (271.25, 224.5, 270), "R74": (283.25, 227.0, 270),
+    # K-19
+    "R278": (233.75, 73.75, 90), "R365": (303.5, 163.25, 90), "R366": (233.75, 77.0, 90),
+    "R367": (239.5, 73.75, 90), "R368": (316.25, 148.25, 180),
+}
+
+
+def _back(text: str, refs) -> str:
+    for r in refs:
+        text = _rotate(text, r, *F354[r])
+    return text
+
+
+def test_local_nodes_are_local(board_text, contract):
+    """Check 12 (task 11c): a net whose every pad is on a two-terminal passive (R, C, L, FB) is
+    a filter's own node, and its pads stand within chk.LOCAL_NODE_MM of each other. The bound
+    is the board's other local nets' (16.24 mm at most, A_MIC_SKN) rounded up."""
+    fps = {f.ref: f for f in chk.read_board(board_text)["footprints"]}
+    spans = chk.local_node_spans(fps)
+    assert len(spans) == 16, sorted(spans)
+    assert chk.local_node_misses(fps) == [], chk.local_node_misses(fps)
+    assert max(spans.values()) <= chk.LOCAL_NODE_MM
+    fails, _ = chk.run_checks(board_text, contract)
+    assert not [f for f in fails if f.startswith("12:")], fails
+
+
+def test_local_node_control(board_text, contract):
+    """The control: placement f354a3a8's feedback capacitors and audio ADC filter parts put
+    back fail check 12, naming exactly the six Sallen-Key nodes and the two ADC filters, at
+    the spans the brief measured (A_MIC2_SKN 116 mm)."""
+    text = _back(board_text, ["C169", "C261", "C276", "C259", "C263", "C257",
+                              "R290", "C202", "R295", "C204"])
+    fps = {f.ref: f for f in chk.read_board(text)["footprints"]}
+    got = {net: span for net, span, _p in chk.local_node_misses(fps)}
+    assert set(got) == {"A_MIC2_SKN", "A_JOY_X_RCF_SKN", "A_LEVER_SKN", "A_ACC_RCF_SKN",
+                        "A_JOY_Y_RCF_SKN", "A_AMB_RCF_SKN", "AADC_R_F", "AADC_L_F"}, got
+    assert got["A_MIC2_SKN"] > 100.0
+    fails, _ = chk.run_checks(text, contract)
+    assert len([f for f in fails if f.startswith("12:")]) == 8, fails
+    # one capacitor alone back: only its node
+    fps = {f.ref: f for f in chk.read_board(_back(board_text, ["C257"]))["footprints"]}
+    assert [n for n, _s, _p in chk.local_node_misses(fps)] == ["A_AMB_RCF_SKN"]
+
+
+def test_k22_pairs_stand_together(board_text, contract):
+    """Check 13 (task 11c, K-22): each audio signal resistor stands beside its return partner,
+    each pad within chk.K22_MM of the partner's like pad (R221/R275, beside each other since
+    ruling 175 (d), are at 3.07 and 3.45 mm)."""
+    fps = {f.ref: f for f in chk.read_board(board_text)["footprints"]}
+    assert set(chk.K22_PAIRS) == {"R286", "R291", "R222", "R68", "R74", "R221"}
+    assert chk.k22_misses(fps) == [], chk.k22_misses(fps)
+    fails, _ = chk.run_checks(board_text, contract)
+    assert not [f for f in fails if f.startswith("13:")], fails
+
+
+@pytest.mark.parametrize("ref", ["R286", "R291", "R222", "R68", "R74"])
+def test_k22_control(board_text, contract, ref):
+    """The control: each signal resistor back at f354a3a8's place is named, and only it."""
+    fps = {f.ref: f for f in chk.read_board(_back(board_text, [ref]))["footprints"]}
+    assert [m[0] for m in chk.k22_misses(fps)] == [ref]
+
+
+def test_k19_series_resistors_at_the_output(board_text, contract):
+    """Check 14 (task 11c, K-19): each 100 ohm series resistor (chk.K19_SERIES) has the pad on
+    its op-amp's output net within chk.K19_MM of that output pin (the contract's pin type).
+    The bound is the board's other 26 K-19 resistors' (4.75 mm at most, R84) rounded up."""
+    fps = {f.ref: f for f in chk.read_board(board_text)["footprints"]}
+    got = chk.k19_distances(fps, contract)
+    assert set(got) == set(chk.K19_SERIES), sorted(set(chk.K19_SERIES) ^ set(got))
+    assert chk.k19_misses(fps, contract) == [], chk.k19_misses(fps, contract)
+    fails, _ = chk.run_checks(board_text, contract)
+    assert not [f for f in fails if f.startswith("14:")], fails
+
+
+@pytest.mark.parametrize("ref", ["R278", "R365", "R366", "R367", "R368"])
+def test_k19_control(board_text, contract, ref):
+    """The control: each resistor back at f354a3a8's place (by its connector, 36 to 66 mm from
+    its op-amp) is named, and only it."""
+    fps = {f.ref: f for f in chk.read_board(_back(board_text, [ref]))["footprints"]}
+    assert [m[0] for m in chk.k19_misses(fps, contract)] == [ref]
+
+
+def test_filter_blocks_assert_their_arrangement():
+    """The hand-placed filter blocks (gen.FILTER_BLOCKS) were planned against their op-amps'
+    places and their pads' nets: a moved op-amp or a pad on another net is a fault."""
+    sys.path.insert(0, str(REPO / "hardware" / "gen"))
+    import gen_breakout_pcb as gen
+    at = dict(gen.BLOCK_PLANNED_AT)
+    nets = {r: dict(v[4]) for r, v in gen.FILTER_BLOCKS.items()}
+    assert gen.block_faults(at, nets) == []
+    at2 = dict(at)
+    at2["U115"] = (261.0, 160.0, 0)
+    assert gen.block_faults(at2, nets) and "U115" in gen.block_faults(at2, nets)[0]
+    nets2 = {r: dict(v) for r, v in nets.items()}
+    nets2["C257"] = {"1": "A_AMB_RCF", "2": "A_AMB_RCF_SKN"}
+    assert [f for f in gen.block_faults(at, nets2) if "C257" in f]

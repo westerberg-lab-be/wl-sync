@@ -342,6 +342,28 @@ domain's region. The rules, in order:
 5. a bypass capacitor goes to an IC on its own sheet that uses its rail, one per IC in
    reference order (K-35).
 
+**A known hazard of rule 4 (task 11c, 2026-12-21).** A part with one pad on a node that only
+passives touch (a filter's own node) has one IC net, its other one, so rule 4 puts it at the
+lowest-numbered IC on that net. For a Sallen-Key filter's feedback capacitor that net is the
+op-amp's output, and the IC is a downstream load: six filter nodes ran 42 to 116 mm across
+the board. Rule 4 is unchanged, because changing it re-flows 29 to 37 other parts. Instead,
+after pass 3, two tables place what it misplaced, and nothing else moves:
+
+- `FILTER_BLOCKS`: each Sallen-Key filter (`U115`'s four, `U118`'s `A_LEVER`, `U77`'s
+  `C169`) with its input resistor, its two resistors and two capacitors at its op-amp, and
+  the audio ADC's two input filters (`R290`, `C202`, `R295`, `C204`) beside `C203` and
+  `C205`. Each entry gives the part's place, its text's place and its pads' nets, and the
+  table names the parts it was planned against (`BLOCK_PLANNED_AT`). A moved op-amp or a
+  changed net stops the build. `BLOCK_TEXTS` moves the other parts' texts that the blocks
+  needed room from, each from where it stood to where it goes, and the build asserts both.
+- `reseat_k19_k22`: K-19's five 100 Ω series resistors (`R278`, `R365` to `R368`) at their
+  op-amp's output pin, and K-22's audio signal resistors (`R291`, `R286`, `R222`, `R68`,
+  `R74`) beside their returns, each at the free place nearest its target.
+
+Checks 12 to 14 hold the result: a passive-only node within 17 mm (`LOCAL_NODE_MM`), each
+K-22 pair's like pads within 4 mm (`K22_MM`), and each K-19 resistor within 5 mm of its
+op-amp's output (`K19_MM`). Each bound is the board's own other cases, rounded up.
+
 **[engineering judgment]** for rules 4 and 5, and for every position they produce. They are
 proposals. A person who wants a part elsewhere moves it in the generator, by adding it to
 `ANCHORS`, before routing starts.
@@ -448,6 +470,51 @@ where they are. As placed now, `U2` at (228.19, 49.28, 90), `U3` at (250.5, 57.7
 `C14` and `C15` swapped in `U3`'s offset table; the R6 table's "Now" column below is rev A's
 and rev B's, kept as the record. The `FB1`/`C11`/`U3` and `FB2`/`C17`/`U4` row is at x 250.5
 and 259.0, y 46.5 to 57.8, rot 90.
+
+### Filter blocks and K-19/K-22 re-seats (task 11c, 2026-12-21)
+
+The 35 parts the change moved, from placement `f354a3a8` to `2c3070d3` (ruling 190). Nothing
+else moved. The texts of twelve other parts moved to make room (`BLOCK_TEXTS`: C200, C201,
+C203, C209, C217, C255, R44, R266, R294, U80, U117, U118), and R288's 1.1 mm up for R286
+(`K22_LIFT`).
+
+| Part | Was (x, y, rot) | Now | Why |
+|---|---|---|---|
+| `C169` | (291.5, 55.75, 0) | (283.25, 172.5, 0) | filter block (check 12) |
+| `C202` | (260, 140, 0) | (238, 139.25, 0) | filter block (check 12) |
+| `C204` | (269.25, 154.5, 0) | (240, 133.75, 0) | filter block (check 12) |
+| `C257` | (270.5, 200, 0) | (255.25, 155.75, 270) | filter block (check 12) |
+| `C258` | (254.5, 156.5, 180) | (255.25, 159, 270) | filter block (check 12) |
+| `C259` | (283.5, 200, 0) | (258, 165.6, 0) | filter block (check 12) |
+| `C260` | (255.25, 165.5, 270) | (251.5, 165.6, 180) | filter block (check 12) |
+| `C261` | (244.5, 212.75, 0) | (265.5, 165.5, 180) | filter block (check 12) |
+| `C262` | (265.5, 161.75, 0) | (265.5, 162, 0) | filter block (check 12) |
+| `C263` | (257.5, 213, 0) | (264.75, 156, 270) | filter block (check 12) |
+| `C264` | (265.5, 156.75, 0) | (268.5, 158, 270) | filter block (check 12) |
+| `C276` | (302.5, 125.75, 180) | (258, 167.35, 0) | filter block (check 12) |
+| `C277` | (252.25, 168.75, 90) | (251.3, 168.45, 180) | filter block (check 12) |
+| `R222` | (304, 154.5, 180) | (318, 152.5, 90) | K-22: beside its return partner (check 13) |
+| `R278` | (233.75, 73.75, 90) | (297.25, 72.25, 90) | K-19: at its op-amp's output pin (check 14) |
+| `R286` | (302.75, 157.5, 180) | (314.25, 147.5, 90) | K-22: beside its return partner (check 13) |
+| `R290` | (255, 140.5, 180) | (240, 137.25, 180) | filter block (check 12) |
+| `R291` | (303.5, 160, 270) | (308.75, 147, 180) | K-22: beside its return partner (check 13) |
+| `R295` | (251.5, 153.75, 270) | (240, 135.5, 180) | filter block (check 12) |
+| `R349` | (249, 164.5, 180) | (251, 155.25, 0) | filter block (check 12) |
+| `R350` | (258.25, 165.75, 180) | (253.5, 155.75, 270) | filter block (check 12) |
+| `R351` | (247.75, 141, 180) | (248.25, 165.6, 0) | filter block (check 12) |
+| `R352` | (265.5, 165, 180) | (254.75, 165.6, 180) | filter block (check 12) |
+| `R353` | (254.75, 135.75, 90) | (266.25, 168, 90) | filter block (check 12) |
+| `R354` | (268.5, 159.5, 270) | (265.5, 163.75, 180) | filter block (check 12) |
+| `R355` | (245.75, 164.5, 0) | (269, 155.25, 180) | filter block (check 12) |
+| `R356` | (265.5, 152.75, 270) | (266.5, 156, 270) | filter block (check 12) |
+| `R361` | (242, 167.5, 180) | (248.05, 168.45, 0) | filter block (check 12) |
+| `R362` | (260, 178.75, 180) | (254.55, 168.45, 180) | filter block (check 12) |
+| `R365` | (303.5, 163.25, 90) | (299.5, 130.5, 270) | K-19: at its op-amp's output pin (check 14) |
+| `R366` | (233.75, 77, 90) | (247, 126.5, 90) | K-19: at its op-amp's output pin (check 14) |
+| `R367` | (239.5, 73.75, 90) | (244.5, 136.25, 180) | K-19: at its op-amp's output pin (check 14) |
+| `R368` | (316.25, 148.25, 180) | (253.25, 138.75, 0) | K-19: at its op-amp's output pin (check 14) |
+| `R68` | (271.25, 224.5, 270) | (280.25, 222, 0) | K-22: beside its return partner (check 13) |
+| `R74` | (283.25, 227, 270) | (292.25, 222, 0) | K-22: beside its return partner (check 13) |
 
 ### Rev B anchors (task 6, 2026-12-07)
 

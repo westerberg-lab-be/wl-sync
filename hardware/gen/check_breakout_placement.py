@@ -502,6 +502,113 @@ def escape_room_misses(fps: dict, n13: set[str]) -> list[tuple]:
     return out
 
 
+# Check 12 (task 11c, USER DECISION 2026-12-21): a filter's own node stays local. A net whose
+# every pad is on a two-terminal passive (R, C, L or FB: no IC, no connector) is a filter's
+# internal node, the high-impedance one, and its pads stand within LOCAL_NODE_MM of each other
+# (the largest distance between two of its pads). Pass 3 had put each Sallen-Key filter's
+# feedback capacitor beside whichever IC on the op-amp's output net had the lowest reference
+# (owner_of's rule 4), and each filter's input resistor beside the DAC switch that drives it,
+# so six SKN nodes ran 42 to 116 mm across the board. The bound is the board's other local
+# nets' (16.24 mm at most, A_MIC_SKN, at placement f354a3a8) rounded up [engineering judgment].
+# An intended long local node goes in LOCAL_NODE_EXCEPT with its reason; none is.
+LOCAL_NODE_MM = 17.0
+LOCAL_NODE_EXCEPT: dict[str, str] = {}
+_TWO_TERMINAL = re.compile(r"^(R|C|L|FB)\d+$")
+
+
+def local_node_spans(fps: dict) -> dict[str, float]:
+    """{net: span} for every net of two or more pads whose pads are all on two-terminal
+    passives (check 12); span is the largest distance between two of its pads, in mm."""
+    pads: dict[str, list] = {}
+    two = {r for r, f in fps.items() if _TWO_TERMINAL.match(r)
+           and len([q for q in f.pads if q.kind != "np_thru_hole"]) == 2}
+    other: set[str] = set()
+    for r, f in fps.items():
+        for q in f.pads:
+            if not q.net or q.net.startswith("unconnected-"):
+                continue
+            (pads.setdefault(q.net, []).append((q.x, q.y)) if r in two else other.add(q.net))
+    out = {}
+    for net, pts in pads.items():
+        if net in other or len(pts) < 2:
+            continue
+        out[net] = round(max(math.dist(a, b) for i, a in enumerate(pts) for b in pts[i + 1:]), 2)
+    return out
+
+
+def local_node_misses(fps: dict) -> list[tuple]:
+    """(net, span, its pads) for each local node over LOCAL_NODE_MM and not excepted."""
+    out = []
+    for net, span in sorted(local_node_spans(fps).items(), key=lambda kv: -kv[1]):
+        if span > LOCAL_NODE_MM + 1e-9 and net not in LOCAL_NODE_EXCEPT:
+            on = sorted(f"{r}.{q.num}" for r, f in fps.items() for q in f.pads if q.net == net)
+            out.append((net, span, on))
+    return out
+
+
+# Check 13 (task 11c, K-22, USER DECISION 2026-12-21): each audio signal resistor stands beside
+# its return partner, so the pair can run side by side from both of them: each pad within
+# K22_MM of the partner's like pad (pad n on the same end of both lines). R221 and R275, beside
+# each other since ruling 175 (d), are at 3.07 and 3.45 mm; the bound is that, rounded up
+# [engineering judgment]. Inside J2's pin field only one track passes between two pins, so the
+# pairs are paired up to the field's edge, by their resistors here and by stage 9's routing.
+K22_MM = 4.0
+K22_PAIRS = {"R286": "R288", "R291": "R293", "R222": "R274", "R221": "R275",
+             "R68": "R70", "R74": "R76"}
+
+
+def k22_misses(fps: dict) -> list[tuple]:
+    """(signal, return, pad 1 mm, pad 2 mm) for each K-22 pair with a pad over K22_MM."""
+    out = []
+    for sig, ret in K22_PAIRS.items():
+        if sig not in fps or ret not in fps:
+            out.append((sig, ret, None, None))
+            continue
+        a = {q.num: (q.x, q.y) for q in fps[sig].pads}
+        b = {q.num: (q.x, q.y) for q in fps[ret].pads}
+        d = [round(math.dist(a[n], b[n]), 2) for n in ("1", "2")]
+        if max(d) > K22_MM + 1e-9:
+            out.append((sig, ret, *d))
+    return out
+
+
+# Check 14 (task 11c, K-19, USER DECISION 2026-12-21): each buffer's 100 ohm series resistor at
+# its op-amp's output pin, not at the connector: the pad on the output's net within K19_MM of
+# that pin (the contract's pin type "output"). The board's other 26 K-19 resistors are at 1.87
+# to 4.75 mm (R84); the bound is that, rounded up [engineering judgment]. R278, R365 to R368
+# had been put beside their connectors (owner_of's rule 3), 36 to 66 mm away.
+K19_MM = 5.0
+K19_SERIES = tuple([f"R{n}" for n in range(78, 105) if n != 100]
+                   + ["R278", "R365", "R366", "R367", "R368"])
+
+
+def k19_distances(fps: dict, contract: dict) -> dict[str, tuple[str, float]]:
+    """{resistor: (driving pin, mm)} for K19_SERIES: its pad on a net an IC's output pin drives,
+    to that pin."""
+    drives = {}
+    for net, nodes in contract["nets"].items():
+        for nd in nodes:
+            if nd[3] == "output" and nd[0].startswith("U"):
+                drives.setdefault(net, []).append((nd[0], nd[1]))
+    out = {}
+    for r in K19_SERIES:
+        f = fps.get(r)
+        for q in (f.pads if f else ()):
+            for u, num in drives.get(q.net, ()):
+                o = next((p for p in fps[u].pads if p.num == num), None) if u in fps else None
+                if o is not None:
+                    out[r] = (f"{u}.{num}", round(math.dist((q.x, q.y), (o.x, o.y)), 2))
+    return out
+
+
+def k19_misses(fps: dict, contract: dict) -> list[tuple]:
+    """(resistor, driving pin, mm) over K19_MM, and (resistor, None, None) for one with no
+    driving pin found."""
+    got = k19_distances(fps, contract)
+    out = [(r, None, None) for r in K19_SERIES if r not in got]
+    return out + [(r, pin, mm) for r, (pin, mm) in got.items() if mm > K19_MM + 1e-9]
+
+
 # Ruling 181 (l): every capacitor an IC (or regulator) owns on one of its supply pins stands
 # near it, so a placement change anywhere cannot carry one off unseen. Measured from each
 # rail pad of the capacitor (each pad not on a ground) to the owner's supply pin on that pad's
@@ -1893,6 +2000,17 @@ def run_checks(pcb_text: str, contract: dict,
     for pin, q, gap, need in escape_room_misses(by_ref, n13):
         fails.append(f"11: {pin} has no way out: {q} {gap:.3f} mm beyond its outer end, "
                      f"under the {need} mm of one track and its clearance (B-13, N-13)")
+
+    # -- 12 to 14 (task 11c): filter nodes local, K-22's pairs together, K-19 at the output --
+    for net, span, on in local_node_misses(by_ref):
+        fails.append(f"12: {net}, a filter's own node ({', '.join(on)}), spans {span:.2f} mm, "
+                     f"over {LOCAL_NODE_MM} mm")
+    for sig, ret, d1, d2 in k22_misses(by_ref):
+        fails.append(f"13: K-22: {sig} is not beside its return {ret} (pads {d1} / {d2} mm, "
+                     f"over {K22_MM} mm)")
+    for r, pin, mm in k19_misses(by_ref, contract):
+        fails.append(f"14: K-19: {r} is {mm} mm from its op-amp's output {pin}, over {K19_MM} mm"
+                     if pin else f"14: K-19: {r} has no op-amp output on its nets")
 
     # -- 10. ruling 181 (l): every IC-owned capacitor on a rail near its owner -------------
     if owners is None:

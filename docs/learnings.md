@@ -827,3 +827,36 @@ neck, and it failed: two fences of vias, one across a wide -12V column and one a
 +12V strip between two -12V rows, each left a dead-end piece of plane on 1.9 mm. Both
 readings come from `plane_necks.measure()`. A probe check should read every acceptance an
 earlier stage will re-run on the new board, not only the stage's own DUE list.
+
+## A passive-only node has no IC of its own, and a text is bigger than its part (rev B three-sided, task 11c, 2026-12-21)
+
+Six Sallen-Key nodes ran 42 to 116 mm across the board (A_MIC2_SKN 116 mm), and no check saw
+it. Pass 3's owner rule 4 sends a part to "the IC on its least-shared signal net". A filter's
+feedback capacitor sits between its node, which no IC touches, and the op-amp's output, which
+every downstream buffer touches. Rule 4 therefore picks the lowest-numbered IC on the output
+net, a load tens of millimetres away, never the op-amp that drives it. The input resistor
+likewise went to the DAC switch on its other net. Any part whose other pad is on a node of
+passives only is exposed to the same hazard; it is a known hazard of rule 4, not fixed there.
+Changing rule 4 for all parts re-flowed 29 to 37 others. The fix was a hand-placed table
+after pass 3, when nothing else moves, held by check 12 (a passive-only node within 17 mm,
+the board's other local nodes' spread rounded up), whose control puts the old places back
+and names the eight nets (the six, and the audio ADC's two input nodes).
+
+The blocks fitted, courtyard to courtyard, at the first try. Their reference texts took most
+of the work. A four-character text reserves 3.6 x 1.2 mm, larger than the 0603 it names, and
+the generator keeps every text off every courtyard and every other text. Dense hand layouts
+left no text place for the part in the middle, and the texts of neighbours already standing
+had nowhere else to go. A beam search that placed texts after the parts failed at the last
+step, and so did backtracking over 33 texts. What worked: lay the parts out with a text line
+planned between rows (a row of 0603s at a 3.2 mm pitch, a 1.2 mm text line, the next row),
+then solve every text in the area at once as an integer program. Each text takes exactly one
+of its candidate places, no grid cell holds two texts, and moving a neighbour's text costs
+more than any other choice. HiGHS (scipy.optimize.milp) solved the 33-text area in minutes;
+fixing all but a few texts at a known solution re-solves a corner in seconds. Plan a dense
+block with a place for every text before measuring a single trace.
+
+The generator's text rule knows courtyards and texts, not silk. A pin-1 mark stands outside its
+part's courtyard, so a text can satisfy the rule and still lie on the mark. The placement check
+passed; the judge's DRC gate failed it, after five stages had been routed on that placement.
+Run `kicad-cli pcb drc` on the placed board and compare its counts with the last placement's
+before routing anything on it (2026-12-23).

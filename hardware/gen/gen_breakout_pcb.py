@@ -1192,6 +1192,69 @@ class Placer:
             return [ics[peers.index(ref) % len(ics)]]
         raise AssertionError(f"{ref}: no rule finds the part it serves; add an override")
 
+    def pad_xy(self, ref, num) -> tuple[float, float]:
+        ps = self.pads[ref][num]
+        return (sum(q[0] for q in ps) / len(ps), sum(q[1] for q in ps) / len(ps))
+
+    def take_up(self, refs) -> None:
+        """Take placed parts up: their courtyards and texts are free again (task 11c)."""
+        self._unreserve([t for r in refs for t in (r, r + " label")])
+        for r in refs:
+            del self.at[r]
+
+    def reseat(self, ref, targets, radius=12.0, lift=()) -> dict:
+        """Take `ref` up and put it at the free place nearest `targets`, every other part
+        where it stands (task 11c): auto()'s cost (each pad's distance to its target), the
+        place free at COURTYARD_GAP_MM and inside its region, and its text anywhere within
+        LABEL_REACH_MAX_MM of its courtyard (_free_label), as place_chain's dense rows have.
+        `lift`: neighbours whose texts may give way; each is put back where it was if that is
+        still free, else at its nearest free place. Returns {neighbour: (was, is)} for those
+        that moved."""
+        self.take_up([ref])
+        was = {r: self.label_at[r] for r in lift}
+        self._unreserve([r + " label" for r in lift])
+        lib_id = self.comps[ref]["lib_id"]
+        domain = self.dom["home"][ref]
+        local = {num: (lx, ly) for num, lx, ly, _w, _h in geom(lib_id)["pads"]}
+        pts = [q for _pin, ps in targets for q in ps]
+        cx, cy = sum(q[0] for q in pts) / len(pts), sum(q[1] for q in pts) / len(pts)
+        gx, gy = round(cx / GRID_MM) * GRID_MM, round(cy / GRID_MM) * GRID_MM
+        n = int(radius / GRID_MM)
+        cands = []
+        for i in range(-n, n + 1):
+            for j in range(-n, n + 1):
+                x, y = round(gx + i * GRID_MM, 4), round(gy + j * GRID_MM, 4)
+                for rot in (0, 90, 180, 270):
+                    cost = sum(min(math.hypot(px - tx, py - ty) for tx, ty in ps)
+                               for pin, ps in targets
+                               for px, py in [place_point(x, y, rot, *local[pin])])
+                    cands.append((round(cost, 4), y, x, rot))
+        cands.sort()
+        for _cost, y, x, rot in cands:
+            box = placed_box(lib_id, x, y, rot)
+            if not any(chk.box_in_box(box, r) for r in ALLOWED[domain]):
+                continue
+            if self._hit(box, COURTYARD_GAP_MM) is not None:
+                continue
+            pos = _free_label(self, ref, box, domain, reach=LABEL_REACH_MAX_MM)
+            if pos is not None:
+                self._commit(ref, x, y, rot, box, pos)
+                break
+        else:
+            raise AssertionError(f"{ref}: no free place within {radius} mm of its targets")
+        moved = {}
+        for r in lift:
+            w, h = label_size(r)
+            dom = self.dom["home"].get(r, "AGND")
+            p = was[r] if self._label_ok(r, was[r]) else \
+                _free_label(self, r, self.boxes[r], dom, reach=LABEL_REACH_MAX_MM)
+            assert p is not None, f"{r}: no free place for its text once {ref} is down"
+            self.label_at[r] = p
+            self._reserve((p[0] - w / 2, p[1] - h / 2, p[0] + w / 2, p[1] + h / 2), r + " label")
+            if p != was[r]:
+                moved[r] = (was[r], p)
+        return moved
+
     def _targets(self, ref, owners) -> list[tuple[str, tuple[float, float]]]:
         """(own pad number, board point) pairs: for each of `ref`'s pads that shares a net
         with an owner, the owner pad to sit beside. Where an owner has several pads on the
@@ -2171,6 +2234,8 @@ def build(net_path: Path = NET_PATH, contract_path: Path = CONTRACT_PATH):
     order_groups(pl)
     pl._unreserve(["the clamp chain's field"])
     place_chain(pl)
+    reseat_k19_k22(pl, contract["nets"])     # task 11c: K-19's and K-22's resistors
+    place_blocks(pl)        # task 11c: the filter blocks, by hand
     settle(pl)              # ruling 181 (l)
 
     # --- the board ----------------------------------------------------------
@@ -2292,6 +2357,178 @@ def settle(pl) -> None:
             f"{ref}: its settled place ({x}, {y}, {rot}) is outside its region"
         assert pl._label_ok(ref, label), f"{ref}: its settled text at {label} is not free"
         pl._commit(ref, x, y, rot, box, label)
+
+
+# Task 11c (USER DECISION 2026-12-21, option (A)): THE FILTER BLOCKS, BY HAND. Check 12 holds a
+# filter's own node (a net of two-terminal passives only) within chk.LOCAL_NODE_MM. Pass 3 put
+# each Sallen-Key filter's feedback capacitor beside the lowest-numbered IC on the op-amp's
+# output net, a downstream load (owner_of's rule 4: "the IC on its least-shared signal net",
+# which on a passive-only node is the IC on the part's OTHER net), and each filter's input
+# resistor beside the DAC switch that drives it, so six SKN nodes ran 42 to 116 mm. A change
+# to rule 4 re-flows the whole hub block (29 to 37 parts moved, task-11c-report.md), so the
+# filters are placed here instead, after pass 3, when nothing else will move: each filter's
+# input resistor (R1), its SKN-to-SKP resistor (R2), its feedback capacitor (C1) and its SKP
+# capacitor (C2) together at its op-amp. The long run is the DAC switch's output into R1,
+# which the switch drives (the user's choice, for noise). The audio ADC's input filters
+# likewise: R290/C202 and R295/C204 beside C203/C205 at U82's pins 13 and 14, the long run
+# being U83's output into R290/R295.
+# ref: (x, y, rot, (text x, text y), {pad: net}), each block in its filter's own order (R1,
+# R2, C1, C2; the ADC's R then C). A reference text (3.6 x 1.2 mm for four characters) is
+# larger than the 0603 it names, so every text place is in the table too, and BLOCK_TEXTS
+# moves the other parts' texts the blocks need room from (ref: (where it was, where it
+# goes)); all were solved together (task-11c-report.md), off every other part's silk too
+# (a pin-1 mark stands outside its IC's courtyard, which the placer does not see; the
+# judge's DRC gate found a first solution's C203 text on U80's). Each entry's pad nets, the
+# places of the parts the blocks were planned against (BLOCK_PLANNED_AT) and the place of
+# each text BLOCK_TEXTS moves are asserted (block_faults, place_blocks): a netlist change or
+# a moved neighbour stops the build instead of leaving a block facing the wrong way.
+# The rows west of U115 and U118 (ACC above LEVER, between U89 and U117): R1 at the DAC end,
+# then C2, R2 and C1, C1 standing in the gap between the two op-amps under its output pin;
+# the SKN pads of each row on one side, so the two SKN runs share the band between the rows
+# without crossing (the user's rule of 2026-12-09).
+BLOCK_PLANNED_AT: dict[str, tuple] = {
+    "U115": (260.0, 160.0, 0), "U118": (260.0, 173.0, 0), "U77": (282.0, 165.0, 0),
+    "U89": (247.0, 160.0, 0), "U117": (247.0, 173.0, 0), "C255": (254.5, 161.5, 180),
+    "U82": (231.675, 134.0, 270), "C203": (234.5, 139.0, 180), "C205": (236.25, 136.75, 180),
+    "R272": (277.0, 170.75, 180), "R273": (287.5, 161.75, 180),
+}
+FILTER_BLOCKS: dict[str, tuple] = {
+    # U115 section A (pins 1 to 3, west): A_AMB
+    "R349": (251.0, 155.25, 0, (247.0, 154.45), {'1': 'A_AMB_DAC', '2': 'A_AMB_RCF_SKN'}),
+    "R350": (253.5, 155.75, 270, (250.8, 153.85), {'1': 'A_AMB_RCF_SKN', '2': 'A_AMB_RCF_SKP'}),
+    "C257": (255.25, 155.75, 270, (251.55, 152.55), {'1': 'A_AMB_RCF_SKN', '2': 'A_AMB_RCF'}),
+    "C258": (255.25, 159.0, 270, (254.45, 162.9), {'1': 'A_AMB_RCF_SKP', '2': 'AGND'}),
+    # U115 section B (pins 5 to 7, west): A_ACC
+    "R351": (248.25, 165.6, 0, (246.95, 164.1), {'1': 'A_ACC_DAC', '2': 'A_ACC_RCF_SKN'}),
+    "R352": (254.75, 165.6, 180, (254.45, 169.8), {'1': 'A_ACC_RCF_SKN', '2': 'A_ACC_RCF_SKP'}),
+    "C259": (258.0, 165.6, 0, (261.58, 165.6), {'1': 'A_ACC_RCF_SKN', '2': 'A_ACC_RCF'}),
+    "C260": (251.5, 165.6, 180, (250.9, 167.1), {'1': 'A_ACC_RCF_SKP', '2': 'AGND'}),
+    # U115 section C (pins 8 to 10, east): A_JOY_X
+    "R353": (266.25, 168.0, 90, (269.08, 168.0), {'1': 'A_JOY_X_DAC', '2': 'A_JOY_X_RCF_SKN'}),
+    "R354": (265.5, 163.75, 180, (268.9, 163.45), {'1': 'A_JOY_X_RCF_SKN', '2': 'A_JOY_X_RCF_SKP'}),
+    "C261": (265.5, 165.5, 180, (268.9, 164.8), {'1': 'A_JOY_X_RCF_SKN', '2': 'A_JOY_X_RCF'}),
+    "C262": (265.5, 162.0, 0, (268.9, 160.6), {'1': 'A_JOY_X_RCF_SKP', '2': 'AGND'}),
+    # U115 section D (pins 12 to 14, east): A_JOY_Y
+    "R355": (269.0, 155.25, 180, (272.4, 154.35), {'1': 'A_JOY_Y_DAC', '2': 'A_JOY_Y_RCF_SKN'}),
+    "R356": (266.5, 156.0, 270, (267.8, 153.8), {'1': 'A_JOY_Y_RCF_SKN', '2': 'A_JOY_Y_RCF_SKP'}),
+    "C263": (264.75, 156.0, 270, (264.05, 153.8), {'1': 'A_JOY_Y_RCF_SKN', '2': 'A_JOY_Y_RCF'}),
+    "C264": (268.5, 158.0, 270, (271.33, 158.0), {'1': 'A_JOY_Y_RCF_SKP', '2': 'AGND'}),
+    # U118 section A (pins 1 to 3, west): A_LEVER
+    "R361": (248.05, 168.45, 0, (243.45, 166.65), {'1': 'A_LEVER_DAC', '2': 'A_LEVER_SKN'}),
+    "R362": (254.55, 168.45, 180, (254.65, 166.95), {'1': 'A_LEVER_SKN', '2': 'A_LEVER_SKP'}),
+    "C276": (258.0, 167.35, 0, (261.4, 167.75), {'1': 'A_LEVER_SKN', '2': 'A_LEVER'}),
+    "C277": (251.3, 168.45, 180, (254.5, 164.25), {'1': 'A_LEVER_SKP', '2': 'AGND'}),
+    # U77 (A_MIC2): the feedback capacitor between R272 and R273
+    "C169": (283.25, 172.5, 0, (283.25, 174.03), {'1': 'A_MIC2_SKN', '2': 'A_MIC2'}),
+    # U82's inputs: AADC_R_F at C205, AADC_L_F at C203
+    "R295": (240.0, 135.5, 180, (240.0, 132.4), {'1': 'AADC_R_AMP', '2': 'AADC_R_F'}),
+    "C204": (240.0, 133.75, 0, (240.0, 131.05), {'1': 'AADC_R_F', '2': 'AGND'}),
+    "R290": (240.0, 137.25, 180, (243.4, 137.65), {'1': 'AADC_L_AMP', '2': 'AADC_L_F'}),
+    "C202": (238.0, 139.25, 0, (241.58, 139.25), {'1': 'AADC_L_F', '2': 'AGND'}),
+}
+BLOCK_TEXTS: dict[str, tuple] = {
+    "C200": ((238.5, 140.5), (238.7, 140.6)),
+    "C201": ((241.75, 139.25), (241.35, 145.05)),
+    "C203": ((238.08, 139.0), (234.9, 140.6)),
+    "C209": ((240.3, 131.25), (240.3, 129.75)),
+    "C217": ((252.75, 158.22), (252.65, 158.25)),
+    "C255": ((254.5, 163.03), (250.7, 164.1)),
+    "R44": ((244.75, 137.97), (247.05, 139.45)),
+    "R266": ((246.08, 154.5), (237.6, 155.5)),
+    "R294": ((262.58, 152.75), (262.6, 152.45)),
+    "U80": ((233.94, 143.07), (234.44, 142.8)),
+    "U117": ((247.0, 168.7), (243.4, 168.0)),
+    "U118": ((260.0, 167.62), (260.1, 178.3)),
+}
+
+
+def block_faults(at: dict, pin_nets: dict) -> list[str]:
+    """What is not as FILTER_BLOCKS was planned: a part of BLOCK_PLANNED_AT elsewhere, or a
+    block part whose pads are on other nets. [] when all is as planned."""
+    out = []
+    for ref, want in BLOCK_PLANNED_AT.items():
+        got = at.get(ref)
+        if got is None or any(abs(a - b) > 1e-6 for a, b in zip(got, want)):
+            out.append(f"{ref} is at {got}, and the filter blocks were planned with it at {want}")
+    for ref, (_x, _y, _r, _text, nets) in FILTER_BLOCKS.items():
+        if pin_nets.get(ref) != nets:
+            out.append(f"{ref}'s pads are on {pin_nets.get(ref)}, planned on {nets}")
+    return out
+
+
+def place_blocks(pl) -> list[str]:
+    """Take every FILTER_BLOCKS part up and put each, and its text, where the table says;
+    move the texts BLOCK_TEXTS names from where they were to where it says. Asserts the
+    arrangement (block_faults), each text it moves still where it was, each courtyard
+    COURTYARD_GAP_MM from every other courtyard and text and inside its region, and each text
+    clear of every courtyard and text and inside its part's region. Returns the parts placed."""
+    faults = block_faults({r: pl.at.get(r) for r in BLOCK_PLANNED_AT},
+                          {r: pl.pin_nets.get(r) for r in FILTER_BLOCKS})
+    assert not faults, "the filter blocks (task 11c): " + "; ".join(faults)
+    pl.take_up(list(FILTER_BLOCKS))
+    bad = []
+    for t, (was, _is) in BLOCK_TEXTS.items():
+        if math.dist(pl.label_at[t], was) > 0.01:
+            bad.append(f"{t}'s text is at {pl.label_at[t]}, and the blocks were planned with it at {was}")
+    assert not bad, "the filter blocks (task 11c): " + "; ".join(bad)
+    pl._unreserve([t + " label" for t in BLOCK_TEXTS])
+    for ref, (x, y, rot, _text, _nets) in FILTER_BLOCKS.items():
+        box = placed_box(pl.comps[ref]["lib_id"], x, y, rot)
+        hit = pl._hit(box, COURTYARD_GAP_MM)
+        if hit is not None:
+            bad.append(f"{ref}: its block place ({x}, {y}, {rot}) lands on {hit}")
+        if not any(chk.box_in_box(box, r) for r in ALLOWED[pl.dom["home"][ref]]):
+            bad.append(f"{ref}: its block place ({x}, {y}, {rot}) is outside its region")
+        pl.at[ref] = (x, y, rot)
+        pl.boxes[ref] = box
+        pl.pads[ref] = placed_pads(pl.comps[ref]["lib_id"], x, y, rot)
+        pl._reserve(box, ref)
+    texts = {r: v[3] for r, v in FILTER_BLOCKS.items()}
+    texts.update({t: now for t, (_was, now) in BLOCK_TEXTS.items()})
+    for t, pos in texts.items():
+        w, h = label_size(t)
+        lb = (pos[0] - w / 2, pos[1] - h / 2, pos[0] + w / 2, pos[1] + h / 2)
+        if not pl._label_ok(t, pos) or \
+                not any(chk.box_in_box(lb, r) for r in ALLOWED[pl.dom["home"].get(t, "AGND")]):
+            bad.append(f"{t}: its text at {pos} lands on {pl._hit(lb, 0.0, courtyard=False)}")
+        pl.label_at[t] = pos
+        pl._reserve(lb, t + " label")
+    assert not bad, "the filter blocks (task 11c): " + "; ".join(bad)
+    return list(FILTER_BLOCKS)
+
+
+
+
+# Task 11c (USER DECISION 2026-12-21): K-19's 100 ohm at its op-amp's output pin, and K-22's
+# audio signal resistors beside their returns. Pass 3 put R278 and R365 to R368 beside their
+# connectors (owner_of's rule 3) and the audio pairs 7 to 14 mm apart. Each is taken up after
+# pass 3 and put at the free place nearest its target (Placer.reseat), so no other part moves:
+# K19_AT_OUTPUT, the pad on the output's net to the op-amp's output pin (the contract's pin
+# type); K22_TO_RETURN, each pad to its return partner's like pad (chk.K22_PAIRS). Checks 14
+# and 13 hold the bounds.
+K19_AT_OUTPUT = ("R278", "R365", "R366", "R367", "R368")
+K22_TO_RETURN = ("R291", "R286", "R222", "R68", "R74")   # this order: each lands in bound
+
+
+def reseat_k19_k22(pl, contract_nets: dict) -> list[str]:
+    out_pin = {net: (nd[0], nd[1]) for net, nodes in contract_nets.items() for nd in nodes
+               if nd[3] == "output" and nd[0].startswith("U")}
+    for ref in K19_AT_OUTPUT:
+        pin, net = next((k, n) for k, n in sorted(pl.pin_nets[ref].items()) if n in out_pin)
+        u, num = out_pin[net]
+        pl.reseat(ref, [(pin, [pl.pad_xy(u, num)])])
+    for ref in K22_TO_RETURN:
+        ret = chk.K22_PAIRS[ref]
+        RESEAT_TEXTS_MOVED.update(pl.reseat(ref, [(n, [pl.pad_xy(ret, n)]) for n in ("1", "2")],
+                                            lift=K22_LIFT.get(ref, ())))
+    return list(K19_AT_OUTPUT) + list(K22_TO_RETURN)
+
+
+# R286's place beside R288 is free once R288's own text, which stood above it, gives way: it
+# moves 1.1 mm up (task 11c). In any other order, or without the lift, one pair stays over
+# chk.K22_MM (R286 3.6 to 5.3 mm, or R222 9.3 to 9.5 mm; task-11c-report.md).
+K22_LIFT = {"R286": ("R288",)}
+RESEAT_TEXTS_MOVED: dict[str, tuple] = {}
 
 
 # Ruling 181 (l): the IC each anchored capacitor that no OWNER_OVERRIDE names was anchored
