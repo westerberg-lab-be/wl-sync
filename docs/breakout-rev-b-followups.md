@@ -76,6 +76,8 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
 - First board, reward path (designed 2026-12-23, `hardware/gen/reward_path_model.py`; not built). These failures are
   silent in normal use, so only a check finds them:
   - Measure both button timers against their limits: the CD4541B's datasheet gives no tolerance.
+    The step timer must stay under 3.4 s, wl-juicer's hard ceiling: past it, a disarm and re-arm could pass as a dose.
+  - Press at 4, disarm during the first dose, re-arm: at most one dose may follow. A dead step timer gives more.
   - Check each of the two dose limits alone, at its test point.
   - Hold a reward command, dip +5V, and see that the light does not come back.
 - Clock sync over PTP on the CM5. **Unverified:** these come from a satpulse.net article of 2026-11-29 on CM4/CM5
