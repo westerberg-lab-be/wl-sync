@@ -30,7 +30,7 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
      `rwd_dlvr` edge with no `rwd_cmd` edge is the button. A command that overlaps the button's pulse merges with it
      and comes out one dose short; the comparison must show that.
      A button pulse wholly inside a command does not show on either pin: the manual dose is lost, unseen.
-   - What we accepted from wl-juicer's draft (`ae89d43`, 2026-12-23): relay every valid status line, with `ovf` and
+   - What we accepted from wl-juicer's draft (agreed at `02098ba`, 2026-12-23): relay every valid status line, with `ovf` and
      `seq`, and its arrival time at the CM5 on the clock that stamps `rwd_cmd`; read `T_fault` from the announcement;
      report a command whose witness is still lit 350 ms later; report each cause as its own numbered event, with the
      raw counts and every write-off, since opposite errors cancel in a total. wl-xcon holds any latch.
@@ -49,8 +49,8 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
 
 ## Owed to other repositories
 
-- **wl-juicer:** agree `docs/fiber-interface-draft.md`. At `ae89d43` we agree all but two items (2026-12-23), and wait
-  for its next version.
+- **wl-juicer:** its fiber draft is agreed at `02098ba` (2026-12-23, on paper). Still owed: the button timers' real
+  minimum and maximum, and word if the button, dial or lockout design cannot meet what the draft says of them.
 - **wl-pcbr:** the six-layer exporter fix and the quote-aware `kicad_sch` fix (`c723ac2`).
 - **wl-xshook (was wl-shook), wl-juicer:** the `kicad_sch` fix, once it is on `origin/main` (`wlo forks --of wl-sync`).
 
