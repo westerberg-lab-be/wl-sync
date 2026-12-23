@@ -83,8 +83,9 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
     port's clock.
   - The recorder saves, once a frame, the tick against the system clock. It already reads both
     (`wl_sync/rp1/backend.py`, `_set_bracketed`) and does not save them. A separate file, not the log.
-  - The system clock against the network port's clock, at least once a second, raw readings, in its own process. We
-    proposed that wl-time's `wl-clock` does this; not settled. Compare barcode jitter and edge delay with and without it.
+  - The system clock against the network port's clock, at least once a second, raw readings, in its own process:
+    wl-time's `wl-clock` does this, in its own file (settled 2026-12-23). Both files' shapes are agreed with wl-time and
+    wl-xpreproc before anyone builds. Compare barcode jitter and edge delay with and without it.
   - The PIO rate is measured against the box's NTP clock. While the lab clock catches up after an outage it may run 1 ppm
     off, all of our target; leave those hours out.
   - Its tests on our box come after the recorder's bench day.
