@@ -43,10 +43,20 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
 ## At close-out
 
 - The rename to wl-xsync, in the order agreed with wl-orchestrator, after this branch merges.
+- Then wl-phantom to wl-xphantom, planned together with ours so that wl-phantom is touched once (relayed by
+  wl-orchestrator, 2026-12-23; confirm with the user before starting). Also coming: wl-shook to wl-xshook,
+  wl-juicer to wl-xjuicer, wl-touchtrain to wl-xarcade. Our files name them.
 - The box's own rename, which the user approves and runs.
 - `wl.yaml`: declare `hub-link-format` under `consumes` when the firmware implements it.
 
 ## Separate from rev B
 
 - Bench day for the recorder: `next-session.md`, Step B.
-- Clock sync over PTP: check the figures noted from satpulse.net at their source before using them.
+- Clock sync over PTP on the CM5. **Unverified:** these come from a satpulse.net article of 2026-11-29 on CM4/CM5
+  PTP. We have not measured any of them, and each must be checked at its source before use.
+  - Comparing the network chip's clock (BCM54210PE) with the system clock by `PTP_SYS_OFFSET_EXTENDED`'s midpoint
+    reads about 31 us early, three times our bar. `clock.cross_check_ns` would need the correction.
+  - Reading that clock over MDIO takes about 2.27 ms on the Raspberry Pi kernel, about 861 us on mainline.
+  - About 265 ns of ingress delay is not compensated; PPS timestamps are polled every 0.25 s; the clock does not run
+    without a network carrier; `ptp_minor_version` must be 0.
+  - `SYNC_OUT` only, and the IO Board's silkscreen says pin 9 for what is pin 6.
