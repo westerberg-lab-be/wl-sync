@@ -43,14 +43,17 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
 - **wl-juicer:** agree `docs/fiber-interface-draft.md` once its next version answers our review of 2026-12-23
   (nine findings at `d0b9144`; the first, on a lost status line, blocks agreement).
 - **wl-pcbr:** the six-layer exporter fix and the quote-aware `kicad_sch` fix (`c723ac2`).
-- **wl-shook, wl-juicer:** the `kicad_sch` fix, once it is on `origin/main` (`wlo forks --of wl-sync`).
+- **wl-xshook (was wl-shook), wl-juicer:** the `kicad_sch` fix, once it is on `origin/main` (`wlo forks --of wl-sync`).
 
 ## At close-out
 
 - The rename to wl-xsync, in the order agreed with wl-orchestrator, after this branch merges.
 - Then wl-phantom to wl-xphantom, planned together with ours so that wl-phantom is touched once (relayed by
-  wl-orchestrator, 2026-12-23; confirm with the user before starting). Also coming: wl-shook to wl-xshook,
-  wl-juicer to wl-xjuicer, wl-touchtrain to wl-xarcade. Our files name them.
+  wl-orchestrator, 2026-12-23; confirm with the user before starting). Also coming: wl-juicer to wl-xjuicer,
+  wl-touchtrain to wl-xarcade. Our files name them.
+- wl-shook is already wl-xshook (its merge 73cbfa3, 2026-12-23). Update our undated mentions: `wl.yaml`, the bake-off's
+  `stage_ni.py`, `hardware/gen/route/`, its tests, and whatever else `git grep wl-shook` finds. Its
+  `gen_wl_shook_*.py` became `gen_wl_xshook_*.py`; `shook_router.py` and `hardware/shook/` kept their names.
 - The box's own rename, which the user approves and runs.
 - `wl.yaml`: declare `hub-link-format` under `consumes` when the firmware implements it.
 
