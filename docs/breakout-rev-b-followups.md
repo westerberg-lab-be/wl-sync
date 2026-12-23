@@ -1,0 +1,41 @@
+# After breakout rev B: what is still owed
+
+*2026-12-23.* Work that rev B creates and its plan
+(`superpowers/plans/2026-12-13-breakout-rev-b-three-sided.md`) does not do. Until today most of it was
+recorded only in a git-ignored ledger. Remove a line when it is done, or when it moves to a plan of its own.
+
+## Needed before a rev B board can run a session
+
+1. **The board MCU's firmware (U78, RP2354A), in Rust.** No plan yet. The board ships unprogrammed.
+   - Inputs: wl-xhub's design §8 (format v1.2) and its `golden/link-v1.2/`; rulings 159 (o), 177, 178.
+   - Covers: hub and speaker framing, the nine DAC channels and the not-measured level, lever and button,
+     reward available, the photodiode cross-check, threshold relay and read-back, and I2C to the CM5.
+2. **The sync box software for rev B.** No design yet.
+   - The Juicer's status line on GPIO19 (PIO UART), logged and passed on.
+   - Reward available, read from U78 over I2C, logged and reported to wl-xcon.
+   - The stall warning: witness dark for `T_fault` while armed, and every unexpected disarm with its reason.
+   - Fix `wl_sync/rp1/harness.py` `SPARE_PINS` **before any rev B board is connected**: GPIO18 and GPIO19 are
+     driven inputs on rev B, and the harness would drive against them.
+   - Update the pin map, then tell wl-phantom and wl-xpreproc.
+3. **The Booth page's side of the box**, asked by wl-xcon on 2026-12-19: `GET /status`,
+   `POST /hub/thresholds`, a trace stream, and the flash-check edges. To be designed with the user. One status
+   shape should serve this and item 2.
+
+## Owed to other repositories
+
+- **wl-xhub:** read `golden/link-v1.2/` and confirm or correct the readings its `docs/asks/wl-sync.md` lists
+  (asks 1 to 4 and 6). The set stays provisional until then.
+- **wl-juicer:** a last read of `docs/fiber-interface-draft.md` as it now stands. It awaits its peers' review.
+- **wl-pcbr:** the six-layer exporter fix and the quote-aware `kicad_sch` fix (`c723ac2`).
+- **wl-shook, wl-juicer:** the `kicad_sch` fix, once it is on `origin/main` (`wlo forks --of wl-sync`).
+
+## At close-out
+
+- The rename to wl-xsync, in the order agreed with wl-orchestrator, after this branch merges.
+- The box's own rename, which the user approves and runs.
+- `wl.yaml`: declare `hub-link-format` under `consumes` when the firmware implements it.
+
+## Separate from rev B
+
+- Bench day for the recorder: `next-session.md`, Step B.
+- Clock sync over PTP: check the figures noted from satpulse.net at their source before using them.
