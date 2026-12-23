@@ -61,13 +61,17 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
 
 ## At close-out
 
-- The rename to wl-xsync, in the order agreed with wl-orchestrator, after this branch merges.
-- Then wl-phantom to wl-xphantom, planned together with ours so that wl-phantom is touched once (relayed by
-  wl-orchestrator, 2026-12-23; confirm with the user before starting). Also coming: wl-juicer to wl-xjuicer.
-  Our files name them.
+- The rename to **wl-xtick** (the user, 2026-12-23; it was to be wl-xsync), in the order agreed with wl-orchestrator, after
+  this branch merges. Its plan: wl-orchestrator `docs/renames.md`. Before starting, list what must not change: the
+  barcode, the codec, the log format, and any name written into recordings.
+- The board prints "wl-xtick breakout" (the user, 2026-12-23). The caption changes with the next placement
+  (`hardware/gen/gen_breakout_pcb.py`, `CAPTION`), the enclosure's titles with Task 16. Both before the order.
+- Then wl-phantom to **wl-xghost** right after it, planned together so that wl-phantom is touched once (relayed by
+  wl-orchestrator, 2026-12-23; confirm with the user before starting). Also changing: wl-xshook to wl-xtilt, wl-xhub to
+  wl-xmultitap, wl-juicer to wl-xreward, wl-xpreproc to wl-xsavefile (last). Our files name them.
 - wl-touchtrain is already wl-xarcade (its 41cc115, 2026-12-23). Update our undated mentions (`git grep wl-touchtrain`).
   Its kiosk design keeps its old file name, so citations of that path stay.
-- wl-shook is already wl-xshook (its merge 73cbfa3, 2026-12-23). Update our undated mentions: `wl.yaml`, the bake-off's
+- wl-shook became wl-xshook (its merge 73cbfa3, 2026-12-23), next wl-xtilt. Update our undated mentions: `wl.yaml`, the bake-off's
   `stage_ni.py`, `hardware/gen/route/`, its tests, and whatever else `git grep wl-shook` finds. Its
   `gen_wl_shook_*.py` became `gen_wl_xshook_*.py`; `shook_router.py` and `hardware/shook/` kept their names.
 - The box's own rename, which the user approves and runs.
