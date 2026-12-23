@@ -31,8 +31,18 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
      (wl-xcon, 2026-12-23).
      - The board's schematic now prevents two causes of extra doses (the user, 2026-12-23; ruling 192): a lockout, so
        that a rail dip cannot send a command twice, and a manual button that works only while the witness is lit.
-       **The software comparison stays:** the lockout does not cover a +5V collapse faster than 200 V/ms, and a dead
-       lockout is silent.
+       Ruling 193 (the same day) adds a second lockout, a second lit timer, a dark timer and a button that a noisy wire
+       cannot press. **The software comparison stays:** the user accepted three residuals by name (193 (f)), and a dead
+       guard is silent until the alarm lines are read.
+     - **Two checks that only software can make** (wl-juicer, 2026-12-23): a command with no dark on GPIO18 after it, and
+       GPIO18 lit while the Juicer's status says disarmed. The second is the only sign of a witness line stuck low; the
+       Juicer would then save each press, up to 15, and give them all at the re-arm (193 (g)). GPIO18 is not captured yet.
+   - **The reward path's four alarm lines** (ruling 193 (h)), in U78's firmware, reported over I2C. Nothing reads them today.
+     - Pins 40 to 43 are `MCU_LIT`, `MCU_LIT2`, `MCU_SEQ` and `MCU_LOCK`. **Read them with the ADC, the input buffer off:** the RP2350's
+       erratum E9 can hold a digital input near 2.2 V unless 8.2k or less pulls it down, and here it is 47k.
+     - The first two differ for over about 0.7 s: one lit timer has failed. `MCU_SEQ` has SEQ_RUN at one step and DARK_LONG
+       at the other: a sequence open past 30 s, or no DARK_LONG after 3 s without light, is a fault.
+     - Read `MCU_LOCK` **before the enable first releases** after power-up. A lockout stuck high shows only then.
      - One press of the button gives 1 to 8 doses, set by a dial on the box (4 as shipped). The comparison has to
        expect these: wl-xcon did not command them.
    - Report each manual button command to wl-xcon as its own event (wl-juicer, 2026-12-23): it delays wl-xcon's own
@@ -72,7 +82,8 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
 - **Board assembly** (the user, 2026-12-23): PCBWay makes 5 and assembles 1; two more are assembled once that one passes.
 - **No NI card is ordered** (the owner, relayed by wl-xcon). The 2026-08-13 plan's Task 1 Step 1 is still open.
 - **The task PC's card is the PCIe-6353 (781049-01), in all three rigs** (the owner, 2026-12-23, relayed by wl-xcon). It
-  replaces the PCIe-6343; the recording card stays the PXIe-6353. **No board change.** NI 370784K-01's Figures A-5 and A-18
+  replaces the PCIe-6343; the recording card stays the PXIe-6353. **No board change;** the parameters, tests, generators
+  and sheet notes name it since Task 5h. NI 370784K-01's Figures A-5 and A-18
   differ only at pin 20 of each connector (NC on the 6343, APFI 0 and 1 on the 6353), which `J2` and `J3` leave open.
 - **No margin gets worse.** The PXIe versions' specifications of 2026-01-12 and the PCIe-6353's own (NI, 2024-04-25, in
   the prefab folder) agree on every figure below.
@@ -89,8 +100,6 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
   a 450 mm opening. The 480 is an estimate: about 250 mm of box, 150 for the NI side and 80 for the fiber side.
 - **The NI cables are 2 m** (192061-02; the owner, relayed by wl-xcon). Measure the route from each computer's card up to the
   top of the rack, bends included, before they are ordered. It depends on where the computers sit in the rack.
-- **Owed:** `hardware/datasheet-params.toml` ([task_pc_input_pulldown], [lever_button], [audio_adc]), its tests, the
-  generators' comments and the sheet notes still name the 6343. They change with the next schematic step (Task 5h step 3).
 
 ## At close-out
 
@@ -113,14 +122,27 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
 ## Separate from rev B
 
 - Bench day for the recorder: `next-session.md`, Step B.
-- First board, reward path (ruling 192, `hardware/gen/reward_path_model.py`; in the schematic, not yet placed). These failures are
-  silent in normal use, so only a check finds them:
-  - Measure both button timers against their limits: the CD4541B's datasheet gives no tolerance.
-    The step timer must stay under 3.4 s, wl-juicer's hard ceiling: past it, a disarm and re-arm could pass as a dose.
-  - Press while the Juicer is disarmed, then re-arm: no dose may come. A stuck "ready" signal would queue every press.
-  - Press at 4, disarm during the first dose, re-arm: at most one dose may follow. A dead step timer gives more.
+- First board, reward path (rulings 192 and 193, `hardware/gen/reward_path_model.py`; in the schematic, not yet placed). These
+  failures are silent in normal use, so only a check finds them:
+  - **Hold each button and each remote down, twice. On every new board, and again whenever a button or a remote is
+    replaced or rewired.** Dial at 2, the Juicer armed and disconnected from the animal. Hold the button 5 s, let go, wait, and do it again.
+    Both times two doses must start within about 0.1 s, while it is held, and none may come when it is let go.
+    - Doses when it is let go: its NO and NC wires are exchanged. **Do not use the box:** a loose wire can then give
+      doses with nobody pressing (14 to 18 in 18 s at dial 2, simulated). It gives the right number per press, so counting doses does not find it.
+    - Works on the first hold and not on the second: NO and common are exchanged, or the cap on `J5`'s second port is missing.
+    - Nothing at all: another wrong order. One of them, NO on ground with NC on the common's hole, is as unsafe as the
+      first case. Rewire it; do not leave it as "just dead".
+  - **Dip each rail and see both lockouts clear.** Hold `RWD_CMD` high, take one rail 0.5 V under its trip for 1 ms and
+    back, and see `RWD_LOCK_Q` and `RWD_LOCK2_Q` both low and no light. Do +5V, +5V_FIB and +3V3. A lost clear defeats both
+    lockouts, and no alarm shows it. A dead +5V trip, or U105 dead, still passes: each hides the other.
+  - Measure the three CD4541B timers (U123, U124, U129) and the second lit timer against ruling 193 (d): the CD4541B's
+    datasheet gives no tolerance. The step timer must stay under 3.4 s, wl-juicer's hard ceiling: past it, a disarm and
+    re-arm could pass as a dose.
+  - Press while the Juicer is disarmed, then re-arm: no dose may come. A witness line stuck low would queue every press.
+  - Press at 4, disarm during the first dose, re-arm: at most one dose may follow. A dead step timer and a dead dark timer together give more.
   - Check each of the two dose limits alone, at its test point: `TP25` (`SEQ_DONE`) and `TP26` (`BGT_LEFT`).
-  - Hold a reward command, dip +5V, and see that the light does not come back.
+  - **Before the order:** read the maker's drawing for `C295` (KYOCERA AVX, cb-petht.pdf). Its land in our library is an
+    estimate, and two sellers give different heights, 4.50 and 5.7 mm.
 - First rig, `J45`'s cable (ruling 178; asked by wl-xcon, 2026-12-23): measure how much the digital lines disturb the lever
   and the button (AI16, AI17) inside the shared SHC68-68-EPM. Record both with the digital lines idle, then with event
   codes and barcodes running. Nothing we have read gives this figure. wl-xcon looks at the lever's noise from its side.
