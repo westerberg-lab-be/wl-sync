@@ -62,8 +62,10 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
 
 - The rename to wl-xsync, in the order agreed with wl-orchestrator, after this branch merges.
 - Then wl-phantom to wl-xphantom, planned together with ours so that wl-phantom is touched once (relayed by
-  wl-orchestrator, 2026-12-23; confirm with the user before starting). Also coming: wl-juicer to wl-xjuicer,
-  wl-touchtrain to wl-xarcade. Our files name them.
+  wl-orchestrator, 2026-12-23; confirm with the user before starting). Also coming: wl-juicer to wl-xjuicer.
+  Our files name them.
+- wl-touchtrain is already wl-xarcade (its 41cc115, 2026-12-23). Update our undated mentions (`git grep wl-touchtrain`).
+  Its kiosk design keeps its old file name, so citations of that path stay.
 - wl-shook is already wl-xshook (its merge 73cbfa3, 2026-12-23). Update our undated mentions: `wl.yaml`, the bake-off's
   `stage_ni.py`, `hardware/gen/route/`, its tests, and whatever else `git grep wl-shook` finds. Its
   `gen_wl_shook_*.py` became `gen_wl_xshook_*.py`; `shook_router.py` and `hardware/shook/` kept their names.
@@ -88,6 +90,7 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
   - About 265 ns of ingress delay is not compensated; PPS timestamps are polled every 0.25 s; the clock does not run
     without a network carrier; our note also says "ptp_minor_version 0", without the reason.
   - `SYNC_OUT` only, and the IO Board's silkscreen says pin 9 for what is pin 6.
+- The boxes' addresses on the isolated lab network are not assigned yet. Do not pick one: `wlo learn network`.
 - Lab time on the box, agreed on paper with wl-time (2026-12-23; nothing built or measured, and any change to the box
   is the user's to approve):
   - The barcode and systemd-timesyncd stay, with the lab clock as the only NTP source. `ptp4l` sets only the network
