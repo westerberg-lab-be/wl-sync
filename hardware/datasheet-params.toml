@@ -1992,10 +1992,10 @@ i_leak_worst_ua = 11.0        # STIM_TRIG_CLAMP: 5 + 4 x 1 + 2. Other nodes: 5 +
 v_low_worst_v = 0.52          # 11 uA x 47k = 0.517 V (other nodes 0.42 V), under V_IL 0.8 V by 0.28 V
 v_low_worst_at_100k_v = 1.1   # 11 uA x 100k -- the rejected first value, over V_IL
 r_max_for_v_il_kohm = 72.7    # 0.8 V / 11 uA; 47k leaves 35% margin on resistance
-# HIGH SIDE: task PC (NI PCIe-6343, P0 lines) driving high through the 100 ohm series R.
-task_pc_document = "NI PXIe-6343 Specifications, 2026-01-12 (sha256 9c594e57529f1265c630eb38711a472b9cc6b3971b31680a5bf22786ad8787b3)"
-task_pc_v_oh_worst_v = 4.25   # p.16 Figure 2, P0 IOH vs VOH, worst curve (55 C, Vdd 4.5 V), read at IOH = -5 mA
-task_pc_own_pulldown_min_kohm = 20.0  # p.15: DIO pull-down 50k typical, 20k minimum, on the task PC's side
+# HIGH SIDE: task PC (NI PCIe-6353 since 2026-12-23, before it a PCIe-6343; P0 lines) driving high through the 100 ohm series R.
+task_pc_document = "NI PCIe-6353 and USB-6353 Specifications, 2024-04-25 (sha256 37fd5967854e18370adc88f9e92d0aad95ba69fa43ef1941313367379a549bf9)"
+task_pc_v_oh_worst_v = 4.25   # p.16 Figure 5, P0 IOH vs VOH, worst curve (55 C, Vdd 4.5 V): about 4.3 V at IOH = -5 mA, taken as 4.25
+task_pc_own_pulldown_min_kohm = 20.0  # p.13: DIO pull-down 50k typical, 20k minimum, on the task PC's side
 i_source_worst_ma = 0.31      # 4.25/47k + 11 uA (node) + 4.25/20k (NI's own pull-down) = 0.09 + 0.01 + 0.21
 v_high_worst_v = 4.24         # 4.25 V - (0.10 mA through the 100 ohm series R = 10 mV)
 v_high_margin_v = 2.24        # over V_IH 2.0 V on both buffer families
@@ -2011,10 +2011,9 @@ and the 100 ohm series resistor drops 10 mV. The buffers see about 4.2 V against
 No E96 fallback was needed.
 
 WHAT THE DOCUMENTS DO NOT GIVE. NI publishes VOH for X Series P0 only as a curve, not a
-tabulated minimum; the value above is read off Figure 2 at a load fifty times the real one,
-so it is conservative. The document is the PXIe-6343 specification: the PCIe-6343 page on
-ni.com serves no text to a script, and the two cards are the same X Series 6343 device on
-different buses. The BAT54S leakage is the 25 C figure at 25 V reverse bias; at 5 V it is
+tabulated minimum; the value above is read off Figure 5 at a load fifty times the real one,
+so it is conservative. The document is the card's own, the PCIe-6353's (until 2026-12-23 the PXIe-6343's
+stood in for a PCIe-6343; both give the same figures here). The BAT54S leakage is the 25 C figure at 25 V reverse bias; at 5 V it is
 lower, at 55 C higher, and at 2 uA of 11 it is not the term that binds."""
 
 [reward_witness_pullup]
@@ -2855,29 +2854,28 @@ guard_v = 0.25                   # [engineering judgment]: every worst-case wind
 not_measured_max_v = -4.90       # [hub_dac] threshold_v: the sentinel also reads as every hub channel's
 board_off_max_v = 0.7            # [engineering judgment]: an unpowered OPA4192's output, one diode drop
 engine_samples_to_accept = 2
-# The task PC's reader: the PCIe-6343, ruled by the PXIe-6343 specification in prefab, a stand-in
-# [engineering judgment]: the same X Series analog front end is taken to hold, and no PCIe-6343
-# sheet is in prefab (NI_PXIe-6343_specs_2026-01-12.pdf, sha256 9c594e57...87b3), p.11 Table 3 at
-# +-5 V, and its equation with [ni_x_ai]'s temperatures (1 C from internal, 10 C from external
-# calibration). One reading: 5 V x (72 + 7.3 x 1 + 5 x 10) ppm + 5 V x (13 + 23 x 1 + 60) ppm
-# + 3 x 135 uV = 1,531.5 uV (Table 3's 1,130 uV averages 10,000 readings).
+# The task PC's reader: the PCIe-6353 (the user, 2026-12-23; a PCIe-6343 before it), by its own
+# specification of 2024-04-25 (prefab ni-pcie-6353, sha256 37fd5967...9bf9), p.6 Table 1 at
+# +-5 V, and p.7's equation with [ni_x_ai]'s temperatures (1 C from internal, 10 C from external
+# calibration). One reading: 5 V x (55 + 13 x 1 + 1 x 10) ppm + 5 V x (13 + 21 x 1 + 46) ppm
+# + 3 x 137 uV = 1,201 uV (Table 1's 800 uV averages 10,000 readings; 1,531.5 uV with the PCIe-6343).
 # CONFIGURATION OBLIGATION (task PC, fix round 1): AI6 and AI9 are read on the +-5 V range. At
-# +-10 V (Table 3: 65 ppm, 13 ppm, 23 ppm/C, 270 uV) one reading is 10 V x (65 + 7.3 + 50) ppm +
-# 10 V x (13 + 23 + 60) ppm + 3 x 270 uV = 2,993 uV, about 1.5 mV wider a side: the windows still
+# +-10 V (Table 1: 48 ppm, 13 ppm, 21 ppm/C, 281 uV) one reading is 10 V x (48 + 13 + 10) ppm +
+# 10 V x (13 + 21 + 46) ppm + 3 x 281 uV = 2,353 uV, about 1.2 mV wider a side: the windows still
 # clear their thresholds by more than guard_v, so the wrong range degrades but does not fail.
-tpc_residual_gain_error_ppm_5v = 72.0
+tpc_residual_gain_error_ppm_5v = 55.0
 tpc_residual_offset_error_ppm_5v = 13.0
-tpc_offset_tempco_ppm_per_c_5v = 23.0
-tpc_random_noise_uvrms_5v = 135.0
-tpc_gain_tempco_ppm_per_c = 7.3
-tpc_reference_tempco_ppm_per_c = 5.0
-tpc_inl_error_ppm = 60.0
-tpc_accuracy_fs_uv_5v = 1130.0
-tpc_accuracy_single_reading_uv_5v = 1531.5
+tpc_offset_tempco_ppm_per_c_5v = 21.0
+tpc_random_noise_uvrms_5v = 137.0
+tpc_gain_tempco_ppm_per_c = 13.0
+tpc_reference_tempco_ppm_per_c = 1.0
+tpc_inl_error_ppm = 46.0
+tpc_accuracy_fs_uv_5v = 800.0
+tpc_accuracy_single_reading_uv_5v = 1201.0
 # Worst-case readings, V: [released low, released high, pressed low, pressed high, sentinel's least
 # negative], at J45 (ni_*) and J2 (tpc_*): the DAC's error, the path's gain and offset, the reader.
 ni_windows_v = [1.988, 2.012, 4.488, 4.512, -4.954]
-tpc_windows_v = [1.987, 2.013, 4.487, 4.513, -4.954]
+tpc_windows_v = [1.988, 2.012, 4.488, 4.512, -4.954]    # a third of a millivolt narrower a side than with the PCIe-6343
 # A pressed -> not-measured edge (the linear interpolator's mid-point -0.25 V, then -5.0 V, through
 # the Sallen-Key at its slow corner) spends this long between the thresholds: under one sample at
 # 50 kS/s (20.0 us, ruling 180; was 60 kS/s, 16.7 us), so two samples never both read released.
@@ -2913,8 +2911,8 @@ aa_filter = "100 ohm and 0.01 uF to 1 kohm and 1000 pF (p.21, 10.1.3)"
 aa_r_ohms = 1000.0
 aa_c_nf = 1.0
 vref_caps = "0.1 uF + 10 uF to AGND (p.21, 10.1.4)"
-# The source: the task PC's NI PCIe-6343 AO 0/1, +-10 V, 0.2 ohm (NI PXIe-6343 specifications
-# p.13, Output range and Output impedance; [task_pc_input_pulldown]'s document).
+# The source: the task PC's NI PCIe-6353 AO 0/1, +-10 V, 0.2 ohm (its specification
+# of 2024-04-25, Analog Output: Output range and Output impedance; [task_pc_input_pulldown]'s document).
 ao_range_v = 10.0
 ao_output_impedance_ohm = 0.2
 # Back-drive with +5V_FIB off (Task 6, ruling 161): U83 is on +-12V and stays live, so it drives

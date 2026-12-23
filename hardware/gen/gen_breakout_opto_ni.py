@@ -152,8 +152,8 @@ appears nowhere in the document, only "PCIe-6353"/"PCIe/PXIe-6363" -- the manual
 devices sharing one physical connector pinout under one figure, exactly as Task 10b's own
 analog-ni.kicad_sch already found and documented for Connector 0). Read directly off Figure
 A-18's own Connector 1 table (NOT reused/copied from Task 8's Connector 1 table without
-re-deriving it -- Task 8's task-PC card is a DIFFERENT physical part, PCIe-6343, Figure
-A-5): every one of the 24 P0.x pins below, independently re-derived from Figure A-18's own
+re-deriving it -- Task 8's task-PC card was a DIFFERENT physical part, PCIe-6343, Figure
+A-5, until 2026-12-23; it is a PCIe-6353 now): every one of the 24 P0.x pins below, independently re-derived from Figure A-18's own
 text, turns out to be BYTE-FOR-BYTE IDENTICAL to Task 8's own Figure-A-5-sourced Connector 1
 table -- confirmed by direct comparison, not assumed from "the X Series shares one connector
 pinout" alone. Task 8's own 12 D-GND positions and 2 own "+5V" positions (this sheet's own

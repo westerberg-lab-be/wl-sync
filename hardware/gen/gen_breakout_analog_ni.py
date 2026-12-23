@@ -55,7 +55,8 @@ describes ("parsed the Figure A-5 table twice independently... confirmed the two
 agreed on every single pin... before using either").
 
 **Worth recording plainly: the recording NI is a PXIe-6353, not a PCIe-6323/6343** (spec
-Sec.9.3, "Recording: PXIe-6353. Task PC: PCIe-6343"), so Figure A-5 is not literally that
+Sec.9.3, "Recording: PXIe-6353. Task PC: PCIe-6343"; the task PC's is a PCIe-6353 since
+2026-12-23), so Figure A-5 is not literally that
 card's own named figure. Checked directly against the full manual text (grepped for every
 "6353"/"6363"/"PXIe-6353" occurrence): the manual's own Appendix A has a SEPARATE figure for
 this device family, Figure A-18 "NI PCIe-6353 and NI PCIe/PXIe-6363 Pinout" -- and the string
@@ -596,10 +597,9 @@ def build() -> tuple[Sch, dict]:
 
     for line_idx, line in enumerate([
         "Physical MDR68 pins (recording NI Connector 0, AI0-AI15 + AISENSE): sourced from",
-        "NI's X Series User Manual (370784K-01), Figure A-5 'NI PCIe-6323/6343 Pinout' --",
-        "the SAME figure Task 8 already used for the task PC's own Connector 0 (this",
-        "task's own brief). Cross-checked directly against Figure A-18 'NI PCIe-6353 and",
-        "NI PCIe/PXIe-6363 Pinout' (the recording card's own family, spec Sec.9.3): BOTH",
+        "NI's X Series User Manual (370784K-01), Figure A-5, and checked against Figure",
+        "A-18 'NI PCIe-6353 and NI PCIe/PXIe-6363 Pinout', the family of both cards (the",
+        "recording PXIe-6353 and, since 2026-12-23, the task PC's PCIe-6353). BOTH",
         "figures give the IDENTICAL AI0-15/AISENSE pin table -- see this generator's own",
         "module docstring for the full retrieval/cross-check method. NOT sequential:",
         "AI0=68 AI1=33 AI2=65 AI3=30 AI4=28 AI5=60 AI6=25 AI7=57 AI8=34 AI9=66 AI10=31",

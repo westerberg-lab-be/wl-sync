@@ -637,7 +637,7 @@ def _place_rwd_dlvr_level_shift(sch, refs):
     # pin 38. A DEPARTURE FROM SPEC Sec.7.1's TABLE, stated rather than absorbed: that
     # table gives "Pi (3.3 V) -> 5 V equipment" to an HCT541 at 5 V, and this drives the
     # task PC from a 3.3 V LVC541. It holds because the destination is a TTL input --
-    # the 6343's V_IH is 2.2 V (spec 377873B-01), 1.1 V under this output's high -- and
+    # the PCIe-6353's V_IH is 2.2 V (its specification of 2024-04-25, p.15), 1.1 V under this output's high -- and
     # because this is the only free buffer channel on the board.
     # Channels 2-5 (rev B three-sided Task 5, ruling 160): the fiber PD edges and frame times.
     # PD1_LIT/PD2_LIT come from booth-fiber's SN74AHCT540 (HIGH = light), so PD*_COMP keeps

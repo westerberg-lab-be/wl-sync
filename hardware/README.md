@@ -211,7 +211,7 @@ now stated explicitly on-sheet, and the checker asserts the OR's two inputs are
 same-polarity. (2) Connector 1's physical MDR68 pin assignment was this sheet's own
 sequential guess; it is now sourced from NI's own "X Series User Manual" (National
 Instruments 370784K-01, May 2019), Figure A-5 "NI PCIe-6323/6343 Pinout" — the task PC's
-own card — for every P0.x and D GND position. (3) Connector 0's 9 task-PC analog channels
+own card then (since 2026-12-23 it is a **PCIe-6353**, Figure A-18, the same but for pin 20, left open) — for every P0.x and D GND position. (3) Connector 0's 9 task-PC analog channels
 (`A_EYE_LX_TPC` etc., plan.md's own net-naming table) and its AISENSE-to-AGND tie are now
 wired on this sheet (the same physical-pin source above), since only the file that places
 a symbol can label its pins and Task 10 does not exist yet. See `task-8-report.md`'s own
@@ -955,7 +955,7 @@ Figure A-18** ("NI PCIe-6353 and NI PCIe/PXIe-6363 Pinout" — the recording NI'
 family; "PXIe-6353" itself appears nowhere in the manual, only "PCIe-6353"/"PCIe/PXIe-6363",
 which share one connector-pinout figure), fetched directly from NI's own documentation host
 and independently re-derived rather than reused unchecked from Task 8's own Connector 1
-table (a *different* physical card, PCIe-6343, Figure A-5) — found, on comparison, to be
+table (then a *different* physical card, PCIe-6343, Figure A-5; a PCIe-6353 since 2026-12-23) — found, on comparison, to be
 byte-for-byte identical on all 24 P0.x positions, all 12 D GND positions, and both `+5V`
 positions. **Power for the NI-side output stage is `NI_5V`/`NI_GND`, taken directly off
 Connector 1's own `+5V` (pins 8, 14) and D GND (12 pins)** — switcher-free, already

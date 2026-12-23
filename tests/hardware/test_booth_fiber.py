@@ -4342,8 +4342,8 @@ def test_lever_button_paths_fire_on_the_differential_partner(nets, values, param
 
 def _reader_accuracy_v(params, reader: str) -> float:
     """One reading's worst error at +-5 V: the recording NI (PXIe-6353, [ni_x_ai]) or the task
-    PC (PCIe-6343, [lever_button] tpc_accuracy_single_reading_uv_5v, recomputed here from the
-    PXIe-6343 specification's Table 3, p.11, the same equation as `_ni_single_reading_uv`)."""
+    PC (PCIe-6353, [lever_button] tpc_accuracy_single_reading_uv_5v, recomputed here from the
+    PCIe-6353 specification's Table 1, p.6, the same equation as `_ni_single_reading_uv`)."""
     if reader == "J45":
         return _ni_single_reading_uv(params["ni_x_ai"]) * 1e-6
     lb = params["lever_button"]
@@ -4351,7 +4351,7 @@ def _reader_accuracy_v(params, reader: str) -> float:
     gain = lb["tpc_residual_gain_error_ppm_5v"] + lb["tpc_gain_tempco_ppm_per_c"] * 1 + lb["tpc_reference_tempco_ppm_per_c"] * 10
     offset = lb["tpc_residual_offset_error_ppm_5v"] + lb["tpc_offset_tempco_ppm_per_c_5v"] * 1 + lb["tpc_inl_error_ppm"]
     averaged = fs * (gain + offset) * 1e-6 + 3 * lb["tpc_random_noise_uvrms_5v"] / 100
-    assert abs(averaged - lb["tpc_accuracy_fs_uv_5v"]) < 10, f"{averaged:.0f} uV against Table 3's {lb['tpc_accuracy_fs_uv_5v']:g}"
+    assert abs(averaged - lb["tpc_accuracy_fs_uv_5v"]) < 10, f"{averaged:.0f} uV against Table 1's {lb['tpc_accuracy_fs_uv_5v']:g}"
     single = fs * (gain + offset) * 1e-6 + 3 * lb["tpc_random_noise_uvrms_5v"]
     assert single == pytest.approx(lb["tpc_accuracy_single_reading_uv_5v"], abs=0.5)
     return single * 1e-6

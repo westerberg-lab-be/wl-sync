@@ -29,8 +29,10 @@ Four stages, matching the brief's own step numbering:
      line on Connector 1, and to each AI channel + AISENSE on Connector 0, is now SOURCED
      -- NI's own "X Series User Manual: NI 632x/634x/635x/636x/637x/638x/639x Devices"
      (National Instruments part number 370784K-01, May 2019 edition, ni.com/manuals),
-     Figure A-5 "NI PCIe-6323/6343 Pinout" -- the task PC's own card, named explicitly,
-     not inferred from a similar model. This SHEET'S pre-fix-round-1 self, and every
+     Figure A-5 "NI PCIe-6323/6343 Pinout" -- the task PC's own card then. Since 2026-12-23
+     the card is the PCIe-6353 (Figure A-18, "NI PCIe-6353 ... Pinout"), whose sockets differ
+     only at pin 20 of each (APFI 0, APFI 1; open here): checked pin by pin against the
+     PCIe-6353's own specification, Figure 9. This SHEET'S pre-fix-round-1 self, and every
      generator/checker constant below that used to read "sequential (this board's own
      choice)", instead now reads MDR1_PIN_BY_P0/MDR1_DGND_PINS/MDR0_AI_PIN/
      MDR0_AISENSE_PIN, transcribed verbatim from that figure (see those constants' own
@@ -265,9 +267,9 @@ assert len(CONTRACT_NETS) == 16 + 1 + 16 + 1 + 16 + 1 + 6 + 4 + 4 + 1 + 1 + 1 + 
 # round 1" section documents full retrieval/verification method) -- NOT this sheet's own
 # sequential guess, which is what fix round 1 replaces. Source: National Instruments, "X
 # Series User Manual: NI 632x/634x/635x/636x/637x/638x/639x Devices", part number
-# 370784K-01 (May 2019 edition, ni.com/manuals), Figure A-5 "NI PCIe-6323/6343 Pinout" --
-# the task PC's own card (PCIe-6343), named explicitly in that figure's own title, not
-# inferred from a similar model. Every value below is transcribed verbatim from that
+# 370784K-01 (May 2019 edition, ni.com/manuals), Figure A-5 "NI PCIe-6323/6343 Pinout".
+# The task PC's card is the PCIe-6353 since 2026-12-23: Figure A-18, the same as A-5 but for
+# pin 20 of each connector, which this board leaves open. Every value below is transcribed verbatim from that
 # figure's own two 68-pin tables (Connector 0 = "(AI 0-15)", Connector 1 = "(AI 16-31)"),
 # cross-checked by two independent parses of the source PDF's extracted text (one by hand,
 # one script-driven) that agreed exactly before either was used here.
@@ -1171,8 +1173,8 @@ def _place_connector0(sch, refs):
         "(fix round 1, finding 3); Task 10 drives these SAME contract net names from its",
         "own front-end/buffer outputs (plan.md Task 10 Step 3) -- no buffer/series-R/",
         "clamp circuitry lives on THIS sheet, only the labelled connection point does.",
-        "Physical pins sourced from NI's X Series User Manual (370784K-01), Figure A-5",
-        "\"NI PCIe-6323/6343 Pinout\", same source as Connector 1 below -- see this",
+        "Physical pins sourced from NI's X Series User Manual (370784K-01), Figure A-18",
+        "(the PCIe-6353), same source as Connector 1 below -- see this",
         "generator's own MDR0_AI_PIN/MDR0_AISENSE_PIN and task-8-report.md \"Fix round 1\".",
         "AI0=pin68=A_EYE_LX_TPC  AI1=pin33=A_EYE_LY_TPC  AI2=pin65=A_EYE_RX_TPC",
         "AI3=pin30=A_EYE_RY_TPC  AI4=pin28=A_JOY_X_TPC   AI5=pin60=A_JOY_Y_TPC",
@@ -1203,8 +1205,8 @@ def _place_connector1(sch, refs):
     bit to the wrong DAQ line, and it would pass ERC, pass the channel-walk checker, and
     fail only on a bench." NI's own device pinout DOES exist and does fix this: "X Series
     User Manual: NI 632x/634x/635x/636x/637x/638x/639x Devices" (National Instruments
-    370784K-01, May 2019, ni.com/manuals), Figure A-5 "NI PCIe-6323/6343 Pinout" -- naming
-    the task PC's own card (PCIe-6343) explicitly. Every P0.x position and every D GND
+    370784K-01, May 2019, ni.com/manuals), Figure A-5 "NI PCIe-6323/6343 Pinout",
+    the task PC's card until 2026-12-23; for its PCIe-6353, Figure A-18, the same here. Every P0.x position and every D GND
     position below (MDR1_PIN_BY_P0/MDR1_DGND_PINS, module-level above) is transcribed
     verbatim from that figure, cross-checked by two independent parses of the source
     PDF's own extracted text that agreed exactly -- see task-8-report.md's "Fix round 1"
@@ -1221,7 +1223,7 @@ def _place_connector1(sch, refs):
     used = set()
     for line_idx, line in enumerate([
         "Connector 0/Connector 1 split confirmed from NI's own device specifications",
-        "(PCIe-6343 task-PC card; identical to the 6353/6363 on every axis used here,",
+        "(PCIe-6353 task-PC card, NI 370784K-01 Figure A-18; pin 20, APFI, is open;",
         "spec Sec.9.3): Connector 0 = AI0-15 + P0.0-7 + P1.0-7 (analog+AISENSE).",
         "Connector 1 = AI16-31 + P0.8-31, NO PFI (digital). See spec Sec.9.2, closed",
         "2026-08-13 (formerly open item 3).",
@@ -1229,8 +1231,8 @@ def _place_connector1(sch, refs):
         "the 24 available on P0.8-31. Event data bits occupy P0.8-P0.23, NOT P0.0-",
         "P0.15 -- MonkeyLogic must be configured for this non-zero-based line range.",
         "Physical MDR68 pin per P0.x line is SOURCED (fix round 1, finding 2), not",
-        "sequential -- NI's own X Series User Manual (370784K-01), Figure A-5 \"NI",
-        "PCIe-6323/6343 Pinout\": P0.8=pin52 P0.9=pin17 P0.10=pin49 P0.11=pin47",
+        "sequential -- NI's own X Series User Manual (370784K-01), Figure A-18",
+        "(NI PCIe-6353): P0.8=pin52 P0.9=pin17 P0.10=pin49 P0.11=pin47",
         "P0.12=pin19 P0.13=pin51 P0.14=pin16 P0.15=pin48 P0.16=pin11 P0.17=pin10",
         "P0.18=pin43 P0.19=pin42 P0.20=pin41 P0.21=pin6 P0.22=pin5 P0.23=pin38",
         "P0.24=pin37(STROBE) P0.25=pin3(RWD_CMD) P0.26=pin45(STIM_TRIG)",

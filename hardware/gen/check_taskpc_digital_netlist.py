@@ -135,7 +135,7 @@ assert len(CONTRACT_NETS) == 77  # rev B: 78 - the 3 *_INTAN_BUF legs U64 took w
 # Real physical MDR68 pin assignment -- redefined here from gen_breakout_taskpc_digital.py
 # (same discipline as CONTRACT_NETS above), sourced from NI's own "X Series User Manual:
 # NI 632x/634x/635x/636x/637x/638x/639x Devices" (370784K-01, May 2019, ni.com/manuals),
-# Figure A-5 "NI PCIe-6323/6343 Pinout" -- see that generator's own module-level comment
+# Figure A-5; the task PC's PCIe-6353 (since 2026-12-23) is Figure A-18, the same but for pin 20 -- see that generator's own module-level comment
 # and task-8-report.md's "Fix round 1" for the retrieval/cross-check method.
 MDR1_PIN_BY_P0 = {
     8: "52", 9: "17", 10: "49", 11: "47", 12: "19", 13: "51", 14: "16", 15: "48",
@@ -167,7 +167,7 @@ MDR0_AO_GND_PINS = ("54", "55")
 AO_GND_RECEIVER_PINS = {("R274", "1"), ("R275", "1")}
 # REV B THREE-SIDED, TASK 4 (ruling 159 (g)): the booth-fiber audio ADC's difference amplifiers
 # (U83) take 100k 0.1 % legs from each raw AO net and from AO_GND_TPC, a load of 100k + 13.3k on
-# a source of 0.2 ohm (NI 6343 spec p.13). Raw AO net -> its leg; the AO GND legs below.
+# a source of 0.2 ohm (NI PCIe-6353 specification, AO Output impedance). Raw AO net -> its leg; the AO GND legs below.
 AUDIO_ADC_AO_LEGS = {"AO_L_TPC": "R286", "AO_R_TPC": "R291"}
 AUDIO_ADC_GND_PINS = {("R288", "1"), ("R293", "1")}
 LINE_OUT_SERIES_VALUE = "1k"   # R221/R222: 100 ohm until fix round 1; see gen_breakout_taskpc_digital.py
