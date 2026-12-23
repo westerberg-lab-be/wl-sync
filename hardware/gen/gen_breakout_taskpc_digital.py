@@ -73,10 +73,10 @@ Four stages, matching the brief's own step numbering:
   4. Reward OR: RWD_CMD (already produced in stage 2, the LVC541 bank's own 3.3V output,
      ASSUMED active-HIGH -- idle-LOW, pulses HIGH on delivery, this design's other event
      lines' own convention; SN74LVC541APW does not invert) and a manual panel button
-     (RWD_BTN, its own 10k pull-up + 100nF debounce) combine in a 74HCT32 OR gate to
-     produce RWD_DLVR, which drives a reward-driver BNC (placeholder -- see
-     _place_reward_or()'s own docstring) and is available by name for Task 11's
-     NI/Intan optocouplers.
+     (RWD_BTN: R24, 49.9k, with C29 and C292, 1uF each) combine in a 74HCT32 OR gate to
+     produce RWD_DLVR. Since rev B Task 5g (ruling 192) the button reaches the gate through the
+     dose sequencer (SEQ_ICS), and RWD_DLVR reaches the reward's fiber transmitter through the
+     lockout, as RWD_DLVR_TX. RWD_DLVR itself is what the NI and the Pi record.
 
      FIX ROUND 1 (task-8-report.md, finding 1 -- CRITICAL): the debounce stage places a
      SINGLE 74HCT14 Schmitt inverter, not the task-8-brief.md-specified "Schmitt inverter
@@ -119,8 +119,8 @@ PANEL-INSTRUMENTATION TASK (2026-08-15) -- Changes A and B, both landing entirel
 sheet's own reward circuit (`_place_reward_or()`/`place_reward_oneshot()`):
 
   [Rev B three-sided Task 5g, 2026-12-23, ruling 192: the button now starts a sequence of 1 to 8
-  doses, each a 4.4 ms pulse, gated by the Juicer's witness; see REWARD_OR_UNITS and SEQ_ICS. What
-  follows is the first design.]
+  doses, each a short pulse, gated by the Juicer's witness; see REWARD_OR_UNITS and SEQ_ICS. Change A,
+  below, is the first design's record, and none of its values is on the board.]
 
   CHANGE A -- manual reward becomes a one-shot. One Nexperia 74HCT123D dual retriggerable
   monostable (place_reward_oneshot(), minted out of band as U69/R191/C149/C150) now sits
@@ -171,6 +171,7 @@ defaulting to a self-referential one.
 """
 from pathlib import Path
 
+import reward_path_model as rpm
 from kicad_sch import (
     Sch,
     find_max_refs,
@@ -334,6 +335,7 @@ FOOTPRINT_SOT23 = "Package_TO_SOT_SMD:SOT-23"  # BAT54S -- the real part, no sta
 FOOTPRINT_TESTPOINT_SMD = "TestPoint:TestPoint_Pad_D2.0mm"
 FOOTPRINT_R = "Resistor_SMD:R_0603_1608Metric"
 FOOTPRINT_C_SMALL = "Capacitor_SMD:C_0603_1608Metric"  # 100nF decoupling/debounce
+FOOTPRINT_C_0805 = "Capacitor_SMD:C_0805_2012Metric"    # C149: 22 nF C0G is not stocked in 0603 (ruling 192 (i))
 FOOTPRINT_MDR68 = "wl-sync:MDR68_Male_RightAngle"
 FOOTPRINT_HDR1X02 = "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical"
 # Panel-instrumentation task (2026-08-15) -- the three reward positions upgrade from
@@ -584,15 +586,15 @@ def place_octal_buffer(sch, libname, symname, value, x, y, rail, channels, refs,
 # ---------------------------------------------------------------------------
 # THE REWARD PATH (rev B three-sided Task 5g, ruling 192; simulated in reward_path_model.py, whose
 # netlist test_reward_path.py compares with this one, pin by pin). One press gives the dial's 1 to 8
-# doses, one per return of the Juicer's "armed" light, and after a power dip a command that was already
-# high is not passed on until it has gone low. Designators above the board's maxima (U119, R368, C281,
+# doses, each but the first waiting for the Juicer's "armed" light to return, and after a power dip a command
+# that was already high is not passed on: only the next rising edge is. Designators above the board's maxima (U119, R368, C281,
 # SW1, TP24), explicit, so no counter moves. R238, C163 and the net U69_RD are retired, never reused.
 #
 # Each table is unit -> {pin: net}; None is a no-connect.
 # ---------------------------------------------------------------------------
 REWARD_OR_UNITS = {                                                  # U12, SN74HCT32D
     1: {"1": "RWD_CMD", "2": "RWD_BTN_PULSE", "3": "RWD_DLVR"},      # the task PC's command never waits
-    2: {"4": "RWD_WIT_DARK", "5": "RWD_EN_BAD", "6": "SEQ_LIT_MR"},  # dark or disarmed: the lit timer restarts
+    2: {"4": "RWD_WIT_DARK", "5": "RWD_EN_BAD", "6": "SEQ_LIT_MR"},  # dark, or the enable not good: the lit timer restarts
     3: {"9": "RWD_BTN_PULSE", "10": "SEQ_RUN_N", "8": "SEQ_STEP_MR"},   # each dose restarts the step timer
     4: {"12": "SEQ_LIT_OK", "13": "SEQ_RUN", "11": "SEQ_D"},         # start only when armed; stay running once on
     5: {"14": "+5V", "7": "DGND"},
@@ -705,11 +707,12 @@ def place_debounce_inverter(sch, x, y, dy, refs):
 def place_reward_oneshot(sch, x, y, dy, r_x, c_x, ic_ref, r_ref, c_ref, cdec_ref, refs):
     """U69, a Nexperia 74HCT123D dual retriggerable monostable (REWARD_ONESHOT_UNITS).
 
-    SECTION A gives each dose of a sequence its pulse: 442k and 22 nF C0G, 0.45 x R x C = 4.4 ms (2.7 to
-    6.2 ms over K's assumed 0.30 to 0.60 and the parts' tolerances). Until Task 5g it was 1 uF and 199 ms,
-    fired by the button; the Juicer acts on the light's rising edge and needs 1 ms (its draft 6), and a
-    short pulse is over before a dose can be interrupted. It fires when SEQ_LIT_DLY rises: 10 us or so after the
-    lit timer passes, so U121 has counted that return and, at the last one, SEQ_DONE already holds A high.
+    SECTION A gives each dose of a sequence its pulse: 442k and 22 nF C0G, 0.45 x R x C (its limits:
+    rpm.corners()["pulse"]). Until Task 5g it was 1 uF and fired by the button; the Juicer acts on the light's
+    rising edge and needs 1 ms (its draft 6), and a short pulse is over before a dose can be interrupted. The
+    first pulse fires as RD-bar (SEQ_RUN) rises at the press. The others fire when SEQ_LIT_DLY rises, one R373,
+    C284 delay after the lit timer passes, so that U121 has counted that return and, at the last one, SEQ_DONE
+    already holds A high.
     RD-bar is SEQ_RUN, so nothing fires outside a sequence and the power-up trigger state (Nexperia
     12.2) is covered by the run flip-flop's clear; rev B's own RC on RD-bar (R238, C163) is retired.
 
@@ -728,7 +731,7 @@ def place_reward_oneshot(sch, x, y, dy, r_x, c_x, ic_ref, r_ref, c_ref, cdec_ref
         place_nets(sch, "74xx", "74HCT123", ic_ref, "74HCT123D", x, y + (unit - 1) * dy, nets, unit, FOOTPRINT_SOIC16,
                    {"Description": "Dual retriggerable monostable multivibrator with reset"} if unit == 1 else None)
     two_pin(sch, "Device", "R", "R", "442k", r_x, y, "+5V", "U69_RCEXT", footprint=FOOTPRINT_R, ref=r_ref)
-    two_pin(sch, "Device", "C", "C", "22nF C0G", c_x, y, "U69_RCEXT", "DGND", footprint=FOOTPRINT_C_SMALL, ref=c_ref)
+    two_pin(sch, "Device", "C", "C", "22nF C0G", c_x, y, "U69_RCEXT", "DGND", footprint=FOOTPRINT_C_0805, ref=c_ref)
     two_pin(sch, "Device", "C", "C", "100nF", x - DECOUPLE_DX, y + 2 * dy, "+5V", "DGND",
             footprint=FOOTPRINT_C_SMALL, ref=cdec_ref)
     refs["oneshot_u"] = ic_ref
@@ -763,24 +766,31 @@ def _place_reward_sequencer(sch, refs):
         sch.text(line, GRID(X_SEQ - 38.1), GRID(y + 25.4) + i * NOTE_DY)
 
 
+# Every time here is the model's own (rpm.limits), and test_reward_path.py reads them back from the sheet. One
+# fact to a line: KiCad does not keep the lines' order in the file.
 SEQ_NOTES = [
     "THE DOSE SEQUENCER AND THE LOCKOUT (Task 5g, ruling 192; simulated in hardware/gen/reward_path_model.py).",
     "",
-    "One press gives the dial's N doses (SW2: 1 to 8, shipped at 4). U120B (SEQ_RUN) starts at a press only while the",
-    "lit timer U123 says the witness has been lit, and the enable good, for long enough (33 to 49 ms or so).",
-    "Each return of the light fires U69A once (4.4 ms) and counts U121 up from 8 - N; at 8, SEQ_DONE ends the sequence.",
-    "THE SECOND LIMIT: U69B loads U125 with N at each press, U69A's pulses spend it, and U122D passes a pulse only while",
-    "BGT_LEFT is high. Either limit alone gives N, so no single failed counter, load or timer gives more doses than the dial.",
+    "One press gives the dial's N doses (SW2: 1 to 8, shipped at 4). U120B (SEQ_RUN) starts at a press only if SEQ_LIT_OK",
+    "is high: the Juicer's witness lit, and the reward enable good, without a break for the lit timer's time.",
+    f"THE LIT TIMER U123: {rpm.limits('lit')}. Any dark, or a bad enable, starts it again.",
+    f"U69A's pulse: {rpm.limits('pulse')}, one at the press, and one at each return of the light but the Nth.",
+    "THE FIRST LIMIT: each return of the light (SEQ_LIT_OK rising) counts U121 up from 8 - N; at 8, SEQ_DONE ends the sequence.",
+    "THE SECOND LIMIT: at each press U69B loads U125 from the dial with N pulses to spend. Each pulse of U69A spends one, and",
+    "U122D passes a pulse only while BGT_LEFT is high. Either limit alone stops at N, so no single failed counter, load or",
+    "timer gives more than the N that the dial's lines ask for.",
     "TP25 (SEQ_DONE) and TP26 (BGT_LEFT) let each limit be checked alone on the first board.",
-    "THE STEP TIMER U124: 0.2 s or so after a dose with no new one, the sequence ends, so a held arm drops the rest.",
+    f"THE STEP TIMER U124: {rpm.limits('step', 's')} after a pulse ends with no new one, the sequence ends.",
+    "So after a jam, a disarm or a dead fiber the rest of the doses are dropped, not kept for later.",
     "THE LOCKOUT: U120A is cleared while the enable is not good (RWD_EN_OK, U102 section D on booth-fiber) and set by the",
     "next RISING edge of RWD_DLVR; U122A passes RWD_DLVR to the transmitter only then. A command held high through a power",
     "dip cannot light the Juicer again when power returns.",
-    "THE DIAL reads 8 as 000 on contacts 1, 2, 4: a broken wire reads as MORE doses, so check the count at the bench.",
-    "It needs its stop pin between 8 and 1. A turn during a sequence changes nothing: both counters load at the press.",
+    "THE DIAL SW2: a closed line is at ground, and position 8 closes all three (1, 2, 4).",
+    "An open dial line gives the same or FEWER doses than set;",
+    "a line shorted to ground gives the same or MORE, up to 8. Check its wires for shorts to ground at the bench.",
+    "Fit its stop pin between 8 and 1. A turn during a sequence acts at the next press: that press starts no new sequence,",
+    "but it loads U125 again, so a dial turned down can end the running sequence early. U121 still stops it at the first N.",
 ]
-
-
 
 
 # ---------------------------------------------------------------------------
@@ -844,8 +854,8 @@ OUTBOUND_CHANNELS = [
 # REV B (2026-12-07, design §3.1/§3.2): the Intan no longer receives EVT_STROBE, RWD_CMD
 # or RWD_DLVR, so opto-intan's U64 and its three LEDs are gone, and with them the legs on
 # U10 channels 3, 4 and 7 (EVT_STROBE_INTAN_BUF, RWD_CMD_INTAN_BUF, RWD_DLVR_INTAN_BUF).
-# Those three channels are spares again, tied off by place_octal_buffer() (input -> DGND,
-# output -> no-connect), and mirrored as spares on U72. The barcode's Intan LED moved
+# Channel 7 is a spare, tied off by place_octal_buffer() (input -> DGND, output -> no-connect);
+# channels 3 and 4 carry the reward path (REWARD_FIBER_LEG, REWARD_WITNESS_LEG). U72 mirrors all three as spares. The barcode's Intan LED moved
 # from U64 to U65 channel 1, but its leg was never on this sheet (pi-interface's
 # BARCODE_OPTO_LEGS); the stim trigger's moved from U65 channel 1 to channel 2.
 #
@@ -1519,19 +1529,8 @@ def _place_reward_or(sch, refs):
 
     TASK 5g (ruling 192, 2026-12-23) puts the dose sequencer between the two: RWD_BTN_DEB clocks the run
     flip-flop, and RWD_BTN_PULSE is U69's pulse behind the second limit (SEQ_ICS, REWARD_ONESHOT_UNITS).
-    R24 is 49.9k. The paragraphs below are the earlier design's record.
-
-    CHANGE A (one-shot): RWD_BTN_DEB (the debounce inverter's own output, unchanged) no
-    longer feeds the OR gate directly -- it now feeds place_reward_oneshot()'s own trigger
-    input, and the OR gate's own second input becomes RWD_BTN_PULSE, that one-shot's
-    fixed-width (~199 ms) output. See place_reward_oneshot()'s own docstring for the full
-    derivation (part, pin map, RC topology, pulse-width arithmetic).
-
-    CHANGE A (debounce RC): the debounce capacitor is now 1uF, not 100nF -- 10k x 1uF =
-    10 ms (spec Sec.3.1's own literal figure), covering both switch bounce and any
-    connector transient (the remote BNC's own cable run is longer than the panel button's
-    own short internal wiring, and a longer run picks up more of a connector-mating
-    transient than 10k x 100nF's own ~1 ms time constant comfortably covered).
+    R24 is 49.9k. With C29 and C292 it covers the contact's bounce and the
+    remote BNC's connector transient (rpm.corners()["button_open"]). It replaces change A, a single pulse per press.
 
     CHANGE B (real connectors, replacing three Conn_01x02 placeholders):
       - RWD_BTN (J4): Switch:SW_Push, a real 2-terminal panel/chassis-mount momentary
@@ -1689,7 +1688,7 @@ def _place_reward_or(sch, refs):
         "inverter (NOT a pair) inverts ONCE, so RWD_BTN_DEB idles LOW and rises at a press.",
         "It clocks the run flip-flop (U120B) and loads the second dose limit (U69B). The",
         "sequencer's pulses, RWD_BTN_PULSE, active-HIGH, are what reaches the OR gate.",
-        "49.9k with C29 and C292 (Task 5g): 43 ms or more of quiet before a release is taken,",
+        f"49.9k with C29 and C292 (Task 5g): {rpm.limits('button_open')} open before a release is taken,",
         "so a bouncing release is not a second press.",
         "RWD_CMD polarity is ASSUMED ACTIVE-HIGH",
         "(idle-LOW, pulses HIGH on delivery -- this design's other event lines' own",
@@ -1705,10 +1704,10 @@ def _place_reward_or(sch, refs):
         "THE REWARD ONE-SHOT, U69 (Nexperia 74HCT123D; Task 5g, ruling 192). It gives the",
         "Juicer a rising edge per dose, not a dose's length: the Juicer sets that.",
         "",
-        "Section A: 442k x 22 nF C0G: 0.45 x R x C = 4.4 ms, 2.7 to 6.2 ms at the corners (1 ms",
-        "is what the Juicer needs). Was 1 uF, 199 ms, straight from the button. B = SEQ_LIT_DLY",
-        "(a return of the armed light), A = SEQ_DONE, RD-bar = SEQ_RUN: nothing fires outside a",
-        "sequence, at power-up either (R238 and C163, RD-bar's own RC, are retired).",
+        f"Section A: 442k x 22 nF C0G, 0.45 x R x C: {rpm.limits('pulse')} at the corners (the",
+        "Juicer needs 1 ms). RD-bar = SEQ_RUN, whose rise fires the first pulse; B = SEQ_LIT_DLY, a",
+        "return of the armed light, fires the rest; A = SEQ_DONE stops the last. Nothing fires outside",
+        "a sequence, at power-up either (R238 and C163, RD-bar's own RC, are retired).",
         "",
         "Section B: 10k x 1 nF C0G, 5 us or so, at each press: loads the second limit, U125.",
         "",

@@ -40,6 +40,7 @@ import heapq
 import itertools
 import math
 import random
+import re
 from collections import defaultdict
 
 MS = 1000.0
@@ -114,16 +115,30 @@ CIRCUIT: dict[str, tuple[str, dict[str, str]]] = {
     "R339": ("R", {"1": "RWD_EN_TAP", "2": "RWD_EN_ON"}),             # * 80.6k, was 100k from RWD_EN_N
     "R340": ("R", {"1": "RWD_EN_ON", "2": "DGND"}),
 }
-VALUES = {                      # nominal, relative tolerance
-    "R191": (442e3, 0.01), "C149": (22e-9, 0.05),
-    "R24": (49.9e3, 0.01), "C29": (1e-6, 0.30), "C292": (1e-6, 0.30),      # X7R: 10 %, temperature, bias [engineering judgment]
-    "R369": (15.4e3, 0.01), "R370": (30.9e3, 0.01), "C282": (3.3e-9, 0.05),
-    "R371": (82.5e3, 0.01), "R372": (165e3, 0.01), "C283": (3.3e-9, 0.05),
-    "R373": (10e3, 0.01), "C284": (1e-9, 0.05),
-    "R374": (10e3, 0.01), "R375": (10e3, 0.01), "R376": (10e3, 0.01), "R377": (3.3e3, 0.01),
-    "R379": (10e3, 0.01), "C291": (1e-9, 0.05),
-    "R378": (20e3, 0.01), "R339": (80.6e3, 0.01), "R340": (100e3, 0.01),
+# The one table of values: each passive's Value as the board writes it, and its tolerance; and the board's
+# part for each model type. check_taskpc_digital_netlist.py and test_reward_path.py import both.
+PASSIVES = {
+    "R191": ("442k", 0.01), "C149": ("22nF C0G", 0.05),
+    "R24": ("49.9k", 0.01), "C29": ("1uF", 0.30), "C292": ("1uF", 0.30),   # X7R: 10 %, temperature, bias [engineering judgment]
+    "R369": ("15.4k", 0.01), "R370": ("30.9k", 0.01), "C282": ("3.3nF C0G", 0.05),
+    "R371": ("82.5k", 0.01), "R372": ("165k", 0.01), "C283": ("3.3nF C0G", 0.05),
+    "R373": ("10k", 0.01), "C284": ("1nF C0G", 0.05),
+    "R374": ("10k", 0.01), "R375": ("10k", 0.01), "R376": ("10k", 0.01), "R377": ("3.3k", 0.01),
+    "R379": ("10k", 0.01), "C291": ("1nF C0G", 0.05),
+    "R378": ("20.0k", 0.01), "R339": ("80.6k", 0.01), "R340": ("100k", 0.01),
 }
+BOARD_VALUE = {"SN74AHCT541": "SN74AHCT541PW", "SN74HCT32": "SN74HCT32D", "SN74HCT14": "SN74HCT14D",
+               "74HCT123": "74HCT123D", "SN74HC74": "SN74HC74DR", "SN74HC193": "SN74HC193DR",
+               "SN74HC08": "SN74HC08DR", "CD4541B": "CD4541BM96", "LM339B_D": "LM339BIDR"}
+
+
+def value_of(text: str) -> float:
+    """'3.3nF C0G' is 3.3e-9, '49.9k' is 49.9e3."""
+    m = re.match(r"([\d.]+)\s*([munpkMR]?)F?\b", text)
+    return float(m[1] + {"": "", "R": "", "k": "e3", "M": "e6", "m": "e-3", "u": "e-6", "n": "e-9", "p": "e-12"}[m[2]])
+
+
+VALUES = {ref: (value_of(text), tol) for ref, (text, tol) in PASSIVES.items()}      # nominal, relative tolerance
 
 # The board at ec4897e: the button straight into the one-shot, RWD_DLVR straight to the transmitter.
 TODAY = {
@@ -973,6 +988,13 @@ def corners(circuit=None, values=None) -> dict[str, tuple[float, float]]:
                         ("button_open", c.t_open_us)):
             out.setdefault(name, []).append(t)
     return {k: tuple(v) for k, v in out.items()}
+
+
+def limits(name: str, unit: str = "ms", values=None) -> str:
+    """One of corners() as the notes write it: limits("lit") is "362 to 552 ms"."""
+    digits = {"lit": 0, "button_open": 0, "pulse": 1, "step": 2 if unit == "s" else 0}[name]
+    lo, hi = (t / MS / {"ms": 1, "s": 1000}[unit] for t in corners(values=values)[name])
+    return f"{lo:.{digits}f} to {hi:.{digits}f} {unit}"
 
 
 def dip_wave(top: float, depth: float, fall_v_per_ms: float, low_us: float, rise_v_per_ms: float, start_us=20.0):

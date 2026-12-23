@@ -578,7 +578,7 @@ TMUX_CH = {1: ("2", "4", "3"), 2: ("9", "7", "8"), 3: ("12", "14", "13"), 4: ("1
 TMUX_SEL = {1: "1", 2: "10", 3: "11", 4: "20"}
 TMUX_FIXED = {"15": AGND, "16": "+12V", "5": "-12V", "6": AGND}     # EN, VDD, VSS, GND
 # 74HCT123 timing (Nexperia 74HC_HCT123 Rev. 10, p.10 note 2: tW = K x REXT x CEXT, CEXT > 10 nF).
-GATE_REXT, GATE_CEXT = "220k", "22nF C0G"
+GATE_REXT, GATE_CEXT = "220k", "22nF C0G"       # CEXT in 0805: C0G 22 nF is not stocked in 0603 (ruling 192 (i))
 
 
 def _gate_switch(sch: Sch, refs: dict, i: int, srcs: list, at: tuple[float, float] | None = None) -> str:
@@ -651,8 +651,8 @@ def _gate(sch: Sch, refs: dict) -> None:
     lbl(sch, GRID(ox + 25.4), GRID(oy + 76.2), pp, "16", P5)
     row = Row(ox - 15.24, oy + 99.06)
     refs["gate_oneshot_cap"] = C(sch, row, "100nF", P5, DGND)
-    refs["gate_timing"] = [R(sch, row, GATE_REXT, P5, "LINK_RC_HUB"), C(sch, row, GATE_CEXT, "LINK_RC_HUB", DGND),
-                           R(sch, row, GATE_REXT, P5, "LINK_RC_HB"), C(sch, row, GATE_CEXT, "LINK_RC_HB", DGND)]
+    refs["gate_timing"] = [R(sch, row, GATE_REXT, P5, "LINK_RC_HUB"), C(sch, row, GATE_CEXT, "LINK_RC_HUB", DGND, FP_C_BULK),
+                           R(sch, row, GATE_REXT, P5, "LINK_RC_HB"), C(sch, row, GATE_CEXT, "LINK_RC_HB", DGND, FP_C_BULK)]
     refs["gate_por"] = [R(sch, row, "100k", P5, "LINK_POR"), C(sch, row, "100nF", "LINK_POR", DGND)]
 
     # The AND: one BAT54S section per one-shot, anode on LINK_VALID, cathode on Q, and a

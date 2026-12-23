@@ -865,6 +865,16 @@ before routing anything on it (2026-12-23).
 
 The board's 22 nF C0G 0603 capacitors (C220, C221) were left generic as "a stocked commodity (Murata
 GRM1885C1H223J class)". Task 5g reused the part for C149. On 2026-12-23 DigiKey returned no result for that number,
-nor for the TDK and KEMET numbers tried. C0G at 22 nF is near or past what an 0603 holds [engineering judgment], and the row named a part
-nobody had looked up. **Before a value goes into a generic row, find one order code in stock for its dielectric,
-package and tolerance together.** If there is none, change the value or the package while it is still cheap.
+nor for the TDK and KEMET numbers tried: the row named a part nobody had looked up. All three parts became 0805. The KEMET
+0805 number that two web searches gave as stocked had none on the live page; TDK's and Murata's had thousands. **Before a value goes into a generic row, find one order code in stock for its dielectric,
+package and tolerance together, on the distributor's live page.** If there is none, change the value or the package while it is still cheap.
+
+## Text on a schematic is part of the design, and no netlist check reads it (rev B three-sided, task 5g, 2026-12-23)
+
+The reward path's netlist matched its simulation pin by pin, while five of the notes drawn beside it were wrong. The lit
+timer read 33 to 49 ms (it is 362 to 552), the step timer 0.2 s (1.94 to 2.96), the release 43 ms (19 at the shortest), and
+a broken dial wire was said to give more doses (it gives fewer; a grounded one gives more). The author had typed the three
+figures while writing the generator, with no calculation behind them. Every check passed, and a person at the bench would have
+trusted the sheet. **Never type a derived figure into a note: format it from the model or the parameter file, and have a
+test read it back from the committed sheet,** with a control that puts a wrong figure in. Statements of direction ("more",
+"fewer") need the same care. KiCad does not keep the order of text lines in the file, so keep each fact on one line.

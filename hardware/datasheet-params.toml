@@ -3020,7 +3020,8 @@ stock = "DigiKey 37,421, Active (2026-12-16); Newark 2,651. The board's U69 is t
 # Pulse width: p.10 note 2, tW = K x REXT (kohm) x CEXT (pF) ns for CEXT > 10 nF, with K = 0.45
 # at VCC = 5.0 V, a typical figure; Fig. 8 (p.11) shows the typical K at 4.5..5.5 V near 0.46.
 # The datasheet gives no K limits: [engineering judgment] (ruling 159 (r)) K within 0.30..0.60,
-# a third either side of typical. REXT 220k 1 % (R305, R306), CEXT 22 nF C0G 5 % (C220, C221).
+# a third either side of typical. REXT 220k 1 % (R305, R306), CEXT 22 nF C0G 5 % (C220, C221; 0805 since
+# 2026-12-23, ruling 192 (i)).
 k_typ = 0.45
 k_bounds = [0.30, 0.60]
 cext_tol = 0.05

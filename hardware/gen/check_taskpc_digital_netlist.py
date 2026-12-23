@@ -66,7 +66,7 @@ from check_row_pitch_guard import (  # noqa: E402
     check_row_pitch_exceeds_2pin_span,
     self_test_row_pitch,
 )
-from reward_path_model import CIRCUIT  # noqa: E402
+from reward_path_model import BOARD_VALUE, CIRCUIT, PASSIVES  # noqa: E402
 from kicad_sch import (  # noqa: E402
     find_all_instance_paths,
     find_root_uuid,
@@ -652,17 +652,6 @@ def _check_reward_witness(nets: dict[str, list[Node]], values: dict[str, str]) -
 
 
 # The simulated netlist's part names, and the parts that are fitted.
-SEQUENCER_VALUES = {
-    "SN74AHCT541": "SN74AHCT541PW", "SN74HCT32": "SN74HCT32D", "SN74HCT14": "SN74HCT14D", "74HCT123": "74HCT123D",
-    "SN74HC74": "SN74HC74DR", "SN74HC193": "SN74HC193DR", "SN74HC08": "SN74HC08DR", "CD4541B": "CD4541BM96",
-    "LM339B_D": "LM339BIDR",
-}
-SEQUENCER_PASSIVE_VALUES = {
-    "R191": "442k", "C149": "22nF C0G", "R24": "49.9k", "C29": "1uF", "C292": "1uF", "R369": "15.4k", "R370": "30.9k",
-    "C282": "3.3nF C0G", "R371": "82.5k", "R372": "165k", "C283": "3.3nF C0G", "R373": "10k", "C284": "1nF C0G",
-    "R374": "10k", "R375": "10k", "R376": "10k", "R377": "3.3k", "R378": "20.0k", "R339": "80.6k", "R340": "100k",
-    "R379": "10k", "C291": "1nF C0G",
-}
 RETIRED_REWARD_PARTS = ("R238", "C163")     # RD-bar's own power-up RC: the numbers are never reused
 
 
@@ -670,7 +659,7 @@ def _check_sequencer(nets: dict[str, list[Node]], values: dict[str, str]) -> str
     at = {(n.ref, n.pin): net for net, nl in nets.items() for n in nl}
     count = 0
     for ref, (kind, pins) in CIRCUIT.items():
-        want = SEQUENCER_VALUES.get(kind) or SEQUENCER_PASSIVE_VALUES.get(ref)
+        want = BOARD_VALUE.get(kind) or PASSIVES.get(ref, (None,))[0]
         if want is not None:
             check(values.get(ref) == want, f"{ref}: expected Value {want!r} (Task 5g), found {values.get(ref)!r}")
         for pin, net in pins.items():

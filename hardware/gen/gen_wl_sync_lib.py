@@ -1249,8 +1249,8 @@ SYM_TLV803E_R = build_ic_symbol(
 )
 
 # Dial_BCD_Panel -- SW2, the dose dial (rev B three-sided Task 5g): Grayhill 26ASD45-01-1-AJS, a panel
-# rotary with a BCD code, C common. Its terminal 8 is left off the board (the dial stops at 8, whose
-# lower three contacts read 000). The pins are named as the switch's terminals are marked, and the
+# rotary with a binary code, C common. Position n closes the bits of n - 1, so its terminal 8 never closes
+# in 8 positions, and it is left off the board. The pins are named as the switch's terminals are marked, and the
 # footprint's pads carry the same names, so the wiring needs no table.
 DIAL_PINS = {
     "left": [("1", "1", "passive"), ("2", "2", "passive"), ("4", "4", "passive")],

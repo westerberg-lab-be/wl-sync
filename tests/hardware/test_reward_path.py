@@ -839,9 +839,6 @@ def test_enable_kill_time_holds(params):
 # Every part of reward_path_model.CIRCUIT, every one of its pins and its value, against the committed
 # netlist contract. The model leaves out supply pins, unused outputs and other sheets' business; those
 # are written here, so nothing on these parts or on these nets is unaccounted for.
-BOARD_VALUE = {"SN74AHCT541": "SN74AHCT541PW", "SN74HCT32": "SN74HCT32D", "SN74HCT14": "SN74HCT14D",
-               "74HCT123": "74HCT123D", "SN74HC74": "SN74HC74DR", "SN74HC193": "SN74HC193DR",
-               "SN74HC08": "SN74HC08DR", "CD4541B": "CD4541BM96", "LM339B_D": "LM339BIDR"}
 SUPPLY_PINS = {"SN74AHCT541": ("20", "10"), "SN74HCT32": ("14", "7"), "SN74HCT14": ("14", "7"), "74HCT123": ("16", "8"),
                "SN74HC74": ("14", "7"), "SN74HC193": ("16", "8"), "SN74HC08": ("14", "7"), "CD4541B": ("14", "7"),
                "LM339B_D": ("3", "12")}
@@ -874,11 +871,11 @@ def _check_board_is_the_model(nets: dict, values: dict, circuit: dict, nominal: 
     n = 0
     for ref, (typ, pins) in circuit.items():
         assert ref in values, f"{ref} is in the model and not on the board"
-        if typ in BOARD_VALUE:
-            assert values[ref] == BOARD_VALUE[typ], f"{ref}: the model simulates {typ}, the board has {values[ref]}"
+        if typ in rpm.BOARD_VALUE:
+            assert values[ref] == rpm.BOARD_VALUE[typ], f"{ref}: the model simulates {typ}, the board has {values[ref]}"
             pins = pins | dict(zip(SUPPLY_PINS[typ], ("+5V", "DGND")))
         elif typ in ("R", "C"):
-            assert _value_of(values[ref]) == pytest.approx(_nominal(ref, nominal), rel=1e-6), (
+            assert rpm.value_of(values[ref]) == pytest.approx(_nominal(ref, nominal), rel=1e-6), (
                 f"{ref}: the model has {_nominal(ref, nominal):g}, the board {values[ref]}")
         for pin, net in pins.items():
             assert at.get((ref, pin)) == net, f"{ref}.{pin}: the model has {net}, the board {at.get((ref, pin))}"
@@ -895,12 +892,6 @@ def _check_board_is_the_model(nets: dict, values: dict, circuit: dict, nominal: 
 
 def _nominal(ref: str, nominal: dict) -> float:
     return nominal[ref][0]
-
-
-def _value_of(text: str) -> float:
-    """'3.3nF C0G' is 3.3e-9, '49.9k' is 49.9e3."""
-    m = re.match(r"([\d.]+)\s*([munpkMR]?)F?\b", text)
-    return float(m[1]) * {"": 1, "R": 1, "k": 1e3, "M": 1e6, "m": 1e-3, "u": 1e-6, "n": 1e-9, "p": 1e-12}[m[2]]
 
 
 def test_board_is_the_model():
@@ -939,3 +930,62 @@ def test_board_is_the_model_fires_on_a_part_the_model_has_not():
         _check_board_is_the_model(extra, values, rpm.CIRCUIT, rpm.VALUES)
     with pytest.raises(AssertionError, match=r"U125: |U125\.\d+: "):
         _check_board_is_the_model(nets, values, {k: v for k, v in rpm.CIRCUIT.items()} | {"U125": rpm.CIRCUIT["U121"]}, rpm.VALUES)
+
+
+# ---------------------------------------------------------------------------
+# The committed sheet's own notes on this path, against the model (fix round 3: five were wrong, and
+# nothing read them). Each fact must stand on one line, since KiCad does not keep the lines' order.
+# ---------------------------------------------------------------------------
+SHEET = REPO / "hardware" / "breakout" / "sheets" / "taskpc-digital.kicad_sch"
+RANGE = re.compile(r"[\d.]+ to [\d.]+ m?s\b")
+
+
+def _sheet_notes() -> list[str]:
+    return re.findall(r'\(text "((?:[^"\\]|\\.)*)"', SHEET.read_text())
+
+
+def _range(name: str, digits: int, per: float, unit: str) -> str:
+    lo, hi = (t / MS / per for t in rpm.corners()[name])
+    return f"{lo:.{digits}f} to {hi:.{digits}f} {unit}"
+
+
+def _check_sheet_notes(notes: list[str]) -> None:
+    want = {"THE LIT TIMER U123": _range("lit", 0, 1, "ms"), "THE STEP TIMER U124": _range("step", 2, 1000, "s"),
+            "U69A's pulse": _range("pulse", 1, 1, "ms"), "Section A": _range("pulse", 1, 1, "ms"),
+            "49.9k with C29 and C292": _range("button_open", 0, 1, "ms")}
+    for what, limits in want.items():
+        got = [RANGE.findall(n) for n in notes if what in n]
+        assert got == [[limits]], f"the sheet's note on {what!r} gives {got}, the model {limits}"
+    stray = {r for n in notes for r in RANGE.findall(n)} - set(want.values())
+    assert not stray, f"time ranges on the sheet that are none of the model's: {sorted(stray)}"
+    # The dial closes line b at position n when bit b of n - 1 is set, and a closed line is at ground.
+    for n, bit in itertools.product(range(1, 9), (1, 2, 4)):
+        opened, grounded = ((n - 1) & ~bit) + 1, ((n - 1) | bit) + 1
+        assert opened <= n <= grounded <= 8
+    for phrase in ("An open dial line gives the same or FEWER doses", "a line shorted to ground gives the same or MORE, up to 8"):
+        assert any(phrase in n for n in notes), f"the sheet does not say {phrase!r}"
+    assert not any("broken wire" in n or "changes nothing" in n for n in notes)
+
+
+def test_sheet_notes_carry_the_models_limits():
+    _check_sheet_notes(_sheet_notes())
+
+
+@pytest.mark.parametrize("was,now,match", [
+    (r"362 to 552 ms", "33 to 49 ms", "THE LIT TIMER"), (r"1\.94 to 2\.96 s", "0.2 s or so", "THE STEP TIMER"),
+    (r"19 to 71 ms", "43 ms or more", "49.9k with C29"), (r"2\.7 to 6\.2 ms", "199 ms", "U69A"),
+    (r"same or FEWER", "same or MORE", "FEWER"), (r"THE DIAL", "THE DIAL (5 to 6 ms)", "none of the model's")])
+def test_sheet_notes_fire(was, now, match):
+    """The round 2 errors put back, one at a time, and a range from nowhere."""
+    notes = _sheet_notes()
+    bad = [re.sub(was, now, n) for n in notes]
+    assert bad != notes
+    with pytest.raises(AssertionError, match=re.escape(match)):
+        _check_sheet_notes(bad)
+
+
+def test_sheet_notes_fire_when_the_model_moves(monkeypatch):
+    moved = {ref: (rpm.VALUES | {"R369": (18.2e3, 0.01)})[ref] for ref in rpm.VALUES}
+    monkeypatch.setattr(rpm, "VALUES", moved)
+    with pytest.raises(AssertionError, match="THE LIT TIMER"):
+        _check_sheet_notes(_sheet_notes())
