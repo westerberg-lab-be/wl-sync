@@ -58,5 +58,5 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
     reads about 31 us early, three times our bar. `clock.cross_check_ns` would need the correction.
   - Reading that clock over MDIO takes about 2.27 ms on the Raspberry Pi kernel, about 861 us on mainline.
   - About 265 ns of ingress delay is not compensated; PPS timestamps are polled every 0.25 s; the clock does not run
-    without a network carrier; `ptp_minor_version` must be 0.
+    without a network carrier; our note also says "ptp_minor_version 0", without the reason.
   - `SYNC_OUT` only, and the IO Board's silkscreen says pin 9 for what is pin 6.
