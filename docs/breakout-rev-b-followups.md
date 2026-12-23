@@ -77,3 +77,14 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
   - About 265 ns of ingress delay is not compensated; PPS timestamps are polled every 0.25 s; the clock does not run
     without a network carrier; our note also says "ptp_minor_version 0", without the reason.
   - `SYNC_OUT` only, and the IO Board's silkscreen says pin 9 for what is pin 6.
+- Lab time on the box, agreed on paper with wl-time (2026-12-23; nothing built or measured, and any change to the box
+  is the user's to approve):
+  - The barcode and systemd-timesyncd stay, with the lab clock as the only NTP source. `ptp4l` sets only the network
+    port's clock.
+  - The recorder saves, once a frame, the tick against the system clock. It already reads both
+    (`wl_sync/rp1/backend.py`, `_set_bracketed`) and does not save them. A separate file, not the log.
+  - The system clock against the network port's clock, at least once a second, raw readings, in its own process. We
+    proposed that wl-time's `wl-clock` does this; not settled. Compare barcode jitter and edge delay with and without it.
+  - The PIO rate is measured against the box's NTP clock. While the lab clock catches up after an outage it may run 1 ppm
+    off, all of our target; leave those hours out.
+  - Its tests on our box come after the recorder's bench day.
