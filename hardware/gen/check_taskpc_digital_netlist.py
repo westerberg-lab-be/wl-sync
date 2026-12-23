@@ -66,6 +66,7 @@ from check_row_pitch_guard import (  # noqa: E402
     check_row_pitch_exceeds_2pin_span,
     self_test_row_pitch,
 )
+from reward_path_model import CIRCUIT  # noqa: E402
 from kicad_sch import (  # noqa: E402
     find_all_instance_paths,
     find_root_uuid,
@@ -608,7 +609,10 @@ def _check_reward_witness(nets: dict[str, list[Node]], values: dict[str, str]) -
     clamp = WITNESS_CLAMP_NET
     check(clamp in nets, f"missing net: {clamp!r}")
     cn = nets[clamp]
-    check(len(cn) == 4, f"{clamp}: expected exactly 4 nodes (fiber receiver DATA, BAT54S, 2.2k pull-up, one LVC541 input), found {cn}")
+    check(len(cn) == 5, f"{clamp}: expected exactly 5 nodes (fiber receiver DATA, BAT54S, 2.2k pull-up, one LVC541 input, one AHCT541 input), found {cn}")
+    # Task 5g (ruling 192): the dose sequencer reads the same node through U10, on +5V.
+    check([(n.ref, n.pin) for n in cn if values.get(n.ref) == "SN74AHCT541PW"] == [("U10", "6")],
+          f"{clamp}: the sequencer reads it on U10 pin 6 (Task 5g), found {cn}")
 
     rx = [n for n in cn if values.get(n.ref) == WITNESS_RX_VALUE and n.pin == WITNESS_RX_DATA_PIN]
     check(len(rx) == 1, f"{clamp}: expected one {WITNESS_RX_VALUE} DATA pin (6) driving it, found {cn}")
@@ -645,6 +649,37 @@ def _check_reward_witness(nets: dict[str, list[Node]], values: dict[str, str]) -
         f"({d} BAT54S to +5V/DGND, {pu} 2.2k pull-UP to +3V3, no pull-down) -> {u.ref} pin {u.pin} "
         f"-> pin {y_pin} -> {WITNESS_PI_NET} -> J7.12 (GPIO18). J5B is a spare."
     )
+
+
+# The simulated netlist's part names, and the parts that are fitted.
+SEQUENCER_VALUES = {
+    "SN74AHCT541": "SN74AHCT541PW", "SN74HCT32": "SN74HCT32D", "SN74HCT14": "SN74HCT14D", "74HCT123": "74HCT123D",
+    "SN74HC74": "SN74HC74DR", "SN74HC193": "SN74HC193DR", "SN74HC08": "SN74HC08DR", "CD4541B": "CD4541BM96",
+    "LM339B_D": "LM339BIDR",
+}
+SEQUENCER_PASSIVE_VALUES = {
+    "R191": "442k", "C149": "22nF C0G", "R24": "49.9k", "C29": "1uF", "C292": "1uF", "R369": "15.4k", "R370": "30.9k",
+    "C282": "3.3nF C0G", "R371": "82.5k", "R372": "165k", "C283": "3.3nF C0G", "R373": "10k", "C284": "1nF C0G",
+    "R374": "10k", "R375": "10k", "R376": "10k", "R377": "3.3k", "R378": "20.0k", "R339": "80.6k", "R340": "100k",
+    "R379": "10k", "C291": "1nF C0G",
+}
+RETIRED_REWARD_PARTS = ("R238", "C163")     # RD-bar's own power-up RC: the numbers are never reused
+
+
+def _check_sequencer(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
+    at = {(n.ref, n.pin): net for net, nl in nets.items() for n in nl}
+    count = 0
+    for ref, (kind, pins) in CIRCUIT.items():
+        want = SEQUENCER_VALUES.get(kind) or SEQUENCER_PASSIVE_VALUES.get(ref)
+        if want is not None:
+            check(values.get(ref) == want, f"{ref}: expected Value {want!r} (Task 5g), found {values.get(ref)!r}")
+        for pin, net in pins.items():
+            check(at.get((ref, pin)) == net, f"{ref} pin {pin}: expected on {net} (the simulated circuit), found {at.get((ref, pin))}")
+            count += 1
+    for ref in RETIRED_REWARD_PARTS:
+        check(ref not in values, f"{ref} is retired (Task 5g) and must not be fitted again")
+    return (f"Reward path (Task 5g, ruling 192): {len(CIRCUIT)} parts, {count} pins, as simulated in "
+            f"reward_path_model.py: the button starts a sequence of 1 to 8 doses, two limits, and the lockout.")
 
 
 def _check_one_led_per_driver_pin(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
@@ -868,7 +903,7 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str], footprints: dict
     summary.append(_check_reward_witness(nets, values))
 
     # --- Reward OR: RWD_CMD (already the LVC541 bank's own output, walked above) and the
-    # ONE-SHOT's own output (RWD_BTN_PULSE -- panel-instrumentation task, 2026-08-15,
+    # sequencer's pulse (RWD_BTN_PULSE; U69's own Q until Task 5g, -- panel-instrumentation task, 2026-08-15,
     # NOT RWD_BTN_DEB directly any more, see the one-shot check below) combine in the
     # 74HCT32 OR gate to produce RWD_DLVR. ---
     rwd_or_refs = {n.ref for n in nets.get("RWD_DLVR", []) if values.get(n.ref) == "SN74HCT32D"}
@@ -877,7 +912,8 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str], footprints: dict
     or_out = [n for n in nets["RWD_DLVR"] if n.ref == or_ref]
     check(len(or_out) == 1 and or_out[0].pin == "3", f"RWD_DLVR: expected {or_ref} pin 3 (Y), found {or_out}")
     or_in_a = [n for n in nets.get("RWD_CMD", []) if n.ref == or_ref]
-    or_in_b = [n for n in nets.get("RWD_BTN_PULSE", []) if n.ref == or_ref]
+    # Its pin 9 too since Task 5g: the pulse restarts the step timer (_check_sequencer()).
+    or_in_b = [n for n in nets.get("RWD_BTN_PULSE", []) if n.ref == or_ref and n.pin != "9"]
     check(len(or_in_a) == 1 and or_in_a[0].pin == "1", f"RWD_CMD: expected {or_ref} pin 1 (A), found {or_in_a}")
     check(
         len(or_in_b) == 1 and or_in_b[0].pin == "2",
@@ -890,69 +926,10 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str], footprints: dict
         f"bypassed",
     )
 
-    # --- ONE-SHOT (panel-instrumentation task, 2026-08-15, spec Sec.3.1): U69
-    # (74HCT123D) sits BETWEEN the debounce inverter's own output (RWD_BTN_DEB) and the
-    # OR gate's own second input (RWD_BTN_PULSE, just confirmed above) -- "the one-shot
-    # exists between button and OR", made executable. Real pin map (verified against the
-    # real datasheet -- see gen_breakout_taskpc_digital.py's own place_reward_oneshot()
-    # docstring): pin1(A)->DGND, pin2(B)->RWD_BTN_DEB (trigger), pin3(Clr)->+5V (never
-    # reset), pin13(Q)->RWD_BTN_PULSE (active-HIGH, same polarity RWD_BTN_DEB already
-    # has -- see the same-polarity check below). ---
-    oneshot_refs = {n.ref for n in nets.get("RWD_BTN_PULSE", []) if values.get(n.ref) == "74HCT123D"}
-    check(len(oneshot_refs) == 1, f"RWD_BTN_PULSE: expected exactly 1 74HCT123D driving it, found {oneshot_refs}")
-    oneshot_ref = next(iter(oneshot_refs))
-    oneshot_q = [n for n in nets["RWD_BTN_PULSE"] if n.ref == oneshot_ref]
-    check(len(oneshot_q) == 1 and oneshot_q[0].pin == "13", f"RWD_BTN_PULSE: expected {oneshot_ref} pin 13 (Q), found {oneshot_q}")
-    oneshot_b = [n for n in nets.get("RWD_BTN_DEB", []) if n.ref == oneshot_ref]
-    check(len(oneshot_b) == 1 and oneshot_b[0].pin == "2", f"RWD_BTN_DEB: expected {oneshot_ref} pin 2 (B, trigger), found {oneshot_b}")
-    oneshot_a = [n for n in nets.get("DGND", []) if n.ref == oneshot_ref and n.pin == "1"]
-    check(len(oneshot_a) == 1, f"{oneshot_ref} pin 1 (A) expected on DGND (tied permanently low), not found")
-    # REV B (Task 3, ECO row 5): RD-bar is on its own net, U69_RD, held low at power-up by
-    # R238 (442k from +5V) and C163 (1uF to DGND) -- not on +5V, where rev A had it and
-    # fired a ~199 ms reward pulse 1-6 ms after power-up.
-    rd_nets = sorted(name for name, ns in nets.items() if any(n.ref == oneshot_ref and n.pin == "3" for n in ns))
-    check(rd_nets == [f"{oneshot_ref}_RD"], f"{oneshot_ref} pin 3 (RD-bar/Clr) expected on {oneshot_ref}_RD alone, found {rd_nets}")
-    rd_refs = {n.ref for n in nets[rd_nets[0]]}
-    check(rd_refs == {oneshot_ref, "R238", "C163"}, f"{rd_nets[0]}: expected {oneshot_ref}, R238 and C163 only, found {sorted(rd_refs)}")
-    check(any(n.ref == "R238" for n in nets.get("+5V", [])), "R238 (RD-bar pull-up, 442k) expected on +5V")
-    check(any(n.ref == "C163" for n in nets.get("DGND", [])), "C163 (RD-bar hold-off, 1uF) expected on DGND")
-    check(values.get("R238") == "442k" and values.get("C163") == "1uF", f"R238/C163 expected '442k'/'1uF', found {values.get('R238')!r}/{values.get('C163')!r}")
-    # Rext/Cext: pin15 (REXT/CEXT, shared node with Rext's own far end on +5V) and pin14
-    # (CEXT, shared node with Cext's own far end) -- confirms the RC network is genuinely
-    # present, in series (TI SLVA720A Fig.3-1's own topology), not merely that SOME net
-    # is attached to those pins.
-    rcext_matches = [(name, n) for name, ns in nets.items() for n in ns if n.ref == oneshot_ref and n.pin == "15"]
-    check(len(rcext_matches) == 1, f"{oneshot_ref} pin 15 (REXT/CEXT) not found on exactly one net: {rcext_matches}")
-    rcext_net = rcext_matches[0][0]
-    r191_on_5v = any(n.ref == "R191" for n in nets.get("+5V", []))
-    r191_on_rcext = any(n.ref == "R191" for n in nets.get(rcext_net, []))
-    check(
-        r191_on_5v and r191_on_rcext,
-        f"R191 (Rext, 442k) expected bridging +5V<->{rcext_net} ({oneshot_ref} pin 15) "
-        f"-- found on +5V: {r191_on_5v}, on {rcext_net}: {r191_on_rcext}",
-    )
-    check(values.get("R191") == "442k", f"R191: expected Value '442k' (one-shot Rext), found {values.get('R191')!r}")
-    cext_matches = [(name, n) for name, ns in nets.items() for n in ns if n.ref == oneshot_ref and n.pin == "14"]
-    check(len(cext_matches) == 1, f"{oneshot_ref} pin 14 (CEXT) not found on exactly one net: {cext_matches}")
-    cext_net = cext_matches[0][0]
-    # Nexperia 74HC123/74HCT123 Fig 13 note: pin 14 is connected externally to pin 8 (GND).
-    # Rev A left it on its own, ungrounded net (U69_CEXT).
-    check(cext_net == "DGND", f"{oneshot_ref} pin 14 (CEXT) is on {cext_net!r}; it must be on DGND (Nexperia Fig 13 note)")
-    c149_on_rcext = any(n.ref == "C149" for n in nets.get(rcext_net, []))
-    c149_on_cext = any(n.ref == "C149" for n in nets.get(cext_net, []))
-    check(
-        c149_on_rcext and c149_on_cext,
-        f"C149 (Cext, 1uF) expected bridging {rcext_net}<->{cext_net} -- found on "
-        f"{rcext_net}: {c149_on_rcext}, on {cext_net}: {c149_on_cext}",
-    )
-    check(values.get("C149") == "1uF", f"C149: expected Value '1uF' (one-shot Cext), found {values.get('C149')!r}")
-    summary.append(
-        f"One-shot confirmed between button and OR: RWD_BTN_DEB -> {oneshot_ref} "
-        f"(74HCT123D) pin 2 (B) -> pin 13 (Q) -> RWD_BTN_PULSE -> {or_ref} pin 2 (B). "
-        f"A=DGND, RD-bar on U69_RD (R238 442k from +5V, C163 1uF to DGND: the power-up "
-        f"hold-off). RC network confirmed: +5V -> R191(442k) -> pin 15 -> C149(1uF) -> "
-        f"DGND, pin 14 on DGND (tW~199ms)."
-    )
+    # --- THE DOSE SEQUENCER AND THE LOCKOUT (Task 5g, ruling 192): every pin and value of the circuit
+    # that reward_path_model.py simulates, against this netlist. (Until Task 5g: U69 alone, between
+    # button and OR.) ---
+    summary.append(_check_sequencer(nets, values))
 
     debounce_refs = {n.ref for n in nets.get("RWD_BTN", []) if values.get(n.ref) == "SN74HCT14D"}
     check(len(debounce_refs) == 1, f"RWD_BTN: expected exactly 1 SN74HCT14D input node, found {debounce_refs}")
@@ -995,7 +972,7 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str], footprints: dict
         any(n.ref == pullup_ref for n in nets.get("+5V", [])),
         f"RWD_BTN pull-up {pullup_ref} has no pin on +5V",
     )
-    check(values.get(pullup_ref) == "10k", f"{pullup_ref}: expected Value '10k', found {values.get(pullup_ref)!r}")
+    check(values.get(pullup_ref) == "49.9k", f"{pullup_ref}: expected Value '49.9k' (Task 5g: a quiet release), found {values.get(pullup_ref)!r}")
 
     btn_hdr_refs = {n.ref for n in nets["RWD_BTN"] if n.ref.startswith("J")}
     check(
@@ -1089,37 +1066,20 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str], footprints: dict
         )
 
     summary.append(
-        f"Reward OR confirmed: RWD_CMD (A) + RWD_BTN_DEB (B) -> {or_ref} (SN74HCT32D) "
+        f"Reward OR confirmed: RWD_CMD (A) + RWD_BTN_PULSE (B) -> {or_ref} (SN74HCT32D) "
         f"pin 3 -> RWD_DLVR. Debounce confirmed: RWD_BTN (button {sorted(btn_hdr_refs)} + "
-        f"10k pull-up {pullup_ref} to +5V, idle-HIGH/active-LOW) -> {deb_ref} (SN74HCT14D) "
+        f"49.9k pull-up {pullup_ref} to +5V, idle-HIGH/active-LOW) -> {deb_ref} (SN74HCT14D) "
         f"pin 1 -> ONE Schmitt inversion -> pin 2 -> RWD_BTN_DEB (idle-LOW/active-HIGH). "
         f"Same-polarity confirmed: RWD_CMD arrives via SN74LVC541APW (non-inverting, 0 "
-        f"inversions) and RWD_BTN_DEB arrives via exactly 1 inversion of an active-LOW "
-        f"source -- both idle-LOW/active-HIGH at the OR gate's own inputs, so `HIGH OR "
-        f"anything` cannot latch RWD_DLVR permanently (fix round 1, finding 1)."
+        f"inversions) and RWD_BTN_DEB, after exactly 1 inversion, rises at a press and starts the "
+        f"sequencer, whose pulses idle LOW, so `HIGH OR anything` cannot latch RWD_DLVR "
+        f"permanently (fix round 1, finding 1)."
     )
 
-    # --- No unused logic-gate input left floating: every unused gate of U8 (74HCT32,
-    # gates 2-4) and the debounce IC (74HCT14, gates 3-6) has both/its own input tied to
-    # DGND. Discovered from the used gates' own refs above rather than assumed. ---
-    or_dgnd_pins = sorted((int(p) for r, p in _pins_on(nets, "DGND") if r == or_ref))
-    check(
-        set(or_dgnd_pins) >= {4, 5, 7, 9, 10, 12, 13},
-        f"{or_ref} (74HCT32): expected unused-gate inputs {{4,5,9,10,12,13}} plus GND(7) "
-        f"tied to DGND, found {or_dgnd_pins}",
-    )
-    deb_dgnd_pins = sorted((int(p) for r, p in _pins_on(nets, "DGND") if r == deb_ref))
-    check(
-        set(deb_dgnd_pins) >= {3, 5, 7, 9, 11, 13},
-        f"{deb_ref} (74HCT14): expected unused-gate inputs {{3,5,9,11,13}} (5 unused "
-        f"gates -- only gate 1 is used, fix round 1's single-inversion fix; a PAIR would "
-        f"leave gate 2's own input {{3}} NOT tied to DGND) plus GND(7) tied to DGND, "
-        f"found {deb_dgnd_pins}",
-    )
-    summary.append(
-        f"No floating logic-gate inputs: {or_ref}'s 3 unused OR gates and {deb_ref}'s 5 "
-        f"unused inverters (only gate 1 is used) all have their inputs tied to DGND."
-    )
+    # --- The debounce IC's one spare inverter (gate 6) has its input on DGND. The OR gates and the other
+    # inverters are all in use since Task 5g; _check_sequencer() walks each of their pins. ---
+    check((deb_ref, "13") in _pins_on(nets, "DGND"), f"{deb_ref} pin 13, the spare inverter's input, must be on DGND")
+    summary.append(f"No floating logic-gate inputs: {deb_ref}'s spare inverter has its input on DGND.")
 
     # --- Right part in the right role. ---
     expected_families = {}
@@ -1517,35 +1477,27 @@ def self_test(
     )
     results.append(f"One-shot bypassed ({or_ref_for_test} pin 2 wired directly to RWD_BTN_DEB): caught -- {msg}")
 
-    # One-shot part mix-up: U69's own Value edited away from '74HCT123D' -- topology
-    # (which net drives RWD_BTN_PULSE) still correct, only the part identity is wrong.
-    oneshot_ref_for_test = next(n.ref for n in good_nets["RWD_BTN_PULSE"] if good_values.get(n.ref) == "74HCT123D")
-    oneshot_wrong_part = dict(good_values)
-    oneshot_wrong_part[oneshot_ref_for_test] = "74HC123"
-    msg = _assert_fails(
-        good_nets, oneshot_wrong_part, "expected exactly 1 74HCT123D driving it", "one-shot part mix-up (74HCT123D -> 74HC123)",
-    )
-    results.append(f"One-shot part mix-up ({oneshot_ref_for_test}: 74HCT123D -> 74HC123, the CMOS- not TTL-threshold variant): caught -- {msg}")
-
-    # Rev B power-up hold-off: pin 3 back on +5V (rev A), and pin 14 off DGND (rev A).
-    rd_back = copy.deepcopy(good_nets)
-    p3 = [n for n in rd_back["U69_RD"] if n.ref == "U69"]
-    rd_back["U69_RD"] = [n for n in rd_back["U69_RD"] if n.ref != "U69"]
-    rd_back["+5V"] = list(rd_back["+5V"]) + p3
-    msg = _assert_fails(rd_back, good_values, "expected on U69_RD alone", "U69 pin 3 back on +5V")
-    results.append(f"U69 RD-bar returned to +5V (rev A: pulse at power-up): caught -- {msg}")
-    p14_off = copy.deepcopy(good_nets)
-    p14 = [n for n in p14_off["DGND"] if n.ref == "U69" and n.pin == "14"]
-    p14_off["DGND"] = [n for n in p14_off["DGND"] if n not in p14]
-    p14_off["U69_CEXT"] = p14
-    msg = _assert_fails(p14_off, good_values, "must be on DGND", "U69 pin 14 off DGND")
-    results.append(f"U69 pin 14 off DGND (rev A: CEXT left floating-ground): caught -- {msg}")
-
-    # One-shot pulse-width component drift: R191 (Rext, should be 442k) edited.
-    rext_drifted = dict(good_values)
-    rext_drifted["R191"] = "100k"
-    msg = _assert_fails(good_nets, rext_drifted, "R191: expected Value '442k'", "R191 (one-shot Rext) value drift")
-    results.append(f"One-shot Rext value drift (442k -> 100k): caught -- {msg}")
+    # Task 5g: the sequencer. Each control is one wire or one part.
+    def _moved(ref, pin, to):
+        bad = {k: [n for n in v if (n.ref, n.pin) != (ref, pin)] for k, v in good_nets.items()}
+        (node,) = [n for v in good_nets.values() for n in v if (n.ref, n.pin) == (ref, pin)]
+        bad[to] = bad[to] + [node]
+        return bad
+    for ref, pin, to, why in (
+        ("U69", "3", "+5V", "RD-bar off SEQ_RUN: a pulse outside a sequence, at power-up too"),
+        ("U69", "14", "SEQ_RUN", "CEXT off DGND"),
+        ("U122", "13", "+5V", "the second limit bypassed"),
+        ("U120", "1", "+5V", "the lockout never cleared"),
+        ("U10", "5", "RWD_DLVR", "the transmitter driven past the lockout"),
+        ("U125", "14", "DGND", "the second limit kept through a disarm"),
+    ):
+        msg = _assert_fails(_moved(ref, pin, to), good_values, f"{ref} pin {pin}: expected on", why)
+        results.append(f"{ref} pin {pin} moved to {to} ({why}): caught -- {msg}")
+    for ref, bad_value in (("U69", "74HC123"), ("R191", "100k"), ("C149", "1uF"), ("R371", "15.4k")):
+        msg = _assert_fails(good_nets, dict(good_values) | {ref: bad_value}, f"{ref}: expected Value", f"{ref} value drift")
+        results.append(f"{ref} value drift ({good_values[ref]} -> {bad_value}): caught -- {msg}")
+    msg = _assert_fails(good_nets, dict(good_values) | {"R238": "442k"}, "R238 is retired", "R238 fitted again")
+    results.append(f"R238 fitted again: caught -- {msg}")
 
     # Reward connector footprint regression: J4 (should be the real panel pushbutton)
     # reverted to the old Connector_Generic:Conn_01x02 placeholder.
@@ -1684,7 +1636,7 @@ def self_test(
     # (w3) The fiber receiver's DATA taken off the clamp node (the witness reads nothing).
     rxless = copy.deepcopy(good_nets)
     rxless["RWD_WIT_CLAMP"] = [n for n in rxless["RWD_WIT_CLAMP"] if good_values.get(n.ref) != "HFBR-2412TZ"]
-    msg = _assert_fails(rxless, good_values, "expected exactly 4 nodes", "witness receiver removed")
+    msg = _assert_fails(rxless, good_values, "expected exactly 5 nodes", "witness receiver removed")
     results.append(f"Witness fiber receiver removed: caught -- {msg}")
     # (w4) The old 15k returned (fails the wl-juicer draft's leakage rule; ruling 160 (c)).
     old = dict(good_values) | {w_pu: "15k"}

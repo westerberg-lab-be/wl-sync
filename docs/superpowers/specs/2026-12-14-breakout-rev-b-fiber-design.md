@@ -45,7 +45,8 @@ The PI wants every crossing of the booth wall on fiber except the Intan and Neur
    - **Parts removed:** the board's photodiode TIAs and comparators for PD1 and PD2. The threshold DAC stays only if another channel still uses it; the builder confirms.
    - **"Not measured", never a wrong onset.** A dark edge fiber reads "no light". A lost hub link drives the PD waveform channels to the sentinel (goal 2), so the recording distinguishes "no stimulus" (waveform live, no edge) from "not measured" (sentinel). A test checks each edge receiver's dark/unpowered level, and that the sentinel is reachable on the PD channels.
 6. **Juicer, fiber only (user, 2026-12-14).**
-   - **Reward command:** an ST transmitter driven from `RWD_DLVR`, **light = dose**.
+   - **Reward command:** an ST transmitter driven from `RWD_DLVR`, **light = dose**. Since 2026-12-23 (ruling 192) it is driven from `RWD_DLVR_TX`: `RWD_DLVR` behind a lockout, so that a rail dip cannot send one command twice.
+   - **Manual button (the user, 2026-12-23, ruling 192):** one press gives 1 to 8 doses, as a dial on the panel is set (4 as shipped). It works only while the witness is lit, and each further dose waits for the witness to go dark and come back.
    - **Witness:** an ST receiver onto rev B's existing `RWD_WIT` net (2.2 kΩ pull-up to +3V3 since Task 5, ruling 160; 15 kΩ before, BAT54S, LVC541, GPIO18). **Light = healthy idle**; dark, unpowered or pulled reads HIGH, a fault.
    - **Status UART:** an ST receiver with a pull-up, then LVC541 (U7) to CM5 GPIO19, PIO UART (since Task 5b, ruling 162 (b)); the USB-UART and its USB port are gone. **Dark = idle mark.**
    - J6's reward-driver port and J5B's witness input are **removed**. There is no electrical fallback.

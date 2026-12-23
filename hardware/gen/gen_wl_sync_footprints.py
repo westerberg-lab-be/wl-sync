@@ -757,6 +757,24 @@ def build_hfbr_st(kind: str) -> str:
     return assemble(modname, descr, "fiber optic ST HFBR Broadcom", els)
 
 
+def build_dial_wires() -> str:
+    """SW2, the dose dial (rev B three-sided Task 5g): four plated wire holes in a row, 2.54 mm apart,
+    named as the Grayhill 26ASD45's terminals are marked, each mark in silk beside its hole. 1.0 mm
+    holes take 22 AWG stranded wire or a 2.54 mm header."""
+    names = ("C", "1", "2", "4")
+    els = [fp_text_ref(3.81, -4.4), fp_text_val(3.81, 2.6, "Dial_BCD_Panel_Wires")]
+    for i, name in enumerate(names):
+        els.append(fp_pad(name, 2.54 * i, 0, 1.8, 1.0, "rect" if i == 0 else "circle"))
+        els.append(f'\t(fp_text user "{name}"\n\t\t(at {_fmt(2.54 * i)} -2.2 0)\n\t\t(layer "F.SilkS")\n'
+                   f"\t\t(effects (font (size 1 1) (thickness 0.15)))\n\t)")
+    els += [fp_rect(-1.27, -1.27, 8.89, 1.27, "F.Fab", 0.1), fp_rect(-1.4, -3.1, 9.02, 1.4, "F.SilkS", 0.12),
+            fp_rect(-1.65, -3.35, 9.27, 1.65, "F.CrtYd", 0.05)]
+    return assemble("Dial_BCD_Panel_Wires",
+                    "Four wire holes for the panel dose dial (Grayhill 26ASD45): C common, 1, 2, 4 as the "
+                    "switch's terminals are marked; its terminal 8 is not wired",
+                    "rotary switch BCD panel dial wires", els)
+
+
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     parts = [
@@ -767,6 +785,7 @@ def main() -> None:
         (f"{dsub37_modname()}.kicad_mod", build_dsub37(), 39),     # 37 contacts and 2 SH
         ("HFBR_ST_Tx.kicad_mod", build_hfbr_st("tx"), 8),
         ("HFBR_ST_Rx.kicad_mod", build_hfbr_st("rx"), 8),
+        ("Dial_BCD_Panel_Wires.kicad_mod", build_dial_wires(), 4),
     ]
     for filename, text, n_pads in parts:
         modname = filename[: -len(".kicad_mod")]

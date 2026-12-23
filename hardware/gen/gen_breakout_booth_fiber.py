@@ -714,7 +714,7 @@ PD_INVERTER = {"2": ("PD1_FIB", "18", "PD1_LIT"), "3": ("PD2_FIB", "17", "PD2_LI
 
 # The reward enable, level-based since fix round 1 (ruling 160 (j); it replaces (g)'s two series
 # enables and RC hold). The LED's anode is fed from +5V_FIB through U(TPS22918), a load switch
-# whose ON pin sits on a divider from +5V: +5V -> 150k -> RWD_EN_N -> 100k -> RWD_EN_ON -> 100k
+# whose ON pin sits on a divider from +5V: +5V -> 150k -> RWD_EN_N -> 100k (two parts since Task 5g) -> RWD_EN_ON -> 100k
 # -> DGND, so ON = 0.29 x +5V while nothing sinks RWD_EN_N. Three things sink it, all open-drain
 # or open-collector, none able to source:
 # - U(LM339B) sections A-C, each comparing a rail, divided, with an LM4040 2.048 V reference:
@@ -722,8 +722,10 @@ PD_INVERTER = {"2": ("PD1_FIB", "18", "PD1_LIT"), "3": ("PD2_FIB", "17", "PD2_LI
 # - U(TLV803EA42R) on +5V: RESET low from VPOR (0.7 V) up to its 4.2 V threshold, below which
 #   the comparator may not be valid;
 # - nothing else: below VPOR, ON <= 0.29 x 0.7 V = 0.2 V, under the switch's VIL 0.5 V.
-# RWD_EN_N's divider halves the comparator's VOL (0.55 V max) to 0.28 V at ON. Section D is a
-# spare: IN+ on DGND, IN- on the reference, its output (low) unconnected.
+# RWD_EN_N's divider halves the comparator's VOL (0.55 V max) to 0.28 V at ON. Section D (a spare
+# until Task 5g, ruling 192) says whether the enable is good: the series 100k is split, 20.0k and
+# 80.6k, and IN+ on the tap, RWD_EN_TAP, against the same reference. RWD_EN_OK, 3.3k to +5V, falls before ON
+# reaches the switch's threshold, and clears the lockout and the dose sequencer (taskpc-digital).
 # Fix round 2 (ruling 160 (m)): a release-only filter, 3.3 nF C0G from RWD_EN_N to DGND. The
 # sinks discharge it at once (milliamps, open collector and open drain); only R333 charges it, so
 # ON's rise to VIH takes 0.21 ms or more at any +5V up to 5.5 V, over the TLV803E's 50 us tPD_HL, the gap in
@@ -733,6 +735,7 @@ PD_INVERTER = {"2": ("PD1_FIB", "18", "PD1_LIT"), "3": ("PD2_FIB", "17", "PD2_LI
 LM339_UNIT_PINS = {1: ("4", "5", "2"), 2: ("6", "7", "1"), 3: ("10", "11", "13"), 4: ("8", "9", "14")}
 LM339_VPOS, LM339_VNEG = "3", "12"
 EN_N, EN_ON, EN_REF = "RWD_EN_N", "RWD_EN_ON", "RWD_EN_REF"
+EN_TAP, EN_OK = "RWD_EN_TAP", "RWD_EN_OK"      # Task 5g
 RWD_VOUT = "RWD_TX_VOUT"
 # (LM339 unit -> (rail, top R, bottom R, sense net)). Trips ([reward_enable] trip_v): +5V
 # 4.466-4.594 V (fix round 2: 8.87k / 7.32k, 11.7 mV over its valid level), +5V_FIB
@@ -744,7 +747,8 @@ RAIL_SENSE = {
     2: (P5, "10.0k 0.1%", "7.87k 0.1%", "RWD_SNS_FIB"),
     3: ("+3V3", "7.32k 0.1%", "14.0k 0.1%", "RWD_SNS_3V3"),
 }
-EN_VALUES = {"r_ref": "10k", "r_n": "150k", "r_on": "100k", "r_on_pd": "100k", "c_filter": "3.3nF C0G"}
+EN_VALUES = {"r_ref": "10k", "r_n": "150k", "r_tap": "20.0k", "r_on": "80.6k", "r_on_pd": "100k", "c_filter": "3.3nF C0G",
+             "r_ok": "3.3k"}
 
 
 def _task5_receivers(sch: Sch, refs: dict) -> None:
@@ -827,10 +831,10 @@ def _task5_reward_enable(sch: Sch, refs: dict) -> None:
             lbl(sch, x0, uy, cp, plus, RAIL_SENSE[unit][3])
             lbl(sch, x0, uy, cp, minus, EN_REF)
             lbl(sch, x0, uy, cp, out, EN_N)
-        else:                                          # section D: a spare, its output held low
-            lbl(sch, x0, uy, cp, plus, DGND)
+        else:                                          # section D: the enable is good (Task 5g)
+            lbl(sch, x0, uy, cp, plus, EN_TAP)
             lbl(sch, x0, uy, cp, minus, EN_REF)
-            nc(sch, x0, uy, cp, out)
+            lbl(sch, x0, uy, cp, out, EN_OK)
     pp = sch.place("Comparator", "LM339", u, "LM339BIDR", GRID(x0 + 30.48), GRID(y0 + 101.6), unit=5,
                    footprint=FP_SOIC14_LM339)
     lbl(sch, GRID(x0 + 30.48), GRID(y0 + 101.6), pp, LM339_VPOS, P5V)
@@ -854,8 +858,9 @@ def _task5_reward_enable(sch: Sch, refs: dict) -> None:
     # R334, C238, R335, C239 and D54: ruling 160 (g)'s RC hold, gone in fix round 1.
     sch.burn_refs({"R": 2, "C": 2, "D": 1})
     notes(sch, ['Reward enable (ruling 160 (j)): LM339B sections A-C (rails / 2.048 V) and U105 (TLV803E on',
-                '+5V) sink RWD_EN_N; ON = RWD_EN_N / 2. Trips: +5V 4.466-4.594 V, +5V_FIB 4.584-4.717 V,',
-                '+3V3 3.078-3.160 V ([reward_enable]). Section D is a spare.'],
+                '+5V) sink RWD_EN_N; ON = 0.5 x RWD_EN_N. Trips: +5V 4.466-4.594 V, +5V_FIB 4.584-4.717 V,',
+                '+3V3 3.078-3.160 V ([reward_enable]). Section D: RWD_EN_OK, high while',
+                'RWD_EN_TAP (RWD_EN_N through R378 20.0k) is over 2.048 V: the lockout (Task 5g, ruling 192).'],
           GRID(533.4), GRID(749.3))
 
 
@@ -884,7 +889,7 @@ def _task5_reward_switch(sch: Sch, refs: dict) -> None:
     for num, net in {"1": EN_N, "2": DGND, "3": P5V}.items():
         lbl(sch, sx, sy, vp, num, net)
     row = Row(x - 22.86, y + 30.48)
-    refs["t5_en_on_divider"] = [R(sch, row, EN_VALUES["r_on"], EN_N, EN_ON),
+    refs["t5_en_on_divider"] = [R(sch, row, EN_VALUES["r_on"], EN_TAP, EN_ON),
                                 R(sch, row, EN_VALUES["r_on_pd"], EN_ON, DGND)]
     notes(sch, ['Reward anode switch (ruling 160 (j)): U104 TPS22918, VIN +5V_FIB, VOUT -> R324, QOD = VOUT,',
                 'CT open. ON = RWD_EN_N / 2; RWD_EN_N = 150k from +5V, sunk by U102 A-C and U105 (TLV803E).'],
@@ -918,6 +923,13 @@ def _task5(sch: Sch, refs: dict) -> None:
         _task5_reward_switch(sch, refs)
         _task5_status_esd(sch, refs)
         _task5_fix2(sch, refs)
+
+
+def _task5g(sch: Sch, refs: dict) -> None:
+    """Task 5g (ruling 192): section D's two resistors, explicit refs above every maximum after Task 5d."""
+    row = Row(GRID(609.6) - 22.86 + 4 * 7.62, GRID(723.9) + 30.48)
+    refs["t5g_ok_pullup"] = R(sch, row, EN_VALUES["r_ok"], P5V, EN_OK, ref="R377")
+    refs["t5g_tap_top"] = R(sch, row, EN_VALUES["r_tap"], EN_N, EN_TAP, ref="R378")
 
 
 # ---------------------------------------------------------------------------
@@ -1116,6 +1128,7 @@ def build() -> tuple[Sch, dict]:
     _task5(sch, refs)
     _task5b(sch, refs)
     _task5d(sch, refs)
+    _task5g(sch, refs)
     # +1V1_FIB is made through L2 from VREG_LX; MCU_VREG_AVDD through the 33 ohm (ruling 159
     # (j)). +5V_FIB's flag, transitional since Task 4, moved to power.kicad_sch with the fused
     # branch that feeds it (Task 6, ruling 161); these two keep their places.

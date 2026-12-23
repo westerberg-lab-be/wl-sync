@@ -218,6 +218,12 @@ a symbol can label its pins and Task 10 does not exist yet. See `task-8-report.m
 "Fix round 1" section for the full retrieval/verification method and the reasoning behind
 each fix.
 
+**Superseded in part by rev B three-sided Task 5g (2026-12-23, ruling 192):** a press now starts a
+sequence of 1 to 8 doses, as the dial `SW2` is set (4 as shipped), each a 2.7 to 6.2 ms pulse
+(`C149` is 22 nF, `R24` 49.9k), sent only while the Juicer's witness is lit. A lockout keeps a rail dip
+from sending a command twice. The circuit, its timing and its faults: `hardware/gen/reward_path_model.py`
+and `reward_path_faults.py`. The next paragraphs are the first design's record.
+
 **Panel-instrumentation task (2026-08-15), Changes A+B — manual reward becomes a one-shot,
 and the three reward positions become real connectors.** Both changes land entirely on
 `taskpc-digital.kicad_sch`'s own reward circuit:

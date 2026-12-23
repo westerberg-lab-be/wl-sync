@@ -3336,21 +3336,20 @@ def test_mic_caps_c0g_fires_on_x7r(values):
 
 
 def _check_u69_powerup(nodes, values) -> None:
-    """U69's nRD (pin 3) is held low through a 442k/1uF network at power-up, so the
-    one-shot cannot fire on the trigger state it powers up in (a ~199 ms reward pulse
-    1-6 ms after power-up; Nexperia 74HC123/74HCT123 §12.2). Pin 14 (1CEXT) is grounded
-    externally to pin 8, per that datasheet's Fig 13 note."""
+    """U69 cannot fire at power-up (rev A's one-shot gave a ~199 ms reward pulse 1-6 ms after
+    power-up; Nexperia 74HC123/74HCT123 §12.2). Since Task 5g (ruling 192) its nRD (pin 3) is SEQ_RUN,
+    the run flip-flop's Q, whose clear is low while the reward enable is not good (RWD_EN_OK through
+    U122); R238 and C163, nRD's own RC, are retired. Pin 14 (1CEXT) is grounded externally to pin 8,
+    per that datasheet's Fig 13 note."""
     assert _net_of_pin(nodes, "U69", "14") == {"DGND"}, (
         f"U69 pin 14 is on {sorted(_net_of_pin(nodes, 'U69', '14'))}, not DGND"
     )
-    assert "U69_CEXT" not in nodes
-    assert _net_of_pin(nodes, "U69", "3") == {"U69_RD"}, (
-        f"U69 pin 3 is on {sorted(_net_of_pin(nodes, 'U69', '3'))}, not U69_RD"
-    )
-    refs = {r for r, *_ in nodes["U69_RD"]}
-    assert refs == {"U69", "R238", "C163"}, f"U69_RD should carry U69, R238 and C163, found {sorted(refs)}"
-    assert values["R238"] == "442k" and "R238" in _bridging_resistor_refs(nodes, "U69_RD", "+5V")
-    assert values["C163"] == "1uF" and any(r == "C163" for r, *_ in nodes["DGND"])
+    assert "U69_CEXT" not in nodes and "U69_RD" not in nodes
+    for ref, pin, net in (("U69", "3", "SEQ_RUN"), ("U120", "9", "SEQ_RUN"), ("U120", "13", "SEQ_CLR_N"),
+                          ("U122", "8", "SEQ_CLR_N"), ("U122", "9", "SEQ_CLR_A"), ("U122", "6", "SEQ_CLR_A"),
+                          ("U122", "4", "RWD_EN_OK"), ("U102", "14", "RWD_EN_OK")):
+        assert _net_of_pin(nodes, ref, pin) == {net}, f"{ref} pin {pin} is on {sorted(_net_of_pin(nodes, ref, pin))}, not {net}"
+    assert "R238" not in values and "C163" not in values, "R238 and C163 are retired (Task 5g)"
 
 
 def test_u69_powerup(nodes, values):
@@ -3358,12 +3357,13 @@ def test_u69_powerup(nodes, values):
 
 
 def test_u69_powerup_fires_when_pin_3_returns_to_5v(nodes, values):
-    corrupted = dict(nodes)
-    p3 = [x for x in nodes["U69_RD"] if x[:2] == ("U69", "3")]
-    corrupted["U69_RD"] = [x for x in nodes["U69_RD"] if x not in p3]
-    corrupted["+5V"] = list(nodes["+5V"]) + p3
     with pytest.raises(AssertionError, match=r"U69 pin 3"):
-        _check_u69_powerup(corrupted, values)
+        _check_u69_powerup(_move_pin(nodes, "U69", "3", "+5V"), values)
+
+
+def test_u69_powerup_fires_when_the_clear_leaves_the_enable(nodes, values):
+    with pytest.raises(AssertionError, match=r"U122 pin 4"):
+        _check_u69_powerup(_move_pin(nodes, "U122", "4", "+5V"), values)
 
 
 def test_u69_powerup_fires_when_pin_14_leaves_ground(nodes, values):
@@ -3579,9 +3579,11 @@ def _check_reward_witness(nodes, values) -> None:
         f"J5B's centre is on {panel}: J5B is a spare since Task 5 (the witness arrives on fiber)"
     )
     clamp = WITNESS_CLAMP
-    # The clamp node: the receiver's DATA, one BAT54S, one pull-up, one LVC541 input. Nothing else.
+    # The clamp node: the receiver's DATA, one BAT54S, one pull-up, one LVC541 input, and since Task 5g
+    # (ruling 192) one AHCT541 input, U10 channel 4, the dose sequencer's. Nothing else.
     cn = nodes[clamp]
-    assert len(cn) == 4, f"{clamp}: expected the receiver DATA, BAT54S, pull-up and one LVC541 input, found {cn}"
+    assert len(cn) == 5, f"{clamp}: expected the receiver DATA, BAT54S, pull-up and two buffer inputs, found {cn}"
+    assert [(r, p) for r, p, *_ in cn if values.get(r) == "SN74AHCT541PW"] == [("U10", "6")], f"{clamp}: the sequencer reads it on U10 pin 6"
     rx = [r for r, p, *_ in cn if values.get(r) == WITNESS_RX_VALUE and p == WITNESS_RX_DATA]
     assert len(rx) == 1, f"{clamp}: expected one {WITNESS_RX_VALUE} DATA (pin 6), found {cn}"
     diodes = [r for r, p, *_ in cn if r.startswith("D") and p == "3"]
@@ -3601,7 +3603,7 @@ def _check_reward_witness(nodes, values) -> None:
     assert _parse_ohms(values[pu]) == WITNESS_PULLUP_OHMS, f"pull-up {pu} is {values[pu]!r}, not 2.2k"
 
     # One input of the LVC541 that already carries RWD_CMD (U7), on +3V3.
-    us = [(r, p, pf) for r, p, pf, _t in cn if r.startswith("U") and values.get(r) != WITNESS_RX_VALUE]
+    us = [(r, p, pf) for r, p, pf, _t in cn if r.startswith("U") and values.get(r) not in (WITNESS_RX_VALUE, "SN74AHCT541PW")]
     assert len(us) == 1, f"{clamp}: expected one buffer input, found {us}"
     u, a_pin, a_pf = us[0]
     assert values[u] == "SN74LVC541APW", f"{clamp} is read by {u} ({values[u]!r}), not an SN74LVC541APW"
@@ -4297,8 +4299,10 @@ REVB3_REMOVED = {
     # Task 6, fix before review (ruling 161 (l), the user's decision of 2026-12-19): +5V's SS14,
     # replaced by Q10; its number is burned.
     "D3",
+    # Task 5g (ruling 192): U69's own power-up RC. The run flip-flop holds nRD now.
+    "R238", "C163",
 } | {f"R{n}" for n in range(209, 221)}
-REVB3_NEW_FLOOR = {"R": 266, "C": 165, "D": 50, "U": 77, "J": 58, "L": 2, "Q": 1, "Y": 1, "SW": 1, "F": 6, "TP": 24}
+REVB3_NEW_FLOOR = {"R": 266, "C": 165, "D": 50, "U": 77, "J": 58, "L": 2, "Q": 1, "Y": 1, "SW": 1, "F": 6, "TP": 24}   # SW2 (Task 5g) and TP25/TP26 are above too
 # R47: 11.0k -> 10.0k 0.1 % (fix round 1: the 1k it was sized for left, gain 1.048 -> 1.000).
 # R221, R222: 100 -> 1k (fix round 1: matched to the shield legs R274/R275).
 # Task 2: mic 2 (R266-R273, C165-C170, U77) and the taps' shield legs R274/R275. Task 3: the
@@ -4352,6 +4356,11 @@ REVB3_ADDED = (
     # followers' OPA4192 U119, the lever's task-PC 100 ohm R365 (R100 stays burned), R366-R368,
     # C280, C281.
     | {f"U{n}" for n in range(116, 120)} | {f"R{n}" for n in range(359, 369)} | {f"C{n}" for n in range(267, 282)}
+    # Task 5g (ruling 192): the dose sequencer and the lockout, on taskpc-digital (R377 and R378 on
+    # booth-fiber): U120-U125 and their decouplers, R369-R379, C282-C284, C291, C292, the dial SW2 and
+    # the test points of the two dose limits.
+    | {f"U{n}" for n in range(120, 126)} | {f"R{n}" for n in range(369, 380)} | {f"C{n}" for n in range(282, 293)}
+    | {"SW2", "TP25", "TP26"}
 ) - (REVB3_BURNED_T5B := {
     # Task 5b item 1 (ruling 162 (b)): the status line goes to the CM5's GPIO19 through U7, so its
     # USB adapter leaves: U99 (MCP2221A) and its caps C233/C234, J61 (USB-B), the reset stage
@@ -4368,7 +4377,9 @@ REVB3_LED_RESISTORS = {f"R{n}" for n in range(122, 169, 2)} | {"R173", "R179"}
 # Task 5c (ruling 174): the photodiodes' filter becomes a Sallen-Key around the NI buffer, so R39/R41
 # (1.6k -> 10k, Ra) and C49/C51 (6.8nF -> 1nF C0G, Ca, now to <pd>_NI_BUF) keep their refs, new values.
 REVB3_PD_SALLEN_KEY = {"R39", "R41", "C49", "C51"}
-REVB3_CHANGED = ({"R47", "R48", "R49", "R50", "R51", "R221", "R222", "R265", "J5", "J17"} | REVB3_LED_RESISTORS
+# Task 5g (ruling 192): the button's pull-up 10k -> 49.9k and the one-shot's capacitor 1uF -> 22nF C0G.
+# (R339, 100k -> 80.6k, is newer than the frozen map.)
+REVB3_CHANGED = ({"R24", "C149"} | {"R47", "R48", "R49", "R50", "R51", "R221", "R222", "R265", "J5", "J17"} | REVB3_LED_RESISTORS
                  | REVB3_PD_SALLEN_KEY)
 
 
@@ -4390,7 +4401,7 @@ def _check_revb3_ref_delta(contract_values: dict[str, str]) -> None:
     assert added == REVB3_ADDED, f"new refs differ: unexpected {sorted(added - REVB3_ADDED)}, missing {sorted(REVB3_ADDED - added)}"
     burned = sorted(REVB3_BURNED_T5B & set(contract_values))
     assert not burned, f"{burned} are burned (Task 5b) and must not be reused"
-    assert len(added) == 23 + 83 + 1 + 26 + 3 + 3 + 56 + 4 + 2 - 11 + 3 - 7 + 11 + 18 + 23 + 29
+    assert len(added) == 23 + 83 + 1 + 26 + 3 + 3 + 56 + 4 + 2 - 11 + 3 - 7 + 11 + 18 + 23 + 29 + 31
 
 
 def test_revb3_ref_delta(values):
@@ -4405,7 +4416,7 @@ def test_revb3_ref_delta_fires_on_a_renumbered_survivor(values):
 
 
 def test_revb3_ref_delta_fires_on_a_changed_value(values):
-    with pytest.raises(AssertionError, match=r"values changed on \['C49', 'C51', 'J17', 'J5', 'R122', .*'R51', 'R91'\], expected only"):
+    with pytest.raises(AssertionError, match=r"values changed on \['C149', 'C49', 'C51', 'J17', 'J5', 'R122', .*'R51', 'R91'\], expected only"):
         _check_revb3_ref_delta(dict(values) | {"R91": "1k"})
 
 
@@ -5336,22 +5347,27 @@ def test_plus5v_budget_fires_on_d3_back(nodes, values, params):
 
 
 def test_plus5v_budget_fires_on_a_dac_dvdd_out_of_range(nodes, values, params):
-    """Control: with DVDD's recommended minimum at 4.8 V, U116 on +5V's 4.749 V corner fails."""
+    """Control: with DVDD's recommended minimum at 4.8 V, U116 on +5V's 4.748 V corner fails."""
     bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
     bad["hub_dac"]["dvdd_v"] = [4.8, 5.5]
-    with pytest.raises(AssertionError, match=r"U116 DVDD on \+5V: 4\.749-5\.100 V leaves its 4\.8-5\.5 V range"):
+    with pytest.raises(AssertionError, match=r"U116 DVDD on \+5V: 4\.748-5\.100 V leaves its 4\.8-5\.5 V range"):
         _check_plus5v_budget(nodes, values, bad)
 
 
 def test_plus5v_budget_fires_on_a_lossy_pfet(nodes, values, params):
-    """Q10 at 0.5 ohm hot, about D3's drop: +5V falls to 4.316 V (4.324 V before Task 5d fix round 1
+    """Q10 at 0.5 ohm hot, about D3's drop: +5V falls to 4.313 V (4.316 V before Task 5g, 4.324 V before Task 5d fix round 1
     moved U116's DVDD onto +5V), under the AHCT minimum."""
     bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
     bad["sqd50p04"] |= {"rds_on_max_ohm_vgs_4v5": 0.5, "rds_hot_factor": 1.81}
     lo = bad["external_supply_5v"]["v_v"][0] - _rail_series_drop_v(bad, nodes, values)["+5V"][1]
     bad["external_supply_5v"]["plus5v_v"] = [round(lo, 3), bad["external_supply_5v"]["v_v"][1]]
-    with pytest.raises(AssertionError, match=r"\+5V falls to 4\.316 V, under the AHCT parts' 4\.5 V"):
+    with pytest.raises(AssertionError, match=r"\+5V falls to 4\.313 V, under the AHCT parts' 4\.5 V"):
         _check_plus5v_budget(nodes, values, bad)
+
+
+def _supply_pin(nodes, ref: str) -> str:
+    """The highest-numbered pin: VCC or VDD on every 14- and 16-pin logic part of this board."""
+    return str(max(int(p) for nl in nodes.values() for r, p, *_ in nl if r == ref))
 
 
 def _check_plus5v_budget_led_figures(nodes, values, params) -> dict:
@@ -5402,8 +5418,19 @@ def _check_plus5v_budget_led_figures(nodes, values, params) -> dict:
     dvdd = len(dacs) * params["hub_dac"]["didd_max_ma"]
     assert b["dac_dvdd_refs"] == dacs and b["dac_dvdd_ma"] == pytest.approx([dvdd, dvdd], abs=0.006), (
         f"[plus5v_budget] dac_dvdd_*: the netlist has {dacs} on +5V, {dvdd:.1f} mA")
-    rail_max = led_max + b["logic_max_ma"] + b["tmr_input_max_ma"] + b["dac_dvdd_ma"][1]
-    rail_typ = led_typ + b["logic_typ_ma"] + b["tmr_input_typ_ma"] + b["dac_dvdd_ma"][0]
+    # Task 5g (ruling 192): the dose sequencer, from its parts: each new IC's ICC maximum, one buffer
+    # input at 3.3 V (the witness on U10, delta ICC), and each CD4541B's oscillator node taken as if it stood
+    # at the far rail all the time. Its pull-ups are among the resistors above. Typical = maximum.
+    rs = params["reward_sequencer"]
+    seq = sum(rs["icc_max_ma"][values[r]] for r, p, *_ in nodes["+5V"]
+              if values.get(r) in rs["icc_max_ma"] and _supply_pin(nodes, r) == p)
+    seq += sum(rs["delta_icc_ma"] for r, *_ in nodes["RWD_WIT_CLAMP"] if values.get(r) == "SN74AHCT541PW")
+    seq += sum(b["logic_top_v"] * 1e3 / (_ohms_of(values[r]) * (1 - R_LED_TOL))
+               for n in ("LIT_OSC", "STEP_OSC") for r, *_ in nodes[n] if r.startswith("R"))
+    assert b["sequencer_ma"] == pytest.approx(seq, abs=0.006), (
+        f"[plus5v_budget] sequencer_ma {b['sequencer_ma']}: the netlist's parts give {seq:.3f} mA")
+    rail_max = led_max + b["logic_max_ma"] + b["tmr_input_max_ma"] + b["dac_dvdd_ma"][1] + seq
+    rail_typ = led_typ + b["logic_typ_ma"] + b["tmr_input_typ_ma"] + b["dac_dvdd_ma"][0] + seq
     assert b["rail_max_a"] == pytest.approx(rail_max / 1e3, abs=6e-4), (
         f"[plus5v_budget] rail_max_a {b['rail_max_a']}: the drop is evaluated at {rail_max / 1e3:.4f} A")
     each = sorted({round(h, 2) for _l, h in bounds.values()})
@@ -5430,15 +5457,22 @@ def test_plus5v_budget_led_figures_fire_on_the_d3_era_resistor(nodes, values, pa
 
 
 def test_plus5v_budget_logic_share_fires_on_a_stiffer_pullup(nodes, values, params):
-    """R24 (RWD_BTN's 10k pull-up on +5V) at 100 R: 51.5 mA at 5.10 V, the logic share stale."""
-    with pytest.raises(AssertionError, match=r"logic_max_ma 156\.0: rev A's 155\.0 mA plus \d+ resistive loads at 5\.1 V give 15[89]\.\d\d"):
+    """R24 (RWD_BTN's 49.9k pull-up on +5V) at 100 R: 51.5 mA at 5.10 V, the logic share stale."""
+    with pytest.raises(AssertionError, match=r"logic_max_ma 156\.2: rev A's 155\.0 mA plus \d+ resistive loads at 5\.1 V give 160\.\d\d"):
         _check_plus5v_budget_led_figures(nodes, dict(values) | {"R24": "100"}, params)
+
+
+def test_plus5v_budget_fires_on_an_unpriced_sequencer_part(nodes, values, params):
+    """Control: a third CD4541B on +5V, not in sequencer_ma."""
+    extra = dict(nodes) | {"+5V": [*nodes["+5V"], ("U999", "14", "V_{DD}_14", "power_in")]}
+    with pytest.raises(AssertionError, match=r"sequencer_ma 2\.615: the netlist's parts give 2\.765 mA"):
+        _check_plus5v_budget_led_figures(extra, dict(values) | {"U999": "CD4541BM96"}, params)
 
 
 def test_plus5v_budget_led_figures_fire_on_a_stale_rail(nodes, values, params):
     bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
     bad["plus5v_budget"]["rail_max_ma"] = 642.2
-    with pytest.raises(AssertionError, match=r"rail_max_ma = 642\.2 but the netlist gives 618\.38"):
+    with pytest.raises(AssertionError, match=r"rail_max_ma = 642\.2 but the netlist gives 621\.18"):
         _check_plus5v_budget_led_figures(nodes, values, bad)
 
 

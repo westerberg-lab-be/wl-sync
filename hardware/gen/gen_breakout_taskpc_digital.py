@@ -118,6 +118,10 @@ MDR68 cable runs), not a schematic-capture one -- see hardware/breakout/design-r
 PANEL-INSTRUMENTATION TASK (2026-08-15) -- Changes A and B, both landing entirely on this
 sheet's own reward circuit (`_place_reward_or()`/`place_reward_oneshot()`):
 
+  [Rev B three-sided Task 5g, 2026-12-23, ruling 192: the button now starts a sequence of 1 to 8
+  doses, each a 4.4 ms pulse, gated by the Juicer's witness; see REWARD_OR_UNITS and SEQ_ICS. What
+  follows is the first design.]
+
   CHANGE A -- manual reward becomes a one-shot. One Nexperia 74HCT123D dual retriggerable
   monostable (place_reward_oneshot(), minted out of band as U69/R191/C149/C150) now sits
   between the debounce inverter's own output (RWD_BTN_DEB) and the OR gate's second input
@@ -327,6 +331,7 @@ FOOTPRINT_TSSOP20 = "Package_SO:Texas_PW0020A_TSSOP-20_4.4x6.5mm_P0.65mm"  # SN7
 FOOTPRINT_SOIC14 = "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm"  # SN74HCT32D / SN74HCT14D -- TI's
 # own "D" package code is the standard 3.9mm-body SOIC-14, JEDEC MS-012
 FOOTPRINT_SOT23 = "Package_TO_SOT_SMD:SOT-23"  # BAT54S -- the real part, no stand-in
+FOOTPRINT_TESTPOINT_SMD = "TestPoint:TestPoint_Pad_D2.0mm"
 FOOTPRINT_R = "Resistor_SMD:R_0603_1608Metric"
 FOOTPRINT_C_SMALL = "Capacitor_SMD:C_0603_1608Metric"  # 100nF decoupling/debounce
 FOOTPRINT_MDR68 = "wl-sync:MDR68_Male_RightAngle"
@@ -440,6 +445,7 @@ X_RWD_BNC, Y_RWD_BNC = GRID(230), GRID(295)
 X_ONESHOT, Y_ONESHOT = GRID(290), GRID(480)
 ONESHOT_ROW_DY = GRID(50.8)
 X_ONESHOT_R, X_ONESHOT_C = GRID(260), GRID(320)  # Rext / Cext columns, either side of U69
+X_SEQ, Y_SEQ = GRID(762), GRID(50.8)              # Task 5g's sequencer, right of the parallel buffers
 X_NOTE6, Y_NOTE6 = GRID(290), GRID(620)  # one-shot note block, below the three unit rows
 # (Y_ONESHOT + 2*ONESHOT_ROW_DY = 582.6, comfortably clear at 620)
 
@@ -575,333 +581,206 @@ def place_octal_buffer(sch, libname, symname, value, x, y, rail, channels, refs,
     return ref
 
 
-def place_reward_or_gate(sch, x, y, dy, in_a_net, in_b_net, out_net, rail, gnd, refs):
-    """One 74LS32-rooted quad 2-input OR gate (no stock '74HCT32' symbol exists anywhere
-    in KiCad's install -- grepped the full symbols directory; see module docstring --
-    so, exactly like gen_mule.py's own '541-family stand-in, this places the closest
-    pin-compatible relative that DOES exist, 74xx:74LS32 -- itself extends-free, real pin
-    geometry, not a symbol needing Task 6's extends-flattening -- with Value overridden
-    to the real ordered part, SN74HCT32D). KiCad represents this as FIVE separate
-    `(symbol ...)` blocks sharing one reference: units 1-4 are the four independent OR
-    gates (each with its own pins, per the raw library text), unit 5 carries the
-    package's shared VCC(14)/GND(7) -- confirmed directly against the raw
-    74xx.kicad_sym text, not assumed.
+# ---------------------------------------------------------------------------
+# THE REWARD PATH (rev B three-sided Task 5g, ruling 192; simulated in reward_path_model.py, whose
+# netlist test_reward_path.py compares with this one, pin by pin). One press gives the dial's 1 to 8
+# doses, one per return of the Juicer's "armed" light, and after a power dip a command that was already
+# high is not passed on until it has gone low. Designators above the board's maxima (U119, R368, C281,
+# SW1, TP24), explicit, so no counter moves. R238, C163 and the net U69_RD are retired, never reused.
+#
+# Each table is unit -> {pin: net}; None is a no-connect.
+# ---------------------------------------------------------------------------
+REWARD_OR_UNITS = {                                                  # U12, SN74HCT32D
+    1: {"1": "RWD_CMD", "2": "RWD_BTN_PULSE", "3": "RWD_DLVR"},      # the task PC's command never waits
+    2: {"4": "RWD_WIT_DARK", "5": "RWD_EN_BAD", "6": "SEQ_LIT_MR"},  # dark or disarmed: the lit timer restarts
+    3: {"9": "RWD_BTN_PULSE", "10": "SEQ_RUN_N", "8": "SEQ_STEP_MR"},   # each dose restarts the step timer
+    4: {"12": "SEQ_LIT_OK", "13": "SEQ_RUN", "11": "SEQ_D"},         # start only when armed; stay running once on
+    5: {"14": "+5V", "7": "DGND"},
+}
+REWARD_INV_UNITS = {                                                 # U13, SN74HCT14D
+    1: {"1": "RWD_BTN", "2": "RWD_BTN_DEB"},
+    2: {"3": "RWD_EN_OK", "4": "RWD_EN_BAD"},
+    3: {"5": "SEQ_DONE", "6": "SEQ_DONE_N"},
+    4: {"9": "SEQ_LIT_OK", "8": "SEQ_LIT_N"},
+    5: {"11": "SEQ_LIT_RC", "10": "SEQ_LIT_DLY"},                    # the count settles before the pulse
+    6: {"13": "DGND", "12": None},
+    7: {"14": "+5V", "7": "DGND"},
+}
+REWARD_ONESHOT_UNITS = {                                             # U69, 74HCT123D
+    1: {"1": "SEQ_DONE", "2": "SEQ_LIT_DLY", "3": "SEQ_RUN", "4": "SEQ_PULSE_N", "13": "SEQ_PULSE",
+        "14": "DGND", "15": "U69_RCEXT"},                            # pin 14 grounded: Nexperia Fig 13 note
+    2: {"9": "DGND", "10": "RWD_BTN_DEB", "11": "+5V", "5": None, "12": "BGT_LOAD_N", "6": "DGND", "7": "BGT_RCEXT"},
+    3: {"16": "+5V", "8": "DGND"},
+}
+# ref: (library, symbol, value, footprint key, decoupler, {unit: pins})
+SEQ_ICS = {
+    "U120": ("74xx", "74HC74", "SN74HC74DR", 14, "C285", {           # the lockout; the run flip-flop
+        1: {"1": "RWD_EN_OK", "2": "+5V", "3": "RWD_DLVR", "4": "+5V", "5": "RWD_LOCK_Q", "6": None},
+        2: {"13": "SEQ_CLR_N", "12": "SEQ_D", "11": "RWD_BTN_DEB", "10": "+5V", "9": "SEQ_RUN", "8": "SEQ_RUN_N"},
+        3: {"14": "+5V", "7": "DGND"}}),
+    "U121": ("74xx", "74HC193", "SN74HC193DR", 16, "C286", {         # the first limit: returns of the light
+        1: {"15": "DOSE_1", "1": "DOSE_2", "10": "DOSE_4", "9": "DGND", "11": "SEQ_RUN", "5": "SEQ_LIT_OK",
+            "4": "+5V", "14": "DGND", "7": "SEQ_DONE", "2": None, "3": None, "6": None, "12": None, "13": None,
+            "16": "+5V", "8": "DGND"}}),
+    "U122": ("74xx", "74LS08", "SN74HC08DR", 14, "C287", {
+        1: {"1": "RWD_LOCK_Q", "2": "RWD_DLVR", "3": "RWD_DLVR_TX"},
+        2: {"4": "RWD_EN_OK", "5": "SEQ_STEP_N", "6": "SEQ_CLR_A"},
+        3: {"9": "SEQ_CLR_A", "10": "SEQ_DONE_N", "8": "SEQ_CLR_N"},
+        4: {"12": "SEQ_PULSE", "13": "BGT_LEFT", "11": "RWD_BTN_PULSE"},
+        5: {"14": "+5V", "7": "DGND"}}),
+    "U123": ("Timer", "CD4541BM", "CD4541BM96", 14, "C288", {        # the lit timer: armed for long enough
+        1: {"1": "LIT_RTC", "2": "LIT_CTC", "3": "LIT_RS", "4": None, "5": "+5V", "6": "SEQ_LIT_MR", "7": "DGND",
+            "8": "SEQ_LIT_OK", "9": "DGND", "10": "DGND", "11": None, "12": "DGND", "13": "DGND", "14": "+5V"}}),
+    "U124": ("Timer", "CD4541BM", "CD4541BM96", 14, "C289", {        # the step timer: a dose that was not seen
+        1: {"1": "STEP_RTC", "2": "STEP_CTC", "3": "STEP_RS", "4": None, "5": "+5V", "6": "SEQ_STEP_MR", "7": "DGND",
+            "8": "SEQ_STEP_N", "9": "+5V", "10": "DGND", "11": None, "12": "DGND", "13": "DGND", "14": "+5V"}}),
+    "U125": ("74xx", "74HC193", "SN74HC193DR", 16, "C290", {         # the second limit: N pulses per press
+        1: {"15": "DOSE_1", "1": "DOSE_2", "10": "DOSE_4", "9": "+5V", "11": "BGT_LOAD_N", "5": "SEQ_PULSE_N",
+            "4": "BGT_LEFT", "14": "RWD_EN_BAD", "7": "BGT_LEFT", "2": None, "3": None, "6": None, "12": None,
+            "13": None, "16": "+5V", "8": "DGND"}}),
+}
+# (ref, value, net 1, net 2)
+SEQ_PASSIVES = [
+    ("R369", "15.4k", "LIT_RTC", "LIT_OSC"), ("R370", "30.9k", "LIT_RS", "LIT_OSC"),
+    ("C282", "3.3nF C0G", "LIT_CTC", "LIT_OSC"),
+    ("R371", "82.5k", "STEP_RTC", "STEP_OSC"), ("R372", "165k", "STEP_RS", "STEP_OSC"),
+    ("C283", "3.3nF C0G", "STEP_CTC", "STEP_OSC"),
+    ("R373", "10k", "SEQ_LIT_N", "SEQ_LIT_RC"), ("C284", "1nF C0G", "SEQ_LIT_RC", "DGND"),
+    ("R374", "10k", "+5V", "DOSE_1"), ("R375", "10k", "+5V", "DOSE_2"), ("R376", "10k", "+5V", "DOSE_4"),
+    ("R379", "10k", "+5V", "BGT_RCEXT"), ("C291", "1nF C0G", "BGT_RCEXT", "DGND"),
+    ("C292", "1uF", "RWD_BTN", "DGND"),        # C29's double: either may open and the release stays filtered
+]
+SEQ_DIAL_REF, SEQ_DIAL_VALUE = "SW2", "Dose dial 1-8 (panel, BCD rotary)"
+SEQ_DIAL = {"C": "DGND", "1": "DOSE_1", "2": "DOSE_2", "4": "DOSE_4"}
+SEQ_TEST_POINTS = [("TP25", "SEQ_DONE"), ("TP26", "BGT_LEFT")]   # each dose limit on its own (the first-board checks)
 
-    Only unit 1 (pins 1,2->3) does real work: RWD_CMD OR the debounced RWD_BTN ->
-    RWD_DLVR. Units 2-4 are genuinely unused gates on the same physical die -- per this
-    file's own place_octal_buffer() precedent (never leave a CMOS gate input floating,
-    even on a channel that drives nothing), both inputs of each unused gate are tied to
-    `gnd` and its output no-connected.
-    """
+
+def place_nets(sch, libname, symname, ref, value, x, y, nets, unit=1, footprint="", extra_props=None):
+    """Place one unit and label every pin of it from `nets` (None: a no-connect). A pin of the symbol that
+    `nets` leaves out, or the reverse, is an error."""
+    pins = sch.place(libname, symname, ref, value, x, y, unit=unit, footprint=footprint, extra_props=extra_props)
+    assert set(pins) == set(nets), f"{ref} unit {unit}: symbol pins {sorted(pins)}, nets for {sorted(nets)}"
+    for num, net in nets.items():
+        px, py = pin_pos(x, y, pins[num])
+        if net is None:
+            sch.no_connect(px, py)
+        else:
+            sch.label(net, px, py)
+
+
+def place_reward_or_gate(sch, x, y, dy, refs):
+    """The quad 2-input OR gate, SN74HCT32D (REWARD_OR_UNITS). KiCad has no 74HCT32 symbol, so this places
+    74xx:74LS32, the pin-compatible one with real pin geometry, with the real part as its Value: units 1-4
+    the gates, unit 5 the supply. Unit 1 joins the task PC's command and the button's pulse onto RWD_DLVR;
+    units 2-4, spares until Task 5g, belong to the dose sequencer."""
     ref = sch.next_ref("U")
-    p1 = sch.place(
-        "74xx", "74LS32", ref, "SN74HCT32D", x, y, unit=1, footprint=FOOTPRINT_SOIC14,
-        extra_props={"Description": "Quad 2-input OR gate"},
-    )
-    ax, ay = pin_pos(x, y, p1["1"])
-    sch.label(in_a_net, ax, ay)
-    bx, by = pin_pos(x, y, p1["2"])
-    sch.label(in_b_net, bx, by)
-    yx, yy = pin_pos(x, y, p1["3"])
-    sch.label(out_net, yx, yy)
-
-    for unum, in_a, in_b, out_p in ((2, "4", "5", "6"), (3, "9", "10", "8"), (4, "12", "13", "11")):
-        uy = y + (unum - 1) * dy
-        up = sch.place("74xx", "74LS32", ref, "SN74HCT32D", x, uy, unit=unum, footprint=FOOTPRINT_SOIC14)
-        for pn in (in_a, in_b):
-            px, py = pin_pos(x, uy, up[pn])
-            sch.label(gnd, px, py)
-        px, py = pin_pos(x, uy, up[out_p])
-        sch.no_connect(px, py)
-
-    pwr_y = y + 4 * dy
-    pp = sch.place("74xx", "74LS32", ref, "SN74HCT32D", x, pwr_y, unit=5, footprint=FOOTPRINT_SOIC14)
-    gx, gy = pin_pos(x, pwr_y, pp["7"])
-    sch.label(gnd, gx, gy)
-    vx, vy = pin_pos(x, pwr_y, pp["14"])
-    sch.label(rail, vx, vy)
-
-    cap_ref = two_pin(sch, "Device", "C", "C", "100nF", x - DECOUPLE_DX, y, rail, gnd, footprint=FOOTPRINT_C_SMALL)
+    for unit, nets in REWARD_OR_UNITS.items():
+        place_nets(sch, "74xx", "74LS32", ref, "SN74HCT32D", x, y + (unit - 1) * dy, nets, unit, FOOTPRINT_SOIC14,
+                   {"Description": "Quad 2-input OR gate"} if unit == 1 else None)
+    cap_ref = two_pin(sch, "Device", "C", "C", "100nF", x - DECOUPLE_DX, y, "+5V", "DGND", footprint=FOOTPRINT_C_SMALL)
     refs["reward_or_u"] = ref
     refs["reward_or_decouple_c"] = cap_ref
     return ref
 
 
-def place_debounce_inverter(sch, x, y, dy, in_net, out_net, rail, gnd, refs):
-    """One 74HC14-rooted hex Schmitt-trigger inverter (no stock '74HCT14' symbol exists
-    either -- see module docstring; 74HC14 is itself extends-free -- 74LS14 is the one
-    that extends IT, confirmed directly against the raw library text -- so this places
-    74HC14 as the real, pin-bearing part, Value overridden to SN74HCT14D). Units 1-6 are
-    the six independent inverters, unit 7 carries VCC(14)/GND(7) -- confirmed directly
-    against the raw library text, same convention as the OR gate above.
+def place_debounce_inverter(sch, x, y, dy, refs):
+    """The hex Schmitt inverter, SN74HCT14D (REWARD_INV_UNITS), on 74xx:74HC14 (no 74HCT14 symbol exists):
+    units 1-6 the inverters, unit 7 the supply.
 
-    FIX ROUND 1 (task-8-report.md, finding 1 -- CRITICAL, corrects this function's own
-    former plural name and behaviour): a SINGLE inverter (unit 1, pin 1->2), not the
-    task-8-brief.md-specified "Schmitt inverter PAIR" this function used to place (two
-    series units, net non-inverting). Traced from the actual circuit: RWD_BTN idles HIGH
-    (10k pull-up to +5V, button shorts to DGND when pressed) and reads LOW while pressed.
-    Two series inversions cancel, so a PAIR would leave the debounced copy ALSO idle-HIGH/
-    read-LOW-while-pressed -- ORed downstream against an active-HIGH RWD_CMD (idle-LOW,
-    pulses HIGH), `HIGH OR anything` is permanently HIGH: RWD_DLVR would assert
-    CONTINUOUSLY (reward driver stuck open, "delivered" stuck true in every recording),
-    not pulse only on an actual delivery. A SINGLE inversion instead makes the debounced
-    copy idle-LOW/active-HIGH -- matching RWD_CMD's own assumed polarity, which is what
-    an OR combination actually needs (see _place_reward_or()'s own polarity note, and
-    check_taskpc_digital_netlist.py's own same-polarity structural check). Units 2-6 are
-    genuinely unused: input tied to `gnd`, output no-connected, same discipline as every
-    other unused gate on this sheet.
-    """
+    THE BUTTON IS INVERTED ONCE, not twice (fix round 1, task-8-report.md, finding 1, CRITICAL). RWD_BTN
+    idles HIGH (pull-up to +5V) and reads LOW while pressed; one inversion makes RWD_BTN_DEB idle LOW and
+    rise at a press, which is what U120's clock and U69's section B want. A pair would idle HIGH: with the
+    circuit of the day, a reward driver held on. check_taskpc_digital_netlist.py checks it. Units 2-5 serve
+    the sequencer since Task 5g; unit 6 is the one spare, input on DGND."""
     ref = sch.next_ref("U")
-    p1 = sch.place(
-        "74xx", "74HC14", ref, "SN74HCT14D", x, y, unit=1, footprint=FOOTPRINT_SOIC14,
-        extra_props={"Description": "Hex Schmitt-trigger inverter"},
-    )
-    ix, iy = pin_pos(x, y, p1["1"])
-    sch.label(in_net, ix, iy)
-    ox, oy = pin_pos(x, y, p1["2"])
-    sch.label(out_net, ox, oy)
-
-    for unum, in_p, out_p in (
-        (2, "3", "4"), (3, "5", "6"), (4, "9", "8"), (5, "11", "10"), (6, "13", "12"),
-    ):
-        uy = y + (unum - 1) * dy
-        up = sch.place("74xx", "74HC14", ref, "SN74HCT14D", x, uy, unit=unum, footprint=FOOTPRINT_SOIC14)
-        px, py = pin_pos(x, uy, up[in_p])
-        sch.label(gnd, px, py)
-        px, py = pin_pos(x, uy, up[out_p])
-        sch.no_connect(px, py)
-
-    pwr_y = y + 6 * dy
-    pp = sch.place("74xx", "74HC14", ref, "SN74HCT14D", x, pwr_y, unit=7, footprint=FOOTPRINT_SOIC14)
-    gx, gy = pin_pos(x, pwr_y, pp["7"])
-    sch.label(gnd, gx, gy)
-    vx, vy = pin_pos(x, pwr_y, pp["14"])
-    sch.label(rail, vx, vy)
-
-    cap_ref = two_pin(sch, "Device", "C", "C", "100nF", x - DECOUPLE_DX, y, rail, gnd, footprint=FOOTPRINT_C_SMALL)
+    for unit, nets in REWARD_INV_UNITS.items():
+        place_nets(sch, "74xx", "74HC14", ref, "SN74HCT14D", x, y + (unit - 1) * dy, nets, unit, FOOTPRINT_SOIC14,
+                   {"Description": "Hex Schmitt-trigger inverter"} if unit == 1 else None)
+    cap_ref = two_pin(sch, "Device", "C", "C", "100nF", x - DECOUPLE_DX, y, "+5V", "DGND", footprint=FOOTPRINT_C_SMALL)
     refs["debounce_u"] = ref
     refs["debounce_decouple_c"] = cap_ref
     return ref
 
 
-def place_reward_oneshot(sch, x, y, dy, in_net, out_net, rail, gnd, r_x, c_x, ic_ref, r_ref, c_ref, cdec_ref, refs,
-                         rd_r_ref="R238", rd_c_ref="C163"):
-    """Panel-instrumentation task (2026-08-15), Change A: one Nexperia 74HCT123D dual
-    retriggerable monostable multivibrator ("one-shot"), so every hand-delivered reward
-    gets a FIXED duration regardless of how long RWD_BTN is physically held -- the spec's
-    own manual-reward paragraph (Sec.3.1): "A monostable gives every hand-delivered reward
-    an identical duration regardless of how long the button is held, so manual rewards are
-    countable rather than a per-press variable nothing measures."
+def place_reward_oneshot(sch, x, y, dy, r_x, c_x, ic_ref, r_ref, c_ref, cdec_ref, refs):
+    """U69, a Nexperia 74HCT123D dual retriggerable monostable (REWARD_ONESHOT_UNITS).
 
-    WIRING: `in_net` (RWD_BTN_DEB, the debounce inverter's own output -- idle-LOW,
-    active-HIGH, unchanged by this task) feeds the B trigger input of unit 1. A is tied
-    permanently LOW and RD-bar (reset) HIGH once power is up. REV B, Task 3 (ECO row 5):
-    RD-bar is no longer tied straight to `rail`; it sits on "{ic_ref}_RD", held low at
-    power-up by an RC (`rd_r_ref` 442k from `rail`, `rd_c_ref` 1uF to `gnd`) -- see
-    "POWER-UP" below. Once that node has risen, the datasheet's own function
-    table (Table 4, row "nRD=H, nA=L, nB=up-arrow") confirms is exactly the condition that
-    fires one pulse on B's own rising edge -- RWD_BTN_DEB's ONLY transition per physical
-    press, so retriggering (this part IS retriggerable -- see below) never extends a single
-    continuous hold. `out_net` (a new LOCAL name, RWD_BTN_PULSE) is unit 1's own Q output
-    (active-HIGH, matching RWD_BTN_DEB's own polarity) -- this is what the OR gate's own
-    input B now reads, in place of RWD_BTN_DEB directly.
+    SECTION A gives each dose of a sequence its pulse: 442k and 22 nF C0G, 0.45 x R x C = 4.4 ms (2.7 to
+    6.2 ms over K's assumed 0.30 to 0.60 and the parts' tolerances). Until Task 5g it was 1 uF and 199 ms,
+    fired by the button; the Juicer acts on the light's rising edge and needs 1 ms (its draft 6), and a
+    short pulse is over before a dose can be interrupted. It fires when SEQ_LIT_DLY rises: 10 us or so after the
+    lit timer passes, so U121 has counted that return and, at the last one, SEQ_DONE already holds A high.
+    RD-bar is SEQ_RUN, so nothing fires outside a sequence and the power-up trigger state (Nexperia
+    12.2) is covered by the run flip-flop's clear; rev B's own RC on RD-bar (R238, C163) is retired.
 
-    PIN MAP -- VERIFIED PIN-BY-PIN AGAINST THE REAL DATASHEET, not assumed from the stock
-    KiCad symbol alone (constraint 5): Philips/Nexperia "74HC123; 74HCT123 -- Dual
-    retriggerable monostable multivibrator with reset", Rev. 03, 11 May 2004, Section 6.1
-    "Pinning" (Fig. 5) and Section 6.2 "Pin description" (Table 3), 16-pin SO16/DIP16/
-    SSOP16/TSSOP16: pin1=1A-bar, pin2=1B, pin3=1RD-bar, pin4=1Q-bar, pin5=2Q, pin6=2CEXT,
-    pin7=2REXT/CEXT, pin8=GND, pin9=2A-bar, pin10=2B, pin11=2RD-bar, pin12=2Q-bar, pin13=1Q,
-    pin14=1CEXT, pin15=1REXT/CEXT, pin16=VCC -- cross-checked directly against KiCad's own
-    "74xx:74HCT123" library entry (kicad_sch.py's own extract_symbol()/unit_pins(), the
-    same machinery sch.place() uses) and found to match EXACTLY: unit 1 -- {1:A(input),
-    2:B(input), 3:Clr(input), 4:~Q(output), 13:Q(output), 14:Cext(input), 15:RCext(input)};
-    unit 2 -- the mirror set on {9,10,11,12,5,6,7}; unit 3 (KiCad's own "power" pseudo-unit,
-    same convention comparators.kicad_sch's own LM339 unit 5 already established) --
-    {8:GND(power_in), 16:VCC(power_in)}. This is a genuine, current, real stock KiCad
-    symbol -- no extends-flattening, no stand-in Value substitution needed the way this
-    sheet's own 74LS32/74HC14 placements need for the OR gate/debounce inverter (module
-    docstring, "no stock '74HCT32'/'74HCT14' symbol exists" -- both untrue here: KiCad's
-    own library ships "74HCT123" by name).
+    SECTION B, the spare until Task 5g, loads the second limit (U125) for about 5 us at each press of the
+    button, from the press edge alone (10k, 1 nF C0G).
 
-    REAL ORDERED PART: Nexperia 74HCT123D (SO16), NOT a TI part -- checked and rejected:
-    TI's own catalog entry for this function (CD74HCT123M/MT) is OBSOLETE, no longer
-    manufactured (confirmed via live search, not assumed from the symbol's own generic
-    "74HCT123" library name). Nexperia's 74HCT123D is current production and in stock at
-    multiple major distributors (DigiKey, Mouser, TME, thousands of units each, checked
-    2026-08-15) -- the function itself is a JEDEC-standard part (the datasheet's own
-    Section 1: "specified in compliance with JEDEC standard no. 7A"), so any compliant
-    vendor's part shares this identical pinout, the same cross-manufacturer-interoperable
-    reasoning hardware/README.md's own M12A_5 sourcing record already establishes for a
-    different part class.
+    PIN MAP, checked pin by pin against Nexperia's datasheet (Rev. 03 Table 3 and Fig. 5; Rev. 10 agrees)
+    and against KiCad's own 74xx:74HCT123: 1 1A, 2 1B, 3 1RD, 4 1Q-bar, 5 2Q, 6 2CEXT, 7 2REXT/CEXT, 8 GND,
+    9 2A, 10 2B, 11 2RD, 12 2Q-bar, 13 1Q, 14 1CEXT, 15 1REXT/CEXT, 16 VCC. Pins 6 and 14 go to ground
+    externally (its Fig 13 note). Rext from +5V to REXT/CEXT, Cext from there to ground. TI's
+    CD74HCT123M/MT is obsolete; Nexperia's part is current.
 
-    PULSE WIDTH -- 442k Rext (E96, 1%) + 1uF Cext (a common, small, hand-solderable 0603/
-    0805 ceramic value), giving tW = K x Rext[kOhm] x Cext[pF] = 0.45 x 442 x 1,000,000 =
-    198,900,000 ns = ~199 ms (K=0.45 at VCC=5.0V -- the SAME datasheet's own Table 10
-    footnote [1], stated for the HCT variant specifically, not interpolated from the HC
-    one). Cross-validated against a SECOND, independent data point in the SAME table
-    (Table 10's own measured "output pulse width" row: CEXT=100nF, REXT=10kOhm, VCC=5.0V
-    -> Typ=450us; the formula predicts 0.45x10x100,000=450,000ns=450us EXACTLY) -- this
-    project's own established discipline of confirming a formula against a real measured
-    data point before trusting it (see comparators.kicad_sch's own hysteresis derivation
-    for the same pattern), not the formula alone. 442k sits inside the datasheet's own
-    stated REXT range (2kOhm-1MOhm, VCC=5.0V) with wide margin either side; 1uF is far
-    above the "CEXT > 10nF" threshold the linear formula requires to be valid (Cext<10nF
-    needs Fig. 10's own graph instead -- not this design's case).
-
-    WHY ~200 ms: no reward driver is chosen yet (spec Sec.2, open item 13 -- "the driver is
-    unchosen"), so an exact fluid volume cannot be computed here. ~200 ms sits in the
-    commonly-used range for a single commanded "drop" pulse in this class of behavioural
-    rig (tens to a few hundred ms), giving a manual press roughly the same order of
-    magnitude as one automated reward rather than an arbitrary duration -- and it is
-    comfortably longer than this task's own 10 ms debounce time constant and NI/Intan/
-    module-side logic propagation delays (all sub-microsecond to low-microsecond scale),
-    so the one-shot's own duration is unambiguously what sets RWD_DLVR's pulse width, not
-    an accidental near-collision with a faster timing constant elsewhere on this path.
-
-    RETRIGGERABLE, DELIBERATELY NOT WORKED AROUND: the 74HC123/74HCT123 family retriggers
-    (a NEW rising edge on B while Q is already HIGH restarts the timer, extending the
-    pulse -- datasheet Section 1, item 2; TI's own SLVA720A app report, Section 3.2,
-    Figure 3-3, confirms the general behaviour for the whole 123-style family). This does
-    NOT undermine "fixed duration regardless of how long the button is held": a single
-    continuous press produces exactly ONE rising edge on the ALREADY-debounced RWD_BTN_DEB
-    (bounce is filtered upstream, before this part ever sees the signal), so holding the
-    button for one second or ten produces the identical ~199 ms pulse either way --
-    retriggering only matters for a SECOND physical press arriving inside the first
-    pulse's own window, a genuinely different scenario (rapid repeated presses) than the
-    one this task names, and even then the behaviour (the driver stays asserted across
-    both presses rather than chopping into two truncated pulses) is not obviously wrong.
-    Recorded here rather than hidden, matching this project's own standing practice for a
-    real, named trade-off (e.g. RWD_CMD's own assumed polarity).
-
-    UNUSED SECOND SECTION (unit 2): held in PERMANENT RESET (RD-bar tied to `gnd`, not
-    merely left untriggered) -- the function table's own row 1 ("nRD=L, nA=X, nB=X: nQ=L")
-    confirms this is what actually guarantees the section can never assert, not just tying
-    A/B to safe levels (also done here, belt-and-suspenders, matching this project's own
-    "never leave a CMOS input floating" rule for every other unused gate/inverter on this
-    sheet). Its own CEXT/RCEXT pins are grounded too -- for a genuinely unused section this
-    mirrors the datasheet's own Fig. 12 note 1 ("for minimum noise generation it is
-    recommended to ground pins 6 (2CEXT) and 14 (1CEXT)" when a section's external timing
-    network is not used) rather than contradicting it. (REV B CORRECTION: this paragraph used
-    to add "unit 1's own pin 14 is NOT grounded (it is the real Cext node)". That was wrong.
-    The Nexperia 74HC123/74HCT123 datasheet's Fig 13 note requires pin 14 to be connected
-    externally to pin 8 (GND) when Cext is used, so unit 1's pin 14 is on `gnd` too, and
-    Cext is the capacitor from pin 15 to ground -- see "RC TOPOLOGY" below. The SPICE
-    testbench is eco/u69_powerup.py.)
-
-    RC TOPOLOGY, confirmed from a primary TI source (SLVA720A "Designing With the
-    SN74LVC1G123 Monostable Multivibrator", Figure 3-1, the same 123-family internal
-    topology every device in this family shares): Rext bridges VCC to the REXT/CEXT pin;
-    Cext bridges FROM THAT SAME NODE to the CEXT pin (the internal discharge-sense node) --
-    R and C are in series, sharing one node, NOT each independently returned to a rail.
-    Wired here exactly that way: `rail` -> R(ref `r_ref`) -> "{ic_ref}_RCEXT" (pin 15) ->
-    C(ref `c_ref`) -> `gnd`, with pin 14 on `gnd` as well (rev B; rev A put the capacitor's
-    far end on a separate "{ic_ref}_CEXT" net that was never grounded).
-
-    POWER-UP (REV B, Task 3, ECO row 5; DESIGN.md §3, SPICE eco/u69_powerup.py). At
-    power-up C29 is discharged, so RWD_BTN is low and the debounce inverter holds B high,
-    with A low and RD-bar high: the trigger state Nexperia §12.2 warns about. Rev A fired a
-    ~199 ms pulse 1-6 ms after power-up, which drives RWD_DLVR (the reward BNC, the Pi and
-    the "delivered" records) with a reward nobody gave. RD-bar now comes up through
-    `rd_r_ref` (442k) and `rd_c_ref` (1uF), per Nexperia Fig 14: it holds the one-shot in
-    reset for 71-79 ms nominal, 32.5 ms worst case (ramps 1-50 ms, VT+ 1.4-2.1 V,
-    C at 0.5-1.1x). The button is ignored for at most ~274 ms after power-up; a full power
-    cycle re-arms the hold-off, a partial brown-out does not.
-
-    REFDES -- ALL FOUR new components (`ic_ref`/`r_ref`/`c_ref`/`cdec_ref`) are minted
-    OUT OF BAND (explicit ref strings, never `sch.next_ref()`), for the identical reason
-    R190/F1/J52-55/C147-148/#PWR9-10 already are on this board (constraint 3: never
-    renumber an existing refdes): this file's own PRE-EXISTING next_ref() calls (every
-    connector/resistor/capacitor/IC placed before this function runs) must come out
-    byte-for-byte identical to before this task, and every downstream sibling sheet seeded
-    its OWN reference counters by reading THIS file's committed maxima at ITS OWN
-    generation time -- an ordinary next_ref() call here would either renumber something
-    already placed later in this same file, or mint a number a sibling sheet already
-    claimed for an unrelated part. See build()'s own comment for the whole-board baseline
-    this was computed against, and this task's own report for the empirical refdes diff
-    that confirms nothing else moved.
-    """
-    cpins = {}
-    for unit, uy in ((1, y), (2, y + dy), (3, y + 2 * dy)):
-        cpins[unit] = sch.place(
-            "74xx", "74HCT123", ic_ref, "74HCT123D", x, uy, unit=unit,
-            footprint=FOOTPRINT_SOIC16,
-            extra_props={"Description": "Dual retriggerable monostable multivibrator with reset"} if unit == 1 else None,
-        )
-
-    # --- Unit 1: the real, used monostable ---
-    lbl1 = cpins[1]
-    for pin_num, net in (("1", gnd), ("2", in_net), ("3", f"{ic_ref}_RD")):
-        px, py = pin_pos(x, y, lbl1[pin_num])
-        sch.label(net, px, py)
-    for pin_num in ("4",):  # ~Q -- unused complementary output, genuinely no-connect
-        px, py = pin_pos(x, y, lbl1[pin_num])
-        sch.no_connect(px, py)
-    px, py = pin_pos(x, y, lbl1["13"])  # Q -- the real, used, active-HIGH pulse output
-    sch.label(out_net, px, py)
-    rcext_net = f"{ic_ref}_RCEXT"
-    rd_net = f"{ic_ref}_RD"
-    px, py = pin_pos(x, y, lbl1["15"])
-    sch.label(rcext_net, px, py)
-    px, py = pin_pos(x, y, lbl1["14"])
-    sch.label(gnd, px, py)
-
-    # --- Unit 2: genuinely unused -- held in permanent reset, every pin tied off ---
-    y2 = y + dy
-    lbl2 = cpins[2]
-    for pin_num in ("9", "10", "11", "6", "7"):  # A, B, Clr(reset), Cext, Rext/Cext
-        px, py = pin_pos(x, y2, lbl2[pin_num])
-        sch.label(gnd, px, py)
-    for pin_num in ("5", "12"):  # Q, ~Q -- outputs, safe to no-connect
-        px, py = pin_pos(x, y2, lbl2[pin_num])
-        sch.no_connect(px, py)
-
-    # --- Unit 3: power ---
-    y3 = y + 2 * dy
-    lbl3 = cpins[3]
-    px, py = pin_pos(x, y3, lbl3["8"])
-    sch.label(gnd, px, py)
-    px, py = pin_pos(x, y3, lbl3["16"])
-    sch.label(rail, px, py)
-
-    # --- Rext (VCC -> REXT/CEXT node) and Cext (REXT/CEXT node -> CEXT node), in series
-    # -- see "RC TOPOLOGY" above. ---
-    r_pins = sch.place("Device", "R", r_ref, "442k", r_x, y, footprint=FOOTPRINT_R)
-    px, py = pin_pos(r_x, y, r_pins["1"])
-    sch.label(rail, px, py)
-    px, py = pin_pos(r_x, y, r_pins["2"])
-    sch.label(rcext_net, px, py)
-
-    c_pins = sch.place("Device", "C", c_ref, "1uF", c_x, y, footprint=FOOTPRINT_C_SMALL)
-    px, py = pin_pos(c_x, y, c_pins["1"])
-    sch.label(rcext_net, px, py)
-    px, py = pin_pos(c_x, y, c_pins["2"])
-    sch.label(gnd, px, py)
-
-    # RD-bar's power-up hold-off (rev B): rd_r_ref from the rail, rd_c_ref to ground.
-    rdr_pins = sch.place("Device", "R", rd_r_ref, "442k", r_x, y - GRID(12.7), footprint=FOOTPRINT_R)
-    px, py = pin_pos(r_x, y - GRID(12.7), rdr_pins["1"])
-    sch.label(rail, px, py)
-    px, py = pin_pos(r_x, y - GRID(12.7), rdr_pins["2"])
-    sch.label(rd_net, px, py)
-    rdc_pins = sch.place("Device", "C", rd_c_ref, "1uF", c_x, y - GRID(12.7), footprint=FOOTPRINT_C_SMALL)
-    px, py = pin_pos(c_x, y - GRID(12.7), rdc_pins["1"])
-    sch.label(rd_net, px, py)
-    px, py = pin_pos(c_x, y - GRID(12.7), rdc_pins["2"])
-    sch.label(gnd, px, py)
-
-    cdec_pins = sch.place("Device", "C", cdec_ref, "100nF", x - DECOUPLE_DX, y3, footprint=FOOTPRINT_C_SMALL)
-    px, py = pin_pos(x - DECOUPLE_DX, y3, cdec_pins["1"])
-    sch.label(rail, px, py)
-    px, py = pin_pos(x - DECOUPLE_DX, y3, cdec_pins["2"])
-    sch.label(gnd, px, py)
-
+    REFDES out of band (explicit), as R190/F1/J52-55 are: an ordinary next_ref() here would renumber later
+    parts."""
+    for unit, nets in REWARD_ONESHOT_UNITS.items():
+        place_nets(sch, "74xx", "74HCT123", ic_ref, "74HCT123D", x, y + (unit - 1) * dy, nets, unit, FOOTPRINT_SOIC16,
+                   {"Description": "Dual retriggerable monostable multivibrator with reset"} if unit == 1 else None)
+    two_pin(sch, "Device", "R", "R", "442k", r_x, y, "+5V", "U69_RCEXT", footprint=FOOTPRINT_R, ref=r_ref)
+    two_pin(sch, "Device", "C", "C", "22nF C0G", c_x, y, "U69_RCEXT", "DGND", footprint=FOOTPRINT_C_SMALL, ref=c_ref)
+    two_pin(sch, "Device", "C", "C", "100nF", x - DECOUPLE_DX, y + 2 * dy, "+5V", "DGND",
+            footprint=FOOTPRINT_C_SMALL, ref=cdec_ref)
     refs["oneshot_u"] = ic_ref
     refs["oneshot_rext"] = r_ref
     refs["oneshot_cext"] = c_ref
     refs["oneshot_decouple_c"] = cdec_ref
-    refs["oneshot_rd_r"] = rd_r_ref
-    refs["oneshot_rd_c"] = rd_c_ref
+
+
+def _place_reward_sequencer(sch, refs):
+    """Task 5g's new parts (SEQ_ICS, SEQ_PASSIVES, the dial and the two test points), in the free area right
+    of the parallel buffers. Every ref is explicit."""
+    refs["seq_u"], refs["seq_c"] = [], []
+    y = Y_SEQ
+    for ref, (lib, sym, value, pins, cdec, units) in SEQ_ICS.items():
+        fp = {14: FOOTPRINT_SOIC14, 16: FOOTPRINT_SOIC16}[pins]
+        for unit, nets in units.items():
+            place_nets(sch, lib, sym, ref, value, GRID(X_SEQ + (unit - 1) * 63.5), y, nets, unit, fp)
+        two_pin(sch, "Device", "C", "C", "100nF", GRID(X_SEQ - 38.1), y, "+5V", "DGND", footprint=FOOTPRINT_C_SMALL, ref=cdec)
+        refs["seq_u"].append(ref)
+        refs["seq_c"].append(cdec)
+        y = GRID(y + 50.8)
+    for i, (ref, value, n1, n2) in enumerate(SEQ_PASSIVES):
+        two_pin(sch, "Device", ref[0], ref[0], value, GRID(X_SEQ - 38.1 + (i % 7) * 20.32), GRID(y + (i // 7) * 25.4),
+                n1, n2, footprint=FOOTPRINT_R if ref[0] == "R" else FOOTPRINT_C_SMALL, ref=ref)
+    y = GRID(y + 63.5)
+    place_nets(sch, "wl-sync", "Dial_BCD_Panel", SEQ_DIAL_REF, SEQ_DIAL_VALUE, X_SEQ, y, SEQ_DIAL,
+               footprint="wl-sync:Dial_BCD_Panel_Wires")
+    for i, (ref, net) in enumerate(SEQ_TEST_POINTS):
+        place_nets(sch, "Connector", "TestPoint", ref, net, GRID(X_SEQ + 63.5 + i * 25.4), y, {"1": net},
+                   footprint=FOOTPRINT_TESTPOINT_SMD)
+    for i, line in enumerate(SEQ_NOTES):
+        sch.text(line, GRID(X_SEQ - 38.1), GRID(y + 25.4) + i * NOTE_DY)
+
+
+SEQ_NOTES = [
+    "THE DOSE SEQUENCER AND THE LOCKOUT (Task 5g, ruling 192; simulated in hardware/gen/reward_path_model.py).",
+    "",
+    "One press gives the dial's N doses (SW2: 1 to 8, shipped at 4). U120B (SEQ_RUN) starts at a press only while the",
+    "lit timer U123 says the witness has been lit, and the enable good, for long enough (33 to 49 ms or so).",
+    "Each return of the light fires U69A once (4.4 ms) and counts U121 up from 8 - N; at 8, SEQ_DONE ends the sequence.",
+    "THE SECOND LIMIT: U69B loads U125 with N at each press, U69A's pulses spend it, and U122D passes a pulse only while",
+    "BGT_LEFT is high. Either limit alone gives N, so no single failed counter, load or timer gives more doses than the dial.",
+    "TP25 (SEQ_DONE) and TP26 (BGT_LEFT) let each limit be checked alone on the first board.",
+    "THE STEP TIMER U124: 0.2 s or so after a dose with no new one, the sequence ends, so a held arm drops the rest.",
+    "THE LOCKOUT: U120A is cleared while the enable is not good (RWD_EN_OK, U102 section D on booth-fiber) and set by the",
+    "next RISING edge of RWD_DLVR; U122A passes RWD_DLVR to the transmitter only then. A command held high through a power",
+    "dip cannot light the Juicer again when power returns.",
+    "THE DIAL reads 8 as 000 on contacts 1, 2, 4: a broken wire reads as MORE doses, so check the count at the bench.",
+    "It needs its stop pin between 8 and 1. A turn during a sequence changes nothing: both counters load at the press.",
+]
+
+
 
 
 # ---------------------------------------------------------------------------
@@ -978,7 +857,7 @@ SECOND_LEG_CHANNELS = [
     (2, "RWD_DLVR", "RWD_DLVR_BUF", "opto-ni U60 channel 4"),
 ]
 assert len(SECOND_LEG_CHANNELS) == 2
-assert {c[0] for c in SECOND_LEG_CHANNELS} == {2, 5}, "U10 channels 2 and 5; 3, 4 and 7 are spare"
+assert {c[0] for c in SECOND_LEG_CHANNELS} == {2, 5}, "U10 channels 2 and 5; 3 and 4 are the reward path's, 7 is spare"
 
 # RULING 117 (2026-12-10; the user's decision "Fix the order, router picks", controller
 # ruling R26): THE _BUF BANK'S CHANNEL ORDER FOLLOWS THE OPTOCOUPLERS' LED PINS. A '541's
@@ -1047,8 +926,11 @@ JUICER_STATUS_CH = (4, "JUICER_STATUS", "JUICER_STATUS_PI")
 # The reward's fiber transmitter (rev B three-sided Task 5, ruling 160): U10's spare channel 3
 # buffers RWD_DLVR onto RWD_DLVR_FIB, the gate of the booth-fiber sheet's reward LED switch.
 # Only on U10: its U72 mirror drives LEDs, and this leg drives one MOSFET gate.
+# Task 5g (ruling 192): its input is RWD_DLVR_TX, RWD_DLVR behind the lockout (U122A). Channel 4 carries the
+# witness line onto +5V logic for the sequencer: RWD_WIT_DARK, HIGH = dark.
 # (channel index on U10, input net, output net)
-REWARD_FIBER_LEG = (3, "RWD_DLVR", "RWD_DLVR_FIB")
+REWARD_FIBER_LEG = (3, "RWD_DLVR_TX", "RWD_DLVR_FIB")
+REWARD_WITNESS_LEG = (4, "RWD_WIT_CLAMP", "RWD_WIT_DARK")
 
 # The two comparator outputs whose NI optocoupler LED used to hang directly off the LM339
 # -- a SECOND, independent defect on the same nets, and the one that survives even with
@@ -1370,10 +1252,10 @@ def _place_inbound(sch, refs):
     for local, in_net, out_net, _dest in SECOND_LEG_CHANNELS:
         assert local not in buf_channels[2], f"second-leg channel {local} collides with an inbound channel"
         buf_channels[2][local] = (in_net, out_net)
-    f_local, f_in, f_out = REWARD_FIBER_LEG
-    assert f_local not in buf_channels[2], f"the reward fiber leg's channel {f_local} is taken"
-    buf_channels[2][f_local] = (f_in, f_out)
-    assert sorted(buf_channels[2]) == [0, 1, 2, 3, 5, 6], f"third _BUF package channels: {sorted(buf_channels[2])}"
+    for f_local, f_in, f_out in (REWARD_FIBER_LEG, REWARD_WITNESS_LEG):
+        assert f_local not in buf_channels[2], f"the reward path's channel {f_local} is taken"
+        buf_channels[2][f_local] = (f_in, f_out)
+    assert sorted(buf_channels[2]) == [0, 1, 2, 3, 4, 5, 6], f"third _BUF package channels: {sorted(buf_channels[2])}"
     for bank_idx, (x, y) in enumerate([(X_HCTBUF, Y_HCTBUF1), (X_HCTBUF, Y_HCTBUF2), (X_HCTBUF, Y_HCTBUF3)]):
         place_octal_buffer(
             sch, "74xx", "74AHCT541", "SN74AHCT541PW", x, y, "+5V",
@@ -1405,8 +1287,8 @@ def _place_inbound(sch, refs):
         "  ch5 STIM_TRIG_CLAMP  -> STIM_TRIG_INTAN_BUF    (opto-intan U65 ch2)",
         "  ch6 RWD_DLVR         -> RWD_DLVR_BUF           (opto-ni    U60 ch4)",
         "Rev A also drove EVT_STROBE_INTAN_BUF (ch3), RWD_CMD_INTAN_BUF (ch4) and",
-        "RWD_DLVR_INTAN_BUF (ch7) for opto-intan's U64, which rev B removes; those",
-        "channels are spare again, input tied to DGND.",
+        "RWD_DLVR_INTAN_BUF (ch7) for opto-intan's U64, which rev B removes. Ch3 and ch4 now",
+        "carry RWD_DLVR_TX to the reward transmitter and the witness to the sequencer; ch7 is spare.",
         "",
         "STIM_TRIG_INTAN_BUF taps the SAME *_CLAMP node its NI twin already taps --",
         "the established fan-out point, one protection network with N buffered copies",
@@ -1635,6 +1517,10 @@ def _place_reward_or(sch, refs):
     module docstring's own "PANEL-INSTRUMENTATION TASK" section for the full account.
     Summary:
 
+    TASK 5g (ruling 192, 2026-12-23) puts the dose sequencer between the two: RWD_BTN_DEB clocks the run
+    flip-flop, and RWD_BTN_PULSE is U69's pulse behind the second limit (SEQ_ICS, REWARD_ONESHOT_UNITS).
+    R24 is 49.9k. The paragraphs below are the earlier design's record.
+
     CHANGE A (one-shot): RWD_BTN_DEB (the debounce inverter's own output, unchanged) no
     longer feeds the OR gate directly -- it now feeds place_reward_oneshot()'s own trigger
     input, and the OR gate's own second input becomes RWD_BTN_PULSE, that one-shot's
@@ -1757,7 +1643,7 @@ def _place_reward_or(sch, refs):
     sch.label("DGND", *pin_pos(X_RWD_JACK, y_spare_jack, spare_shell))
 
     pullup_ref = two_pin(
-        sch, "Device", "R", "R", "10k", X_RWD_PULLUP, Y_RWD_PULLUP, "+5V", "RWD_BTN",
+        sch, "Device", "R", "R", "49.9k", X_RWD_PULLUP, Y_RWD_PULLUP, "+5V", "RWD_BTN",
         footprint=FOOTPRINT_R,
     )
     debounce_c_ref = two_pin(
@@ -1778,17 +1664,10 @@ def _place_reward_or(sch, refs):
     # this task -- the one-shot is minted entirely out of band (see its own docstring),
     # never through next_ref(), specifically so it cannot disturb this ordering or any
     # already-committed reference anywhere on the board.
-    place_reward_or_gate(
-        sch, X_U8, Y_U8, GATE_DY, "RWD_CMD", "RWD_BTN_PULSE", "RWD_DLVR", "+5V", "DGND", refs,
-    )
-    place_debounce_inverter(
-        sch, X_U9, Y_U9, GATE_DY, "RWD_BTN", "RWD_BTN_DEB", "+5V", "DGND", refs,
-    )
-    place_reward_oneshot(
-        sch, X_ONESHOT, Y_ONESHOT, ONESHOT_ROW_DY, "RWD_BTN_DEB", "RWD_BTN_PULSE",
-        "+5V", "DGND", X_ONESHOT_R, X_ONESHOT_C,
-        ic_ref="U69", r_ref="R191", c_ref="C149", cdec_ref="C150", refs=refs,
-    )
+    place_reward_or_gate(sch, X_U8, Y_U8, GATE_DY, refs)
+    place_debounce_inverter(sch, X_U9, Y_U9, GATE_DY, refs)
+    place_reward_oneshot(sch, X_ONESHOT, Y_ONESHOT, ONESHOT_ROW_DY, X_ONESHOT_R, X_ONESHOT_C,
+                         ic_ref="U69", r_ref="R191", c_ref="C149", cdec_ref="C150", refs=refs)
 
     # REV B THREE-SIDED, TASK 5 (2026-12-16; ruling 160): J6, the reward-driver-out dual BNC
     # (A: RWD_DLVR_BNC through R203 100R; B: the behaviour camera's frame time), is gone. The
@@ -1806,12 +1685,13 @@ def _place_reward_or(sch, refs):
 
     for line_idx, line in enumerate([
         "Reward OR polarity (fix round 1, finding 1 -- CRITICAL): RWD_BTN idles HIGH",
-        "(10k pull-up to +5V), reads LOW while pressed. A SINGLE 74HCT14 Schmitt",
-        "inverter (NOT a pair) inverts ONCE, so RWD_BTN_DEB idles LOW and reads HIGH",
-        "while pressed -- active-HIGH. RWD_BTN_DEB now feeds a one-shot (74HCT123D,",
-        "~199ms fixed pulse -- panel-instrumentation task, 2026-08-15) whose own Q",
-        "output, RWD_BTN_PULSE, is what actually reaches the OR gate -- same active-",
-        "HIGH polarity, unchanged requirement. RWD_CMD polarity is ASSUMED ACTIVE-HIGH",
+        "(49.9k pull-up to +5V), reads LOW while pressed. A SINGLE 74HCT14 Schmitt",
+        "inverter (NOT a pair) inverts ONCE, so RWD_BTN_DEB idles LOW and rises at a press.",
+        "It clocks the run flip-flop (U120B) and loads the second dose limit (U69B). The",
+        "sequencer's pulses, RWD_BTN_PULSE, active-HIGH, are what reaches the OR gate.",
+        "49.9k with C29 and C292 (Task 5g): 43 ms or more of quiet before a release is taken,",
+        "so a bouncing release is not a second press.",
+        "RWD_CMD polarity is ASSUMED ACTIVE-HIGH",
         "(idle-LOW, pulses HIGH on delivery -- this design's other event lines' own",
         "convention, and SN74LVC541APW does not invert): stated explicitly because this",
         "sheet cannot verify the task PC/MonkeyLogic side independently. VERIFY RWD_CMD's",
@@ -1822,45 +1702,18 @@ def _place_reward_or(sch, refs):
         sch.text(line, X_NOTE3, Y_NOTE3 + line_idx * NOTE_DY)
 
     for line_idx, line in enumerate([
-        "MANUAL REWARD ONE-SHOT (panel-instrumentation task, 2026-08-15, spec Sec.3.1):",
-        "U69 (Nexperia 74HCT123D) gives every hand-delivered reward a FIXED ~199ms",
-        "pulse regardless of how long RWD_BTN is held -- so a manual reward is",
-        "countable, not a per-press variable, which is the point of recording",
-        "commanded (RWD_CMD) and delivered (RWD_DLVR) separately at all: a manual",
-        "reward is DELIVERED WITHOUT COMMANDED, derivable with no extra logic.",
+        "THE REWARD ONE-SHOT, U69 (Nexperia 74HCT123D; Task 5g, ruling 192). It gives the",
+        "Juicer a rising edge per dose, not a dose's length: the Juicer sets that.",
         "",
-        "Rext=442k (E96), Cext=1uF: tW = K x Rext[kOhm] x Cext[pF], K=0.45 at VCC=5.0V",
-        "(datasheet Table 10, HCT-specific) = 0.45 x 442 x 1e6 = 198.9e6 ns = ~199ms.",
-        "Cross-checked against the SAME table's own measured example (Cext=100nF,",
-        "Rext=10k -> Typ=450us; formula predicts 450us exactly).",
+        "Section A: 442k x 22 nF C0G: 0.45 x R x C = 4.4 ms, 2.7 to 6.2 ms at the corners (1 ms",
+        "is what the Juicer needs). Was 1 uF, 199 ms, straight from the button. B = SEQ_LIT_DLY",
+        "(a return of the armed light), A = SEQ_DONE, RD-bar = SEQ_RUN: nothing fires outside a",
+        "sequence, at power-up either (R238 and C163, RD-bar's own RC, are retired).",
         "",
-        "A=DGND, B=RWD_BTN_DEB (trigger, rising edge), RD-bar on U69_RD (rev B: held",
-        "low for ~71-79 ms at power-up by R238 442k / C163 1uF, then high) --",
-        "datasheet Table 4's own function table, row 'nRD=H,nA=L,nB=up-arrow', fires",
-        "one pulse on B's own rising edge. Q=RWD_BTN_PULSE (active-HIGH). RC network:",
-        "+5V -> R191(442k) -> pin15(REXT/CEXT) -> C149(1uF) -> DGND, with pin14(CEXT)",
-        "on DGND too (Nexperia Fig.13 note; rev A left it on its own net). R and C in",
-        "series sharing one node, per TI SLVA720A Fig.3-1, NOT each returned to a rail.",
+        "Section B: 10k x 1 nF C0G, 5 us or so, at each press: loads the second limit, U125.",
         "",
-        "POWER-UP (rev B): at power-up C29 is discharged, so B is high with A low and",
-        "RD-bar high -- the trigger state. Rev A fired a ~199 ms reward pulse 1-6 ms",
-        "after power-up (onto RWD_DLVR: the BNC, the Pi, the delivered records).",
-        "R238/C163 hold RD-bar low for >= 32.5 ms worst case (Nexperia Fig.14).",
-        "",
-        "Retriggerable by design (datasheet Section 1) -- deliberately not worked",
-        "around: a single continuous hold produces exactly one rising edge on the",
-        "ALREADY-DEBOUNCED RWD_BTN_DEB (bounce filtered upstream), so hold duration",
-        "cannot extend the pulse; retriggering only matters for a second physical",
-        "press inside the first pulse's own ~199ms window, a different scenario than",
-        "'how long the button is held'.",
-        "",
-        "Second section (unit 2) held in PERMANENT RESET (RD-bar->DGND, datasheet",
-        "Table 4 row 1) -- genuinely inert, not merely untriggered. Pin map verified",
-        "pin-by-pin against Philips/Nexperia Rev.03 (11 May 2004) Table 3/Fig.5, cross-",
-        "checked against KiCad's own 74xx:74HCT123 library entry -- see",
-        "place_reward_oneshot()'s own docstring for the full account. Real part:",
-        "Nexperia 74HCT123D (TI's own CD74HCT123M/MT is obsolete, checked before",
-        "choosing this vendor, not assumed from the symbol's own generic library name).",
+        "Pins 6 and 14 (CEXT) on DGND: Nexperia Fig 13 note. Rext from +5V to REXT/CEXT, Cext",
+        "from there to DGND. The sequencer itself is the block right of the parallel buffers.",
     ]):
         sch.text(line, X_NOTE6, Y_NOTE6 + line_idx * NOTE_DY)
 
@@ -1960,6 +1813,7 @@ def build() -> tuple[Sch, dict]:
     _place_parallel_legs(sch, refs)
     # Out-of-band refdes only (J57, R221-R223), so last for the same reason.
     _place_line_out_and_pfi(sch, refs)
+    _place_reward_sequencer(sch, refs)      # Task 5g: explicit refs only
 
     return sch, refs
 

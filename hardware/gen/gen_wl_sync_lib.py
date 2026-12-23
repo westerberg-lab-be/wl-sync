@@ -1248,12 +1248,28 @@ SYM_TLV803E_R = build_ic_symbol(
     "Package_TO_SOT_SMD:SOT-23", TLV803E_R_PINS["left"], TLV803E_R_PINS["right"],
 )
 
+# Dial_BCD_Panel -- SW2, the dose dial (rev B three-sided Task 5g): Grayhill 26ASD45-01-1-AJS, a panel
+# rotary with a BCD code, C common. Its terminal 8 is left off the board (the dial stops at 8, whose
+# lower three contacts read 000). The pins are named as the switch's terminals are marked, and the
+# footprint's pads carry the same names, so the wiring needs no table.
+DIAL_PINS = {
+    "left": [("1", "1", "passive"), ("2", "2", "passive"), ("4", "4", "passive")],
+    "right": [("C", "C", "passive")],
+}
+SYM_DIAL = build_ic_symbol(
+    "Dial_BCD_Panel", "26ASD45-01-1-AJS",
+    "Grayhill series 26 panel rotary switch, 45 degrees, 8 positions, BCD code, wired to the board: "
+    "C common, 1, 2, 4. Terminal 8 is not wired. Rev B three-sided Task 5g.",
+    "rotary switch BCD panel dial Grayhill", "",
+    "wl-sync:Dial_BCD_Panel_Wires", DIAL_PINS["left"], DIAL_PINS["right"],
+)
+
 SYMBOLS = [
     SYM_MDR68, SYM_TA4M, SYM_TA5M, SYM_ACCESIO, SYM_PI5_HEADER,
     SYM_TPS7A4901, SYM_TPS7A3001, SYM_ADG1206YRUZ, SYM_ACSL6400, SYM_ACSL6420,
     SYM_BNC_DUAL,
     SYM_DAC81404, SYM_PCM1808, SYM_HFBR1414, SYM_HFBR2412, SYM_TMUX6234,
-    SYM_USB_B, SYM_TPS22918, SYM_TLV803E_R, SYM_AFBR1624, SYM_AFBR2624,
+    SYM_USB_B, SYM_TPS22918, SYM_TLV803E_R, SYM_AFBR1624, SYM_AFBR2624, SYM_DIAL,
 ]
 _SYMBOL_NAMES = [
     "MDR68_Male", "MiniXLR_TA4M", "MiniXLR_TA5M",
@@ -1261,7 +1277,7 @@ _SYMBOL_NAMES = [
     "TPS7A4901", "TPS7A3001", "ADG1206YRUZ", "ACSL6400", "ACSL6420",
     "BNC_Dual_RA_Isolated",
     "DAC81404", "PCM1808", "HFBR-1414TZ", "HFBR-2412TZ", "TMUX6234",
-    "USB_B_Receptacle", "TPS22918", "TLV803E_R", "AFBR-1624Z", "AFBR-2624Z",
+    "USB_B_Receptacle", "TPS22918", "TLV803E_R", "AFBR-1624Z", "AFBR-2624Z", "Dial_BCD_Panel",
 ]
 # {name: pins per unit, in unit order}. Single-unit parts carry a one-entry list, so the
 # self-check below has one shape to reason about rather than two.
@@ -1278,14 +1294,15 @@ _EXPECTED_PIN_COUNTS = {
     "BNC_Dual_RA_Isolated": [2, 2],
     "DAC81404": [33], "PCM1808": [14], "HFBR-1414TZ": [8], "HFBR-2412TZ": [8],
     "TMUX6234": [20], "USB_B_Receptacle": [5], "TPS22918": [6], "TLV803E_R": [3],
-    "AFBR-1624Z": [6], "AFBR-2624Z": [6],
+    "AFBR-1624Z": [6], "AFBR-2624Z": [6], "Dial_BCD_Panel": [4],
 }
 # Pins whose NUMBER is a footprint pad NAME rather than a position in the 1..N run. Only
 # the DB37's shell (ruling R2): its footprint calls the shell pads "SH". They are counted
 # in _EXPECTED_PIN_COUNTS above and excluded from the contiguity check below, by name --
 # so a pin that is neither numbered in the run nor listed here still fails.
 _NAMED_PINS = {"ACCESIO_AO16_DB37M": {DB37_SHELL_PIN}, "USB_B_Receptacle": {USB_B_SHELL_PIN},
-               "AFBR-1624Z": {"5", "8"}, "AFBR-2624Z": {"5", "8"}}    # the housing pins (p.6)
+               "AFBR-1624Z": {"5", "8"}, "AFBR-2624Z": {"5", "8"},      # the housing pins (p.6)
+               "Dial_BCD_Panel": {"C", "4"}}                             # the switch's own terminal marks
 
 
 def self_check() -> None:

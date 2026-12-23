@@ -281,7 +281,8 @@ RAIL_BYPASS_EXPECTED = {
                                    # moved from this pair to +12V/AGND (33/33 -> 34/32).
                                    # See gen_breakout_comparators.py's own "THE SECOND
                                    # DESTROY-HARDWARE CONSTRAINT".
-    ("+5V", "DGND"): 21,          # Task 9 fix round 2 (ruling 179 (b)): 22 -> 21, C269
+    # Task 5g (ruling 192): +6, C285-C290, the dose sequencer's U120-U125. 21 -> 27.
+    ("+5V", "DGND"): 27,          # Task 9 fix round 2 (ruling 179 (b)): 22 -> 21, C269
                                    # returns to AGND (below). Task 5d fix round 1 (ruling
                                    # 178 (i)): 21 -> 22,
                                    # C269 (U116's DVDD). C5, C6 -- entry bulk+small

@@ -330,6 +330,26 @@ The other candidate considered was APEM AV0630C900K (16.2 mm cutout, flat actuat
 momentary, 200 mA 48 VDC, screw terminals; DigiKey 182 in stock, $18.83;
 [APEM AV catalogue](https://www.farnell.com/datasheets/1817214.pdf), p. B2-80 and B2-82).
 
+## 1e. `SW2`, the dose dial, and its knob: panel-mounted, hand-fitted
+
+**Decided [the user, 2026-12-23]** (ruling 192): the dial sets how many doses one press of the button
+gives, 1 to 8, and ships at **4**. Like `J4` it is chassis furniture: **off PCBWay's turnkey order**, bought
+with the panel hardware and wired at build. `SW2` on the board is four wire holes. When this folder is next
+generated, give `SW2` `PCBWay` "off" in the parts map, as `J4` has.
+
+- **Dial:** Grayhill `26ASD45-01-1-AJS`, 8 positions at 45 degrees, binary. DigiKey GH3075-ND, 760 in stock,
+  $36.50, 2026-12-23.
+- **Knob:** Keystone `8567`, black, 0.125 in shaft, 12.8 mm across, two 4-40 set screws, a line on its side.
+  DigiKey 36-8567-ND, 337 in stock, $14.39, 2026-12-23.
+- **Panel hole:** 6.5 mm with two flats 5.3 mm apart, so that the dial cannot turn [engineering judgment], for
+  its 1/4-28 bushing. The dial goes near the button; the room there is not checked yet.
+- **Wires:** the dial's common, 1, 2 and 4 to `SW2`'s pads `C`, `1`, `2`, `4`. Its terminal 8 stays empty. **Check
+  for shorts to ground before power:** a line shorted to ground gives more doses than the dial shows (4 can
+  become 8). An open line only gives fewer.
+- **Fit the supplied stop pin between 8 and 1**, or the dial turns from 8 straight to 1.
+- **Mark the panel 1 to 8**, with 4 as the shipped setting, and set the dial to 4. At 1 all three contacts are
+  open: set the knob's line there.
+
 ## 2. The files, and how to make them again
 
 | File | What |

@@ -1,15 +1,16 @@
-"""The reward path's design (rev B three-sided Task 5g, phase 1): requirements A1-A6, B1-B6 and C1-C7
-of task-5g-brief.md against a behavioural model of the proposed netlist
-(hardware/gen/reward_path_model.py, whose docstring gives each part's trigger rules).
+"""The reward path's design (rev B three-sided Task 5g, ruling 192): requirements A1-A6, B1-B6 and C1-C7
+of task-5g-brief.md against a behavioural model of the board's netlist
+(hardware/gen/reward_path_model.py, whose docstring gives each part's trigger rules), and that netlist against the committed contract.
 
 Every safety check is a function that takes the circuit, and has a control: today's board, a plain
-gate, or the proposed netlist with one pin moved. Seeds draw every delay, timer and threshold from
+gate, or the netlist with one pin moved. Seeds draw every delay, timer and threshold from
 its range, at an end as often as in the middle.
 """
 from __future__ import annotations
 
 import itertools
 import random
+import re
 import sys
 import tomllib
 from pathlib import Path
@@ -826,10 +827,115 @@ def test_command_delay_and_width():
 
 
 def test_enable_kill_time_holds(params):
-    """B5: ruling 160 (m)'s whole check, on the enable with R339 split into R378 + R339 (100.6k)."""
-    d = tbf.json.loads(tbf.CONTRACT.read_text())
-    nets = {n: [(r, p, f) for r, p, f, _t in pins] for n, pins in d["nets"].items()}
-    values = d["component_values"] | {"R339": "100.6k"}
+    """B5: ruling 160 (m)'s whole check, on the committed enable: R339 split into R378 + R339 (100.6k)."""
+    nets, values = _contract()
+    nets = {n: [(r, p, f) for r, p, f, _t in pins] for n, pins in nets.items()}
     model = tbf._enable_model(nets, values, params)
     got = tbf._check_reward_enable_through_power_edges(nets, values, params, model=model)
     assert got["t_kill_us"] <= params["reward_enable"]["t_kill_us"]
+
+
+# --- the board is the circuit that was simulated --------------------------------------------
+# Every part of reward_path_model.CIRCUIT, every one of its pins and its value, against the committed
+# netlist contract. The model leaves out supply pins, unused outputs and other sheets' business; those
+# are written here, so nothing on these parts or on these nets is unaccounted for.
+BOARD_VALUE = {"SN74AHCT541": "SN74AHCT541PW", "SN74HCT32": "SN74HCT32D", "SN74HCT14": "SN74HCT14D",
+               "74HCT123": "74HCT123D", "SN74HC74": "SN74HC74DR", "SN74HC193": "SN74HC193DR",
+               "SN74HC08": "SN74HC08DR", "CD4541B": "CD4541BM96", "LM339B_D": "LM339BIDR"}
+SUPPLY_PINS = {"SN74AHCT541": ("20", "10"), "SN74HCT32": ("14", "7"), "SN74HCT14": ("14", "7"), "74HCT123": ("16", "8"),
+               "SN74HC74": ("14", "7"), "SN74HC193": ("16", "8"), "SN74HC08": ("14", "7"), "CD4541B": ("14", "7"),
+               "LM339B_D": ("3", "12")}
+UNUSED_PINS = {"U13": {"12"}, "U69": {"5"}, "U120": {"6"}, "U121": {"2", "3", "6", "12", "13"},
+               "U125": {"2", "3", "6", "12", "13"}, "U123": {"4", "11"}, "U124": {"4", "11"}}
+OTHER_CHANNELS = {"U10": {"1", "19", *(str(i) for i in (2, 3, 4, 7, 8, 9, 18, 17, 16, 13, 12, 11))},
+                  "U102": {"1", "2", "4", "5", "6", "7", "10", "11", "13"}}
+# What else sits on the model's nets (the two supplies aside).
+OTHER_PINS = {
+    "RWD_CMD": {("J7", "15"), ("U7", "17")},
+    "RWD_DLVR": {("TP14", "1"), ("U10", "4"), ("U72", "4"), ("U14", "2")},      # the records: NI and Pi copies
+    "RWD_DLVR_FIB": {("Q4", "1"), ("R325", "1")},
+    "RWD_WIT_CLAMP": {("U96", "6"), ("D49", "3"), ("R265", "1"), ("U7", "5")},
+    "RWD_BTN": {("J4", "1"), ("J5", "1")},
+    "SEQ_DONE": {("TP25", "1")}, "BGT_LEFT": {("TP26", "1")},                   # each dose limit's test point
+    "RWD_EN_N": {("R333", "2"), ("C240", "1"), ("U102", "1"), ("U102", "2"), ("U102", "13"), ("U105", "1")},
+    "RWD_EN_ON": {("U104", "3")},
+    "RWD_EN_REF": {("R326", "2"), ("U103", "1"), ("U102", "4"), ("U102", "6"), ("U102", "10")},
+}
+
+
+def _contract() -> tuple[dict, dict]:
+    d = tbf.json.loads(tbf.CONTRACT.read_text())
+    return d["nets"], d["component_values"]
+
+
+def _check_board_is_the_model(nets: dict, values: dict, circuit: dict, nominal: dict) -> int:
+    """Pin by pin and value by value, both ways. Returns the number of pins compared."""
+    at = {(r, p): n for n, pins in nets.items() for r, p, _f, _t in pins}
+    n = 0
+    for ref, (typ, pins) in circuit.items():
+        assert ref in values, f"{ref} is in the model and not on the board"
+        if typ in BOARD_VALUE:
+            assert values[ref] == BOARD_VALUE[typ], f"{ref}: the model simulates {typ}, the board has {values[ref]}"
+            pins = pins | dict(zip(SUPPLY_PINS[typ], ("+5V", "DGND")))
+        elif typ in ("R", "C"):
+            assert _value_of(values[ref]) == pytest.approx(_nominal(ref, nominal), rel=1e-6), (
+                f"{ref}: the model has {_nominal(ref, nominal):g}, the board {values[ref]}")
+        for pin, net in pins.items():
+            assert at.get((ref, pin)) == net, f"{ref}.{pin}: the model has {net}, the board {at.get((ref, pin))}"
+            n += 1
+        for pin in {p for r, p in at if r == ref} - set(pins) - OTHER_CHANNELS.get(ref, set()):
+            assert pin in UNUSED_PINS.get(ref, ()) and at[ref, pin].startswith("unconnected-"), (
+                f"{ref}.{pin} is on {at[ref, pin]} and not in the model")
+    mine = {(r, p, net) for r, (_t, pins) in circuit.items() for p, net in pins.items()}
+    for net in {net for *_x, net in mine} - {"+5V", "DGND"}:
+        extra = {(r, p) for r, p, _f, _t in nets[net]} - {(r, p) for r, p, m in mine if m == net}
+        assert extra == OTHER_PINS.get(net, set()), f"{net}: {sorted(extra)} on the board and not in the model"
+    return n
+
+
+def _nominal(ref: str, nominal: dict) -> float:
+    return nominal[ref][0]
+
+
+def _value_of(text: str) -> float:
+    """'3.3nF C0G' is 3.3e-9, '49.9k' is 49.9e3."""
+    m = re.match(r"([\d.]+)\s*([munpkMR]?)F?\b", text)
+    return float(m[1]) * {"": 1, "R": 1, "k": 1e3, "M": 1e6, "m": 1e-3, "u": 1e-6, "n": 1e-9, "p": 1e-12}[m[2]]
+
+
+def test_board_is_the_model():
+    nets, values = _contract()
+    assert _check_board_is_the_model(nets, values, rpm.CIRCUIT, rpm.VALUES) == 174     # every pin the model names, and the supplies
+
+
+@pytest.mark.parametrize("ref,pin,to,why", [
+    ("U13", "11", "SEQ_LIT_N", "the 10 us delay bypassed"), ("U122", "13", "+5V", "the second limit off"),
+    ("U120", "5", "SEQ_D", "the lockout's output moved"), ("SW2", "4", "DOSE_2", "a dial wire on the wrong pad")])
+def test_board_is_the_model_fires_when_either_changes(ref, pin, to, why):
+    """The same pin moved on the board alone, then in the model alone."""
+    nets, values = _contract()
+    moved = {n: [x for x in pins if tuple(x[:2]) != (ref, pin)] for n, pins in nets.items()}
+    moved[to] = [*moved[to], [ref, pin, "", ""]]
+    with pytest.raises(AssertionError, match=rf"{ref}\.{pin}: the model has"):
+        _check_board_is_the_model(moved, values, rpm.CIRCUIT, rpm.VALUES)
+    with pytest.raises(AssertionError, match=rf"{ref}\.{pin}: the model has {re.escape(to)}"):
+        _check_board_is_the_model(nets, values, rpm.rewire(rpm.CIRCUIT, {(ref, pin): to}), rpm.VALUES)
+
+
+def test_board_is_the_model_fires_on_a_value():
+    nets, values = _contract()
+    with pytest.raises(AssertionError, match=r"C149: the model has 2\.2e-08, the board 1uF"):
+        _check_board_is_the_model(nets, values | {"C149": "1uF"}, rpm.CIRCUIT, rpm.VALUES)
+    with pytest.raises(AssertionError, match=r"R378: the model has 10000, the board 20\.0k"):
+        _check_board_is_the_model(nets, values, rpm.CIRCUIT, rpm.VALUES | {"R378": (10e3, 0.01)})
+    with pytest.raises(AssertionError, match=r"U121: the model simulates SN74HC193, the board has SN74HC192DR"):
+        _check_board_is_the_model(nets, values | {"U121": "SN74HC192DR"}, rpm.CIRCUIT, rpm.VALUES)
+
+
+def test_board_is_the_model_fires_on_a_part_the_model_has_not():
+    nets, values = _contract()
+    extra = nets | {"SEQ_RUN": [*nets["SEQ_RUN"], ["C999", "1", "", "passive"]]}
+    with pytest.raises(AssertionError, match=r"SEQ_RUN: \[\('C999', '1'\)\] on the board and not in the model"):
+        _check_board_is_the_model(extra, values, rpm.CIRCUIT, rpm.VALUES)
+    with pytest.raises(AssertionError, match=r"U125: |U125\.\d+: "):
+        _check_board_is_the_model(nets, values, {k: v for k, v in rpm.CIRCUIT.items()} | {"U125": rpm.CIRCUIT["U121"]}, rpm.VALUES)

@@ -860,3 +860,11 @@ part's courtyard, so a text can satisfy the rule and still lie on the mark. The 
 passed; the judge's DRC gate failed it, after five stages had been routed on that placement.
 Run `kicad-cli pcb drc` on the placed board and compare its counts with the last placement's
 before routing anything on it (2026-12-23).
+
+## "Any commodity part" still needs one real order code (rev B three-sided, task 5g, 2026-12-23)
+
+The board's 22 nF C0G 0603 capacitors (C220, C221) were left generic as "a stocked commodity (Murata
+GRM1885C1H223J class)". Task 5g reused the part for C149. On 2026-12-23 DigiKey returned no result for that number,
+nor for the TDK and KEMET numbers tried. C0G at 22 nF is near or past what an 0603 holds [engineering judgment], and the row named a part
+nobody had looked up. **Before a value goes into a generic row, find one order code in stock for its dielectric,
+package and tolerance together.** If there is none, change the value or the package while it is still cheap.

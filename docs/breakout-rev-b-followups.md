@@ -18,16 +18,17 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
      only witness-dark and reward-unavailable: a pump jam reads `armed=0 why=gate`, which witness-dark alone misses.
    - `rwd_dlvr` high for longer than any command or button pulse: an alarm of its own. A failed one-shot part could hold
      it high, and every later command would then merge into it and give no dose (the reward design's review, 2026-12-23).
-   - After reward power returns, send no command for at least 1 ms: the planned lockout releases just after
+   - After reward power returns, send no command for at least 1 ms: the lockout releases just after
      `RWD_AVAIL` first reads available, and a command in between is blocked.
    - Status line silent for 2500 ms: an alarm of its own, since the stall warning needs `armed=1` to count.
    - **Compare rewards commanded with doses witnessed, and flag every difference,** extra or missing. A dead reward
      fiber leaves the Juicer lit and `armed=1`, so no other report fires and water is counted that was never given
      (wl-xcon, 2026-12-23).
-     - The board itself is to prevent two causes of extra doses (the user, 2026-12-23; decided, not built): a lockout
-       so that a rail dip cannot send a command twice, and a manual button that works only while the witness is lit.
-       This replaces the same day's earlier "no hardware lockout".
-     - One press of the button will give 1 to 8 doses, set by a dial on the box (4 as shipped). The comparison has to
+     - The board's schematic now prevents two causes of extra doses (the user, 2026-12-23; ruling 192): a lockout, so
+       that a rail dip cannot send a command twice, and a manual button that works only while the witness is lit.
+       **The software comparison stays:** the lockout does not cover a +5V collapse faster than 200 V/ms, and a dead
+       lockout is silent.
+     - One press of the button gives 1 to 8 doses, set by a dial on the box (4 as shipped). The comparison has to
        expect these: wl-xcon did not command them.
    - Report each manual button command to wl-xcon as its own event (wl-juicer, 2026-12-23): it delays wl-xcon's own
      doses and belongs in the animal's total. The box already captures `rwd_cmd` and `rwd_dlvr` apart, so a
@@ -75,12 +76,12 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
 ## Separate from rev B
 
 - Bench day for the recorder: `next-session.md`, Step B.
-- First board, reward path (designed 2026-12-23, `hardware/gen/reward_path_model.py`; not built). These failures are
+- First board, reward path (ruling 192, `hardware/gen/reward_path_model.py`; in the schematic, not yet placed). These failures are
   silent in normal use, so only a check finds them:
   - Measure both button timers against their limits: the CD4541B's datasheet gives no tolerance.
     The step timer must stay under 3.4 s, wl-juicer's hard ceiling: past it, a disarm and re-arm could pass as a dose.
   - Press at 4, disarm during the first dose, re-arm: at most one dose may follow. A dead step timer gives more.
-  - Check each of the two dose limits alone, at its test point.
+  - Check each of the two dose limits alone, at its test point: `TP25` (`SEQ_DONE`) and `TP26` (`BGT_LEFT`).
   - Hold a reward command, dip +5V, and see that the light does not come back.
 - Clock sync over PTP on the CM5. **Unverified:** these come from a satpulse.net article of 2026-11-29 on CM4/CM5
   PTP. We have not measured any of them, and each must be checked at its source before use.

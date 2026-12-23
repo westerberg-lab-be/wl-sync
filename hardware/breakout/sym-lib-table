@@ -22,4 +22,5 @@
 	(lib (name "Transistor_FET") (type "KiCad") (uri "${KICAD10_SYMBOL_DIR}/Transistor_FET.kicad_sym") (options "") (descr "FET symbols (Task 4: AO3400A on Q_NMOS_GSD)"))
 	(lib (name "Reference_Voltage") (type "KiCad") (uri "${KICAD10_SYMBOL_DIR}/Reference_Voltage.kicad_sym") (options "") (descr "Voltage references (Task 4 fix round 2: LM4040 on LM4040DBZ-5)"))
 	(lib (name "Power_Protection") (type "KiCad") (uri "${KICAD10_SYMBOL_DIR}/Power_Protection.kicad_sym") (options "") (descr "Protection devices (rev B Task 5 fix round 1: USBLC6-2SC6 on J61)"))
+	(lib (name "Timer") (type "KiCad") (uri "${KICAD10_SYMBOL_DIR}/Timer.kicad_sym") (options "") (descr "Timers (rev B Task 5g: the dose sequencer's CD4541BM)"))
 )

@@ -1,9 +1,10 @@
 """A behavioural model of the reward path (rev B three-sided Task 5g), for
 tests/hardware/test_reward_path.py: the manual button, the 1 to 8 dose sequence and the lockout.
 
-WHAT IT SIMULATES. `CIRCUIT` is the proposed netlist, by pin, and the simulator is built from it:
+WHAT IT SIMULATES. `CIRCUIT` is the board's netlist, by pin (ruling 192), and the simulator is built from it:
 each part is instantiated from its pins, so a test's control is a rewired pin or a changed value,
-not a different program. New designators are provisional (U120 up); phase 2 mints them. `TODAY`
+not a different program. test_reward_path.py's test_board_is_the_model holds the committed contract
+and this netlist equal, pin by pin and value by value. `TODAY`
 is the board at ec4897e, for the controls.
 
 TRIGGER RULES, from the datasheets (all in the prefab folder; sha256 in task-5g-report.md):

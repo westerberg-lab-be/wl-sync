@@ -2667,12 +2667,38 @@ SWITCH_VALUE, SUPERVISOR_VALUE, ESD_VALUE = "TPS22918DBVR", "TLV803EA42RDBZR", "
 U10_VALUE = "SN74AHCT541PW"
 
 
+RWD_TX_IN = "RWD_DLVR_TX"
+
+
+def _lockout_gate(nets, values, pm) -> str:
+    """The one driver of RWD_DLVR_TX (Task 5g, ruling 192): an SN74HC08 on +5V, RWD_DLVR AND the lockout."""
+    (u,) = [r for r, p, _f in nets[RWD_TX_IN] if values.get(r) == "SN74HC08DR"] or [None]
+    assert u, f"{RWD_TX_IN}: no SN74HC08 drives it"
+    assert (pm[u]["1"], pm[u]["2"], pm[u]["3"], pm[u]["14"]) == ("RWD_LOCK_Q", "RWD_DLVR", RWD_TX_IN, "+5V"), (
+        f"{u}: {RWD_TX_IN} is not RWD_DLVR AND RWD_LOCK_Q")
+    return u
+
+
 def _reward_chain(nets, values, params) -> tuple[str, str, list[str]]:
     """The reward LED: one AO3400A (Q4) on RWD_DLVR_FIB, its anode resistor fed from the load
     switch's output (fix round 1, ruling 160 (j)), the switch's RON in i_min's R."""
     return _check_st_tx(nets, values, params, "RWD_DLVR_FIB", enables=0, if_min_ma=params["reward_tx"]["if_min_ma"],
                         vcc=REWARD_VOUT, r_extra_ohm=params["tps22918"]["ron_max_ohm"],
                         v_lo=params["reward_enable"]["valid_level_v"]["+5V_FIB"], figs=params["reward_tx"])
+
+
+def _on_series(nets, values, pm, on: str) -> tuple[list[str], str | None]:
+    """The series part of ON's divider, from RWD_EN_N: one resistor, or since Task 5g (ruling 192) two
+    with the lockout's tap between them. ([refs, top first], the tap's net or None)."""
+    one = _bridge(nets, pm, EN_N, on)
+    if one:
+        return one, None
+    for top in [r for r, _p, _f in nets[EN_N] if r.startswith("R")]:
+        tap = _other(pm, top, EN_N)
+        low = _bridge(nets, pm, tap, on)
+        if low:
+            return [top, *low], tap
+    return [], None
 
 
 def _check_reward_tx_dark_when_off(nets, values, params) -> dict:
@@ -2703,13 +2729,18 @@ def _check_reward_tx_dark_when_off(nets, values, params) -> dict:
     v_float = rt["driver_ioz_ua"] * 1e-6 * _ohms(values[pd]) * 1.01
     assert v_float < en["vgs_th_hot_v"], f"{pd}: {v_float:.2f} V against U10's IOZ, over VGS(th)"
     a_pin = str(20 - int(next(p for r, p, _f in nets[gate] if r == drv)))
-    assert pm[drv][a_pin] == "RWD_DLVR", f"{drv} channel feeding the reward is on {pm[drv][a_pin]}, not RWD_DLVR"
+    # Task 5g (ruling 192): RWD_DLVR behind the lockout, an AND gate, so a low RWD_DLVR still means dark.
+    assert pm[drv][a_pin] == RWD_TX_IN, f"{drv} channel feeding the reward is on {pm[drv][a_pin]}, not {RWD_TX_IN}"
+    _lockout_gate(nets, values, pm)
     assert params["sn74ahct541"]["v_ol_max_v"] < en["vgs_th_hot_v"]
     # The switch's ON and the node that drives it.
     sw = _reward_switch(nets, values, params)
     on = pm[sw]["3"]
-    (r_on,) = _bridge(nets, pm, on, EN_N) or [None]
-    assert r_on, f"{on}: no series resistor from {EN_N}"
+    ser, tap = _on_series(nets, values, pm, on)
+    assert ser, f"{on}: no series resistor from {EN_N}"
+    r_on, r_top = ser[-1], ser[0]
+    for ref, p, _f in nets[tap] if tap else ():        # Task 5g: only section D's input on the tap
+        assert ref in ser or _pin_type(nets, ref, p) == "input", f"{tap}: {ref} could source ON"
     on_pds = _bridge(nets, pm, on, "DGND")
     assert on_pds and all(values[r] != "DNP" for r in on_pds), f"{on}: no fitted pull-down: ON could float"
     for ref, p, _f in nets[on]:
@@ -2719,7 +2750,7 @@ def _check_reward_tx_dark_when_off(nets, values, params) -> dict:
     sinks = []
     filt = _bridge(nets, pm, EN_N, "DGND", "C")
     for ref, p, _f in nets[EN_N]:
-        if ref in ups or ref == r_on or ref in filt:
+        if ref in ups or ref == r_top or ref in filt:
             continue
         assert values.get(ref) in (LM339B_VALUE, SUPERVISOR_VALUE) and _pin_type(nets, ref, p) == "open_collector", (
             f"{EN_N}: {ref} could source the gate")
@@ -3042,7 +3073,8 @@ def _check_juicer_positions_present(nets, values, params) -> dict:
     u_rwd, _rd, chain = _reward_chain(nets, values, params)
     (drv,) = [r for r, p, _f in nets["RWD_DLVR_FIB"] if values.get(r) == "SN74AHCT541PW"]
     y = next(p for r, p, _f in nets["RWD_DLVR_FIB"] if r == drv)
-    assert pm[drv][str(20 - int(y))] == "RWD_DLVR", f"RWD_DLVR_FIB is not RWD_DLVR's buffered copy"
+    assert pm[drv][str(20 - int(y))] == RWD_TX_IN, f"RWD_DLVR_FIB is not {RWD_TX_IN}'s buffered copy"
+    _lockout_gate(nets, values, pm)
     (u_wit,) = [r for r, p, _f in nets["RWD_WIT_CLAMP"] if values.get(r) == RX_VALUE and p == "6"]
     (u_sts,) = [r for r, p, _f in nets["JUICER_STATUS"] if values.get(r) == RX_VALUE and p == "6"]
     bufs = [(r, p) for r, p, _f in nets["JUICER_STATUS"] if values.get(r) == "SN74LVC541APW" and 2 <= int(p) <= 9]
@@ -3122,11 +3154,11 @@ def _enable_model(nets, values, params) -> dict:
         assert pm[sup][sv["pins"]["VDD"]] == "+5V" and pm[sup][sv["pins"]["GND"]] == "DGND", f"{sup}: on {pm[sup]}"
     (r_n,) = _bridge(nets, pm, EN_N, "+5V") or [None]
     assert r_n, f"{EN_N}: no pull-up to +5V"
-    r_series = _bridge(nets, pm, EN_N, on)
+    r_series, _tap = _on_series(nets, values, pm, on)
     r_pd = _bridge(nets, pm, on, "DGND")
-    assert len(r_series) <= 1 and len(r_pd) == 1, f"{on}: series {r_series}, pull-down {r_pd}"
+    assert len(r_series) <= 2 and len(r_pd) == 1, f"{on}: series {r_series}, pull-down {r_pd}"
     t = en["on_divider_tol"]
-    top, ser, bot = _ohms(values[r_n]), (_ohms(values[r_series[0]]) if r_series else 0.0), _ohms(values[r_pd[0]])
+    top, ser, bot = _ohms(values[r_n]), sum(_ohms(values[r]) for r in r_series), _ohms(values[r_pd[0]])
     tol = en["divider_tol"]
     err = (en["vref_err_mv"] + en["lm339b_vio_mv"]) / 1e3
     trips = {}
@@ -3568,10 +3600,10 @@ def test_reward_enable_fires_on_a_slow_kill(nets, values, params):
 
 
 def test_reward_enable_fires_without_on_s_divider(nets, values, params):
-    """R339 at 0 ohm (ON = RWD_EN_N): the comparator's VOL, 0.55 V, is over the switch's VIL 0.5 V,
+    """R378 and R339 at 0 ohm (ON = RWD_EN_N): the comparator's VOL, 0.55 V, is over the switch's VIL 0.5 V,
     so a sinking section no longer holds the switch off."""
     with pytest.raises(AssertionError, match=r"sunk, ON is up to 0\.550 V, over VIL"):
-        _check_reward_enable_through_power_edges(nets, dict(values) | {"R339": "0"}, params)
+        _check_reward_enable_through_power_edges(nets, dict(values) | {"R378": "0", "R339": "0"}, params)
 
 
 def test_reward_enable_fires_without_a_pullup(nets, values, params):

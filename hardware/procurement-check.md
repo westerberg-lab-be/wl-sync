@@ -140,6 +140,11 @@ Sourcing, checked 2026-08-15:
   hole with a connected pad — the purchasable items are commodity M3 hardware (screw/stud)
   plus a solder lug or ring terminal, not a single MPN; a panel-machining-time decision, same
   status as the BNC/pushbutton family rows.
+- **`SW2`, the dose dial (rev B, 2026-12-23, ruling 192):** Grayhill `26ASD45-01-1-AJS` (DigiKey 760) and its knob,
+  Keystone `8567` (DigiKey 337). Bought with the panel hardware, one set for each assembled board, not by the
+  board assembler (`breakout/fab/README.md` §1e).
+- **`C149`, 22 nF C0G 5 % 0603, has no order code yet (2026-12-23),** and `C220`/`C221` are the same part: DigiKey
+  returned no result for the three part numbers tried (`breakout-bom-order.csv`). Settle it before the order.
 - **`Button_Switch_THT:SW_PUSH-12mm` × 1/board = 5 (J4, recessed panel pushbutton).** Real
   panel/chassis-mount momentary pushbutton footprint class (e.g. APEM/E-Switch 12–16mm IP65
   metal pushbutton families commonly offer a recessed/flush actuator). Not locked to a

@@ -213,7 +213,9 @@ ONE_OFF_SOURCING = {
 # 82 since Task 5d (ruling 178): U116 (DAC81404), U117 (TMUX6234), U118/U119 (OPA4192), R359 with
 # R361-R364 (RC0603FR-0710KL), C276/C278 (GRM1885C1H222JA01D) and C277/C279 (GRM1885C1H102JA01D),
 # each on its own Task 5d row.
-SOURCED_ROW_COUNT = 82
+# 96 since Task 5g (ruling 192): U120, U121/U125, U122, U123/U124, C282/C283, C284/C291, R24, R339,
+# R369-R372, the 10k row and R378. The dial SW2, C149, C285-C290 and R377 carry none in this file.
+SOURCED_ROW_COUNT = 96
 
 
 def _sourcing(row: dict[str, str]) -> tuple[str, str, str]:
