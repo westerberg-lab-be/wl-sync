@@ -64,6 +64,18 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
 - **wl-pcbr:** the six-layer exporter fix and the quote-aware `kicad_sch` fix (`c723ac2`).
 - **wl-xtilt (was wl-shook), wl-juicer:** the `kicad_sch` fix, once it is on `origin/main` (`wlo forks --of wl-sync`).
 
+## Rigs, boxes and NI cards (2026-12-23)
+
+- **Three rigs in the first year, so three sync boxes** (the owner, relayed by wl-orchestrator and wl-xcon): rig 1, then a
+  training rig, then rig 2. The training rig has no neural recording at first but has both NI cards, so all four NI
+  sockets are used on every box: 12 SHC68-68-EPM cables, listed by wl-xcon. The 2026-08-13 design and plan count two rigs.
+- **Board assembly** (the user, 2026-12-23): PCBWay makes 5 and assembles 1; two more are assembled once that one passes.
+- **No NI card is ordered** (the owner, relayed by wl-xcon). The 2026-08-13 plan's Task 1 Step 1 is still open.
+- **A PCIe-6353 can stand in for the task PC's PCIe-6343 with no board change.** NI 370784K-01's Figures A-5 and A-18 differ
+  only at pin 20 of each connector (NC on the 6343, APFI 0 and 1 on the 6353), which `J2` and `J3` leave open. The digital
+  levels, drive and pull-downs are the same, and both cover +-10 V in and out. The electrical figures are from the PXIe
+  versions' specifications of 2026-01-12, not the PCIe ones. The choice is the owner's, through wl-xcon.
+
 ## At close-out
 
 - The rename to **wl-xtick** (the user, 2026-12-23; it was to be wl-xsync), in the order agreed with wl-orchestrator, after
