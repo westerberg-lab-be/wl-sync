@@ -57,7 +57,7 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
 - **wl-juicer:** its fiber draft is agreed at `02098ba` (2026-12-23, on paper). Still owed: the button timers' real
   minimum and maximum, and word if the button, dial or lockout design cannot meet what the draft says of them.
 - **wl-pcbr:** the six-layer exporter fix and the quote-aware `kicad_sch` fix (`c723ac2`).
-- **wl-xshook (was wl-shook), wl-juicer:** the `kicad_sch` fix, once it is on `origin/main` (`wlo forks --of wl-sync`).
+- **wl-xtilt (was wl-shook), wl-juicer:** the `kicad_sch` fix, once it is on `origin/main` (`wlo forks --of wl-sync`).
 
 ## At close-out
 
@@ -67,13 +67,13 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
 - The board prints "wl-xtick breakout" (the user, 2026-12-23). The caption changes with the next placement
   (`hardware/gen/gen_breakout_pcb.py`, `CAPTION`), the enclosure's titles with Task 16. Both before the order.
 - Then wl-phantom to **wl-xghost** right after it, planned together so that wl-phantom is touched once (relayed by
-  wl-orchestrator, 2026-12-23; confirm with the user before starting). Also changing: wl-xshook to wl-xtilt, wl-xhub to
+  wl-orchestrator, 2026-12-23; confirm with the user before starting). Also changing: wl-xhub to
   wl-xmultitap, wl-juicer to wl-xreward, wl-xpreproc to wl-xsavefile (last). Our files name them.
 - wl-touchtrain is already wl-xarcade (its 41cc115, 2026-12-23). Update our undated mentions (`git grep wl-touchtrain`).
   Its kiosk design keeps its old file name, so citations of that path stay.
-- wl-shook became wl-xshook (its merge 73cbfa3, 2026-12-23), next wl-xtilt. Update our undated mentions: `wl.yaml`, the bake-off's
-  `stage_ni.py`, `hardware/gen/route/`, its tests, and whatever else `git grep wl-shook` finds. Its
-  `gen_wl_shook_*.py` became `gen_wl_xshook_*.py`; `shook_router.py` and `hardware/shook/` kept their names.
+- wl-shook is now **wl-xtilt** (its e020127, 2026-12-23), its package `wl_xtilt`, its signal "Tilt" and its
+  `hardware/shook/` `hardware/tilt/`. Rev B's nets, sheets, board text and log format have no "Shook" (checked
+  2026-12-23). Update our undated mentions: `git grep -i shook`.
 - The box's own rename, which the user approves and runs.
 - `wl.yaml`: declare `hub-link-format` under `consumes` when the firmware implements it.
 
