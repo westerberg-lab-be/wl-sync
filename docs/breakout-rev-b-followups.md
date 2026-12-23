@@ -16,6 +16,10 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
    - The stall warning: witness dark for `T_fault` while armed, and every unexpected disarm with its reason.
    - One status shape for wl-xcon (its XC-747, XC-750 and XC-755). Carry the Juicer's `armed` and `why` in it, not
      only witness-dark and reward-unavailable: a pump jam reads `armed=0 why=gate`, which witness-dark alone misses.
+   - `rwd_dlvr` high for longer than any command or button pulse: an alarm of its own. A failed one-shot part could hold
+     it high, and every later command would then merge into it and give no dose (the reward design's review, 2026-12-23).
+   - After reward power returns, send no command for at least 1 ms: the planned lockout releases just after
+     `RWD_AVAIL` first reads available, and a command in between is blocked.
    - Status line silent for 2500 ms: an alarm of its own, since the stall warning needs `armed=1` to count.
    - **Compare rewards commanded with doses witnessed, and flag every difference,** extra or missing. A dead reward
      fiber leaves the Juicer lit and `armed=1`, so no other report fires and water is counted that was never given
