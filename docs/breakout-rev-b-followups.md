@@ -17,8 +17,14 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
    - One status shape for wl-xcon (its XC-747, XC-750 and XC-755). Carry the Juicer's `armed` and `why` in it, not
      only witness-dark and reward-unavailable: a pump jam reads `armed=0 why=gate`, which witness-dark alone misses.
    - Status line silent for 2500 ms: an alarm of its own, since the stall warning needs `armed=1` to count.
-   - Compare rewards commanded with doses witnessed. The reward enable does not check the command line, so a rail
-     dip during a pulse can give a second edge; the manual button bypasses wl-xcon's pause.
+   - **Compare rewards commanded with doses witnessed, and flag every difference** (the user, 2026-12-23: flag it in
+     software, no hardware lockout). It must show:
+     - an extra dose: the reward enable does not check the command line, so a rail dip during a pulse can give a
+       second edge;
+     - a commanded dose that no witness dark follows: a dead reward fiber leaves the Juicer lit and `armed=1`, so
+       no other report fires and water is counted that was never given (wl-xcon, 2026-12-23);
+     - a manual button press, which bypasses wl-xcon's pause.
+   - Give wl-xcon the witnessed dose count, and the Juicer's `cfg=<N>rev` field unchanged.
    - Whether the box is recording, answerable at session close (wl-xcon's XC-740), in place of a person's tick.
    - Fix `wl_sync/rp1/harness.py` `SPARE_PINS` **before any rev B board is connected**: GPIO18 and GPIO19 are
      driven inputs on rev B, and the harness would drive against them.
