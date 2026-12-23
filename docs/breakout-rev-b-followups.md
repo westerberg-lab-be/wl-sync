@@ -34,6 +34,9 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
      `seq`, and its arrival time at the CM5 on the clock that stamps `rwd_cmd`; read `T_fault` from the announcement;
      report a command whose witness is still lit 350 ms later; report each cause as its own numbered event, with the
      raw counts and every write-off, since opposite errors cancel in a total. wl-xcon holds any latch.
+   - Agreed with wl-xcon (2026-12-23): it latches the pause and holds the staff acknowledgement; none comes back to
+     the box. Every regular report carries the latest event number, so a lost event shows as a gap, and an id that
+     changes when the box's recorder restarts (the log header's `process_uuid` may serve).
    - Still to set with wl-xcon and wl-juicer: how often the box reports, what gap means lost, the message format.
    - Give wl-xcon the witnessed dose count, and the Juicer's `cfg=<N>rev` field unchanged.
    - Whether the box is recording, answerable at session close (wl-xcon's XC-740), in place of a person's tick.
