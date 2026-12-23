@@ -1,7 +1,9 @@
-"""A behavioural model of the reward path (rev B three-sided Task 5g), for
+"""A behavioural model of the reward path (rev B three-sided Tasks 5g and 5h), for
 tests/hardware/test_reward_path.py: the manual button, the 1 to 8 dose sequence and the lockout.
 
-WHAT IT SIMULATES. `CIRCUIT` is the board's netlist, by pin (ruling 192), and the simulator is built from it:
+WHAT IT SIMULATES. `CIRCUIT` is the board's netlist, by pin (ruling 192); `CIRCUIT_5H` is the next one (Task 5h: the
+changeover button and its remote, the second lit timer, the dark timer, the second lockout, the alarm resistors),
+which the board has not got yet. The simulator is built from either:
 each part is instantiated from its pins, so a test's control is a rewired pin or a changed value,
 not a different program. test_reward_path.py's test_board_is_the_model holds the committed contract
 and this netlist equal, pin by pin and value by value. `TODAY`
@@ -22,7 +24,10 @@ TRIGGER RULES, from the datasheets (all in the prefab folder; sha256 in task-5g-
   and no limits. [engineering judgment] 1.85 to 2.50: the oscillator's own equation at a threshold
   of 30 to 70 % of VDD (its VIL and VIH) gives 1.93 (the input clamping, RS = 2 RTC) to 2.36 (no
   clamping), widened for its delay. A bench item.
-- SN74HCT14 (TI): VT+ 1.2 to 2.1 V, VT- 0.5 to 1.4 V over 4.5 to 5.5 V.
+- SN74HC74 also: PRE low sets Q over CLR; PRE released while CLR is low leaves it cleared.
+- SN74HCT14 (TI): VT+ 1.2 to 2.1 V, VT- 0.5 to 1.4 V over 4.5 to 5.5 V; +-1 uA into an input.
+- RCs into a Schmitt input (`_drain`, `_follow`, `_rc_inverter`, `Contacts`) carry the node's voltage, so a short
+  pulse moves it in part. Diodes (BAV70, BAT54S) are an OR or an AND with a delay; their drops are in the RCs.
 - Gates: transport delays, so a hazard is passed on, never hidden.
 Below 2.0 V on +5V the 74HC parts, and below 3.0 V the CD4541Bs, lose their state: on the way back
 every flip-flop, counter and timer takes a random one.
@@ -115,6 +120,78 @@ CIRCUIT: dict[str, tuple[str, dict[str, str]]] = {
     "R339": ("R", {"1": "RWD_EN_TAP", "2": "RWD_EN_ON"}),             # * 80.6k, was 100k from RWD_EN_N
     "R340": ("R", {"1": "RWD_EN_ON", "2": "DGND"}),
 }
+# ---------------------------------------------------------------------------
+# Task 5h: the circuit with protection against four single faults (the button's wiring, "ready" stuck on,
+# the step timer dead, the lockout lost). NOT ON THE BOARD YET: CIRCUIT above is the committed netlist
+# (c694e47) and stays the control; the schematic step replaces it with this one.
+# ---------------------------------------------------------------------------
+def _moved(circuit: dict, moves: dict[tuple[str, str], str], drop: tuple = ()) -> dict:
+    c = {r: (t, dict(p)) for r, (t, p) in circuit.items() if r not in drop}
+    for (ref, pin), net in moves.items():
+        c[ref][1][pin] = net
+    return c
+
+
+CIRCUIT_5H: dict[str, tuple[str, dict[str, str]]] = _moved(CIRCUIT, {
+    ("R24", "1"): "RWD_BTN", ("R24", "2"): "DGND",                    # a pull-down now
+    ("C292", "1"): "RWD_BTN_COM",                                     # from C29's side to the common's
+    ("U13", "2"): "BTN_NO_N", ("U13", "13"): "BTN_COM_OR", ("U13", "12"): "BTN_COM_N",
+    ("U10", "5"): "RWD_DLVR_TX2",
+    ("U69", "1"): "SEQ_HOLD", ("U69", "9"): "SEQ_RUN_DLY",
+    ("U125", "14"): "BGT_CLR",
+}) | {
+    # The button. Panel and remote are each a changeover switch: common to its own pulled-up wire, NC to
+    # ground, NO to RWD_BTN, which is pulled DOWN. Pressed, the common rises and takes RWD_BTN with it. So
+    # RWD_BTN is high only through a common, and no short to ground anywhere can look like a press.
+    "R380": ("R", {"1": "+5V", "2": "RWD_BTN_COM"}),
+    "R381": ("R", {"1": "+5V", "2": "RWD_REM_COM"}),
+    "C293": ("C", {"1": "RWD_REM_COM", "2": "DGND"}),
+    "D54": ("BAV70", {"1": "RWD_BTN_COM", "2": "RWD_REM_COM", "3": "BTN_COM_OR"}),
+    "R382": ("R", {"1": "BTN_COM_OR", "2": "DGND"}), "C297": ("C", {"1": "BTN_COM_OR", "2": "DGND"}),
+    # the latch: set with both high, cleared with both low, else it holds
+    "U126": ("SN74HCT14", {"1": "BTN_NO_N", "2": "BTN_NO_B", "3": "BTN_COM_N", "4": "BTN_COM_B",
+                           "5": "RWD_EN_N", "6": "EN_BAD2", "13": "EN_BAD2", "12": "EN_OK2",
+                           "11": "LIT2_RC", "10": "LIT2", "9": "LIT2", "8": "LIT2_N"}),
+    "U127": ("SN74HCT32", {"1": "BTN_NO_N", "2": "BTN_COM_N", "3": "BTN_SET_N",
+                           "4": "BTN_NO_B", "5": "BTN_COM_B", "6": "BTN_RST_N",
+                           "9": "SEQ_DONE", "10": "SEQ_WAIT", "8": "SEQ_HOLD",
+                           "12": "RWD_EN_BAD", "13": "DARK_LONG", "11": "BGT_CLR"}),
+    "U128": ("SN74HC74", {"4": "BTN_SET_N", "1": "BTN_RST_N", "2": "DGND", "3": "DGND", "5": "RWD_BTN_DEB",
+                          "13": "LOCK2_CLR_N", "12": "+5V", "11": "RWD_DLVR", "10": "+5V", "9": "RWD_LOCK2_Q"}),
+    # the second lit timer, of another kind on another copy of the witness: C295 is filled while it is dark and
+    # drains through R386 while it is lit. A film capacitor, because X7R's and tantalum's spreads are too wide
+    # (test_lit2_corners), and enough of it that the inverter's leakage does not matter
+    "U72": ("SN74AHCT541", {"6": "RWD_WIT_CLAMP", "14": "WIT_DARK2"}),
+    "R385": ("R", {"1": "WIT_DARK2", "2": "LIT2_CHG"}),
+    "D58": ("BAV70", {"1": "LIT2_CHG", "2": "LIT2_CHG", "3": "LIT2_RC"}),
+    "R386": ("R", {"1": "LIT2_RC", "2": "DGND"}),
+    "C295": ("C", {"1": "LIT2_RC", "2": "DGND"}),
+    # a pulse needs a sequence (SEQ_RUN_N low) and the second timer, besides what it needed before
+    "D55": ("BAV70", {"1": "LIT2_N", "2": "SEQ_RUN_N", "3": "SEQ_WAIT"}),
+    "R383": ("R", {"1": "SEQ_WAIT", "2": "DGND"}),
+    # a press grants a budget only if no sequence was open: SEQ_RUN, delayed past the one-shot's own trigger
+    "R384": ("R", {"1": "SEQ_RUN", "2": "SEQ_RUN_DLY"}),
+    "C294": ("C", {"1": "SEQ_RUN_DLY", "2": "DGND"}),
+    # no steady light for this long empties the budget
+    "U129": ("CD4541B", {"1": "DARK_RTC", "2": "DARK_CTC", "3": "DARK_RS", "5": "+5V", "6": "LIT2",
+                         "8": "DARK_LONG", "9": "DGND", "10": "DGND", "12": "DGND", "13": "DGND"}),
+    "R387": ("R", {"1": "DARK_RTC", "2": "DARK_OSC"}),
+    "R388": ("R", {"1": "DARK_RS", "2": "DARK_OSC"}),
+    "C296": ("C", {"1": "DARK_CTC", "2": "DARK_OSC"}),
+    # the second lockout: its clear is low if either view of the enable is, and it holds the light off
+    "R390": ("R", {"1": "EN_OK2", "2": "LOCK2_CLR_N"}),
+    "D57": ("BAT54S", {"1": "LOCK2_CLR_N", "3": "RWD_EN_OK"}),
+    "R389": ("R", {"1": "RWD_DLVR_TX", "2": "RWD_DLVR_TX2"}),
+    "D56": ("BAT54S", {"1": "RWD_DLVR_TX2", "3": "RWD_LOCK2_Q"}),
+    # the alarm lines to the board MCU: resistors only
+    "U78": ("RP2354A", {"40": "MCU_LIT", "41": "MCU_LIT2", "42": "MCU_SEQ", "43": "MCU_LOCK"}),
+    "R391": ("R", {"1": "SEQ_LIT_OK", "2": "MCU_LIT"}), "R392": ("R", {"1": "MCU_LIT", "2": "DGND"}),
+    "R393": ("R", {"1": "LIT2", "2": "MCU_LIT2"}), "R394": ("R", {"1": "MCU_LIT2", "2": "DGND"}),
+    "R395": ("R", {"1": "SEQ_RUN", "2": "MCU_SEQ"}), "R396": ("R", {"1": "DARK_LONG", "2": "MCU_SEQ"}),
+    "R397": ("R", {"1": "MCU_SEQ", "2": "DGND"}),
+    "R398": ("R", {"1": "RWD_LOCK_Q", "2": "MCU_LOCK"}), "R399": ("R", {"1": "RWD_LOCK2_Q", "2": "MCU_LOCK"}),
+    "R400": ("R", {"1": "MCU_LOCK", "2": "DGND"}),
+}
 # The one table of values: each passive's Value as the board writes it, and its tolerance; and the board's
 # part for each model type. check_taskpc_digital_netlist.py and test_reward_path.py import both.
 PASSIVES = {
@@ -126,6 +203,17 @@ PASSIVES = {
     "R374": ("10k", 0.01), "R375": ("10k", 0.01), "R376": ("10k", 0.01), "R377": ("3.3k", 0.01),
     "R379": ("10k", 0.01), "C291": ("1nF C0G", 0.05),
     "R378": ("20.0k", 0.01), "R339": ("80.6k", 0.01), "R340": ("100k", 0.01),
+}
+PASSIVES_5H = PASSIVES | {
+    "R24": ("30.9k", 0.01), "R380": ("2.2k", 0.01), "R381": ("2.2k", 0.01), "R382": ("30.9k", 0.01),
+    "C293": ("1uF", 0.30), "C297": ("1uF", 0.30),
+    "R383": ("47k", 0.01), "R384": ("10k", 0.01), "C294": ("1nF C0G", 0.05),
+    "R385": ("470", 0.01), "R386": ("97.6k", 0.01), "C295": ("2.2uF PET film", 0.10),    # 5 %, and 5 % for heat and age
+    "R387": ("82.5k", 0.01), "R388": ("165k", 0.01), "C296": ("3.3nF C0G", 0.05),
+    "R389": ("1.5k", 0.01), "R390": ("20.0k", 0.01),     # R390: RWD_EN_OK's open collector sinks it too
+    "R391": ("47k", 0.01), "R392": ("47k", 0.01), "R393": ("47k", 0.01), "R394": ("47k", 0.01),
+    "R395": ("100k", 0.01), "R396": ("100k", 0.01), "R397": ("47k", 0.01),
+    "R398": ("100k", 0.01), "R399": ("100k", 0.01), "R400": ("47k", 0.01),
 }
 BOARD_VALUE = {"SN74AHCT541": "SN74AHCT541PW", "SN74HCT32": "SN74HCT32D", "SN74HCT14": "SN74HCT14D",
                "74HCT123": "74HCT123D", "SN74HC74": "SN74HC74DR", "SN74HC193": "SN74HC193DR",
@@ -139,6 +227,12 @@ def value_of(text: str) -> float:
 
 
 VALUES = {ref: (value_of(text), tol) for ref, (text, tol) in PASSIVES.items()}      # nominal, relative tolerance
+VALUES_5H = {ref: (value_of(text), tol) for ref, (text, tol) in PASSIVES_5H.items()}
+
+
+def values_for(circuit: dict) -> dict:
+    """The passives' values that go with a circuit: 5h's button has U126 behind it."""
+    return VALUES_5H if "U126" in circuit else VALUES
 
 # The board at ec4897e: the button straight into the one-shot, RWD_DLVR straight to the transmitter.
 TODAY = {
@@ -160,6 +254,8 @@ VTM_HCT14 = (0.5, 1.4)
 # gate delays, us (min, max): datasheet maxima at 4.5 V, -40..85 C, rounded up; the minima
 # are [engineering judgment], a tenth of the maximum
 D_GATE = (0.003, 0.040)         # HCT32 30 ns, HCT14 40 ns, HC08 25 ns, AHCT541 10 ns
+D_OR = (0.003, 1.6)             # BAV70 into 47k: the fall is the pull-down's, 20 pF, to 0.8 V [eng. judgment]
+C_CLAMP = 30e-12                # a gate and a BAT54S after 1.5k or 20k; it rises to HC's 3.5 V in 1.2 RC [engineering judgment]
 D_FF = (0.005, 0.050)           # HC74
 D_123 = (0.007, 0.064)
 D_193 = (0.007, 0.065)
@@ -178,13 +274,16 @@ def one_limit(circuit: dict) -> dict:
 
 # Inputs by type, for the open-pin sweep. An open output is its net stuck (one driver each).
 INPUTS = {"SN74AHCT541": ("5", "6"), "SN74HCT32": ("1", "2", "4", "5", "9", "10", "12", "13"),
-          "SN74HCT14": ("3", "5", "9"), "74HCT123": ("1", "2", "3", "9", "10", "11"),
+          "SN74HCT14": ("1", "3", "5", "9", "11", "13"), "BAV70": ("1", "2"), "BAT54S": ("3",), "74HCT123": ("1", "2", "3", "9", "10", "11"),
           "SN74HC74": ("1", "2", "3", "4", "10", "11", "12", "13"),
           "SN74HC193": ("1", "4", "5", "9", "10", "11", "14", "15"),
           "SN74HC08": ("1", "2", "4", "5", "9", "10", "12", "13"), "CD4541B": ("5", "6", "9", "10", "12", "13")}
-OUTPUTS = {"SN74AHCT541": ("14", "15"), "SN74HCT32": ("3", "6", "8", "11"), "SN74HCT14": ("2", "4", "6", "8", "10"),
+OUTPUTS = {"SN74AHCT541": ("14", "15"), "SN74HCT32": ("3", "6", "8", "11"), "SN74HCT14": ("2", "4", "6", "8", "10", "12"),
+           "BAV70": ("3",), "BAT54S": ("1",),
            "74HCT123": ("4", "12", "13"), "SN74HC74": ("5", "8", "9"), "SN74HC193": ("7",),
            "SN74HC08": ("3", "6", "8", "11"), "CD4541B": ("8",)}
+HCT14_OUT = {"1": "2", "3": "4", "5": "6", "9": "8", "11": "10", "13": "12"}
+DIODE_OPEN = {"BAV70": 0, "BAT54S": 1}         # a diode with its pin off stops pulling: an OR's reads low, an AND's high
 CONFIG_PINS = {("CD4541B", p) for p in ("5", "9", "10", "12", "13")}        # read once: a fault from power-up only
 # Analog nodes, by what a fault on any of their parts, pins or nets does: a time gone to an extreme, us.
 # A lost CTC leaves the CD4541B's oscillator on its stray capacitance: 5 ms a timer [engineering judgment].
@@ -201,19 +300,65 @@ ANALOG_FAULTS = {
     "C29 or C292 open": {"C292": 1e-12},
     "C284 open: no delay after the count": {"C284": 1e-12},
 }
+ANALOG_FAULTS_5H = {k: v for k, v in ANALOG_FAULTS.items() if not k.startswith(("R24", "C29"))} | {
+    "LIT2_RC never empties (R386 open)": {"LIT2_RC": INF},
+    "LIT2_RC never fills (D58 or R385 open, C295 or the net shorted)": {"LIT2_RC": -INF},
+    "C295 open: no second lit time": {"C295": 1e-12},
+    "U129 oscillator (pins 1 to 3, R387, R388, C296): stopped": {"U129": INF},
+    "U129 oscillator (pins 1 to 3, R387, R388, C296): fast": {"U129": 5000.0},
+    "C294 open: no delay on SEQ_RUN": {"C294": 1e-12},
+    "R384 open, or C294 shorted: SEQ_RUN_DLY stays low": {"SEQ_RUN_DLY": INF},
+    "C29 open": {"C29": 1e-12}, "C292 open": {"C292": 1e-12}, "C293 open": {"C293": 1e-12}, "C297 open": {"C297": 1e-12},
+}
+# Faults of the button's two leads and of D54 behind them, as Contacts takes them: a broken wire, or two wires (or a
+# wire and ground or +5V) shorted. Steady; test_lead_faults runs each one chattering, and with every way to fit the remote.
+LEAD_FAULTS = {
+    "panel NO wire broken": ("cut", "NO"), "panel common broken": ("cut", "COM"), "panel NC wire broken": ("cut", "NC"),
+    "NO to ground": ("short", "A", "G"), "panel common to ground": ("short", "P", "G"),
+    "NO to panel common": ("short", "A", "P"),
+    "remote lead A broken": ("cut", "RA"), "remote lead B broken": ("cut", "RB"), "remote ground broken": ("cut", "RG"),
+    "remote lead B to ground": ("short", "R", "G"), "remote leads A and B together": ("short", "A", "R"),
+    "panel common to remote lead B": ("short", "P", "R"),
+    "NO to +5V": ("short", "A", "V"), "panel common to +5V": ("short", "P", "V"), "remote lead B to +5V": ("short", "R", "V"),
+    "D54 pin 1 open": ("cut", "DP"), "D54 pin 2 open": ("cut", "DR"),
+}
+
+
+def mcu_upsets(circuit: dict, values: dict, pin: str, volts: float) -> list[str]:
+    """The nets that an MCU pin held at `volts` pulls out of their logic level through its resistors. Each net's
+    driver is taken as 500 ohm (a CD4541B; the 74HC parts are stiffer) [engineering judgment], and the
+    other nets on the same pin as at whichever level helps the upset."""
+    node = circuit["U78"][1][pin]
+    out = []
+    for ref, (t, p) in circuit.items():
+        if t != "R" or node not in p.values() or "DGND" in p.values():
+            continue
+        net = next(n for n in p.values() if n != node)
+        rs = values[ref][0]
+        high, low = 5.0 - (5.0 - volts) * 500 / (500 + rs), volts * 500 / (500 + rs)
+        if high < 4.2 or low > 0.4:                         # HC's VIH at 5.5 V is 3.85, HCT's VIL 0.8
+            out.append(net)
+    return out
 
 
 def faults(circuit: dict) -> list[tuple]:
     """Every single fault: ("net", net, level), ("pin", "U1.2", level), ("part", name), ("package", ref,
-    level: all its outputs). U13 pins 1 and 11 are RC inputs: open, they are their output's net stuck."""
-    logic = {p[k] for t, p in circuit.values() if t in OUTPUTS for k in (*OUTPUTS[t], *INPUTS[t]) if k in p}
+    level: all its outputs), and for 5h ("lead", name) and ("mcu", U78's pin, level it is held at). U13 pin 11 (and
+    pin 1 on the first circuit, U126 pin 11 on 5h's) are RC inputs: open, they are their output's net stuck."""
+    rc = {("U13", "11")} | ({("D54", "1"), ("D54", "2"), ("D58", "1"), ("D58", "2"), ("U126", "11")} if "U126" in circuit else {("U13", "1")})
+    logic = {p[k] for ref, (t, p) in circuit.items() if t in OUTPUTS for k in (*OUTPUTS[t], *INPUTS[t])
+             if k in p and (ref, k) not in rc} - {"LIT2_RC"}
     nets = sorted(logic - {"+5V", "DGND"}) + ["U104_ON"]
     out = [("net", n, lv) for n in nets for lv in (0, 1)]
     for ref, (t, p) in circuit.items():
-        out += [("pin", f"{ref}.{k}", lv) for k in INPUTS.get(t, ()) if k in p for lv in (0, 1)
-                if p[k] != ("DGND", "+5V")[lv]]
-        out += [("package", ref, lv) for lv in (0, 1) if t in OUTPUTS]
-    return out + [("part", n) for n in ANALOG_FAULTS if "U69 pin 7" not in n or "U125" in circuit]
+        out += [("pin", f"{ref}.{k}", lv) for k in INPUTS.get(t, ()) if k in p and (ref, k) not in rc for lv in (0, 1)
+                if p[k] != ("DGND", "+5V")[lv] and not (t == "SN74HCT14" and HCT14_OUT[k] not in p)
+                and DIODE_OPEN.get(t, lv) == lv]
+        out += [("package", ref, lv) for lv in (0, 1) if t in OUTPUTS and t not in DIODE_OPEN]
+    if "U126" not in circuit:
+        return out + [("part", n) for n in ANALOG_FAULTS if "U69 pin 7" not in n or "U125" in circuit]
+    out += [("part", n) for n in ANALOG_FAULTS_5H] + [("lead", n) for n in LEAD_FAULTS]
+    return out + [("mcu", pin, lv) for pin in circuit["U78"][1] for lv in (0, 1)]
 
 
 def rewire(circuit: dict, moves: dict[tuple[str, str], str], drop=()) -> dict:
@@ -298,10 +443,13 @@ class Circuit:
         self.state: list = []               # randomised when power is lost
         self.closed = {b: False for b in "124"}
         self.line_fault: dict[str, int] = {}
+        self.contacts = Contacts(self) if "U126" in circuit else None
         for ref, (typ, pins) in circuit.items():
             build = getattr(self, "_" + typ.lower(), None)
             if build:
                 build(ref, pins)
+        if "R384" in circuit:
+            self._follow("SEQ_RUN", "SEQ_RUN_DLY")
         self._light()
 
     # -- helpers
@@ -348,13 +496,15 @@ class Circuit:
         self._units(ref, pins, [(str(a), str(20 - a)) for a in range(2, 10)], lambda a: a)
 
     def _sn74hct14(self, ref, pins):
-        for i, o in (("1", "2"), ("3", "4"), ("5", "6"), ("9", "8"), ("11", "10"), ("13", "12")):
+        for i, o in HCT14_OUT.items():
             if o not in pins:
                 continue
             src = pins[i]
             r = [x for x, (t, p) in self.c.items() if t == "R" and src in p.values()]
-            if src == "RWD_BTN":
+            if src == "RWD_BTN" and not self.contacts:
                 self._button(src, pins[o])
+            elif src == "LIT2_RC":
+                self._drain(src, pins[o])
             elif src == "SEQ_LIT_RC" and r:
                 self._rc_inverter(ref, src, pins[o], r[0])
             else:
@@ -369,12 +519,16 @@ class Circuit:
         self.btn_out = out
         self.outs.append((out, lambda *_: self.e.set(out, self.contact)))
 
-    def press(self):
+    def press(self, who="panel"):
+        if self.contacts:
+            return self.contacts.move(who, 1)
         self.contact, self._gen = 1, self._gen + 1
         if not self.e.dead:
             self.e.set(self.btn_out, 1)
 
-    def release(self):
+    def release(self, who="panel"):
+        if self.contacts:
+            return self.contacts.move(who, 0)
         self.contact, self._gen = 0, self._gen + 1
         g = self._gen
         self.e.after(self.t_open_us, lambda: self.e.set(self.btn_out, 0) if g == self._gen else None)
@@ -402,6 +556,70 @@ class Circuit:
                 self.e.set(out, val)
         self.e.listen[src].append(ev)
         self.outs.append((out, ev))
+        ev()
+
+    def _drain(self, node, out):
+        """The second lit timer: C295, filled through R385 and D58 while the witness is dark, drained by R386 while
+        it is lit, into a Schmitt inverter. The node is carried as a voltage, so a short dark fills it in part."""
+        k, dark = self.k, self.c[self.on_net("LIT2_CHG", "R")][1]["1"]
+        r, c = self.on_net(node, "R"), self.on_net(node, "C")
+        vcc = k.at("vcc_lit2", 4.75, 5.25)
+        vm = k.at("vtm_lit2", 1.2 + 0.2 * (vcc - 4.5), 0.5 + 0.1 * (vcc - 4.5))      # the 4.5 V and 5.5 V rows
+        vp = max(k.at("vtp_lit2", *VTP_HCT14), vm + 0.4)
+        # 1 uA of the inverter's, either way; and up to 0.5 uA back through D58 [engineering judgment, under 50 C]
+        leak = k.at("ileak_lit2", -1.5e-6, 1e-6) * self.val[r][0]
+        fill, drain = self.rc(self.on_net("LIT2_CHG", "R"), c), self.rc(r, c)
+        full = vcc - 0.05 - k.at("vf_lit2", 0.8, 0.35)
+        self.lit2_us = drain * math.log((full - leak) / (vm - leak))
+        st, over = {"v": 0.0, "t": 0.0, "gen": 0, "to": 0.0, "tau": drain}, self.over.get(node)
+        if over:                                            # stuck full, or stuck empty
+            self.outs.append((out, lambda *_: self.e.set(out, int(over < 0))))
+            self.e.v[out] = int(over < 0)
+            return
+
+        def ev(*_):
+            v = st["to"] + (st["v"] - st["to"]) * math.exp(-(self.e.t - st["t"]) / st["tau"])
+            up = self.e.v[dark]
+            st.update(v=v, t=self.e.t, gen=st["gen"] + 1, to=full if up else leak, tau=fill if up else drain)
+            g, past = st["gen"], v >= vp if up else v <= vm
+            dt = 0.0 if past else st["tau"] * math.log((v - st["to"]) / ((vp if up else vm) - st["to"]))
+            if up and v > st["to"]:
+                dt = 0.0
+            self.e.after(dt, lambda: self.e.set(out, 1 - up) if g == st["gen"] and not self.e.dead else None)
+        self.e.listen[dark].append(ev)
+        self.state.append(lambda: st.update(v=0.0, t=self.e.t))      # power lost: empty through its own clamp, the unsafe way
+        self.outs.append((out, ev))
+        ev()
+
+    def _bav70(self, ref, pins):
+        if pins["3"] in ("BTN_COM_OR", "LIT2_RC"):
+            return                                          # D54: part of Contacts; D58: of _drain
+        self.gate(f"{ref}.3", [pins["1"], pins["2"]], pins["3"], lambda a, b: a | b, D_OR)
+
+    def _bat54s(self, ref, pins):
+        """One diode of the pair, from a node its resistor feeds down to pin 3: the node is low if either is."""
+        node, r = pins["1"], self.on_net(pins["1"], "R")
+        src = next(n for n in self.c[r][1].values() if n != node)
+        self.gate(f"{ref}.1", [src, pins["3"]], node, lambda a, b: a & b, (0.003, 1.2e6 * self.val[r][0] * C_CLAMP))
+
+    def _follow(self, src, dst):
+        """An RC into the 74HCT123's Schmitt nA input (0.8 to 2.0 V, its VIL and VIH)."""
+        tau = self.rc(self.on_net(dst, "R", src), self.on_net(dst, "C"))
+        st = {"v": 0.0, "t": 0.0, "to": 0.0, "gen": 0}
+        th = {1: self.k.at("vt_dly_up", 0.8, 2.0), 0: self.k.at("vt_dly_dn", 0.8, 2.0)}
+
+        def ev(*_):
+            v = st["to"] + (st["v"] - st["to"]) * math.exp(-(self.e.t - st["t"]) / tau)
+            up = self.e.v[src]
+            st.update(v=v, t=self.e.t, to=5.0 * up, gen=st["gen"] + 1)
+            g = st["gen"]
+            past = v >= th[1] if up else v <= th[0]
+            dt = 0.0 if past else tau * math.log((v - st["to"]) / (th[up] - st["to"]))
+            self.e.after(dt, lambda: self.e.set(dst, up) if g == st["gen"] and not self.e.dead else None)
+        if self.over.get(dst) == INF:
+            return
+        self.e.listen[src].append(ev)
+        self.outs.append((dst, ev))
         ev()
 
     def _sn74hc74(self, ref, pins):
@@ -433,7 +651,8 @@ class Circuit:
             if not v and not e.dead:
                 put(0)
         e.listen[clk].append(on_clk)
-        e.listen[pre].append(lambda _n, v: None if v or e.dead else put(1))
+        # CLR still low as PRE goes high: Q falls (SCLS094F, function table)
+        e.listen[pre].append(lambda _n, v: None if e.dead else put(1) if not v else None if e.v[clr] else put(0))
         e.listen[clr].append(on_clr)
         e.listen[d].append(lambda *_: st.update(td=e.t))
         self.state.append(lambda: st.update(q=self.rng.randint(0, 1)))
@@ -619,6 +838,7 @@ class Circuit:
     def power_lost(self):
         """+5V under the logic's minimum: every output low (Q4 dark), every state forgotten."""
         self.e.dead = True
+        self.held = {n: self.e.v[n] for n in self.e.stuck}      # a stuck net is stuck again when power is back
         for out, _ in self.outs:
             self.e.v[out] = 0
             self.e.log.append((self.e.t, out, 0))
@@ -629,10 +849,143 @@ class Circuit:
         self.e.dead = False
         for f in self.state:
             f()
+        self.e.v.update(self.held)
         order = list(self.outs)
         self.rng.shuffle(order)
         for _out, ev in order:
             ev()
+
+
+class Contacts:
+    """The panel button and the remote on J5's two ports (5h), as a network of wires with their capacitors.
+
+    Nodes: A = RWD_BTN (both NO contacts, J5A; pulled down), P = RWD_BTN_COM (the panel's common), R =
+    RWD_REM_COM (the remote's common, J5B), G = ground. Each switch joins its common to G at rest and to A
+    pressed; it breaks before it makes, and bounces. O = BTN_COM_OR follows the higher common through D54 and falls
+    through R382 and C297, as A does through R24 and C29: two separate delays on a release. `fit` is what is on J5:
+      cap       a shorting cap on J5B        none      nothing
+      remote    a changeover remote          only A, only B   one of its plugs out
+      swapped   its two plugs exchanged      cap on A  the cap on the wrong port
+      two-wire on A (+ cap), two-wire on B   an ordinary normally-open button, centre to shell
+      jumper    a cable from J5A to J5B
+    `cut` and `shorts` hold the lead faults (LEAD_FAULTS)."""
+
+    NETS = {"A": "RWD_BTN", "P": "RWD_BTN_COM", "R": "RWD_REM_COM", "O": "BTN_COM_OR"}
+    FITS = ("cap", "none", "remote", "only A", "only B", "swapped", "cap on A", "two-wire on A", "two-wire on A, no cap",
+            "two-wire on B", "jumper")
+
+    def __init__(self, circ: Circuit):
+        self.e, k = circ.e, circ.k
+        self.at = {"panel": 0, "remote": 0}                 # 0 rest, 1 pressed, None between
+        self.fit, self.cut, self.shorts = "cap", set(), set()
+        self.gen, self.mgen = 0, {"panel": 0, "remote": 0}
+
+        def value(ref):
+            nom, tol = circ.val[ref]
+            return circ.over.get(ref, nom) * k.at(ref, 1 - tol, 1 + tol)
+        self.cap = {n: value(circ.on_net(net, "C")) for n, net in self.NETS.items()}
+        self.g = {n: 1 / value(circ.on_net(net, "R")) for n, net in self.NETS.items()}      # A's is the pull-down
+        vp, vm = k.at("vtp_btn", *VTP_HCT14), k.at("vtm_btn", *VTM_HCT14)
+        self.vp, self.vm, self.drop = vp, min(vm, vp - 0.4), k.at("vf_btn", 0.35, 0.75)     # BAV70 at up to 0.2 mA [eng. judgment]
+        self.travel = k.at("travel", 0.2, 2.0) * MS
+        self.bounce = [k.at(f"bounce{i}", 0.0, 0.6) * MS for i in range(4)]
+        self.v = dict.fromkeys("APRO", 0.0)
+        self.t, self.sol = 0.0, {n: (0.0, 1.0) for n in "APRO"}
+        circ.state.append(lambda: self.v.update(dict.fromkeys("APRO", 0.0)))
+        for n in "AO":
+            circ.outs.append((self.NETS[n], self.change))
+        self.change()
+
+    def joins(self) -> list[tuple[str, str]]:
+        c, on, rest, fit = self.cut, self.at["panel"] == 1, self.at["panel"] == 0, self.fit
+        out = [tuple(s) for s in self.shorts]
+        if "COM" not in c:
+            out += [("P", "G")] if rest and "NC" not in c else [("P", "A")] if on and "NO" not in c else []
+        on, rest = self.at["remote"] == 1, self.at["remote"] == 0
+        a, b, gnd = "RA" not in c, "RB" not in c, "RG" not in c
+        if fit == "remote":
+            out += [("R", "G")] if rest and b and gnd else [("R", "A")] if on and a and b else []
+        elif fit == "swapped":                              # its common is on J5A
+            out += [("A", "G")] if rest and a and gnd else [("R", "A")] if on and a and b else []
+        elif fit == "only B":
+            out += [("R", "G")] if rest and b and gnd else []
+        elif fit in ("cap", "two-wire on A"):
+            out += [("R", "G")]
+        elif fit == "cap on A":
+            out += [("A", "G")]
+        elif fit == "jumper":
+            out += [("A", "R")]
+        if fit.startswith("two-wire") and on:
+            out += [("R" if "on B" in fit else "A", "G")]
+        return out
+
+    def _advance(self):
+        dt, self.t = self.e.t - self.t, self.e.t
+        for n, (to, tau) in self.sol.items():
+            self.v[n] = to + (self.v[n] - to) * math.exp(-dt / tau)
+
+    def change(self, *_):
+        self._advance()
+        group = {n: {n} for n in "APRGV"}
+        for a, b in self.joins():
+            both = group[a] | group[b]
+            for n in both:
+                group[n] = both
+        self.gen += 1
+        old, top = dict(self.v), {}
+        for n in "APR":
+            nodes = group[n] & set("APR")
+            if "G" in group[n] or "V" in group[n]:
+                x = 0.0 if "G" in group[n] else 5.0
+                self.v[n], self.sol[n] = x, (x, 1.0)
+                continue
+            feeds = any(x in nodes and "D" + x not in self.cut for x in "PR")
+            c = sum(self.cap[x] for x in nodes) + (self.cap["O"] if feeds else 0.0)
+            up = sum(self.g[x] for x in nodes if x != "A")
+            down = (self.g["A"] if "A" in nodes else 0.0) + (self.g["O"] if feeds and up else 0.0)
+            self.sol[n] = (5.0 * up / (up + down), 1e6 * c / (up + down))
+            self.v[n] = sum(old[x] * self.cap[x] for x in nodes) / sum(self.cap[x] for x in nodes)  # joined, they share charge
+        for n in "PR":
+            if "D" + n not in self.cut and self.sol[n][0] > 1.0:
+                top[n] = self.sol[n]
+        if top:                                             # fed by the higher common, a diode drop down
+            to, tau = max(top.values())
+            self.sol["O"] = (to - self.drop, tau)
+        else:
+            self.sol["O"] = (0.0, 1e6 * self.cap["O"] / self.g["O"])
+        for n in "AO":
+            (to, tau), v, net = self.sol[n], self.v[n], self.NETS[n]
+            if v >= self.vp:
+                self.e.set(net, 1)
+            elif v <= self.vm:
+                self.e.set(net, 0)
+            th = self.vp if to > v else self.vm
+            if (to > th > v) or (to < th < v):
+                self.e.after(tau * math.log((v - to) / (th - to)), self._cross, self.gen, net, int(to > v))
+
+    def _cross(self, g, net, val):
+        if g == self.gen and not self.e.dead:
+            self.e.set(net, val)
+
+    def move(self, who: str, to: int):
+        """Leaves one contact at once, reaches the other after its travel, and bounces twice there."""
+        self.mgen[who] += 1
+        g, t = self.mgen[who], self.travel
+        self._put(who, None, g)
+        for i, x in enumerate((to, None, to, None, to)):
+            self.e.after(t, self._put, who, x, g)
+            t += self.bounce[i] if i < 4 else 0.0
+
+    def _put(self, who, x, g):
+        if g == self.mgen[who]:
+            self.at[who] = x
+            self.change()
+
+    def fault(self, name: str, on: bool = True):
+        kind, *what = LEAD_FAULTS[name]
+        where, item = (self.cut, what[0]) if kind == "cut" else (self.shorts, tuple(what))
+        (where.add if on else where.discard)(item)
+        self.change()
 
 
 # The Juicer's own input (draft 2.3; the figures are its hardware/gen/fiber_links.py's): the receiver's
@@ -838,6 +1191,8 @@ class Enable:
         self.vn, self.under = self.a * 5.0, {}
         self.t_sup, self.sup = None, False
         self.sw_t, self.want = None, 1
+        self.vp14 = at("vtp_en", *VTP_HCT14)                # U126's view of RWD_EN_N, 5h
+        self.vm14 = min(at("vtm_en", *VTM_HCT14), self.vp14 - 0.4)
         self.led_min = at("ledmin", en["led_emit_min_v"], 3.5)      # where the LED is dark on +5V_FIB
         self.cmd_min = at("cmdmin", 1.0, 2.7)                       # where U7 stops passing RWD_CMD
         self.cmd = 0
@@ -894,6 +1249,10 @@ class Enable:
             self.sw_t = None
         if v["+5V_FIB"] <= self.led_min:
             e.set("U104_ON", 0)
+        # U102's VOL "is resistive": 0.55 V at 4 mA, so far under the inverter's 0.5 V at this node's 35 uA
+        seen = self.vn if self.vn > self.vol else 0.1
+        if seen >= self.vp14 or seen <= self.vm14:
+            e.set("RWD_EN_N", int(seen >= self.vp14))
         if self.clear is not None:
             ok = int(self.vn > self.clear)
         else:
@@ -915,13 +1274,14 @@ class Rig:
     """The circuit, a Juicer and the enable together, powered up and settled (armed and lit for 1.2 s)."""
 
     def __init__(self, circuit=None, values=None, *, seed=0, pinned=None, default=None, params=None, doses=4,
-                 turns=1, settle_ms=1200.0, fault=None, onset_ms=None, **juicer):
+                 turns=1, settle_ms=1200.0, fault=None, onset_ms=None, fit="cap", **juicer):
         self.rng = random.Random(seed)
         k = Corner(self.rng, pinned, default)
         self.e, self.k = Engine(), k
-        circuit, values = circuit or CIRCUIT, values or VALUES
+        circuit = circuit or CIRCUIT_5H
+        values = values or values_for(circuit)
         self.e.v["RWD_WIT_CLAMP"] = 1
-        override = {}
+        override, self.fault = {}, fault
         if fault:
             circuit, override = self._fault(circuit, fault, onset_ms)
         self.c = Circuit(self.e, circuit, values, k, self.rng, override)
@@ -929,7 +1289,13 @@ class Rig:
             self.c.dial(doses)
         self.j = Juicer(self.e, k, turns, **juicer)
         self.en = Enable(self.e, self.c, params, k, circuit, values) if params else None
+        if self.c.contacts:
+            self.c.contacts.fit = fit
+            self.c.contacts.change()
+            if fault and fault[0] == "lead":
+                self.at(onset_ms or 0.0, self.c.contacts.fault, fault[1])
         self.at(10.0, self.e.set, "U104_ON", 1)
+        self.at(10.0, self.e.set, "RWD_EN_N", 1)
         self.at(10.0, self.e.set, "RWD_EN_OK", 1)
         self.run(settle_ms)
         self.t0 = self.e.t
@@ -939,8 +1305,12 @@ class Rig:
         kind, name, *level = fault
         e, nets = self.e, []
         if kind == "part":
-            return circuit, ANALOG_FAULTS[name]
-        if kind == "net":
+            return circuit, (ANALOG_FAULTS_5H if "U126" in circuit else ANALOG_FAULTS)[name]
+        if kind == "lead":
+            return circuit, {}
+        if kind == "mcu":                                   # a pin driven, or dead and clamping at 0 V
+            nets = mcu_upsets(circuit, values_for(circuit), name, 3.3 * level[0])
+        elif kind == "net":
             nets = [name]
         elif kind == "package":
             nets = [p for k, p in circuit[name][1].items() if k in OUTPUTS[circuit[name][0]]]
@@ -964,9 +1334,9 @@ class Rig:
     def run(self, ms: float):
         self.e.run(self.e.t + ms * MS)
 
-    def tap(self, at_ms: float = 0.0, hold_ms: float = 80.0):
-        self.at(at_ms, self.c.press)
-        self.at(at_ms + hold_ms, self.c.release)
+    def tap(self, at_ms: float = 0.0, hold_ms: float = 80.0, who: str = "panel"):
+        self.at(at_ms, self.c.press, *([who] if self.c.contacts else []))
+        self.at(at_ms + hold_ms, self.c.release, *([who] if self.c.contacts else []))
 
     def command(self, at_ms: float, width_ms: float = 1.0):
         self.at(at_ms, self.e.set, "RWD_CMD", 1)
@@ -980,12 +1350,14 @@ class Rig:
 
 
 def corners(circuit=None, values=None) -> dict[str, tuple[float, float]]:
-    """The timers' ranges, us: every figure at its low end, then at its high end."""
+    """The timers' ranges, us: every figure at its low end, then at its high end. Of the committed board unless told."""
+    circuit = circuit or CIRCUIT
     out = {}
     for u in (0.0, 1.0):
-        c = Circuit(Engine(), circuit or CIRCUIT, values or VALUES, Corner(random.Random(0), default=u), random.Random(0))
-        for name, t in (("lit", c.timer_us["U123"]), ("step", c.timer_us["U124"]), ("pulse", c.tw_us),
-                        ("button_open", c.t_open_us)):
+        c = Circuit(Engine(), circuit, values or values_for(circuit), Corner(random.Random(0), default=u), random.Random(0))
+        got = {"lit": c.timer_us["U123"], "step": c.timer_us["U124"], "pulse": c.tw_us}
+        got |= {"lit2": c.lit2_us, "dark": c.timer_us["U129"]} if c.contacts else {"button_open": c.t_open_us}
+        for name, t in got.items():
             out.setdefault(name, []).append(t)
     return {k: tuple(v) for k, v in out.items()}
 
