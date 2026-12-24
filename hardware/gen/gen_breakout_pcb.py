@@ -2571,8 +2571,8 @@ REWARD_BLOCK: dict[str, tuple] = {
     "R399": (90.0, 94.3, 0, (90.0, 95.8), {'1': 'RWD_LOCK2_Q', '2': 'MCU_LOCK'}),
     # the second lit timer's RC at U126 pin 11: the film capacitor (5.7 mm tall, so east of the IO
     # Board), the bleed between it and U126, and north of C298 the diode and its resistor
-    "R386": (101.2, 86.58, 90, (102.0, 91.6), {'1': 'LIT2_RC', '2': 'DGND'}),
-    "D58": (100.15, 82.45, 270, (96.6, 83.5), {'1': 'LIT2_CHG', '2': 'LIT2_CHG', '3': 'LIT2_RC'}),
+    "R386": (101.2, 86.58, 90, (101.2, 89.9, 90), {'1': 'LIT2_RC', '2': 'DGND'}),
+    "D58": (100.15, 82.45, 270, (97.05, 83.55), {'1': 'LIT2_CHG', '2': 'LIT2_CHG', '3': 'LIT2_RC'}),
     "C295": (106.25, 84.0, 90, (112.2, 78.6), {'1': 'LIT2_RC', '2': 'DGND'}),
     "R385": (98.9, 79.5, 0, (99.1, 77.9), {'1': 'WIT_DARK2', '2': 'LIT2_CHG'}),
     # the button inputs, at U13 pins 1 and 13 (C29 and R24 held where they stood): each wire's pull-up and capacitor, the diode OR,

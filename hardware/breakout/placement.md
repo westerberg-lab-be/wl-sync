@@ -520,7 +520,7 @@ C203, C209, C217, C255, R44, R266, R294, U80, U117, U118), and R288's 1.1 mm up 
 ### The reward sequencer, by hand (task 11d, 2026-12-23, ruling 194)
 
 72 new parts, five moved ones, and nothing else: `REWARD_BLOCK`, placed after pass 3. From placement
-`2c3070d3` to `d3134ab7` (by way of `fa0dc8d6`; fix round 1 seated `C295` and its neighbours again). `C163` and `R238` left the board.
+`2c3070d3` to `e480807b` (by way of `fa0dc8d6` and `d3134ab7`: `C295` and its neighbours seated again, then two texts). `C163` and `R238` left the board.
 
 | Moved part | Was (x, y, rot) | Now | Why |
 |---|---|---|---|
