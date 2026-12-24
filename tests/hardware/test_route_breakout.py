@@ -2417,7 +2417,8 @@ def test_stage_07_p16_via_control(net):
 @pytest.mark.parametrize("ref, how", [
     ("F4", "turn"), ("C200", "turn"), ("NT1", "turn"), ("D44", "north"), ("U65", "turn"),
     ("C49", "turn"), ("R84", "north"), ("C51", "turn"), ("R85", "north"), ("R284", "north"),
-    ("R285", "north"), ("C6", "north"), ("TP24", "north"), ("R341", "turn"), ("J45", "north")])
+    ("R285", "north"), ("C6", "north"), ("TP24", "north"), ("R341", "turn"), ("J45", "north"),
+    ("C148", "north"), ("J59", "north")])
 def test_stage_07_arrangement_sees_a_moved_part(monkeypatch, ref, how):
     """Fix round 1 (task 11 batch 3): fixed() calls arrangement() first, and arrangement()
     holds every part a hand-planned piece of stage 7 is laid tightly against. It passes on
@@ -2430,6 +2431,44 @@ def test_stage_07_arrangement_sees_a_moved_part(monkeypatch, ref, how):
     monkeypatch.setattr(mod.placed, "box", box)
     with pytest.raises(AssertionError):
         mod.fixed()
+
+
+def _dist_to_polyline(p, pts):
+    best = float("inf")
+    for a, b in zip(pts, pts[1:]):
+        ax, ay, bx, by = *a, *b
+        L2 = (bx - ax) ** 2 + (by - ay) ** 2
+        t = 0.0 if L2 == 0 else max(0.0, min(1.0, ((p[0] - ax) * (bx - ax) + (p[1] - ay) * (by - ay)) / L2))
+        best = min(best, math.dist(p, (ax + t * (bx - ax), ay + t * (by - ay))))
+    return best
+
+
+def test_stage_07_shell_beside_acc_cam():
+    """Task 11c (ruling 191, amending 187): with R278 and R366 moved off the corridor's north
+    end, J59's shell is back on L1 beside A_ACC_CAM (ruling 176 (c) to (e)): every AGND piece
+    of acc_cam() on F.Cu, the run from J59 to the split within SHELL_D of A_ACC_CAM's centre
+    line (N-13's 0.6 mm, edge to edge, and no more), and one via into L2's AGND within 3 mm
+    past the split. Beside: no nearer than SHELL_D (N-13) and no farther than 1.25 mm, the
+    distance ruling 188 (b) keeps the trio's sense from each signal (a mitred corner stands
+    SHELL_D x 1.41 off). A_ACC_CAM's fixed piece ends east of the split; the engine takes it
+    on to R278.2 on F.Cu (ruling 179 (j))."""
+    mod = stage_module(7, REPO)
+    pieces = mod.acc_cam()
+    sig = [f["track"] for f in pieces if "track" in f and f["track"]["net"] == "A_ACC_CAM"]
+    shell = [f["track"] for f in pieces if "track" in f and f["track"]["net"] == "AGND"]
+    vias = [f["via"]["at"] for f in pieces if "via" in f]
+    assert len(sig) == 1 and sig[0]["layer"] == "F.Cu"
+    assert shell and all(t["layer"] == "F.Cu" for t in shell), shell
+    assert len(vias) == 1 and mod.SPLIT_X + 0.8 <= vias[0][0] <= mod.SPLIT_X + 3.0, vias
+    line = sig[0]["pts"]
+    assert line[-1][0] > mod.SPLIT_X + 0.5, line[-1]
+    run = [p for t in shell for p in t["pts"]][2:]        # from the bend under J59.2 on
+    for a, b in zip(run, run[1:]):
+        for k in range(11):
+            q = (a[0] + (b[0] - a[0]) * k / 10, a[1] + (b[1] - a[1]) * k / 10)
+            if q[0] < mod.SPLIT_X:
+                d = _dist_to_polyline(q, line)
+                assert mod.SHELL_D - 0.02 <= d <= 1.25, (q, d)
 
 
 # ---- stage 8 (task R9; rev B fiber, task 11 batch 3): the analog front ends -------------

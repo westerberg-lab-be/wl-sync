@@ -1,6 +1,9 @@
 B-13
 B-13-ALL
+B-16
+B-18
 G-1/overlap
+G-10
 G-10/foreign
 G-10/once
 G-10/stretch

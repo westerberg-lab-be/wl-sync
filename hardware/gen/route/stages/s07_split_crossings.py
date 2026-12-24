@@ -4,9 +4,9 @@ split crossings, routing-brief §3 step 7.
 Every net G-11 allows across the AGND/DGND split crosses it once (G-10), on an outer layer
 (ruling 188 (a): agnd_dgnd_gap keeps In1 to In4 clear at x 231.5 to 232.5 from the Intan band
 down, so L3 and L4 cannot cross there), in one corridor beside NT1, y 74 to 126 with no gap
-over 5 mm. The corridor, north to south: A_ACC_CAM on L1 (74.15) with J59's shell under it
-on L6 (74.3); stage 3's FAN_12V_RAW; J45's trio on L6, lever, sense, button at 1.25 mm
-(82.9, 84.15, 85.4); +12V on L6 (88.9); ACC_TRIG (93.5); stage 3's P5_RAW; +3V3, I2C_SCL,
+over 5 mm. The corridor, north to south: A_ACC_CAM on L1 (74.15) with J59's shell beside
+it on L1 (75.35, ruling 191); stage 3's FAN_12V_RAW; J45's trio on L6, lever, sense, button
+at 1.25 mm (82.9, 84.15, 85.4); +12V on L6 (88.9); ACC_TRIG (93.5); stage 3's P5_RAW; +3V3, I2C_SCL,
 I2C_SDA, LINK_VALID on L1 (98.9 to 112.0); PD1_COMP_PFI on L6 (116.0, K-21). The two AGND
 traces are their signals' returns, set aside by G-10 (ruling 187 (b)). The package nets
 cross under their straddlers (ruling 179 (b), (c)): each DAC's DAC_RST_N, DAC_FAULT and DVDD
@@ -14,16 +14,19 @@ cross under their straddlers (ruling 179 (b), (c)): each DAC's DAC_RST_N, DAC_FA
 own; nine of them at the DACs.
 
 THE FIXED PIECES (fixed(), hand-planned; arrangement() asserts the parts they were planned
-for). A_ACC_CAM and its shell down the DGND strip's west edge from J59 (ruling 176 (d)); the
-trio from R366/R367 by L3 to vias east of the split, across on L6, and by L3 up the strip to
-J45, its sense by L4 round J45's first row into pin 62 (rulings 178 (c), 179 (k)); +12V's via
+for). A_ACC_CAM and its shell side by side on L1, down the DGND strip's west edge from J59 and
+across the split, the shell into L2's AGND by a via 1.1 mm past it (rulings 176 (c) to (e),
+191); the trio from vias east of the split, across on L6, and by L3 up the strip to J45, its
+sense by L4 round J45's first row into pin 62 (rulings 178 (c), 179 (k)); +12V's via
 pair and its L4 run to U2.3 (P-3); each engine net's crossing stub (STUBS: a DGND-side via,
 the crossing, an AGND-side end); the DACs' and U82's package crossings; P-16's thermal vias;
 and the pairs (below).
 
-THE ENGINE (route()) joins each stub's two ends to a pad of its net on each side, the split
-walled on every signal layer and the Intan line from the split east (B-17), so nothing
-crosses twice. DGND-side legs keep off L1 and L6 over P-16's pours (the user, 2026-12-20:
+THE ENGINE (route()) joins each stub's two ends to a pad of its net on each side: first the
+trio's two signals on L1 and L3 to R366 and R367, and A_ACC_CAM on L1 to R278, which stand at
+their op-amps' outputs (K-19, ruling 190); then the rest. The split is walled on
+every signal layer and the Intan line from the split east (B-17), so nothing crosses twice.
+DGND-side legs keep off L1 and L6 over P-16's pours (the user, 2026-12-20:
 crossing nets go to the inner layers) and off each DAC's west row's way out.
 
 THE PAIRS (B-17, B-18, ruling 83; pairs()). U32's two buffer outputs into the INA105s' pin 3,
@@ -101,30 +104,35 @@ def _near(a, b, tol=0.02):
 
 
 # ---- the corridor's hand-planned crossings ------------------------------------------------
-ACC_X, SHELL_X = 215.5, 214.65      # down the DGND strip's west edge (ruling 176 (d))
-ACC_Y = 73.1                        # A_ACC_CAM east, under the Intan band (y 71.25)
-ACC_DIP = (232.05, 74.2)            # its V's foot, just east of the split
-SHELL_Y = 74.3                      # the shell's L4 and L6 run, south of A_ACC_CAM
-SHELL_VIA_E = (234.95, SHELL_Y)     # into L2's AGND within 3 mm past the split (ruling 176
-#                                     (d)), 0.425 mm off R278.1 (N-16)
-SHELL_VIA_W = (226.0, SHELL_Y)      # L4 to L6, east of the barcode family's L6 (x <= 224.1)
+ACC_X = 215.5                       # down the DGND strip's west edge (ruling 176 (d))
+ACC_Y = 73.0                        # A_ACC_CAM east, south of the Intan band (task 11c: 0.1
+#                                     north of task 11's 73.1, so the shell clears C148.2)
+ACC_DIP = (232.05, 74.2)            # its V's foot, just east of the split: the corridor
+#                                     starts at y 74 (G-10)
+ACC_END = (232.75, 73.5)            # the fixed piece's end; the engine takes it on to R278.2
+# Task 11c (ruling 191, amending 187): R278 and R366 have left the corridor's north end (K-19
+# put each at its op-amp's output), so J59's shell is back on L1 beside A_ACC_CAM, as ruling
+# 176 (c) to (e) laid it: SHELL_D off its centre line (N-13's 0.6 mm edge to edge, plus the
+# two half widths), on its outer side (west, then south), and into L2's AGND by one via on
+# the shell's diagonal past the split. C148.2 (FAN_RTN, top 74.275) stands 0.3 mm south of
+# the shell's run at ACC_Y + SHELL_D.
+SHELL_D = 0.85
+SHELL_VIA_X = 233.1                 # 1.1 mm past the split (176 (d): within 3), clear of
+#                                     agnd_dgnd_gap's In1 to In4 keep-out (x <= 232.5)
 
 
 def acc_cam() -> list[dict]:
-    """A_ACC_CAM (L1, ANALOG) and J59's shell beside it (AGND, ANALOG width)."""
+    """A_ACC_CAM (L1, ANALOG) to just past the split, and J59's shell beside it on L1 (AGND,
+    ANALOG width) to its via into L2's AGND. The engine joins ACC_END to R278.2 on L1."""
     j1, j2 = _at("J59.1"), _at("J59.2")
-    r2 = _at("R278.2")
     y0 = _box("J59.1")[3] + 1.35                    # below J59's pad row
-    sig = [j1, (j1[0], y0), (ACC_X, y0), (ACC_X, ACC_Y), (ACC_DIP[0] - 1.1, ACC_Y),
-           ACC_DIP, (ACC_DIP[0] + 0.7, ACC_DIP[1] - 0.7), r2]
-    sv = (SHELL_X, SHELL_Y)
+    dip0 = (ACC_DIP[0] - (ACC_DIP[1] - ACC_Y), ACC_Y)
+    sig = [j1, (j1[0], y0), (ACC_X, y0), (ACC_X, ACC_Y), dip0, ACC_DIP, ACC_END]
+    off = _offset([(ACC_X, y0), (ACC_X, ACC_Y), dip0, ACC_DIP], SHELL_D)
+    sv = (SHELL_VIA_X, off[-1][1] + (SHELL_VIA_X - off[-1][0]))     # on its diagonal
     return [_t("A_ACC_CAM", *sig, width=W_AN),
-            _t("AGND", j2, (SHELL_X, j2[1]), sv, width=W_AN),
-            _v("AGND", *sv),
-            _t("AGND", sv, SHELL_VIA_W, layer=L4, width=W_AN),
-            _v("AGND", *SHELL_VIA_W),
-            _t("AGND", SHELL_VIA_W, SHELL_VIA_E, layer=B, width=W_AN),
-            _v("AGND", *SHELL_VIA_E)]
+            _t("AGND", j2, (off[0][0], j2[1]), *off[1:], sv, width=W_AN),
+            _v("AGND", *sv)]
 
 
 # +12V north on L4, west of U2.1 (the Intan slot's keep-out is 0.64 mm east of U2.1)
@@ -163,9 +171,6 @@ TRIO_JOG = (28.0, 0.35)             # north of stage 4's vias at x 221 (y 29.3, 
 #                                     takes a via at x 223.6 (the escape probe)
 TRIO_TOP = 19.05                    # its row west across x = 213 (B-24: y 18 to 20)
 TRIO_CH = 1.0                       # the sense trace's 45-degree corners
-LEVER_VIA = (235.2, 76.175)         # beside R366.2
-BUTTON_VIA = (238.0, 72.925)        # beside R367.2
-BUTTON_X = 236.6                    # the button's L3 run south, between the vias and J1
 SENSE_VIA_J45 = (203.0, TRIO_TOP)   # the sense trace to L4, round J45's rows to pin 62
 SENSE_L4_Y = 3.6                    # north of J45's first row (y 4.4)
 LEVER_X_J45 = 201.6                 # the lever north beside J45's last column (x <= 200.66)
@@ -218,15 +223,8 @@ def trio_dgnd():
 
 def trio() -> list[dict]:
     out = []
-    lv, bv = LEVER_VIA, BUTTON_VIA
-    yl, ys, yb = (TRIO_Y[n] for n in ("A_LEVER_NI", "AGND", "A_BUTTON_NI"))
-    # east of the split: the two signals' L1 stubs and L3 runs to their vias
-    out += [_t("A_LEVER_NI", _at("R366.2"), lv, width=W_AN), _v("A_LEVER_NI", *lv),
-            _t("A_LEVER_NI", lv, (lv[0], yl - (TRIO_XE - lv[0])), (TRIO_XE, yl),
-               layer=L3, width=W_AN)]
-    out += [_t("A_BUTTON_NI", _at("R367.2"), bv, width=W_AN), _v("A_BUTTON_NI", *bv),
-            _t("A_BUTTON_NI", bv, (BUTTON_X, bv[1] + (bv[0] - BUTTON_X)),
-               (BUTTON_X, yb - (BUTTON_X - TRIO_XE)), (TRIO_XE, yb), layer=L3, width=W_AN)]
+    # east of the split: each signal's L6 crossing ends in a via at TRIO_XE, which the engine
+    # joins to its resistor (task 11c: R366 and R367 stand at U119's outputs, K-19)
     # across on L6, from the east vias west and down at 45 degrees to the staircase
     for n, y in TRIO_Y.items():
         vw = TRIO_VW[n]
@@ -490,9 +488,13 @@ def arrangement() -> None:
         a = _at(key)
         assert _near(a[0], xy[0], tol) and _near(a[1], xy[1], tol), (key, a, xy)
     near("J59.1", (222.5, 14.45))
-    near("R278.2", (233.75, 72.925))
-    near("R366.2", (233.75, 76.175))
-    near("R367.2", (239.5, 72.925))
+    near("J59.2", (219.96, 14.45))
+    # task 11c: the shell's L1 run passes 0.3 mm north of C148.2; the engine's legs end at
+    # R278.2, R366.2 and R367.2, each now at its op-amp's output (K-19)
+    near("C148.2", (218.5, 74.725))
+    near("R278.2", (297.25, 71.425))
+    near("R366.2", (247.0, 125.675))
+    near("R367.2", (243.675, 136.25))
     near("U2.3", (228.19, 41.66))
     near("J45.68", (199.955, 5.1))
     near("J45.33", (198.685, 10.815))
@@ -593,7 +595,15 @@ def legs():
     dy = DACS
     lv = lambda u, v: (v[0], v[1] + dy[u])          # noqa: E731
     return [
-        # AGND side
+        # AGND side. Task 11c: the trio's two signals first, from their vias at TRIO_XE to
+        # R366 and R367 at U119 (K-19), preferring L3 (over L2's AGND; N-13 holds them 0.6 mm
+        # from everything on the outer layers); then A_ACC_CAM on L1 (ruling 179 (j)) to R278
+        # at U37
+        ("A_LEVER_NI", (TRIO_XE, TRIO_Y["A_LEVER_NI"]), "R366.2", "e",
+         {"layers": (F, L3), "layer_cost": {F: 1.5}}),
+        ("A_BUTTON_NI", (TRIO_XE, TRIO_Y["A_BUTTON_NI"]), "R367.2", "e",
+         {"layers": (F, L3), "layer_cost": {F: 1.5}}),
+        ("A_ACC_CAM", ACC_END, "R278.2", "e", {"layers": (F,)}),
         ("PD1_COMP_PFI", (X_E, 116.0), "J2.38", "e", {"layers": (B,)}),     # K-21
         ("+3V3", (X_E, 98.9), "C120.1", "e", {}),
         ("ACC_TRIG", (232.85, 93.5), "TP22.1", "e", {}),
@@ -644,7 +654,8 @@ def route(ctx) -> None:
         lay = opt.get("layers", SIGNALS)
         avoid = walls() + dac_keep() + (pour_keep() if side == "w" else [])
         kw = {"max_pops": MAX_POPS, "avoid": avoid,
-              "layer_cost": {L3: 1.3, L4: 1.3} if side == "e" else {F: 1.5, B: 1.5}}
+              "layer_cost": opt.get("layer_cost",
+                                    {L3: 1.3, L4: 1.3} if side == "e" else {F: 1.5, B: 1.5})}
         if net in ("+3V3", "+5V_FIB", "+12V"):
             kw["width"] = W_RAIL
         src = [Copper(net, layers=lay, clip=_clip(a))]
