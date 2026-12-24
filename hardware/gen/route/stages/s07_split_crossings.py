@@ -585,6 +585,16 @@ def pour_keep():
     return [rect_area(P16_X0, 91.75, P16_E_B + 0.3, 126.3, FB)]
 
 
+def join_keep():
+    """F.Cu over R367.1 and U119's pins 6 and 7, from the resistor pad's west edge to the pins'
+    far ends: LINK_VALID stays out, so that A_BUTTON_NI_BUF can still be joined there on F.Cu
+    with no via (K-19; ruling 191 (b))."""
+    from hardware.gen.route.search import rect_area
+    b = [_box(k) for k in ("R367.1", "U119.6", "U119.7")]
+    return [rect_area(min(q[0] for q in b), min(q[1] for q in b),
+                      max(q[2] for q in b), max(q[3] for q in b), (F,))]
+
+
 def _clip(xy, r=0.35):
     return (xy[0] - r, xy[1] - r, xy[0] + r, xy[1] + r)
 
@@ -609,7 +619,7 @@ def legs():
         ("ACC_TRIG", (232.85, 93.5), "TP22.1", "e", {}),
         ("I2C_SCL", (X_E, 103.3), "U55.2", "e", {}),
         ("I2C_SDA", (X_E, 107.7), "U55.3", "e", {}),
-        ("LINK_VALID", (X_E, 112.0), "U88.1", "e", {}),
+        ("LINK_VALID", (X_E, 112.0), "U88.1", "e", {"avoid": join_keep()}),
         # DGND side
         ("AADC_FMT", (U82_VIA_X, U82_FMT_Y), "R298.1", "w", {}),
         ("DAC_RST_N", lv("U81", RST_VIA_W), RST_VIA_W, "w", {}),
@@ -652,7 +662,8 @@ def route(ctx) -> None:
     plane = plane_3v3()
     for net, a, b, side, opt in legs():
         lay = opt.get("layers", SIGNALS)
-        avoid = walls() + dac_keep() + (pour_keep() if side == "w" else [])
+        avoid = (walls() + dac_keep() + (pour_keep() if side == "w" else [])
+                 + opt.get("avoid", []))
         kw = {"max_pops": MAX_POPS, "avoid": avoid,
               "layer_cost": opt.get("layer_cost",
                                     {L3: 1.3, L4: 1.3} if side == "e" else {F: 1.5, B: 1.5})}

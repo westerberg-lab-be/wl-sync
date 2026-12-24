@@ -2418,7 +2418,8 @@ def test_stage_07_p16_via_control(net):
     ("F4", "turn"), ("C200", "turn"), ("NT1", "turn"), ("D44", "north"), ("U65", "turn"),
     ("C49", "turn"), ("R84", "north"), ("C51", "turn"), ("R85", "north"), ("R284", "north"),
     ("R285", "north"), ("C6", "north"), ("TP24", "north"), ("R341", "turn"), ("J45", "north"),
-    ("C148", "north"), ("J59", "north")])
+    ("C148", "north"), ("J59", "north"), ("R278", "north"), ("R366", "turn"),
+    ("R367", "turn")])
 def test_stage_07_arrangement_sees_a_moved_part(monkeypatch, ref, how):
     """Fix round 1 (task 11 batch 3): fixed() calls arrangement() first, and arrangement()
     holds every part a hand-planned piece of stage 7 is laid tightly against. It passes on
@@ -2443,32 +2444,119 @@ def _dist_to_polyline(p, pts):
     return best
 
 
-def test_stage_07_shell_beside_acc_cam():
-    """Task 11c (ruling 191, amending 187): with R278 and R366 moved off the corridor's north
-    end, J59's shell is back on L1 beside A_ACC_CAM (ruling 176 (c) to (e)): every AGND piece
-    of acc_cam() on F.Cu, the run from J59 to the split within SHELL_D of A_ACC_CAM's centre
-    line (N-13's 0.6 mm, edge to edge, and no more), and one via into L2's AGND within 3 mm
-    past the split. Beside: no nearer than SHELL_D (N-13) and no farther than 1.25 mm, the
-    distance ruling 188 (b) keeps the trio's sense from each signal (a mitred corner stands
-    SHELL_D x 1.41 off). A_ACC_CAM's fixed piece ends east of the split; the engine takes it
-    on to R278.2 on F.Cu (ruling 179 (j))."""
-    mod = stage_module(7, REPO)
-    pieces = mod.acc_cam()
+# N-13's 0.6 mm edge to edge between two 0.25 mm tracks, centre to centre. Written here, not read
+# from the stage: the floor must hold whatever SHELL_D says.
+SHELL_FLOOR = 0.85
+SHELL_CEIL = 1.25
+
+
+def shell_faults(mod, pieces) -> list[str]:
+    """What is wrong with J59's shell in `pieces` (acc_cam()'s): off F.Cu, not one via within
+    3 mm past the split, or west of the split nearer A_ACC_CAM's centre line than SHELL_FLOOR
+    or farther than SHELL_CEIL."""
     sig = [f["track"] for f in pieces if "track" in f and f["track"]["net"] == "A_ACC_CAM"]
     shell = [f["track"] for f in pieces if "track" in f and f["track"]["net"] == "AGND"]
     vias = [f["via"]["at"] for f in pieces if "via" in f]
-    assert len(sig) == 1 and sig[0]["layer"] == "F.Cu"
-    assert shell and all(t["layer"] == "F.Cu" for t in shell), shell
-    assert len(vias) == 1 and mod.SPLIT_X + 0.8 <= vias[0][0] <= mod.SPLIT_X + 3.0, vias
+    out = []
+    if len(sig) != 1 or not shell or {t["layer"] for t in sig + shell} != {"F.Cu"}:
+        return ["layer"]
+    if len(vias) != 1 or not mod.SPLIT_X + 0.8 <= vias[0][0] <= mod.SPLIT_X + 3.0:
+        out.append("via")
     line = sig[0]["pts"]
-    assert line[-1][0] > mod.SPLIT_X + 0.5, line[-1]
+    if line[-1][0] <= mod.SPLIT_X + 0.5:
+        out.append("end")
     run = [p for t in shell for p in t["pts"]][2:]        # from the bend under J59.2 on
-    for a, b in zip(run, run[1:]):
-        for k in range(11):
-            q = (a[0] + (b[0] - a[0]) * k / 10, a[1] + (b[1] - a[1]) * k / 10)
-            if q[0] < mod.SPLIT_X:
-                d = _dist_to_polyline(q, line)
-                assert mod.SHELL_D - 0.02 <= d <= 1.25, (q, d)
+    d = [_dist_to_polyline(q, line) for a, b in zip(run, run[1:]) for k in range(11)
+         for q in [(a[0] + (b[0] - a[0]) * k / 10, a[1] + (b[1] - a[1]) * k / 10)]
+         if q[0] < mod.SPLIT_X]
+    if min(d) < SHELL_FLOOR - 0.001:
+        out.append("near")
+    if max(d) > SHELL_CEIL:
+        out.append("far")
+    return out
+
+
+def test_stage_07_shell_beside_acc_cam(monkeypatch):
+    """Task 11c (ruling 191, amending 187): with R278 and R366 moved off the corridor's north
+    end, J59's shell is back on L1 beside A_ACC_CAM (ruling 176 (c) to (e)): on F.Cu, from J59
+    to the split no nearer than SHELL_FLOOR (N-13) and no farther than 1.25 mm, the distance
+    ruling 188 (b) keeps the trio's sense from each signal (a mitred corner stands 1.41 times
+    off), and one via into L2's AGND within 3 mm past the split. A_ACC_CAM's fixed piece ends
+    east of the split; the engine takes it on to R278.2 on F.Cu (ruling 179 (j)). The
+    controls: a shell 0.2 mm off, one 1.15 mm off, its via 3.5 mm past the split, and L6."""
+    mod = stage_module(7, REPO)
+    good = mod.acc_cam()
+    assert shell_faults(mod, good) == []
+    far_via = json.loads(json.dumps(good))
+    for f in far_via:
+        if "via" in f:
+            f["via"]["at"][0] = mod.SPLIT_X + 3.5
+    assert shell_faults(mod, far_via) == ["via"]
+    low = json.loads(json.dumps(good))
+    for f in low:
+        if "track" in f and f["track"]["net"] == "AGND":
+            f["track"]["layer"] = "B.Cu"
+    assert shell_faults(mod, low) == ["layer"]
+    monkeypatch.setattr(mod, "SHELL_D", 0.45)
+    assert "near" in shell_faults(mod, mod.acc_cam())
+    monkeypatch.setattr(mod, "SHELL_D", 1.4)
+    assert "far" in shell_faults(mod, mod.acc_cam())
+
+
+# The two joins stage 8 makes from the trio's buffers to their 100 ohm (K-19): A_LEVER_NI_BUF and
+# A_BUTTON_NI_BUF, each from the resistor to an output pin of U119.
+TRIO_JOINS = (("R366.1", "U119.1"), ("R367.1", "U119.7"))
+JOIN_MM = 5.0                       # the placement's bound for K-19 (check 14, K19_MM)
+# LINK_VALID as 7c83f14 had it, between R367 and U119
+LINK_VALID_CUT = ((244.5, 132.5), (244.5, 134.2), (246.05, 135.75), (246.05, 136.75),
+                  (243.95, 138.85))
+
+
+def _via_free(through: int, joins, extra=()) -> dict:
+    """{(a, b): the F.Cu way's length without a via, or None} for each same-net pad pair, on the
+    placed board with the committed copper of the stages through `through`, at the rules'
+    clearances (N-13's among them); `extra`: F.Cu tracks added, (net, points)."""
+    sys.path.insert(0, str(REPO))
+    from hardware.gen.route.grid import Grid
+    from hardware.gen.route.rules import Rules
+    from hardware.gen.route.search import route_connection
+    from hardware.gen.route.stage import RouteResult
+    pl = placement(REPO)
+    outer = pl.obstacles["outline"]["outer"]
+    rules = Rules.load(pl.dir)
+    g = Grid((min(q[0] for q in outer), min(q[1] for q in outer),
+              max(q[0] for q in outer), max(q[1] for q in outer)), rules=rules)
+    g.add_obstacles(pl.obstacles)
+    for f in sorted((REPO / "hardware" / "breakout" / "routes").glob("stage-*.json")):
+        if int(f.stem.split("-")[1]) <= through:
+            g.add_copper(RouteResult.from_json(f.read_text()))
+    if extra:
+        r = RouteResult()
+        for net, pts in extra:
+            r.add_track(net, "F.Cu", rules.width(net), pts)
+        g.add_copper(r)
+    pads = {p.key: p for p in g.pads}
+    out = {}
+    for a, b in joins:
+        assert pads[a].net == pads[b].net, (a, b)
+        p = route_connection(g, pads[a].net, [pads[a]], [pads[b]], ("F.Cu",), allow_via=False)
+        out[a, b] = None if p is None else sum(
+            math.dist(u, v) for t in p.tracks() for u, v in zip(t["pts"], t["pts"][1:]))
+    return out
+
+
+def test_stage_07_leaves_the_trios_joins_open():
+    """Fix round 1 of task 11d part B1 (K-19, ruling 191 (b)): stage 7's copper leaves R366 and
+    R367 each a short F.Cu way with no via to its op-amp's output. The control: LINK_VALID's
+    path at 7c83f14, between R367 and U119, leaves R367 only a 31 mm way round, and R366's
+    open."""
+    if built_through() < 7:
+        pytest.skip("stage 7 is not built")
+    got = _via_free(7, TRIO_JOINS)
+    assert all(v is not None and v <= JOIN_MM for v in got.values()), got
+    cut = _via_free(7, TRIO_JOINS, [("LINK_VALID", LINK_VALID_CUT)])
+    far = [k for k, v in cut.items() if v is None or v > JOIN_MM]
+    assert far == [("R367.1", "U119.7")], cut
 
 
 # ---- stage 8 (task R9; rev B fiber, task 11 batch 3): the analog front ends -------------
