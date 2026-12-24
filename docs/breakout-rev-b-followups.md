@@ -7,10 +7,15 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
 ## Needed before a rev B board can run a session
 
 1. **The board MCU's firmware (U78, RP2354A), in Rust.** No plan yet. The board ships unprogrammed.
-   - Inputs: wl-xhub's design §8 (format v1.2) and its `golden/link-v1.2/`; rulings 159 (o), 177, 178.
+   - Inputs: the hub, wl-xmultitap (wl-xhub until 2026-12-23), merged at its main 8b21049: design §8 (format v1.2,
+     `docs/superpowers/specs/2026-12-19-wl-xmultitap-design.md`) and `golden/link-v1.2/` (394 cases, the same bytes we
+     confirmed at its ebb8856); rulings 159 (o), 177, 178. Our dated files keep the old name.
+   - Why the lever is not measured, as that merge words it: reason 1, no lever seen (unplugged, or its presence or return
+     wire broken); 2, a lever is plugged in but its line is faulty; 4, no reading. The hub's channel 2 is now called Tilt.
+     The animal's button opens its contact when pressed, inside the hub only: bit 1 set is still "pressed".
    - Covers: hub and speaker framing, the nine DAC channels and the not-measured level, lever and button,
      reward available, the photodiode cross-check, threshold relay and read-back, and I2C to the CM5.
-   - From wl-xhub's final review (relayed by wl-xcon, 2026-12-23; link format v1.2 unchanged): a lasting `0x8000` in
+   - From the hub's final review (relayed by wl-xcon, 2026-12-23; link format v1.2 unchanged): a lasting `0x8000` in
      slow-word sub-slots 11 and 12 means "hub threshold not confirmed". Report it as that, never as a default: light onsets
      may be timed at the wrong level. If the hub's converter stops, the button stays measured; its channels and the lever do not.
    - Pass "not measured" on as it is and never hold the last value. Until the hub's board changes, a booth cable fault can
@@ -113,8 +118,9 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
 - The board prints "wl-xtick breakout" (the user, 2026-12-23). The caption changes with the next placement
   (`hardware/gen/gen_breakout_pcb.py`, `CAPTION`), the enclosure's titles with Task 16. Both before the order.
 - Then wl-phantom to **wl-xghost** right after it, planned together so that wl-phantom is touched once (relayed by
-  wl-orchestrator, 2026-12-23; confirm with the user before starting). Also changing: wl-xhub to
-  wl-xmultitap, wl-juicer to wl-xreward, wl-xpreproc to wl-xsavefile (last). Our files name them.
+  wl-orchestrator, 2026-12-23; confirm with the user before starting). Also changing: wl-juicer to wl-xreward, wl-xpreproc to wl-xsavefile (last). Our files name them.
+- wl-xhub is now wl-xmultitap (its 8b21049, 2026-12-23). Citations in the rulings, learnings and `datasheet-params.toml` name
+  the commit they were read at and stay.
 - wl-touchtrain is already wl-xarcade (its 41cc115, 2026-12-23). Update our undated mentions (`git grep wl-touchtrain`).
   Its kiosk design keeps its old file name, so citations of that path stay.
 - wl-shook is now **wl-xtilt** (its e020127, 2026-12-23), its package `wl_xtilt`, its signal "Tilt" and its

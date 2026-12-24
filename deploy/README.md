@@ -767,6 +767,10 @@ whether timesyncd sets STA_PLL, is the check.
   unverified here (`docs/superpowers/specs/2026-10-30-one-clock-design.md:268-272`). That
   timesyncd sets the PLL flag is unverified too, until bench B7 logs it. If it does not,
   no pair passes, and no rate file is ever written.
+  *(Added 2026-12-23.)* **Name the server.** On a rig, timesyncd must follow the lab's own
+  clock box: an internet server cannot be reached from there. A kiosk's recorder follows its
+  host computer, over their private cable. Take the address from wl-time, not from this public
+  repository, and set it as `NTP=` in a `timesyncd.conf.d` drop-in. The clock box is not running yet.
 - **Important:** the unit runs `--fake` until bench acceptance (see above). The hardware
   capture is wired but unproven, while the crash-stitching mechanism is ready to verify
   at bring-up.
