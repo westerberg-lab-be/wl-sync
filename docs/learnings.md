@@ -920,3 +920,19 @@ their own ways. A check whose bound is met exactly, everywhere, at the first try
 **After each stage, measure the short joins the later ones still owe.** A clean judge and an escape probe with no pad walled off
 both passed a board on which a 3 mm feedback joint had only an 84 mm way left on its layer. This was the second stage
 running to do it. Compare every close same-net pad pair before and after the stage.
+
+## A stage that passes alone can still leave the next one no way (rev B three-sided, task 11d stage 09, 2026-12-24)
+
+Several full layouts of the analog distribution closed with every net routed, the escape probe
+clean and the judge passing. Each time but the last, laying stage 12's 317 rail and ground vias
+**all together** on the result showed something the pad-by-pad probe had not: a pad walled in
+(`U36` pin 11, then `U20` pin 1), a supply pour cut to 1.81 mm once two far-apart gaps were both
+used, a capacitor whose pocket of ground plane had only 1.65 mm exits. A pour with two ways round
+passes until the later stage's vias close the other one. Before a stage is accepted, lay the next
+plane stage's vias on it in one go and run the plane check on that board, not on the stage's own.
+
+Two smaller lessons from the same day. A limit given as a number of millimetres hid the worst
+node: a noise figure worked out per net from the netlist (`hardware/gen/route/quiet_nodes.py`)
+put it at 2.3 steps, where a hand list of "sensitive" nets had said 1.8. And `numpy`'s complex
+matrix inverse hung for good in a background job on a machine with every core busy, though the
+same call took milliseconds in the foreground; small systems are now solved in plain Python.

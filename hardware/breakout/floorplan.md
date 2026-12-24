@@ -1208,7 +1208,7 @@ is **about 165 to 175 mm Manhattan** at `BOARD_W` = 320. `A_MIC` and `A_MIC2` ad
 through `U23`/`U77` (R172). The other runs are about 75 to 90 mm to `J2` and about 137 to 150 mm to `J58`.
 Rev B's front-edge `J36` was the end of a 180 mm deep board. G-10 and K-18 already require
 the run over `AGND` for its whole length. R172 (b) adds a lane: x ≥ 236, L1 or L3 over L2's
-`AGND`, 3W from any other ground's nets including `J19`'s group, the corridor's digital
+`AGND` (and L4 for the nets of ruling 196 (a)), 3W from any other ground's nets including `J19`'s group, the corridor's digital
 crossings meeting it only at right angles, and `PD1_COMP_PFI` crossing it on L6 only (R175
 (d), K-21).
 

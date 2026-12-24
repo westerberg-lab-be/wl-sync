@@ -16,6 +16,7 @@ The one test that searches (`route N`) also needs numpy.
 """
 from __future__ import annotations
 
+import ast
 import atexit
 import collections
 import copy
@@ -2913,6 +2914,12 @@ def _band_hits(areas, x, y) -> bool:
     return any(_inside(x, y, a.polygon) for a in areas)
 
 
+def no_via_boxes(s9) -> list:
+    """Stage 9's no_via() areas (upright rectangles) as (x0, y0, x1, y1)."""
+    return [(min(x for x, _ in a.polygon), min(y for _, y in a.polygon),
+             max(x for x, _ in a.polygon), max(y for _, y in a.polygon)) for a in s9.no_via()]
+
+
 def test_neg12_via_bands_geometry():
     """keeps.neg12_via_bands() against stage 2's -12V rectangles: in each narrow one the side
     a via may not take leaves 2.0 mm of plane past a via's void at the band's edge; each wide
@@ -3074,29 +3081,34 @@ def test_stage_08_analog_front_ends(tmp_path):
     check_stage_08(REPO, tmp_path, stage_waiver(built_through()))
 
 
-# ---- stage 9 (task R10; rev B, task 10): the analog distribution ---------------------------
+# ---- stage 9 (task R10; rev B, task 10; rev B fiber, task 11d part B3): the distribution ----
 STAGE_09_DUE = ["G-16", "G-17"]
-# the sixteen A_* distribution nets (each amplifier output to its comparator, NI buffer and
-# task-PC buffer: rev B has no mux bank), the buffered copies to J36 (front, A_*_NI) and J2
-# (back, A_*_TPC), each buffer output through its own 100 Ohm (K-19); the audio pair and its
-# return (K-22, G-17); and PD1_COMP_PFI, the one digital line on J2 (K-21). Not the
-# photodiodes' NI buffer outputs, A_PD1_NI_BUF and A_PD2_NI_BUF: rev B's PD bus takes them to
-# J7 as well, across the split, and stage 7 completes them (task 9).
-_CH16 = ["PD1", "PD2", "AMB", "MIC", "ACC", "JOY_X", "JOY_Y", "MISC1", "MISC2", "MISC3",
-         "EYE_LX", "EYE_LY", "EYE_RX", "EYE_RY", "EYE_LP", "EYE_RP"]
-_TPC9 = ["EYE_LX", "EYE_LY", "EYE_RX", "EYE_RY", "JOY_X", "JOY_Y", "MISC1", "MISC2", "MISC3"]
+# Rev B fiber (ruling 190 (a)): no coax front end, no mux bank, no MISC1 (rulings 83, 157,
+# task 2). From each receiver's output on: the eighteen A_* distribution nets to their NI
+# buffers (U31-U34, U119), task-PC buffers (U35-U37) and A_ACC's comparator resistor R117;
+# each buffer output through its own 100 Ohm (K-19) to J36 (*_NI), J2 (*_TPC) or J58 (*_CAM,
+# the camera PCs' copies); the audio: AO_GND_TPC and the J2 halves beside it (K-22, G-17), the
+# line-out taps beside their shield legs to J30 and J32; the audio inputs' ADC side (AADC_*)
+# and the Intan's two copies (INTAN_AO1, INTAN_AO2). Not stage 7's A_LEVER_NI,
+# A_BUTTON_NI, A_ACC_CAM, A_PD1_NI_BUF, A_PD2_NI_BUF or PD1_COMP_PFI.
+_CH18 = ["EYE_LX", "EYE_LY", "EYE_RX", "EYE_RY", "EYE_LP", "EYE_RP", "AMB", "ACC", "JOY_X",
+         "JOY_Y", "MISC2", "MISC3", "MIC", "MIC2", "LEVER", "BUTTON", "PD1", "PD2"]
+_TPC10 = ["EYE_LX", "EYE_LY", "EYE_RX", "EYE_RY", "JOY_X", "JOY_Y", "MISC2", "MISC3", "LEVER",
+          "BUTTON"]
 AO_NETS = ["AO_L_TPC", "AO_L_BNC", "AO_R_TPC", "AO_R_BNC"]
 STAGE_09_COMPLETE = sorted(
-    [f"A_{c}" for c in _CH16] + [f"A_{c}_NI{s}" for c in _CH16 for s in ("", "_BUF")
-                                  if f"A_{c}_NI{s}" not in ("A_PD1_NI_BUF", "A_PD2_NI_BUF")]
-    + [f"A_{c}_TPC{s}" for c in _TPC9 for s in ("", "_BUF")]
-    + AO_NETS + ["AO_GND_TPC", "PD1_COMP_PFI"])
-# touched, not complete: AGND (AISENSE's two dedicated traces, K-20). Rev A's -12V (each
-# mux's pin 27, by S-6's In1.Cu exception) went with the mux bank (ruling 94).
+    [f"A_{c}" for c in _CH18]
+    + [f"A_{c}_NI_BUF" for c in _CH18 if c not in ("PD1", "PD2")]
+    + [f"A_{c}_NI" for c in _CH18 if c not in ("LEVER", "BUTTON")]
+    + [f"A_{c}_TPC{s}" for c in _TPC10 for s in ("", "_BUF")]
+    + ["A_ACC_CAM_BUF", "A_MIC_CAM_BUF", "A_MIC2_CAM_BUF", "A_MIC_CAM", "A_MIC2_CAM"]
+    + AO_NETS + ["AO_GND_TPC", "A_MISC2_AOG", "A_MISC3_AOG", "AADC_VREF"]
+    + [f"AADC_{c}_{k}" for c in "LR" for k in ("P", "N", "AMP", "F")] + ["AADC_VINL", "AADC_VINR"]
+    + [f"INTAN_AO{k}{s}" for k in "12" for s in ("", "_BUF")])
+# touched, not complete: AGND (AISENSE's two dedicated traces, K-20)
 STAGE_09_PARTIAL = ["AGND"]
 # the AGND region, for K-18: stage 2's AGND plane on In1.Cu (s02_planes.agnd_l2_outline(),
-# the AGND domain less the K-20 notches round J2.62 and J36.62), read from the module, not
-# retyped (rev B, task 10)
+# the AGND domain less the K-20 notches round J2.62 and J36.62), read from the module
 
 
 def agnd_region(root: Path = REPO) -> list:
@@ -3108,14 +3120,28 @@ def agnd_region(root: Path = REPO) -> list:
 # all round, from the board's pads (rev B, task 10)
 AISENSE_BANKS = {"J2": ("U35", "U36", "U37"), "J36": ("U31", "U32", "U33", "U34")}
 AISENSE_REACH = 4.0
-K21_GAP = 5.0                       # PD1_COMP_PFI's least distance from the AI and AO copper
-K22_BESIDE = 1.2                    # "beside": centre to centre, as N-13's 0.85 mm pitch allows
-# of each audio net's length beside AO_GND_TPC on its own layer (K-22's "adjacent
-# conductors", read as same layer, side by side: task R10 fix round 1, I-3), as stage 9 lays
-# them. The rest is forced: each TPC half's In2.Cu escape from J2's inner rows; AO_R_TPC's run
-# east to R222 (east of AO_GND's descent); the BNC halves' turns into J57, and AO_R_BNC's one
-# B.Cu crossing under AO_GND and AO_L there (J57.3 is north of both).
-K22_SHARE = {"AO_L_TPC": 0.75, "AO_L_BNC": 0.5, "AO_R_TPC": 0.6, "AO_R_BNC": 0.45}
+# K-21 (rev B fiber, §15): PD1_COMP_PFI on L6 at constant y to J2 pin 38, "3 mm from every J2
+# AI or AO trace outside the pin field, crossing the lane at right angles"
+K21_GAP = 3.0
+K21_SQUARE_DEG = 80.0       # a crossing within this of square is a right-angle crossing
+K21_FIELD_M = 1.0           # J2's pin field: its pad centres, this much wider
+# K-22: each audio signal beside its return (ruling 190 (d)): AO_L_TPC and AO_R_TPC beside
+# AO_GND_TPC from J2; the line-out taps beside their shield legs (ruling 157 (h)) to J30/J32
+K22_PAIRS = {"AO_L_TPC": "AO_GND_TPC", "AO_R_TPC": "AO_GND_TPC",
+             "AO_R_BNC": "A_MISC2_AOG", "AO_L_BNC": "A_MISC3_AOG"}
+K22_BESIDE = 1.2            # centre to centre (s09.K22_R)
+# free round the signal's own pads: the hand-laid runs leave their return for the last 3.61 mm
+# (AO_R_TPC at R222) and 3.75 mm (AO_L_BNC at R221) of the way, 1.2 mm of run each past 3.0
+K22_ENTRY = 4.0
+K22_TOL = 0.05              # the engine's grid pitch
+# the share of each signal's whole run within K22_BESIDE of its return on the return's own layer:
+# no lower than rev B's floors (0.75, 0.6, 0.5, 0.45), and just under what is laid
+K22_SHARE = {"AO_L_TPC": 0.88, "AO_R_TPC": 0.80, "AO_L_BNC": 0.88, "AO_R_BNC": 0.93}
+LANE_X = 236.0
+# ruling 196 (a) (the user, 2026-12-24): the fifteen long distribution nets and the sixteen NI
+# outputs may use L4 (In3.Cu), over L5's +/-12 V; no other net of the stage
+L4_ALLOWED = sorted([f"A_{c}" for c in _CH18 if c not in ("BUTTON", "PD1", "PD2")]
+                    + [f"A_{c}_NI" for c in _CH18 if c not in ("LEVER", "BUTTON")])
 
 
 def _segs(route: dict, nets, layers=None) -> list:
@@ -3124,6 +3150,10 @@ def _segs(route: dict, nets, layers=None) -> list:
         if t["net"] in nets and (layers is None or t["layer"] in layers):
             out += [(t["net"], t["layer"], t["width"], a, b) for a, b in zip(t["pts"], t["pts"][1:])]
     return out
+
+
+def _vias(route: dict) -> list:
+    return route["vias"] + [f["via"] for f in route["fixed"] if "via" in f]
 
 
 def _seg_seg(a, b, c, d) -> float:
@@ -3244,11 +3274,164 @@ def in1_check(d: dict) -> None:
     assert not d["segs"] and not d["arcs"], (d["segs"][:6], d["arcs"][:6])
 
 
+def k22_faults(route: dict, pads: dict) -> list:
+    """K-22 (ruling 190 (d)) on stage 9's route file: [(signal, what, value)] for each audio
+    signal with a point neither within K22_BESIDE of its return's copper or pads (any layer)
+    nor within K22_ENTRY of its own pads, or beside its return on the same layer for less
+    than its K22_SHARE of its length. `pads`: {"REF.NUM": [x, y]} with each net's pads,
+    as {net: [[x, y], ...]}."""
+    bad = []
+    for sig, ret in K22_PAIRS.items():
+        rs = [(a, b) for _, _, _, a, b in _segs(route, [ret])]
+        rs += [(v["at"], v["at"]) for v in _vias(route) if v["net"] == ret]
+        rs += [(q, q) for q in pads[ret]]
+        own = pads[sig]
+        off = []
+        for _, _, _, a, b in _segs(route, [sig]):
+            n = max(1, int(math.dist(a, b) / 0.1))
+            for k in range(n + 1):
+                q = (a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n)
+                if not (any(_seg_d(q, c, d) <= K22_BESIDE + K22_TOL for c, d in rs)
+                        or any(math.dist(q, o) <= K22_ENTRY + K22_TOL for o in own)):
+                    off.append(q)
+        if off:
+            bad.append((sig, "off its return", off[:3]))
+        share = beside_share(route, sig, ret, K22_BESIDE + K22_TOL)
+        if share < K22_SHARE[sig]:
+            bad.append((sig, "same-layer share", round(share, 3)))
+    return bad
+
+
+def k21_faults(route: dict, pfi: list, field: tuple) -> list:
+    """K-21 on stage 9's J2 AI and AO copper (the *_TPC nets, the AO_*_TPC pair and
+    AO_GND_TPC): [(net, point)] for each point outside J2's pin field `field` within K21_GAP
+    of PD1_COMP_PFI's copper `pfi` ([(a, b)]) whose own segment does not cross PFI within
+    K21_SQUARE_DEG of square."""
+    nets = [n for n in STAGE_09_COMPLETE if n.endswith("_TPC") and n.startswith("A_")] \
+        + ["AO_L_TPC", "AO_R_TPC", "AO_GND_TPC"]
+    x0, y0, x1, y1 = field
+
+    def square(a, b):
+        for c, d in pfi:
+            if _seg_seg(a, b, c, d) > 1e-9:
+                continue
+            u = (b[0] - a[0], b[1] - a[1])
+            v = (d[0] - c[0], d[1] - c[1])
+            lu, lv = math.hypot(*u), math.hypot(*v)
+            if lu and lv:
+                cos = abs(u[0] * v[0] + u[1] * v[1]) / lu / lv
+                if math.degrees(math.acos(min(1.0, cos))) >= K21_SQUARE_DEG:
+                    return True
+        return False
+    bad = []
+    for net, _, _, a, b in _segs(route, nets):
+        n = max(1, int(math.dist(a, b) / 0.1))
+        ok = None
+        for k in range(n + 1):
+            q = (a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n)
+            if x0 <= q[0] <= x1 and y0 <= q[1] <= y1:
+                continue
+            if min(_seg_d(q, c, d) for c, d in pfi) < K21_GAP:
+                if ok is None:
+                    ok = square(a, b)
+                if not ok:
+                    bad.append((net, q))
+                    break
+    return bad
+
+
+def pfi_copper(root: Path) -> list:
+    """PD1_COMP_PFI's segments east of the split, from stage 7's route file."""
+    r = json.loads((root / "hardware/breakout/routes/stage-07.json").read_text())
+    return [(a, b) for _, _, _, a, b in _segs(r, ["PD1_COMP_PFI"]) if max(a[0], b[0]) > 232.0]
+
+
+def lane9_faults(route: dict, mod) -> list:
+    """Ruling 172 (b), 190 (b), 196 (a) on stage 9's route file: [(net, layer, point)] for each
+    track point or via off the lane: on a layer other than F.Cu or In2.Cu (or In3.Cu, for the
+    nets of L4_ALLOWED), or west of LANE_X but inside one of its own net's windows
+    (mod.lane_windows()). The AADC_* and INTAN_* nets are not the analog run's: any x."""
+    def ok(q, net):
+        return net.startswith(("AADC_", "INTAN_")) or q[0] >= LANE_X - 1e-9 or any(
+            w[0] <= q[0] <= w[2] and w[1] <= q[1] <= w[3] for w in mod.lane_windows(net))
+    bad = []
+    for t in route["tracks"] + [f["track"] for f in route["fixed"] if "track" in f]:
+        if t["layer"] not in ("F.Cu", "In2.Cu") + (("In3.Cu",) if t["net"] in L4_ALLOWED else ()):
+            bad.append((t["net"], t["layer"], t["pts"][0]))
+        bad += [(t["net"], t["layer"], q) for q in t["pts"] if not ok(q, t["net"])]
+    for v in route["vias"] + [f["via"] for f in route["fixed"] if "via" in f]:
+        if not ok(v["at"], v["net"]):
+            bad.append((v["net"], "via", v["at"]))
+    return bad
+
+
+def net_pad_points(root: Path, nets) -> dict:
+    """{net: [[x, y], ...]} of each net's pads on `root`'s board, from the contract."""
+    contract = json.loads((root / "hardware/breakout/netlist-contract.json").read_text())
+    refs = sorted({r for n in nets for r, *_ in contract["nets"][n]})
+    obs = json.loads(kicad(PAD_AT, str(root / BOARD_PCB), ",".join(refs)).strip().splitlines()[-1])
+    return {n: [obs[f"{r}.{p}"] for r, p, *_ in contract["nets"][n]] for n in nets}
+
+
+def k19_faults(route: dict, pads: dict) -> list:
+    """K-19 on stage 9's own copper: [(net, what)] for each buffer output that is not joined,
+    from the op-amp's output pin to its 100 Ohm, on F.Cu alone, or whose shortest such way is
+    over JOIN_MM. `pads`: {net: (resistor pad, op-amp pad, the net's pads' boxes)}. Two tracks
+    that end in one pad of the net (the op-amp's feedback pin) are joined by it, at the distance
+    between them."""
+    def hop(s1, s2, boxes):
+        d = _seg_seg(*s1, *s2)
+        if d <= 0.13:
+            return 0.0
+        return d if any(min(_box_d(q, x) for q in s1) <= 1e-6
+                        and min(_box_d(q, x) for q in s2) <= 1e-6 for x in boxes) else None
+    bad = []
+    for net, (a, b, boxes) in pads.items():
+        segs = [(p, q) for _, _, _, p, q in _segs(route, [net], ("F.Cu",))]
+        # distances along the copper, by the segments' touching ends
+        best, todo = {}, []
+        for i, (p, q) in enumerate(segs):
+            if min(_seg_d(a, p, q), math.dist(a, p), math.dist(a, q)) <= 1.1:
+                best[i] = math.dist(p, q)
+                todo.append(i)
+        while todo:
+            i = todo.pop()
+            for k, (c, d) in enumerate(segs):
+                h = None if k == i else hop(segs[i], (c, d), boxes)
+                if h is not None:
+                    L = best[i] + h + math.dist(c, d)
+                    if L < best.get(k, 1e9) - 1e-9:
+                        best[k] = L
+                        todo.append(k)
+        ends = [L for i, L in best.items() if _seg_d(b, *segs[i]) <= 1.1]
+        if not ends:
+            bad.append((net, "no F.Cu join"))
+        elif min(ends) > JOIN_MM:
+            bad.append((net, round(min(ends), 2)))
+    return bad
+
+
+def k19_pads(root: Path = REPO) -> dict:
+    """{buffer output net: (its 100 Ohm's pad, its op-amp's output pad, its pads' boxes)} for
+    stage 9's own."""
+    pads = {f"{p.ref}.{p.num}": p for p in stage_module(9, root).placed._board()["pads"].values()}
+    out = {}
+    for r, u in K19_JOINS:
+        net = pads[u].net
+        if net in STAGE_09_COMPLETE:
+            k = next(f"{r}.{i}" for i in "12" if pads[f"{r}.{i}"].net == net)
+            out[net] = ((pads[k].x, pads[k].y), (pads[u].x, pads[u].y),
+                        [p.box for p in pads.values() if p.net == net])
+    return out
+
+
 def check_stage_09(root: Path, tmp: Path, waive: str) -> dict:
-    """Stage 9's acceptance (task R10), on `root`'s board as built through any later stage.
-    Returns the measured K-18 to K-22 evidence and the judge's checks."""
+    """Stage 9's acceptance (task R10; rev B fiber, task 11d part B3), on `root`'s board as
+    built through any later stage. Returns the measured K-18 to K-22 evidence and the judge's
+    checks."""
     routes = root / "hardware" / "breakout" / "routes"
     mod = stage_module(9, root)
+    check_routed_on_placement(root, 9)
     assert sorted(mod.DUE) == sorted(STAGE_09_DUE)
     route = json.loads((routes / "stage-09.json").read_text())
     assert route["complete"] == STAGE_09_COMPLETE
@@ -3262,30 +3445,33 @@ def check_stage_09(root: Path, tmp: Path, waive: str) -> dict:
     # widths: ANALOG 0.25 for the A_* nets and the audio pair (N-7), else 0.2
     assert all(t["width"] >= 0.2 - 1e-9 for t in cu)
     assert all(t["width"] >= 0.25 - 1e-9 for t in cu
-               if t["net"].startswith("A_") or t["net"] in AO_NETS)
-    # inner layers: In2.Cu only inside the areas the stage names, where N-13 leaves no
-    # outer-layer way out of a connector's inner rows (J2's and J36's); never In1.Cu, here
-    # or on the board (S-6, K-18; ruling 94)
-    inner = [t for t in cu if t["layer"] not in ("F.Cu", "B.Cu")]
-    assert all(t["layer"] == "In2.Cu" for t in inner), inner
+               if t["net"].startswith(("A_", "AADC_", "INTAN_")) or t["net"] in AO_NETS)
+    # the lane (ruling 172 (b), 190 (b)): L1 and L3, east of x 236 but each pad's window; and
+    # L4 for the nets of ruling 196;
+    # and In1.Cu carries no track, here or on the board (S-6, K-18; ruling 94)
+    assert lane9_faults(route, mod) == [], lane9_faults(route, mod)[:10]
     in1_check(in1_copper(root))
-    for t in inner:
-        assert any(all(x0 <= q[0] <= x1 and y0 <= q[1] <= y1 for q in t["pts"])
-                   for x0, y0, x1, y1 in mod.INNER_AREAS.values()), t
-    # K-18: every A_* track and via over the AGND region, its whole length
+    # K-18: every track and via of the stage over the AGND region, its whole length; the Intan's
+    # two outputs (INTAN_AO*, past U39 and U41 on the island) over the island's INTAN_GND
     region = agnd_region(root)
+    island = [tuple(q) for q in stage_module(2, root).INTAN_OUTLINE]
+
+    def over(net):
+        return island if net.startswith("INTAN_") else region
     out_of = []
-    for net, layer, w, a, b in _segs(route, [n for n in nets if n.startswith("A_")]):
+    for net, layer, w, a, b in _segs(route, [n for n in nets if n != "AGND"]):
         n = max(1, int(math.dist(a, b) / 0.1))
         for k in range(n + 1):
             q = (a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n)
-            if not _inside(*q, region):
+            if not _inside(*q, over(net)):
                 out_of.append((net, layer, q))
                 break
     out_of += [(v["net"], "via", v["at"]) for v in vias
-               if v["net"].startswith("A_") and not _inside(*v["at"], region)]
+               if v["net"] != "AGND" and not _inside(*v["at"], over(v["net"]))]
     assert not out_of, out_of[:10]
-    # K-20: each AISENSE pin (J2.62, J36.62) reaches AGND by its own trace to a via at its NI
+    # K-19: each buffer output joined to its own 100 Ohm at the op-amp, on F.Cu
+    assert k19_faults(route, k19_pads(root)) == []
+    # K-20: each AISENSE pin (J2.62, J36.62) reaches AGND by its own trace to a via at its
     # buffer bank, and this stage's AGND copper is those two traces only
     refs = ["J2", "J36"] + [r for rs in AISENSE_BANKS.values() for r in rs]
     obs = json.loads(kicad(PAD_AT, str(root / BOARD_PCB), ",".join(refs)).strip().splitlines()[-1])
@@ -3297,15 +3483,21 @@ def check_stage_09(root: Path, tmp: Path, waive: str) -> dict:
         assert ends[j] and all(x0 <= v[0] <= x1 and y0 <= v[1] <= y1 for v in ends[j]), (j, ends)
     agnd_vias = [v["at"] for v in vias if v["net"] == "AGND"]
     assert sorted(map(tuple, agnd_vias)) == sorted(tuple(v) for j in ends for v in ends[j])
-    # K-21: PD1_COMP_PFI clear of the AI traces and the AO pair on its way to J2
-    pfi = _segs(route, ["PD1_COMP_PFI"])
-    ai = _segs(route, [n for n in nets if n.endswith("_TPC") or n in AO_NETS
-                       or n == "AO_GND_TPC"])
-    k21 = min(_seg_seg(a, b, c, d) for _, _, _, a, b in pfi for _, _, _, c, d in ai)
-    assert k21 >= K21_GAP, k21
-    # K-22: the audio pair beside its own return, AO_GND_TPC
-    k22 = {n: beside_share(route, n, "AO_GND_TPC", K22_BESIDE) for n in AO_NETS}
-    assert all(k22[n] >= v for n, v in K22_SHARE.items()), k22
+    # K-21: the J2 AI and AO traces 3 mm off PD1_COMP_PFI outside J2's pin field, but where
+    # they cross it square
+    j2 = [q for k, q in obs.items() if k.startswith("J2.")]
+    field = (min(q[0] for q in j2) - K21_FIELD_M, min(q[1] for q in j2) - K21_FIELD_M,
+             max(q[0] for q in j2) + K21_FIELD_M, max(q[1] for q in j2) + K21_FIELD_M)
+    pfi = pfi_copper(root)
+    assert pfi
+    k21 = k21_faults(route, pfi, field)
+    assert not k21, k21[:10]
+    # K-22: each audio signal beside its return
+    pads = net_pad_points(root, sorted(set(K22_PAIRS) | set(K22_PAIRS.values())))
+    k22 = k22_faults(route, pads)
+    assert not k22, k22
+    shares = {n: round(beside_share(route, n, r, K22_BESIDE + K22_TOL), 3)
+              for n, r in K22_PAIRS.items()}
     # the contract: nothing of stage 9's lost from the union over the stages built
     assert set(STAGE_09_DUE) <= set((routes / "due.txt").read_text().split())
     assert set(STAGE_09_COMPLETE) <= set((routes / "complete.nets").read_text().split())
@@ -3322,20 +3514,257 @@ def check_stage_09(root: Path, tmp: Path, waive: str) -> dict:
     assert g16 == {"G-16/pin62": "PASS", "G-16/bare": "PASS"}, g16
     g17 = {cl["key"]: cl["status"] for cl in checks["G-17"]["clauses"]}
     assert g17 == {"G-17/own-pour": "PASS", "G-17/touch": "PASS"}, g17
-    return {"checks": checks, "k21": k21, "k22": k22, "aisense": ends}
+    return {"checks": checks, "k22": shares, "aisense": ends}
 
 
 def test_stage_09_analog_distribution(tmp_path):
-    """Task R10, routing-brief §3 step 9: the analog distribution (K-18 to K-22, G-16,
-    G-17). The sixteen A_* nets from the front ends to the comparators and both buffer banks
-    (rev B: no mux bank), over AGND for their whole length (K-18); each buffer output
-    through its own 100 Ohm to its own connector pin (K-19); AISENSE (J2.62, J36.62) by its
-    own trace to a via at its buffer bank (K-20); PD1_COMP_PFI clear of the AI and AO
-    traces (K-21); the audio pair beside AO_GND_TPC (K-22), a trace with no pour (G-17);
-    no copper on J2's and J36's unused pins (G-16). The judge must PASS the R10 row's column
-    (G-16, G-17). Judged on the committed board as built through its latest stage, with
-    that stage's waiver."""
+    """Task R10, routing-brief §3 step 9, re-cut for the fiber board (task 11d part B3,
+    rulings 190, 196): the distribution from each receiver to its buffers (K-18 to K-22, G-16,
+    G-17), on L1 and L3 over AGND east of x 236 (ruling 172 (b)); each buffer output through
+    its own 100 Ohm to its own connector pin (K-19); AISENSE (J2.62, J36.62) by its own trace
+    to a via at its buffer bank (K-20); the J2 AI and AO traces 3 mm off PD1_COMP_PFI but
+    where they cross it square (K-21); each audio signal beside its return (K-22), AO_GND_TPC
+    a trace with no pour (G-17); no copper on J2's and J36's unused pins (G-16). The judge
+    must PASS the R10 row's column (G-16, G-17). Judged on the committed board as built
+    through its latest stage, with that stage's waiver."""
     check_stage_09(REPO, tmp_path, stage_waiver(built_through()))
+
+
+def test_stage_09_controls():
+    """The negative controls for stage 9's own readings, on the committed route file: the
+    lane (an A_EYE_LX track moved onto B.Cu, one moved 10 mm west), K-21 (a J2 AI trace laid
+    along PD1_COMP_PFI 1.5 mm off it) and K-22 (AO_R_BNC moved 3 mm off its shield leg)."""
+    if not (REPO / "hardware/breakout/routes/stage-09.json").exists():
+        pytest.skip("stage 9 is not routed")
+    mod = stage_module(9)
+    route = json.loads((REPO / "hardware/breakout/routes/stage-09.json").read_text())
+    assert lane9_faults(route, mod) == []
+    joins = k19_pads()
+    assert k19_faults(route, joins) == []
+    cut = copy.deepcopy(route)                           # K-19: one output's copper taken off
+    cut["tracks"] = [t for t in cut["tracks"] if t["net"] != "A_LEVER_NI_BUF"]
+    assert {f[0] for f in k19_faults(cut, joins)} == {"A_LEVER_NI_BUF"}
+    l4 = copy.deepcopy(route)                            # ruling 196 (a): a net not on its list
+    next(t for t in l4["tracks"] if t["net"] == "A_EYE_LX_TPC")["layer"] = "In3.Cu"
+    assert {f[0] for f in lane9_faults(l4, mod)} == {"A_EYE_LX_TPC"}
+    for how in ("layer", "west"):
+        moved = copy.deepcopy(route)
+        t = max((t for t in moved["tracks"] if t["net"] == "A_EYE_LX"),
+                key=lambda t: math.dist(t["pts"][0], t["pts"][-1]))
+        if how == "layer":
+            t["layer"] = "B.Cu"
+        else:
+            t["pts"] = [[x - 70.0, y] for x, y in t["pts"]]
+        assert {f[0] for f in lane9_faults(moved, mod)} == {"A_EYE_LX"}, how
+    pfi = pfi_copper(REPO)
+    field = mod.pin_field("J2")
+    assert k21_faults(route, pfi, field) == []
+    (a, b) = max(pfi, key=lambda s: math.dist(*s))       # PFI's long run at constant y
+    along = copy.deepcopy(route)
+    along["tracks"].append({"net": "A_JOY_X_TPC", "layer": "F.Cu", "width": 0.25,
+                            "pts": [[a[0] + 5.0, a[1] + 1.5], [a[0] + 15.0, a[1] + 1.5]]})
+    assert {f[0] for f in k21_faults(along, pfi, field)} == {"A_JOY_X_TPC"}
+    pads = net_pad_points(REPO, sorted(set(K22_PAIRS) | set(K22_PAIRS.values())))
+    assert k22_faults(route, pads) == []
+    off = copy.deepcopy(route)
+    for t in off["tracks"]:
+        if t["net"] == "AO_R_BNC":
+            t["pts"] = [[x + 3.0, y] for x, y in t["pts"]]
+    for f in off["fixed"]:
+        if "track" in f and f["track"]["net"] == "AO_R_BNC":
+            f["track"]["pts"] = [[x + 3.0, y] for x, y in f["track"]["pts"]]
+    assert "AO_R_BNC" in {f[0] for f in k22_faults(off, pads)}
+
+
+@pytest.mark.parametrize("ref, how", [("J2", "north"), ("J36", "turn"), ("U20", "north"),
+                                      ("R274", "turn"), ("J30", "north")])
+def test_stage_09_arrangement_sees_a_moved_part(monkeypatch, ref, how):
+    """fixed() calls arrangement() first, which holds every part a hand-laid piece of stage 9
+    starts from or passes tightly (PLANNED_AT). It passes on the placed board; one of them
+    turned 180 degrees or moved 1 mm north stops the stage."""
+    mod = stage_module(9)
+    mod.fixed()
+    at, box = _turned(mod.placed, ref, how)
+    monkeypatch.setattr(mod.placed, "at", at)
+    monkeypatch.setattr(mod.placed, "box", box)
+    with pytest.raises(AssertionError):
+        mod.fixed()
+
+
+N13_MM = 0.6
+
+
+def n13_faults(routes: list, nets: set) -> list:
+    """N-13, copper to copper between tracks and vias: [(net, other, layer, gap)] where an
+    outer-layer track or via of `nets` (panel nets) stands under N13_MM from another net's."""
+    def pieces(net_ok):
+        out = []
+        for r in routes:
+            for t in r["tracks"] + [f["track"] for f in r["fixed"] if "track" in f]:
+                if t["layer"] in ("F.Cu", "B.Cu") and net_ok(t["net"]):
+                    out += [(t["net"], (t["layer"],), a, b, t["width"] / 2)
+                            for a, b in zip(t["pts"], t["pts"][1:])]
+            for v in r["vias"] + [f["via"] for f in r["fixed"] if "via" in f]:
+                if net_ok(v["net"]):
+                    out.append((v["net"], ("F.Cu", "B.Cu"), v["at"], v["at"], v["size"] / 2))
+        return out
+    bad = []
+    everything = pieces(lambda n: True)
+    for n, ls, a, b, h in pieces(lambda n: n in nets):
+        for m, ms, c, d, k in everything:
+            on = set(ls) & set(ms)
+            r = h + k + N13_MM
+            if m == n or not on or min(c[0], d[0]) > max(a[0], b[0]) + r or \
+                    max(c[0], d[0]) < min(a[0], b[0]) - r or \
+                    min(c[1], d[1]) > max(a[1], b[1]) + r or max(c[1], d[1]) < min(a[1], b[1]) - r:
+                continue
+            gap = _seg_seg(a, b, c, d)
+            if gap - h - k < N13_MM - 1e-3:
+                bad.append((n, m, sorted(on)[0], round(gap - h - k, 3)))
+    return bad
+
+
+def test_stage_09_keeps_n13():
+    """N-13, unchanged by ruling 196: 0.6 mm on the outer layers round every panel net stage 9
+    lays (J2's, J36's and J58's). The controls: another net's track 0.5 mm beside one of them,
+    and a via."""
+    files = sorted((REPO / "hardware/breakout/routes").glob("stage-*.json"))
+    routes = [json.loads(f.read_text()) for f in files]
+    if not any(r["stage"] == 9 for r in routes):
+        pytest.skip("stage 9 is not routed")
+    mod = stage_module(9)
+    panel = set(mod.CONN) | set(mod.AO_TPC) | {"AO_GND_TPC"}
+    assert n13_faults(routes, panel) == []
+    t = max((t for r in routes for t in r["tracks"] if t["net"] in panel
+             and t["layer"] == "F.Cu"), key=lambda t: math.dist(t["pts"][0], t["pts"][1]))
+    a, b = t["pts"][:2]
+    L = math.dist(a, b)
+    n = ((a[1] - b[1]) / L, (b[0] - a[0]) / L)
+    d = t["width"] / 2 + 0.125 + 0.5
+    near = {"net": "A_CONTROL", "layer": "F.Cu", "width": 0.25,
+            "pts": [[q[0] + d * n[0], q[1] + d * n[1]] for q in (a, b)]}
+    m = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+    e = t["width"] / 2 + 0.3 + 0.5
+    via = {"net": "A_CONTROL", "at": [m[0] + e * n[0], m[1] + e * n[1]], "size": 0.6, "drill": 0.3}
+    for extra in ({"tracks": [near], "vias": [], "fixed": []},
+                  {"tracks": [], "vias": [via], "fixed": []}):
+        got = n13_faults(routes + [extra], panel)
+        assert (t["net"], "A_CONTROL", "F.Cu", 0.5) in got, got
+
+
+# Stage 10's and 11's short joins in stage 9's lane: same-net pads within 5 mm of each other that
+# F.Cu joins with no via once stage 8 is laid (the accelerometer's comparator and clamp, the
+# DACs' reference capacitors, the -5V sentry, the power-good LEDs, the stimulation trigger)
+LATER_JOINS_09 = (
+    ("D50.3", "R312.1"), ("D50.3", "U91.4"), ("R310.2", "U91.3"), ("D50.1", "U91.1"),
+    ("C225.2", "D53.2"), ("C225.2", "R313.1"), ("C225.2", "U91.2"), ("R118.1", "TP22.1"),
+    ("R118.1", "U54.13"), ("C223.1", "R117.2"), ("C223.1", "R118.2"), ("C223.1", "U54.11"),
+    ("C194.1", "U80.26"), ("C271.1", "U116.26"), ("D40.2", "R192.2"), ("D41.2", "R193.2"),
+    ("D39.3", "U75.2"), ("R187.2", "U75.2"), ("U83.8", "U83.9"), ("U88.4", "U88.7"),
+    ("U88.14", "U88.17"), ("U89.4", "U89.7"), ("U89.14", "U89.17"), ("U117.4", "U117.7"),
+    ("R304.1", "U83.10"), ("R263.1", "U75.15"), ("TP15.1", "U75.15"))
+
+
+def test_stage_09_leaves_the_later_joins_open():
+    """Stage 9's copper cuts none of the later stages' short joins off: each of LATER_JOINS_09 has
+    after it the F.Cu way it had before, within 0.3 mm. The control: a track across R118.2 to
+    U54.11's way (through C223.1's join) lengthens or closes it."""
+    if built_through() < 9:
+        pytest.skip("stage 9 is not built")
+    before, after = _via_free(8, LATER_JOINS_09), _via_free(9, LATER_JOINS_09)
+    assert all(v is not None for v in before.values()), before
+    worse = {k: (before[k], v) for k, v in after.items() if v is None or v > before[k] + 0.3}
+    assert worse == {}, worse
+    pads = {f"{p.ref}.{p.num}": p for p in stage_module(9).placed._board()["pads"].values()}
+    pair = ("C223.1", "U54.11")
+    p, q = pads[pair[0]], pads[pair[1]]
+    d = math.dist((p.x, p.y), (q.x, q.y))
+    n = ((q.y - p.y) / d, -(q.x - p.x) / d)
+    m = ((p.x + q.x) / 2, (p.y + q.y) / 2)
+    cut = _via_free(9, [pair], [("AGND", [(m[0] - 4 * n[0], m[1] - 4 * n[1]),
+                                          (m[0] + 4 * n[0], m[1] + 4 * n[1])])])
+    assert cut[pair] is None or cut[pair] > after[pair] + 0.3, cut
+
+
+def test_stage_09_leaves_the_planes_whole():
+    """S-8 with stage 9's copper on the board: no plane split, every contact through 2.0 mm (the
+    judge's own reading). The control: eight vias of another net in a ring round one AISENSE via
+    (K-20), 1.6 mm off it, leave that contact too little copper, and it is refused by name."""
+    if built_through() < 9:
+        pytest.skip("stage 9 is not built")
+    status, _, refused = plane_s8(REPO)
+    assert status == "PASS", refused[:10]
+    sys.path.insert(0, str(REPO))
+    from hardware.gen.route.stage import RouteResult
+    route = json.loads((REPO / "hardware/breakout/routes/stage-09.json").read_text())
+    x, y = next(v["at"] for v in route["vias"] if v["net"] == "AGND")
+    r = RouteResult()
+    for k in range(8):
+        a = 2 * math.pi * k / 8
+        r.add_via("A_BUTTON", (x + 1.6 * math.cos(a), y + 1.6 * math.sin(a)), 0.6, 0.3)
+    status, _, refused = plane_s8(REPO, [r])
+    assert status == "FAIL" and any(
+        e.startswith("AGND on In1.Cu") and f"({x:.2f}, {y:.2f})" in e for e in refused), refused
+
+
+def quiet_nodes(root: Path = REPO):
+    sys.path.insert(0, str(root))
+    from hardware.gen.route import quiet_nodes as q
+    return q
+
+
+def contract_of_board(root: Path = REPO) -> dict:
+    return json.loads((root / "hardware/breakout/netlist-contract.json").read_text())
+
+
+def test_quiet_nodes_model():
+    """Ruling 196 (c)'s model against values worked out by hand from the schematic's parts: a
+    difference amplifier's input node (10k and 10k, noise gain 2), a summing junction (its 13.3k
+    feedback), an RC's middle node, an op-amp's output, a net behind 100 Ohm; and its facing
+    table is the judge's."""
+    q = quiet_nodes()
+    z = q.transimpedance(contract_of_board())
+    for net, ohm in (("A_MIC2_DAP", 10e3), ("AADC_R_N", 13.3e3), ("AADC_R_P", 13.3e3),
+                     ("A_PD2_RC1", 10.6e3), ("A_PD2", 25.9e3), ("A_EYE_LX_CLAMP", 980.0)):
+        assert z[net] == pytest.approx(ohm, rel=0.02), (net, z[net])
+    assert max(z[n] for n in ("A_EYE_LX", "A_MIC2", "A_EYE_LX_NI", "A_JOY_X_RCF")) < 100.0
+    text = (REPO / "hardware/gen/judge_layout.py").read_text()
+    m = re.search(r"^FACING_PF_PER_MM = (\(.*?\)\))$", text, re.M | re.S)
+    assert ast.literal_eval(m[1]) == q.FACING_PF_PER_MM
+    assert q.steps(z["AADC_R_N"], 0.333) == pytest.approx(9.1, abs=0.1)
+
+
+def test_l4_analog_tracks_keep_off_the_quiet_nodes():
+    """Ruling 196 (c), (d) (the user, 2026-12-24: "about 2 steps" at worst): on every route file
+    built, no L4 track of an A_* net comes within KEEP_MM, in plan, of L3 copper of a
+    high-impedance node, and none couples more than MAX_STEPS steps into any L3 net at 10 V and
+    10 kHz. Controls: an L4 track laid along A_MIC2_DAP's L3 copper fails both; one laid 0.9 mm
+    beside it fails the distance; one laid 3 mm beside it passes."""
+    q = quiet_nodes()
+    assert (q.KEEP_MM, q.MAX_STEPS, q.FULL_SCALE, q.FREQ) == (1.0, 2.0, 10.0, 10e3)
+    files = sorted((REPO / "hardware/breakout/routes").glob("stage-*.json"))
+    routes = [json.loads(f.read_text()) for f in files]
+    contract = contract_of_board()
+
+    def ours(net):
+        return net.startswith("A_")
+    if any(r["stage"] == 9 for r in routes):
+        assert any(t["layer"] == "In3.Cu" and ours(t["net"]) for r in routes for t in r["tracks"])
+    assert q.faults(routes, contract, ours) == []
+    a, b = max(((a, b) for r in routes for n, a, b in q._segs(r, "In2.Cu") if n == "A_MIC2_DAP"),
+               key=lambda s: math.dist(*s))
+    L = math.dist(a, b)
+    nx, ny = -(b[1] - a[1]) / L, (b[0] - a[0]) / L
+
+    def beside(d):
+        t = {"net": "A_EYE_LX", "layer": "In3.Cu", "width": 0.25,
+             "pts": [[p[0] + d * nx, p[1] + d * ny] for p in (a, b)]}
+        return {f[0] for f in q.faults(
+            [r for r in routes if r["stage"] < 9] + [{"tracks": [t], "fixed": [], "vias": []}],
+            contract, ours) if f[2] == "A_MIC2_DAP"}
+    assert beside(0.0) == {"faces", "steps"}
+    assert "faces" in beside(0.9)
+    assert beside(3.0) == set()
 
 
 def test_stage_09_in1_check_refuses_in1_copper(full, tmp_path):
@@ -3519,10 +3948,10 @@ def check_stage_10(root: Path, tmp: Path, waive: str) -> dict:
     # N-9: the pair on F.Cu, no via (B.Cu's neighbour is In4.Cu, a rail, not DGND)
     assert {t["layer"] for t in cu if t["net"] in USB_NETS} == {"F.Cu"}
     assert not [v for v in vias if v["net"] in USB_NETS]
-    # no via of this stage in stage 9's NO_VIA areas (Notes from R10), and RHS_STIM_OUT's way
+    # no via of this stage in stage 9's no_via() areas (Notes from R10), and RHS_STIM_OUT's way
     # out of U11's inputs (R12's sites) open
     s9 = stage_module(9, root)
-    assert not [v for v in vias for x0, y0, x1, y1 in s9.NO_VIA
+    assert not [v for v in vias for x0, y0, x1, y1 in no_via_boxes(s9)
                 if x0 <= v["at"][0] <= x1 and y0 <= v["at"][1] <= y1]
     assert r12_site_faults(root) == []
     # the contract: nothing of stage 10's lost from the union over the stages built
@@ -4026,9 +4455,9 @@ def check_stage_11(root: Path, tmp: Path, waive: str) -> dict:
     # widths: 0.2 mm, the ANALOG INTAN_AO nets 0.25 (N-7)
     assert all(t["width"] >= 0.2 - 1e-9 for t in cu)
     assert all(t["width"] >= 0.25 - 1e-9 for t in cu if t["net"].startswith("INTAN_AO"))
-    # no via in stage 9's NO_VIA areas (Notes from R10)
+    # no via in stage 9's no_via() areas (Notes from R10)
     s9 = stage_module(9, root)
-    assert not [v for v in vias for a0, b0, a1, b1 in s9.NO_VIA
+    assert not [v for v in vias for a0, b0, a1, b1 in no_via_boxes(s9)
                 if a0 <= v["at"][0] <= a1 and b0 <= v["at"][1] <= b1]
     # the fan pair's way (fan_way.FAN_WAY, held for stage 12) stays free; U11's fan-out stays in
     # its region (N-13)
@@ -4288,8 +4717,8 @@ def check_stage_12(root: Path, tmp: Path, waive: str) -> dict:
     for t in cu:
         need = 0.8 if t["net"] in FAN else 0.4 if t["net"] in RAIL_NETS else 0.2
         assert t["width"] >= need - 1e-9, t
-    # no via of the stage's own in stage 9's NO_VIA or its NECK_KEEPS (but the plane's own)
-    boxes = list(s9.NO_VIA) + list(mod.NECK_KEEPS)
+    # no via of the stage's own in stage 9's no_via() or its NECK_KEEPS (but the plane's own)
+    boxes = no_via_boxes(s9) + list(mod.NECK_KEEPS)
     assert not [(v["net"], v["at"], b) for v in route["vias"] for b in boxes
                 if b[0] <= v["at"][0] <= b[2] and b[1] <= v["at"][1] <= b[3]
                 and not (len(b) > 4 and b[4] == v["net"])]
