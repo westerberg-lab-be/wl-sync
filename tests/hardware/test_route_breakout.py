@@ -2972,10 +2972,10 @@ def test_neg12_via_bands_geometry():
 def test_neg12_via_bands_are_needed():
     """The bands' control: driver run 1's two vias in the first op-amp row (ruling 189 (d)),
     near opposite edges at one x, stand in a band, and S-8 refuses the board with them. The
-    committed board's own vias pass (test_stage_02_planes)."""
-    if built_through() != 8:
-        pytest.skip("read on the board through stage 8")
+    committed board's own vias pass (test_stage_02_planes). Measured with the route files of
+    stages 2 to 8 alone, so that the control runs whatever stage the board is built through."""
     sys.path.insert(0, str(REPO))
+    from hardware.gen.route import plane_necks
     from hardware.gen.route.stage import RouteResult
     from hardware.gen.route.stages import keeps
     vias = [(281.7, 187.9), (281.8, 189.8)]
@@ -2984,8 +2984,11 @@ def test_neg12_via_bands_are_needed():
     r = RouteResult(stage=99, name="mid-row")
     for q in vias:
         r.add_via("A_EYE_RX", list(q), 0.6, 0.3)
-    status, lines, bad = plane_s8(REPO, [r])
+    files = [REPO / f"hardware/breakout/routes/stage-{n:02d}.json" for n in range(2, 9)]
+    status, lines, bad = plane_necks.s8(placement(REPO).board, files + [r])
     assert status == "FAIL" and any("-12V" in str(b) for b in bad), (status, bad)
+    status, lines, bad = plane_necks.s8(placement(REPO).board, files)
+    assert status == "PASS", bad
 
 
 def test_stage_08_lane_sees_copper_off_it():

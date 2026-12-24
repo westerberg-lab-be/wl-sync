@@ -87,6 +87,10 @@ python3 hardware/gen/check_breakout_placement.py
 kicad-cli pcb drc --severity-all -o hardware/breakout/drc.rpt hardware/breakout/breakout.kicad_pcb
 ```
 
+Run DRC on a board inside a full tree, where `fp-lib-table` finds `hardware/lib`. On a copy of the
+board alone it adds 28 `lib_footprint_issues` notes, one for each footprint from this repository's
+library: they are the copy's, not the board's, and are 0 in the tree.
+
 **What DRC shows today, before routing** (run 2026-11-21, KiCad 10.0.5; `drc.rpt`):
 
 | Class | Count | |
