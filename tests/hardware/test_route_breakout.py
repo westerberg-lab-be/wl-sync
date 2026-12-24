@@ -2503,7 +2503,7 @@ def test_stage_07_shell_beside_acc_cam(monkeypatch):
     assert "far" in shell_faults(mod, mod.acc_cam())
 
 
-# The two joins stage 8 makes from the trio's buffers to their 100 ohm (K-19): A_LEVER_NI_BUF and
+# The two joins stage 9 makes from the trio's buffers to their 100 ohm (K-19): A_LEVER_NI_BUF and
 # A_BUTTON_NI_BUF, each from the resistor to an output pin of U119.
 TRIO_JOINS = (("R366.1", "U119.1"), ("R367.1", "U119.7"))
 JOIN_MM = 5.0                       # the placement's bound for K-19 (check 14, K19_MM)
@@ -2585,6 +2585,8 @@ STAGE_08_COMPLETE = sorted(
     + [f"A_{c}_RCF{s}" for c in _RCF for s in ("", "_SKN", "_SKP")]
     + [f"A_{c}_{s}" for c in ("LEVER", "BUTTON") for s in ("SKN", "SKP")]
     + ["A_PD1_RC1", "A_PD2_RC1", "DAC2_C_SPARE", "DAC2_D_SPARE"]
+    # the op-amps' spare sections' feedback links (ruling 190 (d))
+    + ["RCF5D_SPARE3_FB", "RCF5D_SPARE4_FB", "NI5D_SPARE4_FB", "AADC_SPARE4_FB"]
     + [f"A_{m}_{s}" for m in ("MIC", "MIC2") for s in _MIC_INT]
     + K23_NETS)
 # touched, not complete: -12V, to the eye clamp diodes D23-D28 (Notes from R3, ruling M-2);
@@ -2602,12 +2604,13 @@ def lane_faults(route: dict, mod) -> list:
     """Ruling 172 (b) and 189 (b) on stage 8's route file: [(net, layer, point)] for each A_*
     track point or via off the lane: on a layer other than F.Cu or In2.Cu (L1, L3, each over
     L2's AGND), or west of LANE_X, but for a DAC's own outputs (*_DACO) in its column (its
-    pads' box, 2.6 mm north and south, east of the split)."""
+    pads' box, 2.6 mm north and south, from 0.15 mm east of the split, as the route rule has
+    it)."""
     pl = mod.placed
     boxes = []
     for u in DAC_REFS:
         ps = [pl.box(f"{q.ref}.{q.num}") for q in pl.pads_of(u)]
-        boxes.append((232.0, min(b[1] for b in ps) - 2.6, LANE_X, max(b[3] for b in ps) + 2.6))
+        boxes.append((232.15, min(b[1] for b in ps) - 2.6, LANE_X, max(b[3] for b in ps) + 2.6))
 
     def ok(q, net):
         return q[0] >= LANE_X - 1e-9 or (net.endswith("_DACO") and any(
@@ -2697,13 +2700,15 @@ def neg12_branches(route: dict, pads: dict) -> dict:
     return out
 
 
-# K-15 (rulings 103, 107; rev B fiber ruling 189 (c)): each receiver's shield leg runs beside
-# its centre conductor. The fiber board keeps six legs, the eye inputs' A_EYE_*_INN (R225 to
-# R230 into the receiver's -In); the BNC channels' legs and shields went with the coax side
-# (ruling 157). Every point of a leg within K15_R of its centre's copper (track centre lines,
-# vias) or pads, so the share within is K15_SHARE.
+# K-15 (constraints.md; ruling 195 (a), in place of 189 (c)'s measure of the 1 mm legs alone):
+# each eye input runs from J19 to its receiver beside its return. The run is A_EYE_*_CLAMP, the
+# return J19's ground ACCESIO_AGND and, past the shield's 1k at the receiver, the shield leg
+# A_EYE_*_INN (ruling 86). Every point of the run lies within K15_R of the return's copper or
+# pads; and, by itself, at least K15_AGND_SHARE of it lies within K15_R of ACCESIO_AGND's
+# tracks and vias, the legs and all pads left out (measured on the built board: 0.95 least).
 K15_R = 1.6
 K15_SHARE = 1.0
+K15_AGND_SHARE = 0.94
 K15_STEP = 0.02
 K15_TOL = 0.05     # the engine's grid pitch: it holds a path's cells, not the lines between, to
 #                    a corridor or bridge, so a diagonal or a corner can pass it by under a pitch
@@ -2735,51 +2740,252 @@ def _samples(cu, net):
     return out
 
 
-def k15_faults(route: dict, mod) -> list:
-    """K-15's faults on stage 8's route file: [(net, share, bound)] for each eye leg under
-    its bound."""
+def k15_shares(route: dict, mod) -> dict:
+    """{eye: (the share of its A_EYE_*_CLAMP run within K15_R of its return, legs and pads
+    counted; the share within K15_R of ACCESIO_AGND's tracks and vias alone; its length)}."""
     pl = mod.placed
     cu = route["tracks"] + [f["track"] for f in route["fixed"] if "track" in f]
     vias = route["vias"] + [f["via"] for f in route["fixed"] if "via" in f]
-    bad = []
 
-    def share(net, ok):
-        sm = _samples(cu, net)
-        tot = sum(L for _, L in sm)
-        return 0.0 if not tot else sum(L for q, L in sm if ok(q)) / tot
-
-    def near(nets, r):
+    def near(nets, pads):
         segs = [(a, b) for t in cu if t["net"] in nets for a, b in zip(t["pts"], t["pts"][1:])]
         segs += [(v["at"], v["at"]) for v in vias if v["net"] in nets]
-        boxes = [pl.box(f"{q.ref}.{q.num}") for n in nets for q in pl.net_pads(n)]
+        boxes = [pl.box(f"{q.ref}.{q.num}") for n in nets for q in pl.net_pads(n)] if pads else []
+        r = K15_R + K15_TOL
         return lambda q: (any(_seg_d(q, a, b) <= r for a, b in segs)
                           or any(_box_d(q, b) <= r for b in boxes))
-    legs = {f"A_EYE_{e}_INN": [f"A_EYE_{e}_DAC", f"A_EYE_{e}_CLAMP"] for e in mod.EYE}
-    for leg, centre in legs.items():
-        nr = near(centre, K15_R + K15_TOL)
-        got = share(leg, nr)
-        if got < K15_SHARE - 1e-9:
-            bad.append((leg, round(got, 3), K15_SHARE))
-    return bad
+    out = {}
+    for e in mod.EYE:
+        sm = _samples(cu, f"A_EYE_{e}_CLAMP")
+        tot = sum(L for _, L in sm)
+        assert tot, e
+        out[e] = tuple(sum(L for q, L in sm if ok(q)) / tot for ok in (
+            near(["ACCESIO_AGND", f"A_EYE_{e}_INN"], True), near(["ACCESIO_AGND"], False))) + (tot,)
+    return out
 
 
-def test_stage_08_k15_legs():
-    """K-15 (rulings 103, 189 (c)): every eye leg beside its centre conductor on the committed
-    stage-8 route file; and the negative controls: two eye legs, each moved 3 mm north, off
-    the row their clamp comes in along (ruling 189 (c): the clamp enters along its receiver
-    pin's row from outside, so a leg slid along that row would stay beside it), fail it."""
+def k15_faults(route: dict, mod) -> list:
+    """The eyes whose run from J19 to the receiver is not beside its return (K-15)."""
+    return [e for e, (pair, agnd, _) in k15_shares(route, mod).items()
+            if pair < K15_SHARE - 1e-9 or agnd < K15_AGND_SHARE]
+
+
+def _return_moved(route: dict, dx: float, dy: float) -> dict:
+    """The route with ACCESIO_AGND's tracks and vias moved; the pads stay where they are."""
+    moved = copy.deepcopy(route)
+    for c in (moved["tracks"] + moved["vias"]
+              + [f.get("track") or f["via"] for f in moved["fixed"]]):
+        if c["net"] == "ACCESIO_AGND":
+            if "at" in c:
+                c["at"] = [c["at"][0] + dx, c["at"][1] + dy]
+            else:
+                c["pts"] = [[x + dx, y + dy] for x, y in c["pts"]]
+    return moved
+
+
+def test_stage_08_k15_pairs():
+    """K-15 on the committed route file: every eye's run from J19 to its receiver beside its
+    return. The controls: the same pads with the return moved 3 mm off the runs, north and
+    west of them, fail every one; and one run alone moved 3 mm fails alone."""
     mod = stage_module(8)
     route = json.loads((REPO / "hardware/breakout/routes/stage-08.json").read_text())
-    assert k15_faults(route, mod) == []
-    for leg in ("A_EYE_LX_INN", "A_EYE_LY_INN"):
+    assert k15_faults(route, mod) == [], k15_shares(route, mod)
+    d = 3.0 / math.sqrt(2)
+    assert k15_faults(_return_moved(route, -d, -d), mod) == mod.EYE
+    for e in mod.EYE:
         moved = copy.deepcopy(route)
-        n = 0
         for t in moved["tracks"] + [f["track"] for f in moved["fixed"] if "track" in f]:
-            if t["net"] == leg:
-                t["pts"] = [[x, y - 3.0] for x, y in t["pts"]]
-                n += 1
-        assert n, leg                                  # the control moved something
-        assert [f[0] for f in k15_faults(moved, mod)] == [leg], leg
+            if t["net"] == f"A_EYE_{e}_CLAMP":
+                t["pts"] = [[x + d, y - d] for x, y in t["pts"]]
+        assert k15_faults(moved, mod) == [e], e
+
+
+def test_stage_08_eye_arrangement_sees_a_moved_part(monkeypatch):
+    """fixed() holds every pad the hand-laid ACCESIO_AGND and the clamp lanes were planned
+    against: it passes on the placed board and raises when any of their parts moves 1 mm, or
+    0.05 mm."""
+    mod = stage_module(8)
+    pieces = mod.fixed()
+    assert {(f.get("track") or f["via"])["net"] for f in pieces} == (
+        {"ACCESIO_AGND"} | {f"A_EYE_{e}_CLAMP" for e in mod.EYE if e != "RY"})
+    refs = {k.split(".")[0] for k in mod.EYE_PLANNED_AT}
+    # every part with a pad a piece ends in, and the clamp diodes and capacitors beside them
+    assert refs == ({"J19", "C34", "C42"} | {f"R{k}" for k in (*range(28, 34), *range(225, 231))}
+                    | {f"D{k}" for k in range(23, 29)} | {f"U{k}" for k in range(16, 22)})
+    at0 = mod.placed.at
+    for ref in sorted(refs):
+        for by in (1.0, 0.05):
+            def at(key, ref=ref, by=by):
+                x, y = at0(key)
+                return (x, y - by) if key.split(".")[0] == ref else (x, y)
+            monkeypatch.setattr(mod.placed, "at", at)
+            with pytest.raises(AssertionError):
+                mod.fixed()
+            monkeypatch.setattr(mod.placed, "at", at0)
+
+
+@pytest.mark.parametrize("key, dx, dy", [
+    ("J19.1", 1.0, 0.0), ("J19.19", 1.0, 0.0), ("J19.20", 1.0, 0.0), ("J19.37", 1.0, 0.0),
+    ("J19.1", 0.0, -60.0), ("J19.20", 0.0, -60.0),
+    ("SH north", 0.0, 10.0), ("SH south", 0.0, -10.0),
+    ("R224.1", 1.5, 0.0), ("R224.1", 0.0, -6.0)])
+def test_stage_08_shell_run_sees_a_moved_pad(monkeypatch, key, dx, dy):
+    """shell_run() holds J19's rows, its two shells and R224 as it was planned for them: it
+    passes on the placed board and raises when one of them is out of its place."""
+    from types import SimpleNamespace
+    mod = stage_module(8)
+    mod.shell_run()
+    pl = mod.placed
+    if key.startswith("SH"):
+        fp = pl.footprint("J19")
+        sh = sorted((p for p in fp.pads if p.num == "SH"), key=lambda p: p.y)
+        it = sh[0] if key == "SH north" else sh[1]
+
+        def moved(p):
+            b = p.box
+            return SimpleNamespace(num=p.num, x=p.x + dx, y=p.y + dy,
+                                   box=(b[0] + dx, b[1] + dy, b[2] + dx, b[3] + dy))
+        fake = SimpleNamespace(pads=[moved(p) if p is it else p for p in fp.pads])
+        fp0 = pl.footprint
+        monkeypatch.setattr(pl, "footprint", lambda ref: fake if ref == "J19" else fp0(ref))
+    else:
+        at0 = pl.at
+        monkeypatch.setattr(pl, "at", lambda k: (at0(k)[0] + dx, at0(k)[1] + dy)
+                            if k == key else at0(k))
+    with pytest.raises(AssertionError):
+        mod.shell_run()
+
+
+# Every 100 ohm still to be joined to its op-amp's output after stage 8 (K-19)
+K19_JOINS = (
+    ("R78", "U31.1"), ("R79", "U31.7"), ("R80", "U31.8"), ("R81", "U31.14"), ("R82", "U32.1"),
+    ("R83", "U32.7"), ("R86", "U33.1"), ("R87", "U33.7"), ("R88", "U33.8"), ("R89", "U33.14"),
+    ("R90", "U34.1"), ("R91", "U34.7"), ("R92", "U34.8"), ("R93", "U34.14"), ("R94", "U35.1"),
+    ("R95", "U35.7"), ("R96", "U35.8"), ("R97", "U35.14"), ("R98", "U36.1"), ("R99", "U36.7"),
+    ("R101", "U36.14"), ("R102", "U37.1"), ("R103", "U39.6"), ("R104", "U41.6"),
+    ("R278", "U37.14"), ("R365", "U36.8"), ("R366", "U119.1"), ("R367", "U119.7"),
+    ("R368", "U119.8"))
+
+
+def test_stage_08_leaves_the_later_joins_open():
+    """K-19 (ruling 195 (h)): stage 8's copper leaves every 100 ohm resistor a short F.Cu way
+    with no via to its op-amp's output, and the audio amplifier's feedback resistor and two
+    buffers' capacitors one to theirs. The control: one track across each of LATER_JOINS
+    leaves none of them a short way."""
+    if built_through() < 8:
+        pytest.skip("stage 8 is not built")
+    mod = stage_module(8)
+    pads = {f"{p.ref}.{p.num}": p for p in mod.placed._board()["pads"].values()}
+    joins = [(next(f"{r}.{k}" for k in "12" if pads[f"{r}.{k}"].net == pads[u].net), u)
+             for r, u in K19_JOINS]
+    joins += [j for j in mod.LATER_JOINS if j not in joins]
+    assert len(joins) == len(K19_JOINS) + 4
+    got = _via_free(8, joins)
+    far = {k: v for k, v in got.items() if v is None or v > JOIN_MM}
+    assert far == {}, far
+    cuts = []
+    for a, b in mod.LATER_JOINS:
+        p, q = pads[a], pads[b]
+        d = math.dist((p.x, p.y), (q.x, q.y))
+        n = ((q.y - p.y) / d, -(q.x - p.x) / d)
+        m = ((p.x + q.x) / 2, (p.y + q.y) / 2)
+        cuts.append(("AGND", [(m[0] - 4 * n[0], m[1] - 4 * n[1]),
+                              (m[0] + 4 * n[0], m[1] + 4 * n[1])]))
+    cut = _via_free(8, mod.LATER_JOINS, cuts)
+    assert all(v is None or v > JOIN_MM for v in cut.values()), cut
+
+
+def test_stage_08_shell_has_no_specks():
+    """No track of J19's shell or ground is as short as a grid cell (the engine's 0.05 mm joins
+    inside a pad that a hand-laid track already ends in)."""
+    route = json.loads((REPO / "hardware/breakout/routes/stage-08.json").read_text())
+    length = {}
+    for t in route["tracks"] + [f["track"] for f in route["fixed"] if "track" in f]:
+        if t["net"].startswith("ACCESIO_"):
+            length.setdefault(t["net"], []).append(
+                sum(math.dist(a, b) for a, b in zip(t["pts"], t["pts"][1:])))
+    for net in ("ACCESIO_SHELL", "ACCESIO_AGND"):
+        assert min(length[net]) > 0.08, (net, sorted(length[net])[:4])
+
+
+# ---- the -12V tree's via rules (ruling 189 (d), stages/keeps.py) ---------------------------
+def _band_hits(areas, x, y) -> bool:
+    return any(_inside(x, y, a.polygon) for a in areas)
+
+
+def test_neg12_via_bands_geometry():
+    """keeps.neg12_via_bands() against stage 2's -12V rectangles: in each narrow one the side
+    a via may not take leaves 2.0 mm of plane past a via's void at the band's edge; each wide
+    one, and each +12V strip between two parallel ones, has a via-free lane of 3.6 mm down its
+    middle. It bands strips between two rows or two columns only, so the board must hold no
+    +12V strip under 12 mm between a row and a column. One definition, in keeps.py."""
+    sys.path.insert(0, str(REPO))
+    from hardware.gen.route.stages import keeps
+    from hardware.gen.route.stages.s02_planes import neg12_rects
+    areas = keeps.neg12_via_bands()
+    rects = [tuple(q[:4]) for q in neg12_rects()]
+    assert keeps.NEG12_SIDE - keeps.NEG12_VOID_R >= 2.0
+    for x0, y0, x1, y1 in rects:
+        row = y1 - y0 <= x1 - x0
+        W = min(x1 - x0, y1 - y0)
+        mid = ((x0 + x1) / 2, (y0 + y1) / 2)
+
+        def at(t):                   # t mm in from the edge vias may keep to
+            return (mid[0], y0 + t) if row else (x0 + t, mid[1])
+        if W >= 2 * keeps.NEG12_SIDE:
+            assert _band_hits(areas, *mid)
+            assert (W - keeps.NEG12_LANE) / 2 > 0
+            for k in (-1, 1):
+                assert _band_hits(areas, *at(W / 2 + k * (keeps.NEG12_LANE / 2 - 0.01)))
+        else:
+            lo = max(W - keeps.NEG12_SIDE, 0.0)
+            for t in (lo + 0.01, (lo + W) / 2, W - 0.01):
+                assert _band_hits(areas, *at(t)), (x0, y0, x1, y1, t)
+    strips = 0
+    for a in rects:
+        for b in rects:
+            if a[2] - a[0] >= a[3] - a[1] and b[2] - b[0] >= b[3] - b[1]:
+                gap, x0, x1 = b[1] - a[3], max(a[0], b[0]), min(a[2], b[2])
+                if 0 < gap < keeps.STRIP_MAX and x1 > x0:
+                    strips += 1
+                    for k in (-1, 0, 1):
+                        assert _band_hits(areas, (x0 + x1) / 2, (a[3] + b[1]) / 2
+                                          + k * (keeps.NEG12_LANE / 2 - 0.01)), (a, b)
+    assert strips >= 2, strips
+    # no +12V strip under STRIP_MAX between a row and a column, side by side or one above the
+    # other (the nearest: the west spine to the comb's fingers, 12.7 mm)
+    mixed = []
+    for a in rects:
+        for b in rects:
+            if (a[2] - a[0] >= a[3] - a[1]) == (b[2] - b[0] >= b[3] - b[1]):
+                continue
+            for k in (0, 1):         # k: the axis of the gap
+                gap = b[k] - a[k + 2]
+                over = min(a[3 - k], b[3 - k]) - max(a[1 - k], b[1 - k])
+                if 0 < gap < keeps.STRIP_MAX and over > 0:
+                    mixed.append((a, b, round(gap, 2)))
+    assert mixed == [], mixed
+    mod = stage_module(8)
+    assert not hasattr(mod, "neg12_via_bands")
+
+
+def test_neg12_via_bands_are_needed():
+    """The bands' control: driver run 1's two vias in the first op-amp row (ruling 189 (d)),
+    near opposite edges at one x, stand in a band, and S-8 refuses the board with them. The
+    committed board's own vias pass (test_stage_02_planes)."""
+    if built_through() != 8:
+        pytest.skip("read on the board through stage 8")
+    sys.path.insert(0, str(REPO))
+    from hardware.gen.route.stage import RouteResult
+    from hardware.gen.route.stages import keeps
+    vias = [(281.7, 187.9), (281.8, 189.8)]
+    areas = keeps.neg12_via_bands()
+    assert _band_hits(areas, *vias[1])
+    r = RouteResult(stage=99, name="mid-row")
+    for q in vias:
+        r.add_via("A_EYE_RX", list(q), 0.6, 0.3)
+    status, lines, bad = plane_s8(REPO, [r])
+    assert status == "FAIL" and any("-12V" in str(b) for b in bad), (status, bad)
 
 
 def test_stage_08_lane_sees_copper_off_it():
@@ -2834,8 +3040,8 @@ def check_stage_08(root: Path, tmp: Path, waive: str) -> dict:
                      .strip().splitlines()[-1])
     branches = neg12_branches(route, obs)
     assert all(branches.values()), branches
-    # K-15 (ruling 103): the eye legs beside their centre conductors
-    assert k15_faults(route, mod) == [], k15_faults(route, mod)
+    # K-15 (ruling 195 (a)): the eye inputs beside their return, J19 to the receivers
+    assert k15_faults(route, mod) == [], k15_shares(route, mod)
     # the contract: nothing of stage 8's lost from the union over the stages built
     assert set(STAGE_08_DUE) <= set((routes / "due.txt").read_text().split())
     assert set(STAGE_08_COMPLETE) <= set((routes / "complete.nets").read_text().split())
@@ -2855,7 +3061,7 @@ def check_stage_08(root: Path, tmp: Path, waive: str) -> dict:
 
 def test_stage_08_analog_front_ends(tmp_path):
     """Task R9, routing-brief §3 step 8, re-cut for the fiber board (task 11 batch 3, ruling
-    189): the eye inputs from J19 with their clamps, shield legs (K-15) and grounds; the hub
+    189): the eye inputs from J19 with their clamps and grounds as pairs (K-15); the hub
     chain from each DAC output through its gate switch and filter to its receiver or filter
     input, on L1 and L3 east of x 236 (ruling 172 (b)); the microphone chains' inner nets;
     MISC2 and MISC3's dividers laid out symmetrically (K-23: each signal-leg net within

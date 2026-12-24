@@ -12,6 +12,8 @@ G-4
 G-5
 G-6
 K-2
+K-23/length
+K-23/vias
 K-35/joined
 K-4
 N-1

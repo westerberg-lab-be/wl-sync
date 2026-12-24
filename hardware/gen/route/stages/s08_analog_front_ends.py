@@ -27,6 +27,8 @@ and its body) until its filter output is laid.
 
 In the order routed:
 
+0. A_MIC_DAC, straight on F.Cu before U88's ways are reserved, and the four op-amps' spare
+   sections' feedback links (SPARE_FB, ruling 190 (d)).
 1. THE DIVIDERS' LEGS (K-23): MISC2 and MISC3's four nets each, A_MISCn_DIV, _SHLD_DIV, _MID
    and _SHLD_MID, on F.Cu with no via, so every leg has 0 vias (K-23/vias); then in each pair
    the shorter leg is lengthened to its twin (match): a serpentine of square bumps on one of
@@ -39,10 +41,13 @@ In the order routed:
    D28, kept off the amplifiers' input pins and east columns), each from the diode's pad 1
    to its own via in the -12V plane (stage 2's neg12_rects(), 1 mm in), on F.Cu where it
    can, else a via beside the pad and B.Cu to a second via in the plane; the eye clamp
-   nodes (kept out of every eye amplifier's body and the other five's pin fields), each
-   beside its leg (K-15, ruling 103, 189 (c): in along its receiver pin's row from outside,
-   then within 1.4 mm of the leg); and J19's ground ACCESIO_AGND (its 19 pins, R27 and the
-   six legs' 1k). Before the hub chain, whose long filter nets cross the receivers' rows.
+   nodes, each beside J19's ground ACCESIO_AGND from J19 to its receiver (K-15, ruling 195
+   (a)): that ground and five of the six nodes' long runs are hand-laid on L3, side by side
+   (acces_return(), eye_lanes(), in fixed()), and the engine joins them to their pads and lays
+   the sixth (RY), all within 1.6 mm of the return (pair_corridor()); then the rest of J19's
+   ground (its 19 pins and R27). Before the hub chain, whose long filter nets cross the
+   receivers' rows. The -12V branches of D27 and D28 go before RP's node, D25's before RY's
+   (by its own via and B.Cu, leaving RY the F.Cu north of it), the other three after.
 3. THE HUB CHAIN'S SHORT NETS: U116's two spare channels (OUT on SENSEP, F.Cu); each DAC
    channel's output and sense to its gate switch (*_DACO: U80, U81, U116 to U88, U89, U117),
    each DAC row's east pair first; each switch's output to its filter's or receiver's series
@@ -65,7 +70,7 @@ the DACs' and switches' other pins, the A_* outputs) must still reach a via site
 stub of at most 5 mm. Stage 7's PRE_STUCK (the DACs' rail pins 27, 28 and 30, walled on the
 board of stages 2 to 6 alone) are not this stage's.
 
-COMPLETE: 86 nets. Partial: -12V. DUE: K-23/length, K-23/vias (the R9 row).
+COMPLETE: 90 nets. Partial: -12V. DUE: K-23/length, K-23/vias (the R9 row).
 """
 from __future__ import annotations
 
@@ -91,7 +96,9 @@ LANE_X = 236.0             # ruling 172 (b)
 
 EYE = ["LX", "LY", "RX", "RY", "LP", "RP"]
 MISC = ["MISC2", "MISC3"]
-MIC_INT = ["DA", "DAN", "DAP", "S1", "S1_SKN", "S1_SKP", "SKN", "SKP", "SPARE_FB"]
+# each filter's SKP before its SKN (ruling 195 (c)): SKP is two pads and the op-amp's
+# pin, and SKN, which goes round it, took its way
+MIC_INT = ["DA", "DAN", "DAP", "S1", "S1_SKP", "S1_SKN", "SKP", "SKN", "SPARE_FB"]
 # the hub channels (ruling 159 (r), 178 (a), (b)): each DAC channel's output (OUT and SENSEP,
 # *_DACO) through its gate switch (U88, U89, U117) to *_DAC
 HUB = ["MIC", "MIC2", "ACC", "JOY_X", "AMB", "JOY_Y", "PD1", "PD2", "LEVER", "BUTTON"]
@@ -100,19 +107,22 @@ DACS = ("U80", "U81", "U116")
 
 DACO = [f"A_{c}_DACO" for c in HUB]
 SPARES = ["DAC2_C_SPARE", "DAC2_D_SPARE"]
+# the op-amps' spare sections' feedback links (ruling 190 (d)): U118's two, U119's and U83's,
+# each one pin to the next
+SPARE_FB = ["RCF5D_SPARE3_FB", "RCF5D_SPARE4_FB", "NI5D_SPARE4_FB", "AADC_SPARE4_FB"]
 SW_OUT = [f"A_{c}_DAC" for c in HUB if c not in ("PD1", "PD2")]
 PD_DAC = ["A_PD1_DAC", "A_PD2_DAC"]
 PD_RC1 = ["A_PD1_RC1", "A_PD2_RC1"]
-RCF_INNER = [f"A_{c}_RCF_{s}" for c in RCF_CH for s in ("SKN", "SKP")]
+RCF_INNER = [f"A_{c}_RCF_{s}" for c in RCF_CH for s in ("SKP", "SKN")]
 RCF_OUT = [f"A_{c}_RCF" for c in RCF_CH]
-LB_INNER = [f"A_{c}_{s}" for c in ("LEVER", "BUTTON") for s in ("SKN", "SKP")]
+LB_INNER = [f"A_{c}_{s}" for c in ("LEVER", "BUTTON") for s in ("SKP", "SKN")]
 MIC = [f"A_{m}_{s}" for m in ("MIC", "MIC2") for s in MIC_INT]
 DIVIDER = [f"A_{m}_{s}" for m in MISC for s in ("MID", "SHLD_MID", "DIV", "SHLD_DIV")]
 DAC = [f"A_EYE_{e}_DAC" for e in EYE]
 EYE_CLAMP = [f"A_EYE_{e}_CLAMP" for e in EYE]
 EYE_INN = [f"A_EYE_{e}_INN" for e in EYE]
 ACCES = ["ACCESIO_AGND", "ACCESIO_SHELL"]
-COMPLETE = sorted(set(DACO + SPARES + SW_OUT + PD_DAC + PD_RC1 + RCF_INNER + RCF_OUT
+COMPLETE = sorted(set(DACO + SPARES + SPARE_FB + SW_OUT + PD_DAC + PD_RC1 + RCF_INNER + RCF_OUT
                       + LB_INNER + MIC + DIVIDER + DAC + EYE_CLAMP + EYE_INN + ACCES))
 NETS = COMPLETE + ["-12V"]
 CLAMP_DIODES = [f"D{k}" for k in range(23, 29)]
@@ -151,8 +161,236 @@ def shell_run():
     return run, tail
 
 
+# ---- K-15's pair, J19 to the receivers (ruling 195 (a), (b)) -----------------------------------
+# J19's ground ACCESIO_AGND is the return of the six eye inputs. It is laid first, by hand: a
+# column down the west side of R28 to R33 and a trunk west between the two receiver rows, both
+# on L3; a B.Cu branch off the trunk to each receiver's shield 1k; a B.Cu run up the column's
+# north half from J19.10; and a B.Cu spur between the column and the trunk, past D26, the one
+# clamp diode the column does not reach. Five clamp nodes run on L3 in their own lanes beside
+# it, in the order that lets each leave without crossing another: from the south LP, LX, the
+# return, LY, RX, RP. RY's comes in on F.Cu, by D26. The engine joins the lanes to the pads.
+ACC_X = 300.5            # the column: R28.2 to R33.2 (x 301.93) are 1.43 mm east of it
+ACC_Y = 193.5            # the trunk: its vias stand north of the +12V strip's lane (y 193.6)
+ACC_XW = 246.6           # the trunk's west end
+ACC_C = 3.5              # the corner's chamfer: brings LP's via (LP_VIA) within K-15
+SPUR_X = 297.3           # the spur: within 1.6 mm of what the column does not reach, to D26.3
+SPUR_Y = 204.1
+W_ACC = 0.25
+# the lanes' offsets from the return: past its vias (0.3 + 0.2 + 0.125), then an A_* track's
+# pitch (0.25 + 0.2) each, with 5 um over
+LANE_1, LANE_P = 0.63, 0.455
+LP_VIA = (298.42, 196.7)     # between D27.2 and D27.3, clear of LX's lane
+RP_VIA = 1.715           # RP's via north of the trunk: clear of RX's lane, and south of the
+#                          -12V row's via band (y 191.78)
+
+# the pads the pieces below pass or end at, where they were planned against (moved-part check)
+EYE_PLANNED_AT = {
+    "J19.1": (306.94, 215.63), "J19.10": (306.94, 190.7), "R28.2": (301.925, 212.5),
+    "R29.2": (301.925, 209.25), "R30.2": (301.925, 206), "R31.2": (301.925, 202.75),
+    "R32.2": (301.925, 199.5), "R33.2": (301.925, 196.25), "D23.3": (299.938, 212.5),
+    "D24.3": (299.938, 207.25), "D25.1": (300.2, 200.812), "D25.2": (298.3, 200.812),
+    "D25.3": (299.25, 202.688), "D26.3": (296.188, 202.75), "D27.1": (300.2, 195.062),
+    "D27.2": (298.3, 195.062), "D27.3": (299.25, 196.938), "D28.2": (301.05, 189.312),
+    "D28.3": (302, 191.188), "R225.1": (243.675, 185.25), "R225.2": (245.325, 185.25),
+    "R226.1": (256.675, 187), "R226.2": (258.325, 187), "R227.1": (271.25, 183.675),
+    "R227.2": (271.25, 185.325), "R228.1": (284.25, 183.675), "R228.2": (284.25, 185.325),
+    "R229.1": (243.675, 198.25), "R229.2": (245.325, 198.25), "R230.1": (258.25, 196.675),
+    "R230.2": (258.25, 198.325), "U16.3": (247.525, 186.635), "U17.3": (260.525, 186.635),
+    "U17.4": (260.525, 187.905), "U18.3": (273.525, 186.635), "U19.3": (286.525, 186.635),
+    "U20.3": (247.525, 199.635), "U21.3": (260.525, 199.635), "C34.2": (256.275, 185.25),
+    "C42.2": (256.275, 198.25)}
+
+
+def eye_arrangement() -> None:
+    """The eye block as acces_return() and eye_lanes() were planned against it: their free
+    ends are read from the pads, but what they pass between is not, and a moved neighbour
+    would be shorted or walled in silence. Raises AssertionError if a pad moved."""
+    for key, was in EYE_PLANNED_AT.items():
+        assert math.dist(placed.at(key), was) < 0.01, (key, placed.at(key), was)
+
+
+def _offset(pts, d):
+    """The polyline `pts` moved d mm to its left (seen with y down: to the right if d < 0), its
+    corners mitred."""
+    def shift(a, b):
+        L = math.dist(a, b)
+        n = ((b[1] - a[1]) / L * d, -(b[0] - a[0]) / L * d)
+        return (a[0] + n[0], a[1] + n[1]), (b[0] + n[0], b[1] + n[1])
+    s_ = [shift(a, b) for a, b in zip(pts, pts[1:])]
+    out = [s_[0][0]]
+    for (p, q), (r, t) in zip(s_, s_[1:]):
+        d1, d2 = (q[0] - p[0], q[1] - p[1]), (t[0] - r[0], t[1] - r[1])
+        den = d1[0] * d2[1] - d1[1] * d2[0]
+        u = ((r[0] - p[0]) * d2[1] - (r[1] - p[1]) * d2[0]) / den
+        out.append((p[0] + d1[0] * u, p[1] + d1[1] * u))
+    return out + [s_[-1][1]]
+
+
+def _bevel(pts, k, c):
+    """The polyline `pts` with its corner k cut off c mm back along both sides."""
+    q = pts[k]
+
+    def back(o):
+        L = math.dist(q, o)
+        return (q[0] + (o[0] - q[0]) / L * c, q[1] + (o[1] - q[1]) / L * c)
+    return pts[:k] + [back(pts[k - 1]), back(pts[k + 1])] + pts[k + 1:]
+
+
+def acces_return() -> list[dict]:
+    """ACCESIO_AGND's hand-planned copper, one connected piece."""
+    out = []
+
+    def t(layer, *pts):
+        out.append({"track": {"net": "ACCESIO_AGND", "layer": layer, "width": W_ACC,
+                              "pts": [[round(x, 4), round(y, 4)] for x, y in pts]}})
+
+    def v(x, y):
+        out.append({"via": {"net": "ACCESIO_AGND", "at": [round(x, 4), round(y, 4)], **VIA}})
+    j1, j10 = placed.at("J19.1"), placed.at("J19.10")
+    Y = ACC_Y
+    t(I2, j1, (ACC_X + 2.0, j1[1]), (ACC_X, j1[1] - 2.0), (ACC_X, Y + ACC_C), (ACC_X - ACC_C, Y),
+      (ACC_XW, Y))
+    # J19.10 past D28.3 to the column, on B.Cu
+    t(B, j10, (ACC_X + 2.0, j10[1]), (ACC_X, j10[1] + 2.0), (ACC_X, SPUR_Y))
+    # the spur past D26
+    sx, sy = SPUR_X, SPUR_Y
+    v(ACC_X, sy)
+    v(ACC_X - ACC_C, Y)
+    t(B, (ACC_X, sy), (sx + 1.0, sy), (sx, sy - 1.0), (sx, Y + sx - (ACC_X - ACC_C)),
+      (ACC_X - ACC_C, Y))
+    # U19 (R228) and U18 (R227), the shield 1k on end west of pin 2
+    x, y = placed.at("R228.1")
+    v(x + 0.15, Y)
+    t(B, (x + 0.15, Y), (x + 0.15, y + 3.3), (x - 1.05, y + 2.1), (x - 1.05, y))
+    v(x - 1.05, y)
+    t(F, (x - 1.05, y), (x, y))
+    x, y = placed.at("R227.1")
+    v(x - 0.85, Y)
+    t(B, (x - 0.85, Y), (x - 0.85, y + 2.3), (x - 1.05, y + 2.1), (x - 1.05, y))
+    v(x - 1.05, y)
+    t(F, (x - 1.05, y), (x, y))
+    # U17 (R226, below pin 2's row) and U21 (R230, on end), from one via
+    x, y = placed.at("R226.1")
+    xb = x + 1.22
+    v(xb, Y)
+    t(B, (xb, Y), (xb, y + 2.27), (x, y + 1.05))
+    v(x, y + 1.05)
+    t(F, (x, y + 1.05), (x, y))
+    x, y = placed.at("R230.1")
+    xv, yv = x - 1.05, y + 0.42
+    t(B, (xb, Y), (xb, Y + 1.0), (xv, Y + 1.0 + xb - xv), (xv, yv))
+    v(xv, yv)
+    t(F, (xv, yv), (xv + 0.42, y), (x, y))
+    # U16 (R225) and U20 (R229), lying in pin 2's row, from the trunk's west end
+    v(ACC_XW, Y)
+    x, y = placed.at("R225.1")
+    xb = x + 1.17
+    d = ACC_XW - xb
+    t(B, (ACC_XW, Y), (xb, Y - d), (xb, y + 2.22), (x, y + 1.05))
+    v(x, y + 1.05)
+    t(F, (x, y + 1.05), (x, y))
+    x, y = placed.at("R229.1")
+    t(B, (ACC_XW, Y), (xb, Y + d), (xb, y - 0.12), (x, y + 1.05))
+    v(x, y + 1.05)
+    t(F, (x, y + 1.05), (x, y))
+    return out
+
+
+def eye_lanes() -> list[dict]:
+    """Five clamp nodes' own lanes on L3 beside the return, each from beside its resistor (R28 to R33)
+    to beside its receiver's pin 3, LP's first via and RP's second (a hop to F.Cu before RX's lane turns
+    north across its way)."""
+    Y, X = ACC_Y, ACC_X
+
+    def path(y0, xw):
+        return [(X, y0), (X, Y + ACC_C), (X - ACC_C, Y), (xw, Y)]
+    o1, o2, o3 = LANE_1, LANE_1 + LANE_P, LANE_1 + 2 * LANE_P
+    ends = {}
+    # south of the return (inside the corner): LX, LP; north: LY, RX, RP
+    xw = placed.at("U16.3")[0] - 1.58
+    c = 0.4
+    p = _offset(path(placed.at("D23.3")[1] - 1.0, xw + c), o1)
+    ends["LX"] = p + [(xw, p[-1][1] - c), (xw, placed.at("U16.3")[1] + 0.5)]
+    y = Y + o2
+    lx, ly = LP_VIA
+    ends["LP"] = [(lx, ly), (lx - (ly - y), y), (xw + c, y), (xw, y + c),
+                  (xw, placed.at("U20.3")[1] - 0.5)]
+    xl = placed.at("U17.3")[0] - 1.52
+    p = _offset(path(placed.at("R29.2")[1] - 1.05, xl + 1.0), -o1)
+    ends["LY"] = p + [(xl, p[-1][1] - 1.0), (xl, placed.at("U17.4")[1] + 0.6)]
+    xr = placed.at("U18.3")[0] - 2.02
+    p = _offset(path(placed.at("R30.2")[1] - 1.6, xr + 1.0), -o2)
+    p = _bevel(p, 2, 0.1)        # makes room for RP's own cut
+    ends["RX"] = p + [(xr, p[-1][1] - 1.0), (xr, placed.at("U18.3")[1] + 0.5)]
+    xe = placed.at("R228.1")[0] - 0.9
+    p = _offset(path(Y + ACC_C + 1.0, xe + 0.3), -o3)[1:]
+    p = [(299.6, p[0][1] - (p[0][0] - 299.6))] + p[1:] + [(xe, Y - RP_VIA)]
+    ends["RP"] = _bevel(p, 1, 0.2)      # mitred, its corner is 1.66 mm off the return's (K-15)
+    return [{"track": {"net": f"A_EYE_{e}_CLAMP", "layer": I2, "width": W_AN,
+                       "pts": [[round(x, 4), round(y, 4)] for x, y in p]}}
+            for e, p in ends.items()] \
+        + [{"via": {"net": n, "at": [round(x, 4), round(y, 4)], **VIA}}
+           for n, (x, y) in (("A_EYE_RP_CLAMP", (xe, Y - RP_VIA)), ("A_EYE_LP_CLAMP", LP_VIA))]
+
+
 def fixed():
-    return []
+    eye_arrangement()
+    return acces_return() + eye_lanes()
+
+
+PAIR_ORDER = ["LX", "LY", "RX", "LP", "RP", "RY"]
+PAIR_R = 1.6             # K-15's bound
+
+
+def _capsule(a, b, r, lays):
+    """Every point within r of segment a-b: the rectangle beside it, and a 16-sided polygon
+    inscribed in the circle round each end."""
+    from hardware.gen.route.search import Area
+    out = []
+    L = math.dist(a, b)
+    if L > 1e-9:
+        nx, ny = -(b[1] - a[1]) / L * r, (b[0] - a[0]) / L * r
+        out.append(Area(((a[0] + nx, a[1] + ny), (b[0] + nx, b[1] + ny),
+                         (b[0] - nx, b[1] - ny), (a[0] - nx, a[1] - ny)), tuple(lays)))
+    for c in (a, b):
+        out.append(Area(tuple((c[0] + r * math.cos(math.pi * k / 8),
+                               c[1] + r * math.sin(math.pi * k / 8)) for k in range(16)),
+                        tuple(lays)))
+    return out
+
+
+def pair_corridor(ctx, clamp):
+    """Where a clamp node may run (K-15): within PAIR_R of its return as laid, J19's ground and,
+    past the shield's 1k, the receiver's shield leg (_INN), and round its own pads."""
+    out = []
+    leg = clamp.replace("_CLAMP", "_INN")
+    segs = [f["track"]["pts"] for f in acces_return() if "track" in f]
+    segs += [t["pts"] for t in ctx.result.tracks if t["net"] == leg]
+    segs += [[(p.x, p.y)] * 2 for p in placed.net_pads(leg)]
+    for q in segs:
+        for a, b in zip(q, q[1:]):
+            out += _capsule(a, b, PAIR_R, AN)
+    for p in placed.net_pads(clamp):
+        out += _capsule((p.x, p.y), (p.x, p.y), 0.9, AN)
+    return out
+
+
+# Short joins of later stages that this stage's copper passes: a 100 ohm at its op-amp's output
+# (K-19), the audio input amplifier's feedback resistor at U83, and two filters' capacitors
+# at their buffers. Each keeps its straight way on F.Cu with no via (ruling 195 (h)).
+LATER_JOINS = [("R83.1", "U32.7"), ("R289.1", "U83.2"), ("R289.2", "U83.1"),
+               ("C169.2", "U77.8"), ("C278.2", "U118.7")]
+
+
+def join_keep():
+    """F.Cu over the pads of each of LATER_JOINS and between them."""
+    from hardware.gen.route.search import rect_area
+    out = []
+    for pair in LATER_JOINS:
+        b = [placed.box(k) for k in pair]
+        out.append(rect_area(min(q[0] for q in b), min(q[1] for q in b),
+                             max(q[2] for q in b), max(q[3] for q in b), (F,)))
+    return out
 
 
 def nets(board_nets):
@@ -221,10 +459,6 @@ def seg_area(a, b, r, lays=(F, B)):
     return Area(tuple(p), tuple(lays))
 
 
-BESIDE_R = 1.4   # K-15 at the receiver: a centre conductor within this of its shield leg (mm)
-BESIDE_M = 2.5   # and free only this far from the leg's copper and pads
-
-
 def polyline_free(grid, net, width, layer, pts) -> bool:
     """Every point of the polyline is a free track centre for `net` at `width` on `layer`."""
     from hardware.gen.route.grid import LI
@@ -253,6 +487,19 @@ def plen(pts):
 def net_len(result, net):
     return sum(plen(t["pts"]) for t in result.tracks + [f["track"] for f in result.fixed
                                                          if "track" in f] if t["net"] == net)
+
+
+def drop_specks(ctx, nets, below=0.08):
+    """Take out the engine's one-cell joins (0.05 mm) of `nets`: where a hand-laid track already
+    ends in a pad, the engine still goes from the copper to the pad's nearest cell. Only a track
+    whose every point lies in one pad of its own net goes."""
+    boxes = [(p.net, p.bbox) for p in ctx.grid.pads if p.net in nets]
+
+    def speck(t):
+        return plen(t["pts"]) < below and any(
+            n == t["net"] and all(b[0] <= x <= b[2] and b[1] <= y <= b[3] for x, y in t["pts"])
+            for n, b in boxes)
+    ctx.result.tracks = [t for t in ctx.result.tracks if not speck(t)]
 
 
 def net_vias(result, net):
@@ -424,71 +671,6 @@ def neg12_via_avoid(inset=1.0):
     return out
 
 
-# S-8 (NECK_FLOOR 2.0 mm): another net's via in the -12V plane voids a disc of about
-# NEG12_VOID_R round its centre on In4. In a rectangle W wide (stage 2's tree: every one a
-# bridge), vias along one edge only, their centres within W - NEG12_SIDE of it, leave the far
-# side at least NEG12_SIDE - NEG12_VOID_R = 2.15 mm wherever they stand, and two of them
-# cannot close both sides (driver run 1's and the first band's lesson: one via near each edge
-# at the same x). So in a rectangle under 2 * NEG12_SIDE wide, no other net's via from W -
-# NEG12_SIDE off its north (a row) or west (a column) edge to NEG12_VOID_R past its far edge.
-NEG12_VOID_R = 0.6
-NEG12_SIDE = 2.0 + NEG12_VOID_R + 0.15
-
-
-# ruling 189 (d): a via-free lane down the middle of a wider -12V rectangle, and of the
-# +12V strip between two parallel -12V rectangles under STRIP_MAX apart; 3.6 mm leaves 2.4 mm
-# of plane past the 0.6 mm voids of vias on both sides of it (driver run 2: U89's escapes
-# across the -12V column, and four vias across the +12V strip at x 265 to 268.5, each left
-# its plane 1.9 mm, under stage 2's NECK floor of 2.0)
-NEG12_LANE = 3.6
-STRIP_MAX = 12.0
-
-
-def neg12_via_bands():
-    """Where another net's via may not stand in the -12V tree (neg12_rects()) and the +12V
-    strips between its parallel rectangles, on In4: [Area]."""
-    from hardware.gen.route.search import rect_area
-    from hardware.gen.route.stages.s02_planes import neg12_rects
-    out = []
-    rects = [tuple(r[:4]) for r in neg12_rects()]
-    half = NEG12_LANE / 2
-    for x0, y0, x1, y1 in rects:
-        w, h = x1 - x0, y1 - y0
-        W = min(w, h)
-        if W >= 2 * NEG12_SIDE:     # wide: a lane down its middle
-            if h <= w:
-                c = (y0 + y1) / 2
-                out.append(rect_area(x0, c - half, x1, c + half, (F, B)))
-            else:
-                c = (x0 + x1) / 2
-                out.append(rect_area(c - half, y0, c + half, y1, (F, B)))
-            continue
-        lo = max(W - NEG12_SIDE, 0.0)
-        if h <= w:      # a row: vias only along its north edge
-            out.append(rect_area(x0, y0 + lo, x1, y1 + NEG12_VOID_R, (F, B)))
-        else:           # a column: only along its west edge
-            out.append(rect_area(x0 + lo, y0, x1 + NEG12_VOID_R, y1, (F, B)))
-    for a in rects:
-        for b in rects:
-            ax0, ay0, ax1, ay1 = a
-            bx0, by0, bx1, by1 = b
-            # +12V between a row a and the row b south of it, where they overlap in x
-            gap = by0 - ay1
-            lx0, lx1 = max(ax0, bx0), min(ax1, bx1)
-            if ax1 - ax0 >= ay1 - ay0 and bx1 - bx0 >= by1 - by0 and 0 < gap < STRIP_MAX \
-                    and lx1 > lx0:
-                c = (ay1 + by0) / 2
-                out.append(rect_area(lx0, c - half, lx1, c + half, (F, B)))
-            # and between a column a and the column b east of it, where they overlap in y
-            gap = bx0 - ax1
-            ly0, ly1 = max(ay0, by0), min(ay1, by1)
-            if ay1 - ay0 > ax1 - ax0 and by1 - by0 > bx1 - bx0 and 0 < gap < STRIP_MAX \
-                    and ly1 > ly0:
-                c = (ax1 + bx0) / 2
-                out.append(rect_area(c - half, ly0, c + half, ly1, (F, B)))
-    return out
-
-
 def route(ctx):
     from hardware.gen.route.search import Copper, ViaSite, rect_area, route_connection
     from hardware.gen.route.stage import pads_of
@@ -510,6 +692,7 @@ def route(ctx):
         lays = layers(net) if lays is None else lays
         if net.startswith("A_"):
             kw["avoid"] = list(kw.get("avoid") or []) + lane_avoid(net)
+        kw["avoid"] = list(kw.get("avoid") or []) + joins
         # S-8: no via of another net in the -12V plane's rows' middle bands
         kw["via_avoid"] = list(kw.get("via_avoid") or []) + neg12_keep
         t = time.time()
@@ -520,49 +703,22 @@ def route(ctx):
             ctx.failed[net] = bad
         return not bad
 
-    def beside(leg_net, clamp_net, r=BESIDE_R, m=BESIDE_M, entry=0.25):
-        """K-15 at the receiver (ruling 103, re-cut by ruling 189 (c)): where an eye's clamp
-        node may run once its leg is laid. Outside the box m round the leg's copper and pads
-        it is free; inside, only within r of the leg (on any layer, so under it too), and in
-        an entry along the clamp's own receiver pin's row, from the pin straight away from the
-        receiver, `entry` mm either side of the row. On the fiber board the leg's 1k (R225 to
-        R230) stands west of the receiver's pin 2 with ACCESIO_AGND on its outer pad, so the
-        clamp comes in under it along pin 3's row and passes the whole leg within K-15's
-        1.6 mm."""
-        segs = [(a, b) for t in ctx.result.tracks if t["net"] == leg_net
-                for a, b in zip(t["pts"], t["pts"][1:])]
-        pads = [p for p in grid.pads if p.net == leg_net]
-        xs = [q[0] for s_ in segs for q in s_] + [p.at[0] for p in pads]
-        ys = [q[1] for s_ in segs for q in s_] + [p.at[1] for p in pads]
-        x0, y0, x1, y1 = min(xs) - m, min(ys) - m, max(xs) + m, max(ys) + m
-        lay = (F, B, I2)
-        out = [rect_area(-1.0, -1.0, 1e3, y0, lay), rect_area(-1.0, y1, 1e3, 1e3, lay),
-               rect_area(-1.0, y0, x0, y1, lay), rect_area(x1, y0, 1e3, y1, lay)]
-        out += [seg_area(a, b, r, lay) for a, b in segs] + [seg_area(p.at, p.at, r, lay)
-                                                            for p in pads]
-        rcv = [p for p in pads if p.ref.startswith("U")][0]
-        pin = [p for p in grid.pads if p.net == clamp_net and p.ref == rcv.ref][0]
-        cx = sum(q.at[0] for q in pads_of(grid, rcv.ref)) / len(pads_of(grid, rcv.ref))
-        sx = 1.0 if pin.at[0] > cx else -1.0
-        reach = 2 * m + (x1 - x0)
-        out.append(seg_area(pin.at, (pin.at[0] + sx * reach, pin.at[1]), entry, lay))
-        return out
-
-    def neg12(d, avoid=None):
+    def neg12(d, avoid=None, hop_first=False, hop_avoid=None):
         """The -12V branch to clamp diode d's pad 1 (Notes from R3): on F.Cu to its own via
-        in the -12V plane; where F.Cu is walled, a via beside the pad and B.Cu to a second
-        via in the plane."""
+        in the -12V plane; where F.Cu is walled (or with hop_first), a via beside the pad, not
+        in hop_avoid, and B.Cu to a second via in the plane."""
         p = P[f"{d}.1"]
         va = neg12_via_avoid()
-        path = route_connection(grid, "-12V", [p], [ViaSite()], (F,), allow_via=False,
-                                via_avoid=va, max_cost=30.0, avoid=avoid)
+        path = None if hop_first else route_connection(
+            grid, "-12V", [p], [ViaSite()], (F,), allow_via=False, via_avoid=va,
+            max_cost=30.0, avoid=avoid)
         if path is not None:
             ctx.result.add_path(path)
             grid.add_copper(ctx.result)
             say(f"  -12V {p.key}: F.Cu, {sum(plen(t['pts']) for t in path.tracks()):.1f} mm")
             return
         hop = route_connection(grid, "-12V", [p], [ViaSite()], (F,), allow_via=False,
-                               max_cost=6.0, avoid=avoid)
+                               max_cost=6.0, avoid=avoid, via_avoid=hop_avoid)
         if hop is not None:
             ctx.result.add_path(hop)
             grid.add_copper(ctx.result)
@@ -580,13 +736,20 @@ def route(ctx):
         ctx.failed.setdefault("-12V", []).append(p.key)
         say(f"  -12V {p.key}: FAILED")
 
+    from hardware.gen.route.stages.keeps import neg12_via_bands
     neg12_keep = neg12_via_bands()
+    joins = join_keep()
     # no signal via within 1.5 mm of a clamp diode's -12V pad, whose branch comes in step 3,
     # and each one's way out (an F.Cu stub to a via site, escape.ways) reserved till then
     d_keep = [seg_area(P[f"{d}.1"].at, P[f"{d}.1"].at, 1.5) for d in CLAMP_DIODES]
     from hardware.gen.route.stages.escape import ways
     d_ways = ways(ctx, {f"{d}.1" for d in CLAMP_DIODES}, 3.0)
 
+    # A_MIC_DAC first, straight on F.Cu (ruling 195 (c)): U88's reserved ways made it 10 mm
+    # with two vias
+    tree("A_MIC_DAC", (F,), allow_via=False)
+    for n in SPARE_FB:
+        tree(n, (F,), allow_via=False)
     # the hub chain's parts: the ways out of their other pads (later stages' nets, and the
     # filter and photodiode outputs, which go last), reserved while this stage's short nets
     # are laid
@@ -634,8 +797,6 @@ def route(ctx):
                               p3.bbox[3] + 0.6, (F, B)))
         keep.append(rect_area(x1, min(p.bbox[1] for p in ps) - 0.3, x1 + 1.25,
                               max(p.bbox[3] for p in ps) + 0.3, (F,)))
-    for d in CLAMP_DIODES:
-        neg12(d, keep)
 
     # each filter receiver's "+" pin 3 entered from the outer end (step 4): its way in from
     # its RC's capacitor reserved on F.Cu, and its body kept out, while the clamps, J19's
@@ -651,15 +812,19 @@ def route(ctx):
         ps = pads_of(grid, r_)
         return rect_area(min(p.bbox[0] for p in ps) - m, min(p.bbox[1] for p in ps) - m,
                          max(p.bbox[2] for p in ps) + m, max(p.bbox[3] for p in ps) + m, (F,))
-    # J19's ground's way out of each leg's 1k (its outer pad), reserved while the clamps
-    # are laid (they pass the 1k's on their way in, and walled R230.1 on a probe)
-    acc_ways = ways(ctx, {p.key for p in grid.pads if p.net == "ACCESIO_AGND"
-                          and p.ref.startswith("R") and p.ref != "R27"}, 3.0)
-    for n in EYE_CLAMP:
+    for n in [f"A_EYE_{e}_CLAMP" for e in PAIR_ORDER]:
+        if n == "A_EYE_RP_CLAMP":
+            for d in ("D27", "D28"):
+                neg12(d, keep)
+        if n == "A_EYE_RY_CLAMP":       # D25's via stands by its pad's south half
+            neg12("D25", keep, hop_first=True,
+                  hop_avoid=[rect_area(296.0, 195.0, 305.0, P["D25.1"].at[1] + 0.05, (F, B))])
         u = [p.ref for p in grid.pads if p.net == n and p.ref.startswith("U")]
-        # K-15 (ruling 103, 189 (c)): beside its eye leg, in along the clamp pin's row
+        # K-15 (ruling 195 (a)): beside J19's ground all the way
         tree(n, avoid=[body(r_) for r_ in EYE_U] + [field(r_) for r_ in EYE_U if r_ not in u]
-             + protect + rcf_in + acc_ways, within=beside(n.replace("_CLAMP", "_INN"), n))
+             + protect + rcf_in, within=pair_corridor(ctx, n))
+    for d in ("D23", "D24", "D26"):
+        neg12(d, keep)
     tree("ACCESIO_AGND", layer_cost={F: 1.5}, avoid=protect + rcf_in)
     # 2. the hub chain's short nets
     for n in SPARES:
@@ -668,7 +833,8 @@ def route(ctx):
     # goes round it (or under it on In2.Cu)
     daco = sorted(DACO, key=lambda n: -max(p.at[0] for p in grid.pads
                                              if p.net == n and p.ref in DACS))
-    for n in daco + SW_OUT + RCF_INNER + LB_INNER + MIC:
+    # the filters' own nets first: each is a few mm inside its block
+    for n in RCF_INNER + LB_INNER + MIC + daco + [n for n in SW_OUT if n != "A_MIC_DAC"]:
         tree(n, avoid=d_ways + protect + rcf_in, via_avoid=d_keep)
     # 4. the filter outputs into the receivers' "+" pin 3, from the outer end
     for n in RCF_OUT:
@@ -689,6 +855,7 @@ def route(ctx):
             grid.add_copper(ctx.result)
             say(f"  ACCESIO_SHELL: straight run {pts[0]}-{pts[-1]}")
     tree("ACCESIO_SHELL", (F, B))
+    drop_specks(ctx, ACCES)
     say(f"stage 8: {time.time() - t0:.0f} s, failed {sorted(ctx.failed)}")
     # the escape probe (stages 4, 6 and 7's): no later stage walled off
     from hardware.gen.route.stages.s04_barrier_parts import IntanLine

@@ -801,7 +801,7 @@ nothing about which items make it up. When a total is the evidence, list the ite
 and write a control that removes one stage's items and expects the total to fall by exactly
 that many.
 
-## Reserve a later net's way out, and check S-8 before a driver run (rev B three-sided, task 11 stage 08, 2026-12-21)
+## Reserve a later net's way out, and check S-8 before a driver run (rev B three-sided, task 11 stage 08, 2026-12-20)
 
 Stage 8 routes 86 nets through one dense block: three DACs, three switches, two filter ICs and
 twelve receivers. Most of its probes failed the same way. A net routed early walled the pad
@@ -904,3 +904,19 @@ is soldered by hand needs room for the iron beyond each pad, which no courtyard 
 The committed board must be written by the routing driver, also when it has no copper yet
 (`route_breakout.py build --through 0`). The generator with `--force` writes the same placement but not
 `routes/built.json`, and the driver then refuses every build as a hand edit.
+
+## Give parallel runs lanes, in the order they leave (rev B three-sided, task 11d stage 08, 2026-12-23)
+
+Six eye inputs had to run up to 79 mm within 1.6 mm of one return. A corridor round the return and a routing order did not
+do it: whichever nets went first spread over the corridor, and two or three of the six could not get in, whatever the order. It looked
+like a wall and was not one. **Before trying more orders, write down where each run joins the bundle and where it leaves,
+and give each a lane so that none crosses another.** One net that crosses in every order goes on the other layer. Then fix the lanes and
+let the engine make only the ends. Offsets start from the via, not the track: a lane 0.5 mm off a return is walled by that
+return's first via.
+
+**Measure the pair the rule names.** The old check read the 1 mm legs at the receivers and passed while the runs went
+their own ways. A check whose bound is met exactly, everywhere, at the first try deserves a look at what it measures.
+
+**After each stage, measure the short joins the later ones still owe.** A clean judge and an escape probe with no pad walled off
+both passed a board on which a 3 mm feedback joint had only an 84 mm way left on its layer. This was the second stage
+running to do it. Compare every close same-net pad pair before and after the stage.
