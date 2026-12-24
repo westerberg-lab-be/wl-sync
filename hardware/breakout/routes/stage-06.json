@@ -654,8 +654,8 @@
   "CAM_SYNC_EYE",
   "CAM_SYNC_EYE_BUF"
  ],
- "placement_sha256": "2c3070d3ef4bd2dee704db047a47be177af4e14ffb06a12a4f60ed4e091a1017",
- "rules_sha256": "e586dea10375d1af5f48888f8c7f49f87b37429c383e0ee040c78bf6396832c0",
+ "placement_sha256": "e480807bcdf1701333b6ca5ea5251c6f31ce906dcc38e752394d8a0b5e7ee2e8",
+ "rules_sha256": "ac204de83c21e160870ccdeb9f937ef4faa87d01075e40c88ab9294e6ca9f340",
  "stage": 6,
  "tracks": [
   {
