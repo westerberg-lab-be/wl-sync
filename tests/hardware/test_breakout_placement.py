@@ -808,12 +808,23 @@ def test_escape_check_refuses_rules_without_n13(built):
 
 def _rotate(text: str, ref: str, x: float, y: float, rot: int) -> str:
     """The board text with one footprint's own `(at ...)` rewritten to (x, y, rot). read_board
-    places the pads by the footprint's rotation, so the pads go with it."""
+    places the pads by the footprint's rotation, so the pads go with it; a pad's own angle is
+    absolute (kicad_pcb.py, constraint 6), so each turns by as much, or its shape would not."""
     prop = text.index(f'(property "Reference" "{ref}"')
     start = text.rindex("(footprint ", 0, prop)
+    end = text.find("(footprint ", prop)
+    end = len(text) if end < 0 else end
+    old = re.search(r"\(at [-\d.]+ [-\d.]+ ?([-\d.]*)\)", text[start:prop]).group(1)
+    turn = rot - float(old or 0)
     moved, n = re.subn(r"\(at [^)]*\)", f"(at {x} {y} {rot})", text[start:prop], count=1)
     assert n == 1
-    return text[:start] + moved + text[prop:]
+
+    def pad(m):
+        return f"{m.group(1)}{(float(m.group(2) or 0) + turn) % 360:g})"
+    pads = re.sub(r'(\(pad "[^"]*" [^()]*\(at [-\d.]+ [-\d.]+ ?)([-\d.]*)\)',
+                  lambda m: pad(m) if m.group(1).endswith(" ") else
+                  f"{m.group(1)} {turn % 360:g})", text[prop:end])
+    return text[:start] + moved + pads + text[end:]
 
 
 def _owner_mm(fps: dict, contract: dict, cap: str, owner: str) -> float:
@@ -1615,6 +1626,28 @@ def test_reward_timing_nodes_control(board_text, contract, ref, at, says):
     tall capacitor under the IO Board each fail check 15."""
     fails, _ = chk.run_checks(_move(board_text, ref, *at), contract)
     assert [f for f in fails if f.startswith("15:") and says in f], fails[:8]
+
+
+def test_reward_timing_nodes_are_measured_copper_to_copper(board_text, contract):
+    """The control for the pads' own size: C295 back where task 11d first put it, (111.4, 90.75, 0).
+    Its LIT2_RC pad was 5.53 mm from R380's button pad centre to centre, which passed, and
+    1.08 mm copper to copper. The same place leaves no room for an iron at either pad."""
+    t = _rotate(board_text, "C295", 111.4, 90.75, 0)
+    fps = {f.ref: f for f in chk.read_board(t)["footprints"]}
+    a = next(q for q in fps["C295"].pads if q.net == "LIT2_RC")
+    w = next(q for q in fps["R380"].pads if q.net == "RWD_BTN_COM")
+    assert math.dist((a.x, a.y), (w.x, w.y)) > chk.TIMER_CLEAR_MM
+    fails, _ = chk.run_checks(t, contract)
+    said = "15: LIT2_RC at C295.1 is 1.08 mm from the button wire at R380.2"
+    assert [f for f in fails if f.startswith(said)], fails[:8]
+    assert [f for f in fails if f.startswith("15: C295.2") and "iron" in f and "U71" in f], fails[:8]
+
+
+def test_the_hand_soldered_capacitor_can_be_reached(board_text):
+    """Ruling 193 (j): C295 is soldered by hand after reflow, so each pad's outer edge has
+    chk.IRON_MM clear to every other net's pad and to every courtyard."""
+    fps = {f.ref: f for f in chk.read_board(board_text)["footprints"]}
+    assert chk.iron_faults(fps) == []
 
 
 def test_the_dial_fits_the_pi_panel():

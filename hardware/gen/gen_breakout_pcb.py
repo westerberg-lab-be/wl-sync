@@ -970,6 +970,7 @@ class Placer:
         self.comps, self.pin_nets, self.dom = comps, pin_nets, domains
         self.at: dict[str, tuple[float, float, int]] = {}
         self.label_at: dict[str, tuple[float, float]] = {}
+        self.label_angle: dict[str, int] = {}       # 90 where a hand table turns a text; else 0
         self.pads: dict[str, dict[str, list]] = {}
         self.boxes: dict[str, tuple[float, float, float, float]] = {}
         self._cells: dict[tuple[int, int], list[tuple[tuple, str]]] = {}
@@ -1031,8 +1032,8 @@ class Placer:
             (box[2] + w / 2 + 0.3, cy), (box[0] - w / 2 - 0.3, cy),
         ]
 
-    def _label_ok(self, ref, pos) -> bool:
-        w, h = label_size(ref)
+    def _label_ok(self, ref, pos, turned: bool = False) -> bool:
+        w, h = label_size(ref)[::-1] if turned else label_size(ref)
         lb = (pos[0] - w / 2, pos[1] - h / 2, pos[0] + w / 2, pos[1] + h / 2)
         if not chk.box_in_box(lb, (0.5, 0.5, BOARD_W - 0.5, BOARD_H - 0.5)):
             return False
@@ -2299,7 +2300,7 @@ def build(net_path: Path = NET_PATH, contract_path: Path = CONTRACT_PATH):
         lib, mod = c["lib_id"].split(":", 1)
         b.place(lib, mod, ref, c["value"], x, y, rot=rot, pad_nets=pin_nets[ref],
                 layer="B.Cu" if ref in pl.back else "F.Cu",
-                ref_at=pl.label_at[ref], ref_angle=0, sch_path=c["path"],
+                ref_at=pl.label_at[ref], ref_angle=pl.label_angle.get(ref, 0), sch_path=c["path"],
                 sheetname=f"/{c['sheet']}/", sheetfile=c["sheetfile"], dnp=c["dnp"])
     # after the footprints, so that their seeded uuids are unchanged
     for _text, (tx, ty), size in PORT_LABELS:
@@ -2510,13 +2511,16 @@ def place_table(pl, what: str, table: dict, planned: dict, moved_texts: dict) ->
         pl._reserve(box, ref)
     texts = {r: v[3] for r, v in table.items()}
     texts.update({t: now for t, (_was, now) in moved_texts.items()})
-    for t, pos in texts.items():
-        w, h = label_size(t)
+    for t, (tx, ty, *turn) in texts.items():
+        pos = (tx, ty)
+        w, h = label_size(t)[::-1] if turn else label_size(t)
         lb = (pos[0] - w / 2, pos[1] - h / 2, pos[0] + w / 2, pos[1] + h / 2)
-        if not pl._label_ok(t, pos) or \
+        if not pl._label_ok(t, pos, bool(turn)) or \
                 not any(chk.box_in_box(lb, r) for r in ALLOWED[pl.dom["home"].get(t, "AGND")]):
             bad.append(f"{t}: its text at {pos} lands on {pl._hit(lb, 0.0, courtyard=False)}")
         pl.label_at[t] = pos
+        if turn:
+            pl.label_angle[t] = turn[0]
         pl._reserve(lb, t + " label")
     assert not bad, f"{what}: " + "; ".join(bad)
     return list(table)
@@ -2535,6 +2539,9 @@ def place_blocks(pl) -> list[str]:
 #   with two places fixed first: U126 beside C295, the film capacitor on its pin 11, which is
 #   too tall for the ground under the IO Board; and the corner north and east of U13 for the
 #   button inputs, so that the two wires from outside meet nothing else.
+#   C295 is soldered by hand (ruling 193 (j)), so it stands upright with clear board beyond each
+#   pad (check 15's iron_faults): U126 to its west, the button inputs 5 mm south.
+#   A text's place may carry a third number, 90: the text reads upward, between J7 and U13 or U69.
 #   Each timer's R, C, R stand in a row of three at its pins 1 to 3, in pin order, their
 #   oscillator pads in one line on the far side: nothing crosses.
 REWARD_PLANNED_AT: dict[str, tuple] = {
@@ -2562,18 +2569,19 @@ REWARD_BLOCK: dict[str, tuple] = {
     "D57": (90.25, 88.0, 0, (90.25, 85.6),
             {'1': 'LOCK2_CLR_N', '2': 'unconnected-(D57-K-Pad2)', '3': 'RWD_EN_OK'}),
     "R399": (90.0, 94.3, 0, (90.0, 95.8), {'1': 'RWD_LOCK2_Q', '2': 'MCU_LOCK'}),
-    # the second lit timer's RC at U126 pin 11: the bleed, the diode, the film capacitor (5.7 mm
-    # tall, so east of the IO Board), in that order along the node
-    "R386": (102.65, 87.4, 180, (102.65, 86.0), {'1': 'LIT2_RC', '2': 'DGND'}),
-    "D58": (102.65, 90.2, 0, (102.65, 92.6), {'1': 'LIT2_CHG', '2': 'LIT2_CHG', '3': 'LIT2_RC'}),
-    "C295": (111.4, 90.75, 0, (107.6, 86.05), {'1': 'LIT2_RC', '2': 'DGND'}),
-    "R385": (102.65, 84.6, 180, (102.65, 83.2), {'1': 'WIT_DARK2', '2': 'LIT2_CHG'}),
+    # the second lit timer's RC at U126 pin 11: the film capacitor (5.7 mm tall, so east of the IO
+    # Board), the bleed between it and U126, and north of C298 the diode and its resistor
+    "R386": (101.2, 86.58, 90, (102.0, 91.6), {'1': 'LIT2_RC', '2': 'DGND'}),
+    "D58": (100.15, 82.45, 270, (96.6, 83.5), {'1': 'LIT2_CHG', '2': 'LIT2_CHG', '3': 'LIT2_RC'}),
+    "C295": (106.25, 84.0, 90, (112.2, 78.6), {'1': 'LIT2_RC', '2': 'DGND'}),
+    "R385": (98.9, 79.5, 0, (99.1, 77.9), {'1': 'WIT_DARK2', '2': 'LIT2_CHG'}),
     # the button inputs, at U13 pins 1 and 13 (C29 and R24 held where they stood): each wire's pull-up and capacitor, the diode OR,
     # then the OR's load, its capacitor and the series resistor in a column toward pin 13
     "C29": (103.5, 101.5, 90, (103.5, 99.25), {'1': 'RWD_BTN', '2': 'DGND'}),
     "R24": (106.0, 100.25, 90, (106.0, 98.0), {'1': 'RWD_BTN', '2': 'DGND'}),
-    "R401": (100.85, 104.8, 270, (99.1, 97.6), {'1': 'RWD_BTN', '2': 'BTN_NO_IN'}),
-    "C292": (102.8, 96.0, 0, (102.75, 97.6), {'1': 'RWD_BTN_COM', '2': 'DGND'}),
+    "R401": (100.85, 104.8, 270, (100.95, 101.5, 90), {'1': 'RWD_BTN', '2': 'BTN_NO_IN'}),
+    # C292's button pad east, 5 mm of clear board from LIT2_RC at U126 pin 11 (check 15)
+    "C292": (102.8, 96.0, 180, (102.75, 97.6), {'1': 'RWD_BTN_COM', '2': 'DGND'}),
     "R380": (107.8, 96.0, 0, (109.25, 97.6), {'1': '+5V', '2': 'RWD_BTN_COM'}),
     "C293": (116.2, 95.9, 0, (112.7, 95.9), {'1': 'RWD_REM_COM', '2': 'DGND'}),
     "R381": (116.2, 97.8, 0, (112.9, 97.4), {'1': '+5V', '2': 'RWD_REM_COM'}),
@@ -2611,7 +2619,7 @@ REWARD_BLOCK: dict[str, tuple] = {
     # the budget counter, and its one-shot's RC at U69 pin 7
     "U125": (74.5, 113.3, 180, (68.9, 113.3), None),
     "C290": (71.5, 119.5, 0, (68.0, 119.5), {'1': '+5V', '2': 'DGND'}),
-    "R379": (100.85, 120.78, 270, (101.2, 114.1), {'1': '+5V', '2': 'BGT_RCEXT'}),
+    "R379": (100.85, 120.78, 270, (100.85, 117.45, 90), {'1': '+5V', '2': 'BGT_RCEXT'}),
     "C291": (100.85, 124.0, 270, (101.2, 126.5), {'1': 'BGT_RCEXT', '2': 'DGND'}),
     # the step timer, as the other two
     "U124": (74.5, 126.0, 0, (74.5, 131.2), None),
@@ -2648,7 +2656,7 @@ REWARD_BLOCK: dict[str, tuple] = {
     "SW2": (9.0, 196.0, 0, (12.8, 198.4),
             {'1': 'DOSE_1', '2': 'DOSE_2', '4': 'DOSE_4', 'C': 'DGND'}),
     "TP25": (95.5, 81.0, 0, (95.5, 78.8), {'1': 'SEQ_DONE'}),
-    "TP26": (100.5, 81.0, 0, (100.5, 78.8), {'1': 'BGT_LEFT'}),
+    "TP26": (95.5, 76.5, 0, (95.5, 74.3), {'1': 'BGT_LEFT'}),
     # the three timing capacitors that grew from 0603 to 0805 (ruling 192 (i)): each as near
     # its 0603's place as the larger courtyard lets it; and two of U69's parts, held where
     # they stood, which pass 3 re-flows now that C163 and R238 are gone

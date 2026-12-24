@@ -680,7 +680,7 @@ instead, it spans 13.15 mm below to 0.85 mm above. The coupon settles which.
 | **Rack** | y = 0, x increasing | `J13`, `J15`, `J17`, `J5` (`DGND`) · `J3` (B, `DGND`) · `J45` (B, NI) · `J59` (`DGND`/`AGND` shells) · `J46`, `J50`, `J43` (`INTAN`) | NI LED window; `D47`'s sight hole in the Intan plate | 3.0 |
 | **Rack-end** | x = 320.0, y increasing from the rack corner | `J36` (B) · `J58` · `J2` (B) · `J19` (`AGND`, `J19` on `ACCESIO_AGND`) | M12 inlet and ground post above `J2`; `AGND` LED window | 3.0 |
 | **Booth** | y = 240, x increasing | 11 ST (`U94`, `U95`, `U100`, `U96`, `U97`, `U101`, `U92`, `U93`, `U85`, `U113`, `U114`) · 4 Versatile Link (`U109`, `U110` \| `U111`, `U112`) | blank from x 229.5 | **2.5** (ruling 169 (f)) |
-| **Pi** | x = 0, y increasing | none | the IO Board's ports (bracketed, §6.5); the `DGND` LED window; the Pi power button (PV2F240NNM01); `J4` (PV6F240SS) | 3.0 |
+| **Pi** | x = 0, y increasing | none | the IO Board's ports (bracketed, §6.5); the `DGND` LED window; the Pi power button (PV2F240NNM01); `J4` (CIT `CH1NASS`, the user, 2026-12-23) | 3.0 |
 
 The camera-PC bodies, from `netlist-contract.json` (pad 1 = port A, the upper hole; pad 3 =
 port B, the lower, per R11):

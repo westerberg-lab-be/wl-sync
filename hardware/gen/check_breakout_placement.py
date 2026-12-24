@@ -615,7 +615,8 @@ def k19_misses(fps: dict, contract: dict) -> list[tuple]:
 # Check 15 (task 11d, ruling 194): the reward sequencer's timing nodes. A pulse coupled into one
 # moves a dose, so each is short (its pads within TIMER_NODE_MM of each other) and stands off
 # the button's wires from the panel and the remote, which bring in whatever they pick up (every
-# pad TIMER_CLEAR_MM from every pad on them). Both bounds are [engineering judgment], a little
+# pad TIMER_CLEAR_MM from every pad on them, copper to copper: C295's pads are 7.4 mm long, and
+# centre to centre hid 4.5 mm of that). Both bounds are [engineering judgment], a little
 # over what the placement holds. C295, LIT2_RC's film capacitor, is 5.7 mm tall and stands clear
 # of the IO Board, whose own underside parts nobody has measured there.
 TIMER_NODES = ("LIT_RTC", "LIT_CTC", "LIT_RS", "LIT_OSC", "STEP_RTC", "STEP_CTC", "STEP_RS",
@@ -625,6 +626,46 @@ TIMER_NODE_MM = 8.0
 TIMER_WIRES = ("RWD_BTN", "RWD_BTN_COM", "RWD_REM_COM")
 TIMER_CLEAR_MM = 5.0
 TALL_PARTS = ("C295",)
+# The parts soldered by hand after reflow (ruling 193 (j)): an iron comes to a pad from its outer
+# edge, the one away from the part's middle, and needs this much clear there.
+HAND_SOLDERED = ("C295",)
+IRON_MM = 2.0
+
+
+def _pad_box(q) -> tuple[float, float, float, float]:
+    return (q.x - q.hx, q.y - q.hy, q.x + q.hx, q.y + q.hy)
+
+
+def _box_gap(a, b) -> float:
+    """The distance between two boxes' edges; 0 where they touch or overlap."""
+    return math.hypot(max(a[0] - b[2], b[0] - a[2], 0.0), max(a[1] - b[3], b[1] - a[3], 0.0))
+
+
+def iron_faults(fps: dict) -> list[str]:
+    """Each HAND_SOLDERED part's pad whose outer edge is under IRON_MM from another part's pad on
+    another net or from another part's courtyard."""
+    out = []
+    for r in HAND_SOLDERED:
+        if r not in fps:
+            out.append(f"{r}, soldered by hand, is not on the board")
+            continue
+        f = fps[r]
+        for q in f.pads:
+            x0, y0, x1, y1 = _pad_box(q)
+            if abs(q.x - f.x) > abs(q.y - f.y):
+                x0 = x1 = x1 if q.x > f.x else x0
+            else:
+                y0 = y1 = y1 if q.y > f.y else y0
+            edge = (x0, y0, x1, y1)
+            near = [(_box_gap(edge, _pad_box(p)), f"{o}.{p.num}") for o, g in fps.items() if o != r
+                    for p in g.pads if p.net != q.net]
+            near += [(_box_gap(edge, g.crtyd), f"{o}'s courtyard") for o, g in fps.items()
+                     if o != r and g.crtyd]
+            d, what = min(near)
+            if d < IRON_MM - 1e-9:
+                out.append(f"{r}.{q.num}, soldered by hand, has {d:.2f} mm for an iron, to {what}, "
+                           f"under {IRON_MM} mm")
+    return out
 
 
 def timer_node_faults(fps: dict) -> list[str]:
@@ -634,7 +675,7 @@ def timer_node_faults(fps: dict) -> list[str]:
     for r, f in fps.items():
         for q in f.pads:
             if q.net in TIMER_NODES or q.net in TIMER_WIRES:
-                on.setdefault(q.net, []).append((r, q.num, q.x, q.y))
+                on.setdefault(q.net, []).append((r, q.num, q.x, q.y, _pad_box(q)))
     wires = [p for n in TIMER_WIRES for p in on.get(n, [])]
     out = []
     for net in TIMER_NODES:
@@ -642,11 +683,11 @@ def timer_node_faults(fps: dict) -> list[str]:
         if len(pads) < 2:
             out.append(f"{net} has {len(pads)} pads on the board")
             continue
-        span = max(math.dist(a[2:], b[2:]) for a in pads for b in pads)
+        span = max(math.dist(a[2:4], b[2:4]) for a in pads for b in pads)
         if span > TIMER_NODE_MM + 1e-9:
             out.append(f"{net}, a timing node, spans {span:.2f} mm, over {TIMER_NODE_MM} mm")
         if wires:
-            d, a, w = min((math.dist(a[2:], w[2:]), a, w) for a in pads for w in wires)
+            d, a, w = min((_box_gap(a[4], w[4]), a, w) for a in pads for w in wires)
             if d < TIMER_CLEAR_MM - 1e-9:
                 out.append(f"{net} at {a[0]}.{a[1]} is {d:.2f} mm from the button wire at "
                            f"{w[0]}.{w[1]}, under {TIMER_CLEAR_MM} mm")
@@ -2070,7 +2111,7 @@ def run_checks(pcb_text: str, contract: dict,
                      if pin else f"14: K-19: {r} has no op-amp output on its nets")
 
     # -- 15 (task 11d): the reward sequencer's timing nodes, and the tall capacitor --------
-    fails += [f"15: {x} (ruling 194)" for x in timer_node_faults(by_ref)]
+    fails += [f"15: {x} (ruling 194)" for x in timer_node_faults(by_ref) + iron_faults(by_ref)]
 
     # -- 10. ruling 181 (l): every IC-owned capacitor on a rail near its owner -------------
     if owners is None:

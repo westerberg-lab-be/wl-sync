@@ -897,6 +897,10 @@ with the last board's, not only the parts the change names,** and hold by table 
 A new check earns its place on its first run: check 15 (timing nodes off the button's wires) failed the first complete
 layout, where the second lit timer's bleed resistor stood 3 mm from the button's capacitor. By eye it had looked fine.
 
+**Measure a clearance copper to copper, not pad centre to pad centre.** The same check first passed a film capacitor whose
+7.4 mm pad stood 1.08 mm from the button's wire, because the centres were 5.5 mm apart. A review found it. And a part that
+is soldered by hand needs room for the iron beyond each pad, which no courtyard says: that is a check of its own.
+
 The committed board must be written by the routing driver, also when it has no copper yet
 (`route_breakout.py build --through 0`). The generator with `--force` writes the same placement but not
 `routes/built.json`, and the driver then refuses every build as a hand edit.
