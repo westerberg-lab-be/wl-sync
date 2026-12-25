@@ -34,17 +34,24 @@ read from check_breakout_placement.py: board 320 x 240; the AGND/DGND split at x
 corridor y 74 to 126 at NT1 (232, 82); the NI island x 145 to 213 and y 0 to 90; the Intan
 island x 232 to 286.5 and y 0 to 70; AGND x > 232 below the Intan island and x > 286.5 beside
 it; DGND the rest.
+
+Task 11e (2026-12-25). A part placed since task 10 stood where a control's track was planted, and
+the driver stopped at it, so 118 tests had no board. Planted copper now starts from a part's pads
+or asks spot() for open board; the driver names the pad a track or via lands on; and a case whose
+board cannot be made fails alone. A control's evidence must be missing from its base's evidence.
 """
 from __future__ import annotations
 
 import atexit
 import hashlib
 import json
+import math
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -145,6 +152,71 @@ def rule_area(zname, x0, y0, x1, y1):   # a keep-out on every copper layer
     for x, y in [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]:
         o.Append(F(x), F(y))
     z.SetZoneName(zname); b.Add(z)
+def fp_xy(ref):
+    p = b.FindFootprintByReference(ref).GetPosition()
+    return pcbnew.ToMM(p.x), pcbnew.ToMM(p.y)
+def blank_xy(ref):   # the leftmost pad with no number: a connector's post
+    return min((pcbnew.ToMM(p.GetPosition().x), pcbnew.ToMM(p.GetPosition().y))
+               for p in b.FindFootprintByReference(ref).Pads() if not p.GetNumber())
+PADS = None
+def _pads():
+    """(footprint, pad, bounding box) of every pad; each case starts afresh (DRIVER)."""
+    global PADS
+    if PADS is None:
+        PADS = [(f.GetReference(), p, p.GetBoundingBox()) for f in b.GetFootprints()
+                for p in f.Pads()]
+    return PADS
+def _on(p, layer):   # does the pad stand in the way on this layer ("all": on any)?
+    return layer == "all" or p.IsOnLayer(LAYER[layer]) or p.GetDrillSizeX() > 0
+def spot(w, h, region, layer="F.Cu", clear=0.5):
+    """The top left corner (x, y) of the first free box of w x h mm in a region of the
+    placement check, on a 1 mm grid from the region's back left corner: `clear` mm from every
+    pad and hole on the layer and from the copper this case has already added, outside every
+    keep-out for tracks, and 1.5 mm inside the region. No box: it says so."""
+    lids = list(LAYER.values()) if layer == "all" else [LAYER[layer]]
+    boxes = [q for _r, p, q in _pads() if _on(p, layer)]
+    boxes += [t.GetBoundingBox() for t, _n in ADDED
+              if layer == "all" or t.IsOnLayer(LAYER[layer])]
+    boxes = [tuple(map(pcbnew.ToMM, (q.GetLeft(), q.GetTop(), q.GetRight(), q.GetBottom())))
+             for q in boxes]
+    areas = [z.Outline() for z in b.Zones() if z.GetIsRuleArea() and z.GetDoNotAllowTracks()
+             and any(z.GetLayerSet().Contains(l) for l in lids)]
+    for x0, y0, x1, y1 in REGIONS[region]:
+        for j in range(int(y1 - y0 - 3 - h) + 1):
+            for i in range(int(x1 - x0 - 3 - w) + 1):
+                x, y = x0 + 1.5 + i, y0 + 1.5 + j
+                a = (x - clear, y - clear, x + w + clear, y + h + clear)
+                if any(a[0] < q[2] and q[0] < a[2] and a[1] < q[3] and q[1] < a[3] for q in boxes):
+                    continue
+                box = pcbnew.SHAPE_POLY_SET(); box.NewOutline()
+                for px, py in ((a[0], a[1]), (a[2], a[1]), (a[2], a[3]), (a[0], a[3])):
+                    box.Append(F(px), F(py))
+                if any(_meet(box, o) for o in areas):
+                    continue
+                return x, y
+    raise AssertionError(f"no free spot of {w} x {h} mm, {clear} mm clear, on {layer} in {region}")
+def _meet(p, q):
+    c = pcbnew.SHAPE_POLY_SET(p); c.BooleanIntersection(q)
+    return c.Area() > 0
+def may_touch(*names):   # the pads ("J2.61", "H1.") a control lands on on purpose
+    MAY_TOUCH.update(names)
+def landings():
+    """Every added track and via that touches a pad or hole of another net, but for those the
+    case declares: such copper tests something else, or nothing."""
+    out = []
+    for item, name in ADDED:
+        bb = item.GetBoundingBox()
+        for ref, p, q in _pads():
+            tag = f"{ref}.{p.GetNumber()}"
+            if p.GetNetname() == name or tag in MAY_TOUCH or "*" in MAY_TOUCH \
+                    or not bb.Intersects(p.GetBoundingBox()):
+                continue
+            for lname, l in LAYER.items():
+                if item.IsOnLayer(l) and _on(p, lname) and \
+                        item.GetEffectiveShape(l).Collide(p.GetEffectiveShape(l), 0):
+                    out.append(f"{name} on {lname} lands on {tag} ({p.GetNetname() or 'no net'})")
+                    break
+    return out
 def strip_all():   # every pad netless: a region copy with nothing listed, clean on every gate
     for f in b.GetFootprints():
         for p in f.Pads():
@@ -215,37 +287,59 @@ def via_beside_pads(refs_pins, web=0.25):
 
 # the straddlers' lines, for via_beside_pads (rev B fiber: the NI straddlers' island is east)
 PRELUDE += f"STRADDLER_LINE = {dict(cbp.STRADDLER_LINE)!r}\n"
+# the placement check's regions, for spot()
+PRELUDE += f"REGIONS = {dict(cbp.REGIONS)!r}\n"
 
 DRIVER = PRELUDE + r'''
 cases = json.loads(open(sys.argv[2]).read())
+FAILED = {}                        # board -> why it could not be made
 for dst, code in cases:
     b = pcbnew.LoadBoard(sys.argv[1])
-    ADDED, EDIT = [], []
-    exec(code)
-    # pcbnew gives a track the net of a foreign pad it lands on; a control that did so
-    # would test something else, so refuse it
-    b.BuildConnectivity()
-    for item, name in ADDED:
-        assert item.GetNetname() == name, (dst, name, item.GetNetname(), code[:80])
-    pcbnew.SaveBoard(dst, b)
-    if EDIT:                       # a change to the file itself: (text, text, how many)
-        s = open(dst).read()
-        for old, new, n in EDIT:
-            assert old in s, old
-            s = s.replace(old, new, n)
-        open(dst, "w").write(s)
+    ADDED, EDIT, MAY_TOUCH, PADS, SMD_CU = [], [], set(), None, None
+    try:
+        exec(code)
+        PADS = None                # a case may have moved a part
+        hit = landings()
+        assert not hit, "; ".join(hit)
+        # pcbnew gives a track the net of a foreign pad it lands on; a control that did so
+        # would test something else, so refuse it
+        b.BuildConnectivity()
+        for item, name in ADDED:
+            assert item.GetNetname() == name, (name, item.GetNetname())
+        pcbnew.SaveBoard(dst, b)
+        if EDIT:                   # a change to the file itself: (text, text, how many)
+            s = open(dst).read()
+            for old, new, n in EDIT:
+                assert old in s, old
+                s = s.replace(old, new, n)
+            open(dst, "w").write(s)
+    except Exception as e:         # this case only: the others' boards are still made
+        FAILED[dst] = f"{type(e).__name__}: {e}"
+open(sys.argv[3], "w").write(json.dumps(FAILED))
 '''
 
+
+def say(text: str) -> re.Pattern:
+    """A control's evidence whose numbers follow the board: each # stands for one number."""
+    return re.compile(r"-?\d+(?:\.\d+)?".join(map(re.escape, text.split("#"))))
+
+
+def cites(evidence, text: str) -> bool:
+    return bool(evidence.search(text)) if isinstance(evidence, re.Pattern) else evidence in text
+
+
 # ---- bases -------------------------------------------------------------------------------
-# Rev B fiber (task 10): every scratch track, via and pour below is placed on the fiber board's
-# placed board, clear of every other net's pad (checked against the board when written), and in
-# the domain its case needs: the NI island x 145 to 213 and y 0 to 90, the Intan island x 232
-# to 286.5 and y 0 to 70, AGND x > 232 below it and x > 286.5 beside it, DGND the rest.
-TRIVIAL = "track('RWD_BTN', 'F.Cu', [(28, 28), (31, 28)])"   # makes the copy differ
+# Task 11e: a planted fault that needs only open board asks spot() for it, and one that belongs
+# to a part starts from the part's own pads, so both follow a placement that changes. What
+# belongs to a line (the split, the islands' sides) or to a plane keeps its coordinates. The
+# driver refuses any track or via that lands on a pad of another net, by the pad's name, unless
+# the case says may_touch(); such a case fails alone.
+TRIVIAL = ("tx, ty = spot(3, 0, 'DGND');"
+           "track('RWD_BTN', 'F.Cu', [(tx, ty), (tx + 3, ty)])")   # makes the copy differ
 # two G-11 nets across x = 232 inside the corridor (y 74 to 126), 2 mm apart, south of NT1
 G10 = ("track('PD1_COMP_PFI', 'F.Cu', [(230, 86), (234, 86)]);"
        "track('I2C_SCL', 'F.Cu', [(230, 88), (234, 88)])")
-BC_DGND = "track('BARCODE_BUF', 'B.Cu', [(100, 60), (105, 60)])"
+BC = "x, y = spot(5, 0, '{}', 'B.Cu'); track('BARCODE_BUF', 'B.Cu', [(x, y), (x + 5, y)])"
 # U80 (DAC_FAULT's and DAC_RST_N's package, PACKAGE_CROSSINGS) stands at y = 147 on the split:
 # a B.Cu crossing 4 mm south of its centre is within the package's 5 mm
 G10_AT_U80 = ";track('{net}', 'B.Cu', [(230, 151), (234, 151)])"
@@ -256,48 +350,52 @@ G10_PKG = G10 + G10_AT_U80.format(net="DAC_FAULT")
 G10_THREE = G10 + "".join(f";track('DAC_FAULT', 'B.Cu', [(230, {y + 4}), (234, {y + 4})])"
                           f";track('DAC_RST_N', 'B.Cu', [(230, {y - 4}), (234, {y - 4})])"
                           for y in (147, 160, 173))
-BNI = "track('BARCODE_NI', 'F.Cu', [(160, 40), (165, 40)])"
-BINTAN = "track('BARCODE_INTAN', 'F.Cu', [(266, 20), (270, 20)])"
+BNI = "nx, ny = spot(5, 0, 'NI'); track('BARCODE_NI', 'F.Cu', [(nx, ny), (nx + 5, ny)])"
+BNI_OUT = "x, y = spot(5, 0, 'DGND'); track('BARCODE_NI', 'F.Cu', [(x, y), (x + 5, y)])"
+# K-4 asks 2.5 mm of the Intan barcode to the INA105s' and INTAN_AO*'s pads: 4 x 7 mm, 3 clear
+BINTAN = ("bx, by = spot(4, 7, 'INTAN', clear=3.0);"
+          "track('BARCODE_INTAN', 'F.Cu', [(bx, by), (bx + 4, by)])")
 G1 = "zone('AGND', 'In1.Cu', 300, 100, 310, 110); zone('DGND', 'In2.Cu', 190, 95, 200, 105)"
-H1 = "track('DGND', 'F.Cu', [(80.5, 27.5), (82.5, 27.5)])"   # H1's hole: (77, 27.5), 2.7 mm
+H1 = "hx, hy = fp_xy('H1'); track('DGND', 'F.Cu', [(hx + {}, hy), (hx + 5.5, hy)])"   # 2.7 mm hole
 FANF = "zone('FAN_RTN', 'F.Cu', 100, 40, 110, 50)"
-# J56's pad 1 (216, 98) to NT3's (222.5, 87), up x = 216 and along y = 87; the cut leaves a
-# gap in the x = 216 leg
-CHASSIS = "track('CHASSIS_GND', 'F.Cu', [(216, 98), (216, 87), (222.5, 87)])"
-CHASSIS_CUT = ("track('CHASSIS_GND', 'F.Cu', [(216, 98), (216, 92)]);"
-               "track('CHASSIS_GND', 'F.Cu', [(216, 90), (216, 87), (222.5, 87)])")
-G16 = "x, y = pad_xy('J2', '62'); track('AGND', 'F.Cu', [(x, y), (x, y - 2.0)])"
-POUR_ZONE = "zone('{net}', 'F.Cu', 270, 110, 275, 115)"
+# J56's pad 1 to NT3's, up J56's column and along NT3's row; the cut leaves a gap in the column
+CHASSIS_AT = "a, c = pad_xy('J56', '1'), pad_xy('NT3', '1');"
+CHASSIS = CHASSIS_AT + "track('CHASSIS_GND', 'F.Cu', [a, (a[0], c[1]), c])"
+CHASSIS_CUT = (CHASSIS_AT + "track('CHASSIS_GND', 'F.Cu', [a, (a[0], a[1] - 6)]);"
+               "track('CHASSIS_GND', 'F.Cu', [(a[0], a[1] - 8), (a[0], c[1]), c])")
+G16 = "x, y = pad_xy('J2', '62'); track('AGND', 'F.Cu', [(x, y), (x, y - 1.0)])"   # 60 is 2.54 mm off
+POUR_ZONE = "x, y = spot(5, 5, 'AGND'); zone('{net}', 'F.Cu', x, y, x + 5, y + 5)"
 
 
-def routed(net, y):   # a protected net with a little copper of its own, so G-17 to G-20 apply
-    return f"track('{net}', 'F.Cu', [(262, {y}), (265, {y})])"
+def routed(net):   # a protected net with a little copper of its own, so G-17 to G-20 apply
+    return f"x, y = spot(3, 0, 'AGND'); track('{net}', 'F.Cu', [(x, y), (x + 3, y)])"
+
+
 S7 = "zone('NI_GND', 'In1.Cu', 160, 50, 170, 60)"
-# J5's left post-mount pad is at (62.62, 5.56), 3.5 mm wide: 2.52 mm from its centre clears
-# it by 0.645 mm, 1.92 mm by 0.045
-X6 = "track('RWD_BTN', 'F.Cu', [(60.1, 4.0), (60.1, 8.0)])"
+# J5's left post-mount pad, 3.5 mm wide: a track 2.52 mm from its centre clears it by 0.645 mm,
+# one 1.92 mm from it by 0.045
+X6 = "jx, jy = blank_xy('J5'); track('RWD_BTN', 'F.Cu', [(jx - {0}, jy - 1.56), (jx - {0}, jy + 2.44)])"
 P5 = "track('U3_FB', 'F.Cu', [pad_xy('C13', '1'), pad_xy('U3', '2')], 0.2)"
 P8 = "track('U63_VIN', 'F.Cu', [pad_xy('L1', '2'), pad_xy('U63', '2')], 0.5)"
 # P-5/no-via (R6 fix round 1; task 10 fix round 3, ruling 181 (l): C15, the 100 nF, now has
-# the place over U3's pin 1 and C14, the 10 uF, the place north of it): C15.1 ((247.4, 59.405))
-# to U3.1 (249.525, 59.93), straight on F.Cu; and the same join through two vias west of C15
-# and a B.Cu leg under it (the vias clear every SMD pad by 0.2 mm)
+# the place over U3's pin 1 and C14, the 10 uF, the place north of it): C15.1 to U3.1,
+# straight on F.Cu; and the same join through two vias west of C15 and a B.Cu leg under it (the
+# vias clear every SMD pad by 0.2 mm)
 P5_OUT = "track('ISO_P12', 'F.Cu', [pad_xy('C15', '1'), pad_xy('U3', '1')], 0.5)"
-P5_OUT_VIA = ("track('ISO_P12', 'F.Cu', [pad_xy('C15', '1'), (245.2, 59.405)], 0.5);"
-              "via('ISO_P12', 245.2, 59.405);"
-              "track('ISO_P12', 'B.Cu', [(245.2, 59.405), (248.6, 58.75)], 0.5);"
-              "via('ISO_P12', 248.6, 58.75);"
-              "track('ISO_P12', 'F.Cu', [(248.6, 58.75), pad_xy('U3', '1')], 0.5)")
-# R7 fix round 1 (N-2 of R6's re-review), as swapped: C14.1 (247.4, 56.01), the other output
-# capacitor, north of C15, to C15.1 on F.Cu round the two capacitors' INTAN_GND pads by
-# x = 246.0; and the same join through a B.Cu hop, its vias clear of every SMD pad by N-16's 0.2
-P5_C15 = ("track('ISO_P12', 'F.Cu', [pad_xy('C14', '1'), (246.0, 56.01), (246.0, 59.405),"
-          " pad_xy('C15', '1')], 0.5)")
-P5_C15_VIA = ("track('ISO_P12', 'F.Cu', [pad_xy('C14', '1'), (245.2, 56.01)], 0.5);"
-              "via('ISO_P12', 245.2, 56.01);"
-              "track('ISO_P12', 'B.Cu', [(245.2, 56.01), (245.2, 59.405)], 0.5);"
-              "via('ISO_P12', 245.2, 59.405);"
-              "track('ISO_P12', 'F.Cu', [(245.2, 59.405), pad_xy('C15', '1')], 0.5)")
+P5_OUT_VIA = ("c, u = pad_xy('C15', '1'), pad_xy('U3', '1');"
+              "v, w = (c[0] - 2.2, c[1]), (u[0] - 0.925, u[1] - 1.18);"
+              "track('ISO_P12', 'F.Cu', [c, v], 0.5); via('ISO_P12', *v);"
+              "track('ISO_P12', 'B.Cu', [v, w], 0.5); via('ISO_P12', *w);"
+              "track('ISO_P12', 'F.Cu', [w, u], 0.5)")
+# R7 fix round 1 (N-2 of R6's re-review), as swapped: C14.1, the other output capacitor, north
+# of C15, to C15.1 on F.Cu round the two capacitors' INTAN_GND pads by 1.4 mm; and the same
+# join through a B.Cu hop, its vias clear of every SMD pad by N-16's 0.2
+P5_C15_AT = "c, e = pad_xy('C15', '1'), pad_xy('C14', '1');"
+P5_C15 = (P5_C15_AT + "track('ISO_P12', 'F.Cu', [e, (e[0] - 1.4, e[1]), (e[0] - 1.4, c[1]), c], 0.5)")
+P5_C15_VIA = (P5_C15_AT + "v, w = (e[0] - 2.2, e[1]), (e[0] - 2.2, c[1]);"
+              "track('ISO_P12', 'F.Cu', [e, v], 0.5); via('ISO_P12', *v);"
+              "track('ISO_P12', 'B.Cu', [v, w], 0.5); via('ISO_P12', *w);"
+              "track('ISO_P12', 'F.Cu', [w, c], 0.5)")
 # the NI island's planes, 1 mm inside its region (145, 0, 213, 90), and every NI bypass
 # capacitor and optocoupler supply pin joined to them by a via beside it
 NI_VIAS = ("via_beside_pads([(f'C{n}', p) for n in range(121, 135) for p in ('1', '2')]"
@@ -319,63 +417,72 @@ N4_ONE = ("zone('NI_GND', 'In1.Cu', 146, 1, 212, 89);"
           "x, y = pad_xy('J45', '8'); track('NI_5V', 'F.Cu', [(x, y), (x, y - 2.0)], 0.6)")
 
 
-# +5V leaves Q10's source, pin 3 (223.72, 99.46; ruling 161 (l), D3's replacement), north to a
-# via at (223.72, 97.0), between C5 (DGND, west), R342 and F6 (north) and Q10's gate (east)
-P5_VIA = (223.72, 97.0)
+# +5V leaves Q10's source, pin 3 (ruling 161 (l), D3's replacement), north to a via 2.46 mm off,
+# between C5 (DGND, west), R342 and F6 (north) and Q10's gate (east)
+Q10_AT = "q = pad_xy('Q10', '3'); v = (q[0], q[1] - 2.46);"
 
 
 def n1(w):
-    return (f"track('+5V', 'F.Cu', [pad_xy('Q10', '3'), {P5_VIA}], {w});"
-            f"via('+5V', *{P5_VIA}); zone('+5V', 'In4.Cu', 219.6, 95.5, 227.6, 99.5)")
+    return (Q10_AT + f"track('+5V', 'F.Cu', [q, v], {w}); via('+5V', *v);"
+            "zone('+5V', 'In4.Cu', v[0] - 4.1, v[1] - 1.5, v[0] + 3.9, v[1] + 2.5)")
 
 
-# D2 pad 2 (255.5, 90.0) to a via between C4 and TP2, and -12V's plane round it
+# D2 pad 2 to a via between C4 and TP2, and -12V's plane round it
 def n2(w):
-    return (f"track('-12V', 'F.Cu', [pad_xy('D2', '2'), (258.0, 91.5)], {w});"
-            "via('-12V', 258.0, 91.5); zone('-12V', 'In4.Cu', 256, 90.5, 262, 96.5)")
+    return ("d = pad_xy('D2', '2'); v = (d[0] + 2.5, d[1] + 1.5);"
+            f"track('-12V', 'F.Cu', [d, v], {w}); via('-12V', *v);"
+            "zone('-12V', 'In4.Cu', v[0] - 2, v[1] - 1, v[0] + 4, v[1] + 5)")
 
 
 def rv_n1(w):   # the reviewer's n1 (j1-review/mutate.py), with the track width varied
-    return ("zone('+5V', 'F.Cu', 222.9, 96.4, 224.5, 100.6);"
-            f"track('+5V', 'F.Cu', [(223.72, 97.1), (231.0, 97.1)], {w});"
-            "via('+5V', 231.0, 97.1); zone('+5V', 'In4.Cu', 226.0, 93.0, 231.6, 101.0)")
+    return (Q10_AT + "y = v[1] + 0.1; e = (v[0] + 7.28, y);"
+            "zone('+5V', 'F.Cu', v[0] - 0.8, v[1] - 0.6, v[0] + 0.8, v[1] + 3.6);"
+            f"track('+5V', 'F.Cu', [(v[0], y), e], {w}); via('+5V', *e);"
+            "zone('+5V', 'In4.Cu', e[0] - 5, e[1] - 4.1, e[0] + 0.6, e[1] + 3.9)")
 
 
-# N-10's paths to R122 pad 1 (138.575, 71.56): up from Q10 to its via, along B.Cu down x =
-# 223.72 and west by y = 103.25 (south of J56's pad and through TP3, +5V's own), up x = 137 in
-# the DGND strip west of the NI island to a via beside R124, then a stub into R122's pad
-N10_B = "[(223.72, 103.25), (137.0, 103.25), (137.0, 74.5)]"
-N10_STUB = "x, y = pad_xy('R122', '1'); track('+5V', 'F.Cu', [(137.0, 74.5), (137.0, y), (x, y)], 0.5)"
+# N-10's paths to R122 pad 1: up from Q10 to its via, along B.Cu down Q10's column and west by
+# TP3's row (south of J56's pad and through TP3, +5V's own), up the DGND strip west of the NI
+# island to a via beside R124, then a stub into R122's pad
+N10_AT = Q10_AT + ("r = pad_xy('R122', '1'); lane = pad_xy('TP3', '1')[1];"
+                   "far = (r[0] - 1.575, r[1] + 2.94);")
+# the stub runs down the far via's column, west of the LED resistors' (R126, R124, R122, each
+# pad 1 on +5V), to R122 pad 1's row, and east into that pad alone
+N10_STUB = "track('+5V', 'F.Cu', [far, (far[0], r[1]), r], 0.5)"
 
 
-def rv_n10(y0, y1):   # the reviewer's n10, with the strip's width varied
-    return (f"track('+5V', 'F.Cu', [pad_xy('Q10', '3'), {P5_VIA}], 1.0); via('+5V', *{P5_VIA});"
-            f"track('+5V', 'B.Cu', [{P5_VIA}, (223.72, 103.25)], 2.0);"
-            f"zone('+5V', 'B.Cu', 137.5, {y0}, 224.7, {y1});"
-            "track('+5V', 'B.Cu', [(138.0, 103.25), (137.0, 103.25), (137.0, 74.5)], 2.0);"
-            "via('+5V', 137.0, 74.5);" + N10_STUB)
+def rv_n10(half):   # the reviewer's n10, with the strip's half width varied
+    return (N10_AT + "track('+5V', 'F.Cu', [q, v], 1.0); via('+5V', *v);"
+            "track('+5V', 'B.Cu', [v, (v[0], lane)], 2.0);"
+            f"zone('+5V', 'B.Cu', far[0] + 0.5, lane - {half}, v[0] + 0.98, lane + {half});"
+            "track('+5V', 'B.Cu', [(far[0] + 1, lane), (far[0], lane), far], 2.0);"
+            "via('+5V', *far);" + N10_STUB)
 
 
 def n10_tracks(w):
-    return (f"track('+5V', 'F.Cu', [pad_xy('Q10', '3'), {P5_VIA}], 2.0); via('+5V', *{P5_VIA});"
-            f"track('+5V', 'B.Cu', [{P5_VIA}] + {N10_B}, {w}); via('+5V', 137.0, 74.5);"
-            # the stub runs down x = 137, west of the LED resistors' column (R126, R124, R122,
-            # each pad 1 on +5V), to R122 pad 1's row, and east into that pad alone
-            + N10_STUB)
+    return (N10_AT + "track('+5V', 'F.Cu', [q, v], 2.0); via('+5V', *v);"
+            f"track('+5V', 'B.Cu', [v, (v[0], lane), (far[0], lane), far], {w});"
+            "via('+5V', *far);" + N10_STUB)
 
 
-# B-13: C162 pad 1 (229.925, 37.6) and U63 pad 1 (226.92, 30.25), both on the DGND side of
-# the Intan line (x = 232); a pad's outer end is its end away from the line, its west end
-def rv_b13(x):   # the reviewer's b13, with where the track starts in C162 pad 1 varied
-    return f"track('DGND', 'F.Cu', [({x}, 37.6), (227.1, 32.0), (226.92, 30.25)], 0.25)"
+# B-13: C162 pad 1 and U63 pad 1, both on the DGND side of the Intan line (x = 232); a pad's
+# outer end is its end away from the line, its west end
+B13_AT = "c, u = pad_xy('C162', '1'), pad_xy('U63', '1');"
 
 
-B13_DIRECT = "track('DGND', 'F.Cu', [(229.6, 37.6), (226.92, 33.0), (226.92, 30.25)], 0.25)"
-B13_DETOUR = ("track('DGND', 'F.Cu', [(229.6, 37.6), (228.0, 36.5), (223.0, 36.5),"
-              " (223.0, 33.0), (226.92, 31.0)], 0.25)")
-# U56 pad 2 (142.525, 72.825) on the DGND side of the NI side line (x = 145): its outer end is
-# at x = 141.55
-B13A = "track('EVT_D0_BUF', 'F.Cu', [({x}, 72.825), (139.5, 72.825)])"
+def rv_b13(dx):   # the reviewer's b13, with where the track starts in C162 pad 1 varied
+    return (B13_AT + f"track('DGND', 'F.Cu', [(c[0] + {dx}, c[1]), (u[0] + 0.18, u[1] + 1.75), u],"
+            " 0.25)")
+
+
+B13_DIRECT = B13_AT + ("track('DGND', 'F.Cu', [(c[0] - 0.325, c[1]), (u[0], u[1] + 2.75), u],"
+                       " 0.25)")
+B13_DETOUR = B13_AT + ("track('DGND', 'F.Cu', [(c[0] - 0.325, c[1]), (c[0] - 1.925, c[1] - 1.1),"
+                       " (c[0] - 6.925, c[1] - 1.1), (c[0] - 6.925, u[1] + 2.75),"
+                       " (u[0], u[1] + 0.75)], 0.25)")
+# U56 pad 2 on the DGND side of the NI side line (x = 145): its outer end is 0.975 mm west
+B13A = ("x, y = pad_xy('U56', '2');"
+        "track('EVT_D0_BUF', 'F.Cu', [(x + {dx}, y), (x - 3.025, y)])")
 B16 = "x, y = pad_xy('U63', '1'); track('ISO_5V', 'B.Cu', [(x - {a}, y), (x - {b}, y)])"
 # U2 pad 1 (228.19, 49.28) is its primary DGND pin; its secondary pins are east, pad 2 on the
 # same row at x = 243.43
@@ -420,11 +527,12 @@ B18_NOSENSE = (B18_SIG.replace("track('AGND', 'F.Cu', [p2, (p2[0], 74.5)]); via(
                + "zone('AGND', 'In1.Cu', 288.6, 22, 291.4, 28)")
 
 
-# N-9: the USB pair over a DGND pour in the open DGND field, x 40 to 50, y 170
-def n9(dm_end=50.0, dm_y=170.45, pour_x1=52, vbus=False):
-    return ("track('USB_DP_PI', 'F.Cu', [(40, 170), (50, 170)], 0.2);"
-            f"track('USB_DM_PI', 'F.Cu', [(40, {dm_y}), ({dm_end}, {dm_y})], 0.2);"
-            f"zone('DGND', 'In1.Cu', 38, 168, {pour_x1}, 173)"
+# N-9: the USB pair, 10 mm long and 0.45 mm apart, over a 14 x 5 mm DGND pour in open DGND board
+def n9(dm_len=10.0, dm_off=0.45, pour_w=14, vbus=False):
+    return ("x0, y0 = spot(14, 5, 'DGND', 'all'); ux, uy = x0 + 2, y0 + 2;"
+            "track('USB_DP_PI', 'F.Cu', [(ux, uy), (ux + 10, uy)], 0.2);"
+            f"track('USB_DM_PI', 'F.Cu', [(ux, uy + {dm_off}), (ux + {dm_len}, uy + {dm_off})], 0.2);"
+            f"zone('DGND', 'In1.Cu', x0, y0, x0 + {pour_w}, y0 + 5)"
             + (";x, y = pad_xy('J18', '1'); track('USB_VBUS_PI', 'F.Cu', [(x, y), (x - 2, y)])"
                if vbus else ""))
 
@@ -507,34 +615,45 @@ NI5V_GAP = (j45_field(net="NI_5V", layer="In4.Cu")
             ";track('RWD_BTN', 'In4.Cu', [(180 + {}, 20), (212.4, 20)], 0.25)")
 
 
-# N-17: a victim on In2.Cu from (250, 110) to (255, 110), and RWD_BTN on In3.Cu along `pts`
+# N-17: a victim on In2.Cu, 5 mm long in open AGND board, and RWD_BTN on In3.Cu along `pts`,
+# from the victim's start
 def xt(victim, pts):
-    return (f"track('{victim}', 'In2.Cu', [(250, 110), (255, 110)]);"
-            f"track('RWD_BTN', 'In3.Cu', {pts}, 0.2)")
+    return ("x, y = spot(5, 8, 'AGND', 'all'); y += 2;"
+            f"track('{victim}', 'In2.Cu', [(x, y), (x + 5, y)]);"
+            f"track('RWD_BTN', 'In3.Cu', [(x + i, y + j) for i, j in {pts}], 0.2)")
 
 
-XT_WIT = "track('RWD_WIT_CLAMP', 'In3.Cu', [(30, 60), (130, 60)], 0.2)"
+# the witness's node, 100 mm of it, and its aggressors from 30 mm along it
+XT_WIT = ("wx, wy = spot(100, 6, 'DGND', 'all'); wy += 3;"
+          "track('RWD_WIT_CLAMP', 'In3.Cu', [(wx, wy), (wx + 100, wy)], 0.2)")
 
 
 def xt_run(mm):
-    return f"track('EVT_D0_BUF', 'In2.Cu', [(60, 60), ({60 + mm}, 60)], 0.2)"
+    return f"track('EVT_D0_BUF', 'In2.Cu', [(wx + 30, wy), (wx + 30 + {mm}, wy)], 0.2)"
 
 
 # The review's two N-17 probes (task 11m fix round 1): a wide aggressor `off` mm from the
 # victim's centre line, centre to centre. FAN_12V, 0.8 mm, beside an internal analog net for
 # 30 mm; P5_FUSED, 1.0 mm, beside the witness for 15 mm
 def xt_fan(off):
-    return ("track('A_PD1', 'In2.Cu', [(250, 110), (280, 110)]);"
-            f"track('FAN_12V', 'In3.Cu', [(250, {110 + off}), (280, {110 + off})], 0.8)")
+    return ("x, y = spot(30, 4, 'AGND', 'all');"
+            "track('A_PD1', 'In2.Cu', [(x, y), (x + 30, y)]);"
+            f"track('FAN_12V', 'In3.Cu', [(x, y + {off}), (x + 30, y + {off})], 0.8)")
 
 
 def xt_fused(off):
-    return (XT_WIT + f";track('P5_FUSED', 'In2.Cu', [(60, {60 + off}), (75, {60 + off})], 1.0)")
+    return (XT_WIT + f";track('P5_FUSED', 'In2.Cu', [(wx + 30, wy + {off}), (wx + 45, wy + {off})],"
+            " 1.0)")
 
 
 def xt_beside(*offs, mm=6):   # EVT_D0_BUF along the witness at each offset
-    return XT_WIT + "".join(f";track('EVT_D0_BUF', 'In2.Cu', [(60, {60 + y}), ({60 + mm}, {60 + y})],"
-                            " 0.2)" for y in offs)
+    return XT_WIT + "".join(f";track('EVT_D0_BUF', 'In2.Cu', [(wx + 30, wy + {y}),"
+                            f" (wx + 30 + {mm}, wy + {y})], 0.2)" for y in offs)
+
+
+# the witness's margin, from the source the judge reads it from, not from the judge
+_WIT = cbp.toml_numbers("reward_witness_pullup")
+WIT_MV = f"{1000 * (_WIT['v_dark_worst_v'] - _WIT['v_ih_v'] - _WIT['guard_v']):.0f} mV"
 
 
 def k33(jx):
@@ -546,22 +665,24 @@ def k33(jx):
             "track('EVT_D0_BUF', 'B.Cu', [j, l])")
 
 
-def k23(shld_end=267, shld_via=False):   # MISC2's pair (MISC1 went with ruling 157)
-    return ("track('A_MISC2_MID', 'F.Cu', [(262, 92), (267, 92)]);"
-            f"track('A_MISC2_SHLD_MID', 'F.Cu', [(262, 94), ({shld_end}, 94)])"
-            + (";via('A_MISC2_SHLD_MID', 262, 94)" if shld_via else ""))
+def k23(shld_len=5, shld_via=False):   # MISC2's pair (MISC1 went with ruling 157)
+    return ("kx, ky = spot(8, 2, 'AGND');"
+            "track('A_MISC2_MID', 'F.Cu', [(kx, ky), (kx + 5, ky)]);"
+            f"track('A_MISC2_SHLD_MID', 'F.Cu', [(kx, ky + 2), (kx + {shld_len}, ky + 2)])"
+            + (";via('A_MISC2_SHLD_MID', kx, ky + 2)" if shld_via else ""))
 
 
-# N-16: a via on C29 pad 1's own net (RWD_BTN), 0.25 mm right of the pad (its edge at
-# x = 103.975). The controls put one in the pad, and one 0.10 mm from it.
-N16_BASE = "via('RWD_BTN', 104.525, 102.275)"
+# N-16: a via on C29 pad 1's own net (RWD_BTN), 0.25 mm right of the pad (its edge is 0.475 mm
+# from its centre). The controls put one in the pad, and one 0.10 mm from it.
+N16_VIA = "x, y = pad_xy('C29', '1'); via('RWD_BTN', x + {}, y)"
+N16_BASE = N16_VIA.format(1.025)
 # For the U3 cases: an INTAN_GND via in open island too, so that B-16 (which looks at
 # INTAN_GND copper) is not N/A on the base and PASS on the board with the U3 via.
-N16_INTAN = N16_BASE + ";via('INTAN_GND', 268.0, 46.0)"
+N16_INTAN = N16_BASE + ";via('INTAN_GND', *spot(0, 0, 'INTAN', 'all', clear=1.0))"
 # R7 fix round 1 (M-5): K-4/clear grows the Intan barcode's vias as well as its tracks, and
 # tests INTAN_AO* pads on every part, not only the INA105s'. The base: the barcode track and
 # an INTAN_AO1 track 7 mm apart, and N16_BASE's via so N-16 is judged on both boards
-K4_VIA_BASE = BINTAN + ";track('INTAN_AO1', 'F.Cu', [(266, 27), (270, 27)]);" + N16_BASE
+K4_VIA_BASE = (BINTAN + ";track('INTAN_AO1', 'F.Cu', [(bx, by + 7), (bx + 4, by + 7)]);" + N16_BASE)
 # FIXED's clause names carry the fiber board's counts: the panel connectors, the eleven
 # straddlers, NT1 and J1; and the placed board's rule areas
 FIXED_PARTS, RULE_AREAS = "46 fixed parts", "the 24 rule areas"
@@ -611,26 +732,27 @@ CASES = {
     "G-10/pkg-short": ("G-10", "each package net crosses at each of its packages", G10_THREE,
                        G10_THREE.replace(";track('DAC_FAULT', 'B.Cu', [(230, 177), (234, 177)])", ""),
                        "DAC_FAULT crosses at U80, U81 of its packages, not at U116"),
-    "K-2": ("K-2", "no barcode copper in AGND", BC_DGND,
-            "track('BARCODE_BUF', 'B.Cu', [(260, 100), (265, 100)])", "inside AGND"),
-    "K-4/island": ("K-4", "inside its own island", BNI,
-                   "track('BARCODE_NI', 'F.Cu', [(75.5, 91), (80.5, 91)])", "outside the NI island"),
+    "K-2": ("K-2", "no barcode copper in AGND", BC.format("DGND"), BC.format("AGND"),
+            say("track BARCODE_BUF B.Cu w0.25 (#,#)-(#,#) on B.Cu: # mm2 inside AGND")),
+    "K-4/island": ("K-4", "inside its own island", BNI, BNI_OUT, "outside the NI island"),
     # SHORT on a net not yet joined (a stub): NOT CHECKED on the base, never PASS (R2 fix
     # round 1, M-1); the control's detour is over 1.5x already, a FAIL
     "K-4/short": ("K-4", "the shortest path", BNI,
-                  BNI + ";track('BARCODE_NI', 'F.Cu', [(156, 36), (204, 36), (156, 39), (204, 39),"
-                  " (156, 42), (204, 42), (156, 45), (204, 45)])", "over 1.5x", "NOT CHECKED"),
+                  BNI + ";x, y = spot(40, 9, 'NI'); track('BARCODE_NI', 'F.Cu',"
+                  " [(x + 40 * (k % 2), y + 3 * (k // 2)) for k in range(8)])",
+                  "over 1.5x", "NOT CHECKED"),
     "K-4/clear": ("K-4", "Intan barcode clear", BINTAN,
-                  BINTAN + ";track('INTAN_AO1', 'F.Cu', [(266, 21), (270, 21)])",
+                  BINTAN + ";track('INTAN_AO1', 'F.Cu', [(bx, by + 1), (bx + 4, by + 1)])",
                   "within 2.5 mm of track INTAN_AO1"),
     # R7 fix round 1 (M-5): a barcode via 1.7 mm from INTAN_AO1's track (the tracks stay
     # 7 mm apart), and a barcode track 1.35 mm from R103.2, an INTAN_AO1 pad on a part
     # that is not an INA105
     "K-4/clear-via": ("K-4", "Intan barcode clear", K4_VIA_BASE,
-                      K4_VIA_BASE + ";via('BARCODE_INTAN', 268.0, 25.0)",
-                      "via BARCODE_INTAN (268.00,25.00) within 2.5 mm of track INTAN_AO1"),
+                      K4_VIA_BASE + ";via('BARCODE_INTAN', bx + 2, by + 5)",
+                      say("via BARCODE_INTAN (#,#) within 2.5 mm of track INTAN_AO1")),
     "K-4/clear-aopad": ("K-4", "Intan barcode clear", BINTAN,
-                        BINTAN + ";track('BARCODE_INTAN', 'F.Cu', [(266.6, 63.2), (267.1, 63.2)])",
+                        BINTAN + ";x, y = pad_xy('R103', '2'); track('BARCODE_INTAN', 'F.Cu',"
+                        " [(x - 0.725, y + 1.95), (x - 0.225, y + 1.95)])",
                         "within 2.5 mm of R103.2"),
     # ruling 158: J59 and the converters on the split have pads on both too, and are named
     "G-1/pads": ("G-1", "only NT1 has pads on both", G1, G1 + ";set_pad_net('C9', '1', 'AGND')",
@@ -638,7 +760,7 @@ CASES = {
     "G-1/overlap": ("G-1", "no AGND/DGND pour overlap", G1,
                     "zone('AGND', 'In1.Cu', 300, 100, 310, 110);"
                     "zone('DGND', 'In2.Cu', 305, 105, 315, 115)", "pour overlap"),
-    "G-1/H1": ("G-1", "the 13 holes of MECHANICAL", H1, "track('DGND', 'F.Cu', [(77.5, 27.5), (82.5, 27.5)])",
+    "G-1/H1": ("G-1", "the 13 holes of MECHANICAL", H1.format(3.5), "may_touch('H1.');" + H1.format(0.5),
                "copper touches H1"),
     "G-3/tie": ("G-3", "only its tie joins", FANF, FANF + ";set_pad_net('C161', '1', 'FAN_RTN')",
                 "FAN_RTN: parts joining it to DGND"),
@@ -655,32 +777,33 @@ CASES = {
     "G-5/trace": ("G-5", "J56 reaches NT3 by tracks", CHASSIS, CHASSIS_CUT,
                   "does not reach NT3 pad 1"),
     "G-6/distance": ("G-6", "NT4 within", TRIVIAL, TRIVIAL + ";move('NT4', 125.0, 160.0)",
-                     "mm from U63 pad 6"),
+                     say("NT4 pad 1 NT4.1 (125.00,#) is # mm from U63 pad 6")),
     "G-6/pins": ("G-6", "ISO_5V_RTN has exactly its five pins", TRIVIAL,
                  TRIVIAL + ";set_pad_net('TP7', '1', 'ISO_5V_RTN')", "('TP7', '1')"),
     "G-7": ("G-7", "the four ties as drawn", TRIVIAL,
             TRIVIAL + ";fpid('NT3', 'NetTie', 'NetTie-2_SMD_Pad0.5mm')", "NT3 is NetTie-2_SMD_Pad0.5mm"),
     "G-16/bare": ("G-16", "unused pins bare", G16,
-                  "track('AGND', 'F.Cu', [pad_xy('J2', '62'), pad_xy('J2', '61')])",
+                  "may_touch('J2.61'); track('AGND', 'F.Cu', [pad_xy('J2', '62'), pad_xy('J2', '61')])",
                   "(unconnected-(J2-Pad61)) touched"),
     "G-16/pin62": ("G-16", "pin 62 on AGND", TRIVIAL, TRIVIAL + ";set_pad_net('J2', '62', 'DGND')",
                    "J2 pad 62 is on DGND"),
-    "G-17": ("G-17", "no pour on the net", routed("AO_GND_TPC", 100),
-             routed("AO_GND_TPC", 100) + ";" + POUR_ZONE.format(net="AO_GND_TPC"), "on AO_GND_TPC"),
+    "G-17": ("G-17", "no pour on the net", routed("AO_GND_TPC"),
+             routed("AO_GND_TPC") + ";" + POUR_ZONE.format(net="AO_GND_TPC"), "on AO_GND_TPC"),
     # ruling 181 (c): the line-out taps' shield legs, R274's and R275's, are held as the
     # eye tracker's are (the *_SHLD nets went with the rig's BNC inputs, ruling 157)
-    "G-18": ("G-18", "no pour on the net", routed("A_MISC2_AOG", 102),
-             routed("A_MISC2_AOG", 102) + ";" + POUR_ZONE.format(net="A_MISC2_AOG"), "on A_MISC2_AOG"),
+    "G-18": ("G-18", "no pour on the net", routed("A_MISC2_AOG"),
+             routed("A_MISC2_AOG") + ";" + POUR_ZONE.format(net="A_MISC2_AOG"), "on A_MISC2_AOG"),
     # ruling 88: the shield legs task 3 added are held as the shields are
-    "G-18/leg": ("G-18", "no pour on the net", routed("A_EYE_LX_INN", 102),
-                 routed("A_EYE_LX_INN", 102) + ";" + POUR_ZONE.format(net="A_EYE_LX_INN"),
+    "G-18/leg": ("G-18", "no pour on the net", routed("A_EYE_LX_INN"),
+                 routed("A_EYE_LX_INN") + ";" + POUR_ZONE.format(net="A_EYE_LX_INN"),
                  "on A_EYE_LX_INN"),
-    "G-19": ("G-19", "no pour on the net", routed("ACCESIO_AGND", 104),
-             routed("ACCESIO_AGND", 104) + ";" + POUR_ZONE.format(net="ACCESIO_AGND"), "on ACCESIO_AGND"),
-    "G-20/pour": ("G-20", "no pour on the net", routed("ACCESIO_SHELL", 106),
-                  routed("ACCESIO_SHELL", 106) + ";" + POUR_ZONE.format(net="ACCESIO_SHELL"),
+    "G-19": ("G-19", "no pour on the net", routed("ACCESIO_AGND"),
+             routed("ACCESIO_AGND") + ";" + POUR_ZONE.format(net="ACCESIO_AGND"), "on ACCESIO_AGND"),
+    "G-20/pour": ("G-20", "no pour on the net", routed("ACCESIO_SHELL"),
+                  routed("ACCESIO_SHELL") + ";" + POUR_ZONE.format(net="ACCESIO_SHELL"),
                   "on ACCESIO_SHELL"),
-    "G-20/R224": ("G-20", "R224 within", TRIVIAL, TRIVIAL + ";move('R224', 280.0, 228.0)", "to J19.SH"),
+    "G-20/R224": ("G-20", "R224 within", TRIVIAL, TRIVIAL + ";move('R224', 280.0, 228.0)",
+                  say("R224.1 (280.00,#) to J19.SH")),
     "S-7/layer": ("S-7", "each plane net on its plane layer", S7,
                   S7 + ";zone('NI_GND', 'In4.Cu', 180, 50, 190, 60)", "S-6/S-7 put NI_GND on In1.Cu"),
     # ruling 123: one ground plane, so no ground and no rail on a layer the stack added (the
@@ -724,119 +847,124 @@ CASES = {
     # clearance leaves it 0.63, over that floor; 0.30 mm thins it to 0.28, under it (task 11
     # fix round 1: a web that is there but too thin, which only the floor can fail)
     "S-8/listed": ("S-8", "every plane feeds its contacts", j45_field(), j45_field(0.30),
-                   "J45.4 at (161.85, 8.91) is reached only through copper 0.28 mm wide, "
-                   "under its listed 0.48 mm"),
+                   say("J45.4 at (#, #) is reached only through copper 0.28 mm wide, "
+                   "under its listed 0.48 mm")),
     # and 0.35 mm closes J45.4's web altogether
     "S-8/listed-cut": ("S-8", "every plane feeds its contacts", j45_field(), j45_field(0.35),
-                       "J45.4 at (161.85, 8.91) is cut off from the plane, under its listed "
-                       "0.48 mm"),
+                       say("J45.4 at (#, #) is cut off from the plane, under its listed "
+                       "0.48 mm")),
     # ruling 132: and only near the pin. NI_5V's field with no via beside J45, so the listed
     # J45.8 and .14 are its only contacts there, against the same with a 1.0 mm gap in the
     # plane 11 mm south of them (RWD_BTN, 0.25 mm, in a 1.65 mm opening at 0.2 mm clearance)
     "S-8/listed-far": ("S-8", "every plane feeds its contacts", NI5V_GAP.format(5.0),
-                       NI5V_GAP.format(1.65), "J45.8 at (166.94, 8.91) is reached only through "
-                       "copper 0.73 mm wide; its listed 0.70 mm holds only near the pin"),
+                       NI5V_GAP.format(1.65), say("J45.8 at (#, #) is reached only "
+                       "through copper 0.73 mm wide; its listed 0.70 mm holds only near the pin")),
     # and the exclusion's own: a neck through a pad's thermal relief is a neck
     "S-8/relief": ("S-8", "every plane feeds its contacts", relieved(False), relieved(True),
-                   "+12V on In4.Cu: via ("),
+                   "+12V on In4.Cu: via (244.00, 74.50) is reached only through copper 0.40 mm wide"),
     # N-17 (ruling 125), each victim class: an internal analog net and RWD_BTN on the other
     # signal layer 2 mm away, then crossing it; a comparator input the same; a connector-side
     # analog net crossed at 90 degrees, then run along for 3 mm; the witness's 100 mm node
     # faced over 3 mm, then over 12 mm
-    "N-17/none": ("N-17", "no aggressor faces", xt("A_PD1", "[(250, 112), (250, 116)]"),
-                  xt("A_PD1", "[(252, 108), (252, 112)]"), "RWD_BTN faces A_PD1"),
+    "N-17/none": ("N-17", "no aggressor faces", xt("A_PD1", "[(0, 2), (0, 6)]"),
+                  xt("A_PD1", "[(2, -2), (2, 2)]"), "RWD_BTN faces A_PD1"),
     # rev B fiber: U54, the accelerometer's trigger comparator, is the one comparator left;
     # its threshold input ACC_TRIG_THR is the victim
-    "N-17/comparator": ("N-17", "no aggressor faces", xt("ACC_TRIG_THR", "[(250, 112), (250, 116)]"),
-                        xt("ACC_TRIG_THR", "[(252, 108), (252, 112)]"), "RWD_BTN faces ACC_TRIG_THR"),
+    "N-17/comparator": ("N-17", "no aggressor faces", xt("ACC_TRIG_THR", "[(0, 2), (0, 6)]"),
+                        xt("ACC_TRIG_THR", "[(2, -2), (2, 2)]"), "RWD_BTN faces ACC_TRIG_THR"),
     # AGND is no victim, though U54's unused pins are tied to it (ruling 132); an input is
-    "N-17/ground": ("N-17", "no aggressor faces", xt("AGND", "[(252, 108), (252, 112)]"),
-                    xt("ACC_TRIG_THR", "[(252, 108), (252, 112)]"), "RWD_BTN faces ACC_TRIG_THR"),
+    "N-17/ground": ("N-17", "no aggressor faces", xt("AGND", "[(2, -2), (2, 2)]"),
+                    xt("ACC_TRIG_THR", "[(2, -2), (2, 2)]"), "RWD_BTN faces ACC_TRIG_THR"),
     "N-17/crossing": ("N-17", "an aggressor only crosses",
-                      xt("A_ACC_NI", "[(252, 108), (252, 112)]"),
-                      xt("A_ACC_NI", "[(251, 110.2), (254, 110.2)]"),
+                      xt("A_ACC_NI", "[(2, -2), (2, 2)]"),
+                      xt("A_ACC_NI", "[(1, 0.2), (4, 0.2)]"),
                       "over a 45 degree crossing's 0.116 pF"),
     "N-17/logic": ("N-17", "a logic node's dip", XT_WIT + ";" + xt_run(3), XT_WIT + ";" + xt_run(12),
-                   "RWD_WIT_CLAMP: ", "NOT CHECKED"),
+                   f"RWD_WIT_CLAMP: 578 mV of {WIT_MV}", "NOT CHECKED"),
     # the review's two probes, each against the same track 3 mm away; then one net on both
     # sides of the witness against one side, and a track past 0.75 mm for 95 mm (the tail)
     "N-17/wide": ("N-17", "no aggressor faces", xt_fan(3.0), xt_fan(0.8), "FAN_12V faces A_PD1"),
     "N-17/wide-logic": ("N-17", "a logic node's dip", xt_fused(3.0), xt_fused(0.5),
-                        "RWD_WIT_CLAMP: 6", "NOT CHECKED"),
-    # (the fiber board's witness holds 514 mV, not rev B's 230 (ruling 160 (c)), so these
+                        f"RWD_WIT_CLAMP: 677 mV of {WIT_MV}", "NOT CHECKED"),
+    # (the fiber board's witness holds about 0.5 V, not rev B's 230 mV (ruling 160 (c)): these
     # run longer, and the tail is a track past 0.75 mm on each side)
     "N-17/both-sides": ("N-17", "a logic node's dip", xt_beside(0.3, mm=12), xt_beside(0.3, -0.3, mm=12),
-                        "RWD_WIT_CLAMP: 590 mV of 514 mV", "NOT CHECKED"),
+                        f"RWD_WIT_CLAMP: 590 mV of {WIT_MV}", "NOT CHECKED"),
     "N-17/tail": ("N-17", "a logic node's dip", xt_beside(2.5, -2.5, mm=65), xt_beside(0.8, -0.8, mm=65),
-                  "RWD_WIT_CLAMP: 595 mV of 514 mV", "NOT CHECKED"),
+                  f"RWD_WIT_CLAMP: 595 mV of {WIT_MV}", "NOT CHECKED"),
     # one pour on each, so that S-8 (a plane in two pieces) passes both
     "S-7/region": ("S-7", "each plane-net pour inside", S7,
                    "zone('NI_GND', 'In1.Cu', 102, 125, 110, 133)", "outside the NI region"),
-    "X-6": ("X-6", "post-mount pads clear", X6, "track('RWD_BTN', 'F.Cu', [(60.7, 4.0), (60.7, 8.0)])",
-            "J5.(unnumbered) (62.62,5.56) (no net) touched"),
+    "X-6": ("X-6", "post-mount pads clear", X6.format(2.52), X6.format(1.92),
+            say("J5.(unnumbered) (#,#) (no net) touched")),
     "P-5/pin7": ("P-5", "pin 7 gets no copper", P5,
                  P5 + ";x, y = pad_xy('U3', '7'); track('unconnected-(U3-DNC-Pad7)', 'F.Cu',"
-                 " [(x, y), (x + 1.5, y)])", "U3.7"),
+                 " [(x, y), (x, y - 1.5)])", say("U3.7 (#,#) (DNC) touched")),
     "P-5/short": ("P-5", "FB and NR/SS on short traces", P5,
-                  P5 + ";track('U3_FB', 'F.Cu', [(266, 19), (270, 19), (270, 28)])",
+                  P5 + ";x, y = spot(4, 9, 'INTAN');"
+                  "track('U3_FB', 'F.Cu', [(x, y), (x + 4, y), (x + 4, y + 9)])",
                   "over 1.5x", "NOT CHECKED"),
-    "P-5/caps": ("P-5", "input and output capacitors", P5, P5 + ";move('C14', 262.0, 40.0)", "C14."),
+    "P-5/caps": ("P-5", "input and output capacitors", P5, P5 + ";move('C14', 262.0, 40.0)",
+                 say("C14.2 (262.00,#) to U3.9 (#,#)")),
     # rev B (ruling 89): U4 is the ADP7182, its input capacitor C17 at VIN, pin 2
     "P-5/caps-U4": ("P-5", "input and output capacitors", P5, P5 + ";move('C17', 276.0, 40.0)",
-                    "C17."),
+                    say("C17.1 (276.00,#) to U4.2 (#,#)")),
     # R6 fix round 1: C14.1 to U3's OUT pin by one F.Cu track, against the same join through
     # a via hop on B.Cu (both carry N16_BASE's via, so N-16 is PASS on both)
     # (R7 fix round 1: C15 is judged too, and shares C14's net, so both boards join it)
     "P-5/no-via": ("P-5", "each input and output capacitor joins its pin with no via",
                    P5 + ";" + P5_OUT + ";" + P5_C15 + ";" + N16_BASE,
                    P5 + ";" + P5_OUT_VIA + ";" + P5_C15 + ";" + N16_BASE,
-                   "C15.1 (247.40,59.41) reaches U3.1"),
+                   say("C15.1 (#,#) reaches U3.1 (#,#) only through a via")),
     # R7 fix round 1 (N-2): the second output capacitor (since fix round 3 C14, north of C15)
     # joined to U3's OUT only through a B.Cu hop
     "P-5/no-via-C15": ("P-5", "each input and output capacitor joins its pin with no via",
                        P5 + ";" + P5_OUT + ";" + P5_C15 + ";" + N16_BASE,
                        P5 + ";" + P5_OUT + ";" + P5_C15_VIA + ";" + N16_BASE,
-                       "C14.1 (247.40,56.01) reaches U3.1"),
+                       say("C14.1 (#,#) reaches U3.1 (#,#) only through a via")),
     # the four cases whose control adds or drops the only via carry N16_BASE's via on both
     # boards, so that N-16 is PASS on both and not N/A on one
     "P-8/via": ("P-8", "no via", P8 + ";" + N16_BASE,
-                P8 + ";via('U63_VIN', 138.875, 115.78);" + N16_BASE, "via on U63_VIN"),
-    "P-8/layer": ("P-8", "F.Cu only", P8, P8 + ";track('U63_VIN', 'B.Cu', [(139.0, 116.0), (139.3, 116.0)])",
+                P8 + ";via('U63_VIN', *spot(0, 0, 'DGND', 'all', clear=1.0));" + N16_BASE,
+                "via on U63_VIN"),
+    "P-8/layer": ("P-8", "F.Cu only", P8, P8 + ";x, y = spot(1, 0, 'DGND', 'B.Cu');"
+                  "track('U63_VIN', 'B.Cu', [(x, y), (x + 0.3, y)])",
                   "U63_VIN off F.Cu"),
     "P-8/pins": ("P-8", "two pins only", P8, P8 + ";set_pad_net('TP1', '1', 'U63_VIN')", "('TP1', '1')"),
     "P-8/short": ("P-8", "short (SHORT)", P8,
-                  P8 + ";track('U63_VIN', 'F.Cu', [(102.5, 126), (111.5, 126)])", "over 1.5x"),
+                  P8 + ";x, y = spot(9, 0, 'DGND'); track('U63_VIN', 'F.Cu', [(x, y), (x + 9, y)])",
+                  "over 1.5x"),
     # K-11's clamp nets went with the PD BNCs (task 5): the check is N/A on the fiber board,
     # and has no case until a board carries them again
     "K-35/joined": ("K-35", "a capacitor at each pin pair", K35_BASE,
                     K35_BASE.replace("for p in ('1', '2')]", "for p in ('1', '2') if (n, p) != (127, '2')]"),
-                    "U56 pins 15/16: C127 at 2.25 / 3.98 mm, NOT joined"),
+                    say("U56 pins 15/16: C127 at # / # mm, NOT joined")),
     "K-35/at": ("K-35", "a capacitor at each pin pair", K35_BASE,
                 K35_BASE + ";move('C127', 190.0, 40.0)", "no capacitor with both pads within 5.0 mm"),
     "N-4/symmetric": ("N-4", "symmetric copper", NI_PLANES,
-                      NI_PLANES + ";x, y = pad_xy('J45', '8'); track('NI_5V', 'F.Cu', [(x, y), (x, y - 3.0)], 0.6)",
-                      "pin 8: pour on ['In4.Cu'], 3.0 mm"),
+                      NI_PLANES + ";x, y = pad_xy('J45', '8'); track('NI_5V', 'F.Cu', [(x, y), (x, y - 2.0)], 0.6)",
+                      "pin 8: pour on ['In4.Cu'], 2.0 mm"),
     "N-4/nipin": ("N-4", "both NI_5V pins", N4_STUBS, N4_ONE, "J45 pin 14 (NI_5V) has no copper"),
     "N-4/gndpin": ("N-4", "all twelve NI_GND pins used", NI_PLANES, NI_GND_NOTCH, "['53']"),
     "N-1/width": ("N-1", "every track before the In4.Cu plane", n1(1.0), n1(0.5), "0.50 mm track"),
     "N-1/reviewer-n1": ("N-1", "every track before the In4.Cu plane", rv_n1(1.0), rv_n1(0.4),
-                        "0.40 mm track (223.72,97.10)-(231.00,97.10)"),
+                        say("0.40 mm track (#,#)-(#,#)")),
     "N-2/width": ("N-2", "every track before the In4.Cu plane", n2(0.8), n2(0.4), "0.40 mm track"),
-    # 132.0: the F.Cu stub into R122 is 4.515 mm at 0.5 mm
     "N-10/tracks": ("N-10", "at most 83 squares", n10_tracks(3.0), n10_tracks(1.0),
-                    "R122 pad 1: 132.0 squares (132.0 in tracks)"),
-    "N-10/reviewer-n10": ("N-10", "at most 83 squares", rv_n10(99.25, 107.25), rv_n10(102.75, 103.75),
+                    say("R122 pad 1: # squares (# in tracks) | a pour crossing is counted at its "
+                        "lower bound, so these are proved over")),
+    "N-10/reviewer-n10": ("N-10", "at most 83 squares", rv_n10(4.0), rv_n10(0.5),
                           "proved over", "NOT CHECKED"),
-    "B-13/reviewer-b13": ("B-13", "each trace leaves its pad from the outer end", rv_b13(229.6),
-                          rv_b13(230.2), "leaves C162.1 (229.9"),
+    "B-13/reviewer-b13": ("B-13", "each trace leaves its pad from the outer end", rv_b13(-0.325),
+                          rv_b13(0.275), say("leaves C162.1 (#,#) from its inner end")),
     "B-13/shortest": ("B-13", "C162.1 to U63.1 by the shortest trace", B13_DIRECT, B13_DETOUR,
-                      "allowance 2.0 mm"),
-    "B-13-ALL": ("B-13-ALL", "every straddler pad left from its outer end", B13A.format(x=142.0),
-                 B13A.format(x=142.8), "leaves U56.2 ("),
+                      say("C162.1 (#,#) to U63.1 (#,#): 14.# mm of track")),
+    "B-13-ALL": ("B-13-ALL", "every straddler pad left from its outer end", B13A.format(dx=-0.525),
+                 B13A.format(dx=0.275), say("leaves U56.2 (#,#) from its inner end")),
     "B-16/primary": ("B-16", "no Intan copper within", B16.format(a=6.0, b=5.0),
                      B16.format(a=3.5, b=2.2), "Intan copper within 2.5 mm of primary U63.1"),
     "B-16/secondary": ("B-16", "no DGND copper under a secondary pin", B16S.format(x2="x - 2.0"),
-                       B16S.format(x2="pad_xy('U2', '2')[0]"), "DGND copper under secondary U2.2"),
+                       "may_touch('U2.2');" + B16S.format(x2="pad_xy('U2', '2')[0]"), "DGND copper under secondary U2.2"),
     "B-17/foreign": ("B-17", "only the B-17 signals and AGND cross",
                      AGND2 + ";track('RWD_BTN', 'F.Cu', [(250, 66), (250, 69)])",
                      AGND2 + ";track('RWD_BTN', 'F.Cu', [(250, 68), (250, 72)])",
@@ -844,33 +972,33 @@ CASES = {
     "B-17/agnd": ("B-17", "AGND crosses at most 2", AGND2, AGND3, "AGND crosses 3 times"),
     "B-18/beside": ("B-18", "an AGND crossing beside it", b18_sense(0.0) + ";" + N16_BASE,
                     B18_NOSENSE + ";" + N16_BASE,
-                    "A_PD2_NI_BUF at x = 271.6"),
+                    say("A_PD2_NI_BUF at x = #; neighbours []")),
     "B-18/length": ("B-18", "each B-17 signal and its sense trace within", b18_sense(0.0),
                     b18_sense(3.0), "A_PD2_NI_BUF 99.19 mm, its sense trace 96.19 mm"),
     "B-18/at-source": ("B-18", "the sense trace taken from the pour", b18_sense(0.0), B18_FAR,
-                       "mm from U32, its source"),
+                       "sense meets the pour at (250.00,74.50), 67.5 mm from U32, its source"),
     # n9()'s and k23()'s tracks join no pads: a length so far decides nothing, NOT CHECKED
     # (R2 fix round 2); the controls are out of tolerance already, a FAIL
-    "N-9/length": ("N-9", "lengths within 1.0 mm", n9(), n9(dm_end=51.5), "D- 11.50 mm",
+    "N-9/length": ("N-9", "lengths within 1.0 mm", n9(), n9(dm_len=11.5), "D- 11.50 mm",
                    "NOT CHECKED"),
-    "N-9/coupled": ("N-9", "coupled", n9(), n9(dm_y=52.0), "USB_DP_PI: 0% of its length"),
-    "N-9/plane": ("N-9", "over unbroken DGND", n9(), n9(pour_x1=45), "samples not over a DGND fill"),
+    "N-9/coupled": ("N-9", "coupled", n9(), n9(dm_off=2.0), "USB_DP_PI: 0% of its length"),
+    "N-9/plane": ("N-9", "over unbroken DGND", n9(), n9(pour_w=7), "samples not over a DGND fill"),
     "N-9/vbus": ("N-9", "J18 pin 1", n9(), n9(vbus=True), "J18 pin 1 touched"),
     "K-33": ("K-33", "legs at most 10 mm", k33(4.5), k33(1.5), f"legs 1.50 mm ({D0_PINS[0]})"),
-    "K-23/length": ("K-23", "each leg's twin within 1.0 mm", k23(), k23(shld_end=269),
+    "K-23/length": ("K-23", "each leg's twin within 1.0 mm", k23(), k23(shld_len=7),
                     "A_MISC2_SHLD_MID 7.00 mm", "NOT CHECKED"),
     "K-23/vias": ("K-23", "each leg's twin with as many vias", k23() + ";" + N16_BASE,
                   k23(shld_via=True) + ";" + N16_BASE,
                   "A_MISC2_SHLD_MID 1 vias"),
     "N-16/in-pad": ("N-16", "no via's hole or annulus overlaps", N16_BASE,
-                    "via('RWD_BTN', *pad_xy('C29', '1'))", "(RWD_BTN) on F.Cu: the via overlaps the pad"),
+                    N16_VIA.format(0), "(RWD_BTN) on F.Cu: the via overlaps the pad"),
     "N-16/web": ("N-16", "every via 0.2 mm from every SMD pad", N16_BASE,
-                 "via('RWD_BTN', 104.375, 102.275)", "(RWD_BTN) on F.Cu: under 0.2 mm apart"),
+                 N16_VIA.format(0.875), "(RWD_BTN) on F.Cu: under 0.2 mm apart"),
     # N-16's exemption is pad 9 of U3 only (ruling 89): a via in U3's pad 4, on the same net
     # as pad 9 and beside it, still fails
     "N-16/near-U3": ("N-16", "no via's hole or annulus overlaps", N16_INTAN,
                      N16_INTAN + ";via('INTAN_GND', *pad_xy('U3', '4'))",
-                     "and U3.4 (251.47,"),
+                     say("and U3.4 (#,#) (INTAN_GND) on F.Cu: the via overlaps the pad")),
     "FIXED/J1": ("FIXED", FIXED_PARTS, TRIVIAL, TRIVIAL + ";move('J1', 240.5, 82.0)", "J1 moved"),
     "FIXED/straddler": ("FIXED", FIXED_PARTS, TRIVIAL, TRIVIAL + ";move('U60', 145.0, 19.5)",
                         "U60 moved"),
@@ -900,28 +1028,52 @@ def run_judge(board: Path, *extra: str, json_out: Path) -> tuple[int, dict, str]
     return p.returncode, json.loads(json_out.read_text()), p.stdout
 
 
-def make_boards(d: Path, codes) -> dict[str, Path]:
+def plant(d: Path, codes) -> tuple[dict[str, Path], dict[str, str]]:
+    """({code: its scratch board}, {code: why its board could not be made})."""
     cases = [(str(d / f"{key(c)}.kicad_pcb"), c) for c in dict.fromkeys(codes)]
     (d / "cases.json").write_text(json.dumps(cases))
     (d / "driver.py").write_text(DRIVER)
-    p = subprocess.run([str(KICAD_PY), str(d / "driver.py"), str(BOARD), str(d / "cases.json")],
-                       capture_output=True, text=True, timeout=900)
+    p = subprocess.run([str(KICAD_PY), str(d / "driver.py"), str(BOARD), str(d / "cases.json"),
+                        str(d / "failed.json")], capture_output=True, text=True, timeout=900)
     assert p.returncode == 0, p.stderr[-3000:]
-    return {c: Path(dst) for dst, c in cases}
+    failed = json.loads((d / "failed.json").read_text())
+    return ({c: Path(dst) for dst, c in cases if dst not in failed},
+            {c: failed[dst] for dst, c in cases if dst in failed})
+
+
+def make_boards(d: Path, codes) -> dict[str, Path]:
+    boards, failed = plant(d, codes)
+    assert not failed, "\n".join(f"{why}\n    in {c[:200]}" for c, why in failed.items())
+    return boards
+
+
+class Judged:
+    """The control boards, all made once, each judged when first asked for (keyed by its code).
+    A board that could not be made fails the test that asks for it, with the reason, and no
+    other (until task 11e, one bad site stopped 118 tests)."""
+
+    def __init__(self, d: Path, codes):
+        self.boards, self.failed = plant(d, codes)
+        self.out = {}
+
+    def __getitem__(self, code: str):
+        if code in self.failed:
+            pytest.fail(f"this board could not be made: {self.failed[code]}\n    in {code}")
+        if code not in self.out:
+            path = self.boards[code]
+            self.out[code] = run_judge(path, "--skip-drc", "--reference", str(BOARD),
+                                       json_out=path.with_suffix(".json"))
+        return self.out[code]
+
+    def items(self):   # every board that could be made; the others fail in their own tests
+        return [(code, self[code]) for code in self.boards]
 
 
 @pytest.fixture(scope="module")
 def judged(tmp_path_factory):
-    """Every base and control board, made once and judged once (keyed by its code)."""
-    d = tmp_path_factory.mktemp("controls")
+    """Every base and control board."""
     codes = [c for case in CASES.values() for c in (case[2], case[3])] + [N16_POWERPAD]
-    boards = make_boards(d, codes)
-    out = {}
-    for code, path in boards.items():
-        rc, js, stdout = run_judge(path, "--skip-drc", "--reference", str(BOARD),
-                                   json_out=path.with_suffix(".json"))
-        out[code] = (rc, js, stdout)
-    return out
+    return Judged(tmp_path_factory.mktemp("controls"), codes)
 
 
 def checks(js) -> dict:
@@ -943,17 +1095,41 @@ def test_negative_control(name, judged):
     rc, cj, cout = judged[control]
     bc, cc = checks(bj), checks(cj)
     # the base passes the clause under test (or, where the rule allows no pass on the
-    # judge's bound, reports NOT CHECKED), and the control fails it, naming the violation
-    assert clause(bc[rid], prefix)["status"] == base_status, (name, bc[rid], bout[-3000:])
+    # judge's bound, reports NOT CHECKED), and the control fails it, naming the violation in
+    # words the base's evidence does not have
+    b = clause(bc[rid], prefix)
+    assert b["status"] == base_status, (name, bc[rid], bout[-3000:])
+    assert not cites(evidence, " | ".join(b["evidence"])), (name, evidence, b["evidence"])
     c = clause(cc[rid], prefix)
     assert c["status"] == "FAIL", (name, cc[rid], cout[-3000:])
-    assert evidence in " | ".join(c["evidence"]), (name, evidence, c["evidence"])
+    assert cites(evidence, " | ".join(c["evidence"])), (name, evidence, c["evidence"])
     assert cc[rid]["status"] == "FAIL"
     # the control changes one thing: no other check moves
     moved = {k: (bc[k]["status"], cc[k]["status"]) for k in bc
              if k != rid and bc[k]["status"] != cc[k]["status"]}
     assert not moved, (name, moved)
     assert rc == 1
+
+
+def test_a_bad_site_is_said_and_stops_no_other_case(tmp_path):
+    """Task 11e: the driver names the pad a planted track or via lands on, though KiCad would
+    keep the net it was given (a track that only crosses a pad), and says so when the board has
+    no free spot; and the case beside them is still made. A landing a case declares is let
+    through."""
+    x_over = "x, y = pad_xy('C30', '1'); track('U63_VIN', 'F.Cu', [(x - 3, y), (x + 3, y)])"
+    via_on = "via('RWD_BTN', *pad_xy('TP7', '1'))"
+    full = "spot(60, 60, 'NI')"
+    allowed = "may_touch('TP7.1'); track('RWD_BTN', 'F.Cu', [(x, y) for x, y in " \
+              "[(pad_xy('TP7', '1')[0] + 0.9, pad_xy('TP7', '1')[1] + k) for k in (0, 0.1)]])"
+    boards, failed = plant(tmp_path, [x_over, via_on, full, allowed, TRIVIAL])
+    assert "U63_VIN on F.Cu lands on C30.1 (" in failed.pop(x_over)
+    assert "RWD_BTN on F.Cu lands on TP7.1 (" in failed.pop(via_on)
+    assert "no free spot of 60 x 60 mm, 0.5 mm clear, on F.Cu in NI" in failed.pop(full)
+    # (declared, the landing passes the guard; the net KiCad then gives it still counts)
+    assert "lands on" not in failed.pop(allowed, "")
+    assert not failed and TRIVIAL in boards
+    with pytest.raises(AssertionError, match="lands on C30.1"):
+        make_boards(tmp_path, [x_over])
 
 
 def test_n16_exempts_the_powerpads(judged):
@@ -1203,6 +1379,16 @@ def write_nets(path: Path, nets) -> Path:
     return path
 
 
+def connections() -> int:
+    """The connections an unrouted board lacks: each net's pads less one, counted from the
+    board's own text and not by KiCad. (2112 when task 10 wrote the number down; each part
+    added since moved it.)"""
+    pads = Counter(p.net for f in cbp.read_board(BOARD.read_text())["footprints"]
+                   for p in f.pads if p.net)
+    assert len(pads) > 500, len(pads)
+    return sum(n - 1 for n in pads.values())
+
+
 def test_unrouted_placed_board(tmp_path):
     # rev B's placed board (task 7; it was the committed rev-A board less its copper), as its
     # own reference: FIXED's NOT CHECKED path, on any branch or clone
@@ -1219,9 +1405,7 @@ def test_unrouted_placed_board(tmp_path):
                                            " unconnected_items 499")
     assert gates["DRC"]["evidence"][1:] == \
         ["unconnected_items: 499, accepted 0 (DRC lists at most 499)"]
-    # 1515 on rev B (1508 until task 6b's witness); 2112 on the fiber board, whose hub,
-    # DACs, audio ADC and fiber links tasks 2 to 5e added
-    assert "= 2112 " in gates["CONNECTIVITY"]["evidence"][0]
+    assert f"= {connections()} " in gates["CONNECTIVITY"]["evidence"][0]
     assert gates["PLACEMENT"]["status"] == "PASS"
     assert gates["REGION"]["status"] == "N/A"
     st = {c["id"]: c["status"] for c in out["checks"]}
@@ -1237,9 +1421,12 @@ def test_unrouted_placed_board(tmp_path):
         assert st[rid] == "PASS", rid
     for rid in ("G-10", "K-2", "N-4", "N-10", "B-18", "N-9", "K-33", "K-35", "N-16"):
         assert st[rid] == "N/A", rid
-    assert out["metrics"]["connections"] == 2112   # rev B's 1515 + the fiber board's
+    assert out["metrics"]["connections"] == connections()
 
 
+# Task 11e: five of the tests on this board fail, and are left failing, because the judge is wrong
+# here: placement_gate() sets aside what stripped pads cause in placement checks 2, 4 and 8, and
+# not in 10, 14 and 15, so every region copy fails PLACEMENT (300 findings). The waivers hold.
 @pytest.fixture(scope="module")
 def stripped(tmp_path_factory):
     """Fix round 2. A copy of the board with every pad's net removed, judged as a region
@@ -1414,9 +1601,8 @@ def test_reviewer_n1_outer_pour_is_not_passed(judged):
 
 def test_region_mode(tmp_path):
     # (the fiber board's NI island is the region: x 145 to 213, y 0 to 90)
-    boards = make_boards(tmp_path, ["track('BARCODE_NI', 'F.Cu', [(160, 40), (165, 40)]);"
-                                    "track('BARCODE_NI', 'F.Cu', [(75.5, 91), (80.5, 91)]);"
-                                    "track('RWD_BTN', 'F.Cu', [(162, 52), (167, 52)])"])
+    boards = make_boards(tmp_path, [BNI + ";" + BNI_OUT + ";x, y = spot(5, 0, 'NI');"
+                                    "track('RWD_BTN', 'F.Cu', [(x, y), (x + 5, y)])"])
     src = next(iter(boards.values()))
     nets = tmp_path / "nets.txt"
     nets.write_text("BARCODE_NI\nNI_5V\nNI_GND\n")
@@ -1489,15 +1675,16 @@ def test_partial_connectivity_counts_listed_nets(partial):
     assert g["status"] == "PASS", g
     assert "listed nets: 0 unconnected over 1 complete net" in ev, ev
     # the whole-board count is still printed
-    # the board's 2112 connections (test_unrouted_placed_board) less the one P8 makes
-    assert "GetUnconnectedCount(False) = 2111" in ev and "GetUnconnectedCount(False) = 2111" in stdout
+    # the board's connections (test_unrouted_placed_board) less the one P8 makes
+    whole = f"GetUnconnectedCount(False) = {connections() - 1} "
+    assert whole in ev and whole in stdout
     # control: the same net listed on the unrouted board FAILs, and names the net
     _, out, _ = run(BOARD, "U63_VIN", extra=NO_DRC)
     g = gates_of(out)["CONNECTIVITY"]
     ev = " | ".join(g["evidence"])
     assert g["status"] == "FAIL", g
     assert "listed nets: 1 unconnected over 1 complete net" in ev and "U63_VIN 1" in ev, ev
-    assert "GetUnconnectedCount(False) = 2112" in ev
+    assert f"GetUnconnectedCount(False) = {connections()} " in ev
 
 
 def test_partial_drc_accepts_only_unlisted_unconnected(partial):
@@ -1867,16 +2054,16 @@ def test_k35_unnamed_optocoupler_is_not_checked():
     assert r.status == "FAIL" and "U65 pins 12/9" in r.clauses[0]["evidence"][0], r.clauses
 
 
-# a plane of +5V on In4.Cu from Q10's via (223.72, 97.0) to a via beside R122 (137, 74.5): a
+# a plane of +5V on In4.Cu from Q10's via (near (224, 97)) to a via beside R122 ((137, 74)): a
 # block over the via (x 190 to 228, y 92 to 112), a stretch 25 mm long and `w` mm wide (x 165
 # to 190, from y = 103, clear of U62's pins at x = 180, y 82 to 95), and a block over the far
 # via (x 130 to 165, y 70 to 112); then N-10's F.Cu stub into R122 pad 1
 def n10_plane(w):
-    return (f"track('+5V', 'F.Cu', [pad_xy('Q10', '3'), {P5_VIA}], 2.0); via('+5V', *{P5_VIA});"
+    return (N10_AT + "track('+5V', 'F.Cu', [q, v], 2.0); via('+5V', *v);"
             "zonepoly('+5V', 'In4.Cu', [(130, 70), (165, 70), (165, 103), (190, 103), (190, 92),"
             f" (228, 92), (228, 112), (190, 112), (190, {103 + w}), (165, {103 + w}), (165, 112),"
             " (130, 112)]);"
-            "via('+5V', 137.0, 74.5);" + N10_STUB)
+            "via('+5V', *far);" + N10_STUB)
 
 
 def test_n10_upper_bound(judged, tmp_path):
@@ -1895,7 +2082,7 @@ def test_n10_upper_bound(judged, tmp_path):
             top, low = map(float, re.search(r"at most ([\d.]+) squares.*at least ([\d.]+)",
                                             c["evidence"][0]).groups())
             assert 10 < low < top <= 83, c
-    c = clause(checks(judged[rv_n10(99.25, 107.25)][1])["N-10"], "at most 83 squares")
+    c = clause(checks(judged[rv_n10(4.0)][1])["N-10"], "at most 83 squares")
     assert c["status"] == "NOT CHECKED" and "no upper bound found" in " ".join(c["evidence"]), c
     bar = {(i, 0) for i in range(31)}
     assert abs(j.sheet_network(bar, (0, 0), (30, 0)) - 30) < 1e-6
@@ -2065,8 +2252,9 @@ def r3_planes(skip=()):
 R3 = r3_planes()
 R3_NO_ISO_N12 = r3_planes(skip=("ISO_N12",))
 R3_DUE = ["S-7", "G-1/overlap", "G-3"]
-# M-1: U3_FB (4 pads) joined U3.2 to R1.2 only, as the reviewer's probe
-HALF_FB = "track('U3_FB','F.Cu',[pad_xy('U3','2'), pad_xy('R1','2')], 0.25)"
+# M-1: U3_FB (4 pads) joined U3.2 to C13.1 only (the reviewer's probe ran to R1.2; on the fiber
+# board that line crosses U3.1 and R1.1, ISO_P12's)
+HALF_FB = "track('U3_FB','F.Cu',[pad_xy('U3','2'), pad_xy('C13','1')], 0.2)"
 
 
 def g11_all(drop=()):
@@ -2187,9 +2375,8 @@ def test_contract_copper_on_an_unlisted_net_fails(contract):
 
 
 def test_short_on_an_unjoined_net_never_passes(contract):
-    """M-1: U3_FB joined U3.2 to R1.2 only (6.85 mm routed; the MST, about 9.6 mm, depends on placement;
-    11.09 on rev B's placement as on rev A's since R6 fix round 1 moved R1) is not a SHORT PASS, in partial mode with its
-    nets complete, due, or in full mode. Rev B's U4 FB and NR nets are U4_ADJ and U4_NR
+    """M-1: U3_FB joined U3.2 to C13.1 only (routed for less than the MST of its four pads) is not
+    a SHORT PASS, in partial mode with its nets complete, due, or in full mode. Rev B's U4 FB and NR nets are U4_ADJ and U4_NR
     (ruling 89)."""
     fb = ["U3_FB", "U3_NRSS", "U4_ADJ", "U4_NR"]
     _, out, _ = contract("half", complete=fb)
@@ -2199,11 +2386,14 @@ def test_short_on_an_unjoined_net_never_passes(contract):
     # P-5/short control's base.
     assert c["status"] == "FAIL" and c["no_copper"] == ["U3_NRSS", "U4_ADJ", "U4_NR"], c
     assert c["evidence"][0].startswith("NOT CHECKED on the nets with copper, but 3 net(s)")
-    m = re.search(r"U3_FB: 6\.85 mm routed against ([\d.]+) mm MST; the net is not fully joined",
+    m = re.search(r"U3_FB: ([\d.]+) mm routed against ([\d.]+) mm MST; the net is not fully joined",
                   c["evidence"][1])
     assert m, c
-    # the routed copper is shorter than the MST, so the net cannot be complete
-    assert float(m.group(1)) > 6.85, c
+    # the routed copper is the one join, and shorter than the MST, so the net cannot be complete
+    at = {(f.ref, p.num): (p.x, p.y) for f in cbp.read_board(BOARD.read_text())["footprints"]
+          if f.ref in ("U3", "C13") for p in f.pads}
+    joined = math.dist(at["U3", "2"], at["C13", "1"])
+    assert float(m.group(1)) == pytest.approx(joined, abs=0.01) and joined < float(m.group(2)), c
     assert checks(out)["P-5"]["status"] != "PASS"
     _, out, _ = contract("half", due=["P-5/short"])
     c = clause(checks(out)["P-5"], "FB and NR/SS on short traces")
@@ -2254,6 +2444,7 @@ for n, pa, pc in LEGS:
 # pair lengthened by a dangling stub to the other's length (the pads are not symmetric)
 K23_ALL = r'''
 import math
+may_touch('*')      # the stars run straight from pad to pad, over whatever is between
 K23_PADS = {}
 for f in b.GetFootprints():
     for p in f.Pads():

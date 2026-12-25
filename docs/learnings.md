@@ -978,3 +978,19 @@ power-up as a press, so every figure of that scenario was one press too low, for
 
 **A half that runs "in some draws" hides a cause.** The eight ran in half the draws, which looked like a corner of the timers. It was
 the state after power-up: after one long dark they run in every draw.
+
+## One bad site must not stop every test (rev B three-sided, task 11e, 2026-12-25)
+
+One part placed after the judge's tests were written stood under one planted track. The script that made all 172 test boards
+stopped there, so 118 tests had no board, and for two days nothing proved that the judge catches anything. Make each case's board on
+its own, report the one that failed, and ask the board for a free spot instead of typing one.
+
+**A planted track can cross a foreign pad and keep its own net,** so a check of the net alone missed five of them. Test
+each track and via against every pad's shape, and let a case that wants the contact say so.
+
+**Words that the healthy board prints too prove nothing.** Seven controls looked for text (a part's name, a limit) that the base
+board's evidence also held. Assert that the text is there with the fault and absent without it.
+
+**The region copy's filter fell behind again.** Placement checks 10, 14 and 15 now read pad nets, and the judge sets aside
+only what checks 2, 4 and 8 find, so every `--nets` run fails PLACEMENT. The list it prints stops at 40 findings, which hid
+one of the three: count all of them before you say what a gate fails on.
