@@ -22,8 +22,8 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
      `0x01` and every other major. **A refused version, and the time before the first sub-slot 0, read "not measured" everywhere:**
      outputs at -5.0 V, the link's bits marked too, with the reason and the version byte reported. A number read by the wrong rule is
      worse than none. The golden cases of v1.2 and v1.3 are the decoder's tests.
-   - v1.3 (air temperature and humidity, door, the hub's slow bus; sub-slots 18 and 29 to 35) needs nothing from the decoder. It was in
-     review on 2026-12-25; build on it only from its merge commit.
+   - v1.3 (air temperature and humidity, door, the hub's slow bus; sub-slots 18 and 29 to 35) needs nothing from the decoder. Merged at
+     its main b5bdb7a (2026-12-25), cases in `golden/link-v1.3/`. A link drop is five or more ticks in a row without a good frame.
    - All 64 raw slow words go to wl-xcon, each with its frame count and age, and the link's state, by a read-only Booth route. The
      box does not interpret them (wl-xcon asked for this and the status shape by 2027-01-31).
    - **Pulse and breath** (the user, 2026-12-25): two outputs more, on `U116` C and D. The firmware chooses which hub channel drives
