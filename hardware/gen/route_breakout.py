@@ -63,6 +63,8 @@ overwrites it, so copy it first). The route files must have been routed on it, a
 placement must be the same file but for the text of Value properties; then only
 placement_sha256 is rewritten in each route file, all are replayed with no search, and nothing
 is written unless every digest of the built board but the footprints' is the old stamp's.
+It does not judge the part: "DNP" or another part's name passes as a new value too. The files are
+moved into place one by one, so if it is cut off there, restore them with git and run it again.
 
 A stage module defines STAGE (int), NAME (str), nets(board_nets) -> [net], zones() ->
 [zone dict], layers(net) -> (layer, ...), order(nets) -> [net] and fixed() -> [{"track": ...}

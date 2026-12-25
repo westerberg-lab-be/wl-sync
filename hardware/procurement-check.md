@@ -95,7 +95,7 @@ one.
 **Addendum, 2026-08-15 — panel instrumentation (Changes A/B/D): reward one-shot, real
 reward connectors, TRS removed, and five new-to-the-board additions (spec §9.8).** Genuinely
 new component references: `U69` (Nexperia `74HCT123D`, reward one-shot monostable), `R191`
-(442k, its own Rext), `C149` (1uF, its own Cext), `C150` (100nF, its own decoupling);
+(442k then, its own Rext; 953k since ruling 197, below), `C149` (1uF then, its own Cext; 22 nF since Task 5g), `C150` (100nF, its own decoupling);
 `F2`–`F4` (main-input fuses, same `1206L050/15YR` as `F1`); `D40`–`D43` (LED, three
 power-good indicators + the barcode heartbeat) with `R192`–`R195` their own series
 resistors; `TP1`–`TP7` (rail test points); `J56` (chassis earth stud) and `NT3` (its own

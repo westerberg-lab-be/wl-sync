@@ -1746,18 +1746,43 @@ def test_fast_pump_held_high_gives_one_dose_and_stops():
 
 
 def test_fast_pump_keeps_nothing_through_a_stop():
-    r = _fast()
+    r, waiting = _fast(), []
     for k in range(6):
         r.command(100 + 20 * k)
     r.at(230, r.j.disarm)
+    r.at(231, lambda: waiting.append(r.j.max_queue))
     r.command(1000)                                         # refused, not kept
     r.at(2000, r.j.rearm)
-    r.run(12000)
-    assert r.j.armed and r.j.refused == 1 and len(r.j.doses) <= 3 and all(t < r.t0 + 230 * MS for t in r.j.doses)
+    r.command(12000)                                        # what was kept would come out with this one
+    r.run(16000)
+    before = [t for t in r.j.doses if t < r.t0 + 230 * MS]
+    assert waiting[0] >= 3 and r.j.armed and r.j.refused == 1 and len(before) <= 3
+    assert len(r.j.doses) == len(before) + 1 and r.j.doses[-1] > r.t0 + 12000 * MS
+
+
+# Section 1 of the pump's page, as figures of its own, ms: the model's table must not be its own proof
+PAGE_DARK = {"single": (79, 84), "first": (69, 72), "middle": (36, 39), "last": (46, 51), "rest": (94, 99), "rest, last": (105, 109)}
+PAGE_RUNS = {1: ["single"], 2: ["first", "last"], 16: ["first"] + 14 * ["middle"] + ["last"],
+             17: ["first"] + 15 * ["middle"] + ["rest, last"], 18: ["first"] + 15 * ["middle"] + ["rest", "last"]}
+
+
+@pytest.mark.parametrize("n", PAGE_RUNS)
+def test_fast_pump_is_dark_as_long_as_its_page_says(n):
+    for seed in range(12):
+        r = _fast(seed=seed)
+        for k in range(n):
+            r.command(500 + 40 * k)
+        r.run(4000)
+        off, on = ([t / MS for t in r.e.edges("RWD_WIT_CLAMP", v) if t > r.t0] for v in (1, 0))
+        assert len(off) == len(on) == n == len(r.j.given)
+        for i, (a, b, place) in enumerate(zip(off, on, PAGE_RUNS[n])):
+            lo, hi = PAGE_DARK[place]
+            assert lo - 0.01 <= b - a <= hi + 0.01, f"dose {i + 1} of {n}: dark {b - a:.1f} ms, the page's {place} is {lo} to {hi}"
+        assert all(22.39 < b - a < 22.61 for a, b in zip(on, off[1:]))
 
 
 def test_a_train_of_task_commands():
-    """wl-xcon's 40 doses at 62.5 to 75 ms: every one given, the queue never full, and a rest after each 16."""
+    """wl-xcon's 40 doses at 62.5 to 75 ms: every one given, and the queue never full."""
     for seed in range(20):
         x = rpf.run(BOARD, None, "train", 1, None, seed, pump=FAST)
         assert x["given"] == rpf.TRAIN and x["extra"] == 0
@@ -1765,8 +1790,7 @@ def test_a_train_of_task_commands():
     for k in range(40):
         r.command(500 + 62.5 * k)
     r.run(6000)
-    dark = [(b - a) / MS for a, b in zip(r.e.edges("RWD_WIT_CLAMP"), r.e.edges("RWD_WIT_CLAMP", 0))]
-    assert len(r.j.given) == 40 and r.j.max_queue < 15 and dark
+    assert len(r.j.given) == 40 and r.j.max_queue < 15
 
 
 @pytest.mark.parametrize("n", [2, 4, 8])
@@ -1812,7 +1836,7 @@ def test_the_fast_collapse_is_no_second_request_to_the_new_pump(params):
     assert _counted([(0, 3000), (6000, 9000)], 2900) == 2 and _counted([(0, 3000), (5000, 9000)], 2900) == 1
 
 
-ACCEPTED_FAST = ACCEPTED - WITNESS_LIT
+KNOWN_FAST = ACCEPTED - WITNESS_LIT           # known, not all accepted: the dial wires are not (197 (f))
 PULSE_NEVER_ENDS = PULSE_ON | {"U69 all outputs high", "U69 pin 15 net, R191 or C149: pulse never ends"}
 
 
@@ -1821,10 +1845,10 @@ def test_single_faults_with_the_new_pump(sweeps):
     the pump, not kept. And a pulse that never ends no longer stops the task's rewards: the pump goes dark after 1 s, the
     dark ends the sequence, and the line falls."""
     res = sweeps["fast"]
-    _check_single_faults(res, ACCEPTED_FAST)
-    assert len(res) == len(rpm.faults(BOARD)) and {n for n, out in res.items() if rpf.excess(out)[0]} == ACCEPTED_FAST
+    _check_single_faults(res, KNOWN_FAST)
+    assert len(res) == len(rpm.faults(BOARD)) and {n for n, out in res.items() if rpf.excess(out)[0]} == KNOWN_FAST
     assert not any(x["extra"] for out in res.values() for (_d, sc, _o), x in out.items() if sc == "disarmed")
-    for name in ACCEPTED_FAST:
+    for name in KNOWN_FAST:
         for (dial, sc, _o), x in res[name].items():
             presses = {"tasks": 0, "train": 0, "dip": 0, "second": 2, "taps": 1}.get(sc, 1)
             most = 8 * presses if name in DIAL else dial * max(1, presses) if name in PRESSED else dial * presses + 1
@@ -1838,4 +1862,80 @@ def test_single_faults_with_the_new_pump(sweeps):
 def test_single_faults_with_the_new_pump_fire(sweeps):
     """The present pump keeps those presses, so its sweep fails the new pump's list."""
     with pytest.raises(AssertionError, match="RWD_WIT_CLAMP stuck low: over"):
-        _check_single_faults(sweeps["5h"], ACCEPTED_FAST)
+        _check_single_faults(sweeps["5h"], KNOWN_FAST)
+
+
+def test_one_healthy_press_counts_as_one():
+    """The sweep's "taps" allows N doses for each press that found no sequence open. The latch's own edge at power-up is no press."""
+    for seed, pump in itertools.product(SEEDS, (rpm.Juicer, FAST)):
+        r = rpm.Rig(seed=seed, doses=1, pump=pump)
+        r.run(500)
+        assert rpf._openers(r) == 0
+        r.tap()
+        r.run(3000)
+        assert rpf._openers(r) == 1 and len(r.j.doses) == 1
+
+
+@pytest.mark.parametrize("dial,wire,new,present", [(1, "DOSE_1", 4, 3), (1, "DOSE_2", 6, 4), (1, "DOSE_4", 8, 8), (4, "DOSE_4", 8, 4)])
+def test_a_grounded_dial_wire_under_repeated_presses(dial, wire, new, present):
+    """Ruling 197 (f), NOT ACCEPTED: doses over what the dial allows, eight presses 0.7 s apart, the ruling's draw."""
+    for pump, over in ((FAST, new), (rpm.Juicer, present)):
+        assert rpf.run(BOARD, ("net", wire, 0), "taps", dial, None, pump=pump)["extra"] == over
+
+
+# Pairs of faults that never stop (ruling 197 (e)): a sample of each class, and how each ends
+BOTH_COUNTERS = (("net", "SEQ_DONE", 0), ("net", "BGT_LEFT", 1))
+LIT_AND_BUDGET = (("net", "SEQ_LIT_OK", 1), ("net", "BGT_LEFT", 1))
+SLOW = [(("net", "SEQ_PULSE", 1), ("net", "BGT_LOAD_N", 0)), (("pin", "U122.12", 1), ("package", "U69", 0)),
+        (("package", "U69", 1), ("pin", "U125.11", 0))]
+SLOW_BUT_ENDS = (("part", "U69 pin 15 net, R191 or C149: pulse never ends"), ("net", "BGT_LOAD_N", 0))
+
+
+def test_pairs_that_never_stop():
+    for pair in (BOTH_COUNTERS, LIT_AND_BUDGET):
+        assert rpf.runaway(pair) and rpf.runaway(pair, rpm.Juicer) and not rpf.runaway(pair, press=False)
+    for pair, seed in itertools.product(SLOW, range(4)):    # with nobody pressing, once the pump has been dark for some 3 s
+        assert rpf.runaway(pair, seed=seed, press=False, restart=True), (pair, seed)
+        assert not rpf.runaway(pair, rpm.Juicer, seed=seed, press=False, restart=True)
+    for seed in range(8):
+        assert not rpf.runaway(SLOW_BUT_ENDS, seed=seed, dial=8, restart=bool(seed % 2))
+    for fault in {f for pair in (BOTH_COUNTERS, LIT_AND_BUDGET, *SLOW, SLOW_BUT_ENDS) for f in pair}:
+        assert not any(rpf.runaway((fault, fault), restart=x) for x in (False, True)), fault
+
+
+def test_a_lead_fault_counts_in_a_pair():
+    r = rpm.Rig(seed=0, fault=("both", ("lead", "panel common broken"), ("net", "BGT_LEFT", 1)), pump=FAST)
+    r.tap()
+    r.run(3000)
+    assert not r.button_pulses() and rpm.Rig(seed=0, fault=("net", "BGT_LEFT", 1), pump=FAST).c.contacts
+
+
+def _run_and_stop(pair, seed, stop, press_before_ms=None) -> int:
+    """Doses in the 30 s after `stop` ended: RWD_CMD held 5 s ("hold"), the pump off for 5 s ("off"), or the staff rule, the
+    fiber out before the pump is on again ("unplug")."""
+    r = rpm.Rig(seed=seed, fault=("both", *pair), pump=FAST)
+    r.at(0, r.j.disarm)                                     # the slow ones need a long dark first
+    r.at(1000, r.j.rearm)
+    r.tap(8000)
+    at, end = 14000 + 137 * seed, 19000 + 137 * seed
+    r.at(at, *((r.e.set, "RWD_CMD", 1) if stop == "hold" else (r.j.disarm,)))
+    r.at(end, *((r.e.set, "RWD_CMD", 0) if stop == "hold" else (r.j.rearm,)))
+    if stop == "unplug":
+        r.at(at + 1000, setattr, r.j, "rcut", True)
+    if press_before_ms is not None:
+        r.tap(end - press_before_ms, 60)
+    r.run(at)
+    assert len(r.j.doses) > 0
+    r.run(end + 35000 - at)
+    return sum(t >= r.t0 + end * MS for t in r.j.doses)
+
+
+def test_what_ends_a_run():
+    for pair, seed in itertools.product((BOTH_COUNTERS, LIT_AND_BUDGET), range(4)):
+        for stop in ("hold", "off", "unplug"):
+            assert not _run_and_stop(pair, seed, stop), (pair, stop)
+    assert max(_run_and_stop(LIT_AND_BUDGET, seed, "hold", 300) for seed in range(4)) > 20      # a press in the hold's last second
+    assert max(_run_and_stop(LIT_AND_BUDGET, seed, "off", -2500) for seed in range(4)) > 20     # or before the light is back
+    for pair, seed in itertools.product(SLOW, range(2)):
+        assert _run_and_stop(pair, seed, "hold") and _run_and_stop(pair, seed, "off")
+        assert not _run_and_stop(pair, seed, "unplug")

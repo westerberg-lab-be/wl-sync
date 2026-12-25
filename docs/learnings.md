@@ -966,3 +966,15 @@ three. For a text change, edit the committed sheet and check it equals the gener
 **A pulse limit belongs to both ends.** Our button's pulse was sized against the old pump's 1 ms; the new one needs 3 ms, and
 about one press in four would have come up short, with no error. When the other side of an interface is redesigned, run
 its new figures against ours before either is ordered.
+
+## A claim about a sweep is only as wide as what the sweep left out (rev B three-sided, task 5i, 2026-12-24)
+
+"No pair is newly wrong" was true of the 8,121 pairs we ran, and those were only faults that show nothing alone. Eight pairs outside
+them give doses with nobody pressing. Write the filter into the sentence, and run the worst outcome alone (here "never stops")
+over **all** pairs: one press and a look a minute later is so cheap that 60,238 pairs, eight draws each, take minutes.
+
+**Test a counter on the healthy case first.** The function that says how many doses were allowed counted the latch's own edge at
+power-up as a press, so every figure of that scenario was one press too low, for two tasks. One healthy press had to count as one.
+
+**A half that runs "in some draws" hides a cause.** The eight ran in half the draws, which looked like a corner of the timers. It was
+the state after power-up: after one long dark they run in every draw.

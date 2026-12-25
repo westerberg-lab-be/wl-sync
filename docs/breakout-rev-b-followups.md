@@ -39,8 +39,9 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
    - `RWD_CMD` (GPIO22) high for over 100 ms: reported on its own, apart from the next alarm (asked by wl-xcon, 2026-12-24;
      its commands are 12.5 ms). The Juicer gives one dose for such a line, then stops until it has been low for 1 s.
    - `rwd_dlvr` high for longer than any command or button pulse (13.3 ms at most, ruling 197): an alarm of its own. A failed
-     one-shot part could hold it high, and every later command would then merge into it and give no dose (the reward design's
-     review, 2026-12-23).
+     one-shot part can hold it high (the reward design's review, 2026-12-23). With the new pump that is one dose, then dark, and
+     the line falls again after 3 to 4 s, so later commands are given. **It can be the first of two failures that together give
+     about 11 doses a minute with nobody pressing** (ruling 197 (e)). So report every such pulse at once, not only a line that stays high.
    - After reward power returns, send no command for at least 1 ms: the lockout releases just after
      `RWD_AVAIL` first reads available, and a command in between is blocked.
    - Status line silent for 2500 ms: an alarm of its own, since the stall warning needs `armed=1` to count.
@@ -66,11 +67,31 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
      - Levels, worst case: no source high, under 0.02 V; one, 0.19 to 0.24 V; two (`MCU_SEQ`, `MCU_LOCK`), 0.38 to 0.46 V. A
        step is about 270 counts of 4096. Compare with 0.10 and 0.31 V.
      - The first two differ for over about 0.7 s: one lit timer has failed. `MCU_SEQ` counts SEQ_RUN and DARK_LONG, and
-       one step does not say which: with `MCU_LIT2` high it is SEQ_RUN. A sequence open past 30 s, or no step at all after 3 s
-       without light, is a fault.
+       one step does not say which: with `MCU_LIT2` high it is SEQ_RUN. No step at all after 3 s without light is a fault.
+     - **Time from the last light return (GPIO18) to the end of SEQ_RUN:** 0.36 to 0.55 s in health,
+       1.9 to 2.9 s with a lost dose count (`U121`) or a first lit timer that always says "ready" (ruling 197 (e)). Over 0.7 s is a
+       fault: take the box out of use. That is a first failure, before it does harm. **Judge only a sequence that ends with the
+       light back and had no pump stop, disarm or task command in it, and skip every other.** A healthy box is over 0.7 s each time the
+       pump stops during a button's sequence, and sometimes when a close train of commands runs into one. A sequence open past 30 s is the run
+       itself: alarm at once. Holding `RWD_CMD` high would end it (below), but whether software may do that is not decided.
+     - It does not show `U125`'s limit, and at dial 1 it misses four of the lit timer's faults (named in the ruling).
+     - **`RWD_CMD` held high for 5 s or more ends a run of the 198 fast pairs, if nobody presses during the hold.** A press in about
+       its last 1.6 s, with a hold of 3 s or more, can start the run again as the light returns, with nobody pressing then. The
+       same holds for the pump switched off and on: no press until the light is back, and none after. **Neither ends the
+       8 slow pairs:** they start again by themselves after every dark. Simulated, not measured. wl-xreward (its page, 8.3) and
+       wl-xcon have the claim without these exceptions: to be told.
      - Read `MCU_LOCK` **before the enable first releases** after power-up. A lockout stuck high shows only then.
      - One press of the button gives 1 to 8 doses, set by a dial on the box (4 as shipped). The comparison has to
        expect these: wl-xcon did not command them.
+   - **Staff rule, if doses come that nobody asked for, or go on** (ruling 197 (e); the lab's sheet for the rig). In this order:
+     1. Switch the juicer off at its front.
+     2. Unplug the reward fiber from the juicer before switching it on again.
+     3. Press no reward button on that box, also not while the juicer is off or dark.
+     4. The box is out of use until it is repaired.
+     In the model steps 1 to 3 end every pair that never stops. Switching off and on alone does not.
+   - **A dial wire shorted to ground** (ruling 197 (f), not accepted): one press gives more doses than the dial shows, up to 8 in
+     all, and eight presses in a row gave up to 8 more than they should (simulated). No line shows it. So for each press compare the doses
+     witnessed with the number set on the dial, which a person has to enter: the box cannot read the dial.
    - Report each manual button command to wl-xcon as its own event (wl-juicer, 2026-12-23): it delays wl-xcon's own
      doses and belongs in the animal's total. The box already captures `rwd_cmd` and `rwd_dlvr` apart, so a
      `rwd_dlvr` edge with no `rwd_cmd` edge is the button. A command that overlaps the button's pulse merges with it

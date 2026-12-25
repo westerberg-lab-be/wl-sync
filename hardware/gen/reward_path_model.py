@@ -1212,7 +1212,8 @@ class FastJuicer(Juicer):
 
     COMMAND_MS = 12.5                   # wl-xcon's pulse
     FILTER_MS = (2.9, 3.1)
-    DARK = {"single": (79, 84), "first": (69, 72), "middle": (36, 39), "last": (46, 51), "late": (46, 84), "rest": (94, 99)}
+    DARK = {"single": (79, 84), "first": (69, 72), "middle": (36, 39), "last": (46, 51), "late": (46, 84), "rest": (94, 99),
+            "rest and last": (105, 109)}
     LIT, STILL_MS, RUN, LONGEST_DARK_MS = (22.4, 22.6), 45.0, 16, 120.0
     STOP_MS, QUIET_MS, HELD_MS, LOCK_WITHIN = (3400.0, 5000.0), 1000.0, 1000.0, 100
 
@@ -1282,7 +1283,7 @@ class FastJuicer(Juicer):
             return
         if self.queue or place == "late":
             return self._light_back(gen, bool(self.queue))
-        lo = {"first": self.DARK["single"], "middle": self.DARK["last"], "rest": (self.DARK["rest"][0], self.LONGEST_DARK_MS)}[place]
+        lo = {"first": self.DARK["single"], "middle": self.DARK["last"], "rest": self.DARK["rest and last"]}[place]
         self.e.after(max(0.0, self._draw(lo) - (self.e.t - self.doses[-1])), self._light_back, gen, False)
 
     def _light_back(self, gen, on):
@@ -1482,8 +1483,9 @@ class Rig:
         if self.c.contacts:
             self.c.contacts.fit = fit
             self.c.contacts.change()
-            if fault and fault[0] == "lead":
-                self.at(onset_ms or 0.0, self.c.contacts.fault, fault[1])
+            for f in (fault[1:] if fault and fault[0] == "both" else [fault] if fault else ()):
+                if f[0] == "lead":
+                    self.at(onset_ms or 0.0, self.c.contacts.fault, f[1])
         self.at(10.0, self.e.set, "U104_ON", 1)
         self.at(10.0, self.e.set, "RWD_EN_N", 1)
         self.at(10.0, self.e.set, "RWD_EN_OK", 1)
