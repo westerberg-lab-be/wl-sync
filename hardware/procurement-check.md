@@ -148,6 +148,15 @@ Sourcing, checked 2026-08-15:
   `C0805C223J5GACTU` had 0 in stock.
 - **`R191`, 953k 1 % 0603, since 2026-12-24 (ruling 197; 442k before):** Panasonic `ERJ-3EKF9533V` (DigiKey 51,816);
   second source Stackpole `RMCF0603FT953K` (16,321). `C149` stays 22 nF: no 47 nF C0G 5 % 50 V part was found in 0805.
+- **The reward path's stop, since 2026-12-25 (ruling 199);** DigiKey, all Active on their product pages that day:
+
+  | Part | Order code, stock | Second source, stock |
+  |---|---|---|
+  | `U130` | TI `SN74HC193DR`, 3,800 | Nexperia `74HC193D,653`, 3,616; check its LOAD and clock-edge limits first |
+  | `C302`, 27 pF C0G 5 % 0603 | KEMET `C0603C270J5GACTU`, 200,190 | Yageo `CC0603JRNPO9BN270`, 21,267 |
+  | `R404`, `R405`, 200k 1 % 0603 | Yageo `RC0603FR-07200KL`, 68,755 | Panasonic `ERJ-3EKF2003V`, 214,956 |
+
+  Murata `GRM1885C1H270JA01D` (27 pF) is not for new designs. `D62`, `D63`, `R403` and `C303` are values the board already has.
 - **`Button_Switch_THT:SW_PUSH-12mm` × 1/board = 5 (J4, recessed panel pushbutton).** Real
   panel/chassis-mount momentary pushbutton footprint class (e.g. APEM/E-Switch 12–16mm IP65
   metal pushbutton families commonly offer a recessed/flush actuator). Not locked to a

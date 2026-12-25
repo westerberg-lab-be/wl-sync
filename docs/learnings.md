@@ -959,6 +959,13 @@ The placed board holds each part's value as text, so 442k to 953k on one resisto
 locked to, and `build` told us to route all eight stages again. No pad had moved. `route_breakout.py relock OLD_PLACED` now
 proves that (the two placed boards may differ only in Value text) and replays the same copper. **Copy
 `build/route/placed/breakout.kicad_pcb` before you change a value:** any `build` overwrites it, and `relock` needs it.
+**New parts can go in the same way** (`relock OLD_PLACED --added`, task 5j): the old parts must stand where they stood, and each new
+pad, and each old pad that changed its net, must clear all routed copper by the rules. Two things made that possible: the generator emits the new
+footprints last, so no earlier uuid moves, and the places were searched against the routed board, not the placed one.
+
+**A sheet edit can change the schematic path of parts you did not touch.** For a part with several gates, KiCad's netlist export takes one gate's
+uuid as the part's, and which one changes with any edit of the sheet. Four footprints differed in their `(path ...)` line only. It has
+no geometry, so `relock` leaves it out and says so. Compare placed boards by reference and net name.
 
 **Regenerating a sheet can rewrite all of it.** The generator gives new uuids and another order, a diff of 18,000 lines for
 three. For a text change, edit the committed sheet and check it equals the generated one with uuids and order left out.

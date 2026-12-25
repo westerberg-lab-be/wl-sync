@@ -2,7 +2,7 @@
 
     python hardware/gen/route_breakout.py build [--through N]
     python hardware/gen/route_breakout.py route N
-    python hardware/gen/route_breakout.py relock OLD_PLACED
+    python hardware/gen/route_breakout.py relock OLD_PLACED [--added]
 
 `build` places the board (gen_breakout_pcb.py --out build/route/placed), replays every
 committed route file hardware/breakout/routes/stage-NN.json (through stage N, if given) onto
@@ -65,6 +65,17 @@ placement_sha256 is rewritten in each route file, all are replayed with no searc
 is written unless every digest of the built board but the footprints' is the old stamp's.
 It does not judge the part: "DNP" or another part's name passes as a new value too. The files are
 moved into place one by one, so if it is cut off there, restore them with git and run it again.
+
+`relock OLD_PLACED --added` is for parts put on the board after its stages were routed (Task 5j,
+ruling 199). The new placement may differ from the old one by more than values, but only by: whole
+footprints that were not there, with surface-mounted pads only; new nets; and an old pad's net, if
+no route file has copper of the old net or of the new one. (Net numbers are compared as names. The
+schematic path of a part of several gates may name another of its gates: KiCad's export picks one,
+and another after any change of the sheet.) Every other block must be the same, in the same order,
+so the generator writes the new parts last. Each new pad, and each pad whose net changed, must
+stand off every track and via of the route files by the board's rules, its own net's included. The
+rest is as above: no search, and the built board's tracks, vias, pours, copper drawings and
+everything else but the footprints must have the old stamp's digests.
 
 A stage module defines STAGE (int), NAME (str), nets(board_nets) -> [net], zones() ->
 [zone dict], layers(net) -> (layer, ...), order(nets) -> [net] and fixed() -> [{"track": ...}
@@ -752,7 +763,134 @@ def only_values_differ(old: str, new: str) -> bool:
     return _VALUE.sub(r"\1", old) == _VALUE.sub(r"\1", new)
 
 
-def relock(old: Path) -> int:
+_NET = re.compile(r'\(net (?:\d+ )?("(?:[^"\\]|\\.)*")\)')
+_PATH = re.compile(r'\(path "[^"]*"\)')
+_REF = re.compile(r'\(property "Reference" "((?:[^"\\]|\\.)*)"')
+
+
+def _pad_nets(block: str) -> list[tuple[str, str]]:
+    """(pad number, net) of each pad of a footprint block, in file order."""
+    out = []
+    for part in re.split(r'\n\s*(?=\(pad ")', block)[1:]:
+        net = _NET.search(part)
+        out.append((re.match(r'\(pad "([^"]*)"', part).group(1), json.loads(net.group(1)) if net else ""))
+    return out
+
+
+def only_parts_added(old: str, new: str, routed: set) -> tuple[list[str], list[tuple], list[str]]:
+    """Two placed boards compared for `relock --added`: ([a new footprint's reference], [(an old
+    part, its pad, the old net, the new one)], [what else differs]). `routed` is the nets that
+    have copper in the route files: a pad may neither leave nor join one."""
+    def split(text):
+        nets, rest = [], []
+        for b in _top_blocks(text):
+            n = _NET.fullmatch(b)
+            nets.append(n.group(1)) if n else rest.append(b)
+        return nets, rest
+
+    def bare(b):
+        return _PATH.sub("(path)", _NET.sub("(net)", _VALUE.sub(r"\1", b)))
+
+    def ref(b):
+        m = _REF.search(b) if b.startswith("(footprint") else None
+        return m.group(1) if m else ""
+    (nets0, was), (nets1, now) = split(old), split(new)
+    have = {ref(b) for b in was} - {""}
+    added = [ref(b) for b in now if ref(b) and ref(b) not in have]
+    kept = [b for b in now if ref(b) not in added]
+    bad, changed = [], []
+    gone = sorted(set(nets0) - set(nets1))
+    if gone:
+        bad.append(f"nets gone: {', '.join(gone)}")
+    for b in now:
+        if ref(b) in added and re.search(r'\(pad "[^"]*" (?!smd)', b):
+            bad.append(f"{ref(b)} has a pad that is not surface-mounted")
+    if len(was) != len(kept):
+        bad.append(f"{len(was)} old blocks, {len(kept)} now")
+    for a, b in zip(was, kept):
+        if bare(a) != bare(b):
+            bad.append(f"{ref(a) or a.split(chr(10))[0][:60]} is not as it was")
+            continue
+        for (num, n0), (_num, n1) in zip(_pad_nets(a), _pad_nets(b)):
+            if n0 != n1:
+                changed.append((ref(a), num, n0, n1))
+                on = sorted({n0, n1} & routed)
+                if on:
+                    bad.append(f"{ref(a)}.{num} goes from {n0} to {n1}, and {', '.join(on)} has copper")
+    return added, changed, bad
+
+
+def _seg_gap(a, b, c, d) -> float:
+    """The distance between segments ab and cd; 0 where they cross."""
+    def side(p, q, r):
+        return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+
+    def to(p, q, r):
+        ll = (r[0] - q[0]) ** 2 + (r[1] - q[1]) ** 2
+        t = 0.0 if ll == 0 else max(0.0, min(1.0, ((p[0] - q[0]) * (r[0] - q[0]) + (p[1] - q[1]) * (r[1] - q[1])) / ll))
+        return math.dist(p, (q[0] + t * (r[0] - q[0]), q[1] + t * (r[1] - q[1])))
+    if side(a, b, c) * side(a, b, d) < 0 and side(c, d, a) * side(c, d, b) < 0:
+        return 0.0
+    return min(to(a, c, d), to(b, c, d), to(c, a, b), to(d, a, b))
+
+
+def _poly_gap(poly, a, b) -> float:
+    """The distance from segment ab to a filled polygon."""
+    inside, j = False, len(poly) - 1
+    for i, (x, y) in enumerate(poly):
+        px, py = poly[j]
+        if (y > a[1]) != (py > a[1]) and a[0] < (px - x) * (a[1] - y) / (py - y) + x:
+            inside = not inside
+        j = i
+    return 0.0 if inside else min(_seg_gap(a, b, poly[i - 1], poly[i]) for i in range(len(poly)))
+
+
+def crowded_pads(pads: list[dict], results: list[RouteResult], rules: Rules) -> tuple[list[str], tuple]:
+    """([what stands too near], (mm over what is asked, pad, copper) of the nearest) for `pads`
+    (board_io's obstacles) against every track and via of the route files. A pad's own net's
+    copper is held off as another's is: a new pad joins it by a later stage's track, not by lying on it."""
+    bad, best = [], (math.inf, "", "")
+    for p in pads:
+        item = rules.item(p["net"], "Pad", footprint=p["ref"], pad_number=p["num"], pad_type="SMD",
+                          layers=frozenset(p["layers"]))
+        web = rules.via_pad_web(True, p["ref"], p["num"], p["net"], p["layers"])
+        for r in results:
+            cu = _copper_of(r)
+            segs = [(t["net"], t["layer"], t["width"] / 2, a, b, "Track") for t in cu["tracks"]
+                    if t["layer"] in p["layers"] for a, b in zip(t["pts"], t["pts"][1:])]
+            segs += [(v["net"], la, v["size"] / 2, v["at"], v["at"], "Via") for v in cu["vias"] for la in p["layers"]]
+            for net, layer, half, a, b, kind in segs:
+                need = max(rules.clearance(p["net"], net, layer, item, rules.item(net, kind)),
+                           rules.netclasses[rules.netclass(net)]["clearance"], web if kind == "Via" else 0.0)
+                gap = _poly_gap(p["polygon"], a, b) - half
+                what = f"stage {r.stage}'s {net} {kind.lower()} at ({a[0]:g}, {a[1]:g})"
+                best = min(best, (gap - need, f"{p['ref']}.{p['num']}", what))
+                if gap < need - 1e-6:
+                    bad.append(f"{p['ref']}.{p['num']} is {gap:.3f} mm from {what}, under {need:g} mm")
+    return bad, best
+
+
+def _check_added(was: str, results: list[RouteResult]) -> str:
+    """Refuse a new placement that is not the old one with parts added (`relock --added`); what was found."""
+    routed = {x["net"] for r in results for k in ("tracks", "vias", "zones") for x in _copper_of(r)[k]}
+    added, changed, bad = only_parts_added(was, (PLACED / BOARD.name).read_text(), routed)
+    if bad or not added:
+        raise Refused("relock --added: " + ("; ".join(bad[:12]) if bad else "no part was added; relock without --added")
+                      + ". Nothing written")
+    obs = BUILD / "relock-obstacles.json"
+    kicad("extract", str(PLACED / BOARD.name), str(obs))
+    moved = {(r, n) for r, n, _a, _b in changed}
+    pads = [p for p in json.loads(obs.read_text())["pads"] if p["ref"] in added or (p["ref"], p["num"]) in moved]
+    bad, best = crowded_pads(pads, results, Rules.load(PLACED))
+    if bad:
+        raise Refused(f"relock --added: {len(bad)} place(s) where a new pad crowds copper: {'; '.join(bad[:12])}. "
+                      f"Move the new part. Nothing written")
+    return (f"{len(added)} part(s) added ({', '.join(added)}), "
+            f"{len(changed)} old pad(s) on another net ({'; '.join(f'{r}.{n}: {a} -> {b}' for r, n, a, b in changed)}), "
+            f"{len(pads)} pads clear of all copper, the nearest {best[1]} with {best[0]:.3f} mm over the rule, to {best[2]}")
+
+
+def relock(old: Path, added: bool = False) -> int:
     files = route_files()
     if not files or not STAMP.exists():
         raise Refused("relock: no route files, or no stamp to hold the copper to")
@@ -765,7 +903,10 @@ def relock(old: Path) -> int:
     if other:
         raise Refused(f"relock: {other} were not routed on {old} ({sha[:12]})")
     placement, rules = place()
-    if not only_values_differ(was.decode(), (PLACED / BOARD.name).read_text()):
+    what = "part values only"
+    if added:
+        what = _check_added(was.decode(), [RouteResult.from_json(t) for _n, t in sorted(texts.items())])
+    elif not only_values_differ(was.decode(), (PLACED / BOARD.name).read_text()):
         raise Refused(f"relock: the new placement ({placement[:12]}) differs from {old.name} "
                       f"({sha[:12]}) in more than part values. Re-route")
     stamp = json.loads(STAMP.read_text())
@@ -776,7 +917,7 @@ def relock(old: Path) -> int:
         new.write_text(t.replace(f'"placement_sha256": "{sha}"',
                                  f'"placement_sha256": "{placement}"'))
         promote[new], new_files[n] = files[n], new
-    say(f"relock: {sha[:12]} -> {placement[:12]}, part values only")
+    say(f"relock: {sha[:12]} -> {placement[:12]}, {what}")
     return replay(new_files, placement, rules, None, promote=promote,
                   keep={k: v for k, v in stamp["digests"].items() if k != "footprints"})
 
@@ -790,9 +931,10 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("stage", type=int)
     k = sub.add_parser("relock", help="after a value change: same copper, new placement hash")
     k.add_argument("old", type=Path, help="a copy of the placed board from before the change")
+    k.add_argument("--added", action="store_true", help="parts were added too: hold their pads off all copper")
     a = ap.parse_args(argv)
     try:
-        return (build(a.through) if a.cmd == "build" else relock(a.old) if a.cmd == "relock"
+        return (build(a.through) if a.cmd == "build" else relock(a.old, a.added) if a.cmd == "relock"
                 else route(a.stage))
     except Refused as e:
         print(f"REFUSED: {e}", flush=True)

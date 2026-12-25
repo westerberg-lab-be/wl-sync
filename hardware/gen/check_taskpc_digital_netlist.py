@@ -657,14 +657,14 @@ def _check_sequencer(nets: dict[str, list[Node]], values: dict[str, str]) -> str
     for ref, (kind, pins) in CIRCUIT.items():
         want = BOARD_VALUE.get(kind) or PASSIVES.get(ref, (None,))[0]
         if want is not None:
-            check(values.get(ref) == want, f"{ref}: expected Value {want!r} (Tasks 5g, 5h), found {values.get(ref)!r}")
+            check(values.get(ref) == want, f"{ref}: expected Value {want!r} (Tasks 5g to 5j), found {values.get(ref)!r}")
         for pin, net in pins.items():
             check(at.get((ref, pin)) == net, f"{ref} pin {pin}: expected on {net} (the simulated circuit), found {at.get((ref, pin))}")
             count += 1
     for ref in RETIRED_REWARD_PARTS:
         check(ref not in values, f"{ref} is retired (Task 5g) and must not be fitted again")
-    return (f"Reward path (Tasks 5g and 5h, rulings 192 and 193): {len(CIRCUIT)} parts, {count} pins, as simulated in "
-            f"reward_path_model.py: the button's latch, a sequence of 1 to 8 doses, two limits, two lit timers, the "
+    return (f"Reward path (Tasks 5g to 5j, rulings 192, 193, 197 and 199): {len(CIRCUIT)} parts, {count} pins, as simulated in "
+            f"reward_path_model.py: the button's latch, a sequence of 1 to 8 doses, three limits, two lit timers, the "
             f"dark timer and two lockouts.")
 
 
@@ -676,7 +676,7 @@ BUTTON_PADS = {("J4", "1"): "RWD_BTN", ("J4", "2"): "DGND", ("J4", "3"): "RWD_BT
 def _check_button(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
     """The changeover button and its remote (Task 5h, ruling 193), beyond _check_sequencer()'s pins: where the wires
     go, that RWD_BTN is pulled DOWN and by nothing up, that each common is pulled UP, and that pin 2 of the two
-    lockout diodes is open. RWD_BTN_DEB, the latch's output, idles LOW and rises at a press, the polarity an OR
+    lockout diodes and of the stop's two (Task 5j) is open. RWD_BTN_DEB, the latch's output, idles LOW and rises at a press, the polarity an OR
     with RWD_CMD needs: `HIGH OR anything` would hold the reward on (fix round 1, finding 1)."""
     at = {(n.ref, n.pin): net for net, nl in nets.items() for n in nl}
     for pad, net in BUTTON_PADS.items():
@@ -687,14 +687,32 @@ def _check_button(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
         far = {n.ref: at.get((n.ref, "2" if n.pin == "1" else "1")) for n in rs}
         pulls = {k: v for k, v in far.items() if v in ("DGND", "+5V", "+3V3")}
         check(list(pulls.values()) == [rail], f"{net}: expected one resistor to a rail, to {rail}, found {pulls}")
-    for d in ("D56", "D57"):
+    for d in ("D56", "D57", "D62", "D63"):
         check((at.get((d, "2")) or "").startswith("unconnected-"),
               f"{d} pin 2 is on {at.get((d, '2'))}: it must be open, or the diode clamps the line to it")
     deb = {(n.ref, n.pin) for n in nets["RWD_BTN_DEB"]}
     check(deb == {("U128", "5"), ("U69", "10"), ("U120", "11")},
           f"RWD_BTN_DEB: expected the latch's Q (U128 pin 5) into U69 and U120 only, found {sorted(deb)}")
     return ("The button (Task 5h, ruling 193): J4 is NO, ground, common; J5A the remote's NO, J5B its common; RWD_BTN "
-            "pulled down, both commons pulled up; RWD_BTN_DEB from the latch, idle-LOW; D56 and D57 pin 2 open.")
+            "pulled down, both commons pulled up; RWD_BTN_DEB from the latch, idle-LOW; D56, D57, D62 and D63 pin 2 open.")
+
+
+def _check_stop(nets: dict[str, list[Node]]) -> str:
+    """The board's own stop (Task 5j, ruling 199), beyond _check_sequencer()'s pins: every way for the button's pulse to
+    reach the light goes through U130's own clock node, and U130 is loaded with 8 by ground and +5V alone, so no dial wire
+    and no other counter's fault can change it."""
+    at = {(n.ref, n.pin): net for net, nl in nets.items() for n in nl}
+    node = {(n.ref, n.pin) for n in nets["BTN_PULSE2"]}
+    want = {("U12", "2"), ("U130", "4"), ("R403", "2"), ("C302", "1"), ("D62", "1"), ("D63", "1")}
+    check(node == want, f"BTN_PULSE2: expected U12, U130's DOWN, R403, C302, D62 and D63 only, found {sorted(node)}: it is "
+                        f"the stop's clock, and nothing else may load or drive it")
+    pulse = {(n.ref, n.pin) for n in nets["RWD_BTN_PULSE"]}
+    check(pulse == {("U122", "11"), ("U12", "9"), ("R403", "1")},
+          f"RWD_BTN_PULSE: expected U122's output, U12 pin 9 and R403 only, found {sorted(pulse)}: a pulse past the stop")
+    load = [at.get(("U130", p)) for p in ("9", "10", "1", "15")]        # D to A
+    check(load == ["+5V", "DGND", "DGND", "DGND"], f"U130's data inputs D to A are on {load}: it must load 8 from the rails")
+    return ("The stop (Task 5j, ruling 199): the button's pulse reaches U12 only through R403 and U130's clock node; U130 loads 8 "
+            "from the rails, D62 and D63 hold the node low after the 8th pulse and outside a sequence.")
 
 
 def _check_one_led_per_driver_pin(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
@@ -927,12 +945,12 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str], footprints: dict
     or_out = [n for n in nets["RWD_DLVR"] if n.ref == or_ref]
     check(len(or_out) == 1 and or_out[0].pin == "3", f"RWD_DLVR: expected {or_ref} pin 3 (Y), found {or_out}")
     or_in_a = [n for n in nets.get("RWD_CMD", []) if n.ref == or_ref]
-    # Its pin 9 too since Task 5g: the pulse restarts the step timer (_check_sequencer()).
-    or_in_b = [n for n in nets.get("RWD_BTN_PULSE", []) if n.ref == or_ref and n.pin != "9"]
+    # By way of R403 and the stop's node since Task 5j (ruling 199, _check_stop()).
+    or_in_b = [n for n in nets.get("BTN_PULSE2", []) if n.ref == or_ref]
     check(len(or_in_a) == 1 and or_in_a[0].pin == "1", f"RWD_CMD: expected {or_ref} pin 1 (A), found {or_in_a}")
     check(
         len(or_in_b) == 1 and or_in_b[0].pin == "2",
-        f"RWD_BTN_PULSE: expected {or_ref} pin 2 (B), found {or_in_b}",
+        f"BTN_PULSE2: expected {or_ref} pin 2 (B), found {or_in_b}",
     )
     check(
         not any(n.ref == or_ref for n in nets.get("RWD_BTN_DEB", [])),
@@ -945,6 +963,7 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str], footprints: dict
     # person can get wrong first, then every pin and value of the circuit that reward_path_model.py simulates. ---
     summary.append(_check_button(nets, values))
     summary.append(_check_sequencer(nets, values))
+    summary.append(_check_stop(nets))
 
     # --- CHANGE B (panel-instrumentation task, 2026-08-15): the three reward positions
     # are now REAL connectors, not Connector_Generic:Conn_01x02 placeholders -- "the
@@ -1031,7 +1050,7 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str], footprints: dict
         )
 
     summary.append(
-        f"Reward OR confirmed: RWD_CMD (A) + RWD_BTN_PULSE (B) -> {or_ref} (SN74HCT32D) "
+        f"Reward OR confirmed: RWD_CMD (A) + BTN_PULSE2 (B, the button's pulse behind the stop) -> {or_ref} (SN74HCT32D) "
         f"pin 3 -> RWD_DLVR, both idle-LOW."
     )
 
@@ -1371,6 +1390,9 @@ def self_test(
         ("R24", "2", "+5V", "RWD_BTN: expected one resistor to a rail, to DGND", "RWD_BTN pulled up again"),
         ("R381", "1", "DGND", "RWD_REM_COM: expected one resistor to a rail, to +5V", "the remote's common pulled down"),
         ("D56", "2", "+5V", "D56 pin 2 is on +5V", "a lockout diode clamped"),
+        ("D62", "2", "DGND", "D62 pin 2 is on DGND", "a stop diode clamped: the button gives nothing"),
+        ("TP26", "1", "BTN_PULSE2", "BTN_PULSE2: expected U12, U130's DOWN", "a stray load on the stop's clock"),
+        ("TP26", "1", "RWD_BTN_PULSE", "RWD_BTN_PULSE: expected U122's output", "the pulse taken past the stop"),
         ("U128", "5", "BTN_NO_B", "RWD_BTN_DEB: expected the latch's Q", "the latch's output off RWD_BTN_DEB"),
         ("U72", "6", "DGND", "expected exactly 6 nodes", "the second lit timer off the witness"),
     ):
@@ -1438,10 +1460,17 @@ def self_test(
         ("U69", "1", "SEQ_DONE", "Task 5h: the second lit timer bypassed"),
         ("U128", "13", "+5V", "Task 5h: the second lockout never cleared"),
         ("U78", "42", "DGND", "Task 5h: an alarm line grounded"),
+        ("U130", "4", "RWD_BTN_PULSE", "Task 5j: the stop's clock off its own node, so it does not stay stopped"),
+        ("U130", "11", "+5V", "Task 5j: the stop never loaded again"),
+        ("U130", "10", "+5V", "Task 5j: the stop at 12 pulses"),
+        ("D62", "3", "+5V", "Task 5j: the stop's borrow off the node"),
+        ("D63", "3", "+5V", "Task 5j: pulses outside a sequence let through"),
+        ("R405", "1", "BGT_LEFT", "Task 5j: MAX_LEFT not on its alarm line"),
     ):
         msg = _assert_fails(_moved(ref, pin, to), good_values, f"{ref} pin {pin}: expected on", why)
         results.append(f"{ref} pin {pin} moved to {to} ({why}): caught -- {msg}")
-    for ref, bad_value in (("U69", "74HC123"), ("R191", "442k"), ("C149", "1uF"), ("R371", "15.4k"), ("C295", "1uF")):
+    for ref, bad_value in (("U69", "74HC123"), ("R191", "442k"), ("C149", "1uF"), ("R371", "15.4k"), ("C295", "1uF"),
+                           ("C302", "47pF C0G"), ("R404", "100k")):
         msg = _assert_fails(good_nets, dict(good_values) | {ref: bad_value}, f"{ref}: expected Value", f"{ref} value drift")
         results.append(f"{ref} value drift ({good_values[ref]} -> {bad_value}): caught -- {msg}")
     msg = _assert_fails(good_nets, dict(good_values) | {"R238": "442k"}, "R238 is retired", "R238 fitted again")

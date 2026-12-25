@@ -840,6 +840,7 @@ OWNER_OVERRIDE: dict[str, list[str]] = {
     **{f"C{298 + i}": [f"U{126 + i}"] for i in range(4)},
     "C282": ["U123"], "C283": ["U124"], "C296": ["U129"], "C284": ["U13"], "C291": ["U69"],
     "C294": ["U69"], "C295": ["U126"], "C292": ["U13"], "C293": ["U13"], "C297": ["U13"],
+    "C302": ["U130"], "C303": ["U130"],             # Task 5j (ruling 199), placed by STOP_BLOCK
 }
 
 GROUND_NETS = set(chk.GROUND_NETS)
@@ -2230,7 +2231,7 @@ def build(net_path: Path = NET_PATH, contract_path: Path = CONTRACT_PATH):
     pl._reserve(field, "the clamp chain's field")
     # task 11d: the reward sequencer waits for place_reward; the three capacitors that grew
     # go down here at their old size
-    held = set(REWARD_BLOCK) - set(REWARD_RESIZED)
+    held = (set(REWARD_BLOCK) | set(STOP_BLOCK)) - set(REWARD_RESIZED)
     real = {r: comps[r]["lib_id"] for r in REWARD_RESIZED}
     for r, old in REWARD_RESIZED.items():
         comps[r]["lib_id"] = old
@@ -2254,6 +2255,7 @@ def build(net_path: Path = NET_PATH, contract_path: Path = CONTRACT_PATH):
     for r, lib in real.items():
         comps[r]["lib_id"] = lib
     place_reward(pl)        # task 11d: the reward sequencer, by hand
+    place_stop(pl)          # task 5j: the button's stop, by hand, on what copper leaves free
 
     # --- the board ----------------------------------------------------------
     b = Board(project="breakout", width=BOARD_W, height=BOARD_H,
@@ -2282,7 +2284,16 @@ def build(net_path: Path = NET_PATH, contract_path: Path = CONTRACT_PATH):
     for _text, (tx, ty), size in BARRIER_TEXT:
         b.silk_text(_text, tx, ty, size=size)
 
-    for ref in sorted(pl.at, key=_natural_key):
+    def put(ref):
+        c = comps[ref]
+        x, y, rot = pl.at[ref]
+        lib, mod = c["lib_id"].split(":", 1)
+        b.place(lib, mod, ref, c["value"], x, y, rot=rot, pad_nets=pin_nets[ref],
+                layer="B.Cu" if ref in pl.back else "F.Cu",
+                ref_at=pl.label_at[ref], ref_angle=pl.label_angle.get(ref, 0), sch_path=c["path"],
+                sheetname=f"/{c['sheet']}/", sheetfile=c["sheetfile"], dnp=c["dnp"])
+
+    for ref in sorted(set(pl.at) - set(STOP_BLOCK), key=_natural_key):
         x, y, rot = pl.at[ref]
         if ref in CM5_HOLES:
             b.place(*CM5_HOLE_FOOTPRINT.split(":", 1), ref, "M2.5 standoff, CM5 IO Board",
@@ -2296,12 +2307,7 @@ def build(net_path: Path = NET_PATH, contract_path: Path = CONTRACT_PATH):
             b.place(*FIDUCIAL_FOOTPRINT.split(":", 1), ref, "Fiducial (ruling 82)",
                     x, y, rot=rot, ref_at=pl.label_at[ref], ref_angle=0, board_only=True)
             continue
-        c = comps[ref]
-        lib, mod = c["lib_id"].split(":", 1)
-        b.place(lib, mod, ref, c["value"], x, y, rot=rot, pad_nets=pin_nets[ref],
-                layer="B.Cu" if ref in pl.back else "F.Cu",
-                ref_at=pl.label_at[ref], ref_angle=pl.label_angle.get(ref, 0), sch_path=c["path"],
-                sheetname=f"/{c['sheet']}/", sheetfile=c["sheetfile"], dnp=c["dnp"])
+        put(ref)
     # after the footprints, so that their seeded uuids are unchanged
     for _text, (tx, ty), size in PORT_LABELS:
         b.silk_text(_text, tx, ty, size=size)
@@ -2309,6 +2315,10 @@ def build(net_path: Path = NET_PATH, contract_path: Path = CONTRACT_PATH):
     b.silk_shapes(lockup_shapes(), "B.SilkS")
     cx, cy = caption_at()
     b.silk_text(CAPTION, cx, cy, size=CAPTION_SIZE, layer="B.SilkS", justify="left top")
+    # the parts added since stages 2 to 9 were routed, after everything else, so that every uuid before them
+    # stays as it was and `route_breakout.py relock --added` can compare the two boards block by block
+    for ref in sorted(STOP_BLOCK, key=_natural_key):
+        put(ref)
     return b, pl, comps, pin_nets, contract
 
 
@@ -2684,6 +2694,31 @@ def place_reward(pl) -> list[str]:
     """The reward sequencer and the three resized capacitors (task 11d), by place_table."""
     return place_table(pl, "the reward sequencer (task 11d)", REWARD_BLOCK, REWARD_PLANNED_AT,
                        REWARD_TEXTS)
+
+
+# Task 5j (ruling 199): THE BUTTON'S STOP, BY HAND, placed after stages 2 to 9 were routed. Every place is one that no
+# earlier part or text is in, and whose pads stand off all of those stages' copper on F.Cu and every via of theirs
+# (route_breakout.py's relock holds that, by the board's rules). BTN_PULSE2, the first pulse's delay, joins U12 pin 2,
+# R403, C302, D62, D63 and U130 pin 4. The nearest place that holds a SOIC-16 and its text is 22 mm from U12, so R403
+# stands at U12 and the others round U130, whose own pins 11 and 13 the two diodes serve.
+STOP_PLANNED_AT: dict[str, tuple] = {"U12": (106.0, 132.0, 0), "U125": (74.5, 113.3, 180)}
+STOP_BLOCK: dict[str, tuple] = {
+    "U130": (87.5, 147.5, 270, (87.5, 152.0), None),
+    "C303": (92.0, 153.0, 270, (94.83, 153.0), {'1': '+5V', '2': 'DGND'}),
+    "R403": (101.0, 135.5, 90, (101.2, 137.7), {'1': 'RWD_BTN_PULSE', '2': 'BTN_PULSE2'}),
+    "C302": (83.5, 139.5, 180, (80.1, 139.5), {'1': 'BTN_PULSE2', '2': 'DGND'}),
+    "D62": (99.0, 152.5, 0, (102.63, 152.5),
+            {'1': 'BTN_PULSE2', '2': 'unconnected-(D62-K-Pad2)', '3': 'MAX_LEFT'}),
+    "D63": (80.5, 131.5, 180, (80.5, 129.0),
+            {'1': 'BTN_PULSE2', '2': 'unconnected-(D63-K-Pad2)', '3': 'SEQ_RUN'}),
+    "R405": (87.5, 154.0, 180, (83.92, 154.0), {'1': 'MAX_LEFT', '2': 'MCU_LIT'}),
+    "R404": (80.0, 112.5, 0, (80.0, 114.03), {'1': 'BGT_LEFT', '2': 'MCU_LIT2'}),
+}
+
+
+def place_stop(pl) -> list[str]:
+    """The button's stop (task 5j), by place_table."""
+    return place_table(pl, "the button's stop (task 5j)", STOP_BLOCK, STOP_PLANNED_AT, {})
 
 
 # Task 11c (USER DECISION 2026-12-21): K-19's 100 ohm at its op-amp's output pin, and K-22's

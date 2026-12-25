@@ -616,9 +616,10 @@ dac_dvdd_ma = [8.0, 8.0]
 # witness input 1.5; U129's oscillator node; the two buttons' commons, 2.2k to ground at rest, 2.34 mA
 # each; and every new pull-down as if its net stood at 5.10 V, but the alarm lines' four through their 100k: 0.29 mA in all
 # (10.502 mA before step 3's fix round 1, with 47k).
-sequencer_ma = 10.35
-rail_typ_ma = 431.4                       # 423.8 before Task 5h: with the sequencer's 2.6 (421.2 before Task 5g): 259.8 + 70.3 + 83.0 + 8.0 (413.2 before Task 5d fix round 1; 430.9 with D3)
-rail_max_ma = 629.3                       # 334.3 + 156.6 + 120.0 + 8.0 + 10.4; 621.2 before Task 5h: 334.4 + 156.2 + 120.0 + 8.0 + 2.6; 618.4 before Task 5g: 334.4 + 156.0 + 120.0 + 8.0 (610.4 before Task 5d fix round 1; 609.4 with logic at 155.0; 642.2 with D3)
+# Task 5j (ruling 199): U130, 0.08 mA, and the two 200k into the alarm lines, 0.05 mA: 10.35 before.
+sequencer_ma = 10.48
+rail_typ_ma = 431.6                       # 431.4 before Task 5j; 423.8 before Task 5h: with the sequencer's 2.6 (421.2 before Task 5g): 259.8 + 70.3 + 83.0 + 8.0 (413.2 before Task 5d fix round 1; 430.9 with D3)
+rail_max_ma = 629.4                       # 334.3 + 156.6 + 120.0 + 8.0 + 10.5; 629.3 before Task 5j; 621.2 before Task 5h: 334.4 + 156.2 + 120.0 + 8.0 + 2.6; 618.4 before Task 5g: 334.4 + 156.0 + 120.0 + 8.0 (610.4 before Task 5d fix round 1; 609.4 with logic at 155.0; 642.2 with D3)
 rail_max_a = 0.629                        # the current the series drop is evaluated at (0.621 before Task 5h, 0.618 before Task 5g, 0.609 before fix round 1, 0.643 with D3)
 # F4 (1206L110THYR, [polyfuse_1206l110thyr], the 2022 sheet): hold at FUSE_AMBIENT_C 35 C,
 # interpolated between its 20 C (1.10 A) and 40 C (0.92 A) columns: 1.10 - 0.18 x 15/20 =
@@ -674,7 +675,7 @@ this section was derived at, with the same maximum, so every figure here stands.
 The envelope is still 5.0 V +-2 %; the rating, 5.0 V +-1 %, lies inside it. Since ruling 161 (m) the
 rating is 5.0 V +-2 %, the envelope itself. Fix round 1: the logic share re-derived at 5.10 V,
 156 mA, so the rail's maximum is 610.4 mA; F4 still 1.58x. Task 5d fix round 1 (ruling 178 (i)): U116's
-DVDD, 8 mA, moved here from +5V_FIB (dac_dvdd_ma): the rail's maximum is 618.4 mA, F4 1.56x. Task 5g: 621.2 mA, 1.55x. Task 5h: 629.3 mA, 1.53x.]
+DVDD, 8 mA, moved here from +5V_FIB (dac_dvdd_ma): the rail's maximum is 618.4 mA, F4 1.56x. Task 5g: 621.2 mA, 1.55x. Task 5h: 629.3 mA, 1.53x. Task 5j: 629.4 mA, 1.53x.]
 Rev B three-sided, Task 3 (2026-12-16): U74 channel 3 now drives BARCODE_CAM through R279 (47
 ohm) into the camera PC's DAQ. The load is AC-coupled in effect: a DAQ input draws no DC from a
 0 to 5 V logic line, and the buffer's quiescent current is the same with or without it. As a
@@ -1149,12 +1150,12 @@ rated_voltage_v = 60.0
 # ground (parametric-audit.md, the ruling that the shield bonds through the metal shell). Five
 # positions, all used. tests/hardware/test_netlist.py test_m12_contact_current checks J1 against it.
 pin_map = { "1" = "P12_RAW", "2" = "N12_RAW", "3" = "P5_RAW", "4" = "AGND", "5" = "AGND" }
-# Pin 3 carries both +5 V branches: [plus5v_budget] 629.3 mA (621.2 before Task 5h, 618.4 before Task 5g, 610.4 before Task 5d fix round 1, 609.4 before Task 6 fix round 1, 642.2 with D3) + [plus5v_fib_budget] 498.69 mA (498.25 before Task 5d)
+# Pin 3 carries both +5 V branches: [plus5v_budget] 629.4 mA (629.3 before Task 5j, 621.2 before Task 5h, 618.4 before Task 5g, 610.4 before Task 5d fix round 1, 609.4 before Task 6 fix round 1, 642.2 with D3) + [plus5v_fib_budget] 498.69 mA (498.25 before Task 5d)
 # = p5_contact_ma 1108.6 mA (552.3 mA of +5V_FIB, 1162.7 in all, before Task 5b moved the hub link to the AFBR pair). The
 # ground pins are checked as if one carried every return (1.72 A; 1.78 A before Task 5b). [engineering judgment] the
 # fuses' 1.5x floor.
 contact_margin_floor = 1.5
-p5_contact_ma = 1127.94          # Task 5h: 1119.89 before; Task 5g: the dose sequencer (1117.09 before); Task 5d: + U116 and R359 (1108.6 before); its fix round 1 only moves U116's DVDD between the two branches
+p5_contact_ma = 1128.09          # Task 5j: 1127.94 before; Task 5h: 1119.89 before; Task 5g: the dose sequencer (1117.09 before); Task 5d: + U116 and R359 (1108.6 before); its fix round 1 only moves U116's DVDD between the two branches
 contact_plating = "Au over CuZn"
 standard = "IEC 61076-2-101"
 feeds = ["R1"]
@@ -3836,12 +3837,16 @@ barcode_levels_v = [4.354, 0.1]
 # resistors at their worst, both sources of a line high. READ THEM BY ADC ONLY: 0.5 V is a low to a digital input.
 # alarm_levels_v: [least, most] V with 0, 1, 2 sources high, for +5V from 4.746 to 5.10 V, a source's high up to 0.1 V under
 # its rail and its low up to 0.1 V [engineering judgment], and 1 uA of pin leakage (the datasheet's maximum). One step is about 270 counts of 4096 at 3.3 V.
+# Task 5j (ruling 199): MCU_LIT and MCU_LIT2 have a second source each, MAX_LEFT and BGT_LEFT (high until the 8th dose of a
+# press), through 200k where the first has 100k: four levels, with none, the 200k, the 100k and both high. The smallest step,
+# 0.061 V, is about 75 counts. While +5V is up and nothing has gone wrong MAX_LEFT and BGT_LEFT are high at rest, so
+# under 0.05 V on both lines means +5V is off.
 # 4.7k is also under the 8.2k that erratum E9 asks for (D.5.1, stepping A2); keep the input buffer off all the same.
 alarm_gpio = { "26" = "MCU_LIT", "27" = "MCU_LIT2", "28" = "MCU_SEQ", "29" = "MCU_LOCK" }
 alarm_v_max = 0.447
 alarm_off_limit_v = 0.5          # Table 1680: IOVDD + 0.5 V, IOVDD at 0 V
-alarm_levels_v = { one_source = [[0.0, 0.010], [0.200, 0.238]], two_sources = [[0.0, 0.014], [0.191, 0.232], [0.387, 0.451]] }
-alarm_step_min_v = 0.155         # the smallest gap between two states, over all of the above at once
+alarm_levels_v = { unequal_sources = [[0.0, 0.011], [0.096, 0.123], [0.196, 0.235], [0.296, 0.347]], two_sources = [[0.0, 0.014], [0.191, 0.232], [0.387, 0.451]] }
+alarm_step_min_v = 0.061         # the smallest gap between two states, over all of the above at once
 spare_gpio = []
 lvc_voh_drop_v = 0.2             # SCAS298O p.7, VOH = VCC - 0.2 V at IOH -100 uA
 lvc_vol_v = 0.2                  # SCAS298O p.7, IOL 100 uA
@@ -4000,7 +4005,7 @@ en_filter_vil_rise_us = 87.2     # tests/hardware/test_booth_fiber.py recomputes
 # 195 to 252 us). Whether the LED is then lit depends on +5V_FIB and on Q4's gate, which U10 (on
 # +5V) drives and which falls with +5V, so there the data path, not the enable, darkens the LED.
 t_kill_us = 6.2
-# Task 5g: 621.2 mA over 27.2 uF (six more 100 nF) is 22.8 V/ms, slower; +5V keeps 23.3. Task 5h: 629.3 mA over 27.6 uF (four more): 22.8.
+# Task 5g: 621.2 mA over 27.2 uF (six more 100 nF) is 22.8 V/ms, slower; +5V keeps 23.3. Task 5h: 629.3 mA over 27.6 uF (four more): 22.8. Task 5j: 629.4 mA over 27.7 uF: 22.7.
 fall_slew_v_per_ms = { "+5V" = 23.3, "+5V_FIB" = 20.15, "+3V3" = 91.6 }
 # t_kill_us - (trip_v low - valid_level_v) / fall_slew, from the figures above as written (Task 5b
 # item 0; the re-review's minor (i) found the +5V_FIB figure stale at 5.48). The simulation's own
@@ -4212,7 +4217,23 @@ c295_size_mm = [10.5, 7.6]
 c295_height_mm = 5.7             # Octopart; DigiKey's page says 4.50 max: the larger is kept for clearance
 bav70_mpn = "BAV70LT1G"          # onsemi; the simulated figures are the Diodes Incorporated sheet's
 stock_5h = "DigiKey 2026-12-23: CH1NASS 40, CB162D0225JBC 6,596, BAV70LT1G 309,522 (product pages), all Active; Newark not checked"
-feeds = ["Tasks 5g and 5h", "rulings 192 and 193"]
+# Task 5j (ruling 199): the button's stop. U130, a third SN74HC193, counts a press's doses down from 8; its borrow, MAX_LEFT,
+# holds the button's next pulse low through D62. SEQ_RUN loads it and holds the first pulse low through D63 until it does.
+# BTN_PULSE2, its clock, is behind R403 and C302: the delay that lets the load end before the first pulse's edge.
+hc193_load_setup_ns = 28         # SCLS122D p.6, LOAD inactive before UP or DOWN, 4.5 V, SN74 grade
+hc193_edge_max_ns = { "4.5" = 500, "6.0" = 400 }     # p.5, input transition; 450 at 5.25 V by a straight line between them
+hc193_vih_max_v = 3.15           # p.5, at 4.5 V
+hc193_ci_max_pf = 10.0           # p.5
+hc08_r_high_max_ohm = 165        # U122's output: 4.5 V less VOH 3.84 V at -4 mA, SN74 grade
+bat54s_ct_max_pf = 10.0          # BAT54SLT1/D p.2, at 1 V reverse. The node's edge takes the diode from 4.5 to 0.5 V reverse, where Figure 4's mean is less
+stop_node_track_max_mm = 100.0   # stage 11's rule (s11_remaining_digital.MAX_TRACK_MM); 140 mm is the limit itself
+stop_node_track_pf_mm = 0.11     # 0.2 mm on L1 over 0.1785 mm of prepreg at 4.74 is 0.095; the mask and an inner neighbour [engineering judgment]
+stop_node_vias = 4               # at 0.5 pF each [engineering judgment]
+stop_node_via_pf = 0.5
+c302_mpn = "C0603C270J5GACTU"    # KEMET
+r404_mpn = "RC0603FR-07200KL"    # Yageo, and R405
+stock_5j = "DigiKey 2026-12-25 (product pages, all Active): SN74HC193DR 3,800, C0603C270J5GACTU 200,190, RC0603FR-07200KL 68,755; second sources: 74HC193D,653 3,616 (timing not checked), CC0603JRNPO9BN270 21,267, ERJ-3EKF2003V 214,956; Newark not checked"
+feeds = ["Tasks 5g, 5h and 5j", "rulings 192, 193 and 199"]
 
 [juicer_fiber]
 # The fiber for every Juicer link (wl-juicer draft 8750b11 1 and 4, correction 3): glass multimode

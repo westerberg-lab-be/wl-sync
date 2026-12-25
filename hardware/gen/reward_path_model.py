@@ -1,8 +1,9 @@
-"""A behavioural model of the reward path (rev B three-sided Tasks 5g and 5h), for
+"""A behavioural model of the reward path (rev B three-sided Tasks 5g to 5j), for
 tests/hardware/test_reward_path.py: the manual button, the 1 to 8 dose sequence and the lockout.
 
-WHAT IT SIMULATES. `CIRCUIT` is the board's netlist, by pin (rulings 192 and 193: the dose sequencer, the changeover
-button and its remote, two lit timers, the dark timer, two lockouts, the alarm resistors). `CIRCUIT_5G` is the one before Task 5h
+WHAT IT SIMULATES. `CIRCUIT` is the board's netlist, by pin (rulings 192, 193 and 199: the dose sequencer, the changeover
+button and its remote, two lit timers, the dark timer, two lockouts, the alarm resistors, and the stop: a counter that ends a press's own pulses after eight).
+`CIRCUIT_5I` is the one before that stop (f2b5e9d), its failing control. `CIRCUIT_5G` is the one before Task 5h
 (c694e47), kept as the failing control and as the table that CIRCUIT is written against. The simulator is built from either:
 each part is instantiated from its pins, so a test's control is a rewired pin or a changed value,
 not a different program. test_reward_path.py's test_board_is_the_model holds the committed contract
@@ -121,7 +122,7 @@ CIRCUIT_5G: dict[str, tuple[str, dict[str, str]]] = {
     "R340": ("R", {"1": "RWD_EN_ON", "2": "DGND"}),
 }
 # ---------------------------------------------------------------------------
-# Task 5h (ruling 193): THE BOARD. Protection against single faults in the button's wiring, "ready" stuck on, the step
+# Task 5h (ruling 193). Protection against single faults in the button's wiring, "ready" stuck on, the step
 # timer dead and the lockout lost, as the changes to CIRCUIT_5G above. "Task 5h" and "5h" below mean this one.
 # ---------------------------------------------------------------------------
 def _moved(circuit: dict, moves: dict[tuple[str, str], str], drop: tuple = ()) -> dict:
@@ -131,7 +132,7 @@ def _moved(circuit: dict, moves: dict[tuple[str, str], str], drop: tuple = ()) -
     return c
 
 
-CIRCUIT: dict[str, tuple[str, dict[str, str]]] = _moved(CIRCUIT_5G, {
+CIRCUIT_5I: dict[str, tuple[str, dict[str, str]]] = _moved(CIRCUIT_5G, {
     ("R24", "1"): "RWD_BTN", ("R24", "2"): "DGND",                    # a pull-down now
     ("C292", "1"): "RWD_BTN_COM",                                     # from C29's side to the common's
     ("U13", "1"): "BTN_NO_IN", ("U13", "2"): "BTN_NO_N", ("U13", "13"): "BTN_COM_IN", ("U13", "12"): "BTN_COM_N",
@@ -195,6 +196,24 @@ CIRCUIT: dict[str, tuple[str, dict[str, str]]] = _moved(CIRCUIT_5G, {
     "R398": ("R", {"1": "RWD_LOCK_Q", "2": "MCU_LOCK"}), "R399": ("R", {"1": "RWD_LOCK2_Q", "2": "MCU_LOCK"}),
     "R400": ("R", {"1": "MCU_LOCK", "2": "DGND"}),
 }
+# ---------------------------------------------------------------------------
+# Task 5j (ruling 199): THE BOARD. The board's own stop, as the changes to CIRCUIT_5I above.
+# ---------------------------------------------------------------------------
+CIRCUIT: dict[str, tuple[str, dict[str, str]]] = _moved(CIRCUIT_5I, {("U12", "2"): "BTN_PULSE2"}) | {
+    # the third dose counter. While no sequence is open it is loaded with 8. In one it counts down each pulse of our own
+    # that reaches U12, on the node itself, and when the 8th has ended its borrow (pin 13) holds that node low through
+    # D62. Its clock is the same node, so it stays there until the sequence ends
+    "U130": ("SN74HC193", {"15": "DGND", "1": "DGND", "10": "DGND", "9": "+5V", "11": "SEQ_RUN", "5": "+5V",
+                           "4": "BTN_PULSE2", "14": "DGND", "13": "MAX_LEFT"}),
+    "R403": ("R", {"1": "RWD_BTN_PULSE", "2": "BTN_PULSE2"}),
+    # C302 keeps the first pulse clear of LOAD's release (28 ns, SCLS122D p.6). Not larger: the node is a clock, and an
+    # HC input takes no edge slower than 450 ns at 5.25 V (p.5)
+    "C302": ("C", {"1": "BTN_PULSE2", "2": "DGND"}),
+    "D62": ("BAT54S", {"1": "BTN_PULSE2", "3": "MAX_LEFT"}),
+    "D63": ("BAT54S", {"1": "BTN_PULSE2", "3": "SEQ_RUN"}),           # no pulse outside a sequence
+    # two more sources on the alarm lines, told from the others by their size
+    "R404": ("R", {"1": "BGT_LEFT", "2": "MCU_LIT2"}), "R405": ("R", {"1": "MAX_LEFT", "2": "MCU_LIT"}),
+}
 # The one table of values: each passive's Value as the board writes it, and its tolerance; and the board's
 # part for each model type. check_taskpc_digital_netlist.py and test_reward_path.py import both.
 PASSIVES_5G = {
@@ -221,6 +240,7 @@ PASSIVES = PASSIVES_5G | {
     "R391": ("100k", 0.01), "R392": ("4.7k", 0.01), "R393": ("100k", 0.01), "R394": ("4.7k", 0.01),
     "R395": ("100k", 0.01), "R396": ("100k", 0.01), "R397": ("4.7k", 0.01),
     "R398": ("100k", 0.01), "R399": ("100k", 0.01), "R400": ("4.7k", 0.01),
+    "R403": ("2.2k", 0.01), "C302": ("27pF C0G", 0.05), "R404": ("200k", 0.01), "R405": ("200k", 0.01),
 }
 BOARD_VALUE = {"SN74AHCT541": "SN74AHCT541PW", "SN74HCT32": "SN74HCT32D", "SN74HCT14": "SN74HCT14D",
                "74HCT123": "74HCT123D", "SN74HC74": "SN74HC74DR", "SN74HC193": "SN74HC193DR",
@@ -263,7 +283,7 @@ VTM_HCT14 = (0.5, 1.4)
 # are [engineering judgment], a tenth of the maximum
 D_GATE = (0.003, 0.040)         # HCT32 30 ns, HCT14 40 ns, HC08 25 ns, AHCT541 10 ns
 C_OR = 20e-12                   # a gate, D55 and a track on R383: it falls to HCT's 0.8 V in 1.9 RC [engineering judgment]
-C_CLAMP = 30e-12                # a gate and a BAT54S after 2.2k or 20k; it rises to HC's 3.5 V in 1.2 RC [engineering judgment]
+C_CLAMP = 30e-12                # for each BAT54S on a node, it and a gate, after 2.2k or 20k; it rises to HC's 3.5 V in 1.2 RC [engineering judgment]
 D_FF = (0.005, 0.050)           # HC74
 D_123 = (0.007, 0.064)
 D_193 = (0.007, 0.065)
@@ -288,7 +308,7 @@ INPUTS = {"SN74AHCT541": ("5", "6"), "SN74HCT32": ("1", "2", "4", "5", "9", "10"
           "SN74HC08": ("1", "2", "4", "5", "9", "10", "12", "13"), "CD4541B": ("5", "6", "9", "10", "12", "13")}
 OUTPUTS = {"SN74AHCT541": ("14", "15"), "SN74HCT32": ("3", "6", "8", "11"), "SN74HCT14": ("2", "4", "6", "8", "10", "12"),
            "BAV70": ("3",), "BAT54S": ("1",),
-           "74HCT123": ("4", "12", "13"), "SN74HC74": ("5", "8", "9"), "SN74HC193": ("7",),
+           "74HCT123": ("4", "12", "13"), "SN74HC74": ("5", "8", "9"), "SN74HC193": ("7", "13"),
            "SN74HC08": ("3", "6", "8", "11"), "CD4541B": ("8",)}
 HCT14_OUT = {"1": "2", "3": "4", "5": "6", "9": "8", "11": "10", "13": "12"}
 DIODE_OPEN = {"BAV70": 0, "BAT54S": 1}         # a diode with its pin off stops pulling: an OR's reads low, an AND's high
@@ -356,8 +376,9 @@ def mcu_upsets(circuit: dict, values: dict, pin: str, volts: float) -> list[str]
 
 
 def alarm_levels(circuit: dict, values: dict, high=(4.646, 5.10), low=(0.0, 0.1), leak_a: float = 1e-6) -> dict[str, list]:
-    """{U78's pin: [(least, most) V with 0, 1, ... of its sources high]}, at every corner of the resistors, of a source's
-    high and low, and of the pin's leakage (RP2350 datasheet: 1 uA). A high is +5V, 4.746 to 5.10 V
+    """{U78's pin: [(least, most) V, in rising order, for each sum its high sources can make]}: none, one, two where its
+    sources weigh the same, and none, the 200k one, the 100k one, both where they do not (Task 5j). At every corner of the
+    resistors, of a source's high and low, and of the pin's leakage (RP2350 datasheet: 1 uA). A high is +5V, 4.746 to 5.10 V
     ([external_supply_5v]), less 0.1 V at its least [engineering judgment: 50 uA from an HC part or a CD4541B]."""
     out = {}
     for pin, node in circuit["U78"][1].items():
@@ -365,14 +386,14 @@ def alarm_levels(circuit: dict, values: dict, high=(4.646, 5.10), low=(0.0, 0.1)
               if t == "R" and node in p.values()]
         ups = [(r, tol) for net, r, tol in rs if net != "DGND"]
         ((down, tol_d),) = [(r, tol) for net, r, tol in rs if net == "DGND"]
-        levels = [[] for _ in range(len(ups) + 1)]
+        levels = {}
         for state in itertools.product((0, 1), repeat=len(ups)):
             for signs in itertools.product((-1, 1), repeat=len(ups) + 1):
                 gs = [1 / (r * (1 + s * tol)) for (r, tol), s in zip([*ups, (down, tol_d)], signs)]
                 for hi, lo, leak in itertools.product(high, low, (-leak_a, leak_a)):
                     v = (sum(g * (hi if x else lo) for g, x in zip(gs, state)) + leak) / sum(gs)
-                    levels[sum(state)].append(max(0.0, v))
-        out[pin] = [(min(v), max(v)) for v in levels]
+                    levels.setdefault(sum(round(1e9 / r) for (r, _t), x in zip(ups, state) if x), []).append(max(0.0, v))
+        out[pin] = [(min(v), max(v)) for _g, v in sorted(levels.items())]
     return out
 
 
@@ -636,10 +657,33 @@ class Circuit:
                   (0.003, 1.9e6 * self.val[self.on_net(pins["3"], "R")][0] * C_OR))
 
     def _bat54s(self, ref, pins):
-        """One diode of the pair, from a node its resistor feeds down to pin 3: the node is low if either is."""
+        """One diode of the pair, from a node its resistor feeds down to pin 3: the node is low if either is. Several such
+        diodes may hang on one node, and a capacitor, which delays its rise and, unless a diode pulls it, its fall."""
         node, r = pins["1"], self.on_net(pins["1"], "R")
         src = next(n for n in self.c[r][1].values() if n != node)
-        self.gate(f"{ref}.1", [src, pins["3"]], node, lambda a, b: a & b, (0.003, 1.2e6 * self.val[r][0] * C_CLAMP))
+        diodes = [p for t, p in self.c.values() if t == "BAT54S" and p["1"] == node]
+        if pins is not diodes[0]:
+            return                                          # the node's first diode has built them all
+        mine = [p["3"] for p in diodes]
+        c = [self.val[x][0] for x, (t, p) in self.c.items() if t == "C" and p["1"] == node]
+        slow = 1.2e6 * self.val[r][0] * (C_CLAMP * len(diodes) + sum(c))
+        # at the soonest it passes HC's VIL (1.35 V, 0.3 RC) with no stray at all; a node with no capacitor has one delay
+        d = {1: self.k.at(f"d:{ref}.1", 0.3e6 * self.val[r][0] * sum(c) if c else 0.003, slow),
+             0: self.k.at(f"f:{ref}.1", 0.003, slow) if c else None}
+        st = {"g": 0}
+
+        def ev(*_):
+            if self.e.dead:
+                return
+            x = int(all(self.e.v[i] for i in (src, *mine)))
+            st["g"] += 1
+            pulled = not all(self.e.v[i] for i in mine)     # through a diode the node falls at once
+            dt = d[1] if x or not c else 0.003 if pulled else d[0]
+            self.e.after(dt, lambda g: None if self.e.dead or c and g != st["g"] else self.e.set(node, x), st["g"])
+        for i in {src, *mine}:
+            self.e.listen[i].append(ev)
+        self.outs.append((node, ev))
+        ev()
 
     def _follow(self, src, dst):
         """An RC into the 74HCT123's Schmitt nA input (0.8 to 2.0 V, its VIL and VIH)."""
@@ -744,14 +788,19 @@ class Circuit:
         reset by DOWN low gives the direction. So with DOWN held low an UP edge does nothing. LOAD low and
         CLR high are asynchronous and override the clock; CLR overrides LOAD."""
         e, dly = self.e, self.k.at("d:" + ref, *D_193)
-        data, qd = [pins[p] for p in ("15", "1", "10", "9")], pins["7"]
+        data, qd = [pins[p] for p in ("15", "1", "10", "9")], pins.get("7")
         load, up, down, clr = (pins[p] for p in ("11", "5", "4", "14"))
         st = {"n": 0, "ck": 0, "dir": 1}
         self.counters = getattr(self, "counters", {}) | {ref: st}
 
+        bo = pins.get("13")
+
         def put():
             bit = st["n"] >> 3 & 1
-            e.after(dly, lambda: None if e.dead else e.set(qd, bit))
+            if qd:
+                e.after(dly, lambda: None if e.dead else e.set(qd, bit))
+            if bo:                                          # the borrow: low at 0 while DOWN is low
+                e.after(dly, lambda x: None if e.dead else e.set(bo, x), int(st["n"] != 0 or e.v[down]))
 
         def ld(*_):
             if e.dead:
@@ -775,12 +824,15 @@ class Circuit:
             if ck and not was and e.v[load] and not e.v[clr]:
                 st["n"] = (st["n"] + st["dir"]) % 16
                 put()
+            elif bo:
+                put()
         for n in {load, clr, *data}:
             e.listen[n].append(ld)
         for n in {up, down}:
             e.listen[n].append(count)
         self.state.append(lambda: st.update(n=self.rng.randrange(16)))
-        self.outs.append((qd, lambda *_: (ld(), put())))
+        for out in filter(None, (qd, bo)):
+            self.outs.append((out, lambda *_: (ld(), put())))
         count()
         ld()
 

@@ -397,6 +397,23 @@ def order(nets):
     return []
 
 
+# The longest track a net may have, all its branches together, mm. BTN_PULSE2 (ruling 199) clocks U130, a 74HC193,
+# which asks for an edge of 450 ns or less at 5.25 V: the parts on it leave 17 pF for copper, 140 mm of track at
+# 0.11 pF/mm and four vias of 0.5 pF (test_reward_path.py's test_stop_edge works it out). 100 mm is the rule.
+MAX_TRACK_MM = {"BTN_PULSE2": 100.0}
+
+
+def long_nets(result) -> dict:
+    """{net of MAX_TRACK_MM: its mm of track} for each that this stage laid too long."""
+    out = {}
+    for net, most in MAX_TRACK_MM.items():
+        mm = sum(math.dist(a, b) for t in result.tracks if t["net"] == net
+                 for a, b in zip(t["pts"], t["pts"][1:]))
+        if mm > most:
+            out[net] = round(mm, 1)
+    return out
+
+
 # ---- the engine -------------------------------------------------------------------------------
 J7_POPS = 8_000_000        # task 11b's probe's bound: the J7 legs close in pin-x order with it
 POPS = 6_000_000           # 1M runs out on legs that 4M lays (task 11k)
@@ -1303,6 +1320,9 @@ def finish(ctx, todo, fan, kept, say=print) -> None:
     for net, parts in islands(ctx, [n for n in todo if n not in R13_NETS]).items():
         say(f"  {net}: in {len(parts)} pieces {parts}", flush=True)
         ctx.failed.setdefault(net, []).append(f"pieces {parts[1:]}")
+    for net, mm in long_nets(ctx.result).items():
+        say(f"  {net}: {mm} mm of track, over {MAX_TRACK_MM[net]} mm", flush=True)
+        ctx.failed.setdefault(net, []).append(f"{mm} mm of track")
     line = IntanLine(ctx.grid, ctx.result, ctx.rules, log=say)
     # U11_R13's pins are u11_fanout's (held above, checked below), which models their N-13
     # exemption, as stage 10's probe skips U11_FAN's (s10.probe_near)

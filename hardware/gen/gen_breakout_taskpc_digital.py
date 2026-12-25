@@ -447,6 +447,7 @@ X_ONESHOT, Y_ONESHOT = GRID(290), GRID(480)
 ONESHOT_ROW_DY = GRID(50.8)
 X_ONESHOT_R, X_ONESHOT_C = GRID(260), GRID(320)  # Rext / Cext columns, either side of U69
 X_SEQ, Y_SEQ = GRID(762), GRID(50.8)              # Task 5g's sequencer, right of the parallel buffers
+X_STOP = GRID(X_SEQ + 8 * 63.5)                    # Task 5j's stop, right of the sequencer's widest row
 X_NOTE6, Y_NOTE6 = GRID(290), GRID(620)  # one-shot note block, below the three unit rows
 # (Y_ONESHOT + 2*ONESHOT_ROW_DY = 582.6, comfortably clear at 620)
 
@@ -592,7 +593,7 @@ def place_octal_buffer(sch, libname, symname, value, x, y, rail, channels, refs,
 # Each table is unit -> {pin: net}; None is a no-connect.
 # ---------------------------------------------------------------------------
 REWARD_OR_UNITS = {                                                  # U12, SN74HCT32D
-    1: {"1": "RWD_CMD", "2": "RWD_BTN_PULSE", "3": "RWD_DLVR"},      # the task PC's command never waits
+    1: {"1": "RWD_CMD", "2": "BTN_PULSE2", "3": "RWD_DLVR"},         # the task PC's command never waits; the stop on pin 2
     2: {"4": "RWD_WIT_DARK", "5": "RWD_EN_BAD", "6": "SEQ_LIT_MR"},  # dark, or the enable not good: the lit timer restarts
     3: {"9": "RWD_BTN_PULSE", "10": "SEQ_RUN_N", "8": "SEQ_STEP_MR"},   # each dose restarts the step timer
     4: {"12": "SEQ_LIT_OK", "13": "SEQ_RUN", "11": "SEQ_D"},         # start only when armed; stay running once on
@@ -701,6 +702,22 @@ SEQ_DIODES = [
     ("D56", "BAT54S", {"1": "RWD_DLVR_TX2", "2": None, "3": "RWD_LOCK2_Q"}),
     ("D57", "BAT54S", {"1": "LOCK2_CLR_N", "2": None, "3": "RWD_EN_OK"}),
 ]
+# Task 5j (ruling 199): the board's own stop, U130, on the way from RWD_BTN_PULSE to U12; and the last two counts on the
+# alarm lines. Tables of their own, on a free part of the sheet, so nothing drawn before them moves.
+STOP_ICS = {
+    "U130": ("74xx", "74HC193", "SN74HC193DR", 16, "C303", {         # the third limit: 8 pulses a sequence, whatever comes
+        1: {"15": "DGND", "1": "DGND", "10": "DGND", "9": "+5V", "11": "SEQ_RUN", "5": "+5V", "4": "BTN_PULSE2",
+            "14": "DGND", "13": "MAX_LEFT", "2": None, "3": None, "6": None, "7": None, "12": None,
+            "16": "+5V", "8": "DGND"}}),
+}
+STOP_PASSIVES = [
+    ("R403", "2.2k", "RWD_BTN_PULSE", "BTN_PULSE2"), ("C302", "27pF C0G", "BTN_PULSE2", "DGND"),
+    ("R404", "200k", "BGT_LEFT", "MCU_LIT2"), ("R405", "200k", "MAX_LEFT", "MCU_LIT"),
+]
+STOP_DIODES = [
+    ("D62", "BAT54S", {"1": "BTN_PULSE2", "2": None, "3": "MAX_LEFT"}),
+    ("D63", "BAT54S", {"1": "BTN_PULSE2", "2": None, "3": "SEQ_RUN"}),
+]
 SEQ_DIAL_REF, SEQ_DIAL_VALUE = "SW2", "Dose dial 1-8 (panel, BCD rotary)"
 SEQ_DIAL = {"C": "DGND", "1": "DOSE_1", "2": "DOSE_2", "4": "DOSE_4"}
 SEQ_TEST_POINTS = [("TP25", "SEQ_DONE"), ("TP26", "BGT_LEFT")]   # each dose limit on its own (the first-board checks)
@@ -791,26 +808,32 @@ def place_reward_oneshot(sch, x, y, dy, r_x, c_x, ic_ref, r_ref, c_ref, cdec_ref
     refs["oneshot_decouple_c"] = cdec_ref
 
 
-def _place_reward_sequencer(sch, refs):
-    """Task 5g's new parts (SEQ_ICS, SEQ_PASSIVES, the dial and the two test points), in the free area right
-    of the parallel buffers. Every ref is explicit."""
-    refs["seq_u"], refs["seq_c"] = [], []
-    y = Y_SEQ
-    for ref, (lib, sym, value, pins, cdec, units) in SEQ_ICS.items():
+def _place_seq_parts(sch, x0, y, ics, passives, diodes, refs) -> float:
+    """One set of the sequencer's tables from (x0, y) down: the ICs with their decouplers, the passives seven to a row,
+    the diodes. Returns the diodes' row."""
+    for ref, (lib, sym, value, pins, cdec, units) in ics.items():
         fp = {14: FOOTPRINT_SOIC14, 16: FOOTPRINT_SOIC16}[pins]
         for unit, nets in units.items():
-            place_nets(sch, lib, sym, ref, value, GRID(X_SEQ + (unit - 1) * 63.5), y, nets, unit, fp)
-        two_pin(sch, "Device", "C", "C", "100nF", GRID(X_SEQ - 38.1), y, "+5V", "DGND", footprint=FOOTPRINT_C_SMALL, ref=cdec)
+            place_nets(sch, lib, sym, ref, value, GRID(x0 + (unit - 1) * 63.5), y, nets, unit, fp)
+        two_pin(sch, "Device", "C", "C", "100nF", GRID(x0 - 38.1), y, "+5V", "DGND", footprint=FOOTPRINT_C_SMALL, ref=cdec)
         refs["seq_u"].append(ref)
         refs["seq_c"].append(cdec)
         y = GRID(y + 50.8)
-    for i, (ref, value, n1, n2) in enumerate(SEQ_PASSIVES):
-        two_pin(sch, "Device", ref[0], ref[0], value, GRID(X_SEQ - 38.1 + (i % 7) * 20.32), GRID(y + (i // 7) * 25.4),
+    for i, (ref, value, n1, n2) in enumerate(passives):
+        two_pin(sch, "Device", ref[0], ref[0], value, GRID(x0 - 38.1 + (i % 7) * 20.32), GRID(y + (i // 7) * 25.4),
                 n1, n2, footprint=FOOTPRINT_R if ref[0] == "R" else FOOTPRINT_C_FILM if ref == "C295" else FOOTPRINT_C_SMALL,
                 ref=ref)
-    y = GRID(y + (len(SEQ_PASSIVES) // 7 + 1) * 25.4)
-    for i, (ref, part, nets) in enumerate(SEQ_DIODES):
-        place_nets(sch, "Diode", part, ref, part, GRID(X_SEQ + i * 38.1), y, nets, footprint=FOOTPRINT_SOT23)
+    y = GRID(y + (len(passives) // 7 + 1) * 25.4)
+    for i, (ref, part, nets) in enumerate(diodes):
+        place_nets(sch, "Diode", part, ref, part, GRID(x0 + i * 38.1), y, nets, footprint=FOOTPRINT_SOT23)
+    return y
+
+
+def _place_reward_sequencer(sch, refs):
+    """Task 5g's new parts (SEQ_ICS, SEQ_PASSIVES, the dial and the two test points), in the free area right
+    of the parallel buffers, and Task 5j's stop right of them. Every ref is explicit."""
+    refs["seq_u"], refs["seq_c"] = [], []
+    y = _place_seq_parts(sch, X_SEQ, Y_SEQ, SEQ_ICS, SEQ_PASSIVES, SEQ_DIODES, refs)
     y = GRID(y + 38.1)
     place_nets(sch, "wl-sync", "Dial_BCD_Panel", SEQ_DIAL_REF, SEQ_DIAL_VALUE, X_SEQ, y, SEQ_DIAL,
                footprint="wl-sync:Dial_BCD_Panel_Wires")
@@ -819,6 +842,9 @@ def _place_reward_sequencer(sch, refs):
                    footprint=FOOTPRINT_TESTPOINT_SMD)
     for i, line in enumerate(SEQ_NOTES):
         sch.text(line, GRID(X_SEQ - 38.1), GRID(y + 25.4) + i * NOTE_DY)
+    y = _place_seq_parts(sch, X_STOP, Y_SEQ, STOP_ICS, STOP_PASSIVES, STOP_DIODES, refs)
+    for i, line in enumerate(STOP_NOTES):
+        sch.text(line, GRID(X_STOP - 38.1), GRID(y + 25.4) + i * NOTE_DY)
 
 
 # The alarm lines at their highest, V.
@@ -849,15 +875,27 @@ SEQ_NOTES = [
     "dip cannot light the Juicer again when power returns.",
     "THE SECOND LOCKOUT: U128B does the same after it, on R389 and D56, with its own view of RWD_EN_N (U126) for its clear.",
     "RWD_EN_N, U102, U105 and their dividers are ahead of both: a fault there can still give one extra dose if a rail dips",
-    "during a command. Accepted by the user, 2026-12-23. Pin 2 of D56 and D57 stays open: tied to a rail, it clamps the line.",
-    "THE ALARM LINES, dividers only, to the board MCU's ADC (U78 on booth-fiber): MCU_LIT and MCU_LIT2, the two lit timers;",
+    "during a command. Accepted by the user, 2026-12-23. Pin 2 of D56, D57, D62 and D63 stays open: tied to a rail, it clamps the line.",
+    "THE ALARM LINES, dividers only, to the board MCU's ADC (U78 on booth-fiber): MCU_LIT and MCU_LIT2, the two lit timers,",
+    "and at half the weight (200k) a dose counter each: MAX_LEFT on MCU_LIT, BGT_LEFT on MCU_LIT2;",
     "MCU_SEQ, a sequence open or a dark timer that has run out; MCU_LOCK, the two lockouts. NOTHING READS THEM YET.",
-    f"READ THEM BY ADC ONLY, about 0.2 V for each source that is high, at most {ALARM_TOP_V:.2f} V: a digital input always reads low. So U78 can be",
-    "off while +5V is up: its pins' limit is then 0.5 V. Keep the 100k and 4.7k values.",
+    f"READ THEM BY ADC ONLY, about 0.2 V for each 100k source that is high and 0.1 V for each 200k one, at most {ALARM_TOP_V:.2f} V: a digital input always reads low. So U78 can be",
+    "off while +5V is up: its pins' limit is then 0.5 V. Keep the 200k, 100k and 4.7k values.",
     "THE DIAL SW2: a closed line is at ground, and position 8 closes all three (1, 2, 4).",
     "An open dial line gives the same or FEWER doses than set;",
     "a line shorted to ground gives the same or MORE, up to 8. Check its wires for shorts to ground at the bench.",
     "Fit its stop pin between 8 and 1. A turn during a sequence acts at the next press that starts a sequence.",
+]
+
+
+STOP_NOTES = [
+    "THE STOP (Task 5j, ruling 199; simulated in hardware/gen/reward_path_model.py): U130, a third dose counter, holds 8 while no sequence is open.",
+    "In a sequence it counts each pulse at U12's input, BTN_PULSE2, down. When the 8th has ended, its borrow, MAX_LEFT, goes low and",
+    "holds that node low through D62 until the sequence ends. So one press gives at most 8 doses, whatever the parts before it do.",
+    "D63 holds the node low while no sequence is open. The task PC's command is on U12's other input: the stop never touches it.",
+    "R403 and C302 keep the first pulse clear of U130's load. KEEP C302 AS IT IS and the node short: BTN_PULSE2 is U130's clock, and with",
+    "a larger capacitor or a long track its edge is too slow (SCLS122D).",
+    "RWD_BTN_PULSE stuck high, or U122 with its outputs high, is not seen until the next press: then the reward line stays high for good.",
 ]
 
 

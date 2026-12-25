@@ -4368,6 +4368,9 @@ REVB3_ADDED = (
     # simulation only, and are left unused).
     | {f"U{n}" for n in range(126, 130)} | {f"R{n}" for n in range(380, 403)} | {f"C{n}" for n in range(293, 302)}
     | {"D55", "D56", "D57", "D58", "D61"}
+    # Task 5j (ruling 199): the button's stop. U130 counts a press's doses, D62 and D63 hold the first pulse low,
+    # R403 and C302 delay it, C303 is U130's decoupler, and R404 and R405 put the two limits on the alarm lines.
+    | {"U130", "D62", "D63", "R403", "R404", "R405", "C302", "C303"}
 ) - (REVB3_BURNED_T5B := {
     # Task 5b item 1 (ruling 162 (b)): the status line goes to the CM5's GPIO19 through U7, so its
     # USB adapter leaves: U99 (MCP2221A) and its caps C233/C234, J61 (USB-B), the reset stage
@@ -4410,7 +4413,7 @@ def _check_revb3_ref_delta(contract_values: dict[str, str]) -> None:
     assert added == REVB3_ADDED, f"new refs differ: unexpected {sorted(added - REVB3_ADDED)}, missing {sorted(REVB3_ADDED - added)}"
     burned = sorted(REVB3_BURNED_T5B & set(contract_values))
     assert not burned, f"{burned} are burned (Task 5b) and must not be reused"
-    assert len(added) == 23 + 83 + 1 + 26 + 3 + 3 + 56 + 4 + 2 - 11 + 3 - 7 + 11 + 18 + 23 + 29 + 31 + 41
+    assert len(added) == 23 + 83 + 1 + 26 + 3 + 3 + 56 + 4 + 2 - 11 + 3 - 7 + 11 + 18 + 23 + 29 + 31 + 41 + 8
 
 
 def test_revb3_ref_delta(values):
@@ -5487,20 +5490,20 @@ def test_plus5v_budget_logic_share_fires_on_a_stiffer_pullup(nodes, values, para
 def test_plus5v_budget_fires_on_an_unpriced_sequencer_part(nodes, values, params):
     """Control: a third CD4541B on +5V, not in sequencer_ma."""
     extra = dict(nodes) | {"+5V": [*nodes["+5V"], ("U999", "14", "V_{DD}_14", "power_in")]}
-    with pytest.raises(AssertionError, match=r"sequencer_ma 10\.35: the netlist's parts give 10\.500 mA"):
+    with pytest.raises(AssertionError, match=r"sequencer_ma 10\.48: the netlist's parts give 10\.62\d mA"):
         _check_plus5v_budget_led_figures(extra, dict(values) | {"U999": "CD4541BM96"}, params)
 
 
 def test_plus5v_budget_counts_an_alarm_line_through_its_divider(nodes, values, params):
-    """Control (Task 5h step 3, fix round 1): R391 at 1k passes 0.90 mA into R392, where 100k passes 0.05."""
-    with pytest.raises(AssertionError, match=r"sequencer_ma 10\.35: the netlist's parts give 11\.20\d mA"):
+    """Control (Task 5h step 3, fix round 1): R391 at 1k passes 0.90 mA into R392, where 100k and the 200k beside it pass 0.07."""
+    with pytest.raises(AssertionError, match=r"sequencer_ma 10\.48: the netlist's parts give 11\.\d\d\d mA"):
         _check_plus5v_budget_led_figures(nodes, dict(values) | {"R391": "1k"}, params)
 
 
 def test_plus5v_budget_led_figures_fire_on_a_stale_rail(nodes, values, params):
     bad = {k: dict(v) if isinstance(v, dict) else v for k, v in params.items()}
     bad["plus5v_budget"]["rail_max_ma"] = 642.2
-    with pytest.raises(AssertionError, match=r"rail_max_ma = 642\.2 but the netlist gives 629\.28"):
+    with pytest.raises(AssertionError, match=r"rail_max_ma = 642\.2 but the netlist gives 629\.40"):
         _check_plus5v_budget_led_figures(nodes, values, bad)
 
 

@@ -219,7 +219,8 @@ ONE_OFF_SOURCING = {
 # 110 since Task 5h (ruling 193): C294, C295, C296, D55/D58/D61, R380/R381/R389, R382, R383/R384, R386,
 # R387, R388, R390, U128 and U129, each on its own Task 5h row.
 # 111 since Task 5i (ruling 197): R191, 953k, has an order code (ERJ-3EKF9533V).
-SOURCED_ROW_COUNT = 111
+# 113 since Task 5j (ruling 199): C302 (27 pF) and R404/R405 (200k), each on its own row.
+SOURCED_ROW_COUNT = 113
 
 
 def _sourcing(row: dict[str, str]) -> tuple[str, str, str]:

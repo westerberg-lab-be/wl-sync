@@ -40,8 +40,9 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
      its commands are 12.5 ms). The Juicer gives one dose for such a line, then stops until it has been low for 1 s.
    - `rwd_dlvr` high for longer than any command or button pulse (13.3 ms at most, ruling 197): an alarm of its own. A failed
      one-shot part can hold it high (the reward design's review, 2026-12-23). With the new pump that is one dose, then dark, and
-     the line falls again after 3 to 4 s, so later commands are given. **It can be the first of two failures that together give
-     about 11 doses a minute with nobody pressing** (ruling 197 (e)). So report every such pulse at once, not only a line that stays high.
+     the line falls again after 3 to 4 s, so later commands are given. It was also the first of two
+     failures that together gave about 11 doses a minute with nobody pressing (ruling 197 (e)). The board's own stop now ends that
+     (ruling 199). Still report every such pulse at once, not only a line that stays high.
    - After reward power returns, send no command for at least 1 ms: the lockout releases just after
      `RWD_AVAIL` first reads available, and a command in between is blocked.
    - Status line silent for 2500 ms: an alarm of its own, since the stall warning needs `armed=1` to count.
@@ -64,21 +65,38 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
      - Pins 40 to 43 are `MCU_LIT`, `MCU_LIT2`, `MCU_SEQ` and `MCU_LOCK`. **They can be read by ADC only:** they never pass
        0.46 V, so a digital input always reads low. That keeps them inside U78's limit when it is off and +5V is up (0.5 V).
        Input buffer and pulls off, never outputs: the RP2350's erratum E9 (stepping A2) leaks into an enabled input.
-     - Levels, worst case: no source high, under 0.02 V; one, 0.19 to 0.24 V; two (`MCU_SEQ`, `MCU_LOCK`), 0.38 to 0.46 V. A
-       step is about 270 counts of 4096. Compare with 0.10 and 0.31 V.
-     - The first two differ for over about 0.7 s: one lit timer has failed. `MCU_SEQ` counts SEQ_RUN and DARK_LONG, and
-       one step does not say which: with `MCU_LIT2` high it is SEQ_RUN. No step at all after 3 s without light is a fault.
+     - Levels of pins 42 and 43 (`MCU_SEQ`, `MCU_LOCK`), worst case: no source high, under 0.02 V; one, 0.19 to 0.24 V; two, 0.38 to
+       0.46 V. A step is about 270 counts of 4096. Compare with 0.10 and 0.31 V.
+     - **Pins 40 and 41 (`MCU_LIT`, `MCU_LIT2`) carry two unequal sources each since ruling 199.** Their levels, worst case:
+
+       | High | Pin 40 | Pin 41 | V |
+       |---|---|---|---|
+       | none | | | 0 to 0.011 |
+       | the 200k source | `MAX_LEFT` | `BGT_LEFT` | 0.096 to 0.123 |
+       | the 100k source | `SEQ_LIT_OK` | `LIT2` | 0.196 to 0.235 |
+       | both | both | both | 0.296 to 0.347 |
+
+       Compare with 0.05, 0.16 and 0.265 V. `MAX_LEFT` is high at rest, so pin 40 under 0.05 V with no sequence open means that +5V
+       is off, or that the stop's counter has failed while the light is off.
+     - `SEQ_LIT_OK` (pin 40 over 0.16 V) and `LIT2` (pin 41 over 0.16 V) differ for over about 0.7 s: one lit timer has failed.
+       Compare these two decoded bits, no longer the two voltages. `MCU_SEQ` counts SEQ_RUN and DARK_LONG, and
+       one step does not say which: with `LIT2` high it is SEQ_RUN. No step at all after 3 s without light is a fault.
      - **Time from the last light return (GPIO18) to the end of SEQ_RUN:** 0.36 to 0.55 s in health,
        1.9 to 2.9 s with a lost dose count (`U121`) or a first lit timer that always says "ready" (ruling 197 (e)). Over 0.7 s is a
        fault: take the box out of use. That is a first failure, before it does harm. **Judge only a sequence that ends with the
        light back and had no pump stop, disarm or task command in it, and skip every other.** A healthy box is over 0.7 s each time the
        pump stops during a button's sequence, and sometimes when a close train of commands runs into one. A sequence open past 30 s is the run
        itself: alarm at once. Holding `RWD_CMD` high would end it (below), but whether software may do that is not decided.
-     - It does not show `U125`'s limit, and at dial 1 it misses four of the lit timer's faults (named in the ruling).
-     - **`RWD_CMD` held high for 5 s or more ends a run of the 198 fast pairs, if nobody presses during the hold.** A press in about
+     - **`BGT_LEFT` still high (pin 41's 200k source) after a sequence has ended:** `U125`'s limit has failed. It shows 10 of its 11 faults.
+     - **`MAX_LEFT` at a press at dial 8:** it must fall 0.4 to 0.7 s before `SEQ_RUN` does. If it does not, the board's own stop
+       has failed. At dials 1 to 7 it never falls, so nothing is learned there.
+     - The time from the last light return does not show `U125`'s limit, and at dial 1 it misses four of the lit timer's faults (named in the ruling).
+     - **The next point is history since ruling 199: no pair of faults runs on any more, so nothing has to hold the line.** Tell
+       wl-xreward and wl-xcon that too.
+     - `RWD_CMD` held high for 5 s or more ended a run of the 198 fast pairs, if nobody pressed during the hold. A press in about
        its last 1.6 s, with a hold of 3 s or more, can start the run again as the light returns, with nobody pressing then. The
-       same holds for the pump switched off and on: no press until the light is back, and none after. **Neither ends the
-       8 slow pairs:** they start again by themselves after every dark. Simulated, not measured. wl-xreward (its page, 8.3) and
+       same holds for the pump switched off and on: no press until the light is back, and none after. Neither ended the
+       8 slow pairs: they started again by themselves after every dark. Simulated, not measured. wl-xreward (its page, 8.3) and
        wl-xcon have the claim without these exceptions: to be told.
      - Read `MCU_LOCK` **before the enable first releases** after power-up. A lockout stuck high shows only then.
      - One press of the button gives 1 to 8 doses, set by a dial on the box (4 as shipped). The comparison has to
@@ -88,10 +106,13 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
      2. Unplug the reward fiber from the juicer before switching it on again.
      3. Press no reward button on that box, also not while the juicer is off or dark.
      4. The box is out of use until it is repaired.
-     In the model steps 1 to 3 end every pair that never stops. Switching off and on alone does not.
+     In the model steps 1 to 3 ended every pair that never stopped. Since ruling 199 a press gives at most 8 doses and then stops by itself,
+     but a third failure can bring the run back, so the rule stays.
+   - The new pump's new status words (wl-xreward) are left out here until its own review is closed.
    - **A dial wire shorted to ground** (ruling 197 (f), not accepted): one press gives more doses than the dial shows, up to 8 in
      all, and eight presses in a row gave up to 8 more than they should (simulated). No line shows it. So for each press compare the doses
-     witnessed with the number set on the dial, which a person has to enter: the box cannot read the dial.
+     witnessed with the number set on the dial, which a person has to enter: the box cannot read the dial. **Decided by the user,
+     2026-12-25:** no dial read on the board, so that all four spare fiber channels stay free. This compare is the only check there is.
    - Report each manual button command to wl-xcon as its own event (wl-juicer, 2026-12-23): it delays wl-xcon's own
      doses and belongs in the animal's total. The box already captures `rwd_cmd` and `rwd_dlvr` apart, so a
      `rwd_dlvr` edge with no `rwd_cmd` edge is the button. A command that overlaps the button's pulse merges with it
@@ -174,7 +195,7 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
 ## Separate from rev B
 
 - Bench day for the recorder: `next-session.md`, Step B.
-- First board, reward path (rulings 192 and 193, `hardware/gen/reward_path_model.py`; in the schematic, not yet placed). These
+- First board, reward path (rulings 192, 193 and 199, `hardware/gen/reward_path_model.py`; placed). These
   failures are silent in normal use, so only a check finds them:
   - **Wire the button by the names on the switch, not its numbers:** CIT terminal 2 (NO) to hole 1, 3 (NC) to hole 2, 1 (COM) to hole 3.
     Number to number is the order that looks dead and is unsafe.
@@ -198,6 +219,13 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
     (ruling 197). `R191`, 953k, is near the 74HCT123's 1000k limit, so leakage at that pin counts for more than before; under
     4 ms the new pump could miss doses.
   - Press at 4, disarm during the first dose, re-arm: at most one dose may follow. A dead step timer and a dead dark timer together give more.
+  - **The board's own stop (`U130`, ruling 199). It is silent when it fails, so check it on every new board:**
+    - One press at dial 8, Juicer armed and disconnected from the animal: 8 doses, and `U130` pin 13 (`MAX_LEFT`) falls 0.4 to 0.7 s before
+      `SEQ_RUN` does. If it stays high, the counter does not count. Repeat it now and then: about 0.5 mL.
+    - Power off, with a meter: a diode drop from `BTN_PULSE2` (`C302`) to `MAX_LEFT` (`D62` pin 3), another to `SEQ_RUN` (`D63` pin 3), and
+      2.2k across `R403`. Nothing else finds `D62` or `D63` open or `R403` shorted.
+    - `RWD_BTN_PULSE` (`U122` pin 11) low at rest. Stuck high it does nothing until the first press, and then (at dial 2
+      and up) holds the reward line high for good, with `SEQ_RUN` open. So read it before that press.
   - Check each of the two dose limits alone, at its test point: `TP25` (`SEQ_DONE`) and `TP26` (`BGT_LEFT`).
   - **Before the order:** confirm `C295`'s solder profile, land and height against the maker's drawing (KYOCERA AVX,
     cb-petht.pdf). Its land in our library is an estimate, and two sellers give different heights, 4.50 and 5.7 mm. Until

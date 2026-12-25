@@ -4613,7 +4613,7 @@ def test_mcu_gpio_budget_fires_on_a_moved_alarm(nets, values, params):
 
 
 @pytest.mark.parametrize("ref, ohms, match", [
-    ("R392", "47k", r"MCU_LIT reaches 1\.65\d V"), ("R393", "39k", r"MCU_LIT2 reaches 0\.5\d\d V"),
+    ("R392", "47k", r"MCU_LIT reaches 2\.13\d V"), ("R393", "39k", r"MCU_LIT2 reaches 0\.65\d V"),
     ("R397", "5.6k", r"MCU_SEQ reaches 0\.52\d V"), ("R398", "47k", r"MCU_LOCK reaches 0\.6\d\d V")])
 def test_mcu_gpio_budget_fires_on_a_high_alarm_line(nets, values, params, ref, ohms, match):
     with pytest.raises(AssertionError, match=match):

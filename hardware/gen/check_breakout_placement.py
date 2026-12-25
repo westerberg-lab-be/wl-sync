@@ -632,6 +632,23 @@ HAND_SOLDERED = ("C295",)
 IRON_MM = 2.0
 
 
+# Task 5j (ruling 199): BTN_PULSE2, the first pulse's delay at the stop's counter. The shortest tree over its pads leaves
+# stage 11 room under its limit (s11_remaining_digital.MAX_TRACK_MM, 100 mm), and it stands off the button's wires as the
+# timing nodes do: a pulse coupled into it is a dose counted, so it stops a sequence early, never late.
+STOP_NODE, STOP_NODE_MM = "BTN_PULSE2", 60.0
+
+
+def _tree_mm(pts: list) -> float:
+    """The length of the shortest tree that joins the points by straight lines."""
+    done, left, total = pts[:1], list(pts[1:]), 0.0
+    while left:
+        d, q = min((math.dist(a, b), b) for a in done for b in left)
+        total += d
+        done.append(q)
+        left.remove(q)
+    return total
+
+
 def _pad_box(q) -> tuple[float, float, float, float]:
     return (q.x - q.hx, q.y - q.hy, q.x + q.hx, q.y + q.hy)
 
@@ -674,17 +691,20 @@ def timer_node_faults(fps: dict) -> list[str]:
     on: dict[str, list] = {}
     for r, f in fps.items():
         for q in f.pads:
-            if q.net in TIMER_NODES or q.net in TIMER_WIRES:
+            if q.net in TIMER_NODES or q.net == STOP_NODE or q.net in TIMER_WIRES:
                 on.setdefault(q.net, []).append((r, q.num, q.x, q.y, _pad_box(q)))
     wires = [p for n in TIMER_WIRES for p in on.get(n, [])]
     out = []
-    for net in TIMER_NODES:
+    for net in (*TIMER_NODES, STOP_NODE):
         pads = on.get(net, [])
         if len(pads) < 2:
             out.append(f"{net} has {len(pads)} pads on the board")
             continue
         span = max(math.dist(a[2:4], b[2:4]) for a in pads for b in pads)
-        if span > TIMER_NODE_MM + 1e-9:
+        tree = _tree_mm([p[2:4] for p in pads])
+        if net == STOP_NODE and tree > STOP_NODE_MM + 1e-9:
+            out.append(f"{net}, the stop's clock, needs {tree:.1f} mm of track, over {STOP_NODE_MM} mm")
+        if net != STOP_NODE and span > TIMER_NODE_MM + 1e-9:
             out.append(f"{net}, a timing node, spans {span:.2f} mm, over {TIMER_NODE_MM} mm")
         if wires:
             d, a, w = min((_box_gap(a[4], w[4]), a, w) for a in pads for w in wires)
@@ -744,6 +764,7 @@ SIGNAL_NET_FAMILIES: tuple[tuple[str, str], ...] = (
     (r"^SEQ_LIT_RC$", "the lit edge's RC delay at U13 (ruling 192)"),
     (r"^LIT2_RC$", "the second lit timer's RC at U126 (ruling 193)"),
     (r"^SEQ_RUN_DLY$", "SEQ_RUN's RC delay at U69 (ruling 193)"),
+    (r"^BTN_PULSE2$", "the first pulse's delay at the stop's counter, U130 (ruling 199)"),
     (r"^(RWD_(BTN|REM)_COM|BTN_COM_OR)$", "a button common's debounce RC (ruling 193)"),
 )
 SUPPLY_PIN = re.compile(r"^(V\+|V-|VCC|\w*VDD\w*|AVSS|[+-]?V(?:OUT|O|IN|I)|OUT|VREG_\w+|VUSB)"

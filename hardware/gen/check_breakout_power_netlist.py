@@ -283,7 +283,8 @@ RAIL_BYPASS_EXPECTED = {
                                    # DESTROY-HARDWARE CONSTRAINT".
     # Task 5g (ruling 192): +6, C285-C290, the dose sequencer's U120-U125. 21 -> 27.
     # Task 5h (ruling 193): +4, C298-C301, U126-U129. 27 -> 31.
-    ("+5V", "DGND"): 31,          # Task 9 fix round 2 (ruling 179 (b)): 22 -> 21, C269
+    # Task 5j (ruling 199): +1, C303, U130. 31 -> 32.
+    ("+5V", "DGND"): 32,          # Task 9 fix round 2 (ruling 179 (b)): 22 -> 21, C269
                                    # returns to AGND (below). Task 5d fix round 1 (ruling
                                    # 178 (i)): 21 -> 22,
                                    # C269 (U116's DVDD). C5, C6 -- entry bulk+small

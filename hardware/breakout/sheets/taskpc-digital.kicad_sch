@@ -8057,16 +8057,6 @@
 		)
 		(uuid "05006690-1186-4708-913a-a6dfeac0280d")
 	)
-	(text "MCU_SEQ, a sequence open or a dark timer that has run out; MCU_LOCK, the two lockouts. NOTHING READS THEM YET."
-		(exclude_from_sim no)
-		(at 723.9 922.02 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-		)
-		(uuid "08547bb9-0eba-45f0-8cbc-739646c6ef5b")
-	)
 	(text "Each pulse needs both timers (SEQ_WAIT, SEQ_HOLD), so 'ready' stuck on in one of them gives nothing while the Juicer is disarmed."
 		(exclude_from_sim no)
 		(at 723.9 840.74 0)
@@ -8346,16 +8336,6 @@
 			)
 		)
 		(uuid "30dec2ed-fc8a-487a-a31c-de982d2df79c")
-	)
-	(text "Fit its stop pin between 8 and 1. A turn during a sequence acts at the next press that starts a sequence."
-		(exclude_from_sim no)
-		(at 723.9 952.5 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-		)
-		(uuid "31a875b2-a5ac-44a9-9f08-3fa93d91352f")
 	)
 	(text "TWO BUFFER OUTPUTS PER OPTOCOUPLER LED (finding F1b, 2026-08-16)."
 		(exclude_from_sim no)
@@ -8767,26 +8747,6 @@
 		)
 		(uuid "73a78a3f-339b-45ee-86b7-7b346712191d")
 	)
-	(text "during a command. Accepted by the user, 2026-12-23. Pin 2 of D56 and D57 stays open: tied to a rail, it clamps the line."
-		(exclude_from_sim no)
-		(at 723.9 911.86 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-		)
-		(uuid "73ccca10-a869-407b-ae5a-0d2839f04035")
-	)
-	(text "THE ALARM LINES, dividers only, to the board MCU's ADC (U78 on booth-fiber): MCU_LIT and MCU_LIT2, the two lit timers;"
-		(exclude_from_sim no)
-		(at 723.9 916.94 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-		)
-		(uuid "757e9201-090f-4b9c-b463-9a15f815ff9a")
-	)
 	(text "timer gives more than the N that the dial's lines ask for."
 		(exclude_from_sim no)
 		(at 723.9 866.14 0)
@@ -8946,16 +8906,6 @@
 			)
 		)
 		(uuid "850d45de-ef8a-41de-87f5-32f4a37d894b")
-	)
-	(text "READ THEM BY ADC ONLY, about 0.2 V for each source that is high, at most 0.45 V: a digital input always reads low. So U78 can be"
-		(exclude_from_sim no)
-		(at 723.9 927.1 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-		)
-		(uuid "85aa1a42-e613-4863-8f29-d83f59f6a189")
 	)
 	(text ""
 		(exclude_from_sim no)
@@ -9267,16 +9217,6 @@
 		)
 		(uuid "a7e28d9d-e03a-4b5e-a62f-5a5d171ce5b6")
 	)
-	(text "THE DIAL SW2: a closed line is at ground, and position 8 closes all three (1, 2, 4)."
-		(exclude_from_sim no)
-		(at 723.9 937.26 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-		)
-		(uuid "a879602c-bafa-4878-9ba2-66cafbac6305")
-	)
 	(text "HFBR-2412TZ DATA -> RWD_WIT_CLAMP (D49 BAT54S to +5V/DGND, R265 2.2k 1% PULL-UP"
 		(exclude_from_sim no)
 		(at 400.05 208.28 0)
@@ -9357,16 +9297,6 @@
 		)
 		(uuid "b04aaa8b-8b88-484d-87b9-3078c4f33cae")
 	)
-	(text "off while +5V is up: its pins' limit is then 0.5 V. Keep the 100k and 4.7k values."
-		(exclude_from_sim no)
-		(at 723.9 932.18 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-		)
-		(uuid "b23a7a3c-7df5-4f43-88a0-a9918433cc27")
-	)
 	(text "and injecting ~7mA into an unpowered pad whenever this board is on and the sync"
 		(exclude_from_sim no)
 		(at 179.07 351.79 0)
@@ -9446,16 +9376,6 @@
 			)
 		)
 		(uuid "bbd3908b-fd1e-4e60-98ee-0d349c76a1ce")
-	)
-	(text "a line shorted to ground gives the same or MORE, up to 8. Check its wires for shorts to ground at the bench."
-		(exclude_from_sim no)
-		(at 723.9 947.42 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-		)
-		(uuid "bbef6dad-aafa-46d1-8535-97874e9759c7")
 	)
 	(text "CHANNELS 4/5 (PD1_COMP_BUF, PD2_COMP_BUF) ARE NOT OUTBOUND -- they do not reach"
 		(exclude_from_sim no)
@@ -9656,16 +9576,6 @@
 			)
 		)
 		(uuid "c6a20e6c-2972-43b0-8a04-a415814a229a")
-	)
-	(text "An open dial line gives the same or FEWER doses than set;"
-		(exclude_from_sim no)
-		(at 723.9 942.34 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-		)
-		(uuid "c6bb1644-01f3-4825-9e62-e3b5d56d1592")
 	)
 	(text "The _BUF bank names 19 SIGNALS, but the board carries 30 LEDs. The 11 unnamed"
 		(exclude_from_sim no)
@@ -16995,28 +16905,6 @@
 		(uuid "67e41eba-aba4-40de-86f9-7a45a1afbedb")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 547.37 200.66 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-	)
-	(global_label "RWD_BTN_PULSE"
-		(shape bidirectional)
-		(at 172.72 297.18 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "68637239-a301-4e2d-ae52-acbf0a56346b")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 172.72 297.18 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -45006,6 +44894,1448 @@
 			(project "breakout"
 				(path "/d2c4d978-5db4-46d9-a1cd-a7af0aeb1700/caf42f3d-f02c-45ed-97e6-3311ce1b5ca0"
 					(reference "U121")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(text "RWD_BTN_PULSE stuck high, or U122 with its outputs high, is not seen until the next press: then the reward line stays high for good."
+		(exclude_from_sim no)
+		(at 1231.9 182.88 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+		(uuid "04d06b82-5244-4aea-ade2-fe9982ff1f44")
+	)
+	(text "R403 and C302 keep the first pulse clear of U130's load. KEEP C302 AS IT IS and the node short: BTN_PULSE2 is U130's clock, and with"
+		(exclude_from_sim no)
+		(at 1231.9 172.72 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+		(uuid "0f43bcd1-9d54-4edf-bdf6-15ccc322be42")
+	)
+	(text "holds that node low through D62 until the sequence ends. So one press gives at most 8 doses, whatever the parts before it do."
+		(exclude_from_sim no)
+		(at 1231.9 162.56 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+		(uuid "179d649b-e34f-4f92-8ebb-4f21db99ffe2")
+	)
+	(text "Fit its stop pin between 8 and 1. A turn during a sequence acts at the next press that starts a sequence."
+		(exclude_from_sim no)
+		(at 723.9 957.58 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+		(uuid "250fb83e-d98c-4024-a939-60fa1970d138")
+	)
+	(text "THE ALARM LINES, dividers only, to the board MCU's ADC (U78 on booth-fiber): MCU_LIT and MCU_LIT2, the two lit timers,"
+		(exclude_from_sim no)
+		(at 723.9 916.94 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+		(uuid "26204a2f-a380-4102-a216-438e5a540c3d")
+	)
+	(text "In a sequence it counts each pulse at U12's input, BTN_PULSE2, down. When the 8th has ended, its borrow, MAX_LEFT, goes low and"
+		(exclude_from_sim no)
+		(at 1231.9 157.48 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+		(uuid "353057f1-fbc4-4444-8e22-4b998b1e7bfb")
+	)
+	(text "READ THEM BY ADC ONLY, about 0.2 V for each 100k source that is high and 0.1 V for each 200k one, at most 0.45 V: a digital input always reads low. So U78 can be"
+		(exclude_from_sim no)
+		(at 723.9 932.18 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+		(uuid "43a7fc46-561a-445a-ab9e-7e485c3a01f7")
+	)
+	(text "THE DIAL SW2: a closed line is at ground, and position 8 closes all three (1, 2, 4)."
+		(exclude_from_sim no)
+		(at 723.9 942.34 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+		(uuid "7845b50c-b47b-483f-8cb5-76b59299f97d")
+	)
+	(text "during a command. Accepted by the user, 2026-12-23. Pin 2 of D56, D57, D62 and D63 stays open: tied to a rail, it clamps the line."
+		(exclude_from_sim no)
+		(at 723.9 911.86 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+		(uuid "7e6ed6e7-8c62-4baa-9f4a-3e9a8a8d9d1e")
+	)
+	(text "off while +5V is up: its pins' limit is then 0.5 V. Keep the 200k, 100k and 4.7k values."
+		(exclude_from_sim no)
+		(at 723.9 937.26 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+		(uuid "8029be5c-5ba5-43c9-b1e9-76d65d1550e7")
+	)
+	(text "An open dial line gives the same or FEWER doses than set;"
+		(exclude_from_sim no)
+		(at 723.9 947.42 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+		(uuid "8608d39d-e4b0-4d93-ba83-a7d920206d60")
+	)
+	(text "THE STOP (Task 5j, ruling 199; simulated in hardware/gen/reward_path_model.py): U130, a third dose counter, holds 8 while no sequence is open."
+		(exclude_from_sim no)
+		(at 1231.9 152.4 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+		(uuid "8edc0f6d-7f18-48db-9cf2-f19e7bf2615e")
+	)
+	(text "a larger capacitor or a long track its edge is too slow (SCLS122D)."
+		(exclude_from_sim no)
+		(at 1231.9 177.8 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+		(uuid "94d767b7-e01a-406c-bfff-b6229502abe2")
+	)
+	(text "and at half the weight (200k) a dose counter each: MAX_LEFT on MCU_LIT, BGT_LEFT on MCU_LIT2;"
+		(exclude_from_sim no)
+		(at 723.9 922.02 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+		(uuid "ade19c67-59ac-4373-9487-3451cd46f5c9")
+	)
+	(text "a line shorted to ground gives the same or MORE, up to 8. Check its wires for shorts to ground at the bench."
+		(exclude_from_sim no)
+		(at 723.9 952.5 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+		(uuid "c4cec204-26b0-4e14-8af9-ee20f74b80e6")
+	)
+	(text "D63 holds the node low while no sequence is open. The task PC's command is on U12's other input: the stop never touches it."
+		(exclude_from_sim no)
+		(at 1231.9 167.64 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+		(uuid "c7e340f2-a91b-4c92-af6b-1bb1ebddf283")
+	)
+	(text "MCU_SEQ, a sequence open or a dark timer that has run out; MCU_LOCK, the two lockouts. NOTHING READS THEM YET."
+		(exclude_from_sim no)
+		(at 723.9 927.1 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+		(uuid "f4346eb0-c07d-412e-90f6-4c8c0f431716")
+	)
+	(no_connect
+		(at 1282.7 48.26)
+		(uuid "2f6535ba-c176-4e16-a793-dc24c448560c")
+	)
+	(no_connect
+		(at 1315.72 127)
+		(uuid "621e3f77-7d8c-40f6-978f-55fb9f1eb3db")
+	)
+	(no_connect
+		(at 1282.7 45.72)
+		(uuid "ad3c182a-81af-4582-b0db-7719d08aee81")
+	)
+	(no_connect
+		(at 1282.7 53.34)
+		(uuid "b1bdeafd-7748-4c8e-9c08-03969a105dfe")
+	)
+	(no_connect
+		(at 1282.7 40.64)
+		(uuid "b70744d4-144a-4726-b6f2-0a7798b347ac")
+	)
+	(no_connect
+		(at 1282.7 43.18)
+		(uuid "d917e03e-3960-4505-b647-c3b2be8ebaa6")
+	)
+	(no_connect
+		(at 1277.62 127)
+		(uuid "e2efca18-384d-4c9e-b2d5-496de335ebbd")
+	)
+	(global_label "BTN_PULSE2"
+		(shape bidirectional)
+		(at 1262.38 127 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "0478df7b-4627-476b-b4ba-deee18685af6")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 1262.38 127 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+	)
+	(global_label "DGND"
+		(shape bidirectional)
+		(at 1257.3 63.5 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "08f72728-0e8d-4a33-94f0-0cae39d61367")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 1257.3 63.5 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+	)
+	(global_label "DGND"
+		(shape bidirectional)
+		(at 1257.3 40.64 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "09f9315f-b0ee-4d8c-a3dd-5bcf59f5fe59")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 1257.3 40.64 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+	)
+	(global_label "BTN_PULSE2"
+		(shape bidirectional)
+		(at 1257.3 60.96 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "15ed8dd1-cc5f-46d6-b407-3035444a787c")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 1257.3 60.96 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+	)
+	(global_label "SEQ_RUN"
+		(shape bidirectional)
+		(at 1308.1 132.08 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "18c1c505-ca72-468c-beb4-2f399260fde0")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 1308.1 132.08 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+	)
+	(global_label "MAX_LEFT"
+		(shape bidirectional)
+		(at 1270 132.08 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "1d9e5ea2-f253-4b21-b6ce-cbedb46544e5")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 1270 132.08 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+	)
+	(global_label "SEQ_RUN"
+		(shape bidirectional)
+		(at 1257.3 53.34 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "30520506-ebdd-4fa3-a39c-ffe61baae126")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 1257.3 53.34 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+	)
+	(global_label "DGND"
+		(shape bidirectional)
+		(at 1257.3 45.72 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "3699129b-1f59-4994-a020-0cead83b38e3")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 1257.3 45.72 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+	)
+	(global_label "BTN_PULSE2"
+		(shape bidirectional)
+		(at 172.72 297.18 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "5a53b3f4-b890-4f9a-b58c-58b013017872")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 172.72 297.18 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+	)
+	(global_label "BGT_LEFT"
+		(shape bidirectional)
+		(at 1272.54 97.79 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "5f67c331-050a-46b3-869c-72bb4110ae23")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 1272.54 97.79 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+	)
+	(global_label "+5V"
+		(shape bidirectional)
+		(at 1257.3 48.26 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "6123d418-9e03-483f-b614-5468ceca05b6")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 1257.3 48.26 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+	)
+	(global_label "+5V"
+		(shape bidirectional)
+		(at 1270 33.02 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "8ad212ba-8ad0-4e3d-ad9b-0f6f1c5fc3e1")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 1270 33.02 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+	)
+	(global_label "DGND"
+		(shape bidirectional)
+		(at 1257.3 43.18 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "8c0bc2aa-b05c-40b7-bd3b-fcaced2f14b5")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 1257.3 43.18 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+	)
+	(global_label "DGND"
+		(shape bidirectional)
+		(at 1252.22 105.41 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "9753fa6c-bf7a-499c-b6cd-181f1ca5db55")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 1252.22 105.41 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+	)
+	(global_label "+5V"
+		(shape bidirectional)
+		(at 1231.9 46.99 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "a2721ef8-4522-40b2-894d-b97e92349699")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 1231.9 46.99 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+	)
+	(global_label "MCU_LIT"
+		(shape bidirectional)
+		(at 1292.86 105.41 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "a36c4a84-0af3-4267-981a-746c29b93d31")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 1292.86 105.41 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+	)
+	(global_label "RWD_BTN_PULSE"
+		(shape bidirectional)
+		(at 1231.9 97.79 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "a6d913c4-8a70-44ae-8392-6c251b51b8d9")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 1231.9 97.79 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+	)
+	(global_label "+5V"
+		(shape bidirectional)
+		(at 1257.3 58.42 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "a779a907-58e0-4c18-a1d0-ac28b610eeb2")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 1257.3 58.42 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+	)
+	(global_label "BTN_PULSE2"
+		(shape bidirectional)
+		(at 1252.22 97.79 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "cae31afb-d8ea-40f7-968d-130a9f28496a")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 1252.22 97.79 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+	)
+	(global_label "DGND"
+		(shape bidirectional)
+		(at 1231.9 54.61 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "cb098b61-2b86-4277-b31e-f1ba56cb8928")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 1231.9 54.61 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+	)
+	(global_label "MAX_LEFT"
+		(shape bidirectional)
+		(at 1282.7 58.42 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "dddb7fc9-6103-4031-9819-3c73c7dde8f3")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 1282.7 58.42 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+	)
+	(global_label "BTN_PULSE2"
+		(shape bidirectional)
+		(at 1231.9 105.41 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "ed194552-70f2-40d8-be05-65564e10ff4e")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 1231.9 105.41 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+	)
+	(global_label "MAX_LEFT"
+		(shape bidirectional)
+		(at 1292.86 97.79 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "f31004ff-fae3-4f35-9e5e-4a30e541223b")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 1292.86 97.79 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+	)
+	(global_label "BTN_PULSE2"
+		(shape bidirectional)
+		(at 1300.48 127 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "f3f325b9-cc96-4a99-ad82-5ba5e8bafed3")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 1300.48 127 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+	)
+	(global_label "DGND"
+		(shape bidirectional)
+		(at 1270 71.12 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "f638631b-09ac-40ec-b90f-4aaa6bcef296")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 1270 71.12 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+	)
+	(global_label "MCU_LIT2"
+		(shape bidirectional)
+		(at 1272.54 105.41 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "f70a33c5-7c7a-4c05-a2c7-18e8246dddb8")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 1272.54 105.41 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:C")
+		(at 1252.22 101.6 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "2b165810-3f3b-4768-8b46-708667907257")
+		(property "Reference" "C302"
+			(at 1254.252 101.6 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "27pF C0G"
+			(at 1254.252 104.14 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
+			(at 1252.22 101.6 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 1252.22 101.6 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" ""
+			(at 1252.22 101.6 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "3f1854a9-0e4e-48d2-bb06-ec161612b078")
+		)
+		(pin "2"
+			(uuid "c029fe7b-67af-4626-9e70-a53399fce9a8")
+		)
+		(instances
+			(project "breakout"
+				(path "/d2c4d978-5db4-46d9-a1cd-a7af0aeb1700/caf42f3d-f02c-45ed-97e6-3311ce1b5ca0"
+					(reference "C302")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "74xx:74HC193")
+		(at 1270 50.8 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "33548659-6061-4f94-a50d-e4e00e0fd895")
+		(property "Reference" "U130"
+			(at 1272.032 50.8 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "SN74HC193DR"
+			(at 1272.032 53.34 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "Package_SO:SOIC-16_3.9x9.9mm_P1.27mm"
+			(at 1270 50.8 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 1270 50.8 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" ""
+			(at 1270 50.8 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "aa10c74b-cbaa-4387-bbc3-a5f2ccc0fcf5")
+		)
+		(pin "2"
+			(uuid "f43f8393-331f-4dac-8c8b-22fa74137124")
+		)
+		(pin "3"
+			(uuid "f3097c6e-18ad-48fa-a770-974e09e27595")
+		)
+		(pin "4"
+			(uuid "6e7d4cb9-5683-42cd-a1ce-edc6635e1e95")
+		)
+		(pin "5"
+			(uuid "d9aed358-6119-4635-aeb3-2e6e022ed0e8")
+		)
+		(pin "6"
+			(uuid "35c5e980-bd5f-4e38-8ebd-e8a30255398f")
+		)
+		(pin "7"
+			(uuid "f3c1ab34-2a55-44da-b27d-7f82d7e91782")
+		)
+		(pin "8"
+			(uuid "89eaa6f5-e197-419b-b7fd-547c36aaaa41")
+		)
+		(pin "9"
+			(uuid "4d12de66-e34a-4602-b995-bf18b1be194c")
+		)
+		(pin "10"
+			(uuid "8a1b706a-ae02-4ef4-8033-beeae6ed2bb2")
+		)
+		(pin "11"
+			(uuid "83fad2c5-1c3d-451f-b6f1-49a46603d7df")
+		)
+		(pin "12"
+			(uuid "993dc5ac-7b6c-41c0-b7c1-df6ef6ceaad0")
+		)
+		(pin "13"
+			(uuid "e860ebd1-a316-402d-b5f4-2bc3650be987")
+		)
+		(pin "14"
+			(uuid "30b524ad-fda1-4f43-aa4a-b1550fb68eb0")
+		)
+		(pin "15"
+			(uuid "88021abb-8ce4-4aa2-8daa-a49b8c058e9a")
+		)
+		(pin "16"
+			(uuid "345a8092-ab74-4e01-995e-a5cd801fe6ea")
+		)
+		(instances
+			(project "breakout"
+				(path "/d2c4d978-5db4-46d9-a1cd-a7af0aeb1700/caf42f3d-f02c-45ed-97e6-3311ce1b5ca0"
+					(reference "U130")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Diode:BAT54S")
+		(at 1308.1 127 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "39581238-211e-4267-add3-801d9efb4945")
+		(property "Reference" "D63"
+			(at 1310.132 127 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "BAT54S"
+			(at 1310.132 129.54 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "Package_TO_SOT_SMD:SOT-23"
+			(at 1308.1 127 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 1308.1 127 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" ""
+			(at 1308.1 127 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "7c8db398-20aa-4166-97ff-66e63fbc865a")
+		)
+		(pin "2"
+			(uuid "6efa3e57-0fa9-47df-8973-4318b64d72ac")
+		)
+		(pin "3"
+			(uuid "2857319a-065d-4ad1-bd71-1c33b4a1acbd")
+		)
+		(instances
+			(project "breakout"
+				(path "/d2c4d978-5db4-46d9-a1cd-a7af0aeb1700/caf42f3d-f02c-45ed-97e6-3311ce1b5ca0"
+					(reference "D63")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 1272.54 101.6 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "3efe1ccc-3033-4886-8190-424215f37d38")
+		(property "Reference" "R404"
+			(at 1274.572 101.6 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "200k"
+			(at 1274.572 104.14 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
+			(at 1272.54 101.6 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 1272.54 101.6 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" ""
+			(at 1272.54 101.6 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "65f266c0-feb9-418b-aa4c-d4e5c2c16e0f")
+		)
+		(pin "2"
+			(uuid "04b922fc-4324-42ae-a3e8-4472bdddb053")
+		)
+		(instances
+			(project "breakout"
+				(path "/d2c4d978-5db4-46d9-a1cd-a7af0aeb1700/caf42f3d-f02c-45ed-97e6-3311ce1b5ca0"
+					(reference "R404")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:C")
+		(at 1231.9 50.8 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "52d8ebae-2fb6-4f3c-a727-e62246991a42")
+		(property "Reference" "C303"
+			(at 1233.932 50.8 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "100nF"
+			(at 1233.932 53.34 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
+			(at 1231.9 50.8 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 1231.9 50.8 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" ""
+			(at 1231.9 50.8 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "9d1bd94c-9c34-4a7e-9bd1-4558d56572be")
+		)
+		(pin "2"
+			(uuid "38869950-e738-44aa-8bc6-c2c0a7440c14")
+		)
+		(instances
+			(project "breakout"
+				(path "/d2c4d978-5db4-46d9-a1cd-a7af0aeb1700/caf42f3d-f02c-45ed-97e6-3311ce1b5ca0"
+					(reference "C303")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 1292.86 101.6 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "9ea04669-7a9c-4005-a4b7-328519ff8b95")
+		(property "Reference" "R405"
+			(at 1294.892 101.6 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "200k"
+			(at 1294.892 104.14 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
+			(at 1292.86 101.6 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 1292.86 101.6 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" ""
+			(at 1292.86 101.6 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "9b992e64-42a1-4f5c-966a-29f469ad6192")
+		)
+		(pin "2"
+			(uuid "36b829d3-d229-4d31-934c-bbb157fa175b")
+		)
+		(instances
+			(project "breakout"
+				(path "/d2c4d978-5db4-46d9-a1cd-a7af0aeb1700/caf42f3d-f02c-45ed-97e6-3311ce1b5ca0"
+					(reference "R405")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Diode:BAT54S")
+		(at 1270 127 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "c99e9a6f-bf04-41d0-95cb-e5dea2645671")
+		(property "Reference" "D62"
+			(at 1272.032 127 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "BAT54S"
+			(at 1272.032 129.54 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "Package_TO_SOT_SMD:SOT-23"
+			(at 1270 127 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 1270 127 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" ""
+			(at 1270 127 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "e17251c1-c43f-4597-b150-5fc84418603b")
+		)
+		(pin "2"
+			(uuid "d5c97bbc-4bad-4d9d-85ad-cdbfb5e61bf2")
+		)
+		(pin "3"
+			(uuid "da7ff3b2-5dc7-4d23-a403-fee063a89463")
+		)
+		(instances
+			(project "breakout"
+				(path "/d2c4d978-5db4-46d9-a1cd-a7af0aeb1700/caf42f3d-f02c-45ed-97e6-3311ce1b5ca0"
+					(reference "D62")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 1231.9 101.6 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "fe7e86f5-e1d2-4a15-b67c-f3a298cc8a89")
+		(property "Reference" "R403"
+			(at 1233.932 101.6 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "2.2k"
+			(at 1233.932 104.14 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
+			(at 1231.9 101.6 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 1231.9 101.6 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" ""
+			(at 1231.9 101.6 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "cf73adaa-8fa0-437b-87c5-5b05d0d398ac")
+		)
+		(pin "2"
+			(uuid "2eb0dedd-124e-49bb-9f27-d1ec1bbe1d99")
+		)
+		(instances
+			(project "breakout"
+				(path "/d2c4d978-5db4-46d9-a1cd-a7af0aeb1700/caf42f3d-f02c-45ed-97e6-3311ce1b5ca0"
+					(reference "R403")
 					(unit 1)
 				)
 			)

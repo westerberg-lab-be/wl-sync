@@ -902,10 +902,10 @@ def test_decouplers_bounded_control(board_text, contract, monkeypatch, tmp_path)
     assert any(f.startswith("10: no capacitor owner map") for f in fails), fails
 
 
-# The classes of the 252 capacitors of decoupler-owners.json. Task 11a left 233 (180 measured, 45
+# The classes of the 254 capacitors of decoupler-owners.json. Task 11a left 233 (180 measured, 45
 # signal, 8 named); task 11d took C163 (signal) and brought ten ICs' 100 nF and ten timing or
-# debounce capacitors.
-COUNTS_11D = {"measured": 190, "signal": 54, "named": 8, "unclassified": 0}
+# debounce capacitors; task 5j brought C302 (signal) and C303.
+COUNTS_11D = {"measured": 191, "signal": 55, "named": 8, "unclassified": 0}
 
 
 def _classes(fps, contract, owners):
@@ -1570,10 +1570,11 @@ def _tables():
     sys.path.insert(0, str(REPO / "hardware" / "gen"))
     import gen_breakout_pcb as gen
     return gen, {"filter": (gen.FILTER_BLOCKS, gen.BLOCK_PLANNED_AT, gen.BLOCK_TEXTS),
-                 "reward": (gen.REWARD_BLOCK, gen.REWARD_PLANNED_AT, gen.REWARD_TEXTS)}
+                 "reward": (gen.REWARD_BLOCK, gen.REWARD_PLANNED_AT, gen.REWARD_TEXTS),
+                 "stop": (gen.STOP_BLOCK, gen.STOP_PLANNED_AT, {})}
 
 
-@pytest.mark.parametrize("which", ["filter", "reward"])
+@pytest.mark.parametrize("which", ["filter", "reward", "stop"])
 def test_every_hand_table_neighbour_and_text_is_guarded(which):
     """Each hand table (gen.FILTER_BLOCKS, gen.REWARD_BLOCK) was planned against its neighbours'
     places, its own pads' nets and the places of the texts it moves. Each planned neighbour
@@ -1591,7 +1592,7 @@ def test_every_hand_table_neighbour_and_text_is_guarded(which):
         got = gen.block_faults(dict(planned), {**nets, ref: {"1": "X", "2": "Y"}}, planned, table)
         assert len(got) == 1 and ref in got[0], (ref, got)
     was = {t: w for t, (w, _now) in texts.items()}
-    assert was and gen.text_faults(was, texts) == []
+    assert bool(was) == (which != "stop") and gen.text_faults(was, texts) == []
     for t, (x, y) in was.items():
         for wrong in ({**was, t: (x + 0.1, y)}, {k: v for k, v in was.items() if k != t}):
             got = gen.text_faults(wrong, texts)
@@ -1604,8 +1605,8 @@ def test_reward_parts_stand_where_the_table_says(board_text):
     gen, tables = _tables()
     fps = {f.ref: f for f in chk.read_board(board_text)["footprints"]}
     got = {r: (round(fps[r].x, 3), round(fps[r].y, 3), round(fps[r].rot) % 360)
-           for r in gen.REWARD_BLOCK}
-    assert got == {r: (v[0], v[1], v[2]) for r, v in gen.REWARD_BLOCK.items()}
+           for r in (*gen.REWARD_BLOCK, *gen.STOP_BLOCK)}
+    assert got == {r: (v[0], v[1], v[2]) for r, v in (gen.REWARD_BLOCK | gen.STOP_BLOCK).items()}
 
 
 def test_reward_timing_nodes_are_short_and_off_the_button(board_text, contract):
@@ -1614,13 +1615,15 @@ def test_reward_timing_nodes_are_short_and_off_the_button(board_text, contract):
     fps = {f.ref: f for f in chk.read_board(board_text)["footprints"]}
     assert chk.timer_node_faults(fps) == []
     # the list is every net the sequencer's timing capacitors and resistors make
-    assert set(chk.TIMER_NODES) <= set(contract["nets"])
+    assert {*chk.TIMER_NODES, chk.STOP_NODE} <= set(contract["nets"])
 
 
 @pytest.mark.parametrize("ref,at,says", [
     ("C282", (60.0, 150.0), "LIT_CTC, a timing node, spans"),
     ("C291", (104.0, 98.0), "BGT_RCEXT at C291"),
-    ("C295", (80.0, 100.0), "C295 is under the IO Board")])
+    ("C295", (80.0, 100.0), "C295 is under the IO Board"),
+    ("D63", (60.0, 170.0), "BTN_PULSE2, the stop's clock, needs"),
+    ("C302", (103.5, 104.0), "BTN_PULSE2 at C302")])
 def test_reward_timing_nodes_control(board_text, contract, ref, at, says):
     """The controls: a timer's capacitor far off, the one-shot's by the button's C29, and the
     tall capacitor under the IO Board each fail check 15."""

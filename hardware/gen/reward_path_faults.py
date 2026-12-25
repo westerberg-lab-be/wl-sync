@@ -1,6 +1,6 @@
-"""The reward path's single-fault sweep (rev B three-sided Tasks 5g, 5h and 5i).
+"""The reward path's single-fault sweep (rev B three-sided Tasks 5g to 5j).
 
-    python3 hardware/gen/reward_path_faults.py [--5g | --one-limit | --pairs | --runaways] [--old-pump]
+    python3 hardware/gen/reward_path_faults.py [--5i | --5g | --one-limit | --pairs | --runaways] [--old-pump]
 
 It runs against wl-juicer's new pump (FastJuicer), with commands of 12.5 ms; --old-pump, and the two older circuits, against the
 present box's (Juicer), with commands of 1 ms, as ruling 193's figures were taken.
@@ -29,9 +29,9 @@ Each at dial 1, 4 and 8 (1 turn), with:
            the failure
 "Extra" doses are requests the Juicer took from light that did not begin with a task command.
 One draw of the timers, gates and thresholds for each run: a fault that gives too many only at some corners can be missed.
-It runs 5h's circuit. `--pairs`: the faults that change nothing at dial 4, two at a time (see pairs()). `--runaways`: every two
+It runs the board's circuit, with 5h's protections and 5j's stop. `--pairs`: the faults that change nothing at dial 4, two at a time (see pairs()). `--runaways`: every two
 faults, and which of them never stop giving doses (see runaways()). The controls:
-`--5g`, the committed board's (c694e47), and `--one-limit`, commit c7c0f5e's.
+`--5i`, the board before Task 5j's stop (f2b5e9d; it goes with --runaways too); `--5g`, the committed board's (c694e47), and `--one-limit`, commit c7c0f5e's.
 """
 from __future__ import annotations
 
@@ -232,10 +232,10 @@ def late(res: dict) -> int:
 
 
 def circuits() -> dict[str, dict]:
-    return {"5h": rpm.CIRCUIT, "5g": rpm.CIRCUIT_5G, "one": rpm.one_limit(rpm.CIRCUIT_5G)}
+    return {"board": rpm.CIRCUIT, "5i": rpm.CIRCUIT_5I, "5g": rpm.CIRCUIT_5G, "one": rpm.one_limit(rpm.CIRCUIT_5G)}
 
 
-def sweep(name: str = "5h", pump=rpm.FastJuicer) -> dict:
+def sweep(name: str = "board", pump=rpm.FastJuicer) -> dict:
     with ProcessPoolExecutor(WORKERS) as ex:
         return dict(ex.map(sweep_one, [(name, f, pump) for f in rpm.faults(circuits()[name])], chunksize=2))
 
@@ -287,11 +287,11 @@ def pairs(pump=rpm.FastJuicer) -> tuple[list, set, dict]:
         return silent, shown, dict(zip(both, ex.map(_wrong, both, itertools.repeat(pump), chunksize=20)))
 
 
-def runaway(pair, pump=rpm.FastJuicer, seed=0, dial=4, press=True, restart=False) -> bool:
+def runaway(pair, pump=rpm.FastJuicer, seed=0, dial=4, press=True, restart=False, circuit=None) -> bool:
     """Whether doses still come 60 to 75 s after one press (or with none). A sequence that does end can take 41 s: at dial 8, with a
     pulse that never ends and a budget always reloaded. `restart`: the pump is switched off and on first, a long dark that
-    some pairs need before they run."""
-    r = rpm.Rig(rpm.CIRCUIT, seed=seed, doses=dial, fault=("both", *pair), pump=pump)
+    some pairs need before they run. `circuit`: the board's, unless given."""
+    r = rpm.Rig(circuit, seed=seed, doses=dial, fault=("both", *pair), pump=pump)
     at = 12000.0 if restart else 0.0
     if restart:
         r.at(0, r.j.disarm)
@@ -303,26 +303,26 @@ def runaway(pair, pump=rpm.FastJuicer, seed=0, dial=4, press=True, restart=False
 
 
 def _runaway_draws(job) -> int:
-    pair, pump, draws = job
-    return sum(runaway(pair, pump, seed=k, dial=(4, 1, 8, 2)[k // 2 % 4], restart=bool(k % 2)) for k in range(draws))
+    pair, pump, draws, name = job
+    return sum(runaway(pair, pump, seed=k, dial=(4, 1, 8, 2)[k // 2 % 4], restart=bool(k % 2), circuit=circuits()[name]) for k in range(draws))
 
 
-def runaways(pump=rpm.FastJuicer, draws=8) -> tuple[int, dict]:
+def runaways(pump=rpm.FastJuicer, draws=8, name: str = "board") -> tuple[int, dict]:
     """(how many pairs were run, {pair: in how many of `draws` it never stopped}), of ALL the single faults, noticed or not, two at
     a time from power-up, one press, dials 4, 1, 8 and 2 by turns, each also after the pump was off and on. The enable's faults are
     left out: without a dip of a rail they do nothing. A pair that runs only at a corner that no draw reached is missed."""
-    faults = [f for f in rpm.faults(rpm.CIRCUIT) if f[0] != "enable"]
+    faults = [f for f in rpm.faults(circuits()[name]) if f[0] != "enable"]
     both = [(a, b) for a, b in itertools.combinations(faults, 2) if a[:2] != b[:2]]
     with ProcessPoolExecutor(WORKERS) as ex:
-        got = dict(zip(both, ex.map(_runaway_draws, [(p, pump, draws) for p in both], chunksize=50)))
+        got = dict(zip(both, ex.map(_runaway_draws, [(p, pump, draws, name) for p in both], chunksize=50)))
     return len(both), {p: n for p, n in got.items() if n}
 
 
-def _print_runaways(pump) -> None:
-    n, res = runaways(pump)
+def _print_runaways(pump, name) -> None:
+    n, res = runaways(pump, name=name)
     print(f"{n} pairs of all faults, {len(res)} never stop. Pair | draws of 8")
     for (a, b), k in res.items():
-        print(label(a, rpm.CIRCUIT), "+", label(b, rpm.CIRCUIT), "|", k)
+        print(label(a, circuits()[name]), "+", label(b, circuits()[name]), "|", k)
 
 
 def _print_pairs(pump) -> None:
@@ -340,8 +340,8 @@ def main() -> None:
     if "--pairs" in sys.argv:
         return _print_pairs(pump)
     if "--runaways" in sys.argv:
-        return _print_runaways(pump)
-    name = "one" if "--one-limit" in sys.argv else "5g" if "--5g" in sys.argv else "5h"
+        return _print_runaways(pump, "5i" if "--5i" in sys.argv else "board")
+    name = "5i" if "--5i" in sys.argv else "one" if "--one-limit" in sys.argv else "5g" if "--5g" in sys.argv else "board"
     circuit = circuits()[name]
     res = sweep(name, pump)
     print(f"{len(res)} faults, {sum(map(len, res.values()))} runs. Worst extra doses in a run at dial 1, 4, 8, by scenario")

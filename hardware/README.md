@@ -224,7 +224,8 @@ sequence of 1 to 8 doses, as the dial `SW2` is set (4 as shipped), each a 5.9 to
 from sending a command twice. **Since Task 5h (the same day, ruling 193)** the button and its remote are changeover
 switches with three wires and a latch behind them, so a noisy or shorted wire is not a press; a second lit timer, a
 dark timer (`U129`) and a second lockout stand behind the first ones; and four alarm lines go to the board MCU,
-which nothing reads yet. `J5`'s second port carries the remote's common, and needs a shorting cap when no remote is fitted. The circuit, its timing and its faults: `hardware/gen/reward_path_model.py`
+which nothing reads yet. **Since Task 5j (2026-12-25, ruling 199)** a third counter, `U130`, counts the pulses that really reach the
+reward line's "or" gate and holds back every one after the eighth of a press, whatever the parts before it do. `J5`'s second port carries the remote's common, and needs a shorting cap when no remote is fitted. The circuit, its timing and its faults: `hardware/gen/reward_path_model.py`
 and `reward_path_faults.py`. The next paragraphs are the first design's record.
 
 **Panel-instrumentation task (2026-08-15), Changes A+B — manual reward becomes a one-shot,

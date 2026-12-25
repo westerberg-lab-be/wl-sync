@@ -799,6 +799,103 @@ def test_relock_refuses_a_move_and_the_wrong_board(tree, tmp_path):
     assert (tree / BOARD_PCB).read_bytes() == before
 
 
+def _drop(text: str, refs) -> str:
+    """A placed board without the footprints `refs`."""
+    sys.path.insert(0, str(REPO / "hardware" / "gen"))
+    import route_breakout as rb
+    for ref in refs:
+        block, = [b for b in rb._top_blocks(text) if b.startswith("(footprint") and f'(property "Reference" "{ref}"' in b]
+        assert text.count(block) == 1, ref
+        text = text.replace(block, "")
+    return text
+
+
+def _routed_before(tree: Path, stage: Path, old: Path, refs) -> None:
+    """`old` as the placed board of before `refs` were added, and a route file and a stamp that say it was routed on it."""
+    good, placed = stage.read_text(), (tree / PLACED_PCB).read_text()
+    old.write_text(_drop(placed, refs))
+    stage.write_text(good.replace(hashlib.sha256(placed.encode()).hexdigest(), hashlib.sha256(old.read_bytes()).hexdigest()))
+    stamp = tree / "hardware/breakout/routes/built.json"
+    stamp.write_text(stamp.read_text().replace(hashlib.sha256(good.encode()).hexdigest(),
+                                               hashlib.sha256(stage.read_bytes()).hexdigest()))
+
+
+def test_relock_added_keeps_the_copper(tree, tmp_path):
+    """Task 5j (ruling 199): two parts that were not there when a stage was routed. Without --added `relock` refuses; with it the
+    route file gets the new placement's hash and nothing else, and the copper is what it was."""
+    stage = write_stage(tree, 1, tracks=[TRACK])
+    assert drive(tree, "build").returncode == 0
+    good, board = stage.read_text(), (tree / BOARD_PCB).read_bytes()
+    old = tmp_path / "old.kicad_pcb"
+    _routed_before(tree, stage, old, ["U130", "R404"])
+    p = drive(tree, "relock", str(old))
+    assert p.returncode == 1 and "in more than part values" in p.stdout, p.stdout + p.stderr
+    p = drive(tree, "relock", str(old), "--added")
+    assert p.returncode == 0, p.stdout + p.stderr
+    assert "2 part(s) added (R404, U130), 0 old pad(s)" in p.stdout and "18 pads clear of all copper" in p.stdout, p.stdout
+    assert stage.read_text() == good and (tree / BOARD_PCB).read_bytes() == board
+    assert drive(tree, "build").returncode == 0
+
+
+def test_relock_added_refuses_a_crowded_pad(tree, tmp_path):
+    """Its control on the real driver: the stage's track passes 0.1 mm from R404's pad 1, or over it. Nothing is written."""
+    x, y = pad_centre(tree, "R404", "1")
+    for dy, why in ((0.0, "R404.1 is -"), (0.475 + 0.125 + 0.1, "R404.1 is 0.1")):     # half the pad, half the track
+        stage = write_stage(tree, 1, tracks=[TRACK, {"net": "BGT_LEFT" if dy else "RWD_BTN", "layer": "F.Cu", "width": 0.25,
+                                                     "pts": [[x - 3.0, y + dy], [x + 0.2, y + dy]]}])
+        for f in (tree / "hardware/breakout/routes/built.json", tree / BOARD_PCB):
+            f.unlink(missing_ok=True)
+        assert drive(tree, "build").returncode == 0
+        old, before = tmp_path / "old.kicad_pcb", (tree / BOARD_PCB).read_bytes()
+        _routed_before(tree, stage, old, ["R404"])
+        was = stage.read_bytes()
+        p = drive(tree, "relock", str(old), "--added")
+        assert p.returncode == 1 and "a new pad crowds copper" in p.stdout and why in p.stdout, p.stdout + p.stderr
+        assert (tree / BOARD_PCB).read_bytes() == before and stage.read_bytes() == was
+
+
+def test_relock_added_allows_only_what_it_says(tree):
+    """The comparison itself: U130 and C302 are new, and U12's pin 2 may go to a net with no copper. Each other difference is named."""
+    sys.path.insert(0, str(REPO / "hardware" / "gen"))
+    import route_breakout as rb
+    new = (tree / PLACED_PCB).read_text()
+    old = _drop(new, ["U130", "C302"])
+    assert rb.only_parts_added(old, new, set()) == (["C302", "U130"], [], [])
+
+    def u12(text, a, b):
+        at = text.index('(property "Reference" "U12"')
+        i = text.index(a, at)
+        return text[:i] + b + text[i + len(a):]
+    pad = re.search(r'\(net \d+ "BTN_PULSE2"\)', new[new.index('(property "Reference" "U12"'):]).group(0)
+    was = u12(old, pad, re.search(r'\(net \d+ "RWD_BTN_PULSE"\)', new).group(0))
+    assert rb.only_parts_added(was, new, {"+5V"}) == (["C302", "U130"], [("U12", "2", "RWD_BTN_PULSE", "BTN_PULSE2")], [])
+    for routed in ("RWD_BTN_PULSE", "BTN_PULSE2"):
+        assert rb.only_parts_added(was, new, {routed})[2] == [f"U12.2 goes from RWD_BTN_PULSE to BTN_PULSE2, and {routed} has copper"]
+    at = re.search(r'\n\t\t\(at ([\d.]+) ', old[old.rindex("\n\t(footprint", 0, old.index('(property "Reference" "U12"')):])
+    moved = old.replace(at.group(0), at.group(0).replace(at.group(1), f"{float(at.group(1)) + 0.1:g}"))
+    assert "U12 is not as it was" in rb.only_parts_added(moved, new, set())[2]
+    assert "U12 is not as it was" in rb.only_parts_added(u12(old, "(pad ", "(pad_ "), new, set())[2]
+    assert any("old blocks" in b for b in rb.only_parts_added(new, _drop(new, ["R404"]), set())[2])
+    art = re.search(r'\n\t\(gr_text "[^"]*"\s*\(at ([\d.]+) ', old)
+    assert rb.only_parts_added(old[:art.start(1)] + "1" + old[art.start(1):], new, set())[2]
+    tht = new.replace(re.search(r'\(pad "1" smd', new[new.index('(property "Reference" "C302"'):]).group(0), '(pad "1" thru_hole')
+    assert any(b.startswith("C302 has a pad that is not surface-mounted") for b in rb.only_parts_added(old, tht, set())[2])
+    gone = re.sub(r'\n\t\(net \d+ "RWD_BTN_PULSE"\)', "", new, count=1)
+    assert "nets gone: \"RWD_BTN_PULSE\"" in rb.only_parts_added(old, gone, set())[2]
+
+
+def test_stage_11_holds_the_stop_nodes_track():
+    """Ruling 199: s11 refuses BTN_PULSE2 over MAX_TRACK_MM, all branches together, and says nothing of a shorter one."""
+    sys.path.insert(0, str(REPO))
+    from types import SimpleNamespace
+
+    from hardware.gen.route.stages import s11_remaining_digital as s11
+    def laid(mm):
+        return SimpleNamespace(tracks=[{"net": "BTN_PULSE2", "pts": [[0, 0], [60, 0]]}, {"net": "SEQ_RUN", "pts": [[0, 0], [900, 0]]},
+                                       {"net": "BTN_PULSE2", "pts": [[10, 0], [10, 20], [10, mm - 60]]}])
+    assert s11.long_nets(laid(100)) == {} and s11.long_nets(laid(101)) == {"BTN_PULSE2": 101.0}
+
+
 def test_partial_build_keeps_the_later_route_files_digests(tree):
     """`build --through N` keeps the digests of the route files after N in the stamp (final
     fix re-review, N3): a hand edit to one of them after the partial build is refused by the

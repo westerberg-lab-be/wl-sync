@@ -1,4 +1,4 @@
-"""The reward path's design (rev B three-sided Tasks 5g, 5h and 5i, rulings 192, 193 and 197): requirements A1-A6, B1-B6 and
+"""The reward path's design (rev B three-sided Tasks 5g to 5j, rulings 192, 193, 197 and 199): requirements A1-A6, B1-B6 and
 C1-C7 of task-5g-brief.md, and 5h's four protections, against a behavioural model of the board's netlist
 (hardware/gen/reward_path_model.py, whose docstring gives each part's trigger rules), and that netlist against the committed contract.
 
@@ -6,8 +6,8 @@ Every safety check is a function that takes the circuit, and has a control: toda
 gate, or the netlist with one pin moved. Seeds draw every delay, timer and threshold from
 its range, at an end as often as in the middle.
 
-Two circuits: rpm.CIRCUIT is the board, with 5h's parts, and what a check gets when it is given none. rpm.CIRCUIT_5G is
-the board before them (c694e47). 5g's controls are cut from that one, because in
+Three circuits: rpm.CIRCUIT is the board, and what a check gets when it is given none. rpm.CIRCUIT_5I is the board before 5j's
+stop (f2b5e9d), the control of the last section. rpm.CIRCUIT_5G is the board before 5h's parts (c694e47). 5g's controls are cut from that one, because in
 5h's the second timer, latch and lockout hide a single cut; and it is itself the control of 5h's own tests.
 
 Two pumps: rpm.Juicer, the present box's, which every check gets when it is given none, and rpm.FastJuicer, wl-juicer's
@@ -15,6 +15,7 @@ new one (Task 5i, the last section, and the sweep "fast").
 """
 from __future__ import annotations
 
+import functools
 import itertools
 import math
 import random
@@ -56,7 +57,7 @@ NO_DARK_RESET = rpm.rewire(rpm.CIRCUIT_5G, {("U12", "4"): "DGND"})
 NO_HOLD_OF_RUN = rpm.rewire(rpm.CIRCUIT_5G, {("U12", "13"): "DGND"})
 NO_DELAY = rpm.rewire(ONE, {("U69", "2"): "SEQ_LIT_OK"})      # the one-shot sees the edge before the count
 NO_ENABLE_RESET = rpm.rewire(rpm.CIRCUIT_5G, {("U12", "5"): "DGND"})
-OLD, BOARD = rpm.CIRCUIT_5G, rpm.CIRCUIT
+OLD, BEFORE_STOP, BOARD = rpm.CIRCUIT_5G, rpm.CIRCUIT_5I, rpm.CIRCUIT
 NO_COUNT = {("U122", "10"): "+5V", ("U69", "1"): "DGND"}
 NO_DONE = rpm.rewire(ONE, NO_COUNT)
 CUT_BY_DARK = rpm.rewire(rpm.CIRCUIT_5G, {("U69", "3"): "RUN_LIT"}) | {
@@ -358,12 +359,12 @@ def test_second_limit_stops_at_zero():
 # that reads pressed, which is a press; and a level stuck on in the light path, one dose as it sticks.
 LIGHT_ON = {"RWD_BTN_PULSE stuck high", "RWD_CMD stuck high", "RWD_DLVR stuck high", "RWD_DLVR_FIB stuck high",
             "RWD_DLVR_TX stuck high", "RWD_DLVR_TX2 stuck high", "U10 pin 5 (RWD_DLVR_TX2) open, reads high",
-            "U10 all outputs high", "U12 pin 1 (RWD_CMD) open, reads high", "U12 pin 2 (RWD_BTN_PULSE) open, reads high",
-            "U12 all outputs high", "U122 pin 2 (RWD_DLVR) open, reads high", "U122 all outputs high"}
+            "U10 all outputs high", "U12 pin 1 (RWD_CMD) open, reads high", "U12 pin 2 (BTN_PULSE2) open, reads high",
+            "BTN_PULSE2 stuck high", "U12 all outputs high", "U122 pin 2 (RWD_DLVR) open, reads high", "U122 all outputs high"}
 PRESSED = {"RWD_BTN_DEB stuck high", "BTN_SET_N stuck low", "U127 all outputs low", "U128 all outputs high",
            "U128 pin 4 (BTN_SET_N) open, reads low"}
 DIAL = {"DOSE_1 stuck low", "DOSE_2 stuck low", "DOSE_4 stuck low"}
-# A pulse that never ends: one command, held in the Juicer if it is disarmed, and one more dose than a dial of 1
+# A pulse that never ends: one dose more than a dial of 1, until Task 5j's stop took it away
 PULSE_ON = {"SEQ_PULSE stuck high", "U122 pin 12 (SEQ_PULSE) open, reads high"}
 # The witness reads lit for good, before both timers: a press while disarmed is held in the Juicer, one dose a press
 WITNESS_LIT = {"RWD_WIT_CLAMP stuck low"}
@@ -371,7 +372,7 @@ WITNESS_LIT = {"RWD_WIT_CLAMP stuck low"}
 # lights the LED twice. RWD_EN_OK stuck high is behind it, but leaves only U126's low threshold on RWD_EN_N.
 AHEAD = {"RWD_EN_N stuck high", "U102 dead: its outputs never pull low", "+5V_FIB trip never fires", "+3V3 trip never fires"}
 ENABLE = AHEAD | {"RWD_EN_OK stuck high"}
-ACCEPTED = LIGHT_ON | PRESSED | DIAL | PULSE_ON | WITNESS_LIT | ENABLE
+ACCEPTED = LIGHT_ON | PRESSED | DIAL | WITNESS_LIT | ENABLE
 # The task's rewards stopped: (its last five commands' edges on RWD_DLVR, RWD_DLVR then, the witness dark, U104 on)
 ASKED_NOT_SENT, HELD_ON, NO_COMMAND, SWITCH_OFF = (5, 0, 0, 1), (0, 1, 0, 1), (0, 0, 0, 1), (5, 0, 0, 0)
 LOST = {ASKED_NOT_SENT: {
@@ -396,6 +397,8 @@ LOST_BY_5H = {"EN_BAD2 stuck high", "EN_OK2 stuck low", "LOCK2_CLR_N stuck low",
               "U126 pin 5 (RWD_EN_N) open, reads low", "U126 pin 13 (EN_BAD2) open, reads high", "U126 all outputs low",
               "U128 pin 11 (RWD_DLVR) open, reads low", "U128 pin 11 (RWD_DLVR) open, reads high",
               "U128 pin 12 (+5V) open, reads low", "U128 pin 13 (LOCK2_CLR_N) open, reads low", "U128 all outputs low"}
+# And what 5j changes: pin 2 is on the stop's node, and U122's outputs stuck high also lose commands, a pulse merged with each
+LOST_BY_5J = {ASKED_NOT_SENT: {"U122 all outputs high"}, HELD_ON: {"BTN_PULSE2 stuck high", "U12 pin 2 (BTN_PULSE2) open, reads high"}}
 # The board's own list of what 5h takes away: (more than N, or an unasked dose), a disarm outlived, a press that waited
 BOARD_ONLY = {"over": ("SEQ_LIT_OK stuck high", "U12 pin 12 (SEQ_LIT_OK) open, reads high", "SEQ_RUN stuck high",
                        "U123 pin 12 (DGND) open, reads high", "RWD_LOCK_Q stuck high",
@@ -420,7 +423,7 @@ def _lost(res: dict) -> dict:
 def sweeps() -> dict:
     """The present pump on the board and on its two controls, and "fast": the new pump on the board."""
     return {key: {rpf.label(f, rpf.circuits()[name]): out for f, out in rpf.sweep(name, pump).items()}
-            for key, name, pump in (("5h", "5h", rpm.Juicer), ("5g", "5g", rpm.Juicer), ("one", "one", rpm.Juicer), ("fast", "5h", FAST))}
+            for key, name, pump in (("board", "board", rpm.Juicer), ("5g", "5g", rpm.Juicer), ("one", "one", rpm.Juicer), ("fast", "board", FAST))}
 
 
 def _check_single_faults(res, accepted=ACCEPTED) -> None:
@@ -434,7 +437,7 @@ def _check_single_faults(res, accepted=ACCEPTED) -> None:
 
 
 def test_single_faults(sweeps):
-    res = sweeps["5h"]
+    res = sweeps["board"]
     _check_single_faults(res)
     assert len(res) == len(rpm.faults(BOARD)) >= 340
     for name in ACCEPTED:                                   # and no more than claimed
@@ -458,22 +461,27 @@ def test_taps_in_a_sequence_with_the_count_lost():
         assert rpf.run(rpm.rewire(BOARD, {("U69", "9"): "DGND"}), fault, "taps", 4, None)["extra"] >= 3, fault
 
 
-def test_worst_pair_of_unseen_faults_has_no_end():
-    """Two faults that nobody would notice one at a time: with both dose limits' ends lost, one press gives doses
-    for as long as the box is lit."""
-    r = rpm.Rig(seed=0, doses=4, fault=("both", ("net", "BGT_LEFT", 1), ("net", "RWD_WIT_DARK", 0)))
+def test_worst_pair_of_unseen_faults_had_no_end():
+    """Two faults that nobody would notice one at a time: with both dose limits' ends lost, one press gave doses
+    for as long as the box is lit, until Task 5j's stop, which ends it at 8."""
+    r = rpm.Rig(BEFORE_STOP, seed=0, doses=4, fault=("both", ("net", "BGT_LEFT", 1), ("net", "RWD_WIT_DARK", 0)))
     r.tap()
     r.run(60000)
     half = len([t for t in r.j.request_from if t < r.t0 + 30000 * MS])
     assert half > 50 and len(r.j.request_from) > 1.9 * half
+    r = rpm.Rig(seed=0, doses=4, fault=("both", ("net", "BGT_LEFT", 1), ("net", "RWD_WIT_DARK", 0)))
+    r.tap()
+    r.run(60000)
+    assert len(r.j.request_from) <= 8
 
 
 def test_single_faults_that_stop_the_tasks_rewards(sweeps):
     """Before and after: the board's 35; 14 more in the second lockout, all of one kind; and RWD_EN_N low, which holds
-    U104 off (true of the board too, where no logic reads that net and the sweep does not list it)."""
+    U104 off (true of the board too, where no logic reads that net and the sweep does not list it). One more since 5j: its node."""
     assert _lost(sweeps["5g"]) == LOST
     moved = {n.replace("U10 pin 5 (RWD_DLVR_TX)", "U10 pin 5 (RWD_DLVR_TX2)") for n in LOST[ASKED_NOT_SENT]}
-    assert _lost(sweeps["5h"]) == LOST | {ASKED_NOT_SENT: moved | LOST_BY_5H,
+    assert _lost(sweeps["board"]) == LOST | {ASKED_NOT_SENT: moved | LOST_BY_5H | LOST_BY_5J[ASKED_NOT_SENT],
+                                    HELD_ON: LOST[HELD_ON] - {"U12 pin 2 (RWD_BTN_PULSE) open, reads high"} | LOST_BY_5J[HELD_ON],
                                     SWITCH_OFF: LOST[SWITCH_OFF] | {"RWD_EN_N stuck low"}}
     assert not LOST_BY_5H & moved and len(LOST_BY_5H) == 14
 
@@ -606,19 +614,19 @@ def _check_alarm_resistors(values, params) -> dict:
         assert got[-1][1] < m["alarm_off_limit_v"], f"U78 pin {pin} sees {got[-1][1]:.3f} V"
         step = min(b[0] - a[1] for a, b in zip(got, got[1:]))
         assert step >= m["alarm_step_min_v"], f"U78 pin {pin}: two states are only {step:.3f} V apart"
-        want = m["alarm_levels_v"]["one_source" if len(got) == 2 else "two_sources"]
+        want = m["alarm_levels_v"]["unequal_sources" if len(got) == 4 else "two_sources"]
         assert all(v == pytest.approx(w, abs=1.1e-3) for v, w in zip(got, want, strict=True)), f"U78 pin {pin}: {got}, the parameters {want}"
     return levels
 
 
 def test_alarm_resistors(params):
     got = _check_alarm_resistors(rpm.VALUES, params)
-    assert {p: len(v) for p, v in got.items()} == {"40": 2, "41": 2, "42": 3, "43": 3}
+    assert {p: len(v) for p, v in got.items()} == {"40": 4, "41": 4, "42": 3, "43": 3}
 
 
 @pytest.mark.parametrize("values,why", [
     ({"R391": (100.0, 0.01)}, "upsets"), ({"R392": (47e3, 0.01)}, "pin 40 sees"), ({"R397": (5.6e3, 0.01)}, "pin 42 sees"),
-    ({"R398": (30e3, 0.01), "R400": (1e3, 0.01)}, "pin 43: two states are only"), ({"R394": (4.3e3, 0.01)}, "the parameters")])
+    ({"R398": (30e3, 0.01), "R400": (1e3, 0.01)}, "pin 43: two states are only"), ({"R405": (130e3, 0.01)}, "pin 40: two states are only"), ({"R394": (5.1e3, 0.01)}, "the parameters")])
 def test_alarm_resistors_fire(params, values, why):
     with pytest.raises(AssertionError, match=why):
         _check_alarm_resistors(rpm.VALUES | values, params)
@@ -1441,8 +1449,8 @@ SUPPLY_PINS = {"SN74AHCT541": ("20", "10"), "SN74HCT32": ("14", "7"), "SN74HCT14
                "SN74HC74": ("14", "7"), "SN74HC193": ("16", "8"), "SN74HC08": ("14", "7"), "CD4541B": ("14", "7"),
                "LM339B_D": ("3", "12"), "BAV70": (), "BAT54S": (), "RP2354A": ()}
 UNUSED_PINS = {"U69": {"5"}, "U120": {"6"}, "U128": {"6", "8"}, "U129": {"4", "11"},
-               "D56": {"2"}, "D57": {"2"},                       # open: on a rail they would clamp the line
- "U121": {"2", "3", "6", "12", "13"},
+               "D56": {"2"}, "D57": {"2"}, "D62": {"2"}, "D63": {"2"},                       # open: on a rail they would clamp the line
+               "U130": {"2", "3", "6", "7", "12"}, "U121": {"2", "3", "6", "12", "13"},
                "U125": {"2", "3", "6", "12", "13"}, "U123": {"4", "11"}, "U124": {"4", "11"}}
 OTHER_CHANNELS = {"U10": {"1", "19", *(str(i) for i in (2, 3, 4, 7, 8, 9, 18, 17, 16, 13, 12, 11))},
                   "U72": {"1", "19", *(str(i) for i in (2, 3, 4, 5, 7, 8, 9, 18, 17, 16, 15, 13, 12, 11))},
@@ -1498,7 +1506,7 @@ def _nominal(ref: str, nominal: dict) -> float:
 
 def test_board_is_the_model():
     nets, values = _contract()
-    assert _check_board_is_the_model(nets, values, rpm.CIRCUIT, rpm.VALUES) == 304     # every pin the model names, and the supplies
+    assert _check_board_is_the_model(nets, values, rpm.CIRCUIT, rpm.VALUES) == 327     # every pin the model names, and the supplies
 
 
 @pytest.mark.parametrize("ref,pin,to,why", [
@@ -1856,13 +1864,13 @@ def test_single_faults_with_the_new_pump(sweeps):
 
     def stopped(key):
         return set().union(*_lost(sweeps[key]).values())
-    assert stopped("fast") == stopped("5h") - PULSE_NEVER_ENDS and len(stopped("fast")) == 46
+    assert stopped("fast") == stopped("board") - PULSE_NEVER_ENDS and len(stopped("fast")) == 47
 
 
 def test_single_faults_with_the_new_pump_fire(sweeps):
     """The present pump keeps those presses, so its sweep fails the new pump's list."""
     with pytest.raises(AssertionError, match="RWD_WIT_CLAMP stuck low: over"):
-        _check_single_faults(sweeps["5h"], KNOWN_FAST)
+        _check_single_faults(sweeps["board"], KNOWN_FAST)
 
 
 def test_one_healthy_press_counts_as_one():
@@ -1883,7 +1891,7 @@ def test_a_grounded_dial_wire_under_repeated_presses(dial, wire, new, present):
         assert rpf.run(BOARD, ("net", wire, 0), "taps", dial, None, pump=pump)["extra"] == over
 
 
-# Pairs of faults that never stop (ruling 197 (e)): a sample of each class, and how each ends
+# Pairs of faults that never stopped before Task 5j (ruling 197 (e)): a sample of each class, and how each ended
 BOTH_COUNTERS = (("net", "SEQ_DONE", 0), ("net", "BGT_LEFT", 1))
 LIT_AND_BUDGET = (("net", "SEQ_LIT_OK", 1), ("net", "BGT_LEFT", 1))
 SLOW = [(("net", "SEQ_PULSE", 1), ("net", "BGT_LOAD_N", 0)), (("pin", "U122.12", 1), ("package", "U69", 0)),
@@ -1891,16 +1899,18 @@ SLOW = [(("net", "SEQ_PULSE", 1), ("net", "BGT_LOAD_N", 0)), (("pin", "U122.12",
 SLOW_BUT_ENDS = (("part", "U69 pin 15 net, R191 or C149: pulse never ends"), ("net", "BGT_LOAD_N", 0))
 
 
-def test_pairs_that_never_stop():
+def test_pairs_that_never_stopped():
+    """On the board before the stop, the control of test_every_run_ends."""
+    ran = functools.partial(rpf.runaway, circuit=BEFORE_STOP)
     for pair in (BOTH_COUNTERS, LIT_AND_BUDGET):
-        assert rpf.runaway(pair) and rpf.runaway(pair, rpm.Juicer) and not rpf.runaway(pair, press=False)
+        assert ran(pair) and ran(pair, rpm.Juicer) and not ran(pair, press=False)
     for pair, seed in itertools.product(SLOW, range(4)):    # with nobody pressing, once the pump has been dark for some 3 s
-        assert rpf.runaway(pair, seed=seed, press=False, restart=True), (pair, seed)
-        assert not rpf.runaway(pair, rpm.Juicer, seed=seed, press=False, restart=True)
+        assert ran(pair, seed=seed, press=False, restart=True), (pair, seed)
+        assert not ran(pair, rpm.Juicer, seed=seed, press=False, restart=True)
     for seed in range(8):
-        assert not rpf.runaway(SLOW_BUT_ENDS, seed=seed, dial=8, restart=bool(seed % 2))
+        assert not ran(SLOW_BUT_ENDS, seed=seed, dial=8, restart=bool(seed % 2))
     for fault in {f for pair in (BOTH_COUNTERS, LIT_AND_BUDGET, *SLOW, SLOW_BUT_ENDS) for f in pair}:
-        assert not any(rpf.runaway((fault, fault), restart=x) for x in (False, True)), fault
+        assert not any(ran((fault, fault), restart=x) for x in (False, True)), fault
 
 
 def test_a_lead_fault_counts_in_a_pair():
@@ -1913,7 +1923,7 @@ def test_a_lead_fault_counts_in_a_pair():
 def _run_and_stop(pair, seed, stop, press_before_ms=None) -> int:
     """Doses in the 30 s after `stop` ended: RWD_CMD held 5 s ("hold"), the pump off for 5 s ("off"), or the staff rule, the
     fiber out before the pump is on again ("unplug")."""
-    r = rpm.Rig(seed=seed, fault=("both", *pair), pump=FAST)
+    r = rpm.Rig(BEFORE_STOP, seed=seed, fault=("both", *pair), pump=FAST)
     r.at(0, r.j.disarm)                                     # the slow ones need a long dark first
     r.at(1000, r.j.rearm)
     r.tap(8000)
@@ -1930,7 +1940,8 @@ def _run_and_stop(pair, seed, stop, press_before_ms=None) -> int:
     return sum(t >= r.t0 + end * MS for t in r.j.doses)
 
 
-def test_what_ends_a_run():
+def test_what_ended_a_run():
+    """On the board before the stop."""
     for pair, seed in itertools.product((BOTH_COUNTERS, LIT_AND_BUDGET), range(4)):
         for stop in ("hold", "off", "unplug"):
             assert not _run_and_stop(pair, seed, stop), (pair, stop)
@@ -1939,3 +1950,138 @@ def test_what_ends_a_run():
     for pair, seed in itertools.product(SLOW, range(2)):
         assert _run_and_stop(pair, seed, "hold") and _run_and_stop(pair, seed, "off")
         assert not _run_and_stop(pair, seed, "unplug")
+
+
+# ---------------------------------------------------------------------------
+# Task 5j (ruling 199): the board's own stop. U130 counts the pulses that reach U12, and after eight holds them back
+# ---------------------------------------------------------------------------
+EVERY_RUN = (BOTH_COUNTERS, LIT_AND_BUDGET, *SLOW, (("net", "BGT_LEFT", 1), ("net", "RWD_WIT_DARK", 0)))
+NO_STOP = rpm.rewire(BOARD, {("D62", "3"): "+5V"})          # the counter's hold off the node
+STOP_ALWAYS_HIGH = [("net", "MAX_LEFT", 1), ("pin", "U130.4", 0), ("pin", "U130.11", 0), ("pin", "U130.5", 0)]
+
+
+def _most_per_press(circuit, pair, seed, dial, restart=False, commands=False) -> int:
+    """Doses of one press in the minute after it, those that task commands asked for left out."""
+    r = rpm.Rig(circuit, seed=seed, doses=dial, fault=("both", *pair), pump=FAST)
+    at = 12000.0 if restart else 0.0
+    if restart:
+        r.at(0, r.j.disarm)
+        r.at(1000, r.j.rearm)
+    r.tap(at)
+    cmds = [at + 1700.0 * (k + 1) for k in range(30)] if commands else []
+    for t in cmds:
+        r.command(t)
+    r.run(at + 60000)
+    return sum(t > r.t0 + at * MS and not any(0 <= t - r.t0 - c * MS < 1.0 for c in cmds) for t in r.j.request_from)
+
+
+def _check_every_run_ends(circuit) -> None:
+    for pair, dial, restart in itertools.product(EVERY_RUN, (1, 4, 8), (False, True)):
+        assert not rpf.runaway(pair, dial=dial, restart=restart, circuit=circuit), f"{pair}: still going"
+        for commands in (False, True):
+            got = _most_per_press(circuit, pair, dial, dial, restart, commands)
+            assert got <= 8, f"{pair}: one press gave {got} doses"
+
+
+def test_every_run_ends():
+    """No press gives more than 8 doses, whatever the two dial counters and the timers do."""
+    _check_every_run_ends(BOARD)
+
+
+@pytest.mark.parametrize("circuit", [BEFORE_STOP, NO_STOP], ids=["before the stop", "D62 off the counter"])
+def test_every_run_ends_fires(circuit):
+    with pytest.raises(AssertionError, match="still going|one press gave"):
+        _check_every_run_ends(circuit)
+
+
+def _max_left_lead(seed, dial, fault=None) -> float | None:
+    """How long before a sequence's end MAX_LEFT fell in it, ms; None if it did not."""
+    r = rpm.Rig(seed=seed, doses=dial, fault=fault, pump=FAST)
+    r.tap()
+    r.run(1300 * dial + 6000)
+    up, down = [t for t in r.e.edges("SEQ_RUN") if t > r.t0], [t for t in r.e.edges("SEQ_RUN", 0) if t > r.t0]
+    fell = [t for t in r.e.edges("MAX_LEFT", 0) if up and up[0] < t < down[0]]
+    return (down[0] - fell[0]) / MS if fell else None
+
+
+def test_a_press_at_dial_8_shows_that_the_counter_works():
+    """The bring-up check, and U78's: MAX_LEFT falls 0.4 to 0.7 s before the sequence ends at dial 8, and never below 8. With the
+    counter dead, or its load or clock off, it does not fall. D62 and D63 open, and R403 shorted, are not found by this."""
+    for seed in range(20):
+        lead = _max_left_lead(seed, 8)
+        assert lead is not None and 400 < lead < 700, (seed, lead)
+        assert all(_max_left_lead(seed, n) is None for n in (1, 4, 7))
+        for fault in STOP_ALWAYS_HIGH:
+            assert _max_left_lead(seed, 8, fault) is None, (seed, fault)
+
+
+def _stop_node(params, values) -> dict:
+    """BTN_PULSE2: its rise, 10 to 90 %, with the rule's length of track, and the longest track that keeps it inside U130's
+    limit at 5.25 V; and U130's LOAD release (SEQ_RUN) to the first count at the soonest, ns."""
+    p = params["reward_sequencer"]
+    (r, r_tol), (c, c_tol) = values["R403"], values["C302"]
+    e = p["hc193_edge_max_ns"]
+    limit = e["4.5"] + (5.25 - 4.5) / 1.5 * (e["6.0"] - e["4.5"])
+    k = math.log(9) * (r * (1 + r_tol) + p["hc08_r_high_max_ohm"]) * 1e-3            # ns for each pF
+    # U12's input, U130's, D62 and D63, and the vias
+    fixed = c * 1e12 * (1 + c_tol) + 10.0 + p["hc193_ci_max_pf"] + 2 * p["bat54s_ct_max_pf"] + p["stop_node_vias"] * p["stop_node_via_pf"]
+    # the least of it: C302 and 12 pF of pins, diodes and track; to U130's least switching level, after U69's and U122's least delay
+    soonest = -math.log(1 - 1.35 / 4.75) * r * (1 - r_tol) * (c * (1 - c_tol) + 12e-12) * 1e9 + (rpm.D_123[0] + rpm.D_GATE[0]) * 1e3
+    return {"rise": k * (fixed + p["stop_node_track_max_mm"] * p["stop_node_track_pf_mm"]), "limit": limit, "soonest": soonest,
+            "longest": (limit / k - fixed) / p["stop_node_track_pf_mm"]}
+
+
+def _check_stop_node(params, values) -> dict:
+    got = _stop_node(params, values)
+    p = params["reward_sequencer"]
+    assert got["rise"] < got["limit"], f"BTN_PULSE2 rises in {got['rise']:.0f} ns, over U130's {got['limit']:.0f}"
+    assert got["soonest"] > p["hc193_load_setup_ns"], f"the first count comes {got['soonest']:.0f} ns after LOAD, under {p['hc193_load_setup_ns']}"
+    return got
+
+
+def test_stop_edge(params):
+    got = _check_stop_node(params, rpm.VALUES)
+    assert got["limit"] == 450 and 425 < got["rise"] < 432 and 135 < got["longest"] < 145 and 33 < got["soonest"] < 38, got
+    from hardware.gen.route.stages import s11_remaining_digital as s11
+    assert s11.MAX_TRACK_MM == {"BTN_PULSE2": params["reward_sequencer"]["stop_node_track_max_mm"]}
+
+
+@pytest.mark.parametrize("c302,why", [(47e-12, "rises in"), (1e-12, "after LOAD")], ids=["47 pF, the first design", "none"])
+def test_stop_edge_fires(params, c302, why):
+    with pytest.raises(AssertionError, match=why):
+        _check_stop_node(params, rpm.VALUES | {"C302": (c302, 0.05)})
+
+
+@pytest.mark.parametrize("dial,ends", [(4, False), (1, True)])
+def test_a_pulse_stuck_high_waits_for_a_press(dial, ends):
+    """RWD_BTN_PULSE stuck high. Before the stop the reward line was high at once; now the task's rewards work until somebody presses.
+    Then the sequence stays open and the line high for good (at dial 1 one dose ends it). So bring-up reads that
+    net at rest, before the first press."""
+    for circuit in (BEFORE_STOP, BOARD):
+        r = rpm.Rig(circuit, seed=0, doses=dial, fault=("net", "RWD_BTN_PULSE", 1), pump=FAST)
+        r.run(3000)
+        assert r.e.v["RWD_DLVR"] == (circuit is BEFORE_STOP)
+        r.command(0)
+        r.run(2000)
+        assert (len(r.j.given) > 0) == (circuit is BOARD)
+        r.tap()
+        r.run(60000)
+        assert r.e.v["RWD_DLVR"] == (circuit is BEFORE_STOP or not ends)
+    assert r.e.v["SEQ_RUN"] == (not ends)
+
+
+def test_all_of_u122_stuck_high_shows_at_the_first_pulse():
+    """Its pin 3 then holds the light on from the first command, which is given, and no later one is; or the first press leaves the
+    line high. Before the stop the line was high at once."""
+    for circuit in (BEFORE_STOP, BOARD):
+        r = rpm.Rig(circuit, seed=0, doses=4, fault=("package", "U122", 1), pump=FAST)
+        r.run(3000)
+        assert r.e.v["RWD_DLVR"] == (circuit is BEFORE_STOP)
+    for k in range(5):
+        r.command(3000 * k)
+    r.run(16000)
+    assert len(r.j.given) == 1
+    r = rpm.Rig(seed=0, doses=1, fault=("package", "U122", 1), pump=FAST)
+    r.tap()
+    r.run(60000)
+    assert r.e.v["RWD_DLVR"] and len(r.j.request_from) == 1
