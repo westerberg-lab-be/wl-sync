@@ -4227,12 +4227,14 @@ hc193_ci_max_pf = 10.0           # p.5
 hc08_r_high_max_ohm = 165        # U122's output: 4.5 V less VOH 3.84 V at -4 mA, SN74 grade
 bat54s_ct_max_pf = 10.0          # BAT54SLT1/D p.2, at 1 V reverse. The node's edge takes the diode from 4.5 to 0.5 V reverse, where Figure 4's mean is less
 stop_node_track_max_mm = 100.0   # stage 11's rule (s11_remaining_digital.MAX_TRACK_MM); 140 mm is the limit itself
-stop_node_track_pf_mm = 0.11     # 0.2 mm on L1 over 0.1785 mm of prepreg at 4.74 is 0.095; the mask and an inner neighbour [engineering judgment]
+stop_node_track_pf_mm = 0.11     # about the bare track itself (0.2 mm on L1 over 0.1785 mm of prepreg at 4.74; 0.10 to 0.12 on L3 and L4), so no margin in it. The 100 mm rule holds at 0.125 too: 435 ns
+stop_node_fast_mm = 1.0          # stage 11 keeps clocks, SPI and other fast lines this far off it (s11 FAST_MM), but for stop_node_cross_mm in all of each
+stop_node_cross_mm = 3.0
 stop_node_vias = 4               # at 0.5 pF each [engineering judgment]
 stop_node_via_pf = 0.5
 c302_mpn = "C0603C270J5GACTU"    # KEMET
 r404_mpn = "RC0603FR-07200KL"    # Yageo, and R405
-stock_5j = "DigiKey 2026-12-25 (product pages, all Active): SN74HC193DR 3,800, C0603C270J5GACTU 200,190, RC0603FR-07200KL 68,755; second sources: 74HC193D,653 3,616 (timing not checked), CC0603JRNPO9BN270 21,267, ERJ-3EKF2003V 214,956; Newark not checked"
+stock_5j = "DigiKey 2026-12-25 (product pages, all Active): SN74HC193DR 3,800, C0603C270J5GACTU 200,190, RC0603FR-07200KL 68,755; second sources: CC0603JRNPO9BN270 21,267, ERJ-3EKF2003V 214,956; Newark not checked"
 feeds = ["Tasks 5g, 5h and 5j", "rulings 192, 193 and 199"]
 
 [juicer_fiber]

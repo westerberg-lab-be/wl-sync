@@ -115,7 +115,8 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
      - `RWD_CMD` held high for 5 s or more ended a run of the 198 fast pairs, if nobody pressed during the hold. A press in about
        its last 1.6 s, with a hold of 3 s or more, can start the run again as the light returns, with nobody pressing then. The
        same holds for the pump switched off and on: no press until the light is back, and none after. Neither ended the
-       8 slow pairs: they started again by themselves after every dark. Simulated, not measured. wl-xreward (its page, 8.3) and
+       8 slow pairs: they started again by themselves after every dark. **Since ruling 199 a slow pair does nothing without a press;** one press at
+       dial 8 then takes about 38 s for its 8 doses and stops, so it only looks like a run. Simulated, not measured. wl-xreward (its page, 8.3) and
        wl-xcon have the claim without these exceptions: to be told.
      - Read `MCU_LOCK` **before the enable first releases** after power-up. A lockout stuck high shows only then.
      - One press of the button gives 1 to 8 doses, set by a dial on the box (4 as shipped). The comparison has to
@@ -247,7 +248,8 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
     (ruling 197). `R191`, 953k, is near the 74HCT123's 1000k limit, so leakage at that pin counts for more than before; under
     4 ms the new pump could miss doses.
   - Press at 4, disarm during the first dose, re-arm: at most one dose may follow. A dead step timer and a dead dark timer together give more.
-  - **The board's own stop (`U130`, ruling 199). It is silent when it fails, so check it on every new board:**
+  - **The board's own stop (`U130`, ruling 199). It is silent when it fails, so check it on every new board:** the meter readings, the button's
+    pulse (above) and `RWD_BTN_PULSE` at rest first, before the pump is connected; the dial 8 press last.
     - One press at dial 8, Juicer armed and disconnected from the animal: 8 doses, and `U130` pin 13 (`MAX_LEFT`) falls 0.4 to 0.7 s before
       `SEQ_RUN` does. If it stays high, the counter does not count. Repeat it now and then: about 0.5 mL.
     - Power off, with a meter: a diode drop from `BTN_PULSE2` (`C302`) to `MAX_LEFT` (`D62` pin 3), another to `SEQ_RUN` (`D63` pin 3), and

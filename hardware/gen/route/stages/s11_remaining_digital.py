@@ -399,7 +399,8 @@ def order(nets):
 
 # The longest track a net may have, all its branches together, mm. BTN_PULSE2 (ruling 199) clocks U130, a 74HC193,
 # which asks for an edge of 450 ns or less at 5.25 V: the parts on it leave 17 pF for copper, 140 mm of track at
-# 0.11 pF/mm and four vias of 0.5 pF (test_reward_path.py's test_stop_edge works it out). 100 mm is the rule.
+# 0.11 pF/mm and four vias of 0.5 pF (test_reward_path.py's test_stop_edge works it out). 100 mm is the rule; at 0.125 pF/mm
+# it still gives 435 ns.
 MAX_TRACK_MM = {"BTN_PULSE2": 100.0}
 
 
@@ -412,6 +413,49 @@ def long_nets(result) -> dict:
         if mm > most:
             out[net] = round(mm, 1)
     return out
+
+
+# How near a fast track may run to those nets, centre to centre, mm, on their layer or the one that faces it with no plane
+# between (L3 and L4). A fast edge beside the slow clock pushes it back over U130's threshold, which can count a pulse twice: a
+# dose too few at dial 8. Along all 100 mm at 1.0 mm the two share 0.62 pF (quiet_nodes.beside()), and a crossing's 3 mm at most
+# 0.35. A 3.3 V edge then moves the node's 75 pF by 43 mV, which its slope at the threshold (8.8 mV/ns at the least) makes up in
+# 5 ns, against the 30 ns of U130's shortest clock pulse (SCLS122D). At 0.5 mm it would be some 16 ns. [engineering judgment]
+FAST_MM = 1.0
+CROSS_MM = 3.0             # what of the node may lie nearer than that to one fast net, in all: a crossing takes 2
+FAST_NETS = frozenset(["AADC_BCLK", "AADC_LRCK", "AADC_SCKI", "AADC_DOUT", "DAC_SCLK", "DAC_MOSI", "DAC_MISO", "DAC_CS0",
+                       "DAC_CS1", "DAC_CS2", "I2C_SCL", "I2C_SDA", "MCU_SWCLK", "MCU_SWDIO", "USB_DP_PI", "USB_DM_PI",
+                       "HUB_TX", "HUB_RX"])
+
+
+def all_tracks(ctx) -> list:
+    """Every track of the earlier stages and of this one."""
+    out = list(ctx.result.tracks)
+    for r in ctx.earlier:
+        d = r.as_dict()
+        out += d["tracks"] + [f["track"] for f in d["fixed"] if "track" in f]
+    return out
+
+
+def near_fast(tracks: list, step: float = 0.05) -> dict:
+    """{(net of MAX_TRACK_MM, fast net): the mm of the first nearer than FAST_MM to the second}, each over CROSS_MM."""
+    faces = {F: (F,), B: (B,), L3: (L3, L4), L4: (L3, L4)}
+
+    def segs(want):
+        return [(t["net"], t["layer"], a, b) for t in tracks if t["net"] in want for a, b in zip(t["pts"], t["pts"][1:]) if a != b]
+
+    def off(p, a, b):
+        q = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2
+        s = max(0.0, min(1.0, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / q))
+        return math.dist(p, (a[0] + s * (b[0] - a[0]), a[1] + s * (b[1] - a[1])))
+    fast, out = segs(FAST_NETS), {}
+    for net, layer, a, b in segs(MAX_TRACK_MM):
+        mm = math.dist(a, b)
+        n = max(1, math.ceil(mm / step))
+        for k in range(n):
+            p = (a[0] + (b[0] - a[0]) * (k + 0.5) / n, a[1] + (b[1] - a[1]) * (k + 0.5) / n)
+            for other in {f for f, ly, c, d in fast if ly in faces[layer] and off(p, c, d) < FAST_MM - 1e-6}:
+                out[net, other] = out.get((net, other), 0.0) + mm / n
+    return {k: round(v, 1) for k, v in out.items() if v > CROSS_MM}
 
 
 # ---- the engine -------------------------------------------------------------------------------
@@ -1323,6 +1367,9 @@ def finish(ctx, todo, fan, kept, say=print) -> None:
     for net, mm in long_nets(ctx.result).items():
         say(f"  {net}: {mm} mm of track, over {MAX_TRACK_MM[net]} mm", flush=True)
         ctx.failed.setdefault(net, []).append(f"{mm} mm of track")
+    for (net, fast), mm in near_fast(all_tracks(ctx)).items():
+        say(f"  {net}: {mm} mm of it nearer than {FAST_MM} mm to {fast}, over {CROSS_MM} mm", flush=True)
+        ctx.failed.setdefault(net, []).append(f"{mm} mm beside {fast}")
     line = IntanLine(ctx.grid, ctx.result, ctx.rules, log=say)
     # U11_R13's pins are u11_fanout's (held above, checked below), which models their N-13
     # exemption, as stage 10's probe skips U11_FAN's (s10.probe_near)

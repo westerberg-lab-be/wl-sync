@@ -896,6 +896,32 @@ def test_stage_11_holds_the_stop_nodes_track():
     assert s11.long_nets(laid(100)) == {} and s11.long_nets(laid(101)) == {"BTN_PULSE2": 101.0}
 
 
+def test_stage_11_keeps_fast_tracks_off_the_stop_node():
+    """Ruling 199: a clock beside BTN_PULSE2 fails it, on its layer and on the facing one, in this stage's copper or an earlier
+    one's. A crossing, the other side of a plane, 1.0 mm and a slow net do not."""
+    sys.path.insert(0, str(REPO))
+    from types import SimpleNamespace
+
+    from hardware.gen.route.stages import s11_remaining_digital as s11
+
+    def near(net, layer, pts, node="In2.Cu"):
+        stop = {"net": "BTN_PULSE2", "layer": node, "pts": [[0, 0], [40, 0]]}
+        other = {"net": net, "layer": layer, "pts": pts}
+        old = SimpleNamespace(as_dict=lambda: {"tracks": [], "fixed": [{"track": other}, {"via": {}}]})
+        got = s11.near_fast([stop, other])
+        assert s11.near_fast(s11.all_tracks(SimpleNamespace(result=SimpleNamespace(tracks=[stop]), earlier=[old]))) == got
+        return got
+    beside = [[10, 0.9], [20, 0.9]]
+    for layer in ("In2.Cu", "In3.Cu"):
+        (pair, mm), = near("DAC_SCLK", layer, beside).items()
+        assert pair == ("BTN_PULSE2", "DAC_SCLK") and 10 < mm < 11.5
+        assert near("DAC_SCLK", layer, [[10, 1.0], [20, 1.0]]) == {} == near("DAC_SCLK", layer, [[10, -9], [10, 9]])
+    assert near("DAC_SCLK", "F.Cu", beside) == {} == near("DAC_SCLK", "B.Cu", beside, node="F.Cu") == near("SEQ_RUN", "In2.Cu", beside)
+    assert near("I2C_SCL", "F.Cu", beside, node="F.Cu")
+    nets = json.loads((REPO / "hardware/breakout/netlist-contract.json").read_text())["nets"]
+    assert s11.FAST_NETS <= set(nets)
+
+
 def test_partial_build_keeps_the_later_route_files_digests(tree):
     """`build --through N` keeps the digests of the route files after N in the stamp (final
     fix re-review, N3): a hand edit to one of them after the partial build is refused by the

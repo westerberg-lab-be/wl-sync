@@ -2043,7 +2043,11 @@ def test_stop_edge(params):
     got = _check_stop_node(params, rpm.VALUES)
     assert got["limit"] == 450 and 425 < got["rise"] < 432 and 135 < got["longest"] < 145 and 33 < got["soonest"] < 38, got
     from hardware.gen.route.stages import s11_remaining_digital as s11
-    assert s11.MAX_TRACK_MM == {"BTN_PULSE2": params["reward_sequencer"]["stop_node_track_max_mm"]}
+    p = params["reward_sequencer"]
+    assert s11.MAX_TRACK_MM == {"BTN_PULSE2": p["stop_node_track_max_mm"]}
+    assert (s11.FAST_MM, s11.CROSS_MM) == (p["stop_node_fast_mm"], p["stop_node_cross_mm"])
+    # with more than the bare track's capacitance the rule still holds
+    assert 433 < _check_stop_node({"reward_sequencer": p | {"stop_node_track_pf_mm": 0.125}}, rpm.VALUES)["rise"] < 437
 
 
 @pytest.mark.parametrize("c302,why", [(47e-12, "rises in"), (1e-12, "after LOAD")], ids=["47 pF, the first design", "none"])
