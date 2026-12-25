@@ -128,7 +128,7 @@ PCBWay on its published build; every part on L1. Copper 0.035 / prepreg 0.1785 /
 prepreg 0.1785 / copper 0.035 mm, in the board file. Inner copper is 35 µm, as the widths of
 `constraints.md` §4 assume. L2 and L5 are typed as planes; L3 and L4 carry tracks only
 (ruling 123), and face each other across about 0.13 mm with no plane between, so N-17 says
-which nets may face there, and N-19 keeps analog tracks on L4 off L3's quiet nodes. L1 and L3 refer to L2, L4 and L6 to L5 (ruling 124).
+which nets may face there, and N-19 keeps analog tracks on L4 off the quiet nodes, and holds the noise in them over every layer. L1 and L3 refer to L2, L4 and L6 to L5 (ruling 124).
 
 **Rev A's stack-up:** four layers, signal / ground / power / signal; 1.6 mm;
 1 oz copper on all four, ENIG, made by JLCPCB **[the user, 2026-12-05]**; every part on L1.

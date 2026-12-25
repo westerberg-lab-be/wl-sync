@@ -146,7 +146,7 @@ def fan(ctx, ways, say=print) -> None:
             a, v = ways(net)
             path = route_connection(g, net, [Copper(net, layers=(F, B))], [goal], (F, B),
                                     width=W_FAN, avoid=s11.on_inner(s7.walls() + a),
-                                    via_avoid=s9.no_via() + v, max_pops=FAN_POPS)
+                                    via_avoid=s9.no_via(net) + v, max_pops=FAN_POPS)
             say(f"  {net} -> {goal.key}: {'ok' if path else 'FAILED'}", flush=True)
             if path is None:
                 ctx.failed.setdefault(net, []).append(goal.key)

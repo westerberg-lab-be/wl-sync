@@ -2970,10 +2970,10 @@ def _band_hits(areas, x, y) -> bool:
     return any(_inside(x, y, a.polygon) for a in areas)
 
 
-def no_via_boxes(s9) -> list:
-    """Stage 9's no_via() areas (upright rectangles) as (x0, y0, x1, y1)."""
+def no_via_boxes(s9, net: str = None) -> list:
+    """Stage 9's no_via(net) areas (upright rectangles) as (x0, y0, x1, y1)."""
     return [(min(x for x, _ in a.polygon), min(y for _, y in a.polygon),
-             max(x for x, _ in a.polygon), max(y for _, y in a.polygon)) for a in s9.no_via()]
+             max(x for x, _ in a.polygon), max(y for _, y in a.polygon)) for a in s9.no_via(net)]
 
 
 def test_neg12_via_bands_geometry():
@@ -3773,11 +3773,11 @@ def contract_of_board(root: Path = REPO) -> dict:
     return json.loads((root / "hardware/breakout/netlist-contract.json").read_text())
 
 
-def test_quiet_nodes_model():
+def test_quiet_nodes_model(monkeypatch):
     """Ruling 196 (c)'s model against values worked out by hand from the schematic's parts: a
     difference amplifier's input node (10k and 10k, noise gain 2), a summing junction (its 13.3k
     feedback), an RC's middle node, an op-amp's output, a net behind 100 Ohm; and its facing
-    table is the judge's."""
+    table is the judge's, the one-layer tables facing_capacitance.py's."""
     q = quiet_nodes()
     z = q.transimpedance(contract_of_board())
     for net, ohm in (("A_MIC2_DAP", 10e3), ("AADC_R_N", 13.3e3), ("AADC_R_P", 13.3e3),
@@ -3787,40 +3787,102 @@ def test_quiet_nodes_model():
     text = (REPO / "hardware/gen/judge_layout.py").read_text()
     m = re.search(r"^FACING_PF_PER_MM = (\(.*?\)\))$", text, re.M | re.S)
     assert ast.literal_eval(m[1]) == q.FACING_PF_PER_MM
+    monkeypatch.syspath_prepend(str(REPO / "hardware/gen"))
+    fc = pytest.importorskip("facing_capacitance")
+    for table, outer in ((q.BESIDE_INNER, False), (q.BESIDE_OUTER, True)):
+        assert tuple(d for d, _ in table) == fc.BESIDE
+        assert dict(table)[0.45] == pytest.approx(fc.beside(0.45, outer, tol=1e-6)[1], abs=2e-4)
+    assert max(z[n] for n in ("A_ACC_RCF_SKP", "A_ACC_RCF_SKN")) < 50e3        # U91 left out
     assert q.steps(z["AADC_R_N"], 0.333) == pytest.approx(9.1, abs=0.1)
 
 
-def test_l4_analog_tracks_keep_off_the_quiet_nodes():
-    """Ruling 196 (c), (d) (the user, 2026-12-24: "about 2 steps" at worst): on every route file
-    built, no L4 track of an A_* net comes within KEEP_MM, in plan, of L3 copper of a
-    high-impedance node, and none couples more than MAX_STEPS steps into any L3 net at 10 V and
-    10 kHz. Controls: an L4 track laid along A_MIC2_DAP's L3 copper fails both; one laid 0.9 mm
-    beside it fails the distance; one laid 3 mm beside it passes."""
+OLD_LY_NI = [[294.1, 17.05], [298.65, 21.6], [298.65, 24.35], [298.25, 24.75], [298.1, 24.75],
+             [296.5, 26.35], [296.5, 28.7]]
+
+
+def quiet_pads(root: Path = REPO) -> list:
+    """[(net, box, None if plated through)] of the placed board's pads, for quiet_nodes."""
+    pads = stage_module(9, root).placed._board()["pads"].values()
+    return [(p.net, (p.box[:2], p.box[2:]), ("F.Cu",) if p.kind == "smd" else None)
+            for p in pads if p.net]
+
+
+def test_quiet_nodes_stay_under_two_steps():
+    """Ruling 196 (c) (the user, 2026-12-24: "about 2 steps" at worst), on every route file built
+    and every layer: from all other analog signals together, at 10 V and 10 kHz, no node takes
+    more than MAX_STEPS once a stage's copper is in; and no L4 track of an analog net comes within
+    KEEP_MM of a high-impedance node. The five eye clamps are listed by name with their totals."""
     q = quiet_nodes()
     assert (q.KEEP_MM, q.MAX_STEPS, q.FULL_SCALE, q.FREQ) == (1.0, 2.0, 10.0, 10e3)
+    assert set(q.LISTED) == {f"A_EYE_{e}_CLAMP" for e in ("LX", "LY", "LP", "RX", "RP")}
+    assert q.LISTED_ADD == 0.1
     files = sorted((REPO / "hardware/breakout/routes").glob("stage-*.json"))
     routes = [json.loads(f.read_text()) for f in files]
+    contract, pads = contract_of_board(), quiet_pads()
+    for k, r in enumerate(routes):
+        assert q.faults(routes[:k], r, contract, pads) == [], r["stage"]
+    built = q.sums(routes, contract, pads)
+    for node, steps in q.LISTED.items():        # the list is the board's, not a wider licence
+        assert steps - 0.02 <= built[node][0] <= steps + q.LISTED_ADD, node
+
+
+def _copper(*pieces) -> dict:
+    """A route file of (net, layer, a, b) tracks and (net, at) vias."""
+    return {"fixed": [], "tracks": [{"net": p[0], "layer": p[1], "width": 0.25, "pts": [*p[2:]]}
+                                    for p in pieces if len(p) == 4],
+            "vias": [{"net": p[0], "at": p[1], "size": 0.6, "drill": 0.3}
+                     for p in pieces if len(p) == 2]}
+
+
+def test_quiet_nodes_controls():
+    """What the rule must see, one control each, on copper of its own."""
+    q = quiet_nodes()
     contract = contract_of_board()
+    F, L3, L4, L6 = "F.Cu", "In2.Cu", "In3.Cu", "B.Cu"
 
-    def ours(net):
-        return net.startswith("A_")
-    if any(r["stage"] == 9 for r in routes):
-        assert any(t["layer"] == "In3.Cu" and ours(t["net"]) for r in routes for t in r["tracks"])
-    assert q.faults(routes, contract, ours) == []
-    a, b = max(((a, b) for r in routes for n, a, b in q._segs(r, "In2.Cu") if n == "A_MIC2_DAP"),
-               key=lambda s: math.dist(*s))
-    L = math.dist(a, b)
-    nx, ny = -(b[1] - a[1]) / L, (b[0] - a[0]) / L
+    def faults(*pieces, pads=()):
+        return {(b[0], b[2] if b[0] == "faces" else b[1])
+                for b in q.faults([], _copper(*pieces), contract, list(pads))}
 
-    def beside(d):
-        t = {"net": "A_EYE_LX", "layer": "In3.Cu", "width": 0.25,
-             "pts": [[p[0] + d * nx, p[1] + d * ny] for p in (a, b)]}
-        return {f[0] for f in q.faults(
-            [r for r in routes if r["stage"] < 9] + [{"tracks": [t], "fixed": [], "vias": []}],
-            contract, ours) if f[2] == "A_MIC2_DAP"}
-    assert beside(0.0) == {"faces", "steps"}
-    assert "faces" in beside(0.9)
-    assert beside(3.0) == set()
+    def beside(node, layer, d, L=10.0, on=L4):
+        return faults((node, layer, [0, 0], [L, 0]), ("A_EYE_RY", on, [0, d], [L, d]))
+    # an L4 track along a node on L3: both; 0.9 mm beside it, the distance; 3 mm, nothing
+    both = {("faces", "A_PD2"), ("steps", "A_PD2")}
+    assert beside("A_PD2", L3, 0.0) == both
+    assert ("faces", "A_PD2") in beside("A_PD2", L3, 0.9)
+    assert beside("A_PD2", L3, 3.0) == set()
+    # a node's via, with no L3 track at it; a plated pad
+    assert faults(("A_PD2", [0, 0]), ("A_EYE_RY", L4, [-5, 0.63], [5, 0.63])) == both
+    assert faults(("A_PD2", [0, 0]), ("A_EYE_RY", L4, [-5, 2.5], [5, 2.5])) == set()
+    pad = ("A_MISC2_SHLD_DIV", ((-0.85, -0.85), (0.85, 0.85)), None)
+    assert ("faces", pad[0]) in faults(("A_EYE_RY", L4, [-5, 1.3], [5, 1.3]), pads=[pad])
+    # a node on L4; two on one layer, L3, L1 and L6
+    assert beside("A_PD2", L4, 0.45) == both
+    for layer in (L3, F, L6):
+        assert beside("A_PD2", layer, 0.45, on=layer) == {("steps", "A_PD2")}, layer
+    assert beside("A_PD2", F, 0.45, on=L3) == set()             # L2 stands between
+    # the jumper headers' nets are nodes
+    for net in (f"A_MISC{k}_{x}" for k in "23" for x in ("DIV", "MID", "SHLD_DIV", "SHLD_MID")):
+        assert ("faces", net) in beside(net, L3, 0.3), net
+    # several aggressors on one node: each alone passes, two do not
+    hop = ("A_PD2", L3, [0, 0], [4, 0])
+    one, two = ("A_EYE_RY", L4, [0, 1.0], [4, 1.0]), ("A_EYE_LX", L4, [0, -1.0], [4, -1.0])
+    assert faults(hop, one) == faults(hop, two) == set()
+    assert faults(hop, one, two) == {("steps", "A_PD2")}
+    # a listed node has its figure and LISTED_ADD, no 2.0 on top
+    def clamp(L):
+        return faults(("A_EYE_LX_CLAMP", L3, [0, 0], [L, 0]), ("A_EYE_LP", L3, [0, 0.45], [L, 0.45]))
+    per = q.sums([_copper(("A_EYE_LX_CLAMP", L3, [0, 0], [50, 0]),
+                          ("A_EYE_LP", L3, [0, 0.45], [50, 0.45]))], contract)["A_EYE_LX_CLAMP"][0] / 50
+    assert clamp(5.2 / per) == set() and clamp(5.5 / per) == {("steps", "A_EYE_LX_CLAMP")}
+    # a signal beside itself is no crosstalk
+    assert faults(hop, ("A_PD2_DAC", L3, [0, 0.45], [4, 0.45])) == set()
+    # stage 9's first copper (c2baf73): A_EYE_LY_NI round A_PD2's hop on L3
+    old = q.faults([], _copper(
+        ("A_PD2", [298.0, 21.85]), ("A_PD2", [298.0, 24.1]),
+        ("A_PD2", L3, [298.0, 21.85], [298.0, 24.1]),
+        *[("A_EYE_LY_NI", L3, a, b) for a, b in zip(OLD_LY_NI, OLD_LY_NI[1:])]), contract)
+    assert [(b[0], b[1]) for b in old] == [("steps", "A_PD2")] and 5.0 < old[0][2] < 10.0, old
 
 
 def test_stage_09_in1_check_refuses_in1_copper(full, tmp_path):
@@ -4774,8 +4836,8 @@ def check_stage_12(root: Path, tmp: Path, waive: str) -> dict:
         need = 0.8 if t["net"] in FAN else 0.4 if t["net"] in RAIL_NETS else 0.2
         assert t["width"] >= need - 1e-9, t
     # no via of the stage's own in stage 9's no_via() or its NECK_KEEPS (but the plane's own)
-    boxes = no_via_boxes(s9) + list(mod.NECK_KEEPS)
-    assert not [(v["net"], v["at"], b) for v in route["vias"] for b in boxes
+    assert not [(v["net"], v["at"], b) for v in route["vias"]
+                for b in no_via_boxes(s9, v["net"]) + list(mod.NECK_KEEPS)
                 if b[0] <= v["at"][0] <= b[2] and b[1] <= v["at"][1] <= b[3]
                 and not (len(b) > 4 and b[4] == v["net"])]
     # G-24: the fan pair is in DGND, never across or over the AGND region (x < 170)

@@ -31,15 +31,17 @@ Rules every track and via keeps:
   find no cheaper way (L4_COST); all at x >= LANE_X; but where a pad of the net stands west
   of it (R278.1, A_ACC_CAM_BUF's 100 Ohm beside J59, and R366.1, A_LEVER_NI_BUF's beside the trio), in a window from the pad
   east to the lane, the pad's height and LANE_WIN more each side;
-- ruling 196 (c): no L4 track within quiet_nodes.KEEP_MM, in plan, of L3 copper of a
-  high-impedance node, and none that couples more than quiet_nodes.MAX_STEPS into any L3 net:
-  a layout that does fails the stage;
+- ruling 196 (c): no L4 track within quiet_nodes.KEEP_MM, in plan, of a high-impedance node's
+  L3 or L4 copper, vias or plated pads, and no node takes more than quiet_nodes.MAX_STEPS from
+  all the analog nets together, on every layer (the five of quiet_nodes.LISTED excepted): a
+  layout that does fails the stage. The last step (quiet_up()) is for this;
 - K-18: inside stage 2's AGND domain less 0.3 mm (AGND_REGION), and off the K-20 notches
   round J2.62 and J36.62 (notch_keep), so every A_* track on L1 or
   L3 lies over L2's AGND for its whole length;
 - every via 0.6 mm on a 0.3 mm drill (N-14), none within 0.2 mm of an SMD pad (N-16), and
   none in the -12V tree's via bands (keeps.neg12_via_bands(), ruling 189 (d): S-8 and
-  stage 2's NECK on In4) or the +12V pour's mouths (mouths());
+  stage 2's NECK on In4) or the +12V pour's narrow places (mouths(), quiet_mouths()); later
+  stages import no_via(net), which gives all of them;
 - N-13's 0.6 mm round every panel net (the *_NI, *_TPC and *_CAM nets, AO_*_TPC and
   AO_GND_TPC) is the engine's, from the rules, on the outer layers; on In2.Cu 0.2 mm, which
   is how J2's and J36's inner columns are left (1.14 mm between pins);
@@ -65,6 +67,9 @@ In the order routed (route()):
    output to its buffer inputs, then the TAPS to their other pads. In the groups *_NI, *_TPC,
    trunks and taps a net that finds no way takes up those in its way, and they are routed
    again after it (together()). 8. square_up(): the crossing of PD1_COMP_PFI made square (K-21).
+9. quiet_up() (ruling 198), for the noise: A_BUTTON, A_EYE_LP_NI and A_PD2 routed again with
+room round them; five of the audio ADC's nets (AUDIO) and one piece each of A_EYE_LP and A_AMB
+are RECORDED PATHS, laid as written.
 
 Then the escape probe (stages 4 to 8's): no later stage's pad walled off, but stage 7's
 PRE_STUCK. Then ruling 196 (c) over all the copper.
@@ -210,8 +215,10 @@ def pin_field(ref):
 # S-8 and stage 2's NECK on In4 (ruling 189 (d)): the -12V tree's via bands, from keeps.py.
 # no_via() is what the later stages import from here.
 
-def no_via():
-    return neg12_via_bands()
+def no_via(net=None):
+    """Where a later stage lays no via of `net`: the -12V tree's bands, and the narrow places of
+    the +12V pour (mouths() and quiet_mouths()), which bind every net but +12V itself."""
+    return neg12_via_bands() + ([] if net == "+12V" else mouths() + quiet_mouths())
 
 
 def mouths():
@@ -773,6 +780,104 @@ LONG = 1.5                 # ruling 179 (f)
 # layer, never meets a wall of both
 HV = {F: "v", I2: "h"}
 
+# quiet_up(): the nets laid again at the end with room round them, in this order: (net, mm kept
+# from another signal's L3 and L4 copper, mm on L1, the layers). A pair is left out where neither
+# net is a node of QUIET_OHM or more, and within QUIET_END of the net's own pads. A_PD2 is 25.9k
+# and stays on L1; the rest pass a node like it.
+QUIET_OHM, QUIET_END = 900.0, 1.5
+QUIET_UP = [("A_BUTTON", 1.0, 0.8, AN), ("A_EYE_LP_NI", 1.3, 0.5, AN + (I3,)),
+            ("A_PD2", 1.0, 0.6, (F,))]
+# The audio ADC's four inputs (13.3k) and the amplifier output beside them, as planned: the engine
+# found the four with 1.2 to 2.0 mm of room, and AADC_R_AMP's east end was drawn. Kept as drawn,
+# since another order of the same searches leaves one of them no way or over 2 steps.
+AUDIO = {
+    "AADC_L_P": ([
+        (F, [(256.65, 145.5), (256.5, 145.35), (253.2, 145.35), (252.8, 145.75), (252.8,
+              146.5)]),
+        (F, [(255.1, 144.15), (255.1, 145.3)]),
+        (F, [(312.35, 158.5), (313.05, 157.8), (314.15, 157.8), (315.1, 156.85), (315.1,
+              155.85), (316.75, 154.2), (316.75, 152.1), (317.15, 151.7), (317.15,
+              150.85), (315.5, 149.2), (315.5, 147.75), (314.65, 146.9)]),
+        (I2, [(252.8, 146.5), (254.5, 148.2), (254.5, 151.15), (256.15, 152.8), (257.1,
+              152.8), (257.5, 153.2), (258.75, 153.2), (259.15, 153.6), (260.3, 153.6),
+              (260.5, 153.8), (263.5, 153.8), (263.65, 153.65), (267.95, 153.65), (270.7,
+              156.4), (274.7, 156.4), (276.1, 157.8), (278.1, 157.8), (278.9, 158.6),
+              (284.65, 158.6), (285.65, 159.6), (301.35, 159.6), (304.15, 162.4), (304.95,
+              162.4), (306.05, 161.3), (309.55, 161.3), (312.35, 158.5)]),
+    ], [(252.8, 146.5), (312.35, 158.5)]),
+    "AADC_L_N": ([
+        (F, [(257.25, 141.0), (256.8, 140.55)]),
+        (F, [(258.35, 144.7), (260.0, 146.35), (260.0, 150.35), (261.55, 151.9), (267.75,
+              151.9), (270.9, 155.05), (270.9, 155.35)]),
+        (F, [(262.4, 142.2), (261.75, 142.2), (258.85, 145.1)]),
+        (F, [(304.4, 161.75), (305.6, 160.55), (305.6, 157.45), (306.4, 156.65), (306.4,
+              151.5), (307.5, 150.4)]),
+        (F, [(313.3, 147.2), (312.85, 147.65)]),
+        (I2, [(256.8, 140.55), (257.0, 140.55), (257.8, 141.35), (257.8, 141.4), (258.6,
+              142.2), (262.4, 142.2)]),
+        (I2, [(270.9, 155.35), (271.45, 155.9), (274.9, 155.9), (275.9, 156.9), (277.9,
+              156.9), (278.7, 157.7), (300.35, 157.7), (304.4, 161.75)]),
+        (I2, [(307.5, 150.4), (311.45, 150.4), (311.95, 149.9), (314.5, 149.9), (314.9,
+              149.5), (314.9, 148.8), (313.3, 147.2)]),
+    ], [(256.8, 140.55), (262.4, 142.2), (270.9, 155.35), (304.4, 161.75), (307.5, 150.4),
+         (313.3, 147.2)]),
+    "AADC_R_P": ([
+        (F, [(255.65, 149.15), (256.05, 149.15)]),
+        (F, [(256.65, 148.5), (256.2, 148.95)]),
+        (F, [(302.4, 146.7), (307.6, 146.7)]),
+        (I2, [(256.2, 148.95), (257.75, 148.95), (259.65, 150.85), (271.15, 150.85),
+              (271.95, 151.65), (273.1, 151.65), (273.2, 151.75), (273.85, 151.75),
+              (275.55, 153.45), (276.65, 153.45), (276.85, 153.65), (277.15, 153.65),
+              (277.75, 153.05), (278.5, 153.05), (281.55, 150.0), (281.55, 148.95),
+              (283.6, 146.9), (301.25, 146.9), (301.45, 146.7), (302.4, 146.7)]),
+    ], [(256.2, 148.95), (302.4, 146.7)]),
+    "AADC_R_N": ([
+        (F, [(256.65, 149.75), (256.2, 150.2)]),
+        (F, [(260.15, 152.4), (260.65, 151.9)]),
+        (F, [(304.9, 151.25), (306.6, 149.55), (308.4, 149.55), (308.85, 149.1)]),
+        (I2, [(256.2, 150.2), (256.4, 150.4), (258.35, 150.4), (259.7, 151.75), (260.45,
+              151.75)]),
+        (I2, [(260.65, 151.9), (261.05, 151.5), (271.1, 151.5), (273.05, 153.45), (274.85,
+              153.45), (275.55, 154.15), (278.1, 154.15), (282.05, 150.2), (282.05,
+              149.15), (282.5, 148.7), (282.95, 148.7), (283.4, 148.25), (299.7, 148.25),
+              (302.7, 151.25), (304.9, 151.25)]),
+    ], [(256.2, 150.2), (260.65, 151.9), (304.9, 151.25)]),
+    "AADC_R_AMP": ([
+        (F, [(241.15, 135.85), (241.65, 136.35)]),
+        (F, [(246.4, 139.4), (248.25, 141.25), (253.65, 141.25), (254.9, 142.5), (254.9,
+              142.8)]),
+        (F, [(257.9, 151.05), (257.9, 152.35)]),
+        (F, [(259.2, 146.85), (258.85, 147.2), (258.85, 150.15), (258.4, 150.6)]),
+        (I2, [(241.65, 136.35), (243.0, 137.7), (244.7, 137.7), (246.4, 139.4)]),
+        (I2, [(254.9, 142.8), (255.15, 142.8), (259.2, 146.85)]),
+    ], [(241.65, 136.35), (246.4, 139.4), (254.9, 142.8), (259.2, 146.85)]),
+}
+# no via of theirs in the first of mouths(), nor beside it, nor within J19_M west of J19's
+# north shell pin: with stage 12's vias in, the +12V pour was 1.81 mm
+# there (4.48 mm, centre to centre)
+QUIET_MOUTH, J19_SHELL, J19_M = (257.0, 140.9, 262.4, 147.5), (308.36, 158.95), 4.75
+
+
+def quiet_mouths(net=None):
+    """The two above; for AADC_L_N the pin's east side too, which is AADC_L_P's only way in."""
+    from hardware.gen.route.search import Area
+    x, y = J19_SHELL
+    r = J19_M / math.cos(math.pi / 8)
+    ring = [(x + r * math.cos(k * math.pi / 8), y + r * math.sin(k * math.pi / 8))
+            for k in range(5, 20, 2)]
+    if net != "AADC_L_N":
+        ring = [(x, y + J19_M)] + ring[:4] + [(x, y - J19_M)]
+    return [_rect(*QUIET_MOUTH, ALL), Area(tuple(ring), ALL)]
+
+
+# A_AMB's trunk on L3 passed 0.46 mm from A_MIC2_DAP's east via (10k): 1.4 mm further off, by hand
+AMB_WAS = [[282.95, 162.85], [275.65, 162.85], [272.7, 165.8], [270.55, 165.8], [267.35, 169.0]]
+AMB_NOW = [[282.95, 162.85], [277.6, 162.85], [273.25, 167.2], [269.15, 167.2], [267.35, 169.0]]
+# A_EYE_LP's last run on L1 beside A_MIC2_SKN (17k): 0.15 mm further off, by hand
+LP_WAS = [[289.6, 149.1], [289.6, 167.8], [288.2, 169.2], [288.2, 170.9]]
+LP_NOW = [[289.6, 149.1], [289.6, 161.2], [289.75, 161.35], [289.75, 167.95], [288.35, 169.35],
+          [288.35, 170.75], [288.2, 170.9]]
+
 PAD_WAY = 4.0              # an SMD pad's reserved way out: at most this much F.Cu stub
 J_WAY = 12.0               # a connector pin's: at most this much run out of the field
 IN2_COST = 1.5             # In2.Cu against F.Cu for the connector nets
@@ -793,7 +898,7 @@ def route(ctx):
     from hardware.gen.route.stages.escape import way
     from hardware.gen.route.stages.s04_barrier_parts import LINES, IntanLine
     from hardware.gen.route.stages.s07_split_crossings import PRE_STUCK, walls
-    from hardware.gen.route.stages.s08_analog_front_ends import seg_area
+    from hardware.gen.route.stages.s08_analog_front_ends import draw, seg_area
     from hardware.gen.route.stages.s11_remaining_digital import on_inner
     say = print
     t0 = time.time()
@@ -809,12 +914,13 @@ def route(ctx):
             res.add_via(v["net"], v["at"], v["size"], v["drill"])
     g.add_copper(res, origin=origin)
     P = {p.key: p for p in g.pads}
-    bands = no_via() + mouths()
+    bands = neg12_via_bands() + mouths()
     notch = notch_keep()
     k21 = k21_keep(ctx.earlier)
     stats = {}
-    quiet = [n for n in quiet_nodes.high_nodes(
-        json.loads((ROOT / "hardware/breakout/netlist-contract.json").read_text()))]
+    ohm = quiet_nodes.transimpedance(
+        json.loads((ROOT / "hardware/breakout/netlist-contract.json").read_text()))
+    quiet = [n for n, z in ohm.items() if z >= quiet_nodes.HIGH_OHM]
 
     # 0. the reservations: {pad key: (net, [Area], [Area for a panel net])}
     def j_way(p, acc):
@@ -875,7 +981,7 @@ def route(ctx):
     held, _alone, none = plane_ways.lay(
         ctx, plane_ways.fills(ctx), line, pads, first=HOLD_FIRST, say=say,
         avoid=lambda net: on_inner(walls()) + [a for _, w, _ in prot.values() for a in w],
-        via_avoid=lambda net: no_via() + (mouths() if net != "+12V" else []))
+        via_avoid=lambda net: neg12_via_bands() + (mouths() if net != "+12V" else []))
     say(f"  reserved {len(prot)} ways; {len(held)} of {len(pads)} plane pads' held, none for "
         f"{sorted(p.key for p in none)} ({time.time() - t0:.0f} s)", flush=True)
 
@@ -1108,6 +1214,97 @@ def route(ctx):
             g.add_copper(res, origin=origin)
             note(key, t)
 
+    def lift(net):
+        """Take `net`'s copper of this stage off the grid and out of the result."""
+        g.remove_net(net, origin)
+        res.tracks[:] = [t for t in res.tracks if t["net"] != net]
+        res.vias[:] = [v for v in res.vias if v["net"] != net]
+
+    def room(net, r3, r1):
+        """[Area]: round other signals' copper, for `net` or them a quiet node."""
+        mine = [p.at for p in g.pads if p.net == net]
+
+        def near(net2):
+            return net2 != net and quiet_nodes.is_analog(net2) \
+                and quiet_nodes.channel(net2) != quiet_nodes.channel(net) \
+                and max(ohm.get(net, 0.0), ohm.get(net2, 0.0)) >= QUIET_OHM
+        out = []
+        for x in list(ctx.earlier) + [res]:
+            d = x.as_dict()
+            for layer, r, on in ((F, r1, (F,)), (I2, r3, (I2, I3)), (I3, r3, (I2, I3))):
+                for n, a, b in quiet_nodes._segs(d, layer):
+                    if not near(n):
+                        continue
+                    k = max(1, math.ceil(math.dist(a, b) / 2.0))
+                    at = [tuple(a[i] + (b[i] - a[i]) * j / k for i in (0, 1))
+                          for j in range(k + 1)]
+                    out += [seg_area(u, v, r, on) for u, v in zip(at, at[1:])
+                            if min(math.dist(m, q) for m in mine for q in (u, v)) >= QUIET_END]
+            for v in d["vias"]:
+                x0, y0 = v["at"]
+                if near(v["net"]) and min(math.dist(m, v["at"]) for m in mine) >= QUIET_END:
+                    q = r3 + 0.1
+                    out.append(_rect(x0 - q, y0 - q, x0 + q, y0 + q, (I2, I3)))
+        return out
+
+    def drawn(net, tracks, vias=(), keep=()):
+        """Recorded copper in place of `net`'s: a piece that meets other copper is a failure."""
+        bad = draw(g, res, net, tracks, vias, origin, keep)
+        g.add_copper(res, origin=origin)
+        ctx.failed.pop(net, None)
+        if bad:
+            say(f"  {net}: drawn copper blocked by {bad}", flush=True)
+            ctx.failed.setdefault(net, []).append(f"drawn: {bad}")
+
+    def quiet_up():
+        """Ruling 196 (c) on every layer: QUIET_UP's nets laid again, each with room round it,
+        everything else where it is. Last, when all they must keep from is there."""
+        for net in [*AUDIO, "A_BUTTON"]:
+            lift(net)
+        for net, (tracks, vias) in AUDIO.items():
+            drawn(net, tracks, vias)
+        for net, r3, r1, layers in QUIET_UP:
+            t = time.time()
+            old = [t_ for t_ in res.tracks if t_["net"] == net], \
+                [v for v in res.vias if v["net"] == net]
+            lift(net)
+            kw = kw_for(net, avoid=room(net, r3, r1),
+                        via_avoid=quiet_mouths(net), greedy="only")
+            for k in ("layer_cost", "prefer"):
+                kw.pop(k, None)
+            todo = [p for p in g.pads if p.net == net]
+            have = [todo.pop(0)]
+            while todo:
+                p = min(todo, key=lambda p: min(math.dist(p.at, q.at) for q in have))
+                path = route_connection(g, net, [p], have + ([Copper(net)] if have[1:] else []),
+                                        layers, **kw)
+                if path is None:
+                    break
+                res.add_path(path)
+                g.add_copper(res, origin=origin)
+                todo.remove(p)
+                have.append(p)
+            if todo:
+                say(f"  {net} with {r3} mm of room: NO WAY from {todo[0].key}", flush=True)
+                lift(net)
+                res.tracks += old[0]
+                res.vias += old[1]
+                g.add_copper(res, origin=origin)
+            if not any(t_["net"] == net for t_ in res.tracks):
+                ctx.failed.setdefault(net, []).append("quiet_up")
+            else:
+                ctx.failed.pop(net, None)
+            note(net, t)
+        for net, layer, was, now in (("A_EYE_LP", F, LP_WAS, LP_NOW),
+                                     ("A_AMB", I2, AMB_WAS, AMB_NOW)):
+            segs = [(t["layer"], t["width"], [list(a), list(b)]) for t in res.tracks
+                    if t["net"] == net for a, b in zip(t["pts"], t["pts"][1:])]
+            off = [q for q in segs if q[0] == layer and all(e in was for e in q[2])]
+            if len(off) != len(was) - 1:
+                raise ValueError(f"{net} does not run as quiet_up()'s hand-drawn change has it")
+            keep = [{"net": net, "layer": q[0], "width": q[1], "pts": q[2]}
+                    for q in segs if q not in off] + [v for v in res.vias if v["net"] == net]
+            drawn(net, [(layer, now)], keep=keep)
     def short_first(ns):
         return sorted(ns, key=lambda n: (span(n), n))
     # 1. AISENSE (K-20); 2. the audio (K-22)
@@ -1137,6 +1334,7 @@ def route(ctx):
     together(short_first(TRUNKS), "TAP", steps=250, prefer=HV, layer_cost={I2: IN2_COST},
              via_cost=VIA_COST)
     square_up("TPC")
+    quiet_up()
     say(f"stage 9: {time.time() - t0:.0f} s, failed {sorted(ctx.failed)}", flush=True)
     for n in sorted(stats):
         L, v, hp = stats[n]
@@ -1149,12 +1347,13 @@ def route(ctx):
     say(f"escape probe: {len(stuck)} pads walled off {stuck}", flush=True)
     for key in stuck:
         ctx.failed[f"probe-{key}"] = [key]
-    # ruling 196: the L4 copper against the high-impedance nodes
+    # ruling 196 (c): what this stage's copper couples into the quiet nodes
     contract = json.loads((ROOT / "hardware/breakout/netlist-contract.json").read_text())
-    for f in quiet_nodes.faults([r.as_dict() for r in list(ctx.earlier) + [res]], contract,
-                                lambda n: n in L4_NETS):
+    pads = [(p.net, ((p.bbox[0], p.bbox[1]), (p.bbox[2], p.bbox[3])), (F,) if p.smd else None)
+            for p in g.pads if p.net]
+    for f in quiet_nodes.faults([r.as_dict() for r in ctx.earlier], res.as_dict(), contract, pads):
         say(f"  ruling 196: {f}", flush=True)
-        ctx.failed.setdefault("L4", []).append(str(f))
+        ctx.failed.setdefault("quiet", []).append(str(f))
 
 
 def later_ways(ctx) -> list[str]:

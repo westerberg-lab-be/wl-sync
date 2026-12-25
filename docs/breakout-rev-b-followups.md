@@ -181,6 +181,8 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
   - **Before the order:** confirm `C295`'s solder profile, land and height against the maker's drawing (KYOCERA AVX,
     cb-petht.pdf). Its land in our library is an estimate, and two sellers give different heights, 4.50 and 5.7 mm. Until
     then it is soldered by hand after reflow, since its cracks are put down to reflow heat (`hardware/breakout/fab/README.md` §0 item 13).
+- **Measure the ripple on +12 V and -12 V, at `TP1` and `TP2`, with `U2` loaded** (rulings 196 (d), 198). The analog tracks on
+  L4 were allowed on an assumed 50 mV peak at 300 kHz; about 62 mV would reach 2 steps of the recording card in the worst case.
 - First rig, `J45`'s cable (ruling 178; asked by wl-xcon, 2026-12-23): measure how much the digital lines disturb the lever
   and the button (AI16, AI17) inside the shared SHC68-68-EPM. Record both with the digital lines idle, then with event
   codes and barcodes running. Nothing we have read gives this figure. wl-xcon looks at the lever's noise from its side.

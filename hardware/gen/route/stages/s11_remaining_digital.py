@@ -535,7 +535,7 @@ def plane_plan(ctx, line, kept, done=(), keys=None, say=print):
         return on_inner(s7.walls() + kept(net)[0])
 
     def via_avoid(net):
-        return s9.no_via() + kept(net)[1]
+        return s9.no_via(net) + kept(net)[1]
     ways_, _alone, stuck = pw.lay(ctx, fill, line, ps, avoid=avoid, via_avoid=via_avoid, say=say)
     more, none = pw.long_ways(ctx, fill, line, stuck, avoid=avoid, via_avoid=via_avoid, say=say,
                               taken={p.key for p in every} - set(ways_))

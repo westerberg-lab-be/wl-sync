@@ -15,7 +15,9 @@ op-amps and INA105s:
   which leaves its net the higher impedance.
 
 HIGH_OHM and more is a high-impedance node: ruling 196's keep-away list, so nobody writes it by
-hand. `steps()` is the noise figure the user agreed to: a neighbour of FULL_SCALE volts at FREQ
+hand. `sums()` adds up what every analog net couples into each node, on every layer, vias and
+pads included, and `faults()` holds MAX_STEPS on it; reading L4 alone hid 13 steps on L1 and L3
+(ruling 198). `steps()` is the noise figure the user agreed to: a neighbour of FULL_SCALE volts at FREQ
 over a facing capacitance, in the recording card's 16-bit steps on +/-10 V.
 """
 from __future__ import annotations
@@ -35,6 +37,19 @@ KEEP_MM = 1.0                     # an L4 track to a high-impedance node on L3: 
 FACING_PF_PER_MM = ((0.0, 0.1161), (0.05, 0.1134), (0.1, 0.1060), (0.2, 0.0832), (0.3, 0.0585),
                     (0.4, 0.0402), (0.5, 0.0284), (0.6, 0.0205), (0.75, 0.0129), (1.0, 0.0061),
                     (1.25, 0.0029), (1.5, 0.0014), (2.0, 0.0003))
+
+# the same between two on one layer, L3 or L4, and L1 or L6 (facing_capacitance.beside())
+BESIDE_INNER = ((0.35, 0.0638), (0.4, 0.0479), (0.45, 0.0380), (0.5, 0.0311), (0.6, 0.0217),
+                (0.75, 0.0133), (1.0, 0.0062), (1.25, 0.0029), (1.5, 0.0014), (2.0, 0.0003))
+BESIDE_OUTER = ((0.35, 0.0219), (0.4, 0.0147), (0.45, 0.0104), (0.5, 0.0076), (0.6, 0.0043),
+                (0.75, 0.0021), (1.0, 0.0009), (1.25, 0.0005), (1.5, 0.0003), (2.0, 0.0001))
+LAYERS = ("F.Cu", "In2.Cu", "In3.Cu", "B.Cu")
+OUTER = ("F.Cu", "B.Cu")
+FACES = {"In2.Cu": ("In3.Cu",), "In3.Cu": ("In2.Cu",)}      # no plane between
+# ACC_TRIG's clamp op-amp: its loop closes through a diode (D50), which this model leaves open, and
+# at its open gain of 1000 A_ACC's own filter nodes read as megohms. Left out; its output is held
+OPEN = ("U91",)
+JUMPERS = ("J30", "J32")          # shunt headers: their pins are no source
 
 GBW = {"OPA": 10e6, "INA105": 2e6}   # Hz: the OPA192/197's; the INA105's is 1 MHz at a noise gain of 2
 UNITS = {14: ((1, 2, 3), (7, 6, 5), (8, 9, 10), (14, 13, 12)),     # (out, -, +) by package
@@ -56,8 +71,9 @@ def transimpedance(contract: dict, freq: float = FREQ) -> dict:
         for ref, num, _func, kind in pins:
             parts.setdefault(ref, {})[num] = net
             v = val.get(ref, "")
-            amp = v.startswith(("OPA", "INA105"))
-            if kind.startswith("power") or ref.startswith("J") or (kind == "output" and not amp) \
+            amp = v.startswith(("OPA", "INA105")) and ref not in OPEN
+            if kind.startswith("power") or (ref.startswith("J") and ref not in JUMPERS) \
+                    or (kind == "output" and not amp) \
                     or v.startswith(("TMUX", "DAC8")):
                 held.add(net)
     nets = [n for n in contract["nets"] if n not in held]
@@ -65,7 +81,7 @@ def transimpedance(contract: dict, freq: float = FREQ) -> dict:
     amps, two = [], []
     for ref, pin in sorted(parts.items()):
         v = val.get(ref, "")
-        if v.startswith("OPA"):
+        if v.startswith("OPA") and ref not in OPEN:
             size = 14 if "14" in pin else 8 if "8" in pin else 5
             amps += [(pin.get(str(o)), pin.get(str(m)), pin.get(str(p)), GBW["OPA"])
                      for o, m, p in UNITS[size]]
@@ -159,10 +175,23 @@ def steps(ohm: float, pf: float) -> float:
 
 def facing(d: float) -> float:
     """pF/mm at `d` mm in plan."""
-    for (a, x), (b, y) in zip(FACING_PF_PER_MM, FACING_PF_PER_MM[1:]):
+    return _read(FACING_PF_PER_MM, d)
+
+
+def _read(table: tuple, d: float) -> float:
+    for (a, x), (b, y) in zip(table, table[1:]):
         if d < b:
             return x + (y - x) * (d - a) / (b - a)
     return 0.0
+
+
+def beside(d: float, outer: bool) -> float:
+    """pF/mm between two tracks on one layer, `d` mm centre to centre. Nearer than the table
+    starts (no two nets are) it is the table's first figure or the facing one, the larger."""
+    t = BESIDE_OUTER if outer else BESIDE_INNER
+    if d < t[0][0]:
+        return t[0][1] if outer else FACING_PF_PER_MM[0][1]
+    return _read(t, d)
 
 
 def _segs(route: dict, layer: str) -> list:
@@ -171,52 +200,219 @@ def _segs(route: dict, layer: str) -> list:
             if t["layer"] == layer for a, b in zip(t["pts"], t["pts"][1:]) if a != b]
 
 
-def coupled(routes: list, is_ours, step: float = 0.05) -> dict:
-    """{(L4 net, L3 net): [pF, least distance in plan mm, mm run side by side]} over the route
-    files `routes`, for each L4 net `is_ours(net)`: the facing table summed along the L4 track,
-    at its distance from the nearest copper of the L3 net."""
-    l3 = [s for r in routes for s in _segs(r, "In2.Cu")]
-    l4 = [s for r in routes for s in _segs(r, "In3.Cu") if is_ours(s[0])]
-    grid = {}
-    for i, (_, a, b) in enumerate(l3):
-        for x in range(math.floor(min(a[0], b[0]) - 2), math.floor(max(a[0], b[0]) + 2) + 1):
-            for y in range(math.floor(min(a[1], b[1]) - 2), math.floor(max(a[1], b[1]) + 2) + 1):
-                grid.setdefault((x, y), []).append(i)
+def _discs(routes: list, pads: list) -> list:
+    """[(net, box, layers)]: every via, as the square its ring stands in, and every pad."""
+    out = []
+    for r in routes:
+        for v in r["vias"] + [f["via"] for f in r["fixed"] if "via" in f]:
+            (x, y), h = v["at"], v["size"] / 2
+            out.append((v["net"], (x, y, h), LAYERS))
+    return out + [(n, box, LAYERS if ls is None else ls) for n, box, ls in pads]
+
+
+def _off(x, y, shape) -> float:
+    """From a point to a piece of copper as if it were a 0.25 mm track there: a segment
+    (ax, ay, bx, by), a disc (x, y, r) or a box ((x0, y0), (x1, y1))."""
+    if len(shape) == 4:
+        ax, ay, bx, by = shape
+        q = (bx - ax) ** 2 + (by - ay) ** 2
+        s = max(0.0, min(1.0, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / q))
+        return math.hypot(x - ax - s * (bx - ax), y - ay - s * (by - ay))
+    if len(shape) == 3:
+        return max(0.0, math.hypot(x - shape[0], y - shape[1]) - shape[2] + 0.125)
+    (x0, y0), (x1, y1) = shape
+    return math.hypot(max(x0 - x, 0.0, x - x1), max(y0 - y, 0.0, y - y1)) + 0.125
+
+
+def _reach(shape) -> tuple:
+    if len(shape) == 4:
+        ax, ay, bx, by = shape
+        return min(ax, bx), min(ay, by), max(ax, bx), max(ay, by)
+    if len(shape) == 3:
+        x, y, r = shape
+        return x - r, y - r, x + r, y + r
+    return (*shape[0], *shape[1])
+
+
+# One signal under several names. J30's shunt joins A_MISC2_DIV or _MID to AO_R_BNC, the panel
+# BNC of misc input 2, which AO_R_TPC drives through R222 and AADC_R records from AO_R_TPC; J32
+# the same for AO_L, AADC_L and misc input 3.
+ONE_SIGNAL = {"AO_R": "A_MISC2", "AADC_R": "A_MISC2", "AO_L": "A_MISC3", "AADC_L": "A_MISC3"}
+
+
+def channel(net: str) -> str:
+    """The signal a net carries: `A_PD2_RC1` and `A_PD2_DAC` are both PD2's. Copper of one
+    signal beside its own is no crosstalk."""
+    m = re.match(r"A_(?:EYE_[LR][XYP]|JOY_[XY]|[A-Z]+\d?)(?=_|$)|(?:AO|AADC)_[LR](?=_|$)"
+                 r"|INTAN_AO\d", net)
+    return ONE_SIGNAL.get(m[0], m[0]) if m else net
+
+
+def is_analog(net: str) -> bool:
+    """A net that carries an analog signal, not one that carries its return."""
+    return net.startswith(("A_", "AO_", "AADC_", "INTAN_AO")) \
+        and not re.search("GND|AOG|SHLD|SPARE|VREF|_BCLK|_LRCK|_DOUT|_SCKI|_MD[01]$|_FMT", net)
+
+
+def coupled(routes: list, victims, pads: list = (), aggressors=is_analog,
+            step: float = 0.05) -> dict:
+    """{victim: {aggressor: [pF, least distance in plan mm]}} over the route files `routes` and
+    `pads` [(net, box, layers or None where plated)], on every layer.
+
+    Along each track of a victim, the nearest copper of each aggressor on the same layer
+    (beside()) and, for L3 and L4, on the other (facing()); then, round each via and pad of the
+    victim, each aggressor track that passes on a layer the via or pad is on, and each via.
+    A via is a ring on all four signal layers. Pad to pad is the part's own, and not read. L1
+    and L6 have a plane between them and every other signal layer."""
+    discs = _discs(routes, pads)
+    grid, lines = {}, []
+    for k, (net, shape, layers, kind) in enumerate(
+            [(n, (*a, *b), (ly,), "t") for r in routes for ly in LAYERS for n, a, b in _segs(r, ly)]
+            + [(n, b, ls, "d") for n, b, ls in discs]):
+        lines.append((net, shape, kind))
+        if not aggressors(net):
+            continue
+        x0, y0, x1, y1 = _reach(shape)
+        for ly in layers:
+            for x in range(math.floor(x0 - 2), math.floor(x1 + 2) + 1):
+                for y in range(math.floor(y0 - 2), math.floor(y1 + 2) + 1):
+                    grid.setdefault((ly, x, y), []).append(k)
     out = {}
-    for net, a, b in l4:
-        L = math.dist(a, b)
-        k = max(1, math.ceil(L / step))
-        ux, uy = (b[0] - a[0]) / L, (b[1] - a[1]) / L
-        for j in range(k):
-            t = (j + 0.5) / k
-            x, y = a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t
-            best = {}
-            for i in grid.get((math.floor(x), math.floor(y)), ()):
-                other, p, q = l3[i]
-                if other == net:
+
+    def add(v, a, pf, d):
+        c = out.setdefault(v, {}).setdefault(a, [0.0, 9.0])
+        c[0] += pf
+        c[1] = min(c[1], d)
+
+    rings = {}
+    for net, shape, layers in discs:
+        for ly in layers:
+            rings.setdefault((net, ly), []).append(shape)
+
+    def under(net, x, y, ly):       # a track under its own via's ring or pad: read once, there
+        return any(_off(x, y, q) <= 0.125 for q in rings.get((net, ly), ()))
+
+    def nearest(v, x, y, ly):
+        best = {}
+        for k in grid.get((ly, math.floor(x), math.floor(y)), ()):
+            a, shape, _ = lines[k]
+            if a != v and channel(a) != channel(v):
+                d = _off(x, y, shape)
+                if d < best.get(a, 2.0):
+                    best[a] = d
+        return best
+    for r in routes:
+        for ly in LAYERS:
+            for v, a, b in _segs(r, ly):
+                if v not in victims:
                     continue
-                e = math.dist(p, q)
-                vx, vy = (q[0] - p[0]) / e, (q[1] - p[1]) / e
-                s = max(0.0, min(e, (x - p[0]) * vx + (y - p[1]) * vy))
-                d = math.hypot(x - p[0] - s * vx, y - p[1] - s * vy)
-                if d < 2.0 and d < best.get(other, (9.0,))[0]:
-                    best[other] = (d, abs(ux * vx + uy * vy) > 0.94)
-            for other, (d, along) in best.items():
-                c = out.setdefault((net, other), [0.0, 9.0, 0.0])
-                c[0] += facing(d) * L / k
-                c[1] = min(c[1], d)
-                c[2] += L / k if along and d <= KEEP_MM else 0.0
+                L = math.dist(a, b)
+                n = max(1, math.ceil(L / step))
+                for j in range(n):
+                    x, y = (a[i] + (b[i] - a[i]) * (j + 0.5) / n for i in (0, 1))
+                    if under(v, x, y, ly):
+                        continue
+                    for on in (ly,) + FACES.get(ly, ()):
+                        for net, d in nearest(v, x, y, on).items():
+                            c = beside(d, ly in OUTER) if on == ly else facing(d)
+                            add(v, net, c * L / n, d)
+    for v, shape, layers in discs:
+        if v not in victims:
+            continue
+        x0, y0, x1, y1 = _reach(shape)
+        x, y = (x0 + x1) / 2, (y0 + y1) / 2
+        for ly in layers:
+            seen = {k for i in range(math.floor(x0), math.floor(x1) + 1)
+                    for j in range(math.floor(y0), math.floor(y1) + 1)
+                    for k in grid.get((ly, i, j), ())}
+            for k in seen:
+                net, other, kind = lines[k]
+                if net == v or channel(net) == channel(v):
+                    continue
+                if kind == "t":
+                    ax, ay, bx, by = other
+                    L = math.hypot(bx - ax, by - ay)
+                    n = max(1, math.ceil(L / step))
+                    for j in range(n):
+                        t = (j + 0.5) / n
+                        px, py = ax + (bx - ax) * t, ay + (by - ay) * t
+                        d = _off(px, py, shape)
+                        if d < 2.0 and not under(net, px, py, ly):
+                            add(v, net, beside(d, ly in OUTER) * L / n, d)
+                elif len(shape) == len(other) == 3 or (len(shape) == 3) != (len(other) == 3):
+                    p, q = (shape, other) if len(shape) == 3 else (other, shape)
+                    d = max(0.0, _off(p[0], p[1], q) - p[2] + 0.125)
+                    if d < 2.0:
+                        add(v, net, beside(d, ly in OUTER) * 2 * p[2], d)
     return out
 
 
-def faults(routes: list, contract: dict, is_ours) -> list:
-    """Ruling 196 (c) and (d): [(what, L4 net, L3 net, value)] for each L4 track of `is_ours`
-    that faces a high-impedance node (within KEEP_MM), and each pair over MAX_STEPS."""
+def sums(routes: list, contract: dict, pads: list = (), **kw) -> dict:
+    """{net: (steps from every aggressor together, [(steps, aggressor, mm), ...])}."""
+    z = {n: o for n, o in transimpedance(contract).items()
+         if o >= 30.0 and len(contract["nets"][n]) > 1}
+    out = {}
+    for v, d in coupled(routes, z, pads, **kw).items():
+        rows = sorted(((steps(z[v], pf), a, mm) for a, (pf, mm) in d.items()), reverse=True)
+        out[v] = (sum(r[0] for r in rows), rows)
+    return out
+
+
+
+
+# The five eye clamps (ruling 196 (c), an exception by name): {node: steps after stage 9}. Their
+# aggressors are the other eye channels, the joystick and the ambient level, slow signals: at
+# 500 Hz the same copper gives a twentieth of this. A later stage may add LISTED_ADD.
+LISTED = {"A_EYE_LX_CLAMP": 5.26, "A_EYE_RX_CLAMP": 5.03, "A_EYE_LP_CLAMP": 4.86,
+          "A_EYE_LY_CLAMP": 4.37, "A_EYE_RP_CLAMP": 2.07}
+LISTED_ADD = 0.1
+
+
+def faults(earlier: list, route: dict, contract: dict, pads: list = ()) -> list:
+    """Ruling 196 (c) on one stage's copper, `route`, with the route files `earlier` in place:
+
+    ("steps", node, steps, steps before, worst aggressors) where a node takes more than MAX_STEPS
+    from every aggressor together and this stage added to it; for a node of LISTED, where it
+    takes over LISTED_ADD more than its figure there;
+    ("faces", net, node, mm) for an L4 track of this stage, or of an earlier one over this
+    stage's copper, within KEEP_MM in plan of L3 or L4 copper of a node of HIGH_OHM or more."""
     z = transimpedance(contract)
+    was, now = sums(earlier, contract, pads), sums(earlier + [route], contract, pads)
     bad = []
-    for (a, v), (pf, d, _) in sorted(coupled(routes, is_ours).items()):
-        if z[v] >= HIGH_OHM and d < KEEP_MM:
-            bad.append(("faces", a, v, round(d, 3)))
-        if steps(z[v], pf) > MAX_STEPS:
-            bad.append(("steps", a, v, round(steps(z[v], pf), 2)))
+    for v, (total, rows) in sorted(now.items()):
+        old = was.get(v, (0.0, ()))[0]
+        limit = LISTED[v] + LISTED_ADD if v in LISTED else MAX_STEPS
+        if total > limit + 1e-9 and total - old > 0.005:
+            bad.append(("steps", v, round(total, 2), round(old, 2),
+                        [(round(s, 2), a, round(d, 2)) for s, a, d in rows[:3]]))
+    high = {n for n, o in z.items() if o >= HIGH_OHM and len(contract["nets"][n]) > 1}
+    old = facing_l4(earlier, high, pads)
+    for (a, v), mm in sorted(facing_l4(earlier + [route], high, pads).items()):
+        if mm < KEEP_MM - 1e-6 and mm < old.get((a, v), 9.0) - 1e-6:
+            bad.append(("faces", a, v, round(mm, 2)))
     return bad
+
+
+def facing_l4(routes: list, nodes, pads: list = (), step: float = 0.05) -> dict:
+    """{(net, node): mm}: how near, in plan and centre to centre, an analog net's L4 track comes
+    to another signal's node, its L3 and L4 tracks, vias and plated pads (a pad as a via whose
+    ring is the pad's edge); only those under 2 mm."""
+    grid = {}
+    for v, shape in [(n, (*a, *b)) for r in routes for ly in ("In2.Cu", "In3.Cu")
+                     for n, a, b in _segs(r, ly) if n in nodes] \
+            + [(n, q) for n, q, layers in _discs(routes, pads) if n in nodes and "In3.Cu" in layers]:
+        x0, y0, x1, y1 = _reach(shape)
+        for x in range(math.floor(x0 - 2), math.floor(x1 + 2) + 1):
+            for y in range(math.floor(y0 - 2), math.floor(y1 + 2) + 1):
+                grid.setdefault((x, y), []).append((v, shape))
+    out = {}
+    for net, a, b in (q for r in routes for q in _segs(r, "In3.Cu") if is_analog(q[0])):
+        n = max(1, math.ceil(math.dist(a, b) / step))
+        for j in range(n + 1):
+            x, y = (a[i] + (b[i] - a[i]) * j / n for i in (0, 1))
+            for v, shape in grid.get((math.floor(x), math.floor(y)), ()):
+                if channel(v) != channel(net):
+                    d = _off(x, y, shape) + (0.0 if len(shape) == 4 else 0.175)
+                    if d < min(2.0, out.get((net, v), 9.0)):
+                        out[net, v] = d
+    return out

@@ -933,9 +933,25 @@ plane stage's vias on it in one go and run the plane check on that board, not on
 
 Two smaller lessons from the same day. A limit given as a number of millimetres hid the worst
 node: a noise figure worked out per net from the netlist (`hardware/gen/route/quiet_nodes.py`)
-put it at 2.3 steps, where a hand list of "sensitive" nets had said 1.8. And `numpy`'s complex
+put it at 2.3 steps, where a hand list of "sensitive" nets had said 1.8. (It read L4 alone: see the next section.) And `numpy`'s complex
 matrix inverse hung for good in a background job on a machine with every core busy, though the
 same call took milliseconds in the foreground; small systems are now solved in plain Python.
+
+## A noise check that reads one layer says nothing about the others (rev B three-sided, task 11d fix round 1, 2026-12-24)
+
+Stage 9 opened L4 to analog tracks, so its noise check read L4 against L3 and reported "worst node 0.38 steps". The same
+copper had 13 steps on an audio input and 10 on a photodiode node, from tracks beside them on L1 and L3. No test said so,
+because the question had been "what does the new layer add?" and the answer was given as the stage's figure.
+
+- **Name the scope with the figure,** and compute the total: every layer, vias and pads too, summed over all aggressors.
+  A limit per pair lets two neighbours at 1.3 steps each pass a limit of 2.
+- **Write a control for each kind of copper the check must see** (via, plated pad, same layer, two aggressors). Four of ours
+  returned nothing on the first try.
+- **An exception goes on a list with its present figure,** not under a looser limit. Otherwise each later stage takes the
+  limit as its own allowance.
+
+A scratch file named `M2.json` overwrote `m2.json`: this disk ignores case. The board then lacked one net, and DRC did not
+show it, since its list of open connections stops at 499. The judge's connectivity check did.
 
 ## A changed part value is a changed placement (rev B three-sided, task 5i, 2026-12-24)
 

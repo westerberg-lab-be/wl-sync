@@ -402,6 +402,20 @@ class Grid:
             self._arr = None
         return len(idx)
 
+    def remove_net(self, net: str, origin: str) -> int:
+        """Take off the hard tracks and vias `origin` laid on `net`, as remove_soft() does soft
+        ones: for a stage that lays a net of its own again. Returns how many objects."""
+        n = 0
+        for o in self.objs:
+            if o.netname == net and o.origin == origin and o.group is None and not o.removed \
+                    and o.dkey is not None:
+                o.removed, o._field = True, None
+                self._added.discard(o.dkey)
+                n += 1
+        if n:
+            self._arr = None
+        return n
+
     # -- queries ---------------------------------------------------------------------------
     def _rects(self):
         if self._arr is None:

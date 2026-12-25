@@ -63,6 +63,8 @@ In the order routed:
 6. ACCESIO_SHELL: J19's two shells (both numbered SH) joined by one straight run east of
    row 2 (shell_run(), checked free for N-13 before it is laid), and the south shell on to
    R224.1.
+7. RECORDED PATHS (ruling 198): A_MIC_DAP, A_JOY_Y_DAC, A_PD1_DAC and A_PD2_DAC are laid again
+   as written in QUIET_DRAWN, to leave the two microphones' nodes quiet (quiet_apart()).
 
 THE ESCAPE PROBE (stages 4, 6 and 7's): every SMD pad within 3 mm of this stage's copper on
 a net it does not complete (the amplifiers' AGND, +12V and -12V pins and bypass capacitors,
@@ -856,6 +858,7 @@ def route(ctx):
             say(f"  ACCESIO_SHELL: straight run {pts[0]}-{pts[-1]}")
     tree("ACCESIO_SHELL", (F, B))
     drop_specks(ctx, ACCES)
+    quiet_apart(ctx, say)
     say(f"stage 8: {time.time() - t0:.0f} s, failed {sorted(ctx.failed)}")
     # the escape probe (stages 4, 6 and 7's): no later stage walled off
     from hardware.gen.route.stages.s04_barrier_parts import IntanLine
@@ -870,6 +873,85 @@ def route(ctx):
         for a, b in ((f"A_{m_}_MID", f"A_{m_}_SHLD_MID"), (f"A_{m_}_DIV", f"A_{m_}_SHLD_DIV")):
             say(f"  K-23 {a} {net_len(ctx.result, a):.2f} / {b} {net_len(ctx.result, b):.2f}"
                 f" mm, vias {net_vias(ctx.result, a)} / {net_vias(ctx.result, b)}")
+
+
+# ---- ruling 198: room round the microphones' nodes -----------------------------------------
+# A_MIC_DAP and A_MIC2_DAP are 10k nodes, and the outputs beside them carry 10 kHz. These four
+# nets are recorded paths, laid in place of the engine's once the stage is done: A_MIC_DAP on
+# L1 over both photodiode lines, A_PD2_DAC and A_PD1_DAC further west of A_MIC2_DAP's via, and
+# A_JOY_Y_DAC's east via 0.75 mm south. Elsewhere they are the engine's own ways. quiet_apart()
+# stops the stage if any piece meets other copper.
+QUIET_DRAWN = {
+    "A_MIC_DAP": ([
+        (F, [(273.15, 149.4), (273.6, 148.95)]),
+        (F, [(274.4, 148.5), (278.65, 148.5)]),
+        (F, [(245.15, 139.7), (247.9, 142.45), (253.2, 142.45)]),
+        (I2, [(253.2, 142.45), (253.2, 144.6), (255.35, 146.75), (256.85, 146.75),
+              (258.85, 148.75), (272.5, 148.75), (273.15, 149.4)]),
+    ], [(273.15, 149.4), (253.2, 142.45)]),
+    "A_JOY_Y_DAC": ([
+        (F, [(243.5, 158.45), (242.85, 158.45), (242.35, 158.95)]),
+        (F, [(260.25, 156.75), (262.0, 155.0), (263.7, 155.0), (264.3, 154.4), (269.0,
+              154.4), (269.5, 154.9)]),
+        (I2, [(242.35, 158.95), (243.6, 158.95), (243.8, 158.75), (250.25, 158.75),
+              (250.45, 158.95), (251.8, 158.95), (252.35, 158.4), (252.35, 158.3), (253.5,
+              157.15), (257.6, 157.15), (257.65, 157.2), (257.95, 157.2), (258.4, 156.75),
+              (260.25, 156.75)]),
+    ], [(242.35, 158.95), (260.25, 156.75)]),
+    "A_PD1_DAC": ([
+        (F, [(292.05, 30.15), (292.05, 31.1)]),
+        (F, [(246.05, 157.15), (246.05, 159.9), (245.95, 160.0), (245.95, 160.55),
+              (244.95, 161.55), (244.8, 161.55)]),
+        (I2, [(292.05, 31.1), (291.05, 32.1), (291.05, 73.9), (247.55, 117.4), (247.55,
+              143.3), (249.25, 145.0), (249.25, 149.75), (246.05, 152.95), (246.05,
+              157.15)]),
+    ], [(292.05, 31.1), (246.05, 157.15)]),
+    "A_PD2_DAC": ([
+        (F, [(251.55, 158.3), (251.1, 158.75), (251.1, 161.1), (250.65, 161.55), (250.5,
+              161.55)]),
+        (F, [(296.0, 32.15), (295.55, 32.6)]),
+        (I2, [(295.55, 32.6), (291.55, 36.6), (291.55, 74.35), (252.85, 113.05), (252.85,
+              136.0), (251.7, 137.15), (251.7, 144.2), (250.1, 145.8), (250.1, 152.1),
+              (247.0, 155.2), (247.0, 156.4), (247.75, 157.15), (249.2, 157.15), (250.35,
+              158.3), (251.55, 158.3)]),
+    ], [(251.55, 158.3), (295.55, 32.6)]),
+}
+
+
+def draw(grid, result, net, tracks, vias, origin, keep=()) -> list:
+    """Replace `net`'s copper of this stage by a drawn one: [(layer, points)] and via centres.
+    `keep`: tracks and vias of its own to lay again as they were, not checked. Returns what
+    hard copper of others blocks the drawn part (ways only held for a later stage do not)."""
+    grid.remove_net(net, origin)
+    result.tracks[:] = [t for t in result.tracks if t["net"] != net]
+    result.vias[:] = [v for v in result.vias if v["net"] != net]
+    cells = [("via", *at) for at in vias]
+    for layer, pts in tracks:
+        for a, b in zip(pts, pts[1:]):
+            n = max(1, math.ceil(math.dist(a, b) / 0.05))
+            cells += [(layer, *(a[i] + (b[i] - a[i]) * k / n for i in (0, 1)))
+                      for k in range(n + 1)]
+    bad = grid.blockers(cells, net, W_AN)
+    for at in vias:
+        result.add_via(net, at, **VIA)
+    for layer, pts in tracks:
+        result.add_track(net, layer, W_AN, pts)
+    for d in keep:
+        (result.vias if "at" in d else result.tracks).append(d)
+    return bad
+
+
+def quiet_apart(ctx, say) -> None:
+    """QUIET_DRAWN's four nets laid as recorded, all four taken off first."""
+    origin = f"stage-{STAGE:02d}"
+    for net in QUIET_DRAWN:
+        ctx.grid.remove_net(net, origin)
+    for net, (tracks, vias) in QUIET_DRAWN.items():
+        bad = draw(ctx.grid, ctx.result, net, tracks, vias, origin)
+        ctx.grid.add_copper(ctx.result, origin=origin)
+        say(f"  {net}: drawn, {'ok' if not bad else 'blocked by ' + str(bad)}")
+        if bad:
+            ctx.failed.setdefault(net, []).append(f"drawn: {bad}")
 
 
 PROBE_NEAR = 3.0

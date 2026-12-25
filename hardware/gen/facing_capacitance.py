@@ -23,6 +23,8 @@ H = 0.0125
 # holds these four figures to the board's own STACKUP, and judge_layout's tables to this solver.
 PUBLISHED = 0.161
 GAP = round((PUBLISHED - CU) / H) * H       # 0.125
+OUTER_PP = 0.1785                 # L1 to L2 and L5 to L6
+BESIDE = (0.35, 0.4, 0.45, 0.5, 0.6, 0.75, 1.0, 1.25, 1.5, 2.0)     # one layer's centres apart
 OFFSETS = (0.0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.75, 1.0, 1.25, 1.5, 2.0)
 # the bound for a wider aggressor: one this wide, by its near edge (past 1.0 mm of width the
 # coupling moves by under 0.2%), in a domain wide enough to hold it
@@ -50,6 +52,38 @@ def solve(offset: float, w: float = 0.25, gap: float = GAP, half: float = 2.0,
     one, two = np.zeros_like(held), np.zeros_like(held)
     one[c:c + k + 1, np.abs(x) <= w / 2 + 1e-9] = True
     two[c + k + g:c + 2 * k + g + 1, np.abs(x - offset) <= wa / 2 + 1e-9] = True
+    return _charges(v, held, one, two, dk, rounds, tol)
+
+
+def beside(offset: float, outer: bool, w: float = 0.25, rounds: int = 20000,
+           tol: float = 1e-7) -> tuple[float, float]:
+    """(total, mutual) capacitance, pF/mm, of two `w` mm tracks on ONE layer, `offset` apart
+    centre to centre: on L3 or L4 between the L2 and L5 planes, or on an outer layer (`outer`)
+    over its prepreg and plane, bare copper with 2 mm of air above it."""
+    def n(t):
+        return int(round(t / H))
+    below, k = n(OUTER_PP if outer else CORE), n(CU)
+    above = n(2.0 if outer else GAP + CU + CORE)
+    rows, cols = below + k + above, 2 * n(3.0)
+    dk = np.full(rows, 1.0 if outer else PP_DK)
+    if outer:
+        dk[:below] = PP_DK
+    else:
+        dk[:below] = dk[rows - n(CORE):] = CORE_DK
+    x = np.arange(cols + 1) * H - 3.0 + offset / 2
+    v = np.zeros((rows + 1, cols + 1))
+    held = np.zeros_like(v, bool)
+    held[[0, -1]] = held[:, [0, -1]] = True
+    one, two = np.zeros_like(held), np.zeros_like(held)
+    one[below:below + k + 1, np.abs(x) <= w / 2 + 1e-9] = True
+    two[below:below + k + 1, np.abs(x - offset) <= w / 2 + 1e-9] = True
+    return _charges(v, held, one, two, dk, rounds, tol)
+
+
+def _charges(v, held, one, two, dk, rounds, tol) -> tuple[float, float]:
+    """The charge on `one` at 1 V and, turned round, on `two` at 0 V: successive over-relaxation
+    from the start `v`, `held` nodes at 0."""
+    rows, cols = len(dk), v.shape[1] - 1
     held |= one | two
     v[one] = 1.0
     up = np.concatenate([[0.0], dk])[:, None]          # the edge above each row of nodes
@@ -83,4 +117,8 @@ if __name__ == "__main__":
         c = solve(e + WIDE / 2, wa=WIDE, half=WIDE_HALF, tol=1e-8)[1]
         print(f"a {WIDE:g} mm aggressor, its near edge {e:.3f} mm from the victim's centre: "
               f"{c:.4f} pF/mm")
+    for outer in (False, True):
+        for d in BESIDE:
+            print(f"two on {'L1 or L6' if outer else 'L3 or L4'}, {d:.2f} mm apart: "
+                  f"{beside(d, outer)[1]:.4f} pF/mm")
     print(f"0.2 mm track, nothing facing it: {solve(1.9, w=0.2)[0]:.4f} pF/mm")
