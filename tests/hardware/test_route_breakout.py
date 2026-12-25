@@ -743,6 +743,62 @@ def test_build_refuses_a_hand_edited_route_file(tree):
     assert (tree / BOARD_PCB).read_bytes() == before
 
 
+def _a_new_value(tree: Path, ref: str = "R195", was: str = "390", now: str = "392") -> None:
+    """`ref`'s value changed in the tree's netlist and contract, as a schematic change does it."""
+    net = tree / "hardware/breakout/breakout.net"
+    text, n = re.subn(rf'(\(ref "{ref}"\)\s*\(value ")' + re.escape(was) + '"', rf'\g<1>{now}"', net.read_text())
+    assert n == 1
+    net.write_text(text)
+    contract = tree / "hardware/breakout/netlist-contract.json"
+    d = json.loads(contract.read_text())
+    assert d["component_values"][ref] == was
+    d["component_values"][ref] = now
+    contract.write_text(json.dumps(d))
+
+
+def test_relock_after_a_value_change_keeps_the_copper(tree, tmp_path):
+    """Task 5i: a value is text in the placed board, so `build` refuses the route files; `relock` with the old placed board
+    changes their placement hash and nothing else, and the board's value and nothing else."""
+    stage = write_stage(tree, 1, tracks=[TRACK])
+    assert drive(tree, "build").returncode == 0
+    old = tmp_path / "old.kicad_pcb"
+    shutil.copy2(tree / PLACED_PCB, old)
+    file, board = stage.read_text(), (tree / BOARD_PCB).read_text()
+    stamp = json.loads((tree / "hardware/breakout/routes/built.json").read_text())
+    _a_new_value(tree)
+    p = drive(tree, "build")
+    assert p.returncode == 1 and "stale placement" in p.stdout, p.stdout + p.stderr
+    p = drive(tree, "relock", str(old))
+    assert p.returncode == 0, p.stdout + p.stderr
+    assert (tree / BOARD_PCB).read_text() == board.replace('(property "Value" "390"', '(property "Value" "392"')
+    assert stage.read_text() == file.replace(hashlib.sha256(old.read_bytes()).hexdigest(), hashes(tree)[0]) != file
+    new = json.loads((tree / "hardware/breakout/routes/built.json").read_text())
+    assert {k for k in new["digests"] if new["digests"][k] != stamp["digests"][k]} == {"footprints"}
+    assert drive(tree, "build").returncode == 0
+
+
+def test_relock_refuses_a_move_and_the_wrong_board(tree, tmp_path):
+    """Its controls: an old board with a part 0.1 mm away, and one the route files were not routed on. Nothing is written."""
+    stage = write_stage(tree, 1, tracks=[TRACK])
+    assert drive(tree, "build").returncode == 0
+    old = tmp_path / "old.kicad_pcb"
+    text = (tree / PLACED_PCB).read_text()
+    at = re.search(r'\n\t\(footprint .*?\n\t\t\(at ([\d.]+) ', text, re.S)
+    old.write_text(text[:at.start(1)] + f"{float(at.group(1)) + 0.1:g}" + text[at.end(1):])
+    before, good = (tree / BOARD_PCB).read_bytes(), stage.read_text()
+    p = drive(tree, "relock", str(old))
+    assert p.returncode == 1 and "were not routed on" in p.stdout, p.stdout + p.stderr
+    # the same old board, and a route file and a stamp that say it was routed there
+    sha = hashlib.sha256((tree / PLACED_PCB).read_bytes()).hexdigest()
+    stage.write_text(good.replace(sha, hashlib.sha256(old.read_bytes()).hexdigest()))
+    stamp = tree / "hardware/breakout/routes/built.json"
+    stamp.write_text(stamp.read_text().replace(hashlib.sha256(good.encode()).hexdigest(),
+                                               hashlib.sha256(stage.read_bytes()).hexdigest()))
+    p = drive(tree, "relock", str(old))
+    assert p.returncode == 1 and "in more than part values" in p.stdout, p.stdout + p.stderr
+    assert (tree / BOARD_PCB).read_bytes() == before
+
+
 def test_partial_build_keeps_the_later_route_files_digests(tree):
     """`build --through N` keeps the digests of the route files after N in the stamp (final
     fix re-review, N3): a hand edit to one of them after the partial build is refused by the

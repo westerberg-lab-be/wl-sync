@@ -2,6 +2,7 @@
 
     python hardware/gen/route_breakout.py build [--through N]
     python hardware/gen/route_breakout.py route N
+    python hardware/gen/route_breakout.py relock OLD_PLACED
 
 `build` places the board (gen_breakout_pcb.py --out build/route/placed), replays every
 committed route file hardware/breakout/routes/stage-NN.json (through stage N, if given) onto
@@ -54,6 +55,14 @@ three refusals, each before anything is written:
   moved footprint, a filled rectangle on B.Cu) is a hand edit that a rebuild would
   silently discard, and is refused. A board with no stamp is accepted only if its copper
   equals the route files' through some stage.
+
+`relock OLD_PLACED` is for a changed part value (Task 5i, ruling 197). The placed board holds
+each part's value as text, so a new value makes every route file stale though nothing has moved.
+OLD_PLACED is a copy of build/route/placed/breakout.kicad_pcb from before the change (place()
+overwrites it, so copy it first). The route files must have been routed on it, and the new
+placement must be the same file but for the text of Value properties; then only
+placement_sha256 is rewritten in each route file, all are replayed with no search, and nothing
+is written unless every digest of the built board but the footprints' is the old stamp's.
 
 A stage module defines STAGE (int), NAME (str), nets(board_nets) -> [net], zones() ->
 [zone dict], layers(net) -> (layer, ...), order(nets) -> [net] and fixed() -> [{"track": ...}
@@ -523,15 +532,16 @@ def write_outputs(built: Path, contract: dict, files: dict[int, Path], through: 
 
 
 def replay(files: dict[int, Path], placement: str, rules: str, through: int | None,
-           promote: tuple[Path, Path] | None = None) -> int:
+           promote: dict[Path, Path] | None = None, keep: dict | None = None) -> int:
     """Replay the route files through `through` onto the placed board and write the
-    outputs, after the refusals. `promote` (a new route file's build path, and its place in
-    routes/) is moved into routes/ only once the apply has succeeded."""
+    outputs, after the refusals. `promote` (new route files' build paths, each with its place
+    in routes/) is moved into routes/ only once the apply has succeeded, and only if the built
+    board's digests are those of `keep` (relock), if given."""
+    promote = promote or {}
     use = {n: f for n, f in files.items() if through is None or n <= through}
     results = check_fresh(use, placement, rules)
     # the stage `route N` has just searched is new, not edited
-    check_committed(files, skip={n for n, f in files.items()
-                                 if promote is not None and f == promote[0]})
+    check_committed(files, skip={n for n, f in files.items() if f in promote})
     contract = contract_of(results)
     nets_file = BUILD / "complete.nets"
     nets_file.write_text(_lines(contract["complete"]))
@@ -549,10 +559,16 @@ def replay(files: dict[int, Path], placement: str, rules: str, through: int | No
                       f"its own net only through a zone, or not at all, to the pads of its "
                       f"cluster: {'; '.join(bad[:12])}"
                       + (f"; and {len(bad) - 12} more" if len(bad) > 12 else ""))
-    if promote is not None:
-        os.replace(*promote)
-        use = {n: (promote[1] if f == promote[0] else f) for n, f in use.items()}
-        say(f"wrote {promote[1].relative_to(ROOT)}")
+    if keep is not None:
+        dig, _, _ = board_digests(built.read_text())
+        moved = sorted(k for k in keep if dig[k] != keep[k])
+        if moved:
+            raise Refused(f"relock: the built board's {', '.join(moved)} are not the committed "
+                          f"board's. Nothing written")
+    for new, dst in promote.items():
+        os.replace(new, dst)
+        say(f"wrote {dst.relative_to(ROOT)}")
+    use = {n: promote.get(f, f) for n, f in use.items()}
     write_outputs(built, contract, use, max(use, default=0))
     stages = ", ".join(use[n].name for n in sorted(use)) or "none"
     say(f"replayed {len(use)} route file(s) ({stages}) in {time.time() - t:.0f} s; "
@@ -722,7 +738,45 @@ def route(n: int) -> int:
         f"{len(result.zones)} zones, {len(result.fixed)} fixed")
     files = dict(files)
     files[n] = new
-    return replay(files, placement, rules_sha, n, promote=(new, ROUTES / new.name))
+    return replay(files, placement, rules_sha, n, promote={new: ROUTES / new.name})
+
+
+# ---- relock ---------------------------------------------------------------------------------
+_VALUE = re.compile(r'(\(property "Value" )"(?:[^"\\]|\\.)*"')
+
+
+def only_values_differ(old: str, new: str) -> bool:
+    """Whether two board files are the same but for the text of Value properties."""
+    return _VALUE.sub(r"\1", old) == _VALUE.sub(r"\1", new)
+
+
+def relock(old: Path) -> int:
+    files = route_files()
+    if not files or not STAMP.exists():
+        raise Refused("relock: no route files, or no stamp to hold the copper to")
+    check_committed(files)
+    was = old.read_bytes()
+    sha = hashlib.sha256(was).hexdigest()
+    texts = {n: f.read_text() for n, f in files.items()}
+    other = [files[n].name for n, t in sorted(texts.items())
+             if RouteResult.from_json(t).placement_sha256 != sha]
+    if other:
+        raise Refused(f"relock: {other} were not routed on {old} ({sha[:12]})")
+    placement, rules = place()
+    if not only_values_differ(was.decode(), (PLACED / BOARD.name).read_text()):
+        raise Refused(f"relock: the new placement ({placement[:12]}) differs from {old.name} "
+                      f"({sha[:12]}) in more than part values. Re-route")
+    stamp = json.loads(STAMP.read_text())
+    promote, new_files = {}, {}
+    (BUILD / "relock").mkdir(parents=True, exist_ok=True)
+    for n, t in texts.items():
+        new = BUILD / "relock" / files[n].name
+        new.write_text(t.replace(f'"placement_sha256": "{sha}"',
+                                 f'"placement_sha256": "{placement}"'))
+        promote[new], new_files[n] = files[n], new
+    say(f"relock: {sha[:12]} -> {placement[:12]}, part values only")
+    return replay(new_files, placement, rules, None, promote=promote,
+                  keep={k: v for k, v in stamp["digests"].items() if k != "footprints"})
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -732,9 +786,12 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("--through", type=int, default=None, help="replay stages <= N only")
     r = sub.add_parser("route", help="search stage N, write its route file, then build")
     r.add_argument("stage", type=int)
+    k = sub.add_parser("relock", help="after a value change: same copper, new placement hash")
+    k.add_argument("old", type=Path, help="a copy of the placed board from before the change")
     a = ap.parse_args(argv)
     try:
-        return build(a.through) if a.cmd == "build" else route(a.stage)
+        return (build(a.through) if a.cmd == "build" else relock(a.old) if a.cmd == "relock"
+                else route(a.stage))
     except Refused as e:
         print(f"REFUSED: {e}", flush=True)
         return 1
