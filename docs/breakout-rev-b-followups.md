@@ -18,11 +18,30 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
    - From the hub's final review (relayed by wl-xcon, 2026-12-23; link format v1.2 unchanged): a lasting `0x8000` in
      slow-word sub-slots 11 and 12 means "hub threshold not confirmed". Report it as that, never as a default: light onsets
      may be timed at the wrong level. If the hub's converter stops, the button stays measured; its channels and the lever do not.
+   - **Link versions** (agreed with wl-xmultitap, 2026-12-25; its design 8.8): accept major 1 with a minor of 2 or more, refuse
+     `0x01` and every other major. **A refused version, and the time before the first sub-slot 0, read "not measured" everywhere:**
+     outputs at -5.0 V, the link's bits marked too, with the reason and the version byte reported. A number read by the wrong rule is
+     worse than none. The golden cases of v1.2 and v1.3 are the decoder's tests.
+   - v1.3 (air temperature and humidity, door, the hub's slow bus; sub-slots 18 and 29 to 35) needs nothing from the decoder. It was in
+     review on 2026-12-25; build on it only from its merge commit.
+   - All 64 raw slow words go to wl-xcon, each with its frame count and age, and the link's state, by a read-only Booth route. The
+     box does not interpret them (wl-xcon asked for this and the status shape by 2027-01-31).
+   - **Pulse and breath** (the user, 2026-12-25): two outputs more, on `U116` C and D. The firmware chooses which hub channel drives
+     which output. The hub is to send a new value every 160 us, every 8th frame: draw the line between two values over 160 us, starting
+     on the frame counter, so that the delay is constant. Never a line across a change of source.
+   - **Planned for link v1.4** (on paper at wl-xmultitap; its text comes to us first): channels 9 to 15, each named and scaled by its own
+     slow word (45 to 63), never by its place, and opcode 5 to choose the sources.
+     - Only the box sends opcode 5. wl-xcon gives the choice when a session is opened; the box saves it with the session and refuses a
+       change during one.
+     - After any loss of the link the box compares the words with the session's choice and sends the choice again if they
+       differ. While they differ the channels read "not measured" and the box reports it. Each such event is logged with its time.
+     - At 12.5 MBd the frame has no channels 9 to 15: the box holds those outputs at "not measured" by itself.
+   - Low priority: `SLOW_BUS` (opcode 4), a service command a person sends to look for noise, refused during a session.
    - Pass "not measured" on as it is and never hold the last value. Until the hub's board changes, a booth cable fault can
      look like a button press for 3 to 11 ms. The box itself never rewards a press; wl-xcon was told (2026-12-23).
 2. **The sync box software for rev B.** No design yet.
-   - The Juicer's status line on GPIO19 (PIO UART), logged and passed on. 115200 8N1; a line is 464 bytes at
-     most, for a buffer of 512, at least every 250 ms in a run and every second otherwise. Its first word tells the pump:
+   - The Juicer's status line on GPIO19 (PIO UART), logged and passed on. 115200 8N1; a line is 500 bytes at
+     most, for a buffer of 1024, at least every 250 ms in a run and every second otherwise. Its first word tells the pump:
      `XREWARD` the fast one, `JUICER` the parked slow one (wl-juicer, 2026-12-24).
    - Only the preset `q250` is supported (wl-juicer, 2026-12-24): flag any other preset in the status line's `cfg`.
    - Reward available, read from U78 over I2C, logged and reported to wl-xcon.
@@ -31,8 +50,8 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
    - One status shape for wl-xcon (its XC-747, XC-750 and XC-755). Carry the Juicer's `armed` and `why` in it, not
      only witness-dark and reward-unavailable, which cannot tell the reasons apart. **`why=gate` is no longer a jam**
      (wl-juicer, 2026-12-24): it means PRIME or PURGE only, dark for up to 13.0 s a press (about 14.4 s after
-     the weighing) plus at least 3.4 s. A first missing dose reads `armed=0 why=retry`, and the pump recovers by itself
-     in about 5 s; a second within 100 doses reads `why=stall` and needs a person.
+     the weighing) plus at least 3.4 s. A missing dose reads `armed=0 why=retry warn=miss`, and the pump gets
+     ready again by itself, after 5, 10, 20, 40 and then 60 s. No missing dose needs a person any more; `stall` is gone.
    - Lit is not "idle" any more: the new pump is lit for 22.5 ms between two doses of a run. Idle is 200 ms of steady light
      with nothing outstanding.
    - **The status line's uL are nominal** (`dose=65nom`). Record them as nominal, never as the volume given.
@@ -108,7 +127,16 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
      4. The box is out of use until it is repaired.
      In the model steps 1 to 3 ended every pair that never stopped. Since ruling 199 a press gives at most 8 doses and then stops by itself,
      but a third failure can bring the run back, so the rule stays.
-   - The new pump's new status words (wl-xreward) are left out here until its own review is closed.
+     Added by wl-xreward (2026-12-25): if the pump doesn't go off at its switch, take its battery packs off; and
+     put the cap on its open reward port before switching it on again.
+   - **The new pump's status line** (wl-xreward main 8f733bb, `docs/fast-interface.md` 4 and 6; its review is closed, the pump is on paper):
+     - Longest line 500 bytes, a buffer of 1024 on the box. Pass every word on unchanged, also words the box does not know.
+     - Any `lock` other than 0 needs a person. The locking words are `limit`, `extra`, `stop` and `stuck`.
+     - "Possibly one dose more than counted" goes with `extra`, `moved`, `count`, `clock`, `logic` and `short`, in `why` or `warn`; not with
+       `current` or `phase`.
+     - With `clock` or `logic` the totals may stand still: `up` shows how old they are.
+     - `fill` in `warn`: PRIME and PURGE wait for CLEAR, rewards go on.
+     - A warning is over only when no line has named it for 15 s.
    - **A dial wire shorted to ground** (ruling 197 (f), not accepted): one press gives more doses than the dial shows, up to 8 in
      all, and eight presses in a row gave up to 8 more than they should (simulated). No line shows it. So for each press compare the doses
      witnessed with the number set on the dial, which a person has to enter: the box cannot read the dial. **Decided by the user,
