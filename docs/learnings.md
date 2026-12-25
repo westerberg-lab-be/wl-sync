@@ -999,7 +999,16 @@ each track and via against every pad's shape, and let a case that wants the cont
 board's evidence also held. Assert that the text is there with the fault and absent without it.
 
 **The region copy's filter fell behind again.** Placement checks 10, 14 and 15 now read pad nets, and the judge set aside
-only what checks 2, 4 and 8 find, so every `--nets` run failed PLACEMENT. The list it prints stops at 40 findings, which hid
-one of the three: count all of them before you say what a gate fails on. The filter no longer goes by a finding's words. It gives
-the stripped pads their nets back and runs those checks again: what is then gone was the stripping's, and what is still there, or
-shows only then, is a fault. A check that starts to read pad nets has to be added to `NET_CHECKS` in `judge_layout.py`.
+only what checks 2, 4 and 8 find, so every `--nets` run failed PLACEMENT. The list it printed stopped at 40 findings, which hid
+one of the three: count all of them before you say what a gate fails on. The judge now gives the stripped pads their nets back
+and runs the checks again, and that run is the verdict of every check but 2: what is then gone was the stripping's, and what is
+still there, or shows only then, is a fault.
+
+**Fix the filter for every check, not for the ones that failed.** The first repair covered 10, 14 and 15 alone and called them
+"the checks that read nets". Checks 4, 8, 9, 11 and 12 read them too: 8 still raised false alarms when a ground was listed, and
+8, 11 and 12 said nothing about real faults. A clean copy is one control; a copy with a fault for each check is the other.
+
+**A distance taken over any shared net measures the ground.** P-5 took the nearest pads of a capacitor and its regulator on any
+net they share. Both have a ground pad, so a capacitor turned round, its rail pad 9.57 mm from the pin it serves, passed a
+6.0 mm limit at 5.43 mm, and the control that proved the check quoted the ground pad. Name the pad and the pin. Measured that
+way, one part (`R1`) turned out to be over the limit, and is now a listed exception.

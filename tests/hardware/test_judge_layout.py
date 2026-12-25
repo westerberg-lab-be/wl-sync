@@ -378,6 +378,13 @@ S7 = "zone('NI_GND', 'In1.Cu', 160, 50, 170, 60)"
 X6 = "jx, jy = blank_xy('J5'); track('RWD_BTN', 'F.Cu', [(jx - {0}, jy - 1.56), (jx - {0}, jy + 2.44)])"
 P5 = "track('U3_FB', 'F.Cu', [pad_xy('C13', '1'), pad_xy('U3', '2')], 0.2)"
 P8 = "track('U63_VIN', 'F.Cu', [pad_xy('L1', '2'), pad_xy('U63', '2')], 0.5)"
+# Task 11e fix round 1: C14 turned round and stood off U3's PowerPAD, ground pad towards it (5.4 mm)
+# and rail pad away (9.5 mm from OUT); R2 likewise off U3's GND, pin 4; R1 0.5 mm further west
+AT_GROUND = ("f = b.FindFootprintByReference('C14'); f.SetOrientationDegrees(270.0);"
+             "x, y = pad_xy('U3', '9'); move('C14', x + 2, y - 5.95)")
+R2_AT_GROUND = ("f = b.FindFootprintByReference('R2'); f.SetOrientationDegrees(180.0);"
+                "x, y = pad_xy('U3', '4'); move('R2', x + 6.3, y)")
+R1_AT_OUT = "x, y = fp_xy('R1'); move('R1', x - 0.5, y)"
 # P-5/no-via (R6 fix round 1; task 10 fix round 3, ruling 181 (l): C15, the 100 nF, now has
 # the place over U3's pin 1 and C14, the 10 uF, the place north of it): C15.1 to U3.1,
 # straight on F.Cu; and the same join through two vias west of C15 and a B.Cu leg under it (the
@@ -906,7 +913,21 @@ CASES = {
                   "track('U3_FB', 'F.Cu', [(x, y), (x + 4, y), (x + 4, y + 9)])",
                   "over 1.5x", "NOT CHECKED"),
     "P-5/caps": ("P-5", "input and output capacitors", P5, P5 + ";move('C14', 262.0, 40.0)",
-                 say("C14.2 (262.00,#) to U3.9 (#,#)")),
+                 say("C14.1 (262.00,#) to U3.1 (#,#)")),
+    # task 11e fix round 1 (I-1): the ground pads side by side (5.4 mm, under the limit) and the
+    # rail pad 9.57 mm off: the clause measured the nearest pads on any shared net, and passed
+    "P-5/caps-ground": ("P-5", "input and output capacitors", P5, P5 + "; " + AT_GROUND,
+                        say("C14.1 (#,#) to U3.1 (#,#): 9.# mm")),
+    "P-5/caps-C15": ("P-5", "input and output capacitors", P5, P5 + ";move('C15', 262.0, 40.0)",
+                     say("C15.1 (262.00,#) to U3.1 (#,#)")),
+    "P-5/caps-C21": ("P-5", "input and output capacitors", P5, P5 + ";move('C21', 276.0, 40.0)",
+                     say("C21.1 (276.00,#) to U4.5 (#,#)")),
+    # the same fault among the FB parts: R2's ground pad beside U3's PowerPAD, its FB pad not at
+    # the FB pin; and R1, the one listed exception, past its own 7 mm with its other pad at OUT
+    "P-5/fbnr-ground": ("P-5", "FB and NR/SS parts", P5, P5 + "; " + R2_AT_GROUND,
+                        say("R2.1 (#,#) to U3.2 (#,#): 8.# mm")),
+    "P-5/fbnr-R1": ("P-5", "FB and NR/SS parts", P5, P5 + "; " + R1_AT_OUT,
+                    say("R1.2 (#,#) to U3.2 (#,#): 7.# mm")),
     # rev B (ruling 89): U4 is the ADP7182, its input capacitor C17 at VIN, pin 2
     "P-5/caps-U4": ("P-5", "input and output capacitors", P5, P5 + ";move('C17', 276.0, 40.0)",
                     say("C17.1 (276.00,#) to U4.2 (#,#)")),
@@ -1112,6 +1133,25 @@ def test_negative_control(name, judged):
     assert rc == 1
 
 
+def test_p5_measures_each_part_to_its_named_pin(judged):
+    """Task 11e, I-1: the pairs P-5 measures are the rail or FB pad and the pin the rule names,
+    none of them a ground; every distance is printed; and R1 is the one part past 6.0 mm, said
+    to be an exception, at no more than 7.0."""
+    _, js, stdout = judged[P5]
+    p5 = checks(js)["P-5"]
+    text = " ; ".join(e for c in p5["clauses"] if "within" in c["clause"] for e in c["evidence"])
+    got = re.findall(r"(\w+\.\w+) \([^)]*\) to (\w+\.\w+) \([^)]*\): ([\d.]+) mm", text)
+    assert {(a, b) for a, b, _ in got} == {
+        ("C11.1", "U3.8"), ("C14.1", "U3.1"), ("C15.1", "U3.1"), ("C17.1", "U4.2"),
+        ("C20.1", "U4.5"), ("C21.1", "U4.5"), ("R1.2", "U3.2"), ("R2.1", "U3.2"),
+        ("C13.1", "U3.2"), ("C12.1", "U3.6"), ("R3.2", "U4.4"), ("R4.1", "U4.4"),
+        ("C164.2", "U4.4"), ("R262.1", "U4.5")}, got
+    assert [a for a, _, mm in got if float(mm) > 6.0] == ["R1.2"], got
+    assert "a listed exception, at most 7.0 mm" in text
+    for a, _, _ in got:
+        assert re.search(rf"{re.escape(a)} \([^)]*\) to ", stdout), a
+
+
 def test_a_bad_site_is_said_and_stops_no_other_case(tmp_path):
     """Task 11e: the driver names the pad a planted track or via lands on, though KiCad would
     keep the net it was given (a track that only crosses a pad), and says so when the board has
@@ -1120,15 +1160,15 @@ def test_a_bad_site_is_said_and_stops_no_other_case(tmp_path):
     x_over = "x, y = pad_xy('C30', '1'); track('U63_VIN', 'F.Cu', [(x - 3, y), (x + 3, y)])"
     via_on = "via('RWD_BTN', *pad_xy('TP7', '1'))"
     full = "spot(60, 60, 'NI')"
-    allowed = "may_touch('TP7.1'); track('RWD_BTN', 'F.Cu', [(x, y) for x, y in " \
-              "[(pad_xy('TP7', '1')[0] + 0.9, pad_xy('TP7', '1')[1] + k) for k in (0, 0.1)]])"
-    boards, failed = plant(tmp_path, [x_over, via_on, full, allowed, TRIVIAL])
+    # H1's hole has no net, so the track keeps its own and only the landing guard can stop it
+    allowed = "may_touch('H1.'); " + H1.format(0.5)
+    refused = H1.format(0.5)
+    boards, failed = plant(tmp_path, [x_over, via_on, full, allowed, refused, TRIVIAL])
     assert "U63_VIN on F.Cu lands on C30.1 (" in failed.pop(x_over)
     assert "RWD_BTN on F.Cu lands on TP7.1 (" in failed.pop(via_on)
     assert "no free spot of 60 x 60 mm, 0.5 mm clear, on F.Cu in NI" in failed.pop(full)
-    # (declared, the landing passes the guard; the net KiCad then gives it still counts)
-    assert "lands on" not in failed.pop(allowed, "")
-    assert not failed and TRIVIAL in boards
+    assert "DGND on F.Cu lands on H1. (" in failed.pop(refused)
+    assert not failed and boards[TRIVIAL].exists() and boards[allowed].exists()
     with pytest.raises(AssertionError, match="lands on C30.1"):
         make_boards(tmp_path, [x_over])
 
@@ -1456,8 +1496,10 @@ def test_region_copy_sets_aside_only_unlisted_groups(stripped, tmp_path):
     """Ruling 140: on a region copy, a part of an ordered group (placement section 8) that
     serves no pin, or a group that finds no link to the pins it drives, because the nets
     joining them were stripped, is set aside, as a stripped pad is. List one of R5's joining
-    nets and one net of U56, and the same board fails PLACEMENT on R5 and on the buffer pairs'
-    link to the optocouplers, and on no other clamp part."""
+    nets and every net the buffer pairs' link to the optocouplers runs on, and the same board
+    fails PLACEMENT on R5 and on the link, and on no other clamp part. (Until task 11e's fix
+    round 1 one net of U56 was enough: the other links are now read with their nets back, and
+    stand, so only the stripped pads of that one net are named, by check 2.)"""
     _, board = stripped
     c = json.loads((REPO / "hardware/breakout/netlist-contract.json").read_text())
     pin_net = {(u, p): n for n, nodes in c["nets"].items() for u, p, *_ in nodes}
@@ -1465,9 +1507,10 @@ def test_region_copy_sets_aside_only_unlisted_groups(stripped, tmp_path):
     join = sorted({n for (u, _p), n in pin_net.items() if u == "R5"}
                   & {n for (u, _p), n in pin_net.items() if u in served})
     assert join, "R5 is no longer joined to U5 to U7 in the contract"
-    u56 = sorted(n for (u, _p), n in pin_net.items() if u == "U56")[0]
-    nets = tmp_path / "one.txt"
-    nets.write_text(join[0] + "\n" + u56 + "\n")
+    ev = cbp.EVENT_LINKS["pair outputs to LED pins"]
+    link = sorted({n for (u, _p), n in pin_net.items() if u in ev["drivers"]}
+                  & {n for (u, _p), n in pin_net.items() if u in ev["served"]})
+    nets = write_nets(tmp_path / "one.txt", [join[0], *link])
     code, out, _ = run_judge(board, "--nets", str(nets), "--reference", str(BOARD),
                              json_out=tmp_path / "one.json")
     pl = {g["id"]: g for g in out["gates"]}["PLACEMENT"]
@@ -1477,79 +1520,118 @@ def test_region_copy_sets_aside_only_unlisted_groups(stripped, tmp_path):
     assert any(e.startswith("8: pair outputs to LED pins: no link found") for e in pl["evidence"]), pl
 
 
-# Task 11e part 2: one real fault of each placement check that reads pad nets, a part moved off:
-# C14 from its owner U3 (check 10), R85 from its op-amp (14), R370 from U123, LIT_RS's other
-# end (15); the finding each must give, and the nets of the pads it is read from
-REGION_MOVES = "move('C14', 262.0, 40.0); move('R85', 300.0, 232.0); move('R370', 20.0, 120.0)"
-REGION_FAULTS = {"10": say("10: C14 (10uF) is # mm from its owner U3, over #"),
+# Task 11e part 2 and fix round 1: one real fault of each placement check that reads pad nets, a
+# part moved off: C14 from its owner U3 (check 10), R85 from its op-amp (14), R370 from U123,
+# LIT_RS's other end (15), C49 and C202 from the other ends of their local nodes (12), U57 onto
+# U56's side of its row, so a straddler pin has no way out (11), R5 and R6 in each other's
+# place, so their nets cross (8)
+REGION_MOVES = ("move('C14', 262.0, 40.0); move('R85', 300.0, 232.0); move('R370', 20.0, 120.0);"
+                "x, y = fp_xy('C49'); move('C49', x + 30, y + 30);"
+                "x, y = fp_xy('C202'); move('C202', x + 30, y + 30);"
+                "x, y = fp_xy('U57'); move('U57', x, y + 3);"
+                "p, q = fp_xy('R5'), fp_xy('R6'); move('R5', *q); move('R6', *p)")
+REGION_FAULTS = {"8": re.compile(r"^8: [^:]*: R5 and R6: "),
+                 "10": say("10: C14 (10uF) is # mm from its owner U3, over #"),
+                 "11": re.compile(r"^11: .*U57"),
+                 "12-C49": re.compile(r"^12: .*C49"),
+                 "12-C202": re.compile(r"^12: .*C202"),
                  "14": say("14: K-19: R85 is # mm from its op-amp's output U32.#, over #"),
                  "15": say("15: LIT_RS, a timing node, spans # mm, over #")}
 REGION_NETS = ("ISO_P12", "INTAN_GND", "A_PD2_NI", "A_PD2_NI_BUF", "LIT_RS")
+GROUNDS = ("AGND", "DGND")
+RESTORED = " [read with the stripped pads' nets restored]"
 # what only the stripping causes, on a copy that lists nothing
 STRIPPED_ONLY = re.compile(r"has no pad off a ground|has no op-amp output on its nets|"
-                           r"has [01] pads on the board|nothing measures its bound")
+                           r"has [01] pads on the board|nothing measures its bound|"
+                           r"serves 0 pins|no link found")
 
 
 @pytest.fixture(scope="module")
 def region_faults(tmp_path_factory):
-    """The PLACEMENT gate on two region copies with REGION_MOVES' faults: "kept", which keeps
-    and lists the faults' nets, and "bare", which lists nothing and keeps no net; and on two
-    with no part moved whose listed nets were stripped all the same: "wrong" lists R85's two,
-    "many" all of REGION_NETS."""
+    """The PLACEMENT gate, with its printed text, on region copies with REGION_MOVES' faults:
+    "kept", which keeps and lists some of the faults' nets, and "bare", which lists nothing and
+    keeps no net; on two with no part moved whose listed nets were stripped all the same:
+    "wrong" lists R85's two, "many" all of REGION_NETS; and on "clean", with no part moved, which
+    keeps and lists the two ground nets every part shares. "full" is what the placement check
+    finds on the whole board with the same parts moved."""
     d = tmp_path_factory.mktemp("region-faults")
     codes = {"kept": f"strip_all(*{REGION_NETS!r}); {REGION_MOVES}",
-             "bare": f"strip_all(); {REGION_MOVES}", "wrong": "strip_all()", "many": "strip_all()"}
+             "bare": f"strip_all(); {REGION_MOVES}", "wrong": "strip_all()", "many": "strip_all()",
+             "clean": f"strip_all(*{GROUNDS!r})"}
     lists = {"kept": REGION_NETS, "bare": ["NO_SUCH_NET"], "many": REGION_NETS,
-             "wrong": ("A_PD2_NI", "A_PD2_NI_BUF")}
-    boards = make_boards(d, list(codes.values()))
+             "wrong": ("A_PD2_NI", "A_PD2_NI_BUF"), "clean": GROUNDS}
+    boards = make_boards(d, [*codes.values(), REGION_MOVES])
     out = {}
     for name, code in codes.items():
         nets = write_nets(d / f"{name}.nets", lists[name])
-        _, js, _ = run_judge(boards[code], "--skip-drc", "--nets", str(nets), "--reference",
-                             str(BOARD), json_out=d / f"{name}.json")
-        out[name] = gates_of(js)["PLACEMENT"]
+        _, js, stdout = run_judge(boards[code], "--skip-drc", "--nets", str(nets), "--reference",
+                                  str(BOARD), json_out=d / f"{name}.json")
+        out[name] = {**gates_of(js)["PLACEMENT"], "stdout": stdout}
+    contract = json.loads(cbp.CONTRACT_PATH.read_text())
+    out["full"], _ = cbp.run_checks(boards[REGION_MOVES].read_text(), contract,
+                                    *_judge_module().rules_texts(contract))
     return out
 
 
 def set_aside_by_nets(evidence) -> int:
-    m = [re.match(r"(\d+) findings of checks 10, 14 and 15 set aside", e) for e in evidence]
+    m = [re.match(r"(\d+) findings of the other checks set aside", e) for e in evidence]
     return sum(int(x.group(1)) for x in m if x)
 
 
+def findings(evidence) -> list[str]:
+    return sorted(e.replace(RESTORED, "") for e in evidence if re.match(r"\d+: ", e))
+
+
 @pytest.mark.parametrize("check", sorted(REGION_FAULTS))
-def test_region_copy_keeps_a_real_fault_of_its_own_nets(region_faults, check):
-    """A real fault among pads that keep their nets fails PLACEMENT and is printed, beside the
-    hundreds of findings that only the stripping causes, none of which is printed."""
-    pl = region_faults["kept"]
-    assert pl["status"] == "FAIL"
-    hit = [e for e in pl["evidence"] if REGION_FAULTS[check].match(e)]
-    assert len(hit) == 1 and "restored" not in hit[0], pl
-    assert not [e for e in pl["evidence"] if STRIPPED_ONLY.search(e)], pl
+def test_region_copy_shows_a_real_fault(region_faults, check):
+    """A real fault that the full board has is printed on a region copy too, whether the pads
+    it is read from kept their nets or were stripped: on the bare copy the copy itself reads
+    only "no net" there, and the finding is marked."""
+    assert [e for e in region_faults["full"] if REGION_FAULTS[check].match(e)]
+    for copy in ("kept", "bare"):
+        pl = region_faults[copy]
+        assert pl["status"] == "FAIL"
+        hit = [e for e in pl["evidence"] if REGION_FAULTS[check].match(e)]
+        assert hit, (copy, pl["evidence"])
+        assert copy == "kept" or all(e.endswith(RESTORED) for e in hit), hit
+
+
+@pytest.mark.parametrize("copy", ["kept", "bare"])
+def test_region_copy_finds_what_the_full_board_has(region_faults, copy):
+    """No more and no less than the full board, beside the hundreds of findings that only the
+    stripping causes, which are counted and not printed."""
+    pl = region_faults[copy]
+    assert findings(pl["evidence"]) == sorted(region_faults["full"])
     assert set_aside_by_nets(pl["evidence"]) > 200, pl
 
 
-@pytest.mark.parametrize("check", sorted(REGION_FAULTS))
-def test_region_copy_does_not_hide_a_fault_behind_a_stripped_pad(region_faults, check):
-    """The same faults on a copy that stripped their pads: the copy itself reads only "no net"
-    there, and the fault, which the full board has too, is printed and marked."""
-    pl = region_faults["bare"]
-    assert pl["status"] == "FAIL"
-    hit = [e for e in pl["evidence"] if REGION_FAULTS[check].match(e)]
-    assert len(hit) == 1 and hit[0].endswith("[read with the stripped pads' nets restored]"), pl
-    assert not [e for e in pl["evidence"] if STRIPPED_ONLY.search(e)], pl
+def test_a_clean_region_copy_that_lists_the_grounds_passes(region_faults):
+    """Fix round 1 (I-2): AGND and DGND join nearly every part, so the old filter took any part
+    that served no pin for a fault of the listed nets."""
+    pl = region_faults["clean"]
+    assert pl["status"] == "PASS" and not findings(pl["evidence"]), pl
 
 
 def test_region_copy_sets_aside_no_pad_of_a_listed_net(region_faults):
-    """A listed net's pads should have kept their nets: where they did not, what checks 10, 14
-    and 15 find is the copy's fault, and stands."""
+    """A listed net's pads should have kept their nets: where they did not, what the checks
+    find is the copy's fault, and stands."""
     pl = region_faults["wrong"]
     assert pl["status"] == "FAIL"
     assert "14: K-19: R85 has no op-amp output on its nets" in pl["evidence"], pl
     assert not [e for e in pl["evidence"] if STRIPPED_ONLY.search(e) and "R85" not in e], pl
-    # past 40 findings that count, the gate says how many there are
-    many = region_faults["many"]
-    said = [re.match(r"(\d+) findings in all, the first 40 printed$", e) for e in many["evidence"]]
-    assert many["status"] == "FAIL" and [m for m in said if m and int(m.group(1)) > 40], many
+
+
+def test_the_screen_says_when_it_leaves_findings_out(region_faults):
+    """Fix round 1 (M-2): the counts come first, so they are among the lines a screen shows,
+    and the last line says how many more the JSON holds, which has every one."""
+    pl = region_faults["many"]
+    n = len(findings(pl["evidence"]))
+    assert pl["status"] == "FAIL" and n > 40
+    assert pl["evidence"][0] == f"{n} findings count, all of them in the JSON"
+    assert all("set aside" in e for e in pl["evidence"][1:3]), pl["evidence"][:4]
+    for e in pl["evidence"][:12]:
+        assert f"      {e}\n" in pl["stdout"], e
+    assert f"      ... {len(pl['evidence']) - 12} more lines in the JSON\n" in pl["stdout"]
 
 
 def test_unnamed_not_checked_counts(stripped):

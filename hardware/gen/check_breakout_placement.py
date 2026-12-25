@@ -94,6 +94,7 @@ CONTRACT_PATH = REPO / "hardware" / "breakout" / "netlist-contract.json"
 PRO_PATH = REPO / "hardware" / "breakout" / "breakout.kicad_pro"
 # Each capacitor's owner, as the generator placed it (gen_breakout_pcb.decoupler_owners), for
 # check 10; the generator writes it beside the board it builds, and this is the committed one
+# TODO task 5k: the map gives C120 to U54, but it is U55's (G-12), 10.82 mm off (task 11e, N-1)
 OWNERS_PATH = REPO / "hardware" / "breakout" / "decoupler-owners.json"
 DRU_PATH = REPO / "hardware" / "breakout" / "breakout.kicad_dru"
 

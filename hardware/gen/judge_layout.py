@@ -253,11 +253,13 @@ READINGS = {
            "net's pour on any inner layer must be on that layer, so L2 is the board's one "
            "ground plane, and no net at all is poured on L3 or L4, the signal layers between "
            "the planes (outer-layer areas such as P-6's and P-12's are allowed); every plane-net fill lies inside its domain's REGIONS rectangles",
-    "P-5": "\"at the pins\": the nearest same-net pads of each of C11/C14 (U3), C17/C20 (U4) "
-           "and of the FB and NR/SS parts within 6 mm of the LDO's pin (the placement has "
-           "5.25 mm at most). Rev B (ruling 89): U4 is the ADP7182 (VIN pin 2, VOUT pin 5), "
-           "whose FB and NR parts are its ADJ divider R3/R4 and its noise-reduction pair "
-           "R262/C164; rev B's placement has 4.68 mm at most",
+    "P-5": "\"at the pins\": pad centre to pin centre, each part's pad on the named pin's net, "
+           "never its ground pad, within 6 mm. C11 to U3.8 (IN), C14 and C15 to U3.1 (OUT), C17 "
+           "to U4.2 (VIN), C20 and C21 to U4.5 (VOUT); R1, R2 and C13 to U3.2 (FB), C12 to U3.6 "
+           "(NR/SS), R3, R4 and C164 to U4.4 (ADJ). Rev B's U4 is the ADP7182 (ruling 89), which "
+           "has no NR pin: R262, the output end of its noise-reduction pair, is measured to "
+           "U4.5. One listed exception: R1, held to 7 mm, because the FB net's length is what "
+           "matters and the SHORT clause judges it",
     "K-35": "\"a 100 nF bypass sits at each optocoupler supply pin pair\": for each "
             "ACSL-6400's pairs 10/9 and 15/16, its own capacitor on that rail and ground with "
             "each pad within 5 mm of its pin and joined to it (KiCad's own connectivity, by "
@@ -434,12 +436,14 @@ READINGS_EXTENDED_SINCE_RULING.update({
             "found from the contract (+5V to an optocoupler's LED pin), not by their 249 ohm "
             "value",
     "P-5": "extended by rev B's task 7 after the sheet (ruling 89): rev B's U4 is the "
-           "ADP7182, whose pins and FB/NR parts differ from the TPS7A30's the sheet names",
+           "ADP7182, whose pins and FB/NR parts differ from the TPS7A30's the sheet names; and by "
+           "task 11e (2026-12-25): each distance is to the named pin, where the nearest pads on "
+           "any shared net could be the two grounds; C15 and C21 joined, and R1 is an exception",
 })
 # The task that made each extension, for the summary's mark.
 READINGS_EXTENDED_BY = {"G-1": "task R0", "FIXED": "task R0", "K-4": "task R7",
                         "G-10": "rev B task 7", "B-13": "rev B task 7", "B-18": "rev B task 7",
-                        "N-10": "rev B task 7", "P-5": "rev B task 7"}
+                        "N-10": "rev B task 7", "P-5": "rev B task 7 and task 11e"}
 # The six-layer stack (the user's choice of 2026-12-12, ruling 122; task 11m). The accepted
 # sheet's text names the four-layer stack's L3 power plane (In2.Cu); the power planes are on
 # L5 (In4.Cu) now, and L3 and L4 are signal layers. None of these has been put to the user.
@@ -1347,8 +1351,14 @@ N16_EXEMPT_PARTS, N16_EXEMPT_PAD = ("U3",), "9"
 # ruling 89), whose FB divider R3/R4 is on U4_ADJ and noise-reduction pair R262/C164 on U4_NR.
 P5_LDOS = ("U3", "U4")
 P5_FB_NR_NETS = ("U3_FB", "U3_NRSS", "U4_ADJ", "U4_NR")
-P5_FB_NR_PARTS = {"U3": ["R1", "R2", "C13", "C12"], "U4": ["R3", "R4", "R262", "C164"]}
-P5_CAPS = {"U3": ["C11", "C14"], "U4": ["C17", "C20"]}
+# Each FB and NR part with the pin its short trace runs to (FB, ADJ or NR/SS). U4 has no NR pin:
+# R262 and C164 are in series from VOUT to ADJ, so R262 is measured to VOUT, the one pin it joins.
+P5_FB_NR_PINS = [("R1", "U3", "2"), ("R2", "U3", "2"), ("C13", "U3", "2"), ("C12", "U3", "6"),
+                 ("R3", "U4", "4"), ("R4", "U4", "4"), ("C164", "U4", "4"), ("R262", "U4", "5")]
+# P-5's one part allowed past AT_PINS_MM (the controller's ruling, task 11e fix round 1): its
+# limit in mm, and why.
+P5_EXCEPTIONS = {("R1", "U3", "2"): (7.0, "the 6.0 mm is the judge's own reading; what matters is "
+                                     "the FB net's length, which the SHORT clause judges")}
 
 # Rules that bear on routing and that layer 2 does not judge, printed with every run so
 # that "every check PASS or N/A" is not read as "every rule met".
@@ -2829,19 +2839,29 @@ class Judge:
             r.clause(name, FAIL if bad else NOT_CHECKED if open_ else PASS,
                      *(bad or open_ or ok))
 
-    def at_pins(self, r, name, parts, ic):
-        far, ok = [], []
-        for c in parts:
-            cps = [p for p in self.m.pads if p.ref == c and p.net]
-            ips = [p for p in self.m.pads if p.ref == ic and p.net]
-            pairs = [(math.hypot(p.x - q.x, p.y - q.y), p, q) for p in cps for q in ips
-                     if p.net == q.net and not p.net.startswith("unconnected")]
-            if not pairs:
+    def at_pins(self, r, name, triples, ic):
+        """Each (part, `ic`, pin) of `triples`: the part's pad on that pin's net, to that pin.
+        Not the nearest pads on any shared net: both parts have a ground pad, and two grounds
+        side by side hid a capacitor whose rail pad was 9.57 mm off (task 11e, I-1)."""
+        far, ok, listed = [], [], []
+        for c, u, pin in triples:
+            ip = self.m.pad_by.get((u, pin))
+            if u != ic or c not in self.m.fps or ip is None or not ip.net:
                 continue
-            d, p, q = min(pairs, key=lambda t: t[0])
-            (far if d > AT_PINS_MM else ok).append(f"{p!r} to {q!r}: {d:.2f} mm")
-        if far or ok:
-            r.clause(name, self.verdict(far), *(far or ok))
+            cps = [p for p in self.m.pads if p.ref == c and p.net == ip.net]
+            if not cps:
+                far.append(f"{c} has no pad on {ip.net}, {ip!r}'s net")
+                continue
+            d, p = min(((math.hypot(p.x - ip.x, p.y - ip.y), p) for p in cps),
+                       key=lambda t: t[0])
+            limit, why = P5_EXCEPTIONS.get((c, u, pin), (AT_PINS_MM, None))
+            line = f"{p!r} to {ip!r}: {d:.2f} mm"
+            if why and d > AT_PINS_MM:
+                line += f" (a listed exception, at most {limit} mm: {why})"
+            (far if d > limit else listed if why and d > AT_PINS_MM else ok).append(line)
+        if far or ok or listed:
+            # the passing distances on one line, so that the screen shows every one
+            r.clause(name, self.verdict(far), *far, *listed, *(["; ".join(ok)] if ok else []))
 
     def p5_dnc_pins(self):
         """P-5's "pin 7 (DNC) gets no copper": each LDO's pins whose function the contract
@@ -2860,10 +2880,10 @@ class Judge:
         self.short_clause(r, list(P5_FB_NR_NETS), "FB and NR/SS on short traces (SHORT)")
         for ic in P5_LDOS:
             self.at_pins(r, f"input and output capacitors within {AT_PINS_MM} mm of the pins",
-                         P5_CAPS[ic], ic)
+                         self.P5_CAP_PINS, ic)
         for ic in P5_LDOS:
             self.at_pins(r, f"FB and NR/SS parts within {AT_PINS_MM} mm of the pins",
-                         P5_FB_NR_PARTS[ic], ic)
+                         P5_FB_NR_PINS, ic)
         self.p5_no_via(r)
 
     # P-5's input and output capacitors and the LDO pin each joins: (capacitor, LDO, pin).
@@ -4114,72 +4134,50 @@ def drc_gates(board: Path, work: Path, routed=None):
     return [rules, g], drc, counts
 
 
-# The placement checks that read their verdict off the pads' nets, and so find something on
-# every part of a region copy whose pads were stripped (task 11e)
-NET_CHECKS = re.compile(r"^(10|14|15): ")
-
-
 def stripped_findings(text: str, contract: dict, pin_net: dict, nets_filter, fails) -> tuple:
-    """(what checks 10, 14 and 15 find that counts, how many of `fails` are set aside) on a
-    region copy. The checks run again with each pad's contract net given back, but for the
-    listed nets, whose pads should have kept theirs. A finding that is then gone was caused by a
-    stripped pad, and is set aside. One that is still there counts; so does one that shows only
-    then (a part too far from its pin, on a copy where the pin has no net), marked."""
+    """(the findings that count, how many of `fails` are set aside) on a region copy, for every
+    placement check but 2. The checks run again with each pad's contract net given back, but for
+    the listed nets, whose pads should have kept theirs, and that run is the verdict. A finding
+    that is then gone was caused by a stripped pad, and is set aside. One that shows only then (a
+    part too far from its pin, on a copy where the pin has no net) counts, marked. No check is
+    named here, so one that starts to read pad nets needs nothing added."""
     back = {at: net for at, net in pin_net.items() if net not in nets_filter}
     again, _ = cbp.run_checks(text, contract, *rules_texts(contract), nets_back=back)
-    real = [f for f in again if NET_CHECKS.match(f)]
-    seen = {f for f in fails if NET_CHECKS.match(f)}
+    real = [f for f in again if not f.startswith("2: ")]
+    seen = {f for f in fails if not f.startswith("2: ")}
     return ([f if f in seen else f + " [read with the stripped pads' nets restored]"
              for f in real], len(seen - set(real)))
+
+
+SCREEN_LINES = 12           # evidence lines printed per gate; the JSON has them all
 
 
 def placement_gate(board: Path, contract: dict, nets_filter) -> Result:
     r = Result("PLACEMENT", "check_breakout_placement.py on the board", 1)
     text = board.read_text()
     fails, report = cbp.run_checks(text, contract, *rules_texts(contract))
-    dropped = 0
+    counts = []             # first in the evidence: a screen shows its first lines only
     if nets_filter is not None:
         pin_net = {(ref, pin): net for net, nodes in contract["nets"].items()
                    for ref, pin, *_ in nodes}
-        keep = []
+        two, dropped = [], 0
         for f in fails:
             # a pad the region copy stripped on purpose: its contract net is not listed
-            m = (re.match(r"^2: (\S+) pad (\S+) is on \['None'\], contract says", f)
-                 or re.match(r"^4: (\w+)\.(\w+)@\([^)]*\) .* is on None ", f))
+            m = re.match(r"^2: (\S+) pad (\S+) is on \['None'\], contract says", f)
             if m and pin_net.get((m.group(1), m.group(2))) not in nets_filter:
                 dropped += 1
-                continue
-            # section 8 (rev B, 1dad658): a part that serves no pin of its group because the
-            # nets that join it to the group were stripped, none of them listed (ruling 140)
-            m8 = re.match(r"^8: [^:]+: (\S+) serves 0 pins of \(([^)]*)\)", f)
-            if m8:
-                served = set(re.findall(r"'([^']+)'", m8.group(2)))
-                own = {n for (ref, _p), n in pin_net.items() if ref == m8.group(1)}
-                join = own & {n for (ref, _p), n in pin_net.items() if ref in served}
-                if join and not join & set(nets_filter):
-                    dropped += 1
-                    continue
-            # and a group whose link to the pins it drives found nothing, when no net of any
-            # part at either end is listed: every net the link could run on was stripped
-            m8 = re.match(r"^8: [^:]+: no link found \((\([^)]*\)) to (\([^)]*\))\)$", f)
-            if m8:
-                ends = set(re.findall(r"'([^']+)'", m8.group(1) + m8.group(2)))
-                nets = {n for (ref, _p), n in pin_net.items() if ref in ends}
-                if nets and not nets & set(nets_filter):
-                    dropped += 1
-                    continue
-            keep.append(f)
-        real, aside = stripped_findings(text, contract, pin_net, nets_filter, keep)
-        fails = [f for f in keep if not NET_CHECKS.match(f)] + real
-    extra = [f"{dropped} findings set aside: pads of unlisted nets that carry no net, "
-             "as a region copy should, and ordered groups that serve no pin, or find no link, "
-             "because only such nets join them (ruling 140)",
-             f"{aside} findings of checks 10, 14 and 15 set aside: each is gone when the "
-             "stripped pads of unlisted nets get their contract nets back (task 11e)"] \
-        if nets_filter is not None else []
-    if nets_filter is not None and len(fails) > 40:
-        extra.insert(0, f"{len(fails)} findings in all, the first 40 printed")
-    r.set(FAIL if fails else PASS, *(fails[:40] or ["PASS"]), *extra,
+            elif f.startswith("2: "):
+                two.append(f)
+        real, aside = stripped_findings(text, contract, pin_net, nets_filter, fails)
+        fails = two + real
+        counts = [f"{dropped} findings of check 2 set aside: pads of unlisted nets that carry no "
+                  "net, as a region copy should",
+                  f"{aside} findings of the other checks set aside: each is gone when the "
+                  "stripped pads of unlisted nets get their contract nets back (ruling 140, "
+                  "task 11e)"]
+    if len(counts) + len(fails) + 1 > SCREEN_LINES:
+        counts.insert(0, f"{len(fails)} findings count, all of them in the JSON")
+    r.set(FAIL if fails else PASS, *counts, *(fails or ["PASS"]),
           f"routed items: {report.get('routed_items')}")
     return r
 
@@ -4660,8 +4658,10 @@ def main(argv=None) -> int:
         P("LAYER 1  GATES")
         for g in gates:
             P(f"  [{g.status:^11}] {g.id}: {g.title}")
-            for e in g.evidence[:12]:
+            for e in g.evidence[:SCREEN_LINES]:
                 P(f"      {e}")
+            if len(g.evidence) > SCREEN_LINES:
+                P(f"      ... {len(g.evidence) - SCREEN_LINES} more lines in the JSON")
         P("LAYER 2  RULES NO TOOL CHECKS ([judge's reading] where the rule leaves a number "
           f"open; {READINGS_RULING}); each check's class in parentheses")
         for r in j.results:
