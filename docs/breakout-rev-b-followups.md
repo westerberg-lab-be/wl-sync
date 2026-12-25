@@ -21,27 +21,44 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
    - Pass "not measured" on as it is and never hold the last value. Until the hub's board changes, a booth cable fault can
      look like a button press for 3 to 11 ms. The box itself never rewards a press; wl-xcon was told (2026-12-23).
 2. **The sync box software for rev B.** No design yet.
-   - The Juicer's status line on GPIO19 (PIO UART), logged and passed on.
+   - The Juicer's status line on GPIO19 (PIO UART), logged and passed on. 115200 8N1; a line is 464 bytes at
+     most, for a buffer of 512, at least every 250 ms in a run and every second otherwise. Its first word tells the pump:
+     `XREWARD` the fast one, `JUICER` the parked slow one (wl-juicer, 2026-12-24).
+   - Only the preset `q250` is supported (wl-juicer, 2026-12-24): flag any other preset in the status line's `cfg`.
    - Reward available, read from U78 over I2C, logged and reported to wl-xcon.
-   - The stall warning: witness dark for `T_fault` while armed, and every unexpected disarm with its reason.
+   - The stall warning: witness dark for `T_fault` while armed, and every unexpected disarm with its reason. `T_fault` is a
+     fixed 500 ms (wl-juicer, 2026-12-24): it is no longer announced on the witness light, which carries no message now.
    - One status shape for wl-xcon (its XC-747, XC-750 and XC-755). Carry the Juicer's `armed` and `why` in it, not
-     only witness-dark and reward-unavailable: a pump jam reads `armed=0 why=gate`, which witness-dark alone misses.
-   - `rwd_dlvr` high for longer than any command or button pulse: an alarm of its own. A failed one-shot part could hold
-     it high, and every later command would then merge into it and give no dose (the reward design's review, 2026-12-23).
+     only witness-dark and reward-unavailable, which cannot tell the reasons apart. **`why=gate` is no longer a jam**
+     (wl-juicer, 2026-12-24): it means PRIME or PURGE only, dark for up to 13.0 s a press (about 14.4 s after
+     the weighing) plus at least 3.4 s. A first missing dose reads `armed=0 why=retry`, and the pump recovers by itself
+     in about 5 s; a second within 100 doses reads `why=stall` and needs a person.
+   - Lit is not "idle" any more: the new pump is lit for 22.5 ms between two doses of a run. Idle is 200 ms of steady light
+     with nothing outstanding.
+   - **The status line's uL are nominal** (`dose=65nom`). Record them as nominal, never as the volume given.
+   - `RWD_CMD` (GPIO22) high for over 100 ms: reported on its own, apart from the next alarm (asked by wl-xcon, 2026-12-24;
+     its commands are 12.5 ms). The Juicer gives one dose for such a line, then stops until it has been low for 1 s.
+   - `rwd_dlvr` high for longer than any command or button pulse (13.3 ms at most, ruling 197): an alarm of its own. A failed
+     one-shot part could hold it high, and every later command would then merge into it and give no dose (the reward design's
+     review, 2026-12-23).
    - After reward power returns, send no command for at least 1 ms: the lockout releases just after
      `RWD_AVAIL` first reads available, and a command in between is blocked.
    - Status line silent for 2500 ms: an alarm of its own, since the stall warning needs `armed=1` to count.
    - **Compare rewards commanded with doses witnessed, and flag every difference,** extra or missing. A dead reward
      fiber leaves the Juicer lit and `armed=1`, so no other report fires and water is counted that was never given
      (wl-xcon, 2026-12-23).
+     - Compare the Juicer's totals **only when its line says `queued=0`:** `queued` counts the running dose too.
+     - For wl-xcon (2026-12-24): the confirmed count within about 1 s of the last dose; commands and confirmed doses kept
+       apart, and a difference reported as "unknown", never settled by a guess; rewards of up to 255 doses.
      - The board's schematic now prevents two causes of extra doses (the user, 2026-12-23; ruling 192): a lockout, so
        that a rail dip cannot send a command twice, and a manual button that works only while the witness is lit.
        Ruling 193 (the same day) adds a second lockout, a second lit timer, a dark timer and a button that a noisy wire
        cannot press. **The software comparison stays:** the user accepted three residuals by name (193 (f)), and a dead
        guard is silent until the alarm lines are read.
      - **Two checks that only software can make** (wl-juicer, 2026-12-23): a command with no dark on GPIO18 after it, and
-       GPIO18 lit while the Juicer's status says disarmed. The second is the only sign of a witness line stuck low; the
-       Juicer would then save each press, up to 15, and give them all at the re-arm (193 (g)). GPIO18 is not captured yet.
+       GPIO18 lit while the Juicer's status says disarmed. The second is the only sign of a witness line stuck low. The present
+       Juicer would then save each press, up to 15, and give them all at the re-arm (193 (g)); the new pump refuses a
+       press while it is not ready, and keeps none (ruling 197). GPIO18 is not captured yet.
    - **The reward path's four alarm lines** (ruling 193 (h)), in U78's firmware, reported over I2C. Nothing reads them today.
      - Pins 40 to 43 are `MCU_LIT`, `MCU_LIT2`, `MCU_SEQ` and `MCU_LOCK`. **They can be read by ADC only:** they never pass
        0.46 V, so a digital input always reads low. That keeps them inside U78's limit when it is off and +5V is up (0.5 V).
@@ -60,7 +77,7 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
      and comes out one dose short; the comparison must show that.
      A button pulse wholly inside a command does not show on either pin: the manual dose is lost, unseen.
    - What we accepted from wl-juicer's draft (agreed at `02098ba`, 2026-12-23): relay every valid status line, with `ovf` and
-     `seq`, and its arrival time at the CM5 on the clock that stamps `rwd_cmd`; read `T_fault` from the announcement;
+     `seq`, and its arrival time at the CM5 on the clock that stamps `rwd_cmd`; `T_fault` (a fixed 500 ms since 2026-12-24);
      report a command whose witness is still lit 350 ms later; report each cause as its own numbered event, with the
      raw counts and every write-off, since opposite errors cancel in a total. wl-xcon holds any latch.
    - Agreed with wl-xcon (2026-12-23): it latches the pause and holds the staff acknowledgement; none comes back to
@@ -68,6 +85,9 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
      changes when the box's recorder restarts (the log header's `process_uuid` may serve).
    - Still to set with wl-xcon and wl-juicer: how often the box reports, what gap means lost, the message format.
    - Give wl-xcon the witnessed dose count, and the Juicer's `cfg=<N>rev` field unchanged.
+   - **OPEN, for the user:** who copies the recorder's logs and both clock files ("Lab time on the box", below) off the box.
+     Nothing does today. wl-xpreproc needs every file that overlaps a session listed in the sync box's DONE file, the clock
+     files under a name that is not one of our logs'.
    - Whether the box is recording, answerable at session close (wl-xcon's XC-740), in place of a person's tick.
    - Fix `wl_sync/rp1/harness.py` `SPARE_PINS` **before any rev B board is connected**: GPIO18 and GPIO19 are
      driven inputs on rev B, and the harness would drive against them.
@@ -78,8 +98,9 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
 
 ## Owed to other repositories
 
-- **wl-juicer:** its fiber draft is agreed at `02098ba` (2026-12-23, on paper). Still owed: the button timers' real
-  minimum and maximum, and word if the button, dial or lockout design cannot meet what the draft says of them.
+- **wl-juicer:** its fiber draft is agreed at `02098ba` (2026-12-23, on paper). Its new pump's page (2026-12-24, on paper)
+  counts a pulse of 3.1 ms or more, unbroken; the button's is 5.9 to 13.3 ms (ruling 197). Still owed: the button timers'
+  real minimum and maximum, and word if the button, dial or lockout design cannot meet what the draft says of them.
 - **wl-pcbr:** the six-layer exporter fix and the quote-aware `kicad_sch` fix (`c723ac2`).
 - **wl-xtilt (was wl-shook), wl-juicer:** the `kicad_sch` fix, once it is on `origin/main` (`wlo forks --of wl-sync`).
 
@@ -150,7 +171,11 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
   - Measure the three CD4541B timers (U123, U124, U129) and the second lit timer against ruling 193 (d): the CD4541B's
     datasheet gives no tolerance. The step timer must stay under 3.4 s, wl-juicer's hard ceiling: past it, a disarm and
     re-arm could pass as a dose.
-  - Press while the Juicer is disarmed, then re-arm: no dose may come. A witness line stuck low would queue every press.
+  - Press while the Juicer is disarmed, then re-arm: no dose may come. With the present Juicer, a witness line stuck low would
+    queue every press.
+  - **Measure the button's pulse at `RWD_DLVR` on the first board, before the pump is connected:** 5.9 to 13.3 ms
+    (ruling 197). `R191`, 953k, is near the 74HCT123's 1000k limit, so leakage at that pin counts for more than before; under
+    4 ms the new pump could miss doses.
   - Press at 4, disarm during the first dose, re-arm: at most one dose may follow. A dead step timer and a dead dark timer together give more.
   - Check each of the two dose limits alone, at its test point: `TP25` (`SEQ_DONE`) and `TP26` (`BGT_LEFT`).
   - **Before the order:** confirm `C295`'s solder profile, land and height against the maker's drawing (KYOCERA AVX,
@@ -185,6 +210,14 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
   - The system clock against the network port's clock, at least once a second, raw readings, in its own process:
     wl-time's `wl-clock` does this, in its own file (settled 2026-12-23). Both files' shapes are agreed with wl-time and
     wl-xpreproc before anyone builds. Compare barcode jitter and edge delay with and without it.
+  - wl-time's file is settled (its `docs/wl-clock-port.md`, schema 1, 2026-12-24): 1 to 3 readings a second from .90 of it,
+    each `raw_before`, `sys_before`, `phc`, `sys_after`, `raw_after`, all written. The two files are joined on
+    `CLOCK_MONOTONIC_RAW`, and both carry the `boot_id`. They go in `clock/port` and `clock/tick` under the output folder, by
+    UTC date.
+  - **We owe wl-time our tick file's exact shape before we build it.**
+  - The jitter comparison on the bench: without it, and with 1 and 3 readings a second, with the `pmc` query it starts every
+    5 s at no fixed phase, and with its restarts. It stops under 1 GiB free or after 10 s without the port's clock, and its
+    service starts it again.
   - The PIO rate is measured against the box's NTP clock. While the lab clock catches up after an outage it may run 1 ppm
     off, all of our target; leave those hours out.
   - Its tests on our box come after the recorder's bench day.

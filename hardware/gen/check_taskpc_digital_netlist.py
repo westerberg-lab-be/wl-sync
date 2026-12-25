@@ -1441,7 +1441,7 @@ def self_test(
     ):
         msg = _assert_fails(_moved(ref, pin, to), good_values, f"{ref} pin {pin}: expected on", why)
         results.append(f"{ref} pin {pin} moved to {to} ({why}): caught -- {msg}")
-    for ref, bad_value in (("U69", "74HC123"), ("R191", "100k"), ("C149", "1uF"), ("R371", "15.4k"), ("C295", "1uF")):
+    for ref, bad_value in (("U69", "74HC123"), ("R191", "442k"), ("C149", "1uF"), ("R371", "15.4k"), ("C295", "1uF")):
         msg = _assert_fails(good_nets, dict(good_values) | {ref: bad_value}, f"{ref}: expected Value", f"{ref} value drift")
         results.append(f"{ref} value drift ({good_values[ref]} -> {bad_value}): caught -- {msg}")
     msg = _assert_fails(good_nets, dict(good_values) | {"R238": "442k"}, "R238 is retired", "R238 fitted again")

@@ -8677,7 +8677,7 @@
 		)
 		(uuid "67cac8a9-a21e-4d84-8f32-ec89a92bd114")
 	)
-	(text "U69A's pulse: 2.7 to 6.2 ms, one at the press, and one at each return of the light but the Nth."
+	(text "U69A's pulse: 5.9 to 13.3 ms, one at the press, and one at each return of the light but the Nth."
 		(exclude_from_sim no)
 		(at 723.9 825.5 0)
 		(effects
@@ -9867,7 +9867,7 @@
 		)
 		(uuid "dd0c5750-468b-4a30-a834-6f3020957b03")
 	)
-	(text "Section A: 442k x 22 nF C0G, 0.45 x R x C: 2.7 to 6.2 ms at the corners."
+	(text "Section A: 953k x 22 nF C0G, 0.45 x R x C: 5.9 to 13.3 ms at the corners."
 		(exclude_from_sim no)
 		(at 289.56 635 0)
 		(effects
@@ -31867,7 +31867,7 @@
 				)
 			)
 		)
-		(property "Value" "442k"
+		(property "Value" "953k"
 			(at 262.382 482.6 0)
 			(show_name no)
 			(do_not_autoplace no)

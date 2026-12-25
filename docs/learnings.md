@@ -936,3 +936,17 @@ node: a noise figure worked out per net from the netlist (`hardware/gen/route/qu
 put it at 2.3 steps, where a hand list of "sensitive" nets had said 1.8. And `numpy`'s complex
 matrix inverse hung for good in a background job on a machine with every core busy, though the
 same call took milliseconds in the foreground; small systems are now solved in plain Python.
+
+## A changed part value is a changed placement (rev B three-sided, task 5i, 2026-12-24)
+
+The placed board holds each part's value as text, so 442k to 953k on one resistor changed the hash that every route file is
+locked to, and `build` told us to route all eight stages again. No pad had moved. `route_breakout.py relock OLD_PLACED` now
+proves that (the two placed boards may differ only in Value text) and replays the same copper. **Copy
+`build/route/placed/breakout.kicad_pcb` before you change a value:** any `build` overwrites it, and `relock` needs it.
+
+**Regenerating a sheet can rewrite all of it.** The generator gives new uuids and another order, a diff of 18,000 lines for
+three. For a text change, edit the committed sheet and check it equals the generated one with uuids and order left out.
+
+**A pulse limit belongs to both ends.** Our button's pulse was sized against the old pump's 1 ms; the new one needs 3 ms, and
+about one press in four would have come up short, with no error. When the other side of an interface is redesigned, run
+its new figures against ours before either is ordered.

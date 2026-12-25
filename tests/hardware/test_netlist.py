@@ -4387,7 +4387,8 @@ REVB3_LED_RESISTORS = {f"R{n}" for n in range(122, 169, 2)} | {"R173", "R179"}
 REVB3_PD_SALLEN_KEY = {"R39", "R41", "C49", "C51"}
 # Task 5g (ruling 192): the button's pull-up 10k -> 49.9k and the one-shot's capacitor 1uF -> 22nF C0G.
 # (R339, 100k -> 80.6k, is newer than the frozen map.) Task 5h (ruling 193): R24 a 30.9k pull-down, J4 the changeover button.
-REVB3_CHANGED = ({"R24", "C149", "J4"} | {"R47", "R48", "R49", "R50", "R51", "R221", "R222", "R265", "J5", "J17"} | REVB3_LED_RESISTORS
+# Task 5i (ruling 197): the one-shot's resistor R191 442k -> 953k.
+REVB3_CHANGED = ({"R24", "C149", "R191", "J4"} | {"R47", "R48", "R49", "R50", "R51", "R221", "R222", "R265", "J5", "J17"} | REVB3_LED_RESISTORS
                  | REVB3_PD_SALLEN_KEY)
 
 

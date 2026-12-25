@@ -65,7 +65,7 @@
 "R170","0","Resistor_SMD:R_0603_1608Metric","","",""
 "R179","274","Resistor_SMD:R_0603_1608Metric","","",""
 "R122,R124,R126,R128,R130,R132,R134,R136,R138,R140,R142,R144,R146,R148,R150,R152,R154,R156,R158,R160,R162,R164,R166,R168,R173,R183,R185","301","Resistor_SMD:R_0603_1608Metric","","",""
-"R191","442k","Resistor_SMD:R_0603_1608Metric","","",""
+"R191","953k","Resistor_SMD:R_0603_1608Metric","ERJ-3EKF9533V","Panasonic","1"
 "R194,R260,R261","680","Resistor_SMD:R_0603_1608Metric","","",""
 "R195","390","Resistor_SMD:R_0603_1608Metric","","",""
 "R198-R202,R279","47","Resistor_SMD:R_0603_1608Metric","","",""

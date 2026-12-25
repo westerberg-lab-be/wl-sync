@@ -1,4 +1,4 @@
-"""The reward path's design (rev B three-sided Tasks 5g and 5h, rulings 192 and 193): requirements A1-A6, B1-B6 and
+"""The reward path's design (rev B three-sided Tasks 5g, 5h and 5i, rulings 192, 193 and 197): requirements A1-A6, B1-B6 and
 C1-C7 of task-5g-brief.md, and 5h's four protections, against a behavioural model of the board's netlist
 (hardware/gen/reward_path_model.py, whose docstring gives each part's trigger rules), and that netlist against the committed contract.
 
@@ -9,6 +9,9 @@ its range, at an end as often as in the middle.
 Two circuits: rpm.CIRCUIT is the board, with 5h's parts, and what a check gets when it is given none. rpm.CIRCUIT_5G is
 the board before them (c694e47). 5g's controls are cut from that one, because in
 5h's the second timer, latch and lockout hide a single cut; and it is itself the control of 5h's own tests.
+
+Two pumps: rpm.Juicer, the present box's, which every check gets when it is given none, and rpm.FastJuicer, wl-juicer's
+new one (Task 5i, the last section, and the sweep "fast").
 """
 from __future__ import annotations
 
@@ -36,6 +39,8 @@ DARK_4_TURNS_MS = 1188.0            # the brief, C3
 REARM_HELD_LIT_MS = 319.7           # wl-juicer draft 6: a re-arm with doses held, stalled
 FRAME_DARK_MS = 3400.0              # the brief, C3
 JUICER_MIN_LIT_MS, JUICER_MIN_DARK_MS = 1.0, 5.0
+FAST = rpm.FastJuicer
+OLD_R191 = rpm.VALUES | {"R191": (442e3, 0.01)}         # the board's until Task 5i: the control of the 3 ms rule
 
 # A plain gate: the one-shot's B is the button AND the witness (requirement A2's control).
 PLAIN_GATE = rpm.rewire(rpm.TODAY, {("U69", "2"): "GATED", ("U10", "6"): "RWD_WIT_CLAMP", ("U10", "14"): "RWD_WIT_DARK",
@@ -112,7 +117,7 @@ def test_timers():
         c = _check_timers(circuit, rpm.values_for(circuit))
         assert [round(x) for x in c["lit"]] == [362, 552]
         assert [round(x) for x in c["step"]] == [1940, 2957]
-        assert [round(x, 1) for x in c["pulse"]] == [2.7, 6.2]
+        assert [round(x, 1) for x in c["pulse"]] == ([2.7, 6.2] if circuit is OLD else [5.9, 13.3])
     assert [round(x) for x in c["lit2"]] == [204, 548] and [round(x) for x in c["dark"]] == [1940, 2957]
 
 
@@ -413,15 +418,16 @@ def _lost(res: dict) -> dict:
 
 @pytest.fixture(scope="module")
 def sweeps() -> dict:
-    return {name: {rpf.label(f, rpf.circuits()[name]): out for f, out in rpf.sweep(name).items()}
-            for name in ("5h", "5g", "one")}
+    """The present pump on the board and on its two controls, and "fast": the new pump on the board."""
+    return {key: {rpf.label(f, rpf.circuits()[name]): out for f, out in rpf.sweep(name, pump).items()}
+            for key, name, pump in (("5h", "5h", rpm.Juicer), ("5g", "5g", rpm.Juicer), ("one", "one", rpm.Juicer), ("fast", "5h", FAST))}
 
 
-def _check_single_faults(res) -> None:
+def _check_single_faults(res, accepted=ACCEPTED) -> None:
     """Never more than N from one press, none unasked, none after a disarm, none for a press made while
     disarmed, none that waited for the next task command."""
     over = {n: rpf.excess(out) for n, out in res.items()}
-    bad = [f"{n}: over {x}" for n, x in over.items() if x[0] and n not in ACCEPTED]
+    bad = [f"{n}: over {x}" for n, x in over.items() if x[0] and n not in accepted]
     bad += [f"{n}: late {rpf.late(out)}" for n, out in res.items() if rpf.late(out)]
     bad += [f"{n}: stale {rpf.stale(out)}" for n, out in res.items() if rpf.stale(out)]
     assert not bad, f"{len(bad)} faults: " + "; ".join(bad)
@@ -1514,6 +1520,8 @@ def test_board_is_the_model_fires_on_a_value():
     nets, values = _contract()
     with pytest.raises(AssertionError, match=r"C149: the model has 2\.2e-08, the board 1uF"):
         _check_board_is_the_model(nets, values | {"C149": "1uF"}, rpm.CIRCUIT, rpm.VALUES)
+    with pytest.raises(AssertionError, match=r"R191: the model has 953000, the board 442k"):
+        _check_board_is_the_model(nets, values | {"R191": "442k"}, rpm.CIRCUIT, rpm.VALUES)
     with pytest.raises(AssertionError, match=r"R378: the model has 10000, the board 20\.0k"):
         _check_board_is_the_model(nets, values, rpm.CIRCUIT, rpm.VALUES | {"R378": (10e3, 0.01)})
     with pytest.raises(AssertionError, match=r"U121: the model simulates SN74HC193, the board has SN74HC192DR"):
@@ -1573,7 +1581,7 @@ def test_sheet_notes_carry_the_models_limits():
 
 @pytest.mark.parametrize("was,now,match", [
     (r"362 to 552 ms", "33 to 49 ms", "THE LIT TIMER"), (r"1\.94 to 2\.96 s", "0.2 s or so", "THE STEP TIMER"),
-    (r"204 to 548 ms", "183 to 532 ms", "THE SECOND LIT"), (r"2\.7 to 6\.2 ms", "199 ms", "U69A"),
+    (r"204 to 548 ms", "183 to 532 ms", "THE SECOND LIT"), (r"5\.9 to 13\.3 ms", "199 ms", "U69A"),
     (r"a few microseconds", "5 us or so", "were typed"), (r"THE DIAL", "THE DIAL (1 ms)", "were typed"),
     (r"THE LOCKOUT:", "THE LOCKOUT, 0.5 s:", "were typed"),
     (r"same or FEWER", "same or MORE", "FEWER"), (r"THE DIAL", "THE DIAL (5 to 6 ms)", "none of the model's")])
@@ -1643,3 +1651,191 @@ def test_wiring_texts_fire_on_moved_holes():
              for n, nl in nets.items()}
     with pytest.raises(AssertionError, match="puts NO in hole 1, which is on DGND"):
         _check_wiring_texts({k: p.read_text() for k, p in WIRING_TEXTS.items()}, moved)
+
+
+# ---------------------------------------------------------------------------
+# Task 5i (ruling 197): wl-juicer's new pump, which counts a pulse only from 3.1 ms on
+# ---------------------------------------------------------------------------
+def _healthy_presses(values, seeds=range(40), pump=FAST) -> tuple[int, int, int]:
+    """(presses, those that gave too few doses, those that gave too many), one healthy press at each dial position."""
+    out = [(n, len(r.j.given), len(r.j.doses)) for n, seed in itertools.product(range(1, 9), seeds)
+           for r in [rpm.Rig(values=values, seed=seed, doses=n, pump=pump)] for _ in [(r.tap(), r.run(1300 * n + 6000))]]
+    return len(out), sum(given < n for n, given, _ in out), sum(doses > n for n, _, doses in out)
+
+
+def test_every_pulse_is_counted():
+    assert rpm.corners()["pulse"][0] > 1.5 * FAST.FILTER_MS[1] * MS
+    assert _healthy_presses(rpm.VALUES) == (320, 0, 0)
+
+
+def test_every_pulse_is_counted_fires_on_442k():
+    """The board before Task 5i: 2.7 ms at its shortest, so the new pump misses doses; the present one does not."""
+    assert rpm.corners(values=OLD_R191)["pulse"][0] < FAST.FILTER_MS[0] * MS
+    n, few, many = _healthy_presses(OLD_R191)
+    assert few > n // 10 and many == 0
+    r = [rpm.Rig(values=OLD_R191, seed=seed, doses=1) for seed in range(40)]
+    assert all((x.tap(), x.run(3000), len(x.j.doses))[2] == 1 for x in r)
+
+
+def test_r191_is_inside_the_one_shots_limit(params):
+    """Nexperia Table 7: REXT 2 to 1000 kohm at 5 V. At the top of the range the timing current is small, so an input leakage
+    of 1 uA is added to the corners. It is the worst case checked, not a limit of the datasheet's for this pin [engineering judgment]:
+    the pulse still counts, and still ends long before the light can come back (36 ms)."""
+    ohms, tol = rpm.VALUES["R191"]
+    assert ohms * (1 + tol) < 1000e3
+    farads, ctol = rpm.VALUES["C149"]
+    k_lo, k_hi = params["sentinel_gate"]["k_bounds"]
+
+    def width(k, amps, r, c):
+        v = 5.0 + amps * r                                  # where the leak lets the capacitor go
+        return r * c * math.log(v / (v - 5.0 * (1 - math.exp(-k)))) * 1e3
+    lo = width(k_lo, 1e-6, ohms * (1 - tol), farads * (1 - ctol))
+    hi = width(k_hi, -1e-6, ohms * (1 + tol), farads * (1 + ctol))
+    assert FAST.FILTER_MS[1] < 4.8 < lo < 5.0 and 18 < hi < 18.5 < FAST.DARK["middle"][0]
+
+
+def test_no_break_in_a_healthy_pulse():
+    """Bounces, a second press and a release inside the pulse neither cut it nor stretch it: at the light it is one of the
+    one-shot's own length, and the light is dark for longer than the pump's 3 ms before the next."""
+    for seed, n in itertools.product(range(30), (1, 4, 8)):
+        r = rpm.Rig(seed=seed, doses=n, pump=FAST)
+        r.tap(0, 8)
+        r.tap(10, 5)
+        r.run(1300 * n + 4000)
+        lo, hi = rpm.corners()["pulse"]
+        got = r.lights()
+        assert len(got) == n == len(r.j.given)
+        assert all(lo - 1 <= b - a <= hi + 1 for a, b in got), [b - a for a, b in got]
+        assert all(a - b > 10 * FAST.FILTER_MS[1] * MS for (_, b), (a, _) in zip(got, got[1:]))
+
+
+def _fast(**kw) -> rpm.Rig:
+    return rpm.Rig(seed=kw.pop("seed", 3), doses=1, pump=FAST, **kw)
+
+
+def test_fast_pump_counts_as_its_page_says():
+    """2.9 ms never, 3.1 ms always, a break starts the count again, and 3 ms of low before the next."""
+    for seed in range(30):
+        for width, doses in ((2.85, 0), (3.15, 1), (12.5, 1)):
+            r = _fast(seed=seed)
+            r.command(100, width)
+            r.run(1000)
+            assert len(r.j.given) == doses, (seed, width)
+        r = _fast(seed=seed)                                # 2.5 ms, a break, 2.5 ms
+        r.command(100, 2.5)
+        r.command(102.7, 2.5)
+        r.run(1000)
+        assert not r.j.doses
+        for gap, doses in ((2.5, 1), (3.5, 2)):
+            r = _fast(seed=seed)
+            r.command(100)
+            r.command(100 + 12.5 + gap)
+            r.run(1000)
+            assert len(r.j.given) == doses, (seed, gap)
+
+
+def test_fast_pump_held_high_gives_one_dose_and_stops():
+    r = _fast()
+    r.command(100, 3000)
+    r.run(1500)
+    assert len(r.j.doses) == 1 and not r.j.armed and r.j.dark
+    r.run(2550)
+    assert r.j.dark, "lit again less than 1 s after the line went low"
+    r.run(9000)
+    assert r.j.armed and not r.j.dark and len(r.j.doses) == 1
+
+
+def test_fast_pump_keeps_nothing_through_a_stop():
+    r = _fast()
+    for k in range(6):
+        r.command(100 + 20 * k)
+    r.at(230, r.j.disarm)
+    r.command(1000)                                         # refused, not kept
+    r.at(2000, r.j.rearm)
+    r.run(12000)
+    assert r.j.armed and r.j.refused == 1 and len(r.j.doses) <= 3 and all(t < r.t0 + 230 * MS for t in r.j.doses)
+
+
+def test_a_train_of_task_commands():
+    """wl-xcon's 40 doses at 62.5 to 75 ms: every one given, the queue never full, and a rest after each 16."""
+    for seed in range(20):
+        x = rpf.run(BOARD, None, "train", 1, None, seed, pump=FAST)
+        assert x["given"] == rpf.TRAIN and x["extra"] == 0
+    r = _fast()
+    for k in range(40):
+        r.command(500 + 62.5 * k)
+    r.run(6000)
+    dark = [(b - a) / MS for a, b in zip(r.e.edges("RWD_WIT_CLAMP"), r.e.edges("RWD_WIT_CLAMP", 0))]
+    assert len(r.j.given) == 40 and r.j.max_queue < 15 and dark
+
+
+@pytest.mark.parametrize("n", [2, 4, 8])
+def test_a_failed_dose_ends_the_press_and_the_pump_recovers(n):
+    """The second dose of a press fails: the rest of the press is dropped here too, a later command is given, and a second
+    failure within 100 doses locks the pump."""
+    for seed in range(12):
+        r = rpm.Rig(seed=seed, doses=n, pump=FAST, stall_at=2)
+        r.tap()
+        r.command(16000)
+        r.run(20000)
+        assert len(r.button_pulses()) == 2 and len(r.j.doses) == 3 and len(r.j.given) == 2 and not r.j.locked
+        r = rpm.Rig(seed=seed, doses=n, pump=FAST, stall_at=(2, 3))
+        r.tap()
+        r.command(16000)
+        r.command(26000)
+        r.run(30000)
+        assert r.j.locked and len(r.j.doses) == 3 and len(r.j.given) == 1
+
+
+def _counted(lights, unit_us: float) -> int:
+    """How many requests the new pump's filter makes of these light pulses."""
+    n, up, last = 0, False, -rpm.INF
+    for a, b in lights:
+        up = up and a - last < unit_us
+        if not up and b - a >= unit_us:
+            n, up = n + 1, True
+        last = b
+    return n
+
+
+def test_the_fast_collapse_is_no_second_request_to_the_new_pump(params):
+    """The residual of test_collapse_inside_the_filters_delay_is_a_residual: a relight comes, but the light was not dark for
+    3 ms before it. Also with the rail held down for longer than that. The present pump counts it (that test)."""
+    relights = 0
+    for seed, lit_ms, (held, rise) in itertools.product(range(12), (0.08, 3.2, 6.0), ((0.0, 20.0), (60.0, 300.0), (3500.0, 300.0))):
+        r = _dip_rig(None, params, seed, ("+5V", 1.5, 1000.0, held, rise), lit_ms=lit_ms)
+        r.at(FAST.COMMAND_MS - lit_ms, r.en.set_cmd, 0)
+        r.run(16)
+        relights += len(r.lights()) > 1
+        assert _counted(r.lights(), FAST.FILTER_MS[0] * MS) <= 1
+    assert relights
+    assert _counted([(0, 3000), (6000, 9000)], 2900) == 2 and _counted([(0, 3000), (5000, 9000)], 2900) == 1
+
+
+ACCEPTED_FAST = ACCEPTED - WITNESS_LIT
+PULSE_NEVER_ENDS = PULSE_ON | {"U69 all outputs high", "U69 pin 15 net, R191 or C149: pulse never ends"}
+
+
+def test_single_faults_with_the_new_pump(sweeps):
+    """The same residuals as with the present pump but one: with the witness stuck lit, a press while disarmed is refused by
+    the pump, not kept. And a pulse that never ends no longer stops the task's rewards: the pump goes dark after 1 s, the
+    dark ends the sequence, and the line falls."""
+    res = sweeps["fast"]
+    _check_single_faults(res, ACCEPTED_FAST)
+    assert len(res) == len(rpm.faults(BOARD)) and {n for n, out in res.items() if rpf.excess(out)[0]} == ACCEPTED_FAST
+    assert not any(x["extra"] for out in res.values() for (_d, sc, _o), x in out.items() if sc == "disarmed")
+    for name in ACCEPTED_FAST:
+        for (dial, sc, _o), x in res[name].items():
+            presses = {"tasks": 0, "train": 0, "dip": 0, "second": 2, "taps": 1}.get(sc, 1)
+            most = 8 * presses if name in DIAL else dial * max(1, presses) if name in PRESSED else dial * presses + 1
+            assert x["extra"] <= most, f"{name}, dial {dial}, {sc}: {x['extra']}"
+
+    def stopped(key):
+        return set().union(*_lost(sweeps[key]).values())
+    assert stopped("fast") == stopped("5h") - PULSE_NEVER_ENDS and len(stopped("fast")) == 46
+
+
+def test_single_faults_with_the_new_pump_fire(sweeps):
+    """The present pump keeps those presses, so its sweep fails the new pump's list."""
+    with pytest.raises(AssertionError, match="RWD_WIT_CLAMP stuck low: over"):
+        _check_single_faults(sweeps["5h"], ACCEPTED_FAST)

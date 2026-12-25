@@ -75,7 +75,7 @@ CIRCUIT_5G: dict[str, tuple[str, dict[str, str]]] = {
                          "9": "DGND", "10": "RWD_BTN_DEB", "11": "+5V",        # * unit B, spare until now
                          "12": "BGT_LOAD_N", "6": "DGND", "7": "BGT_RCEXT"}),
     "R191": ("R", {"1": "+5V", "2": "U69_RCEXT"}),
-    "C149": ("C", {"1": "U69_RCEXT", "2": "DGND"}),                   # * 22 nF, was 1 uF
+    "C149": ("C", {"1": "U69_RCEXT", "2": "DGND"}),                   # * 22 nF, was 1 uF; R191 953k (5i), was 442k
     "R24": ("R", {"1": "+5V", "2": "RWD_BTN"}),                       # * 49.9k, was 10k
     "C29": ("C", {"1": "RWD_BTN", "2": "DGND"}),
     "C292": ("C", {"1": "RWD_BTN", "2": "DGND"}),                     # new: C29's double, so one may open
@@ -209,6 +209,8 @@ PASSIVES_5G = {
 }
 PASSIVES = PASSIVES_5G | {
     "R24": ("30.9k", 0.01), "R380": ("2.2k", 0.01), "R381": ("2.2k", 0.01), "R382": ("30.9k", 0.01),
+    # Task 5i (ruling 197): 442k until then. wl-juicer's fast pump counts a pulse only from 3.1 ms on
+    "R191": ("953k", 0.01),
     "C293": ("1uF", 0.30), "C297": ("1uF", 0.30),
     "R401": ("1k", 0.01), "R402": ("1k", 0.01),
     "R383": ("10k", 0.01), "R384": ("10k", 0.01), "C294": ("1nF C0G", 0.05),
@@ -1091,7 +1093,10 @@ def filter_shortfall(lights: list[tuple[float, float]]) -> float:
 class Juicer:
     """wl-juicer at d0b9144 (docs/fiber-interface-draft.md 2.3, 3, 4, 6): a queue of 15 filled by the lit
     edge of each command that outlasts its filter, one dose at a time, a witness lit only when armed
-    and idle, disarms that hold the queue, and the configuration frame before every arm."""
+    and idle, disarms that hold the queue, and the configuration frame before every arm. This is the present box's pump;
+    FastJuicer is its successor."""
+
+    COMMAND_MS = 1.0                    # a task's command, as every figure of rulings 192 and 193 was taken
 
     def __init__(self, eng: Engine, corner: Corner, turns: int = 1, *, stall_at: int | None = None,
                  witness_cut=False, reward_cut=False, witness_stuck_lit=False, armed=True):
@@ -1189,6 +1194,139 @@ class Juicer:
             self.e.at(self.t_end, self._end, self.gen)
         else:
             self._start()
+
+
+class FastJuicer(Juicer):
+    """wl-juicer's new pump, from its page for us (2026-12-24, its sixth version; on paper, nothing
+    measured). Its figures, all from that page unless marked:
+    - A request is an unbroken pulse of 2.9 to 3.1 ms, counted from the start again after any break, and the line must have been
+      low for as long before the next can count. (The page says 3 ms for the low; one filter, so one figure is used for both.)
+    - DARK, ms, by the dose's place in a run. The light between two doses of a run is 22.4 to 22.6 ms.
+    - The rest comes after the 16th dose since the motor last stood still for 45 ms, taken as light with no dose.
+    - 15 requests wait at most. One that comes while the pump is not ready is refused, and a stop empties the queue.
+    - Every stop is dark for at least 3.4 s, and until the line has been low for 1 s. The page's usual figure is about 5 s.
+    - A line held high for 1 s stops it. A dose that fails stops it, and it recovers; a second one within 100 doses locks it.
+    Not on the page, [engineering judgment]: the delay from the count to the dark (the present pump's 0.1 to 3 ms), and that a failed
+    dose is noticed once it has been dark for as long as any healthy one, 120 ms (its owner's figure). Not modelled: the limit
+    of 275 doses in 60 s, which only ever takes doses away, and PRIME's own length, which only adds to the dark."""
+
+    COMMAND_MS = 12.5                   # wl-xcon's pulse
+    FILTER_MS = (2.9, 3.1)
+    DARK = {"single": (79, 84), "first": (69, 72), "middle": (36, 39), "last": (46, 51), "late": (46, 84), "rest": (94, 99)}
+    LIT, STILL_MS, RUN, LONGEST_DARK_MS = (22.4, 22.6), 45.0, 16, 120.0
+    STOP_MS, QUIET_MS, HELD_MS, LOCK_WITHIN = (3400.0, 5000.0), 1000.0, 1000.0, 100
+
+    def __init__(self, eng: Engine, corner: Corner, turns: int = 1, **kw):
+        self.filter_us = corner.at("jfilter", *self.FILTER_MS) * MS
+        self.level, self.t_level, self.lgen, self.counted = 0, 0.0, 0, False
+        self.refused, self.given, self.locked, self.run, self.up = 0, [], False, 0, 0.0
+        self.failed_at: int | None = None                   # how many doses had been started at the last failure
+        super().__init__(eng, corner, turns, **kw)
+        self.stalls = {self.stall_at} if isinstance(self.stall_at, int) else set(self.stall_at or ())
+        self.dark_dose_us = self.DARK["single"][0] * MS
+
+    def _draw(self, span) -> float:
+        return self.k.rng.uniform(*span) * MS
+
+    def _light(self, _n, v):
+        if self.rcut:
+            return
+        self.level, self.t_level, self.lgen = v, self.e.t, self.lgen + 1
+        self.e.after(self.filter_us, self._filtered, self.lgen, v)
+        if v:
+            self.t_lit = self.e.t
+            self.e.after(self.HELD_MS * MS, self._held, self.lgen)
+
+    def _filtered(self, g, v):
+        if g != self.lgen or self.counted == bool(v):
+            return
+        self.counted = bool(v)
+        if not v:
+            return
+        if not self.armed or self.queue >= 15:
+            self.refused += 1
+            return
+        self.requests.append(self.e.t)
+        self.request_from.append(self.t_lit)
+        self.queue += 1
+        self.max_queue = max(self.max_queue, self.queue)
+        self._start()
+
+    def _held(self, g):
+        if g == self.lgen and self.armed:
+            self.stop()
+
+    def _start(self):
+        if self.armed and not self.active and self.queue:
+            self.active, self.gen = True, self.gen + 1
+            self.e.after(self.onset, self._dose, self.gen, "first")
+
+    def _dose(self, gen, place):
+        if gen != self.gen:
+            return
+        still = self.e.t - self.up >= self.STILL_MS * MS
+        if place == "first" and not still:                  # asked for just after the light came back
+            place = "rest" if self.run >= self.RUN else "late"
+        self.run = 1 if place == "rest" or still else self.run + 1
+        self.queue -= 1
+        self.doses.append(self.e.t)
+        self._wit(True)
+        if len(self.doses) in self.stalls:
+            self.e.after(self.LONGEST_DARK_MS * MS, self._fail, gen)
+            return
+        self.e.after(self._draw(self.DARK[place]), self._turned, gen, place)
+
+    def _turned(self, gen, place):
+        """The earliest end of this dose: with another waiting the run goes on, else the motor stops first."""
+        if gen != self.gen:
+            return
+        if self.queue or place == "late":
+            return self._light_back(gen, bool(self.queue))
+        lo = {"first": self.DARK["single"], "middle": self.DARK["last"], "rest": (self.DARK["rest"][0], self.LONGEST_DARK_MS)}[place]
+        self.e.after(max(0.0, self._draw(lo) - (self.e.t - self.doses[-1])), self._light_back, gen, False)
+
+    def _light_back(self, gen, on):
+        if gen != self.gen:
+            return
+        self.given.append(self.doses[-1])
+        self.up = self.e.t
+        self._wit(False)
+        if not self.queue:
+            self.active = False
+            return
+        self.gen += 1
+        self.e.after(self._draw(self.LIT), self._dose, self.gen, "rest" if self.run >= self.RUN else "middle" if on else "late")
+
+    def _fail(self, gen):
+        if gen == self.gen:
+            self.locked = self.failed_at is not None and len(self.doses) - self.failed_at <= self.LOCK_WITHIN
+            self.failed_at = len(self.doses)
+            self.stop()
+
+    def stop(self, ready: bool = True):
+        """Every stop: the queue is emptied, and the pump recovers by itself (not after a disarm, and not once locked)."""
+        self.queue, self.active, self.armed, self.gen = 0, False, False, self.gen + 1
+        self._wit(True)
+        if ready:
+            self.rearm()
+
+    def disarm(self, *, prime: bool = True):
+        """ARM_SW, PRIME or PURGE: all alike here."""
+        self.stop(ready=False)
+
+    def rearm(self):
+        self.gen += 1
+        self.e.after(self._draw(self.STOP_MS), self._ready, self.gen)
+
+    def _ready(self, gen):
+        if gen != self.gen or self.locked:
+            return
+        wait = self.QUIET_MS * MS if self.level else self.t_level + self.QUIET_MS * MS - self.e.t
+        if wait > 0.01:
+            self.e.after(wait, self._ready, gen)
+            return
+        self.armed = True
+        self._wit(False)
 
 
 class Enable:
@@ -1320,7 +1458,7 @@ class Rig:
     """The circuit, a Juicer and the enable together, powered up and settled (armed and lit for 1.2 s)."""
 
     def __init__(self, circuit=None, values=None, *, seed=0, pinned=None, default=None, params=None, doses=4,
-                 turns=1, settle_ms=1200.0, fault=None, onset_ms=None, fit="cap", **juicer):
+                 turns=1, settle_ms=1200.0, fault=None, onset_ms=None, fit="cap", pump=Juicer, **juicer):
         self.rng = random.Random(seed)
         k = Corner(self.rng, pinned, default)
         self.e, self.k = Engine(), k
@@ -1333,7 +1471,7 @@ class Rig:
         self.c = Circuit(self.e, circuit, values, k, self.rng, override)
         if "SW2" in circuit:
             self.c.dial(doses)
-        self.j = Juicer(self.e, k, turns, **juicer)
+        self.j = pump(self.e, k, turns, **juicer)
         self.en = Enable(self.e, self.c, params, k, circuit, values) if params else None
         for f in (fault[1:] if fault and fault[0] == "both" else [fault] if fault else ()):
             if self.en and (f[0] == "enable" or f[:2] == ("net", "RWD_EN_N")):      # the short holds U104 and U102.D's tap too
@@ -1394,7 +1532,8 @@ class Rig:
         self.at(at_ms, self.c.press, *([who] if self.c.contacts else []))
         self.at(at_ms + hold_ms, self.c.release, *([who] if self.c.contacts else []))
 
-    def command(self, at_ms: float, width_ms: float = 1.0):
+    def command(self, at_ms: float, width_ms: float | None = None):
+        width_ms = self.j.COMMAND_MS if width_ms is None else width_ms
         self.at(at_ms, self.e.set, "RWD_CMD", 1)
         self.at(at_ms + width_ms, self.e.set, "RWD_CMD", 0)
 

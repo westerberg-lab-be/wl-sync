@@ -146,6 +146,8 @@ Sourcing, checked 2026-08-15:
 - **`C149`, `C220` and `C221`, 22 nF C0G 5 % 50 V, are 0805 since 2026-12-23 (ruling 192 (i)):** no 0603 order code was
   found. TDK `C2012C0G1H223J125AA` (DigiKey 41,669); second source Murata `GRM21B5C1H223JA01L` (25,049). KEMET
   `C0805C223J5GACTU` had 0 in stock.
+- **`R191`, 953k 1 % 0603, since 2026-12-24 (ruling 197; 442k before):** Panasonic `ERJ-3EKF9533V` (DigiKey 51,816);
+  second source Stackpole `RMCF0603FT953K` (16,321). `C149` stays 22 nF: no 47 nF C0G 5 % 50 V part was found in 0805.
 - **`Button_Switch_THT:SW_PUSH-12mm` × 1/board = 5 (J4, recessed panel pushbutton).** Real
   panel/chassis-mount momentary pushbutton footprint class (e.g. APEM/E-Switch 12–16mm IP65
   metal pushbutton families commonly offer a recessed/flush actuator). Not locked to a

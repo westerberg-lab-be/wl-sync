@@ -218,7 +218,8 @@ ONE_OFF_SOURCING = {
 # 97 since Task 5g fix round 3: C149 joins C220/C221, the 22 nF C0G row, locked now (0805, TDK).
 # 110 since Task 5h (ruling 193): C294, C295, C296, D55/D58/D61, R380/R381/R389, R382, R383/R384, R386,
 # R387, R388, R390, U128 and U129, each on its own Task 5h row.
-SOURCED_ROW_COUNT = 110
+# 111 since Task 5i (ruling 197): R191, 953k, has an order code (ERJ-3EKF9533V).
+SOURCED_ROW_COUNT = 111
 
 
 def _sourcing(row: dict[str, str]) -> tuple[str, str, str]:

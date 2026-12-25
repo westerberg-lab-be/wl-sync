@@ -756,9 +756,10 @@ def place_debounce_inverter(sch, x, y, dy, refs):
 def place_reward_oneshot(sch, x, y, dy, r_x, c_x, ic_ref, r_ref, c_ref, cdec_ref, refs):
     """U69, a Nexperia 74HCT123D dual retriggerable monostable (REWARD_ONESHOT_UNITS).
 
-    SECTION A gives each dose of a sequence its pulse: 442k and 22 nF C0G, 0.45 x R x C (its limits:
+    SECTION A gives each dose of a sequence its pulse: 953k and 22 nF C0G, 0.45 x R x C (its limits:
     rpm.corners()["pulse"]). Until Task 5g it was 1 uF and fired by the button; the Juicer acts on the light's
-    rising edge and needs 1 ms (its draft 6), and a short pulse is over before a dose can be interrupted. The
+    rising edge, and a short pulse is over before a dose can be interrupted. Until Task 5i it was 442k: wl-juicer's new
+    pump counts a pulse only from 3.1 ms on (ruling 197). 1000k is the most the 74HCT123 may have (Table 7). The
     first pulse fires as RD-bar (SEQ_RUN) rises at the press. The others fire when SEQ_LIT_DLY rises, one R373,
     C284 delay after the lit timer passes, so that U121 has counted that return and, at the last one, SEQ_DONE
     already holds A high. Since Task 5h A is SEQ_HOLD: SEQ_DONE, or the second lit timer not yet passed (U127C).
@@ -780,8 +781,8 @@ def place_reward_oneshot(sch, x, y, dy, r_x, c_x, ic_ref, r_ref, c_ref, cdec_ref
     for unit, nets in REWARD_ONESHOT_UNITS.items():
         place_nets(sch, "74xx", "74HCT123", ic_ref, "74HCT123D", x, y + (unit - 1) * dy, nets, unit, FOOTPRINT_SOIC16,
                    {"Description": "Dual retriggerable monostable multivibrator with reset"} if unit == 1 else None)
-    two_pin(sch, "Device", "R", "R", "442k", r_x, y, "+5V", "U69_RCEXT", footprint=FOOTPRINT_R, ref=r_ref)
-    two_pin(sch, "Device", "C", "C", "22nF C0G", c_x, y, "U69_RCEXT", "DGND", footprint=FOOTPRINT_C_0805, ref=c_ref)
+    two_pin(sch, "Device", "R", "R", rpm.PASSIVES[r_ref][0], r_x, y, "+5V", "U69_RCEXT", footprint=FOOTPRINT_R, ref=r_ref)
+    two_pin(sch, "Device", "C", "C", rpm.PASSIVES[c_ref][0], c_x, y, "U69_RCEXT", "DGND", footprint=FOOTPRINT_C_0805, ref=c_ref)
     two_pin(sch, "Device", "C", "C", "100nF", x - DECOUPLE_DX, y + 2 * dy, "+5V", "DGND",
             footprint=FOOTPRINT_C_SMALL, ref=cdec_ref)
     refs["oneshot_u"] = ic_ref
@@ -1773,7 +1774,7 @@ def _place_reward_or(sch, refs):
         "THE REWARD ONE-SHOT, U69 (Nexperia 74HCT123D; Task 5g, ruling 192). It gives the",
         "Juicer a rising edge per dose, not a dose's length: the Juicer sets that.",
         "",
-        f"Section A: 442k x 22 nF C0G, 0.45 x R x C: {rpm.limits('pulse')} at the corners.",
+        f"Section A: {rpm.PASSIVES['R191'][0]} x 22 nF C0G, 0.45 x R x C: {rpm.limits('pulse')} at the corners.",
         "RD-bar = SEQ_RUN, whose rise fires the first pulse; B = SEQ_LIT_DLY, a",
         "return of the armed light, fires the rest; A = SEQ_HOLD waits for the second lit timer and stops the last.",
         "Nothing fires outside a sequence (R238 and C163, RD-bar's own RC, are retired).",
