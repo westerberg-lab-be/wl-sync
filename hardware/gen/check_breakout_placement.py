@@ -1603,15 +1603,22 @@ def derive_domains(contract: dict) -> dict:
 # ---------------------------------------------------------------------------
 def run_checks(pcb_text: str, contract: dict,
                pro_text: str | None = None, dru_text: str | None = None,
-               owners: dict[str, str] | None = None) -> tuple[list[str], dict]:
+               owners: dict[str, str] | None = None,
+               nets_back: dict[tuple[str, str], str] | None = None) -> tuple[list[str], dict]:
     """(failures, report). An empty failure list is a pass. `owners`: each capacitor's owner
     (check 10); None reads the committed OWNERS_PATH. `dru_text` None: check 11 reads N-13's
-    nets from the committed DRU_PATH, and check 7's rules clause is skipped."""
+    nets from the committed DRU_PATH, and check 7's rules clause is skipped.
+    `nets_back`: {(part, pad): net} given to each pad that carries no net, as the judge reads
+    a region copy whose pads were stripped (task 11e)."""
     fails: list[str] = []
     report: dict = {}
     board = read_board(pcb_text)
     fps = board["footprints"]
     by_ref: dict[str, Footprint] = {}
+    if nets_back:
+        for f in fps:
+            for p in f.pads:
+                p.net = p.net or nets_back.get((f.ref, p.num))
 
     # -- 1. every reference placed exactly once ---------------------------------
     seen: dict[str, int] = {}

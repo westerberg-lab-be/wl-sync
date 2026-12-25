@@ -991,6 +991,8 @@ each track and via against every pad's shape, and let a case that wants the cont
 **Words that the healthy board prints too prove nothing.** Seven controls looked for text (a part's name, a limit) that the base
 board's evidence also held. Assert that the text is there with the fault and absent without it.
 
-**The region copy's filter fell behind again.** Placement checks 10, 14 and 15 now read pad nets, and the judge sets aside
-only what checks 2, 4 and 8 find, so every `--nets` run fails PLACEMENT. The list it prints stops at 40 findings, which hid
-one of the three: count all of them before you say what a gate fails on.
+**The region copy's filter fell behind again.** Placement checks 10, 14 and 15 now read pad nets, and the judge set aside
+only what checks 2, 4 and 8 find, so every `--nets` run failed PLACEMENT. The list it prints stops at 40 findings, which hid
+one of the three: count all of them before you say what a gate fails on. The filter no longer goes by a finding's words. It gives
+the stripped pads their nets back and runs those checks again: what is then gone was the stripping's, and what is still there, or
+shows only then, is a fault. A check that starts to read pad nets has to be added to `NET_CHECKS` in `judge_layout.py`.

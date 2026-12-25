@@ -217,10 +217,11 @@ def landings():
                     out.append(f"{name} on {lname} lands on {tag} ({p.GetNetname() or 'no net'})")
                     break
     return out
-def strip_all():   # every pad netless: a region copy with nothing listed, clean on every gate
-    for f in b.GetFootprints():
+def strip_all(*keep):   # every pad netless but those on `keep`: a region copy listing them;
+    for f in b.GetFootprints():        # with nothing listed, clean on every gate
         for p in f.Pads():
-            p.SetNetCode(0)
+            if p.GetNetname() not in keep:
+                p.SetNetCode(0)
 def via_in_pads(refs_pins):
     for ref, num in refs_pins:
         x, y = pad_xy(ref, num)
@@ -1424,9 +1425,6 @@ def test_unrouted_placed_board(tmp_path):
     assert out["metrics"]["connections"] == connections()
 
 
-# Task 11e: five of the tests on this board fail, and are left failing, because the judge is wrong
-# here: placement_gate() sets aside what stripped pads cause in placement checks 2, 4 and 8, and
-# not in 10, 14 and 15, so every region copy fails PLACEMENT (300 findings). The waivers hold.
 @pytest.fixture(scope="module")
 def stripped(tmp_path_factory):
     """Fix round 2. A copy of the board with every pad's net removed, judged as a region
@@ -1477,6 +1475,81 @@ def test_region_copy_sets_aside_only_unlisted_groups(stripped, tmp_path):
     assert any(e.startswith("8: ") and " R5 serves 0 pins" in e for e in pl["evidence"]), pl
     assert not any(" R6 serves 0 pins" in e for e in pl["evidence"]), pl
     assert any(e.startswith("8: pair outputs to LED pins: no link found") for e in pl["evidence"]), pl
+
+
+# Task 11e part 2: one real fault of each placement check that reads pad nets, a part moved off:
+# C14 from its owner U3 (check 10), R85 from its op-amp (14), R370 from U123, LIT_RS's other
+# end (15); the finding each must give, and the nets of the pads it is read from
+REGION_MOVES = "move('C14', 262.0, 40.0); move('R85', 300.0, 232.0); move('R370', 20.0, 120.0)"
+REGION_FAULTS = {"10": say("10: C14 (10uF) is # mm from its owner U3, over #"),
+                 "14": say("14: K-19: R85 is # mm from its op-amp's output U32.#, over #"),
+                 "15": say("15: LIT_RS, a timing node, spans # mm, over #")}
+REGION_NETS = ("ISO_P12", "INTAN_GND", "A_PD2_NI", "A_PD2_NI_BUF", "LIT_RS")
+# what only the stripping causes, on a copy that lists nothing
+STRIPPED_ONLY = re.compile(r"has no pad off a ground|has no op-amp output on its nets|"
+                           r"has [01] pads on the board|nothing measures its bound")
+
+
+@pytest.fixture(scope="module")
+def region_faults(tmp_path_factory):
+    """The PLACEMENT gate on two region copies with REGION_MOVES' faults: "kept", which keeps
+    and lists the faults' nets, and "bare", which lists nothing and keeps no net; and on two
+    with no part moved whose listed nets were stripped all the same: "wrong" lists R85's two,
+    "many" all of REGION_NETS."""
+    d = tmp_path_factory.mktemp("region-faults")
+    codes = {"kept": f"strip_all(*{REGION_NETS!r}); {REGION_MOVES}",
+             "bare": f"strip_all(); {REGION_MOVES}", "wrong": "strip_all()", "many": "strip_all()"}
+    lists = {"kept": REGION_NETS, "bare": ["NO_SUCH_NET"], "many": REGION_NETS,
+             "wrong": ("A_PD2_NI", "A_PD2_NI_BUF")}
+    boards = make_boards(d, list(codes.values()))
+    out = {}
+    for name, code in codes.items():
+        nets = write_nets(d / f"{name}.nets", lists[name])
+        _, js, _ = run_judge(boards[code], "--skip-drc", "--nets", str(nets), "--reference",
+                             str(BOARD), json_out=d / f"{name}.json")
+        out[name] = gates_of(js)["PLACEMENT"]
+    return out
+
+
+def set_aside_by_nets(evidence) -> int:
+    m = [re.match(r"(\d+) findings of checks 10, 14 and 15 set aside", e) for e in evidence]
+    return sum(int(x.group(1)) for x in m if x)
+
+
+@pytest.mark.parametrize("check", sorted(REGION_FAULTS))
+def test_region_copy_keeps_a_real_fault_of_its_own_nets(region_faults, check):
+    """A real fault among pads that keep their nets fails PLACEMENT and is printed, beside the
+    hundreds of findings that only the stripping causes, none of which is printed."""
+    pl = region_faults["kept"]
+    assert pl["status"] == "FAIL"
+    hit = [e for e in pl["evidence"] if REGION_FAULTS[check].match(e)]
+    assert len(hit) == 1 and "restored" not in hit[0], pl
+    assert not [e for e in pl["evidence"] if STRIPPED_ONLY.search(e)], pl
+    assert set_aside_by_nets(pl["evidence"]) > 200, pl
+
+
+@pytest.mark.parametrize("check", sorted(REGION_FAULTS))
+def test_region_copy_does_not_hide_a_fault_behind_a_stripped_pad(region_faults, check):
+    """The same faults on a copy that stripped their pads: the copy itself reads only "no net"
+    there, and the fault, which the full board has too, is printed and marked."""
+    pl = region_faults["bare"]
+    assert pl["status"] == "FAIL"
+    hit = [e for e in pl["evidence"] if REGION_FAULTS[check].match(e)]
+    assert len(hit) == 1 and hit[0].endswith("[read with the stripped pads' nets restored]"), pl
+    assert not [e for e in pl["evidence"] if STRIPPED_ONLY.search(e)], pl
+
+
+def test_region_copy_sets_aside_no_pad_of_a_listed_net(region_faults):
+    """A listed net's pads should have kept their nets: where they did not, what checks 10, 14
+    and 15 find is the copy's fault, and stands."""
+    pl = region_faults["wrong"]
+    assert pl["status"] == "FAIL"
+    assert "14: K-19: R85 has no op-amp output on its nets" in pl["evidence"], pl
+    assert not [e for e in pl["evidence"] if STRIPPED_ONLY.search(e) and "R85" not in e], pl
+    # past 40 findings that count, the gate says how many there are
+    many = region_faults["many"]
+    said = [re.match(r"(\d+) findings in all, the first 40 printed$", e) for e in many["evidence"]]
+    assert many["status"] == "FAIL" and [m for m in said if m and int(m.group(1)) > 40], many
 
 
 def test_unnamed_not_checked_counts(stripped):

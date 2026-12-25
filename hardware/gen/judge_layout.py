@@ -4114,9 +4114,29 @@ def drc_gates(board: Path, work: Path, routed=None):
     return [rules, g], drc, counts
 
 
+# The placement checks that read their verdict off the pads' nets, and so find something on
+# every part of a region copy whose pads were stripped (task 11e)
+NET_CHECKS = re.compile(r"^(10|14|15): ")
+
+
+def stripped_findings(text: str, contract: dict, pin_net: dict, nets_filter, fails) -> tuple:
+    """(what checks 10, 14 and 15 find that counts, how many of `fails` are set aside) on a
+    region copy. The checks run again with each pad's contract net given back, but for the
+    listed nets, whose pads should have kept theirs. A finding that is then gone was caused by a
+    stripped pad, and is set aside. One that is still there counts; so does one that shows only
+    then (a part too far from its pin, on a copy where the pin has no net), marked."""
+    back = {at: net for at, net in pin_net.items() if net not in nets_filter}
+    again, _ = cbp.run_checks(text, contract, *rules_texts(contract), nets_back=back)
+    real = [f for f in again if NET_CHECKS.match(f)]
+    seen = {f for f in fails if NET_CHECKS.match(f)}
+    return ([f if f in seen else f + " [read with the stripped pads' nets restored]"
+             for f in real], len(seen - set(real)))
+
+
 def placement_gate(board: Path, contract: dict, nets_filter) -> Result:
     r = Result("PLACEMENT", "check_breakout_placement.py on the board", 1)
-    fails, report = cbp.run_checks(board.read_text(), contract, *rules_texts(contract))
+    text = board.read_text()
+    fails, report = cbp.run_checks(text, contract, *rules_texts(contract))
     dropped = 0
     if nets_filter is not None:
         pin_net = {(ref, pin): net for net, nodes in contract["nets"].items()
@@ -4149,11 +4169,16 @@ def placement_gate(board: Path, contract: dict, nets_filter) -> Result:
                     dropped += 1
                     continue
             keep.append(f)
-        fails = keep
+        real, aside = stripped_findings(text, contract, pin_net, nets_filter, keep)
+        fails = [f for f in keep if not NET_CHECKS.match(f)] + real
     extra = [f"{dropped} findings set aside: pads of unlisted nets that carry no net, "
              "as a region copy should, and ordered groups that serve no pin, or find no link, "
-             "because only such nets join them (ruling 140)"] \
+             "because only such nets join them (ruling 140)",
+             f"{aside} findings of checks 10, 14 and 15 set aside: each is gone when the "
+             "stripped pads of unlisted nets get their contract nets back (task 11e)"] \
         if nets_filter is not None else []
+    if nets_filter is not None and len(fails) > 40:
+        extra.insert(0, f"{len(fails)} findings in all, the first 40 printed")
     r.set(FAIL if fails else PASS, *(fails[:40] or ["PASS"]), *extra,
           f"routed items: {report.get('routed_items')}")
     return r
