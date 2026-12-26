@@ -3509,10 +3509,35 @@ def _band_hits(areas, x, y) -> bool:
     return any(_inside(x, y, a.polygon) for a in areas)
 
 
-def no_via_boxes(s9, net: str = None) -> list:
-    """Stage 9's no_via(net) areas (upright rectangles) as (x0, y0, x1, y1)."""
-    return [(min(x for x, _ in a.polygon), min(y for _, y in a.polygon),
-             max(x for x, _ in a.polygon), max(y for _, y in a.polygon)) for a in s9.no_via(net)]
+def vias_in_no_via(s9, vias) -> list:
+    """The vias whose centre stands in stage 9's no_via() of their own net. The areas' own outlines:
+    one of them is half an octagon, whose bounding box holds corners a via may stand in (task 11,
+    m-2). The -12V tree's bands bind other nets' vias, which cut it (ruling 189 (d)), not its own."""
+    def areas(net):
+        own = s9.neg12_via_bands() if net == "-12V" else []
+        return [a for a in s9.no_via(net) if a not in own]
+    return [v for v in vias if _band_hits(areas(v["net"]), *v["at"])]
+
+
+def test_no_via_is_read_by_its_outline():
+    """vias_in_no_via(): AADC_L_N's via at (304.4, 161.75) stands in a corner of the bounding box
+    of quiet_mouths()'s half octagon at J19 and is allowed; one moved into the octagon, one in
+    mouths() and one in the rectangle round it are seen, and none of them for +12V itself."""
+    s9 = stage_module(9)
+    ring = s9.quiet_mouths()[1].polygon
+    box = [f(q[k] for q in ring) for f in (min, max) for k in (0, 1)]
+    x, y = 304.4, 161.75
+    assert box[0] < x < box[2] and box[1] < y < box[3]
+
+    def seen(net, *ats):
+        return [v["at"] for v in vias_in_no_via(s9, [{"net": net, "at": list(q)} for q in ats])]
+    assert seen("ACC_TRIG", (x, y)) == []
+    bad = [(305.5, 160.0), (306.0, 130.0), (261.8, 144.0)]
+    assert seen("ACC_TRIG", *bad) == [list(q) for q in bad]
+    assert seen("+12V", *bad) == []
+    band = (245.35, 172.35)                   # one of hub2.py's three -12V vias in the tree's bands
+    assert seen("ACC_TRIG", band) == [list(band)] and seen("+12V", band) == [list(band)]
+    assert seen("-12V", band) == [] and seen("-12V", *bad) == [list(q) for q in bad]
 
 
 def test_neg12_via_bands_geometry():
@@ -4720,8 +4745,7 @@ def check_stage_10(root: Path, tmp: Path, waive: str) -> dict:
     # no via of this stage in stage 9's no_via() areas (Notes from R10), and RHS_STIM_OUT's way
     # out of U11's inputs (R12's sites) open
     s9 = stage_module(9, root)
-    assert not [v for v in vias for x0, y0, x1, y1 in no_via_boxes(s9)
-                if x0 <= v["at"][0] <= x1 and y0 <= v["at"][1] <= y1]
+    assert vias_in_no_via(s9, vias) == []
     assert r12_site_faults(root) == []
     # the contract: nothing of stage 10's lost from the union over the stages built
     assert set(STAGE_10_DUE) <= set((routes / "due.txt").read_text().split())
@@ -5226,8 +5250,7 @@ def check_stage_11(root: Path, tmp: Path, waive: str) -> dict:
     assert all(t["width"] >= 0.25 - 1e-9 for t in cu if t["net"].startswith("INTAN_AO"))
     # no via in stage 9's no_via() areas (Notes from R10)
     s9 = stage_module(9, root)
-    assert not [v for v in vias for a0, b0, a1, b1 in no_via_boxes(s9)
-                if a0 <= v["at"][0] <= a1 and b0 <= v["at"][1] <= b1]
+    assert vias_in_no_via(s9, vias) == []
     # the fan pair's way (fan_way.FAN_WAY, held for stage 12) stays free; U11's fan-out stays in
     # its region (N-13)
     assert fan_way_conflicts(root) == []
@@ -5487,8 +5510,8 @@ def check_stage_12(root: Path, tmp: Path, waive: str) -> dict:
         need = 0.8 if t["net"] in FAN else 0.4 if t["net"] in RAIL_NETS else 0.2
         assert t["width"] >= need - 1e-9, t
     # no via of the stage's own in stage 9's no_via() or its NECK_KEEPS (but the plane's own)
-    assert not [(v["net"], v["at"], b) for v in route["vias"]
-                for b in no_via_boxes(s9, v["net"]) + list(mod.NECK_KEEPS)
+    assert vias_in_no_via(s9, route["vias"]) == []
+    assert not [(v["net"], v["at"], b) for v in route["vias"] for b in mod.NECK_KEEPS
                 if b[0] <= v["at"][0] <= b[2] and b[1] <= v["at"][1] <= b[3]
                 and not (len(b) > 4 and b[4] == v["net"])]
     # G-24: the fan pair is in DGND, never across or over the AGND region (x < 170)

@@ -40,8 +40,9 @@ Rules every track and via keeps:
   L3 lies over L2's AGND for its whole length;
 - every via 0.6 mm on a 0.3 mm drill (N-14), none within 0.2 mm of an SMD pad (N-16), and
   none in the -12V tree's via bands (keeps.neg12_via_bands(), ruling 189 (d): S-8 and
-  stage 2's NECK on In4) or the +12V pour's narrow places (mouths(), quiet_mouths()); later
-  stages import no_via(net), which gives all of them;
+  stage 2's NECK on In4), and no searched one inside mouths(), the +12V pour's narrow places.
+  Recorded vias stand there (ruling 202 (h)); later stages import no_via(net), which adds
+  quiet_mouths();
 - N-13's 0.6 mm round every panel net (the *_NI, *_TPC and *_CAM nets, AO_*_TPC and
   AO_GND_TPC) is the engine's, from the rules, on the outer layers; on In2.Cu 0.2 mm, which
   is how J2's and J36's inner columns are left (1.14 mm between pins);
@@ -852,9 +853,11 @@ AUDIO = {
         (I2, [(254.9, 142.8), (255.15, 142.8), (259.2, 146.85)]),
     ], [(241.65, 136.35), (246.4, 139.4), (254.9, 142.8), (259.2, 146.85)]),
 }
-# no via of theirs in the first of mouths(), nor beside it, nor within J19_M west of J19's
-# north shell pin: with stage 12's vias in, the +12V pour was 1.81 mm
-# there (4.48 mm, centre to centre)
+# The +12V pour's other two narrow places: round the first of mouths(), and within J19_M west of
+# J19's north shell pin, where the pour was 1.81 mm wide with stage 12's vias in (4.48 mm, centre
+# to centre). No later stage's via of another net goes in either, nor in mouths() (no_via()). Of the
+# AADC lanes above two vias stand in the first: AADC_R_AMP's at (259.2, 146.85), inside mouths()'s
+# too, and AADC_L_N's at (262.4, 142.2), on its edge. S-8 holds with both (ruling 202 (h)).
 QUIET_MOUTH, J19_SHELL, J19_M = (257.0, 140.9, 262.4, 147.5), (308.36, 158.95), 4.75
 
 
@@ -981,7 +984,7 @@ def route(ctx):
     held, _alone, none = plane_ways.lay(
         ctx, plane_ways.fills(ctx), line, pads, first=HOLD_FIRST, say=say,
         avoid=lambda net: on_inner(walls()) + [a for _, w, _ in prot.values() for a in w],
-        via_avoid=lambda net: neg12_via_bands() + (mouths() if net != "+12V" else []))
+        via_avoid=no_via)
     say(f"  reserved {len(prot)} ways; {len(held)} of {len(pads)} plane pads' held, none for "
         f"{sorted(p.key for p in none)} ({time.time() - t0:.0f} s)", flush=True)
 
