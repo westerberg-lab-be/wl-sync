@@ -728,12 +728,17 @@ about 5.0 to 13.0 mm off each axis. The hole at 9.0 mm is in the middle of it.
 | Item | y | Height | Opening |
 |---|---|---|---|
 | `J36` (B) | 36.0 | below the board | 9.35 to 62.65; holes at 7.04 and 64.97 |
+| **PROBE SYNC IN 0-5 V** (task 5l, ruling 201) | **36.0** | **42.0** | a hole Ø9.7 with one flat, 8.9 across (Amphenol RF 31-10-RFX, rev G); nothing on the board |
 | `J58` | 79.5; window 68.8 to 90.2 | −3.7 to 33.7 | G-10 sub-plate, `J58` alone |
 | `J2` (B) | 123.0 | below the board | 96.35 to 149.65; holes at 94.04 and 151.97 |
 | M12 inlet | **110.0** | **15.0** | Ø13.5 + Ø1.2 anti-rotation pin at 45° (`[m12_inlet]`) |
 | ground post | **133.0** | **15.0** | Ø8.33 double-D, 6.35 across the flats (`[binding_post_ground]`); nut inside, 124.4 to 141.6 kept clear as wrench room |
 | `J19` | 190.7 | DB37 | flange 69.32 (Würth 618037231421); shell holes at 158.95 and 222.45 |
 | `AGND` LED window (`D40`, `D41`) | 229.5 to 235.5 | 0 to 8.0 | clear insert |
+
+**The probe sync BNC** is the same insulated jack as the rack panel's two, above `J36`; its center wire goes to `J63` at (307.85, 10.5) and
+its shell to nothing. It reaches 17.9 mm in, to x 302, over y 30 to 42 and clear of `J58`'s window. The label must name the
+voltage. Not drawn in the enclosure yet.
 
 The inlet's flange spans 6.75 to 23.25 mm up, and the post's nut about 8.1 to 21.9. Both are
 above `J2`'s opening, whose top is at most 0.85 mm up, so the two share no height with it.

@@ -858,8 +858,9 @@ PANEL_REFS = set(chk.PANEL) | {"J4"}
 # voltage can reach their pins: N-13 is about the electrical connectors only (ruling 181 (b)).
 OPTICAL_PORTS = frozenset(r for r, (side, _c, _l) in chk.PANEL.items() if side == "booth")
 assert len(OPTICAL_PORTS) == 15, sorted(OPTICAL_PORTS)
-# J62 (task 5k, ruling 200) is no panel part, but its wires end in two panel BNCs with nothing between.
-N13_PANEL_REFS = (PANEL_REFS - OPTICAL_PORTS) | {"J62"}
+# J62 (task 5k, ruling 200) and J63 (task 5l, ruling 201) are no panel parts, but their wires end in panel BNCs with
+# nothing between.
+N13_PANEL_REFS = (PANEL_REFS - OPTICAL_PORTS) | {"J62", "J63"}
 
 # ---------------------------------------------------------------------------
 # Search parameters. None is a dimension of the design: they shape where the generator
@@ -2260,6 +2261,7 @@ def build(net_path: Path = NET_PATH, contract_path: Path = CONTRACT_PATH):
     place_reward(pl)        # task 11d: the reward sequencer, by hand
     place_stop(pl)          # task 5j: the button's stop, by hand, on what copper leaves free
     place_hub2(pl)          # task 5k: the pulse and the breath, the same way
+    place_probe(pl)         # task 5l: the probes' sync input, the same way
 
     # --- the board ----------------------------------------------------------
     b = Board(project="breakout", width=BOARD_W, height=BOARD_H,
@@ -2769,8 +2771,23 @@ def place_hub2(pl) -> list[str]:
     return place_table(pl, "the pulse and the breath (task 5k)", HUB2_BLOCK, HUB2_PLANNED_AT, HUB2_TEXTS)
 
 
+# Task 5l (ruling 201): THE PROBES' SYNC INPUT, BY HAND, the same way: the header of its panel BNC beside J36, and its 1k.
+PROBE_PLANNED_AT: dict[str, tuple] = {"J36": (320.0, 56.955, 90)}
+PROBE_BLOCK: dict[str, tuple] = {
+    "J63": (307.85, 10.5, 180, (307.0, 14.5), {'1': 'PROBE_SYNC_IN', '2': 'unconnected-(J63-Pin_2-Pad2)'}),
+    "R416": (313.25, 11.0, 0, (313.25, 9.5), {'1': 'PROBE_SYNC_IN', '2': 'PROBE_SYNC_NI'}),
+}
+# The two texts that HUB2_TEXTS and HUB2_BLOCK put where J63 now is: (from, to). R81's is above R81 again.
+PROBE_TEXTS: dict[str, tuple] = {"R81": ((305.3, 10.15), (302.5, 7.41)), "J62": ((305.45, 7.45), (308.25, 3.5))}
+
+
+def place_probe(pl) -> list[str]:
+    """The probes' sync input (task 5l), by place_table."""
+    return place_table(pl, "the probes' sync input (task 5l)", PROBE_BLOCK, PROBE_PLANNED_AT, PROBE_TEXTS)
+
+
 # The parts added since stages 2 to 9 were routed, in the order they were added.
-LATE_BLOCKS = (STOP_BLOCK, HUB2_BLOCK)
+LATE_BLOCKS = (STOP_BLOCK, HUB2_BLOCK, PROBE_BLOCK)
 
 
 # Task 11c (USER DECISION 2026-12-21): K-19's 100 ohm at its op-amp's output pin, and K-22's

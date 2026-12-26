@@ -424,6 +424,29 @@ def _check_pulse_breath_out(nets: dict[str, list[Node]], values: dict[str, str])
     return "Task 5k: the pulse and the breath reach J45 AI18/AI19 (pins 65/30) by 100, and J62 by 1k, 33nF C0G, 330."
 
 
+# Task 5l (ruling 201), restated from the ruling (not imported): the probes' sync wave, J63 pin 1 -> 1k -> P0.7.
+PROBE_BNC_REF, PROBE_NI_REF, PROBE_NI_PIN = "J63", "J36", "48"
+
+
+def _check_probe_sync(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
+    """Task 5l (ruling 201): `J63` pin 1 reaches the recording NI's P0.7 (`J36` pin 48) through one 1k and nothing else, so
+    each of the two nets has two pins. `J63` pin 2, where the BNC's shell could be wired, is on no net with another
+    pin: a ground of ours there would join the PXI chassis to it."""
+    a, b = "PROBE_SYNC_IN", "PROBE_SYNC_NI"
+    for net in (a, b):
+        check(net in nets, f"missing net: {net!r}")
+    r = _find_bridging_resistor(nets, a, b)
+    check(values.get(r) == "1k", f"{r} ({a} -> {b}) is {values.get(r)!r}, expected '1k'")
+    for net, end in ((a, (PROBE_BNC_REF, "1")), (b, (PROBE_NI_REF, PROBE_NI_PIN))):
+        others = {(n.ref, n.pin) for n in nets[net] if n.ref != r}
+        check(others == {end} and len(nets[net]) == 2,
+              f"{net}: expected {end[0]} pin {end[1]} and {r} alone, found {sorted((n.ref, n.pin) for n in nets[net])}")
+    for net, nodes in nets.items():
+        check(len(nodes) == 1 or not any(n.ref == PROBE_BNC_REF and n.pin == "2" for n in nodes),
+              f"{PROBE_BNC_REF} pin 2 (the BNC's shell) must stay open, but it is on {net}")
+    return "Task 5l: the probes' sync wave reaches J36 pin 48 (P0.7) from J63 pin 1 by one 1k alone; J63 pin 2 is open."
+
+
 def _check_mic2_on_ai13(nets: dict[str, list[Node]], values: dict[str, str], ni_conn_ref: str) -> str:
     """Mic 2 records on AI13: J36 pin 26 is on A_MIC2_NI, which reaches A_MIC2 through one
     100 ohm (R91) and one follower (U34). Mic 2 does NOT reach the task PC (A_MIC2_TPC absent)."""
@@ -534,6 +557,7 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str]) -> list[str]:
     summary.append(_check_misc1_removed(nets, values))
     summary.append(_check_lever_button_conn1(nets, values))
     summary.append(_check_pulse_breath_out(nets, values))
+    summary.append(_check_probe_sync(nets, values))
     summary.append(_check_mic2_on_ai13(nets, values, ni_conn_ref))
     summary.append(_check_cam_copies(nets, values))
     summary.append(_check_asymmetry_preserved(nets))
@@ -708,6 +732,23 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str]) -> 
     swap["A_BREATH_CAM"] = [n for n in swap["A_BREATH_CAM"] if n.ref != CAM_BNC_REF] + a
     msg = _assert_fails(swap, good_values, "expected J62 pin 1", "J62 pins 1 and 3 swapped")
     results.append(f"The two camera outputs swapped at J62: caught -- {msg}")
+
+    # (15) Task 5l: the shell's pin on AGND, the wave on P0.6, a clamp to ground on the card's side, the 1k at 10k.
+    shell = copy.deepcopy(good_nets)
+    shell["AGND"].append(Node(PROBE_BNC_REF, "2", None, "passive"))
+    msg = _assert_fails(shell, good_values, "must stay open", "J63 pin 2 on AGND")
+    results.append(f"The probe BNC's shell on AGND: caught -- {msg}")
+    p06 = copy.deepcopy(good_nets)
+    p06["PROBE_SYNC_NI"] = [Node(n.ref, "16", n.pinfunction, n.pintype) if n.ref == PROBE_NI_REF else n for n in p06["PROBE_SYNC_NI"]]
+    msg = _assert_fails(p06, good_values, "expected J36 pin 48", "the probes' wave on J36 pin 16")
+    results.append(f"The probes' wave on P0.6 (J36 pin 16): caught -- {msg}")
+    clamp = copy.deepcopy(good_nets)
+    clamp["PROBE_SYNC_NI"].append(Node("D999", "1", None, "passive"))
+    msg = _assert_fails(clamp, good_values, "alone, found", "a clamp on PROBE_SYNC_NI")
+    results.append(f"A clamp on the probes' line: caught -- {msg}")
+    r1k = _find_bridging_resistor(good_nets, "PROBE_SYNC_IN", "PROBE_SYNC_NI")
+    msg = _assert_fails(good_nets, dict(good_values) | {r1k: "10k"}, "expected '1k'", f"{r1k} at 10k")
+    results.append(f"{r1k} at 10k (a TTL high would not reach 2.2 V): caught -- {msg}")
 
     return results
 

@@ -349,6 +349,7 @@
     "J59": "Dual panel BNC: Camera PC copy: accelerometer (BNC) | Camera PC copy: barcode (BNC)",
     "J60": "SM03B-SRSS-TB",
     "J62": "Camera PC copy: pulse, breath (two insulated panel BNCs, wired)",
+    "J63": "PROBE SYNC IN 0-5 V (one insulated panel BNC, center wire only)",
     "L1": "4.7uH/1.2A",
     "L2": "3.3uH",
     "L3": "1uH",
@@ -695,6 +696,7 @@
     "R413": "330",
     "R414": "1k",
     "R415": "1k",
+    "R416": "1k",
     "SW1": "B3U-1000P",
     "SW2": "Dose dial 1-8 (panel, BCD rotary)",
     "TP1": "+12V",
@@ -4411,6 +4413,14 @@
       ["D48", "2", "A_2", "passive"],
       ["R261", "2", "", "passive"]
     ],
+    "PROBE_SYNC_IN": [
+      ["J63", "1", "Pin_1_1", "passive"],
+      ["R416", "1", "", "passive"]
+    ],
+    "PROBE_SYNC_NI": [
+      ["J36", "48", "48_48", "passive"],
+      ["R416", "2", "", "passive"]
+    ],
     "RHS_STIM_BNC": [
       ["J50", "1", "A_In_1", "passive"],
       ["R187", "1", "", "passive"]
@@ -5421,9 +5431,6 @@
     "unconnected-(J36-Pad47)": [
       ["J36", "47", "47_47", "passive+no_connect"]
     ],
-    "unconnected-(J36-Pad48)": [
-      ["J36", "48", "48_48", "passive+no_connect"]
-    ],
     "unconnected-(J36-Pad49)": [
       ["J36", "49", "49_49", "passive+no_connect"]
     ],
@@ -5540,6 +5547,9 @@
     ],
     "unconnected-(J53-Pin_3-Pad3)": [
       ["J53", "3", "Pin_3_3", "passive+no_connect"]
+    ],
+    "unconnected-(J63-Pin_2-Pad2)": [
+      ["J63", "2", "Pin_2_2", "passive+no_connect"]
     ],
     "unconnected-(U2-NC-Pad2)": [
       ["U2", "2", "NC_2", "no_connect"]

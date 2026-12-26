@@ -569,6 +569,17 @@ finished loops have a new name, and five reference texts (`C275`, `R78`, `R81`, 
 
 Places (x, y, rot): `J62` (298.25, 3.5, 0); `C308` (242, 113.1, 0); `R411` (265.75, 171, 0); `C306` (269.75, 169.75, 180); `R409` (269.75, 171.5, 180); `C307` (269.75, 173.25, 0); `R408` (273.5, 172.5, 180); `C305` (265.75, 175, 0); `R407` (265.75, 176.75, 180); `R410` (265.75, 178.5, 0); `C304` (266.25, 180.25, 180); `R406` (269.25, 176.5, 180); `R414` (269.5, 180.25, 0); `C309` (273, 180.25, 0); `R412` (276.5, 180.25, 0); `R415` (276.5, 176, 0); `C310` (280.25, 176, 0); `R413` (284, 176, 0).
 
+### The probes' sync input, by hand (task 5l, 2026-12-25, ruling 201)
+
+Two new parts, `PROBE_BLOCK`, placed last; from placement `31969845` to `254e8010`. **No placed part and no finished copper moved.** The
+reference texts of `R81` (above `R81` again) and `J62` stand elsewhere.
+
+- **`J63` stands beside `J36`'s end,** its courtyard 0.28 mm from the land of `J36`'s screw hole. It is surface-mount because a pin
+  through the board would meet `J36`'s body on the back.
+- **`R416` is on the way** from `J63` to `J36` pin 48. The 1 kΩ limits the current wherever it stands.
+
+Places (x, y, rot): `J63` (307.85, 10.5, 180); `R416` (313.25, 11, 0).
+
 ### Rev B anchors (task 6, 2026-12-07)
 
 Rev B places 565 footprints: 19 panel connectors, 139 anchors, 394 by the rules above, 2 IO

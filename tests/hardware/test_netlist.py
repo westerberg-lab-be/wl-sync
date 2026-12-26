@@ -4374,6 +4374,8 @@ REVB3_ADDED = (
     # Task 5k (ruling 200): the pulse and the breath: two Sallen-Keys on U118 (R406-R409, C304-C307), the card's 100 ohm (R410, R411), the
     # camera outputs' 1k, 33 nF and 330 ohm (R412-R415, C309, C310) and header J62; C308 is U55's decoupler.
     | {f"R{n}" for n in range(406, 416)} | {f"C{n}" for n in range(304, 311)} | {"J62"}
+    # Task 5l (ruling 201): the probes' sync input: the header of its panel BNC and the 1k to J36 pin 48.
+    | {"J63", "R416"}
 ) - (REVB3_BURNED_T5B := {
     # Task 5b item 1 (ruling 162 (b)): the status line goes to the CM5's GPIO19 through U7, so its
     # USB adapter leaves: U99 (MCP2221A) and its caps C233/C234, J61 (USB-B), the reset stage
@@ -4416,7 +4418,7 @@ def _check_revb3_ref_delta(contract_values: dict[str, str]) -> None:
     assert added == REVB3_ADDED, f"new refs differ: unexpected {sorted(added - REVB3_ADDED)}, missing {sorted(REVB3_ADDED - added)}"
     burned = sorted(REVB3_BURNED_T5B & set(contract_values))
     assert not burned, f"{burned} are burned (Task 5b) and must not be reused"
-    assert len(added) == 23 + 83 + 1 + 26 + 3 + 3 + 56 + 4 + 2 - 11 + 3 - 7 + 11 + 18 + 23 + 29 + 31 + 41 + 8 + 18
+    assert len(added) == 23 + 83 + 1 + 26 + 3 + 3 + 56 + 4 + 2 - 11 + 3 - 7 + 11 + 18 + 23 + 29 + 31 + 41 + 8 + 18 + 2
 
 
 def test_revb3_ref_delta(values):
@@ -5744,3 +5746,47 @@ def test_plus5v_fet_survives_a_short_fires_on_the_ao3401a(nodes, values, params)
     with pytest.raises(AssertionError, match=r"Q10 \(AO3401A\): 8 A in the body diode F4's guaranteed trip, over its 2 A"):
         _check_fib_fet_survives_a_short(nodes, dict(values) | {"Q10": "AO3401A"}, params, "+5V")
 
+
+# ---------------------------------------------------------------------------
+# Task 5l (ruling 201): the probes' sync wave to the recording NI's P0.7
+# ---------------------------------------------------------------------------
+
+
+def _check_probe_sync(nodes, values, params) -> dict[str, float]:
+    """`J63` pin 1 -> one resistor -> `J36` pin 48, and nothing else on either net, so nothing of ours drives, clamps or
+    grounds the wave; pin 2, the shell's, is open; the label names the voltage. With that resistor a TTL high (2.4 V) still
+    passes the card's 2.2 V into its strongest pull-down. [probe_sync] holds the levels."""
+    ps = params["probe_sync"]
+    pins = {n: sorted((r, p) for r, p, *_ in nodes[n]) for n in ("PROBE_SYNC_IN", "PROBE_SYNC_NI")}
+    (rs,) = [r for r, _p in pins["PROBE_SYNC_IN"] if r.startswith("R")]
+    assert pins == {"PROBE_SYNC_IN": [("J63", "1"), (rs, "1")], "PROBE_SYNC_NI": [("J36", "48"), (rs, "2")]}, pins
+    shell = [n for n, v in nodes.items() if ("J63", "2") in {(r, p) for r, p, *_ in v}]
+    assert len(shell) == 1 and shell[0].startswith("unconnected-"), f"J63 pin 2 (the shell) is on {shell}"
+    assert "PROBE SYNC IN 0-5 V" in values["J63"], values["J63"]
+    k, pd = _ohms_of(values[rs]) / 1e3, ps["pull_down_min_kohm"]
+    need = ps["vih_min_v"] * (1 + k * (1 + ps["series_tol"]) / pd)
+    assert need <= ps["ttl_high_min_v"], f"{rs}, {values[rs]}: the card needs {need:.2f} V at the SMA, over a TTL high"
+    out = {"high_at_card_v": ps["wave_high_v"] * pd / (pd + k), "high_needed_at_sma_v": need,
+           "off_at_card_v": ps["wave_high_v"] * pd / (pd + k + ps["sma_pull_up_kohm"]), "wrong_output_ma": ps["wave_high_v"] / k}
+    for name, v in out.items():
+        assert ps[name] == pytest.approx(v, abs=0.006), f"[probe_sync] {name}: {v:.3f}"
+    assert ps["wave_high_v"] <= ps["vih_max_v"] < ps["survive_v"]
+    return out
+
+
+def test_probe_sync(nodes, values, params):
+    _check_probe_sync(nodes, values, params)
+
+
+def test_probe_sync_fires(nodes, values, params):
+    """The controls: 2.2k, the shell on AGND, a part more on the card's side, and a label without the voltage."""
+    with pytest.raises(AssertionError, match="over a TTL high"):
+        _check_probe_sync(nodes, dict(values) | {"R416": "2.2k"}, params)
+    grounded = {n: [x for x in v if x[:2] != ("J63", "2")] for n, v in nodes.items()}
+    grounded["AGND"] = grounded["AGND"] + [("J63", "2", "", "passive")]
+    with pytest.raises(AssertionError, match=r"\(the shell\) is on \['AGND'\]"):
+        _check_probe_sync(grounded, values, params)
+    with pytest.raises(AssertionError, match="D999"):
+        _check_probe_sync(dict(nodes) | {"PROBE_SYNC_NI": nodes["PROBE_SYNC_NI"] + [("D999", "1", "", "passive")]}, values, params)
+    with pytest.raises(AssertionError, match="one insulated panel BNC"):
+        _check_probe_sync(nodes, dict(values) | {"J63": "one insulated panel BNC"}, params)

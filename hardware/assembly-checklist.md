@@ -38,6 +38,14 @@ netlist, ERC or DRC can see this.
   calculated). The panel says so (`panel-elevations.md` S.2).
 - With the hub link off, both read -4.90 V or less ("not measured"), and so do `J45` pins 65 and 30.
 
+## The probe sync BNC on the rack-end panel (`J63`, ruling 201)
+
+Label: **PROBE SYNC IN 0-5 V.** NI recommends at most 5.25 V; ±20 V is only what the card's pin survives.
+
+- Wire the center contact to `J63` pin 1. **Leave the shell and pin 2 unwired:** a ground of ours there would join the PXI chassis to `AGND`.
+- Before the box is closed, with an ohmmeter: the shell to the panel, open; the center to `J36` pin 48, 1 kΩ; the center and the shell to
+  `AGND`, `DGND` and `NI_GND`, open.
+
 ## Coupon test-fit of the NI cable, before any panel is cut
 
 Ruling R12 (same file, 2026-11-21). **This gates the panel drawing's MDR68 features.**

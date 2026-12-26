@@ -1591,10 +1591,11 @@ def _tables():
     return gen, {"filter": (gen.FILTER_BLOCKS, gen.BLOCK_PLANNED_AT, gen.BLOCK_TEXTS),
                  "reward": (gen.REWARD_BLOCK, gen.REWARD_PLANNED_AT, gen.REWARD_TEXTS),
                  "stop": (gen.STOP_BLOCK, gen.STOP_PLANNED_AT, {}),
-                 "hub2": (gen.HUB2_BLOCK, gen.HUB2_PLANNED_AT, gen.HUB2_TEXTS)}
+                 "hub2": (gen.HUB2_BLOCK, gen.HUB2_PLANNED_AT, gen.HUB2_TEXTS),
+                 "probe": (gen.PROBE_BLOCK, gen.PROBE_PLANNED_AT, gen.PROBE_TEXTS)}
 
 
-@pytest.mark.parametrize("which", ["filter", "reward", "stop", "hub2"])
+@pytest.mark.parametrize("which", ["filter", "reward", "stop", "hub2", "probe"])
 def test_every_hand_table_neighbour_and_text_is_guarded(which):
     """Each hand table (gen.FILTER_BLOCKS, gen.REWARD_BLOCK) was planned against its neighbours'
     places, its own pads' nets and the places of the texts it moves. Each planned neighbour
@@ -1625,8 +1626,8 @@ def test_reward_parts_stand_where_the_table_says(board_text):
     gen, tables = _tables()
     fps = {f.ref: f for f in chk.read_board(board_text)["footprints"]}
     got = {r: (round(fps[r].x, 3), round(fps[r].y, 3), round(fps[r].rot) % 360)
-           for r in (*gen.REWARD_BLOCK, *gen.STOP_BLOCK, *gen.HUB2_BLOCK)}
-    assert got == {r: (v[0], v[1], v[2]) for r, v in (gen.REWARD_BLOCK | gen.STOP_BLOCK | gen.HUB2_BLOCK).items()}
+           for r in (*gen.REWARD_BLOCK, *gen.STOP_BLOCK, *gen.HUB2_BLOCK, *gen.PROBE_BLOCK)}
+    assert got == {r: (v[0], v[1], v[2]) for r, v in (gen.REWARD_BLOCK | gen.STOP_BLOCK | gen.HUB2_BLOCK | gen.PROBE_BLOCK).items()}
 
 
 def test_reward_timing_nodes_are_short_and_off_the_button(board_text, contract):

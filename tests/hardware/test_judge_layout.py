@@ -2971,8 +2971,9 @@ def test_n13_leaves_out_the_optical_ports():
     assert not set(optical_only) & set(every)
     assert {n for n in nets if n not in gen.chk.SEED_DOMAIN and not n.startswith("unconnected-")
             and any(r in gen.N13_PANEL_REFS for r, _ in nets[n])} == set(every)
-    # J62 (ruling 200): a header, but its wires end in two panel BNCs, so its nets are in; no other part inside the box is
-    assert gen.N13_PANEL_REFS - (gen.PANEL_REFS - gen.OPTICAL_PORTS) == {"J62"} and {"A_PULSE_CAM", "A_BREATH_CAM"} <= set(every)
+    # J62 (ruling 200) and J63 (201): headers, but their wires end in panel BNCs, so their nets are in; no other part inside the box is
+    assert gen.N13_PANEL_REFS - (gen.PANEL_REFS - gen.OPTICAL_PORTS) == {"J62", "J63"}
+    assert {"A_PULSE_CAM", "A_BREATH_CAM", "PROBE_SYNC_IN", "PROBE_SYNC_NI"} <= set(every)
     nets2 = dict(nets, HUB_TX=nets["HUB_TX"] + [("J59", "9")])
     assert "HUB_TX" in gen.panel_side_nets(pin_nets, nets2)[0]
 

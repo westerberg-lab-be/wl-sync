@@ -4482,7 +4482,9 @@ STAGE_10_COMPLETE = sorted(["PD1_COMP", "PD2_COMP", "ACC_TRIG"] + THR_NETS + FB_
                            + USB_NETS
                            # the pulse and the breath, recorded in hub2.py (task 5k, ruling 200)
                            + [f"A_{c}{s}" for c in ("PULSE", "BREATH")
-                              for s in ("", "_DACO", "_DAC", "_SKN", "_SKP", "_NI", "_CAMF", "_CAM")])
+                              for s in ("", "_DACO", "_DAC", "_SKN", "_SKP", "_NI", "_CAMF", "_CAM")]
+                           # the probes' sync input, recorded in probe_sync.py (task 5l, ruling 201)
+                           + ["PROBE_SYNC_IN", "PROBE_SYNC_NI"])
 # U55's two AGND pins, each to its own via; hub2's supply ways and the two lines its switch shares
 STAGE_10_PARTIAL = ["AGND", "+12V", "-12V", "+3V3", "LINK_VALID", "SENT_N5V"]
 
@@ -4553,6 +4555,38 @@ def test_hub2_copper_leaves_the_quiet_nodes_and_planes_alone():
     low = {n: (t, [(x, y + 1.0) if y in (88.75, 89.15) else (x, y) for x, y in v]) for n, (t, v) in mod.PIECES.items()}
     status, _, refused = plane_s8(REPO, [_hub2_result(mod, low)])
     assert status == "FAIL" and any(e.startswith("-12V") for e in refused), refused
+
+
+def test_probe_sync_copper_is_short_and_apart():
+    """Task 5l (ruling 201): the probes' sync input's recorded copper stands on its pads, lies on L1 alone with no via, keeps N-13's
+    0.6 mm to every other net's pads, tracks and vias on L1, and loads no quiet node (N-19). The controls: an end moved 0.5 mm, and
+    J36's side run through its front row."""
+    hub2_module()
+    import probe_sync as mod
+    import hub2
+    assert hub2.loose_ends(mod.PIECES) == [] and sorted(mod.PIECES) == mod.COMPLETE
+    (la, w, pts), = mod.PIECES["PROBE_SYNC_NI"][0]
+    assert hub2.loose_ends({"PROBE_SYNC_NI": ([(la, w, [(pts[0][0] + 0.5, pts[0][1] + 0.5), *pts[1:]])], [])})
+    assert all(t[0] == "F.Cu" for tracks, vias in mod.PIECES.values() for t in tracks) and not any(v for _t, v in mod.PIECES.values())
+    files = sorted((REPO / "hardware/breakout/routes").glob("stage-0*.json"))
+    before = [json.loads(f.read_text()) for f in files]
+    before.append(json.loads(_hub2_result(hub2).to_json()))
+    cu = [(t["net"], a, b, t["width"] / 2) for f in before for t in f["tracks"] + [x["track"] for x in f["fixed"] if "track" in x]
+          if t["layer"] == "F.Cu" for a, b in zip(t["pts"], t["pts"][1:])]
+    cu += [(v["net"], v["at"], v["at"], v.get("size", 0.6) / 2) for f in before for v in f["vias"] + [x["via"] for x in f["fixed"] if "via" in x]]
+    for net, ((x0, y0), (x1, y1)), _layers in quiet_pads():
+        ring = [(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)]
+        cu += [(net, c, d, 0.0) for c, d in zip(ring, ring[1:])]
+
+    def near(pieces) -> float:
+        return min(_seg_seg(a, b, c, d) - w / 2 - h for net, (tracks, _v) in pieces.items() for _la, w, pts in tracks
+                   for a, b in zip(pts, pts[1:]) for n, c, d, h in cu if n != net)
+
+    assert near(mod.PIECES) >= 0.6 - 1e-6, near(mod.PIECES)
+    assert near({"PROBE_SYNC_NI": ([("F.Cu", 0.25, [pts[0], (314.9, 15.0), pts[-1]])], [])}) < 0.6
+    q = quiet_nodes()
+    assert q.faults(before, json.loads(_hub2_result(hub2, mod.PIECES).to_json()), contract_of_board(), quiet_pads()) == []
+
 
 COURTYARD = r"""
 import json, sys, pcbnew

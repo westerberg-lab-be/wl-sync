@@ -2942,6 +2942,30 @@ behind_panel_mm = 17.9           # from the panel's front
 torque_max_in_lb = 12.0
 insulation = "drawing's title 'isolated jack', the thread nylon moulded; the flange's material is not named: measure shell to panel when fitted"
 
+[probe_sync]
+# PROBE SYNC IN 0-5 V (Task 5l, ruling 201): the Neuropixels base station's 1 Hz square wave, panel BNC -> J63 -> R416 ->
+# J36 pin 48, the recording NI's P0.7. Read by tests/hardware/test_netlist.py test_probe_sync.
+part = "NI PXIe-6353 port 0, as an input"
+document = "NI PXIe-6353 Specifications, 2026-01-12 (25 pp.)"
+document_sha256 = "4f5bcfb1651737298724ad232a0cc24f4c7d255c4d082db31931a34159b79f29"
+vih_min_v = 2.2                  # p.18; also the positive-going threshold's maximum
+vil_max_v = 0.8                  # p.18
+vih_max_v = 5.25                 # p.18, RECOMMENDED maximum
+survive_v = 20.0                 # p.17, "input voltage protection", up to two pins: what the pin survives, no working range.
+                                 # No figure is given for the card switched off
+pull_down_min_kohm = 20.0        # p.17; 50 typical
+# The wave: imec Neuropixels 2.0 manual, 2024-12-12, SYNC/TRIGGER ("compatible with 5.0 V logic signals", a high-impedance
+# load when it is an output, a 1k pull-up); SpikeGLX: 1 s period, 50 %. No output level or current is given: MEASURE IT.
+wave_high_v = 5.0
+ttl_high_min_v = 2.4             # the TTL family's guaranteed output high [engineering judgment: the SMA's own is not stated]
+sma_pull_up_kohm = 1.0           # it holds the line high when sync is off
+series_tol = 0.01
+high_at_card_v = 4.76            # [calc] from 5.0 V, through 1k into 20k
+high_needed_at_sma_v = 2.31      # [calc]
+off_at_card_v = 4.55             # [calc] sync off: 5 V through both 1k: a steady 1
+wrong_output_ma = 5.0            # [calc] P0.7 set as an output at 0 V by mistake, or the card off
+feeds = ["Task 5l (ruling 201)"]
+
 [audio_adc]
 part = "Texas Instruments PCM1808PW, stereo 24-bit audio ADC, I2S, TSSOP-14"
 document = "TI SLES177B, PCM1808, April 2006, revised August 2015, 32 pages"

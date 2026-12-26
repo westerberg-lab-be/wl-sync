@@ -269,6 +269,14 @@ FOOTPRINT_C_0805 = "Capacitor_SMD:C_0805_2012Metric"
 J62_VALUE = "Camera PC copy: pulse, breath (two insulated panel BNCs, wired)"
 FOOTPRINT_J62 = "Connector_JST:JST_PH_B4B-PH-K_1x04_P2.00mm_Vertical"
 X_5K, Y_5K = GRID(300), GRID(300)
+# Task 5l (ruling 201): the Neuropixels base station's 1 Hz sync wave to the recording NI's P0.7. An insulated panel
+# BNC, center wire only, to J63 pin 1, then 1k to J36 pin 48. No part of ours drives or clamps it, and no ground of
+# ours is on it: its return is the PXI chassis, which the card and the base station share.
+PROBE_NI_PIN = "48"            # P0.7, NI 370784K-01 Figure A-5; the PXIe-6353 specification's connector 0 figure
+PROBE_IN, PROBE_NI = "PROBE_SYNC_IN", "PROBE_SYNC_NI"
+J63_VALUE = "PROBE SYNC IN 0-5 V (one insulated panel BNC, center wire only)"
+FOOTPRINT_J63 = "Connector_JST:JST_GH_BM02B-GHS-TBT_1x02-1MP_P1.25mm_Vertical"
+X_5L, Y_5L = GRID(470), GRID(300)
 # The two camera-copy bodies, on explicit refs above the board-wide J maximum (J57 was
 # the highest; it is gone, and removed refs are not reused, so J58 and J59 are new).
 CAM_BODY_REFS = ("J58", "J59")
@@ -489,6 +497,20 @@ def _task5k_outputs(sch):
         sch.text(line, X_5K, GRID(Y_5K + 4 * ROW_DY) + i * NOTE_DY)
 
 
+def _task5l_probe_sync(sch):
+    """J63 and R416: the probes' sync wave to J36 pin 48 (place_recording_ni_connector0 labels the pin)."""
+    j = sch.place("Connector_Generic", "Conn_01x02", "J63", J63_VALUE, X_5L, Y_5L, footprint=FOOTPRINT_J63)
+    lbl(sch, X_5L, Y_5L, j, "1", PROBE_IN)
+    sch.no_connect(*pin_pos(X_5L, Y_5L, j["2"]))
+    two_pin(sch, "Device", "R", "R", "1k", GRID(X_5L + 25.4), Y_5L, PROBE_IN, PROBE_NI, footprint=FOOTPRINT_R, ref="R416")
+    for i, line in enumerate([
+        "Task 5l (ruling 201): PROBE SYNC IN 0-5 V. The probes' 1 Hz wave (base station SMA) to the recording NI's P0.7.",
+        "NI recommends at most 5.25 V; +-20 V is only what the pin survives. Never 24 V: nothing here clamps it.",
+        "The BNC's shell and J63 pin 2 stay OPEN: a ground of ours here would join the PXI chassis to AGND.",
+    ]):
+        sch.text(line, GRID(X_5L + 50.8), Y_5L + i * NOTE_DY)
+
+
 def place_camera_bodies(sch):
     """J58 [mic 1, mic 2] and J59 [ACC, barcode]: two isolated dual BNCs for the camera
     PC (design AMD1 goal 4). Port order and shells are CAM_PORTS. Each body takes an
@@ -521,7 +543,7 @@ def place_recording_ni_connector0(sch):
     by accident" (this task's own brief) -- annotated on-sheet below, and asserted in
     check_breakout_analog_ni_netlist.py. Every other pin (7 doesn't apply here -- unlike
     the task PC's own 9-of-16-populated Connector 0, THIS connector's entire AI0-15 range
-    is used) stays no_connect: P0.x/P1.x/P2.x, D GND, +5V, AO0/AO1/AOGND, NC -- outside
+    is used) stays no_connect, but for pin 48 (P0.7: the probes' sync wave, Task 5l, ruling 201): P0.x/P1.x/P2.x, D GND, +5V, AO0/AO1/AOGND, NC -- outside
     this task's own contract (Task 11 owns Connector 1's digital range on a separate sheet;
     this connector's own P0/P1/P2 pins carry no signal this design routes through Connector
     0 at all).
@@ -542,6 +564,10 @@ def place_recording_ni_connector0(sch):
     x, y = pin_pos(X_CONN, Y_CONN, pins[MDR0_AISENSE_PIN])
     sch.label("AGND", x, y)
     used.add(MDR0_AISENSE_PIN)
+
+    x, y = pin_pos(X_CONN, Y_CONN, pins[PROBE_NI_PIN])       # Task 5l (ruling 201): the one digital line in use here
+    sch.label(PROBE_NI, x, y)
+    used.add(PROBE_NI_PIN)
 
     for n in range(1, 69):
         num = str(n)
@@ -595,6 +621,7 @@ def build() -> tuple[Sch, dict]:
     with sch.ref_window(TASK5D_REF_START):
         refs["t5d_ic"] = _task5d_buffers(sch)
     _task5k_outputs(sch)
+    _task5l_probe_sync(sch)
 
     for line_idx, line in enumerate([
         "Analog NI fan-out (Task 10b) -- every one of the 16 A_* sources (Task 10a) gets",

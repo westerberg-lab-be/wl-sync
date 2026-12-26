@@ -13,7 +13,8 @@
   "U117.19": {"from": "AGND", "to": "A_BREATH_DACO", "ruling": 200},
   "U117.20": {"from": "AGND", "to": "LINK_VALID", "ruling": 200},
   "U118.10": {"from": "AGND", "to": "A_PULSE_SKP", "ruling": 200},
-  "U118.12": {"from": "AGND", "to": "A_BREATH_SKP", "ruling": 200}
+  "U118.12": {"from": "AGND", "to": "A_BREATH_SKP", "ruling": 200},
+  "J36.48": {"from": "unconnected-(J36-Pad48)", "to": "PROBE_SYNC_NI", "ruling": 201}
  },
  "old_values": {},
  "pads_in_pours": {

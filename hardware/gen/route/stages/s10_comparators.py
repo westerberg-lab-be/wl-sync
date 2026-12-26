@@ -16,7 +16,8 @@ nothing crosses the split (G-10: the G-11 nets crossed at stage 7). The nets:
 - the USB pair from J18 to U66 (N-9, K-30);
 - U55's two AGND pins (4 and 10), each to its own via;
 - the pulse's and the breath's sixteen nets and the supply pins beside them, recorded in hub2.py
-  (task 5k, ruling 200): fixed copper, laid with this stage because stages 2 to 9 were locked.
+  (task 5k, ruling 200): fixed copper, laid with this stage because stages 2 to 9 were locked;
+- the probes' sync input's two, recorded in probe_sync.py (task 5l, ruling 201), for the same reason.
 
 Rev B (ruling 102): rev A's hand-planned comparator field is gone with rev A's places (U54,
 U55 and their resistors moved, test points were added and stage 7's copper round them is new),
@@ -51,7 +52,7 @@ out, under N-13's U11 exemption (u11_fanout, ruling 104): each pin's way, found 
 starts, is reserved from every leg (u11_keep) and must still be there at the end; PRE_STUCK
 names the one pin placement walled (U11.17).
 
-COMPLETE: the 19 nets above and hub2's 16. Partial: AGND (U55's two pins), hub2's rails, LINK_VALID
+COMPLETE: the 19 nets above, hub2's 16 and probe_sync's 2. Partial: AGND (U55's two pins), hub2's rails, LINK_VALID
 and SENT_N5V. DUE: N-9 (the R11 row).
 """
 from __future__ import annotations
@@ -67,6 +68,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import check_breakout_placement as chk  # noqa: E402
 import hub2  # noqa: E402
 import placed  # noqa: E402
+import probe_sync  # noqa: E402
 
 STAGE = 10
 NAME = "comparators"
@@ -233,7 +235,7 @@ def usb() -> list[dict]:
 
 
 def fixed() -> list[dict]:
-    return fanout() + u11() + usb() + hub2.fixed()
+    return fanout() + u11() + usb() + hub2.fixed() + probe_sync.fixed()
 
 
 def zones() -> list[dict]:
@@ -275,7 +277,7 @@ COMPLETE = sorted(["PD1_COMP", "PD2_COMP", "ACC_TRIG", "PD1_COMP_THR", "PD2_COMP
                    "ACC_TRIG_THR", "A_MISC1_COMP_THR", "PD1_COMP_FB", "PD2_COMP_FB",
                    "ACC_TRIG_FB", "A_MISC1_COMP_FB", "CAM_FRAME_EYE_FB", "CAM_FRAME_BEH_FB",
                    "CAM_FRAME_EYE_BNC", "CAM_FRAME_BEH_BNC", "I2C_SCL", "I2C_SDA",
-                   "USB_DP_PI", "USB_DM_PI"] + hub2.COMPLETE)
+                   "USB_DP_PI", "USB_DM_PI"] + hub2.COMPLETE + probe_sync.COMPLETE)
 NETS = COMPLETE + ["AGND"]
 
 

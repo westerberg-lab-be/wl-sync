@@ -200,6 +200,12 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
   - The camera computer's card: read -4.90 V or less as "not measured", or use its +-10 V range. On +-5 V the marker sits at the
     edge. A box without power gives about 0 V, which looks like a value.
   - wl-xsavefile (wl-xpreproc): its rate check allows 50 Hz from 50,000. Every slower rate to fall back on trips it.
+- **The probe sync input (ruling 201), to tell when it is agreed:**
+  - wl-xsavefile: **the wave is on P0.7,** bit 7 of the first digital word. Its open branch `fix/ni-lines` reads by port line already.
+  - wl-xcon's rig sheet: SpikeGLX XD lines `7:31`, Sync tab NI digital bit 7. One cable, from the SMA of one module of the chassis
+    only. Never more than 5.25 V on the BNC.
+  - Both: a steady 1 or a steady 0 on that bit is a fault. Look for two edges a second at the start of each run.
+  - The barcode to the probes would take the place of the wave: one SMA a chassis, one sync bit a probe stream.
 
 ## Rigs, boxes and NI cards (2026-12-23)
 
@@ -252,8 +258,10 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
 - **Stage 12: 13 supply pads have no way out by the plane stage's own search,** before and after ruling 200: `U80`, `U81` and `U116` pins 27 and
   28 (-12V and +12V; at 0.25 mm they have one, at the rails' 0.4 mm not, so a neck needs a ruling), `U116.30`, `C200.2`, `C218.2`, `R331.1`,
   `U11.19`, `U78.47` and `U89.16`.
-- Stage 10's search has not been run round the recorded copper of ruling 200 yet.
-- Task 16: the two camera BNC holes (x 293 and 311, 42 mm up; `panel-elevations.md` S.2) are not in the enclosure generator.
+- Stage 10's search has not been run round the recorded copper of rulings 200 and 201 yet.
+- Tasks 16 and 17: three insulated-BNC holes are not in the enclosure generator (`panel-elevations.md` S.2): the camera's two on the rack
+  panel (x 293 and 311, 42 mm up) and the probe sync input's on the rack-end panel (y 36, 42 mm up). The third one's label is
+  "PROBE SYNC IN 0-5 V".
 - **Tests that fail on 2d6cc82 and since:** `test_extract_writes_the_obstacle_schema`, `test_fan_way_is_free`,
   `test_fill_order_is_kicads_priority_order`, `test_zone_fills_repeat_exactly`, `test_rules_match_dru` (it wants 121 nets), nine in
   `test_enclosure.py` (`FRONT_LEDS` is gone from the placement checker), and stages 10 to 13's own, which are not routed.
@@ -304,6 +312,14 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
   - **Put no supply on the two camera BNCs.** They are outputs. 24 V left on one burns its 1 kΩ and its 330 Ω (0.48 W and 0.16 W in 0603
     parts, calculated); the recorded copy moves 13.5 mV for 71 us (ruling 200 (a)). Look at what is on the cable's far end before it is plugged in.
   - With the link off, both BNCs and `J45` pins 65 and 30 read -4.90 V or less.
+- First rig with probes, PROBE SYNC IN 0-5 V (ruling 201):
+  - With an ohmmeter first, as `hardware/assembly-checklist.md` has it. At the base station: the SMA's shell to the chassis.
+  - **Measure the SMA's high and low level with the cable on, and its drive.** imec states neither. The card needs 2.31 V at the SMA.
+  - Sync on: bit 7 toggles every 0.5 s. Cable out: a steady 0. Sync off: a steady 1. Our box switched off: the wave is still recorded.
+  - **Count bit 7's edges over 10 minutes: two a second, no pair closer than 0.4 s.** The slow edge through 1 kΩ could be read twice. If
+    one is, switch on NI's line filter for it (160 ns or 10.24 µs, specification p.17).
+  - **Record `J36`'s 16 analog inputs for 10 minutes with the wave on, and again with the cable out.** Average each on the wave's
+    edges: the step should be under one count. This is the first digital line in that cable.
 - **Measure the ripple on +12 V and -12 V, at `TP1` and `TP2`, with `U2` loaded** (rulings 196 (d), 198). The analog tracks on
   L4 were allowed on an assumed 50 mV peak at 300 kHz; about 62 mV would reach 2 steps of the recording card in the worst case.
 - First rig, `J45`'s cable (ruling 178; asked by wl-xcon, 2026-12-23): measure how much the digital lines disturb the lever

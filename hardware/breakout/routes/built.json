@@ -2,7 +2,7 @@
  "board": "breakout.kicad_pcb",
  "counts": {
   "copper drawings": 0,
-  "footprints": 836,
+  "footprints": 838,
   "other": 44,
   "tracks": 4046,
   "vias": 668,
@@ -10,21 +10,21 @@
  },
  "digests": {
   "copper drawings": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-  "footprints": "59f596fa7fcb48522fbf399f2d23a4f18e7b5c67c83e77871e699912b128273f",
+  "footprints": "7351a5fec69768f0af307e017ec955f5088d7c25a8429de2bab2f9a12f4e2e2b",
   "other": "798f4940396f39e289a0f35736d16caf74f2415e11d8769a121b97d63fd9b3cc",
   "tracks": "89857dbb7102d156bdd3a93a3dc7b447c09a0afd98d651046dd508a8f6979bfc",
   "vias": "51e72fdbdadee742c48dd3b15f717c9386ef02c3b68aa0763743b4c4d2c7ce91",
   "zones": "317114a36cc58598bcf3be41be70fa9413e59e5b2e4fa80de58dc69bc5a94c26"
  },
  "route_files": {
-  "stage-02.json": "047f8b454c4f2924d7d149bab37f811341a735f8f929743e62c6df39a13f1fd9",
-  "stage-03.json": "598ec478bdf6b0c95e6d3103a0223c185a770f5f3e659d1a28865188b70dc1e3",
-  "stage-04.json": "b6f961d6bc49077d221199595b80f2e720206e55d0abbca810c993cb69e7c28d",
-  "stage-05.json": "90bf68c24a65c31f08d9b6476e1f6bd405db76d9a077409bf07c020e09dccb6f",
-  "stage-06.json": "68c53f81e9027bab6894f18b6e4411ab2158b3b3a80a9e917293cf4cca34be94",
-  "stage-07.json": "db0da1cae1446dd3b4a97982b2a9a027f5fec54f752a6cfb4b45c8a8e244d529",
-  "stage-08.json": "c7b65c01a658af13352007a80b199ce22113324c775ad538a5c3ccd91f6462ce",
-  "stage-09.json": "6db2ec50ba38d923abba5ed2945587979cf7b691461e2c82fce47696f0109d47"
+  "stage-02.json": "712b738a0d3e0adef12946b0ae70243d6d9deec110915c7b8c7d232ad5ffaa09",
+  "stage-03.json": "819b4ae6c4511ac9565e4fe9c4ea7c502b67837ccbe2e8162ad82d13ac4cf78a",
+  "stage-04.json": "ad6ae4f84207d9054509f494b2d92f0e5a5c8513f923445c81397bca5723a4e1",
+  "stage-05.json": "425521cc2809d16d2ec12a013b702db8d415c0422ad2328b1bbf983ba12e3b61",
+  "stage-06.json": "219fa1a70c98f584a84424c412deb07f1b5c846d8dd00b1a199ddf61d5772428",
+  "stage-07.json": "e75db6a3cb383713d456233f5a11b249da054e170d8ab3629b595865cf7cbd82",
+  "stage-08.json": "70f31755e84ac47cc1a67b747ec4b31d7a08204f6879994077d125aee865f639",
+  "stage-09.json": "deb9ebc84bfe0c381dc5af812218ce5448d89c58a41ff39fda4406c2f0cc24ff"
  },
  "schema": "wl-sync-route-built",
  "through": 9,

@@ -233,6 +233,12 @@ to the recording card (`J45`, AI18 and AI19) and to the camera computer, through
 amplifier; the camera's way has a filter of its own (1 kΩ, 33 nF, 330 Ω), so its cable cannot disturb the recorded copy. The card then
 runs 20 inputs at 50 kS/s, its limit. The delays and the slower rates to fall back on: `datasheet-params.toml` `[pulse_breath]`.
 
+**PROBE SYNC IN 0-5 V (rev B three-sided Task 5l, 2026-12-25, ruling 201):** one more input, for the Neuropixels base station's 1 Hz sync
+wave, so that the probes' clock can be tied to the recording card's. An insulated BNC on the rack-end panel, its center wire alone, `J63`,
+`R416` (1 kΩ), `J36` pin 48: the recording card's P0.7. Nothing of ours drives, clamps or grounds it, so it works with the box off.
+NI recommends at most **5.25 V**; ±20 V is only what the pin survives. **Never 24 V.** In SpikeGLX: XD lines `7:31`, sync bit 7. The levels:
+`datasheet-params.toml` `[probe_sync]`.
+
 **Panel-instrumentation task (2026-08-15), Changes A+B — manual reward becomes a one-shot,
 and the three reward positions become real connectors.** Both changes land entirely on
 `taskpc-digital.kicad_sch`'s own reward circuit:

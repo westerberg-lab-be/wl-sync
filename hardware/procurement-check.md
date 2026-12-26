@@ -172,6 +172,17 @@ Sourcing, checked 2026-08-15:
   The BNC's drawing (rev G, sha256 `dbc20bff280e7e44ab381aa04c3d6a48f3cbabc3da3318cda456809a32c4759e`) names it "bulkhead receptacle isolated jack"
   with a nylon-moulded thread. It does not name the flange's material: **measure shell to panel with an ohmmeter when it is fitted.**
   The other new values (10k, 1k, 330 Ω, 100 Ω, 2.2 nF, 1 nF, 100 nF) are on the board already.
+- **The probe sync input, since 2026-12-25 (ruling 201);** DigiKey's US pages, read that day, all Active:
+
+  | Part | Order code, stock | Second source |
+  |---|---|---|
+  | Panel BNC, a third of the kind above | Amphenol RF `31-10-RFX`, 12,092 | as above |
+  | `J63`, 2-pin 1.25 mm header, surface-mount | JST `BM02B-GHS-TBT(LF)(SN)(N)`, 55,758 | RS |
+  | its housing | JST `GHR-02V-S`, 455-1592-ND, 51,744 | RS |
+  | one lead, 28 AWG, 305 mm, a contact crimped on each end: cut it in two | JST `ASSHLSSHL28K305`, 455-3244-ND, 11,929 | crimp `SSHL-002T-P0.2`, 455-1606, 840,000 (reels; 26 to 30 AWG) |
+
+  JST's own data sheet of the GH series could not be read (jst-mfg.com answered 403), so that these contacts fit this housing rests on RS,
+  which lists the contact for GH. Order housing and lead together and try one. `R416` (1k, 0603) is on the board already.
 - **`Button_Switch_THT:SW_PUSH-12mm` × 1/board = 5 (J4, recessed panel pushbutton).** Real
   panel/chassis-mount momentary pushbutton footprint class (e.g. APEM/E-Switch 12–16mm IP65
   metal pushbutton families commonly offer a recessed/flush actuator). Not locked to a

@@ -2114,8 +2114,8 @@
   "P5_FUSED",
   "PD1_COMP_PFI"
  ],
- "placement_sha256": "3196984542e16e5868ca4d0972da26b67f78f9038854ce96e2fe907d82bcb820",
- "rules_sha256": "b9e3306370a2dfdc3fe39d215b8deedf2f8ba24b7d6fe85906e4df02a5b68af7",
+ "placement_sha256": "254e80105dfcd3d13aaf179ef9beb398eb2f40edb7d7d3ea7a64e67ad51ba8d5",
+ "rules_sha256": "9bc2ba9bcc6d6d8777780aaee4d96d8171e74240e0b7da76da7aa62f2a487eb7",
  "stage": 7,
  "tracks": [
   {
