@@ -1030,3 +1030,9 @@ still there, or shows only then, is a fault.
 net they share. Both have a ground pad, so a capacitor turned round, its rail pad 9.57 mm from the pin it serves, passed a
 6.0 mm limit at 5.43 mm, and the control that proved the check quoted the ground pad. Name the pad and the pin. Measured that
 way, one part (`R1`) turned out to be over the limit, and is now a listed exception.
+
+## A test's own process pool is not counted by the runner that made room for it (2026-12-26)
+
+`labrun -j 4 -- pytest -n 4` reserves four slots, but one test opened a `ProcessPoolExecutor` with one process for each
+core, 14 more, and a Mac that several sessions share reached a load of 179. Size a pool from what the run was given
+(`LABRUN_HELD`, or a small fixed number when `PYTEST_XDIST_WORKER` is set), never from the core count by default.

@@ -4,7 +4,8 @@
 
 It runs against wl-juicer's new pump (FastJuicer), with commands of 12.5 ms; --old-pump, and the two older circuits, against the
 present box's (Juicer), with commands of 1 ms, as ruling 193's figures were taken.
-WL_SWEEP_WORKERS in the environment limits the worker processes; without it, one for each core.
+WL_SWEEP_WORKERS in the environment sets the worker processes (workers()); without it, as many as the slots labrun holds,
+two inside a parallel pytest, else one for each core.
 
 Every fault of `reward_path_model.faults()`, one at a time: each logic input open (both levels), each
 net stuck (both levels; an open output is this), each IC with all its outputs at one level, and each
@@ -45,7 +46,19 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import reward_path_model as rpm  # noqa: E402
 
-WORKERS = int(os.environ.get("WL_SWEEP_WORKERS", 0)) or None
+
+
+def workers(env=os.environ) -> int | None:
+    """How many processes a sweep may start; None is one for each core. The computer is shared: inside `pytest -n 4` under
+    `labrun -j 4` a sweep once started 14 more, and the load went to 179 (2026-12-26). The results don't depend on it."""
+    if env.get("WL_SWEEP_WORKERS"):
+        return int(env["WL_SWEEP_WORKERS"])
+    if env.get("PYTEST_XDIST_WORKER"):
+        return 2
+    return int(env.get("LABRUN_HELD") or 0) or None
+
+
+WORKERS = workers()
 SCENARIOS = ("tasks", "press", "both", "second", "held", "dip", "disarm", "disarmed", "wait", "taps")
 FAST_SCENARIOS = (*SCENARIOS, "train", "stall")
 TRAIN, TRAIN_GAP_MS, STALL_COMMAND_MS = 40, (62.5, 75.0), 16000.0

@@ -436,6 +436,14 @@ def _check_single_faults(res, accepted=ACCEPTED) -> None:
     assert not bad, f"{len(bad)} faults: " + "; ".join(bad)
 
 
+def test_a_sweep_starts_no_more_processes_than_it_was_given():
+    """Two inside a parallel pytest, the slots labrun holds outside one, one for each core only when nobody says otherwise."""
+    assert rpf.workers({}) is None
+    assert rpf.workers({"LABRUN_HELD": "4"}) == 4
+    assert rpf.workers({"LABRUN_HELD": "4", "PYTEST_XDIST_WORKER": "gw0"}) == 2
+    assert rpf.workers({"LABRUN_HELD": "4", "PYTEST_XDIST_WORKER": "gw0", "WL_SWEEP_WORKERS": "1"}) == 1
+
+
 def test_single_faults(sweeps):
     res = sweeps["board"]
     _check_single_faults(res)
