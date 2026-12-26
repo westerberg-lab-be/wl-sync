@@ -75,7 +75,7 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
      - **Until the programs can do this they send no requests, and alert.** The page describes none of it as built.
      - State on 2026-12-25: the pump's owner decided that rewards go on with an alert; agreed on paper by wl-xcon, wl-sync and
        wl-xarcade. The kiosk needs a new kind of request for it, whose design goes to the owner first.
-   - The pump's new words pass unchanged: `ports`, `input` and `switch` in `warn`, `test` in `why` (its 4.3). `ports`: the supply of the pump's
+   - The pump's new words pass unchanged: `ports`, `input` and `switch` in `warn`, `test` in `why` (its 4.3; `ports` and `input` are agreed on paper only). `ports`: the supply of the pump's
      fiber ports reads wrong, or did; if it was really gone, light and line were dark meanwhile. `input`: three requests came and the dose logic heard none, so
      the light says ready and no juice comes. `switch`: a switch to the motor is half on and heats. `test`: about 5 s of dark
      for a supply test, no fault.
@@ -216,7 +216,7 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
   - wl-xsavefile (wl-xpreproc): its rate check allows 50 Hz from 50,000. Every slower rate to fall back on trips it.
 - **The photodiode traces' delay, for wl-xsavefile** (2026-12-25; calculated, nothing measured; link v1.4):
   - **Time onsets from the edges on P0.30 and P0.31, not from the traces.** The edge comes about 4.5 us after the light (a 2 V step, the
-    threshold at 1.0 V; 1.9 to 6.2 us for steps of 4 to 1.2 V). A step under the threshold gives no edge.
+    threshold at 1.0 V; about 3.2 to 7.5 us for steps of 4 to 1.2 V). A step under the threshold gives no edge.
   - The trace passes 50 % about 186 us after the light (176 to 196), 171 to 191 us after the edge. Unknown until measured: the hub's building of the
     frame (0 to 9.9 us) and the wait for our converter (0 to 10 us).
   - A ripple of up to 2 % comes 120 to 150 us after the light, before the step: never time from the first movement. The step overshoots by
@@ -343,7 +343,7 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
   - With an ohmmeter first, as `hardware/assembly-checklist.md` has it. At the base station: the SMA's shell to the chassis.
   - **Measure the SMA's high and low level with the cable on, and its drive.** imec states neither. The card needs 2.31 V at the SMA.
   - Sync on: bit 7 toggles every 0.5 s. Cable out: a steady 0. Sync off: a steady 1. Our box switched off: the wave is still recorded.
-  - **Count bit 7's edges over 10 minutes: two a second, no pair closer than 0.4 s.** The slow edge through 1 kΩ could be read twice. If
+  - **Count bit 7's edges over 10 minutes: two a second, no pair closer than 0.4 s.** A pair would mean noise or a loose cable. If
     one is, switch on NI's line filter for it (160 ns or 10.24 µs, specification p.17).
   - **Record `J36`'s 16 analog inputs for 10 minutes with the wave on, and again with the cable out.** Average each on the wave's
     edges: the step should be under one count. This is the first digital line in that cable.
