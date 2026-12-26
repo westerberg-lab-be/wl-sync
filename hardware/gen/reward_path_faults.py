@@ -5,7 +5,7 @@
 It runs against wl-juicer's new pump (FastJuicer), with commands of 12.5 ms; --old-pump, and the two older circuits, against the
 present box's (Juicer), with commands of 1 ms, as ruling 193's figures were taken.
 WL_SWEEP_WORKERS in the environment sets the worker processes (workers()); without it, as many as the slots labrun holds,
-two inside a parallel pytest, else one for each core.
+its share of them inside a parallel pytest, else one for each core.
 
 Every fault of `reward_path_model.faults()`, one at a time: each logic input open (both levels), each
 net stuck (both levels; an open output is this), each IC with all its outputs at one level, and each
@@ -53,9 +53,10 @@ def workers(env=os.environ) -> int | None:
     `labrun -j 4` a sweep once started 14 more, and the load went to 179 (2026-12-26). The results don't depend on it."""
     if env.get("WL_SWEEP_WORKERS"):
         return int(env["WL_SWEEP_WORKERS"])
-    if env.get("PYTEST_XDIST_WORKER"):
-        return 2
-    return int(env.get("LABRUN_HELD") or 0) or None
+    held = int(env.get("LABRUN_HELD") or 0)
+    if env.get("PYTEST_XDIST_WORKER"):      # its share of the slots; `labrun -j 8 -- pytest -n 4` gives a sweep two
+        return max(1, held // int(env.get("PYTEST_XDIST_WORKER_COUNT") or 1)) if held else 1
+    return held or None
 
 
 WORKERS = workers()

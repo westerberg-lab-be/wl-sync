@@ -1035,4 +1035,4 @@ way, one part (`R1`) turned out to be over the limit, and is now a listed except
 
 `labrun -j 4 -- pytest -n 4` reserves four slots, but one test opened a `ProcessPoolExecutor` with one process for each
 core, 14 more, and a Mac that several sessions share reached a load of 179. Size a pool from what the run was given
-(`LABRUN_HELD`, or a small fixed number when `PYTEST_XDIST_WORKER` is set), never from the core count by default.
+(`LABRUN_HELD`, divided by `PYTEST_XDIST_WORKER_COUNT` inside a parallel pytest), never from the core count by default.
