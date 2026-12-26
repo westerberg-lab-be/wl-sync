@@ -3,6 +3,7 @@ B-13-ALL
 B-16
 B-18
 G-1/overlap
+G-10
 G-10/each-pkg
 G-10/foreign
 G-10/once
@@ -20,6 +21,7 @@ K-35/joined
 K-4
 N-1
 N-2
+N-9
 P-5
 P-5/no-via
 P-8

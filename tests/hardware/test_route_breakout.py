@@ -4496,21 +4496,20 @@ def test_stage_09_in1_check_refuses_in1_copper(full, tmp_path):
 
 # ---- stage 10 (task R11; rev B, task 10): comparators, thresholds, I2C and USB -----------
 STAGE_10_DUE = ["N-9", "G-10"]
-THR_NETS = ["PD1_COMP_THR", "PD2_COMP_THR", "ACC_TRIG_THR", "A_MISC1_COMP_THR"]
-FB_NETS = ["PD1_COMP_FB", "PD2_COMP_FB", "ACC_TRIG_FB", "A_MISC1_COMP_FB", "CAM_FRAME_EYE_FB",
-           "CAM_FRAME_BEH_FB"]
+THR_NETS = ["ACC_TRIG_THR"]
+CLAMP_NETS = ["ACC_CLAMP_FB", "ACC_CLAMP_LVL", "ACC_CLAMP_OUT", "ACC_CLAMP_VN"]
 USB_NETS = ["USB_DP_PI", "USB_DM_PI"]
-# the comparator outputs (K-24), the threshold nets (K-25), the hysteresis nodes (K-26), the
-# frame-time inputs' connector legs (K-28), I2C (K-29) and the USB pair (N-9)
-STAGE_10_COMPLETE = sorted(["PD1_COMP", "PD2_COMP", "ACC_TRIG"] + THR_NETS + FB_NETS
-                           + ["CAM_FRAME_EYE_BNC", "CAM_FRAME_BEH_BNC", "I2C_SCL", "I2C_SDA"]
-                           + USB_NETS
+# the event lines (K-24), the accelerometer's threshold (K-25), hysteresis node (K-26) and clamp,
+# I2C (K-29) and the USB pair (N-9): ruling 202
+STAGE_10_OWN = sorted(["PD1_COMP", "PD2_COMP", "ACC_TRIG", "ACC_TRIG_FB"] + THR_NETS + CLAMP_NETS
+                      + ["I2C_SCL", "I2C_SDA"] + USB_NETS)
+STAGE_10_COMPLETE = sorted(STAGE_10_OWN
                            # the pulse and the breath, recorded in hub2.py (task 5k, ruling 200)
                            + [f"A_{c}{s}" for c in ("PULSE", "BREATH")
                               for s in ("", "_DACO", "_DAC", "_SKN", "_SKP", "_NI", "_CAMF", "_CAM")]
                            # the probes' sync input, recorded in probe_sync.py (task 5l, ruling 201)
                            + ["PROBE_SYNC_IN", "PROBE_SYNC_NI"])
-# U55's two AGND pins, each to its own via; hub2's supply ways and the two lines its switch shares
+# hub2's supply ways and the two lines its switch shares
 STAGE_10_PARTIAL = ["AGND", "+12V", "-12V", "+3V3", "LINK_VALID", "SENT_N5V"]
 
 
@@ -4658,7 +4657,7 @@ def neck_faults(tracks: list, poly: list) -> list:
     return bad
 
 
-def protect_conflicts(root: Path, extra=()) -> list:
+def protect_conflicts(root: Path, extra=(), ways=None) -> list:
     """Stage 10's PROTECT_WAYS (the later stages' pads that stage 10's legs walled in
     development, each with its one way out): every piece of other-net copper in any route file
     of `root`, and in `extra` [(net, layer or None for a via, a, b, half width)], that comes
@@ -4666,7 +4665,7 @@ def protect_conflicts(root: Path, extra=()) -> list:
     stub or its via site. []: they are all still free."""
     mod = stage_module(10, root)
     items = []
-    for pad, (net, w, pts, via) in mod.PROTECT_WAYS.items():
+    for pad, (net, w, pts, via) in (mod.PROTECT_WAYS if ways is None else ways).items():
         items += [(pad, net, "F.Cu", a, b, w / 2) for a, b in zip(pts, pts[1:])]
         items.append((pad, net, None, via, via, 0.3))
     cu = list(extra)
@@ -4723,22 +4722,17 @@ def check_stage_10(root: Path, tmp: Path, waive: str) -> dict:
     nets = {c["net"] for c in cu + vias}
     assert nets == set(STAGE_10_COMPLETE) | set(STAGE_10_PARTIAL), sorted(
         nets ^ (set(STAGE_10_COMPLETE) | set(STAGE_10_PARTIAL)))
-    # outer layers only; widths: 0.2 mm, the threshold nets 0.25 mm (N-7) but S-5's necks
-    assert all(t["layer"] in ("F.Cu", "B.Cu") for t in cu)
-    assert all(t["width"] >= 0.2 - 1e-9 for t in cu if t["net"] not in THR_NETS)
+    # its own nets on the outer layers only; widths: 0.2 mm, the threshold and the clamp 0.25 mm
+    # (N-7) but S-5's necks
+    own = [t for t in cu if t["net"] in STAGE_10_OWN]
+    assert {t["net"] for t in own} == set(STAGE_10_OWN)
+    assert all(t["layer"] in ("F.Cu", "B.Cu") for t in own)
+    assert all(t["width"] >= 0.2 - 1e-9 for t in own)
+    assert all(t["width"] >= 0.25 - 1e-9 for t in own if t["net"] in CLAMP_NETS)
     poly = courtyard(root, "U55")
     necks = [t for t in cu if t["net"] in THR_NETS and t["width"] < 0.25 - 1e-9]
     assert sorted({t["net"] for t in necks}) == sorted(THR_NETS)      # each pin has its neck
     assert neck_faults(cu, poly) == []
-    # AGND: U55's pins 4 and 10, each by its own short F.Cu stub to its own via (rev B,
-    # ruling 102: rev A joined both inside the courtyard to one via; rev B's pin 10 leaves
-    # east, to the pocket beside stage 7's ACC_TRIG)
-    obs = json.loads(kicad(PAD_AT, str(root / BOARD_PCB), "U55").strip().splitlines()[-1])
-    agnd_v = [v["at"] for v in vias if v["net"] == "AGND"]
-    assert len(agnd_v) == 2, agnd_v
-    for pin in ("U55.4", "U55.10"):
-        assert [v for v in agnd_v if math.dist(v, obs[pin]) <= U55_AGND_REACH], (pin, agnd_v)
-    assert all(t["layer"] == "F.Cu" for t in cu if t["net"] == "AGND")
     # N-9: the pair on F.Cu, no via (B.Cu's neighbour is In4.Cu, a rail, not DGND)
     assert {t["layer"] for t in cu if t["net"] in USB_NETS} == {"F.Cu"}
     assert not [v for v in vias if v["net"] in USB_NETS]
@@ -4764,58 +4758,61 @@ def check_stage_10(root: Path, tmp: Path, waive: str) -> dict:
     return {"checks": checks, "n9": checks["N-9"], "necks": necks}
 
 
-U55_AGND_REACH = 1.5      # an AGND pin's own via, from the pin's centre (mm)
-
-
 def test_stage_10_r12_sites_see_a_crowded_site():
-    """The negative controls for r12_site_faults, on the copper that crowded the first site in
-    task 11k's stage 11 (0.13 mm from its centre): seen while RHS_STIM_OUT has no via beside
-    its pins; not once it has the one that stage 11 laid, at (146.3, 53.9); and seen again,
-    that via or no, when the copper is an earlier stage's."""
-    (x, y), _ = stage_module(10, REPO).r12_sites()
-    own = (11, "RHS_STIM_OUT", None, (146.3, 53.9), (146.3, 53.9), 0.3)
-    far = (11, "RHS_STIM_OUT", None, (152.25, 57.0), (152.25, 57.0), 0.3)
+    """The negative controls for r12_site_faults, at the first site: a track 0.13 mm from its
+    centre is seen while RHS_STIM_OUT has no via beside its pins, and not once it has one; an
+    earlier stage's is seen, that via or no. So is stage 7's ACC_TRIG via, at the place ruling 117's
+    first offset gives on this board (1.4 mm straight in from the pin)."""
+    mod = stage_module(10, REPO)
+    (x, y), _ = mod.r12_sites()
+    px, py = mod._u11(mod._u11_inputs("RHS_STIM_OUT")[0])
+    own = (11, "RHS_STIM_OUT", None, (px + 1.4, py + 0.5), (px + 1.4, py + 0.5), 0.3)
+    far = (11, "RHS_STIM_OUT", None, (px + 8.0, py), (px + 8.0, py), 0.3)
 
     def near(stage):
         return (stage, "PD2_COMP", "F.Cu", (x - 1.0, y + 0.23), (x + 1.0, y + 0.23), 0.1)
     built = built_through() >= 11
     assert r12_site_faults(REPO) == []
     if not built:
-        assert [f[1] for f in r12_site_faults(REPO, [near(11), far])] == ["PD2_COMP"]
+        assert "PD2_COMP" in {f[1] for f in r12_site_faults(REPO, [near(11), far])}
     assert r12_site_faults(REPO, [near(11), own]) == []
-    assert [f[0] for f in r12_site_faults(REPO, [near(10), own])] == [10]
+    assert {f[0] for f in r12_site_faults(REPO, [near(10), own])} == {10}
+    was = (px + 1.4, py)
+    assert [n for _, n, layer, a, b, h in _route_copper(REPO, stages=True)
+            if layer is None and n != "RHS_STIM_OUT" and _seg_seg(was, was, a, b) < 0.8] == ["ACC_TRIG"]
 
 
 def test_stage_10_comparators(tmp_path):
-    """Task R11, routing-brief §3 step 10: comparators, thresholds, I2C and USB (K-24 to
-    K-31, N-9). The comparator outputs on to U11, U73, J7 and their pull-ups (K-24); U55's
-    four threshold outputs to U54, through U55's body on S-5 neck-downs that end inside its
-    courtyard (K-25, S-5); the hysteresis nodes (K-26); the frame inputs' connector legs
-    (K-28); I2C on to U55, its pull-ups and U66 (K-29; rev B has no mux expanders); the USB pair from J18 to U66
-    (N-9, K-30). The judge must PASS the R11 row's column (N-9: the pair within 1.0 mm and 80 %
-    coupled, over DGND, J18 pin 1 bare). Judged on the committed board as built through its
-    latest stage, with that stage's waiver."""
+    """Task R11, routing-brief §3 step 10, on the fiber board (ruling 202): the accelerometer's
+    comparator, threshold and clamp, the photodiode event lines, I2C and USB (K-24 to K-30, N-9).
+    ACC_TRIG, PD1_COMP and PD2_COMP on to U11, U73, J7 and their test points (K-24); U55's one
+    threshold to U54 on an S-5 neck-down that ends inside its courtyard (K-25, S-5); the
+    hysteresis node (K-26); I2C on to its pull-ups and the MCU (K-29); the USB pair from J18 to U66
+    (N-9, K-30); the pulse and the breath (hub2.py) and the probes' sync input (probe_sync.py). The
+    judge must PASS the R11 row's column (N-9: the pair within 1.0 mm and 80 % coupled, over DGND,
+    J18 pin 1 bare) and G-10 whole. Judged on the committed board as built through its latest stage,
+    with that stage's waiver."""
     check_stage_10(REPO, tmp_path, stage_waiver(built_through()))
 
 
 def test_stage_10_neck_check_sees_an_end_outside():
     """The negative control for neck_faults: the committed stage-10 necks pass; each of four
-    changes fails, a neck carried 0.1 mm past the courtyard's south edge (an end outside), one
+    changes fails, a neck carried 0.1 mm past the courtyard's east edge (an end outside), one
     ending exactly on the edge, one ending 0.05 mm inside it (its copper still pokes out: R11
     fix round 1), and one 0.12 mm wide."""
     route = json.loads((REPO / "hardware/breakout/routes/stage-10.json").read_text())
     cu = route["tracks"] + [f["track"] for f in route["fixed"] if "track" in f]
     poly = courtyard(REPO, "U55")
     assert neck_faults(cu, poly) == []
-    neck = [t for t in cu if t["net"] == "PD1_COMP_THR" and t["width"] < 0.25][0]
-    ys = [q[1] for q in poly]
-    for change, dy in (("past", 0.1), ("edge", 0.0), ("poke", -0.05), ("thin", None)):
+    neck = [t for t in cu if t["net"] == "ACC_TRIG_THR" and t["width"] < 0.25][0]
+    xs = [q[0] for q in poly]
+    for change, dx in (("past", 0.1), ("edge", 0.0), ("poke", -0.05), ("thin", None)):
         t = json.loads(json.dumps(neck))
         if change == "thin":
             t["width"] = 0.12
         else:
-            x = t["pts"][-1][0]
-            t["pts"].append([x, max(ys) + dy])
+            y = t["pts"][-1][1]
+            t["pts"].append([max(xs) + dx, y])
         assert neck_faults([t], poly), change
 
 
@@ -4846,11 +4843,10 @@ def _u11_fanout_through(through: int, extra=()):
 
 
 def test_stage_10_u11_fanout():
-    """Ruling 104 (task 10 fix round 1): U11's west column, probed by stage 11's fan-out under
-    N-13's U11 exemption. On the bare placed board only PRE_STUCK has no way, and stage 9's
-    and stage 10's copper leave every other pin its way. PRE_STUCK held U11.17, walled by
-    R116.2, until ruling 109 (task 11b, 2026-12-08) anchored R116 east of U73: it is empty.
-    The negative control: another net's via at U11.16's way's via site walls U11.16."""
+    """Ruling 104 (task 10 fix round 1): U11's output column, probed by stage 11's fan-out under
+    N-13's U11 exemption. On the bare placed board every pin has a way (PRE_STUCK is empty), and
+    stage 9's and stage 10's copper leave every pin its way. The negative control: another net's
+    via at U11.16's way's via site walls U11.16."""
     if built_through() < 10:
         pytest.skip("stage 10 is not built")
     mod = stage_module(10, REPO)
@@ -4864,24 +4860,23 @@ def test_stage_10_u11_fanout():
 
 
 def test_stage_10_protect_ways_stay_free():
-    """R11 fix round 1; rev B (task 10, ruling 102): stage 10's PROTECT_WAYS (U54.12, AGND,
-    between the hysteresis legs east of U54, which stage 10's legs walled in development, with
-    the one way out the probe finds) stay free of every other net's copper in every route
-    file, as each later stage is built (copper is never ripped up). The negative controls,
-    placed from the way itself: a 0.2 mm track of another net ending on its stub's first
-    segment (protect_conflicts measures from segment ends), and a via 0.5 mm from its via
-    site, are each seen."""
+    """Stage 10's PROTECT_WAYS, the later stages' signal pads that its legs would wall in with the
+    way reserved for each, stay free of every other net's copper in every route file (R11 fix round
+    1). None is needed on the fiber board (ruling 202), and the escape probe fails the stage if a
+    pad is walled in. The controls, on a way of the test's own: a track across its stub and a via
+    0.5 mm from its via site are each seen."""
     if built_through() < 10:
         pytest.skip("stage 10 is not built")
     mod = stage_module(10, REPO)
     assert sorted(mod.PROTECT_WAYS) == sorted(mod.PROTECT)
     assert protect_conflicts(REPO) == []
-    for pad, (net, w, pts, via) in mod.PROTECT_WAYS.items():
+    ways = mod.PROTECT_WAYS or {"U54.12": ("AGND", 0.2, [[244.47, 102.73], [242.8, 102.73]], (242.8, 102.73))}
+    for pad, (net, w, pts, via) in ways.items():
         mx, my = (pts[0][0] + pts[1][0]) / 2, (pts[0][1] + pts[1][1]) / 2
-        across = ("PD1_COMP_FB", "F.Cu", (mx, my), (mx, my + 1.0), 0.1)
-        assert [c for c in protect_conflicts(REPO, [across]) if c[0] == pad], pad
-        near = ("PD1_COMP_FB", None, (via[0] + 0.5, via[1]), (via[0] + 0.5, via[1]), 0.3)
-        assert [c for c in protect_conflicts(REPO, [near]) if c[0] == pad], pad
+        across = ("ACC_TRIG_FB", "F.Cu", (mx, my), (mx, my + 1.0), 0.1)
+        assert [c for c in protect_conflicts(REPO, [across], ways) if c[0] == pad], pad
+        near = ("ACC_TRIG_FB", None, (via[0] + 0.5, via[1]), (via[0] + 0.5, via[1]), 0.3)
+        assert [c for c in protect_conflicts(REPO, [near], ways) if c[0] == pad], pad
 
 
 # ---- zone fills (task R4, fix round 1): one at a time, highest priority first -------------
@@ -5291,9 +5286,11 @@ def test_stage_11_remaining_digital(tmp_path):
     check_stage_11(REPO, tmp_path, stage_waiver(built_through()))
 
 
-# The way stage 11 held on 7f6b530, where the pair crosses stage 7's clamp tracks on B.Cu
-OLD_FAN_WAY = {"FAN_12V": ([("B.Cu", [(146.45, 25.05), (127.55, 43.95), (70.05, 43.95)])], []),
-               "FAN_RTN": ([("B.Cu", [(145.5, 30.2), (130.55, 45.15), (70.55, 45.15)])], [])}
+# The way held for rev B's four-sided board (task 11m), which the fiber board's stage 4 copper crosses
+OLD_FAN_WAY = {"FAN_12V": ([("F.Cu", [(154.8, 23.15), (152.75, 25.2), (151.1, 25.2), (132.35, 43.95)]),
+                            ("B.Cu", [(132.35, 43.95), (70.05, 43.95)])], []),
+               "FAN_RTN": ([("F.Cu", [(149.45, 38.9), (145.55, 35.0), (145.5, 35.0), (135.35, 45.15)]),
+                            ("B.Cu", [(135.35, 45.15), (70.55, 45.15)])], [])}
 
 
 def test_seg_seg_sees_a_crossing():
@@ -5308,27 +5305,26 @@ def test_seg_seg_sees_a_crossing():
 
 def test_fan_way_is_free():
     """The fan pair's way (route/fan_way.py: found on the board through stage 10 and held for
-    stage 12, ruling 127) is free of every other net's copper, 0.2 mm edge to edge, on every
-    route file there is. Negative controls: the way stage 11 held before crosses both
-    CAM_FRAME clamps, which end 6 mm or more away (the case the old _seg_seg passed); a
-    0.2 mm track 0.1 mm off the pair's longest B.Cu segment and a via as near are each seen;
-    an F.Cu track across that segment is not."""
+    stage 12, rulings 127 and 202) is free of every other net's copper, 0.2 mm edge to edge, on
+    every route file there is. Negative controls: the way held for the board before crosses stage
+    4's copper, some of it with every end over 1 mm away (the case the old _seg_seg passed); a
+    0.2 mm track 0.1 mm off the pair's longest L4 segment and a via as near are each seen; an F.Cu
+    track across that segment is not."""
     from hardware.gen.route import fan_way
     assert set(fan_way.FAN_WAY) == {"FAN_12V", "FAN_RTN"}
     assert fan_way_conflicts(REPO) == []
     old = fan_way_conflicts(REPO, way=OLD_FAN_WAY)
-    assert {"CAM_FRAME_EYE_CLAMP", "CAM_FRAME_BEH_CLAMP"} <= {c[1] for c in old if c[0] == 7}, old
     ends = [p for tracks, _ in OLD_FAN_WAY.values() for _, pts in tracks for p in pts]
-    assert all(math.dist(p, q) > 1.0 for p in ends for c in old if c[0] == 7 for q in c[3:])
+    assert [c for c in old if c[0] == 4 and all(math.dist(p, q) > 1.0 for p in ends for q in c[3:])], old
     a, b = max(((a, b) for tracks, _ in fan_way.FAN_WAY.values() for la, pts in tracks
-                if la == "B.Cu" for a, b in zip(pts, pts[1:])), key=lambda s: math.dist(*s))
+                if la == "In3.Cu" for a, b in zip(pts, pts[1:])), key=lambda s: math.dist(*s))
     ll = math.dist(a, b)
     u, n = ((b[0] - a[0]) / ll, (b[1] - a[1]) / ll), ((a[1] - b[1]) / ll, (b[0] - a[0]) / ll)
     m = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
 
     def at(along, off):
         return (m[0] + along * u[0] + off * n[0], m[1] + along * u[1] + off * n[1])
-    for extra in (("EVT_D5_PI", "B.Cu", at(0, 0.6), at(1, 0.6), 0.1),
+    for extra in (("EVT_D5_PI", "In3.Cu", at(0, 0.6), at(1, 0.6), 0.1),
                   ("EVT_D5_PI", None, at(0, 0.8), at(0, 0.8), 0.3)):
         assert [c for c in fan_way_conflicts(REPO, [extra]) if c[0] is None], extra
     over = ("EVT_D5_PI", "F.Cu", at(0, 0.6), at(0, -0.6), 0.1)

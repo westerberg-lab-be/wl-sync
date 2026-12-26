@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from hardware.gen.route.stages import placed
 
-F, B = "F.Cu", "B.Cu"
+F, B, I2, I3 = "F.Cu", "B.Cu", "In2.Cu", "In3.Cu"
 
 
 def _r(v):
@@ -20,184 +20,129 @@ def _r(v):
 
 
 # ---- FAN_WAY: the fan pair's way, held for stage 12 ----------------------------------------------
-# The fan pair (FAN_12V from D44, FAN_RTN from NT2.1, 0.8 mm, N-3) runs from the inlet at the
-# east to J52 and J53 at the left edge, across the whole digital field. Stage 11's copper fills
-# that field (J3's escapes, the clamp ends, J7's legs from the input buffers south to J7), so the
-# pair's way is found first, on the board as stage 11 starts, and held (rev A's FAN_WAY and
-# FAN_HOP: the controller's ruling, task R12 fix round 1, that stage 11 keeps R13's fan way
-# free). fan_probe() finds it: FAN_12V from D44.1 to J52.2, then FAN_RTN from NT2.1 to J52.1
-# within FAN_PAIR_MM of FAN_12V's copper but near its own ends; neither enters the field
-# north of the input buffers' south edge (J3's and the clamp ends' field: x from U5's courtyard
-# to U7's, FAN_FIELD), and neither runs on F.Cu between the buffers and J7 (J7's legs' field),
-# which J7's legs cross on F.Cu. Stage 12 lays FAN_WAY as found (s12 fixed()).
+# The fan pair (FAN_12V from D44, FAN_RTN from NT2.1, 0.8 mm, N-3: enough on an inner layer too)
+# runs from the inlet, in the DGND strip between the NI island and the split, south round the
+# island and west to J52 and J53, across the whole digital field, which stage 11 fills. So its way
+# is found first, on the board as stage 11 starts, and held (rev A's: task R12 fix round 1).
 #
-# The pair crosses the camera-sync lanes (stage 6, B.Cu: west along y 59.3 to 65.3, then north-
-# west to J13, J15 and J17) once, square, on their north-west runs (routing-brief §"Closed during
-# routing": the user's decision of 2026-11-29 as task R13 carried it out; check_stage_12's
-# CROSS_TOL_DEG): each net runs a straight F.Cu diagonal (fan_diag()) across the lanes, north-
-# east to south-west, perpendicular to them, and its way is found in two parts, the inlet to the
-# diagonal's north end and its south end to the header. The lanes are rev A's (stage 6 re-routed
-# them where rev A had them: corner sums x + y from 116.4, north-west runs at x - y from -14.2 to
-# 23.15), so rev A's diagonals cross them as before: FAN_DIAG_SUM and FAN_DIAG_NORTH are rev A's
-# FAN_DIAG (s12, task R13); the south ends mirror the north ends about the lanes' band.
+# Fiber board (ruling 202): the PFETs' drain pours (P-16) take both outer layers under the inlet,
+# and stage 7's ACC_TRIG runs west on L3 along the island's south edge, so the pair runs on L4
+# (dear on the outer layers), and keeps FAN_ACC_MM off ACC_TRIG's L3 run, which decides a
+# timestamp, but where it crosses it square, on the run's straight piece south of D44 (FAN_CROSS).
+# fan_probe() finds FAN_12V from D44.1 to J52.2, then FAN_RTN from NT2.1 to J52.1 within
+# FAN_PAIR_MM of FAN_12V's copper but near its own ends. Neither enters the field north of the
+# input buffers' south edge (J3's and the clamp ends', on any layer) or runs on F.Cu between the
+# buffers and J7 (J7's legs') or under a buffer; between U9 and U8 there is a lane for it. Stage 12 lays FAN_WAY as found (s12 fixed()).
 FAN_NETS = (("FAN_12V", "D44.1", "J52.2"), ("FAN_RTN", "NT2.1", "J52.1"))
 FAN_HEADERS = ("J52", "J53")
 FAN_ENDS = ("J52.1", "J53.1")   # FAN_RTN's header pins
 FAN_W = 0.8                # N-3
-FAN_PAIR_MM = 3.0          # rev A's (s12 FAN_PAIR_MM): FAN_RTN's centre within this of FAN_12V's
-FAN_PAIR_STEPS = (3.0, 6.0)   # rev A's: the corridor widened until FAN_RTN fits
+FAN_PAIR_STEPS = (2.0, 3.0, 6.0, 10.0)   # FAN_RTN's centre within this of FAN_12V's: the first that fits
 FAN_END_MM = 6.0           # and free this close to its own ends
-FAN_PROBE_POPS = 4_000_000
-LANES = ("CAM_SYNC_BEH1", "CAM_SYNC_BEH2", "CAM_SYNC_BEH3", "CAM_SYNC_BEH4", "CAM_SYNC_EYE")
-FAN_DIAG_SUM = {"FAN_12V": 114.0, "FAN_RTN": 115.7}     # rev A's x + y of each diagonal
-FAN_DIAG_NORTH = {"FAN_12V": 26.0, "FAN_RTN": 25.3}     # rev A's x - y at its north end
+FAN_PROBE_POPS = 12_000_000
+FAN_LAYS = (F, I3, B)
+FAN_COST = {F: 4.0, I3: 1.0, B: 4.0}
+FAN_VIA = 6.0
+FAN_ACC_MM = 0.8           # the pair's edge off ACC_TRIG's L3 centre line (N-17's facing: 0.75)
+FAN_PART_MM = 1.0          # and off the buffers' courtyards, whose field stage 11's vias fill
+FAN_PARTS = ("U8", "U9", "U10", "U11", "U14", "U15", "U70", "U71", "U72", "U73", "U74")
+FAN_CROSS_END = 1.0        # and this far inside the ends of the piece it crosses
 
 
-def lane_band(results) -> tuple:
-    """(lowest x - y, highest x - y, lowest corner x + y) of the camera-sync lanes' north-west
-    runs (each lane's longest B.Cu segment running x and y down together) in `results` (route
-    results)."""
-    run = {}
-    for r in results:
-        d = r if isinstance(r, dict) else r.as_dict()
-        for t in d["tracks"] + [f["track"] for f in d["fixed"] if "track" in f]:
-            if t["net"] not in LANES or t["layer"] != B:
-                continue
-            for a, b in zip(t["pts"], t["pts"][1:]):
-                dx, dy = b[0] - a[0], b[1] - a[1]
-                if abs(abs(dx) - abs(dy)) < 1e-6 and dx * dy > 0 and \
-                        abs(dx) > run.get(t["net"], (0.0,))[0]:
-                    run[t["net"]] = (abs(dx), a, b)
-    d = [a[0] - a[1] for _, a, _ in run.values()]
-    return min(d), max(d), min(max(a[0] + a[1], b[0] + b[1]) for _, a, b in run.values())
-
-
-def fan_diag(band) -> dict:
-    """{net: (north end, south end)} of each fan net's diagonal across the lanes: x + y =
-    FAN_DIAG_SUM, from x - y = FAN_DIAG_NORTH to its mirror about the lanes' band `band`
-    (lane_band()). The diagonals must lie under the lowest corner (so that they cross the
-    north-west runs, not the corners) and their ends outside the band."""
-    lo, hi, corner = band
-    out = {}
-    for net, c in FAN_DIAG_SUM.items():
-        n = FAN_DIAG_NORTH[net]
-        sd = lo - (n - hi)
-        assert c < corner and n > hi and sd < lo, (net, band)
-        out[net] = (((c + n) / 2, (c - n) / 2), ((c + sd) / 2, (c - sd) / 2))
-    return {k: (tuple(_r(v) for v in a), tuple(_r(v) for v in b)) for k, (a, b) in out.items()}
-
-
-def fan_fields(m):
-    """The two fields the fan's way keeps out of, from the placed courtyards, grown by `m`:
-    [Area]."""
+def fan_fields(m=0.6):
+    """The two fields the fan's way keeps out of, from the placed courtyards, grown by `m`, and
+    the buffers (FAN_PARTS): [Area]."""
     from hardware.gen.route.search import rect_area
     u5, u7, j7 = (placed.footprint(r).crtyd for r in ("U5", "U7", "J7"))
-    return [rect_area(u5[0] - m, -1e4, u7[2] + m, u5[3] + m, (F, B)),
-            rect_area(u5[0] - m, u5[3] + m, u7[2] + m, j7[1], (F,))]
+    return [rect_area(u5[0] - m, -1e4, u7[2] + m, u5[3] + m, (F, I2, I3, B)),
+            rect_area(u5[0] - m, u5[3] + m, u7[2] + m, j7[1], (F,))] + [
+        rect_area(c[0] - FAN_PART_MM, c[1] - FAN_PART_MM, c[2] + FAN_PART_MM, c[3] + FAN_PART_MM,
+                  FAN_LAYS) for c in (placed.footprint(r).crtyd for r in FAN_PARTS)]
 
 
-def fan_margins(rules):
-    """{net: how far its centre line keeps off the fields}: FAN_RTN leaves a 0.2 mm track's
-    way out of a buffer's end between the courtyard and itself (the track, its clearance on
-    each side, the fan track's half width); FAN_12V runs one pair pitch (its width and the
-    clearance) further out, so that FAN_RTN can run beside it on the fields' side."""
-    c = rules.clearance("FAN_12V", "FAN_RTN", F)
-    w = rules.width("EVT_D0_CLAMP")
-    rtn = w + 2 * c + FAN_W / 2
-    return {"FAN_RTN": round(rtn, 3), "FAN_12V": round(rtn + FAN_W + c, 3)}
+def acc_keep(earlier) -> list:
+    """FAN_ACC_MM round ACC_TRIG's L3 copper, on L4, but across its longest level piece under
+    D44's strip (FAN_CROSS_END inside its ends): [Area]."""
+    from hardware.gen.route.stages.s08_analog_front_ends import seg_area
+    segs = [(tuple(a), tuple(b)) for r in earlier for d in [r if isinstance(r, dict) else r.as_dict()]
+            for t in d["tracks"] + [f["track"] for f in d["fixed"] if "track" in f]
+            if t["net"] == "ACC_TRIG" and t["layer"] == I2 for a, b in zip(t["pts"], t["pts"][1:])]
+    x0, _, x1, _ = placed.footprint("D44").crtyd
+    level = max((s for s in segs if s[0][1] == s[1][1]
+                 and x0 <= (s[0][0] + s[1][0]) / 2 <= x1), key=lambda s: abs(s[0][0] - s[1][0]))
+    r = FAN_ACC_MM + FAN_W / 2
+    out = [seg_area(a, b, r, (I3,)) for a, b in segs if (a, b) != level]
+    (xa, y), (xb, _) = sorted(level)
+    e = FAN_CROSS_END
+    return out + [seg_area((xa, y), (xa + e, y), FAN_W / 2 + 0.2, (I3,)),
+                  seg_area((xb - e, y), (xb, y), FAN_W / 2 + 0.2, (I3,))], ((xa, y), (xb, y))
 
 
 def fan_probe(grid, earlier) -> dict:
     """{net: (tracks [(layer, points)], vias [point])} of the fan pair's way on `grid`, the
     board through `earlier` (FAN_WAY's comment); a net with no way is left out."""
-    from hardware.gen.route.search import Copper, rect_area, route_connection
+    from hardware.gen.route.search import rect_area, route_connection
     from hardware.gen.route.stage import RouteResult
     from hardware.gen.route.stages import s07_split_crossings as s7
     from hardware.gen.route.stages import s09_analog_distribution as s9
     from hardware.gen.route.stages.s08_analog_front_ends import seg_area
     P = {p.key: p for p in grid.pads}
-    diag = fan_diag(lane_band(earlier))
-    out, laid = {}, RouteResult(stage=11, name="fan-probe")
-    first, ends = None, []
-    margin = fan_margins(grid.rules)
+    out, within = {}, None
+    keep, _level = acc_keep(earlier)
     for net, a, b in FAN_NETS:
-        north, south = diag[net]
-        d = {"track": {"net": net, "layer": F, "width": FAN_W, "pts": [list(north), list(south)]}}
-        mine = RouteResult(stage=11, name="fan-diag")
-        mine.fixed = [d]
-        grid.add_copper(mine, group="fan-probe", key=net + "-diag")
-        h = 0.05
-        parts = []
-        for src, goal in ((P[a], north), (south, P[b])):
-            if not isinstance(src, tuple):
-                g = rect_area(goal[0] - h, goal[1] - h, goal[0] + h, goal[1] + h, (F,))
-                srcs, goals = [src], [g]
-            else:
-                srcs = [Copper(net, layers=(F,), clip=(src[0] - h, src[1] - h, src[0] + h,
-                                                       src[1] + h))]
-                goals = [goal]
-            path = None
-            for r in (None,) if first is None else FAN_PAIR_STEPS:
-                within = None
-                if first is not None:
-                    within = [seg_area(q, e, r, (F, B)) for la, pts in first[0]
-                              for q, e in zip(pts, pts[1:])] + ends
-                path = route_connection(grid, net, srcs, goals, (F, B), width=FAN_W,
-                                        avoid=s7.walls() + fan_fields(margin[net]),
-                                        within=within, via_avoid=s9.no_via(),
-                                        max_pops=FAN_PROBE_POPS)
-                if path is not None:
-                    break
-            if path is None:
+        path = None
+        for r in (None,) if within is None else FAN_PAIR_STEPS:
+            path = route_connection(
+                grid, net, [P[a]], [P[b]], FAN_LAYS, width=FAN_W, via_cost=FAN_VIA,
+                layer_cost=FAN_COST, avoid=s7.walls() + s7.pour_keep() + fan_fields() + keep,
+                within=None if within is None else within(r), via_avoid=s9.no_via(net),
+                max_pops=FAN_PROBE_POPS, greedy=True)
+            if path is not None:
                 break
-            parts.append(path)
-            laid.add_path(path)
-            grid.add_copper(laid, group="fan-probe", key=net)
-        if len(parts) < 2:
+        if path is None:
             continue
-        tracks = [(t["layer"], [tuple(q) for q in t["pts"]]) for t in parts[0].tracks()]
-        # the diagonal, from where the first part ends (on the grid, within a cell of its
-        # north end) to where the second starts
-        tracks.append((F, [tuple(_r(v) for v in parts[0].cells[-1][1:]),
-                           tuple(_r(v) for v in parts[1].cells[0][1:])]))
-        tracks += [(t["layer"], [tuple(q) for q in t["pts"]]) for t in parts[1].tracks()]
-        vias = [tuple(v["at"]) for p_ in parts for v in p_.vias()]
-        out[net] = (tracks, vias)
-        if first is None:
-            first = out[net]
-            # and the inlet's end: every fan pad there (all but the headers') and FAN_END_MM
-            ps = [q for q in grid.pads if q.net in dict((n, 0) for n, _, _ in FAN_NETS)
-                  and q.ref not in FAN_HEADERS]
-            ends.append(rect_area(min(q.bbox[0] for q in ps) - FAN_END_MM,
-                                  min(q.bbox[1] for q in ps) - FAN_END_MM,
-                                  max(q.bbox[2] for q in ps) + FAN_END_MM,
-                                  max(q.bbox[3] for q in ps) + FAN_END_MM, (F, B)))
-            ends += [seg_area(P[k].at, P[k].at, FAN_END_MM, (F, B)) for k in FAN_ENDS]
-    for net, _, _ in FAN_NETS:
+        out[net] = ([(t["layer"], [tuple(q) for q in t["pts"]]) for t in path.tracks()],
+                    [tuple(v["at"]) for v in path.vias()])
+        laid = RouteResult(stage=11, name="fan-probe")
+        laid.add_path(path)
+        grid.add_copper(laid, group="fan-probe", key=net)
+        if within is None:
+            ps = [q for q in grid.pads if q.net in out or q.net == "FAN_RTN"]
+            ps = [q for q in ps if q.ref not in FAN_HEADERS]
+            ends = [rect_area(min(q.bbox[0] for q in ps) - FAN_END_MM,
+                              min(q.bbox[1] for q in ps) - FAN_END_MM,
+                              max(q.bbox[2] for q in ps) + FAN_END_MM,
+                              max(q.bbox[3] for q in ps) + FAN_END_MM, FAN_LAYS)]
+            ends += [seg_area(P[k].at, P[k].at, FAN_END_MM, FAN_LAYS) for k in FAN_ENDS]
+            run = [(q, e) for la, pts in out[net][0] for q, e in zip(pts, pts[1:])]
+
+            def within(r, run=run, ends=ends):
+                return [seg_area(q, e, r, FAN_LAYS) for q, e in run] + ends
+    for net in out:
         grid.remove_soft("fan-probe", net, net)
-        grid.remove_soft("fan-probe", net, net + "-diag")
     return out
 
 
-# {net: ([(layer, points)], [via])}: probe_board() on the board through stage 10 (task 11m,
-# 2026-12-12). The pair passes south-west of D44 on F.Cu over stage 7's two clamp runs
-# (B.Cu, y 37.95 and 38.6) and goes down to B.Cu only south of them.
+# {net: ([(layer, points)], [via])}: probe_board() on the board through stage 10 (task 11, 2026-12-25)
 FAN_WAY = {
     "FAN_12V": ([
-        (F, [(154.8, 23.15), (152.75, 25.2), (151.1, 25.2), (132.35, 43.95)]),
-        (B, [(132.35, 43.95), (70.05, 43.95)]),
-        (F, [(70.05, 43.95), (48.4, 65.5)]),
-        (F, [(48.4, 65.5), (44.2, 61.3), (9.75, 61.3), (9.55, 61.5), (8.4, 61.5), (7.25, 60.35)]),
-    ], [(132.35, 43.95), (70.05, 43.95)]),
+        (F, [(218.8, 79.85), (218.8, 80.45)]),
+        (I3, [(218.8, 80.45), (218.8, 89.2), (214.3, 93.7), (188.8, 93.7), (187.8, 94.7), (182.6,
+             94.7), (180.85, 96.45), (178.8, 96.45), (176.45, 94.1), (174.85, 94.1), (173.85,
+             93.1), (142.45, 93.1), (135.25, 85.9), (123.55, 85.9), (123.35, 86.1), (122.25,
+             86.1), (122.05, 85.9), (117.05, 85.9), (93.7, 62.55), (79.7, 62.55), (68.45, 51.3),
+             (45.75, 51.3), (45.55, 51.5), (44.4, 51.5), (43.25, 50.35)]),
+    ], [(218.8, 80.45)]),
     "FAN_RTN": ([
-        (F, [(164.6, 41.7), (163.95, 41.7)]),
-        (B, [(163.95, 41.7), (162.1, 41.7), (159.3, 38.9), (154.1, 38.9)]),
-        (F, [(154.1, 38.9), (149.45, 38.9), (145.55, 35.0), (145.5, 35.0), (135.35, 45.15)]),
-        (B, [(135.35, 45.15), (70.55, 45.15)]),
-        (F, [(70.55, 45.15), (49.6, 66.1)]),
-        (F, [(49.6, 66.1), (49.15, 66.55), (47.6, 66.55), (43.6, 62.55), (7.6, 62.55),
-             (6.55, 61.5), (5.55, 61.5), (4.8, 60.75)]),
-    ], [(163.95, 41.7), (154.1, 38.9), (135.35, 45.15), (70.55, 45.15)]),
+        (F, [(221.65, 84.4), (221.2, 84.85)]),
+        (I3, [(221.2, 84.85), (220.05, 86.0), (220.05, 99.2), (220.95, 100.1), (220.95, 100.8),
+             (220.35, 101.4), (219.4, 101.4), (219.3, 101.3), (217.95, 101.3), (217.6, 101.65),
+             (217.25, 101.65), (217.05, 101.85), (214.25, 101.85), (207.7, 95.3), (188.65, 95.3),
+             (187.65, 96.3), (182.45, 96.3), (181.25, 97.5), (178.1, 97.5), (175.75, 95.15),
+             (174.15, 95.15), (173.15, 94.15), (141.75, 94.15), (135.1, 87.5), (117.1, 87.5),
+             (115.75, 86.15), (114.15, 86.15), (91.6, 63.6), (79.0, 63.6), (67.95, 52.55),
+             (43.75, 52.55), (42.7, 51.5), (41.7, 51.5), (40.8, 50.6)]),
+    ], [(221.2, 84.85)]),
 }
 
 
