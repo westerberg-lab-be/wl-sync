@@ -204,6 +204,22 @@ def _segs(route: dict, layer: str) -> list:
             if t["layer"] == layer for a, b in zip(t["pts"], t["pts"][1:]) if a != b]
 
 
+def _pad(pad) -> tuple:
+    """`pad` as (net, ((x0, y0), (x1, y1)), layers or None where plated), or a ValueError. A box
+    of four plain numbers would be read as a track, a thin diagonal across the pad: a review's
+    figures were 0.2 to 0.3 steps wrong by it (ruling 202 (g))."""
+    try:
+        net, ((x0, y0), (x1, y1)), layers = pad
+        ok = isinstance(net, str) and x0 <= x1 and y0 <= y1 \
+            and (layers is None or (not isinstance(layers, str) and set(layers) <= set(LAYERS)))
+    except (TypeError, ValueError):
+        ok = False
+    if not ok:
+        raise ValueError(f"quiet_nodes: {pad!r} is not a pad: (net, ((x0, y0), (x1, y1)), layers "
+                         f"of {LAYERS} or None where plated)")
+    return net, ((x0, y0), (x1, y1)), LAYERS if layers is None else layers
+
+
 def _discs(routes: list, pads: list) -> list:
     """[(net, box, layers)]: every via, as the square its ring stands in, and every pad."""
     out = []
@@ -211,7 +227,7 @@ def _discs(routes: list, pads: list) -> list:
         for v in r["vias"] + [f["via"] for f in r["fixed"] if "via" in f]:
             (x, y), h = v["at"], v["size"] / 2
             out.append((v["net"], (x, y, h), LAYERS))
-    return out + [(n, box, LAYERS if ls is None else ls) for n, box, ls in pads]
+    return out + [_pad(p) for p in pads]
 
 
 def _off(x, y, shape) -> float:

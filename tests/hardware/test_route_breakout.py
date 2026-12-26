@@ -4404,6 +4404,23 @@ def _copper(*pieces) -> dict:
                      for p in pieces if len(p) == 2]}
 
 
+def test_quiet_nodes_refuse_a_pad_in_another_form():
+    """Ruling 202 (g): a pad's box is two corners. Four plain numbers, which the model once read as
+    a thin track across the pad, are refused, and so are corners the wrong way round and one
+    layer's name in place of a tuple of them."""
+    q, contract = quiet_nodes(), contract_of_board()
+    copper = [_copper(("A_PD2", "F.Cu", [0, 0], [4, 0]))]
+    good = ("A_EYE_RY", ((1.0, 0.5), (2.0, 1.5)), ("F.Cu",))
+    assert q.sums(copper, contract, [good]) and q.faults([], copper[0], contract, [good]) is not None
+    for bad in [("A_EYE_RY", (1.0, 0.5, 2.0, 1.5), ("F.Cu",)),
+                ("A_EYE_RY", ((2.0, 1.5), (1.0, 0.5)), ("F.Cu",)),
+                ("A_EYE_RY", ((1.0, 0.5), (2.0, 1.5)), "F.Cu")]:
+        for call in (lambda: q.sums(copper, contract, [bad]),
+                     lambda: q.faults([], copper[0], contract, [bad])):
+            with pytest.raises(ValueError, match="is not a pad"):
+                call()
+
+
 def test_quiet_nodes_controls():
     """What the rule must see, one control each, on copper of its own."""
     q = quiet_nodes()
