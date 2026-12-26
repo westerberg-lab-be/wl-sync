@@ -1051,7 +1051,8 @@ def _check_joystick_latency(params, of=None) -> dict[str, float]:
     """Ruling 177 (Task 5c fix round 1): the joystick channels' target, sample instant to the
     board's DAC output settled, <= 100 us at the 99.9th percentile (wl-xhub design, e30ca1b, §5.3,
     TARGET). The terms ([joystick_latency]): the hub's conversion and readout, tick to the sample
-    in the hub's MCU (Task 5f: 10.1 us, SBAS642A p.9, wl-xhub XH-021); the ADS8588S's own
+    in the hub's MCU (Task 5f: 10.1 us, SBAS642A p.9, wl-xhub XH-021); the hub's building of the frame, to its first bit
+    (a requirement of wl-xmultitap's: 20 us from the tick, the conversion included); the ADS8588S's own
     third-order low-pass, the joystick and lever anti-alias since wl-xhub's Task 13 (22.1 us, its
     group delay with the cutoff 10 % low, XH-032; 19.9 us typical; no separate hub filter); the
     whole frame on the wire, CRC included, which the board needs before it may write (§8.3); the
@@ -1067,7 +1068,7 @@ def _check_joystick_latency(params, of=None) -> dict[str, float]:
     for src in jl["scope"]:
         taps = [t / hr["interpolator_q15_one"] for t in hr["interpolator_taps_q15"][of[src]]]
         interp_us = _settle_updates(taps, jl["settle_tol"]) * period_us + period_us
-        terms = {"hub conversion": jl["hub_convert_us"], "ADC filter": jl["hub_adc_filter_us"],
+        terms = {"hub conversion": jl["hub_convert_us"], "hub frame build": jl["hub_frame_build_us"], "ADC filter": jl["hub_adc_filter_us"],
                  "wire": jl["frame_wire_us"], "board decode": jl["board_decode_us"],
                  "interpolator": interp_us, "DAC settling": params["hub_dac"]["settling_10v_us"]}
         total = sum(terms.values())
@@ -1088,7 +1089,8 @@ def test_joystick_latency(params):
     assert "hub_antialias_us" not in jl, "the separate hub anti-alias filter is gone (Task 5f, wl-xhub Task 13)"
     assert jl["hub_adc_filter_us"] >= jl["hub_adc_filter_typ_us"], "the budget carries the filter's corner, not its typical value"
     for src in jl["scope"]:
-        assert out[src] == pytest.approx(84.6, abs=0.05), f"{src}: {out[src]:.2f} us"
+        assert out[src] == pytest.approx(94.5, abs=0.05), f"{src}: {out[src]:.2f} us"
+    assert jl["hub_convert_us"] + jl["hub_frame_build_us"] == pytest.approx(params["pulse_breath"]["hub_tick_to_first_bit_us"][1])
 
 
 def test_joystick_latency_fallback(params):
@@ -1113,9 +1115,16 @@ def test_joystick_latency_fires_on_a_slower_adc_filter(params):
         _check_joystick_latency(dict(params) | {"joystick_latency": jl})
 
 
+def test_joystick_latency_fires_on_a_total_without_the_frame_build(params):
+    """Control: the hub's building of the frame at zero, as the budget had it, does not give the total that is written."""
+    jl = dict(params["joystick_latency"]) | {"hub_frame_build_us": 0.0}
+    with pytest.raises(AssertionError, match=r"total_us: the terms give 84\.60"):
+        _check_joystick_latency(dict(params) | {"joystick_latency": jl})
+
+
 def test_joystick_latency_fires_on_the_half_band(params):
     """The 19-tap half-band on the joysticks: 17 updates to settle plus the slot, 180 us of
-    interpolator alone and 244.6 us in all, past the 100 us target (why ruling 177 splits the
+    interpolator alone and 254.5 us in all, past the 100 us target (why ruling 177 splits the
     obligation)."""
     of = dict(params["hub_reconstruction"]["interpolator_of"]) | {"A_JOY_X": "half_band", "A_JOY_Y": "half_band"}
     with pytest.raises(AssertionError, match=r"A_JOY_X: 2\d\d\.\d us from sample instant to DAC settled, over the 100 us target"):
@@ -4409,7 +4418,8 @@ def test_pulse_breath_fires_on_swapped_card_pins(nets, values, params):
 
 def _check_pulse_breath_delay(params) -> dict:
     """The fixed delay, link frame to output: [pulse_breath] delay_terms_us, with the terms other tables hold
-    read from them; and with the hub's add-on board before it, whose figure holds its own conversion. The update slot's 0 to 10 us must be made constant by the firmware."""
+    read from them; and with the hub's add-on board before it, whose figure holds its own conversion and ends at the hub's tick,
+    and the 0 to 20 us from there to the frame's first bit, so each total is a range. The update slot's 0 to 10 us must be made constant by the firmware."""
     pb, jl, hr = params["pulse_breath"], params["joystick_latency"], params["hub_reconstruction"]
     t = pb["delay_terms_us"]
     assert set(t) == {"frame", "decode", "line", "hold", "filter"}, "the hub's own delay is addon_delay_ms, not a term here"
@@ -4423,7 +4433,8 @@ def _check_pulse_breath_delay(params) -> dict:
     assert pb["delay_camera_us"] == pytest.approx(card + pb["cam_delay_us"], abs=0.05)
     for who, hub in pb["addon_delay_ms"].items():
         for key, us in (("total_card_ms", card), ("total_camera_ms", card + pb["cam_delay_us"])):
-            assert pb[key][who] == pytest.approx(hub + us / 1000, abs=0.006), f"[pulse_breath] {key}.{who}: the sum is {hub + us / 1000:.3f}"
+            want = [hub + (us + first) / 1000 for first in pb["hub_tick_to_first_bit_us"]]
+            assert pb[key][who] == pytest.approx(want, abs=0.006), f"[pulse_breath] {key}.{who}: the sums are {want[0]:.3f} and {want[1]:.3f}"
     return {"card": card}
 
 
@@ -4439,6 +4450,10 @@ def test_pulse_breath_delay_fires_on_a_stale_decode_term(params):
     # the hub's conversion counted twice, as the first sum did
     pb["delay_terms_us"] = params["pulse_breath"]["delay_terms_us"] | {"hub_convert": 10.1}
     with pytest.raises(AssertionError, match="the hub's own delay"):
+        _check_pulse_breath_delay(dict(params) | {"pulse_breath": pb})
+    # the time from the tick to the first bit left out, as until 2026-12-25
+    pb = dict(params["pulse_breath"]) | {"hub_tick_to_first_bit_us": [0.0, 0.0]}
+    with pytest.raises(AssertionError, match=r"total_card_ms\.pulse: the sums are 1\.229 and 1\.229"):
         _check_pulse_breath_delay(dict(params) | {"pulse_breath": pb})
 
 

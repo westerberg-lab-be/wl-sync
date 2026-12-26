@@ -34,9 +34,13 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
      free-running** (a requirement, 2026-12-25; the same rule as for the photodiodes' waveform). The hub and this board run on two clocks:
      a free-running 100 kS/s update drifts through the whole 0 to 10 us, and the 8.0 us for decode and writes is an allowance, not a
      fixed time. The delays below hold only with this.
-     Input to output, calculated: pulse 1.23 ms to the card and 1.26 to the camera computer, breath 1.53 and 1.56. Of that the hub's
-     add-on takes 1.02 and 1.32, its own conversion included, and this board 0.21 and 0.24 (`[pulse_breath]`), plus the slot.
-     If the add-on's hand-over ends with the frame, not at its start, 0.016 ms is counted twice: ask wl-xmultitap.
+   - Input to output, calculated: pulse 1.23 to 1.25 ms to the card and 1.26 to 1.28 to the camera computer, breath 1.53 to 1.55 and
+     1.56 to 1.58. Of that the hub's add-on takes 1.02 and 1.32, its own conversion included, up to its tick; the hub 0 to 0.02 from
+     the tick to the frame's first bit, likely 0.01 to 0.02; and this board 0.21 and 0.24 (`[pulse_breath]`), plus the slot.
+   - **Lock the converter updates to the hub's tick** (a requirement, 2026-12-25): the same phase after every link-up. Else every hub signal's
+     delay moves by up to 10 us from one link-up to the next, and a delay measured once does not hold.
+   - **The joystick's delay is 94.5 us of the 100 allowed** (98.1 in the 12.5 MBd fallback), since the hub's building of the frame counts too.
+     That term, 9.9 us, is a requirement on wl-xmultitap: tick to first bit within 20 us, its bring-up step 2.10. Not proven yet.
    - **Planned for link v1.4** (on paper at wl-xmultitap; its text comes to us first): channels 9 to 15, each named and scaled by its own
      slow word (45 to 63), never by its place, and opcode 5 to choose the sources.
      - Only the box sends opcode 5. wl-xcon gives the choice when a session is opened; the box saves it with the session and refuses a
@@ -71,7 +75,17 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
      - **Until the programs can do this they send no requests, and alert.** The page describes none of it as built.
      - State on 2026-12-25: the pump's owner decided that rewards go on with an alert; agreed on paper by wl-xcon, wl-sync and
        wl-xarcade. The kiosk needs a new kind of request for it, whose design goes to the owner first.
-   - The pump's new words `ports`, `input` and `switch` pass unchanged.
+   - The pump's new words pass unchanged: `ports`, `input` and `switch` in `warn`, `test` in `why` (its 4.3). `ports`: the supply of the pump's
+     fiber ports reads wrong, or did; if it was really gone, light and line were dark meanwhile. `input`: three requests came and the dose logic heard none, so
+     the light says ready and no juice comes. `switch`: a switch to the motor is half on and heats. `test`: about 5 s of dark
+     for a supply test, no fault.
+   - **A stop from wl-xcon** (its 8.6, the fourth fiber, which does not pass our box; it sees the status line alone): steady light on that fiber for at least 3 s, then 1 s of dark,
+     never more than 3 s, and again until the line shows `why=stop` with a `lock` number. wl-xcon has not answered yet on the 1 s and on `test`.
+     - **Our simulation of repeated stops during one press** (2026-12-25; simulated, not reviewed by anyone else): at most **4** doses a
+       press in a healthy box, **5** with one fault, **6** with the 206 pairs of faults, and none in the last 20 s of a run. The pump's lock was
+       assumed never to act. The first stop came within 1.5 s of the press.
+     - Two sets, the same maxima: stops at random times, and wl-xreward's 3 s and 1 s. In the second the pump never gets ready between
+       two stops: in the model it needs 3.4 to 5 s (its page says at least 4.4 s). In the random set it can.
    - Lit is not "idle" any more: the new pump is lit for 22.5 ms between two doses of a run. Idle is 200 ms of steady light
      with nothing outstanding.
    - **The status line's uL are nominal** (`dose=65nom`). Record them as nominal, never as the volume given.
@@ -150,7 +164,7 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
      but a third failure can bring the run back, so the rule stays.
      Added by wl-xreward (2026-12-25): if the pump doesn't go off at its switch, take its battery packs off; and
      put the cap on its open reward port before switching it on again.
-   - **The new pump's status line** (wl-xreward main 8f733bb, `docs/fast-interface.md` 4 and 6; its review is closed, the pump is on paper):
+   - **The new pump's status line** (wl-xreward main 8c07a94, `docs/fast-interface.md` 4 and 6; its review is closed, the pump is on paper):
      - Longest line 500 bytes, a buffer of 1024 on the box. Pass every word on unchanged, also words the box does not know.
      - Any `lock` other than 0 needs a person. The locking words are `limit`, `extra`, `stop` and `stuck`.
      - "Possibly one dose more than counted" goes with `extra`, `moved`, `count`, `clock`, `logic` and `short`, in `why` or `warn`; not with
@@ -200,6 +214,15 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
   - The camera computer's card: read -4.90 V or less as "not measured", or use its +-10 V range. On +-5 V the marker sits at the
     edge. A box without power gives about 0 V, which looks like a value.
   - wl-xsavefile (wl-xpreproc): its rate check allows 50 Hz from 50,000. Every slower rate to fall back on trips it.
+- **The photodiode traces' delay, for wl-xsavefile** (2026-12-25; calculated, nothing measured; link v1.4):
+  - **Time onsets from the edges on P0.30 and P0.31, not from the traces.** The edge comes about 4.5 us after the light (a 2 V step, the
+    threshold at 1.0 V; 1.9 to 6.2 us for steps of 4 to 1.2 V). A step under the threshold gives no edge.
+  - The trace passes 50 % about 186 us after the light (176 to 196), 171 to 191 us after the edge. Unknown until measured: the hub's building of the
+    frame (0 to 9.9 us) and the wait for our converter (0 to 10 us).
+  - A ripple of up to 2 % comes 120 to 150 us after the light, before the step: never time from the first movement. The step overshoots by
+    12 % and is within 5 % at 219 us and within 1 % at 260 us, each plus 0 to 20.
+  - Intan gets the trace 0.15 us later than NI. On the NI card PD1 and PD2 (AI6 and AI7) are read about 6 and 7 us after the digital lines, if it
+    scans in order at 1 us a channel.
 - **The probe sync input (ruling 201), to tell when it is agreed:**
   - wl-xsavefile: **the wave is on P0.7,** bit 7 of the first digital word. Its open branch `fix/ni-lines` reads by port line already.
   - wl-xcon's rig sheet: SpikeGLX XD lines `7:31`, Sync tab NI digital bit 7. One cable, from the SMA of one module of the chassis
@@ -312,6 +335,10 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
   - **Put no supply on the two camera BNCs.** They are outputs. 24 V left on one burns its 1 kΩ and its 330 Ω (0.48 W and 0.16 W in 0603
     parts, calculated); the recorded copy moves 13.5 mV for 71 us (ruling 200 (a)). Look at what is on the cable's far end before it is plugged in.
   - With the link off, both BNCs and `J45` pins 65 and 30 read -4.90 V or less.
+- **First rig, the photodiode's delay, with a fast LED on the real sensor:** 1,000 steps at random times. Scope the LED's drive, `J36` pin 25
+  (PD1; pin 57 PD2), the Intan BNC, and `J45` pin 1 (PD1; pin 39 PD2), and record it on the NI card too. Once per box and hub, and
+  again after every change of firmware or link. In every session the trace's 50 % less the edge is one number: a move of over about 1 us means
+  something changed.
 - First rig with probes, PROBE SYNC IN 0-5 V (ruling 201):
   - With an ohmmeter first, as `hardware/assembly-checklist.md` has it. At the base station: the SMA's shell to the chassis.
   - **Measure the SMA's high and low level with the cable on, and its drive.** imec states neither. The card needs 2.31 V at the SMA.

@@ -2788,6 +2788,9 @@ hub_convert_us = 10.1            # Task 5f, was 5.0, a TYPICAL (SBAS642A p.9 giv
                                  # a frame and the serial read during the next conversion: 6.667 us to the
                                  # next conversion, then 3.45 us of reading (SBAS642A p.9, typical; wl-xhub
                                  # XH-021, its ARITH)
+hub_frame_build_us = 9.9         # 2026-12-25: from the sample in the hub's MCU to the frame's first bit. A REQUIREMENT of
+                                 # wl-xmultitap's, not proven: tick to first bit within 20 us (its TP401 to TP402, its
+                                 # bring-up step 2.10), of which hub_convert_us is 10.1. This budget had left it out
 hub_adc_filter_us = 22.1         # Task 5f, new: the ADS8588S's filter group delay with its cutoff 10 % low
                                  # (wl-xhub XH-032). The data sheet gives the cutoff as typical only, so the
                                  # 10 % is wl-xhub's allowance [engineering judgment]; its test L4 measures it
@@ -2812,25 +2815,25 @@ board_decode_us = 8.0            # the two together, from the frame's end to the
 # The interpolator's term: the updates from the frame sample to the causal FIR's settled output
 # (to settle_tol of the step), x 10 us, plus up to one 10 us update period waiting for the next DAC
 # slot. Linear: 1 update + 1 period = 20 us. The 19-tap half-band: 17 updates + 1 period = 180 us,
-# 1.8x the whole target on its own; with the other terms 244.6 us (the control).
+# 1.8x the whole target on its own; with the other terms 254.5 us (the control).
 settle_tol = 3.05e-5             # 2 LSB of 16 bits, the DAC's own settling definition ([hub_dac] p.9;
                                  # [engineering judgment] that the interpolator is held to the same)
 interpolator_us = 20.0
 # DAC settling: [hub_dac] settling_10v_us, 8 us (p.9, the 10-V span the +-5 V range uses; the brief's
-# 7 us is p.9's 5-V span). Total (Task 5k): 10.1 + 22.1 + 16.4 + 8 + 20 + 8 = 84.6 us, 15.4 us
-# inside the target (82.4 with the filter at its typical 19.9 us; 76.0 in Task 5f, with v1.2's frame and 5 us of decode).
-total_us = 84.6
+# 7 us is p.9's 5-V span). Total (Task 5k): 10.1 + 9.9 + 22.1 + 16.4 + 8 + 20 + 8 = 94.5 us, 5.5 us
+# inside the target (92.3 with the filter at its typical 19.9 us; 84.6 until 2026-12-25, without the frame's building).
+total_us = 94.5
 # The 12.5 MBd fallback (178 (h); wl-xhub design §8.3 at fcb8083): the frame is `7 + 2 n_ch` bytes in
 # either fallback layout (flag 10 slow word only, 11 digital word only; the hub alternates them),
 # 25 bytes with 9 channels, 20.0 us on the wire; channels 9 to 15 do not fit it. All nine channels, the lever's position (channel 8)
 # among them, ride every frame in both layouts, so the position's latency is the 25 MBd total with
-# the wire term swapped: 84.6 - 16.4 + 20.0 = 88.2 us. The lever's pressed bit and the button ride the digital word, in the
+# the wire term swapped: 94.5 - 16.4 + 20.0 = 98.1 us, 1.9 us inside the target. The lever's pressed bit and the button ride the digital word, in the
 # layout-11 frames only: the same latency from their sample, but a resolution of 40 us (every second frame).
 fallback_baud_mbd = 12.5
 fallback_n_ch = 9
 fallback_frame_bytes = 25
 fallback_frame_wire_us = 20.0
-fallback_total_us = 88.2
+fallback_total_us = 98.1
 feeds = ["Task 5c fix round 1 (ruling 177)", "Task 5d (ruling 178)", "firmware plan", "wl-xhub L4"]
 
 [lever_button]
@@ -2914,11 +2917,12 @@ delay_camera_us = 242.4
 # Before it, the hub's add-on board, sensor input to frame: wl-xmultitap addon-design 5ce4df8,
 # docs/superpowers/specs/2026-12-25-addon-board-design.md section 1 (on paper; +-0.03 and +-0.06 ms). That figure holds the add-on's
 # own filter, running mean, conversion and hand-over (0.04 ms), so the main converter's 10.1 and 19.9 us ([joystick_latency]) do not
-# add here: they did in this table's first version, 239.4 and 272.4 us. If the hand-over ends with the frame, not at its start, 16.4 us
-# is still counted twice.
+# add here: they did in this table's first version, 239.4 and 272.4 us. The hand-over ends at the hub's tick (its designer,
+# 2026-12-25), so the time from the tick to the frame's first bit adds: 0 to 20 us, likely 10 to 20, not measured.
 addon_delay_ms = { pulse = 1.02, breath = 1.32 }
-total_card_ms = { pulse = 1.23, breath = 1.53 }
-total_camera_ms = { pulse = 1.26, breath = 1.56 }
+hub_tick_to_first_bit_us = [0.0, 20.0]
+total_card_ms = { pulse = [1.23, 1.25], breath = [1.53, 1.55] }
+total_camera_ms = { pulse = [1.26, 1.28], breath = [1.56, 1.58] }
 # The recording card with 20 inputs at 50 kS/s: 1.000 MS/s, exactly the specification's limit and its 1 us of settling:
 # no margin. If the card or its driver does not run it, the steps below 50 kS/s of its 100 MHz clock: [ticks a scan, the
 # least image attenuation on the microphones, on the photodiodes, dB]. 2020 (49,505 S/s) is the last over the 40 dB target,
