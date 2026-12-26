@@ -224,7 +224,10 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
   - Intan gets the trace 0.15 us later than NI. On the NI card PD1 and PD2 (AI6 and AI7) are read about 6 and 7 us after the digital lines, if it
     scans in order at 1 us a channel.
 - **The probe sync input (ruling 201), to tell when it is agreed:**
-  - wl-xsavefile: **the wave is on P0.7,** bit 7 of the first digital word. Its open branch `fix/ni-lines` reads by port line already.
+  - wl-xsavefile: **the wave is on P0.7,** bit 7 of the first digital word. Told on 2026-12-26; its main reads by port line
+    since `8415bab1`. With no cable the line reads a steady 0: the PXIe-6353 pulls each digital input down by 50 kΩ (20 kΩ least;
+    its specifications of 2026-01-12, and the X Series manual, "Programmable Power-Up States"), so no resistor of ours is
+    needed. With the base station off but connected, its output decides, and nobody has measured that: bring-up.
   - wl-xcon's rig sheet: SpikeGLX XD lines `7:31`, Sync tab NI digital bit 7. One cable, from the SMA of one module of the chassis
     only. Never more than 5.25 V on the BNC.
   - Both: a steady 1 or a steady 0 on that bit is a fault. Look for two edges a second at the start of each run.
