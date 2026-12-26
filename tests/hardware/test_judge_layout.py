@@ -2558,12 +2558,12 @@ def test_short_on_an_unjoined_net_never_passes(contract):
 
 def test_every_g11_net_crosses(contract):
     """M-3: G-11 lists the nets that must cross x = 232, so each crosses at least once.
-    Base: all 16 cross (1.5 mm apart: one corridor; rev A had 48, 32 of them the mux address
-    lines; the fiber board's 16 are ruling 166's and 179's). Control: +3V3 left out."""
+    Base: all 18 cross (1.5 mm apart: one corridor; rev A had 48, 32 of them the mux address
+    lines; the fiber board's 18 are ruling 166's, 179's and 200's). Control: +3V3 left out."""
     _, out, _ = contract("g11", due=["G-10"])
     g10 = checks(out)["G-10"]
     assert clause(g10, "every G-11 net crosses x = 232")["status"] == "PASS", g10
-    assert "all 16 G-11 nets on the board cross" in \
+    assert "all 18 G-11 nets on the board cross" in \
         clause(g10, "every G-11 net crosses x = 232")["evidence"]
     _, out, _ = contract("g11-less", due=["G-10"])
     c = clause(checks(out)["G-10"], "every G-11 net crosses x = 232")
@@ -2798,8 +2798,12 @@ _FIBER_NEW = {
               "A_MIC2_NI A_MIC2_NI_BUF A_MIC2_S1 A_MIC2_S1_SKN A_MIC2_S1_SKP A_MIC2_SKN "
               "A_MIC2_SKP A_MIC2_SPARE_FB A_MIC_CAM A_MIC_CAM_BUF A_MIC_DAC A_MIC_DACO "
               "A_MISC2_AOG A_MISC3_AOG A_PD1_DAC A_PD1_DACO A_PD1_RC1 A_PD2_DAC A_PD2_DACO "
-              "A_PD2_RC1 DAC0_REFIO DAC1_REFIO DAC2_C_SPARE DAC2_D_SPARE DAC2_REFIO "
-              "NI5D_SPARE4_FB RCF5D_SPARE3_FB RCF5D_SPARE4_FB RWD_EN_REF RWD_SNS_3V3 RWD_SNS_5V "
+              "A_PD2_RC1 DAC0_REFIO DAC1_REFIO DAC2_REFIO "
+              "NI5D_SPARE4_FB RWD_EN_REF RWD_SNS_3V3 RWD_SNS_5V "
+              # task 5k (ruling 200): the pulse and the breath, four of them once the spares' loops
+              "A_BREATH A_BREATH_CAM A_BREATH_CAMF A_BREATH_DAC A_BREATH_DACO A_BREATH_NI A_BREATH_SKN "
+              "A_BREATH_SKP A_PULSE A_PULSE_CAM A_PULSE_CAMF A_PULSE_DAC A_PULSE_DACO A_PULSE_NI "
+              "A_PULSE_SKN A_PULSE_SKP "
               "RWD_SNS_FIB SENT_N5V SENT_REF",
     # N-8: the SPI bus to the DACs, the I2S and mode lines to the audio ADC, the barcode
     # family's new copies (K-2), the fiber lines and the MCU's own
@@ -2830,7 +2834,7 @@ def test_new_nets_classed():
     transmitters' drive loops FIBER_TX. Each is in the contract, and the project file the
     generator writes carries the same class for it."""
     gen = _gen()
-    assert len(FIBER_NEW) == 178
+    assert len(FIBER_NEW) == 190
     nets = set(CONTRACT["nets"])
     assert set(FIBER_NEW) <= nets, sorted(set(FIBER_NEW) - nets)
     got = {n: gen.net_class_of(n) for n in FIBER_NEW}
@@ -2950,7 +2954,9 @@ def test_n13_leaves_out_the_optical_ports():
     assert {"HUB_TX", "PD1_FIB", "+5V_FIB", "U85_A"} <= set(optical_only)
     assert not set(optical_only) & set(every)
     assert {n for n in nets if n not in gen.chk.SEED_DOMAIN and not n.startswith("unconnected-")
-            and any(r in gen.PANEL_REFS - gen.OPTICAL_PORTS for r, _ in nets[n])} == set(every)
+            and any(r in gen.N13_PANEL_REFS for r, _ in nets[n])} == set(every)
+    # J62 (ruling 200): a header, but its wires end in two panel BNCs, so its nets are in; no other part inside the box is
+    assert gen.N13_PANEL_REFS - (gen.PANEL_REFS - gen.OPTICAL_PORTS) == {"J62"} and {"A_PULSE_CAM", "A_BREATH_CAM"} <= set(every)
     nets2 = dict(nets, HUB_TX=nets["HUB_TX"] + [("J59", "9")])
     assert "HUB_TX" in gen.panel_side_nets(pin_nets, nets2)[0]
 

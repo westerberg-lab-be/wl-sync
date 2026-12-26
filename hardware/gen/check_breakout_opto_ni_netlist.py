@@ -163,11 +163,13 @@ NON_ISOLATED_RAILS = {"+5V", "+3V3", "+12V", "-12V", "AGND", "DGND"}
 # p.10), the same join J36's AI SENSE already makes to the same card, so the connector straddles
 # NI_GND and AGND through pin 62 alone and by design. No other pin of it may touch a
 # non-isolated net.
-MDR1_AI_PINS = {"68": "A_LEVER_NI", "33": "A_BUTTON_NI", "62": "AGND"}
+# Task 5k (ruling 200): the pulse on AI18 (pin 65) and the breath on AI19 (pin 30), the same way.
+MDR1_AI_PINS = {"68": "A_LEVER_NI", "33": "A_BUTTON_NI", "65": "A_PULSE_NI", "30": "A_BREATH_NI", "62": "AGND"}
 # Task 5d fix round 1 (the reviewer's minor): A_LEVER_NI and A_BUTTON_NI are AGND-domain nets
-# (U119's followers through R366, R367) despite the suffix, so they join the non-isolated set and
-# J45 may touch that set at pins 62, 68 and 33 only.
-NON_ISOLATED_SIGNALS = {"A_LEVER_NI", "A_BUTTON_NI"}
+# (U119's followers through R366, R367) despite the suffix, and so are A_PULSE_NI and A_BREATH_NI
+# (U118 through R410, R411): they join the non-isolated set and J45 may touch that set at pins 62,
+# 68, 33, 65 and 30 only.
+NON_ISOLATED_SIGNALS = {"A_LEVER_NI", "A_BUTTON_NI", "A_PULSE_NI", "A_BREATH_NI"}
 ISOLATED_RAILS = {"NI_5V", "NI_GND"}
 SOURCE_NETS = {c[0] for c in NI_CHANNELS}  # DGND-domain nets this sheet consumes
 FINAL_NETS = {c[1] for c in NI_CHANNELS}   # NI-isolated-domain nets this sheet produces
@@ -341,7 +343,7 @@ def _check_domain_pin_disjoint(nets: dict[str, list[Node]], values: dict[str, st
     check(
         mdr_non_iso <= set(MDR1_AI_PINS),
         f"{mdr_ref} pins {sorted(mdr_non_iso)} are on non-isolated nets: only AI SENSE 2 (pin 62, "
-        f"AGND), AI16 (pin 68) and AI17 (pin 33) may be (Task 5d, ruling 178 (c))",
+        f"AGND) and AI16 to AI19 (pins 68, 33, 65, 30) may be (rulings 178 (c), 200)",
     )
     expected_straddlers = acsl_refs | dcdc_refs | ({mdr_ref} if mdr_non_iso else set())
 
@@ -376,10 +378,10 @@ def _check_connector1_completeness(nets: dict[str, list[Node]], values: dict[str
         check(any(n.ref == mdr_ref and n.pin == pin for n in nets.get(net, [])), f"{mdr_ref} pin {pin} not on {net} (Task 5d)")
 
     used_pins = set(MDR1_DGND_PINS) | set(MDR1_5V_PINS) | {MDR1_PIN_BY_P0[p0] for _s, _f, p0 in NI_CHANNELS} | set(MDR1_AI_PINS)
-    check(len(used_pins) == 24 + 12 + 2 + 3, f"expected 41 distinct used physical pins, computed {len(used_pins)} -- a collision in the sourced pin table")
+    check(len(used_pins) == 24 + 12 + 2 + 5, f"expected 43 distinct used physical pins, computed {len(used_pins)} -- a collision in the sourced pin table")
     return (
-        f"Connector 1 ({mdr_ref}): all 24 P0.x + 12 D GND + 2 +5V roles, and Task 5d's AI16, AI17 "
-        f"and AI SENSE 2, confirmed on their own sourced physical pin (41 distinct pins, no overlap)."
+        f"Connector 1 ({mdr_ref}): all 24 P0.x + 12 D GND + 2 +5V roles, and the analog AI16 to "
+        f"AI19 and AI SENSE 2, confirmed on their own sourced physical pin (43 distinct pins, no overlap)."
     )
 
 
@@ -574,12 +576,18 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str]) -> 
     msg = _assert_fails(gnd67, good_values, "only AI SENSE 2", f"{mdr} AI GND pin 67 tied to AGND")
     results.append(f"{mdr} AI GND (pin 67) on AGND besides AI SENSE 2: caught -- {msg}")
 
-    # (8) Task 5d fix round 1: A_LEVER_NI also on pin 30, an AGND-domain signal on a pin outside
-    # {62, 68, 33}.
-    lever30 = copy.deepcopy(good_nets)
-    lever30["A_LEVER_NI"].append(Node(mdr, "30", "P0.4", "passive"))
-    msg = _assert_fails(lever30, good_values, "only AI SENSE 2", f"{mdr} pin 30 on A_LEVER_NI")
-    results.append(f"{mdr} pin 30 on A_LEVER_NI: caught -- {msg}")
+    # (8) Task 5d fix round 1: A_LEVER_NI also on pin 28 (AI20), an AGND-domain signal on a pin
+    # outside MDR1_AI_PINS; and Task 5k: the pulse and the breath the wrong way round.
+    lever28 = copy.deepcopy(good_nets)
+    lever28["A_LEVER_NI"].append(Node(mdr, "28", "28", "passive"))
+    msg = _assert_fails(lever28, good_values, "only AI SENSE 2", f"{mdr} pin 28 on A_LEVER_NI")
+    results.append(f"{mdr} pin 28 on A_LEVER_NI: caught -- {msg}")
+    swap = copy.deepcopy(good_nets)
+    a, b = ([n for n in good_nets[k] if n.ref == mdr] for k in ("A_PULSE_NI", "A_BREATH_NI"))
+    swap["A_PULSE_NI"] = [n for n in swap["A_PULSE_NI"] if n.ref != mdr] + b
+    swap["A_BREATH_NI"] = [n for n in swap["A_BREATH_NI"] if n.ref != mdr] + a
+    msg = _assert_fails(swap, good_values, "pin 65 not on A_PULSE_NI", f"{mdr} pins 65 and 30 swapped")
+    results.append(f"{mdr} pins 65 and 30 swapped: caught -- {msg}")
 
     return results
 

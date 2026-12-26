@@ -557,6 +557,18 @@ Places (x, y, rot): `U126` (96.5, 91, 0); `C298` (98.7, 85.4, 180); `U127` (89.2
 
 Places (x, y, rot): `U130` (87.5, 147.5, 270); `C303` (92, 153, 270); `R403` (101, 135.5, 90); `C302` (83.5, 139.5, 180); `D62` (99, 152.5, 0); `D63` (80.5, 131.5, 180); `R405` (87.5, 154, 180); `R404` (80, 112.5, 0).
 
+### The pulse and the breath, by hand (task 5k, 2026-12-25, ruling 200)
+
+18 new parts, `HUB2_BLOCK`, placed last; from placement `b6a2f285` to `31969845`. **No placed part and no finished copper moved.** Four
+finished loops have a new name, and five reference texts (`C275`, `R78`, `R81`, `U31`, `U55`) stand elsewhere.
+
+- **The two filters stand south of `U118`,** round its two amplifiers that were spare (x 264 to 286, y 169 to 181).
+- **`J62`, the header for the two camera BNCs, is at the rack edge** between `J36` and `J43`. Only a 2 mm header fits: a 2.54 mm one would
+  stand on `U31` or `R78`. It keeps N-13's 0.6 mm to `A_EYE_LX_NI`'s via.
+- **`C308` stands directly above `U55`,** 2.30 mm from both supply pins (G-12). `C120` stays at `U54`.
+
+Places (x, y, rot): `J62` (298.25, 3.5, 0); `C308` (242, 113.1, 0); `R411` (265.75, 171, 0); `C306` (269.75, 169.75, 180); `R409` (269.75, 171.5, 180); `C307` (269.75, 173.25, 0); `R408` (273.5, 172.5, 180); `C305` (265.75, 175, 0); `R407` (265.75, 176.75, 180); `R410` (265.75, 178.5, 0); `C304` (266.25, 180.25, 180); `R406` (269.25, 176.5, 180); `R414` (269.5, 180.25, 0); `C309` (273, 180.25, 0); `R412` (276.5, 180.25, 0); `R415` (276.5, 176, 0); `C310` (280.25, 176, 0); `R413` (284, 176, 0).
+
 ### Rev B anchors (task 6, 2026-12-07)
 
 Rev B places 565 footprints: 19 panel connectors, 139 anchors, 394 by the rules above, 2 IO

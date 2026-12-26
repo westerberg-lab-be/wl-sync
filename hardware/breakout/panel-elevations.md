@@ -702,7 +702,8 @@ port B, the lower, per R11):
 | `J45` (B) | 179.0 | below the board | 152.35 to 205.65; holes at 150.04 and 207.97 |
 | plate B: `J59` \| `J46`, `J50`, `J43` | 222.5 \| 241.4, 259.4, 277.4; window 211.8 to 288.1 | −3.7 to 33.7 | one G-10 sub-plate; `J59` at 18.9 mm from `J46` (ruling 164 (c)) |
 | `D47` sight hole, in plate B | 250.4 | Ø2.5, centre 1.5 | a hole in the G-10, no insert needed |
-| blank | 288.1 to 320.0 (31.9 mm) | | |
+| **the camera computer's pulse and breath** (task 5k, ruling 200) | **293.0** (pulse), **311.0** (breath) | **42.0** | two holes Ø9.7 with one flat, 8.9 across (Amphenol RF 31-10-RFX, rev G); nothing on the board |
+| blank | 288.1 to 320.0 (31.9 mm), below those two | | |
 
 The aluminium between a jacksocket hole and the next window is 1.085 mm at `J3`/plate A and
 at `J45`/plate B. §8 accepted 1.05 mm at rev B's `J3`, so **plate A's right lip and plate B's left
@@ -710,6 +711,10 @@ lip stop at their windows and carry no screw**, as §8 already required at `J3` 
 window sits above `J45`'s left jacksocket hole with at least 3.4 mm of aluminium between
 them. If the coupon puts the MDR68 opening's top above the board's top, that window's bottom
 rises to 1.0 mm.
+
+**The two camera BNCs** are insulated bulkhead jacks on the metal panel, their shells on `AGND` through `J62` at (298.25, 3.5) below them.
+Flange Ø12.7, nut 12.7 across the flats, 17.9 mm behind the panel's front, torque at most 12 in-lb. The left one's flange ends at x 286.65 and
+35.65 mm up, 1.95 mm above plate B's window: plate B's upper lip may not reach under it. Not drawn in the enclosure yet.
 
 **Why `D47` can be seen between the bodies.** `D47` sits in the 2.6 mm gap between `J46`'s and
 `J50`'s courtyards, 2.5 mm in from the edge. The two lower nuts (14.2 mm across the flats,

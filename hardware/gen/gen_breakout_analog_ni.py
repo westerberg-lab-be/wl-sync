@@ -257,6 +257,18 @@ TPC_BANK_R_REFS[TPC_LEVER_POSITION] = TPC_LEVER_R_REF
 TASK5D_REF_START = {"U": 118, "R": 365, "C": 279}
 TASK5D_UNITS = [("A_LEVER", "_NI"), ("A_BUTTON", "_NI"), ("A_BUTTON", "_TPC"), None]
 X_BUF_5D, X_R_5D, Y_5D = GRID(300), GRID(325), GRID(40)
+# Task 5k (ruling 200): the pulse and the breath, each from its reconstruction amplifier's output
+# (U118 units 3 and 4, analog-frontend) by two branches with no follower of their own: 100 ohm to
+# the recording NI's Connector 1 (AI18, AI19), and 1k, 33 nF C0G to AGND and 330 ohm to the camera
+# computer. The 1k and the 33 nF keep a cable's fault and its interference off the recorded copy.
+# J62 is the internal header of two insulated panel BNCs, wired: it is keyed and locks.
+# (source, NI resistor, camera 1k, camera 33 nF, camera 330 ohm, J62 pin; the return is the next pin)
+TASK5K_OUT = [("A_PULSE", "R410", "R414", "C309", "R412", 1), ("A_BREATH", "R411", "R415", "C310", "R413", 3)]
+CAM_RC_R, CAM_RC_C, CAM_OUT_R = "1k", "33nF C0G", "330"
+FOOTPRINT_C_0805 = "Capacitor_SMD:C_0805_2012Metric"
+J62_VALUE = "Camera PC copy: pulse, breath (two insulated panel BNCs, wired)"
+FOOTPRINT_J62 = "Connector_JST:JST_PH_B4B-PH-K_1x04_P2.00mm_Vertical"
+X_5K, Y_5K = GRID(300), GRID(300)
 # The two camera-copy bodies, on explicit refs above the board-wide J maximum (J57 was
 # the highest; it is gone, and removed refs are not reused, so J58 and J59 are new).
 CAM_BODY_REFS = ("J58", "J59")
@@ -456,6 +468,27 @@ def _task5d_buffers(sch):
     return ref
 
 
+def _task5k_outputs(sch):
+    """The pulse's and the breath's two branches each, and J62 (TASK5K_OUT)."""
+    j = sch.place("Connector_Generic", "Conn_01x04", "J62", J62_VALUE, GRID(X_5K + 114.3), Y_5K, footprint=FOOTPRINT_J62)
+    for i, (src, r_ni, r_f, c_f, r_o, pin) in enumerate(TASK5K_OUT):
+        y = GRID(Y_5K + i * 2 * ROW_DY)
+        two_pin(sch, "Device", "R", "R", "100", X_5K, y, src, f"{src}_NI", footprint=FOOTPRINT_R, ref=r_ni)
+        for k, (sym, value, n1, n2, fp, ref) in enumerate((
+                ("R", CAM_RC_R, src, f"{src}_CAMF", FOOTPRINT_R, r_f),
+                ("C", CAM_RC_C, f"{src}_CAMF", "AGND", FOOTPRINT_C_0805, c_f),
+                ("R", CAM_OUT_R, f"{src}_CAMF", f"{src}_CAM", FOOTPRINT_R, r_o))):
+            two_pin(sch, "Device", sym, sym, value, GRID(X_5K + (k + 1) * 25.4), y, n1, n2, footprint=fp, ref=ref)
+        lbl(sch, GRID(X_5K + 114.3), Y_5K, j, str(pin), f"{src}_CAM")
+        lbl(sch, GRID(X_5K + 114.3), Y_5K, j, str(pin + 1), "AGND")
+    for i, line in enumerate([
+        "Task 5k (ruling 200): the pulse and the breath, to the recording NI (100R) and to the camera computer",
+        "(1k, 33 nF, 330R). The 1k keeps a shorted or noisy camera cable off the recorded copy: do not lower it.",
+        "33 nF is C0G, 5 %. J62: 1 pulse, 2 AGND, 3 breath, 4 AGND, to two BNCs INSULATED from the panel.",
+    ]):
+        sch.text(line, X_5K, GRID(Y_5K + 4 * ROW_DY) + i * NOTE_DY)
+
+
 def place_camera_bodies(sch):
     """J58 [mic 1, mic 2] and J59 [ACC, barcode]: two isolated dual BNCs for the camera
     PC (design AMD1 goal 4). Port order and shells are CAM_PORTS. Each body takes an
@@ -561,6 +594,7 @@ def build() -> tuple[Sch, dict]:
     refs["cam_bodies"] = place_camera_bodies(sch)
     with sch.ref_window(TASK5D_REF_START):
         refs["t5d_ic"] = _task5d_buffers(sch)
+    _task5k_outputs(sch)
 
     for line_idx, line in enumerate([
         "Analog NI fan-out (Task 10b) -- every one of the 16 A_* sources (Task 10a) gets",

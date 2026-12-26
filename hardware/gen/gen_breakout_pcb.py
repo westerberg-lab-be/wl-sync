@@ -841,6 +841,8 @@ OWNER_OVERRIDE: dict[str, list[str]] = {
     "C282": ["U123"], "C283": ["U124"], "C296": ["U129"], "C284": ["U13"], "C291": ["U69"],
     "C294": ["U69"], "C295": ["U126"], "C292": ["U13"], "C293": ["U13"], "C297": ["U13"],
     "C302": ["U130"], "C303": ["U130"],             # Task 5j (ruling 199), placed by STOP_BLOCK
+    # Task 5k (ruling 200), placed by HUB2_BLOCK
+    **{f"C{n}": ["U118"] for n in (304, 305, 306, 307, 309, 310)}, "C308": ["U55"],
 }
 
 GROUND_NETS = set(chk.GROUND_NETS)
@@ -856,7 +858,8 @@ PANEL_REFS = set(chk.PANEL) | {"J4"}
 # voltage can reach their pins: N-13 is about the electrical connectors only (ruling 181 (b)).
 OPTICAL_PORTS = frozenset(r for r, (side, _c, _l) in chk.PANEL.items() if side == "booth")
 assert len(OPTICAL_PORTS) == 15, sorted(OPTICAL_PORTS)
-N13_PANEL_REFS = PANEL_REFS - OPTICAL_PORTS
+# J62 (task 5k, ruling 200) is no panel part, but its wires end in two panel BNCs with nothing between.
+N13_PANEL_REFS = (PANEL_REFS - OPTICAL_PORTS) | {"J62"}
 
 # ---------------------------------------------------------------------------
 # Search parameters. None is a dimension of the design: they shape where the generator
@@ -1515,8 +1518,8 @@ FIBER_TX_CURRENTS_A = (chk.toml_numbers("reward_tx")["if_max_ma"] / 1000,
 FIBER_ANALOG = frozenset([
     *(f"AADC_{s}_{n}" for s in "LR" for n in ("AMP", "F", "N", "P")),
     "AADC_VINL", "AADC_VINR", "AADC_VREF", "AADC_SPARE4_FB",
-    "DAC0_REFIO", "DAC1_REFIO", "DAC2_REFIO", "DAC2_C_SPARE", "DAC2_D_SPARE",
-    "NI5D_SPARE4_FB", "RCF5D_SPARE3_FB", "RCF5D_SPARE4_FB",
+    "DAC0_REFIO", "DAC1_REFIO", "DAC2_REFIO",
+    "NI5D_SPARE4_FB",
     "ACC_CLAMP_FB", "ACC_CLAMP_LVL", "ACC_CLAMP_OUT", "ACC_CLAMP_VN",
     "SENT_N5V", "SENT_REF", "RWD_EN_REF", "RWD_SNS_3V3", "RWD_SNS_5V", "RWD_SNS_FIB",
 ])
@@ -2231,7 +2234,7 @@ def build(net_path: Path = NET_PATH, contract_path: Path = CONTRACT_PATH):
     pl._reserve(field, "the clamp chain's field")
     # task 11d: the reward sequencer waits for place_reward; the three capacitors that grew
     # go down here at their old size
-    held = (set(REWARD_BLOCK) | set(STOP_BLOCK)) - set(REWARD_RESIZED)
+    held = set(REWARD_BLOCK).union(*LATE_BLOCKS) - set(REWARD_RESIZED)
     real = {r: comps[r]["lib_id"] for r in REWARD_RESIZED}
     for r, old in REWARD_RESIZED.items():
         comps[r]["lib_id"] = old
@@ -2256,6 +2259,7 @@ def build(net_path: Path = NET_PATH, contract_path: Path = CONTRACT_PATH):
         comps[r]["lib_id"] = lib
     place_reward(pl)        # task 11d: the reward sequencer, by hand
     place_stop(pl)          # task 5j: the button's stop, by hand, on what copper leaves free
+    place_hub2(pl)          # task 5k: the pulse and the breath, the same way
 
     # --- the board ----------------------------------------------------------
     b = Board(project="breakout", width=BOARD_W, height=BOARD_H,
@@ -2293,7 +2297,7 @@ def build(net_path: Path = NET_PATH, contract_path: Path = CONTRACT_PATH):
                 ref_at=pl.label_at[ref], ref_angle=pl.label_angle.get(ref, 0), sch_path=c["path"],
                 sheetname=f"/{c['sheet']}/", sheetfile=c["sheetfile"], dnp=c["dnp"])
 
-    for ref in sorted(set(pl.at) - set(STOP_BLOCK), key=_natural_key):
+    for ref in sorted(set(pl.at) - set().union(*LATE_BLOCKS), key=_natural_key):
         x, y, rot = pl.at[ref]
         if ref in CM5_HOLES:
             b.place(*CM5_HOLE_FOOTPRINT.split(":", 1), ref, "M2.5 standoff, CM5 IO Board",
@@ -2317,8 +2321,9 @@ def build(net_path: Path = NET_PATH, contract_path: Path = CONTRACT_PATH):
     b.silk_text(CAPTION, cx, cy, size=CAPTION_SIZE, layer="B.SilkS", justify="left top")
     # the parts added since stages 2 to 9 were routed, after everything else, so that every uuid before them
     # stays as it was and `route_breakout.py relock --added` can compare the two boards block by block
-    for ref in sorted(STOP_BLOCK, key=_natural_key):
-        put(ref)
+    for block in LATE_BLOCKS:
+        for ref in sorted(block, key=_natural_key):
+            put(ref)
     return b, pl, comps, pin_nets, contract
 
 
@@ -2719,6 +2724,53 @@ STOP_BLOCK: dict[str, tuple] = {
 def place_stop(pl) -> list[str]:
     """The button's stop (task 5j), by place_table."""
     return place_table(pl, "the button's stop (task 5j)", STOP_BLOCK, STOP_PLANNED_AT, {})
+
+
+# Task 5k (ruling 200): THE PULSE AND THE BREATH, BY HAND, placed after stages 2 to 9 were routed, as the stop was: every
+# place stands off those stages' copper on F.Cu and off their vias.
+HUB2_PLANNED_AT: dict[str, tuple] = {"U118": (260.0, 173.0, 0), "U117": (247.0, 173.0, 0)}
+HUB2_BLOCK: dict[str, tuple] = {
+    # the header of the two panel BNCs, in the rack corner
+    "J62": (298.25, 3.5, 0, (305.45, 7.45), {'2': 'AGND', '4': 'AGND', '3': 'A_BREATH_CAM', '1': 'A_PULSE_CAM'}),
+    # U55's own 100 nF (G-12)
+    "C308": (242.0, 113.1, 0, (238.6, 113.1), {'1': '+3V3', '2': 'AGND'}),
+    # the breath, U118 unit 4: its 100 ohm at the output, then its Sallen-Key
+    "R411": (265.75, 171.0, 0, (264.75, 168.4, 90), {'1': 'A_BREATH', '2': 'A_BREATH_NI'}),
+    "C306": (269.75, 169.75, 180, (272.75, 168.35), {'2': 'A_BREATH', '1': 'A_BREATH_SKN'}),
+    "R409": (269.75, 171.5, 180, (273.15, 173.9), {'1': 'A_BREATH_SKN', '2': 'A_BREATH_SKP'}),
+    "C307": (269.75, 173.25, 0, (272.75, 175.25), {'2': 'AGND', '1': 'A_BREATH_SKP'}),
+    "R408": (273.5, 172.5, 180, (276.9, 172.5), {'1': 'A_BREATH_DAC', '2': 'A_BREATH_SKN'}),
+    # the pulse, U118 unit 3: its Sallen-Key, and its 100 ohm
+    "C305": (265.75, 175.0, 0, (269.15, 178.0), {'2': 'AGND', '1': 'A_PULSE_SKP'}),
+    "R407": (265.75, 176.75, 180, (263.55, 179.55, 90), {'1': 'A_PULSE_SKN', '2': 'A_PULSE_SKP'}),
+    "R410": (265.75, 178.5, 0, (261.15, 179.5), {'1': 'A_PULSE', '2': 'A_PULSE_NI'}),
+    "C304": (266.25, 180.25, 180, (266.25, 181.65), {'2': 'A_PULSE', '1': 'A_PULSE_SKN'}),
+    "R406": (269.25, 176.5, 180, (272.65, 176.5), {'1': 'A_PULSE_DAC', '2': 'A_PULSE_SKN'}),
+    # the camera filters, 1k, 33 nF, 330 ohm in a row each: pulse, then breath
+    "R414": (269.5, 180.25, 0, (272.9, 178.65), {'1': 'A_PULSE', '2': 'A_PULSE_CAMF'}),
+    "C309": (273.0, 180.25, 0, (276.6, 178.85), {'2': 'AGND', '1': 'A_PULSE_CAMF'}),
+    "R412": (276.5, 180.25, 0, (279.3, 181.65), {'2': 'A_PULSE_CAM', '1': 'A_PULSE_CAMF'}),
+    "R415": (276.5, 176.0, 0, (276.5, 177.4), {'1': 'A_BREATH', '2': 'A_BREATH_CAMF'}),
+    "C310": (280.25, 176.0, 0, (280.25, 177.6), {'2': 'AGND', '1': 'A_BREATH_CAMF'}),
+    "R413": (284.0, 176.0, 0, (284.0, 177.4), {'2': 'A_BREATH_CAM', '1': 'A_BREATH_CAMF'}),
+}
+# The texts that stood where the parts now are, each moved beside its own part: (from, to).
+HUB2_TEXTS: dict[str, tuple] = {
+    "C275": ((265.5, 171.47), (269.1, 174.6)),
+    "R78": ((294.5, 3.22), (292.3, 5.5)),
+    "R81": ((302.5, 7.22), (305.3, 10.15)),
+    "U31": ((297.0, 6.62), (292.2, 6.8)),
+    "U55": ((242.0, 113.45), (242.0, 118.4)),
+}
+
+
+def place_hub2(pl) -> list[str]:
+    """The pulse's and the breath's parts (task 5k), by place_table."""
+    return place_table(pl, "the pulse and the breath (task 5k)", HUB2_BLOCK, HUB2_PLANNED_AT, HUB2_TEXTS)
+
+
+# The parts added since stages 2 to 9 were routed, in the order they were added.
+LATE_BLOCKS = (STOP_BLOCK, HUB2_BLOCK)
 
 
 # Task 11c (USER DECISION 2026-12-21): K-19's 100 ohm at its op-amp's output pin, and K-22's

@@ -94,7 +94,6 @@ CONTRACT_PATH = REPO / "hardware" / "breakout" / "netlist-contract.json"
 PRO_PATH = REPO / "hardware" / "breakout" / "breakout.kicad_pro"
 # Each capacitor's owner, as the generator placed it (gen_breakout_pcb.decoupler_owners), for
 # check 10; the generator writes it beside the board it builds, and this is the committed one
-# TODO task 5k: the map gives C120 to U54, but it is U55's (G-12), 10.82 mm off (task 11e, N-1)
 OWNERS_PATH = REPO / "hardware" / "breakout" / "decoupler-owners.json"
 DRU_PATH = REPO / "hardware" / "breakout" / "breakout.kicad_dru"
 
@@ -261,7 +260,8 @@ DECLARED_HOME: dict[str, tuple[str, str]] = {
                 "island, with A_PD1_NI_BUF / A_PD2_NI_BUF and AGND reaching pins 3 and 2")
        for u in ("U39", "U41")},
     "U55": ("AGND", "G-12: VSS is AGND although VDD is +3V3"),
-    "C120": ("AGND", "G-12: directly across U55's VDD and VSS; ruling 175 (e)"),
+    "C120": ("AGND", "G-12: at U54's +3V3 inputs; rulings 175 (e), 200"),
+    "C308": ("AGND", "G-12: directly across U55's VDD and VSS; ruling 200"),
     "C9": ("DGND", "P-3: at U2's primary pins, +12V to DGND; ruling 175 (b)"),
     "R118": ("AGND", "K-26: hysteresis network at the comparator pins; ruling 175 (e)"),
     # K-21 for the fiber board (ruling 175 (d)): R223 is U14's source termination, at pin 17
@@ -285,10 +285,10 @@ DECLARED_HOME: dict[str, tuple[str, str]] = {
     **{c: ("AGND", "G-11 (ruling 179 (b)): a DAC81404's DVDD decoupling, at pins 29/30 on AGND")
        for c in ("C192", "C197", "C269")},
     # B-24 (ruling 178 (c), constraints.md §16): J45 is wholly in the NI island, with pin 62
-    # (AI SENSE 2) on AGND and pins 68, 33 (AI16, AI17) on AGND-domain nets. Not a STRADDLERS
-    # entry: every J45 pad lies in the island. Home NI, the AGND pad a foreign seed pad, the two
-    # signals declared crossings.
-    "J45": ("NI", "B-24 (ruling 178 (c)): the recording NI's Connector 1, AI16/AI17 NRSE against "
+    # (AI SENSE 2) on AGND and pins 68, 33, 65, 30 (AI16 to AI19; ruling 200) on AGND-domain nets.
+    # Not a STRADDLERS entry: every J45 pad lies in the island. Home NI, the AGND pad a foreign seed
+    # pad, the four signals declared crossings.
+    "J45": ("NI", "B-24 (ruling 178 (c)): the recording NI's Connector 1, AI16 to AI19 NRSE against "
                   "AI SENSE 2 on AGND; its other pins on NI_GND or NI-domain nets"),
     # K-1, K-2 (ruling 176): J59, the camera PC's accelerometer and barcode copies on one body,
     # in the DGND strip; its shell (pin 2) is on AGND, its A_ACC_CAM centre crosses (G-11).
@@ -304,7 +304,7 @@ DECLARED_HOME: dict[str, tuple[str, str]] = {
 FOREIGN_SEED_PADS: dict[tuple[str, str], str] = {
     **{(u, "2"): "B-17 rev B (ruling 83)" for u in ("U39", "U41")},
     ("J45", "62"): "B-24 (ruling 178 (c)): AI SENSE 2's AGND sense trace",
-    ("U55", "1"): "G-12", ("C120", "1"): "G-12",
+    ("U55", "1"): "G-12", ("C120", "1"): "G-12", ("C308", "1"): "G-12",
     ("U2", "3"): "P-3", ("C9", "1"): "P-3",
     ("J59", "2"): "K-2 (ruling 176): the shell on AGND, the body in the DGND strip",
     **{("U54", p): "G-12: U54's +3V3 pins" for p in ("4", "6", "8")},
@@ -331,6 +331,9 @@ EXPECTED_CROSSINGS: dict[str, str] = {
     # B-24 (ruling 178 (c)): the trio into the NI island, across x = 213 at y 18 to 20
     "A_LEVER_NI": "B-24 (ruling 178 (c)): R366 to J45 pin 68, across x = 213 at y 18-20",
     "A_BUTTON_NI": "B-24 (ruling 178 (c)): R367 to J45 pin 33, across x = 213 at y 18-20",
+    # B-24 as amended by ruling 200 (task 5k): the pulse and the breath, apart from the trio
+    "A_PULSE_NI": "B-24 (ruling 200): R410 to J45 pin 65, across x = 213 at y 18-20",
+    "A_BREATH_NI": "B-24 (ruling 200): R411 to J45 pin 30, across x = 213 at y 18-20",
     # G-11 as amended 2026-11-20. J1's two ground pins are both AGND (G-15), so J1 is on
     # the AGND side of the star and the digital side's supply crosses beside NT1.
     "P5_RAW": "G-11 as amended: J1 pin 3 to F4, crossing at NT1 (G-15, P-2)",
@@ -725,9 +728,10 @@ def timer_node_faults(fps: dict) -> list[str]:
 # two supply pins pass on the wrong one, rail_pad_mm). At most 1 uF:
 # DECOUPLE_SMALL_MM; a bulk capacitor over 1 uF: DECOUPLE_BULK_MM. The isolated DC-DC
 # converters' own capacitors close their switching loop (G-6, P-3), so they are held to
-# DECOUPLE_SMALL_MM whatever their value [engineering judgment]. A supply pin is a pin on one
-# of SUPPLY_RAILS, or one whose contract function is a supply's (SUPPLY_PIN: V+, V-, VCC,
-# VDD, AVDD, AVSS, an output or input of a regulator); a capacitor on a signal pin (a filter,
+# DECOUPLE_SMALL_MM whatever their value [engineering judgment]. A supply pin is one whose
+# contract function is a supply's (SUPPLY_PIN: V+, V-, VCC, VDD, AVDD, AVSS, an output or input
+# of a regulator) or whose pin type is power; on an owner that is no IC, also any pin on one of
+# SUPPLY_RAILS (ruling 200: an IC's strap or tied input on the rail does not count); a capacitor on a signal pin (a filter,
 # a crystal's load) is not bounded here. A capacitor whose place does not matter to its owner
 # is held to a bound of its own in DECOUPLE_EXEMPT, with the reason.
 #
@@ -788,6 +792,13 @@ DECOUPLE_EXEMPT: dict[str, tuple[float, str]] = {
     **{c: _ST_PORT for c in ("C226", "C227", "C228", "C229", "C230", "C231", "C254")},
     "C138": (7.6, "U63's one row within 5 mm of pins 4 and 6 holds C137; 7.08 mm is the floor"),
 }
+# A capacitor on a rail its IC takes only at tied-off inputs, not at a supply pin: measured to
+# those inputs (ruling 200). (capacitor, IC): why. For any other IC the pair does not count.
+TIED_INPUTS: dict[tuple[str, str], str] = {
+    ("C120", "U54"): "U54's +3V3 pins 4, 6 and 8 are the unused sections' inputs; its supply is +12V",
+}
+# G-12: U55 must own a capacitor on its supply pin (ruling 200: for a while C120, at U54, was its only one)
+NEEDS_OWN_CAPACITOR = ("U55",)
 _UNIT = {"p": 1e-12, "n": 1e-9, "u": 1e-6, "\u00b5": 1e-6, "\u03bc": 1e-6, "m": 1e-3}
 
 
@@ -798,23 +809,25 @@ def farads(value: str) -> float | None:
 
 
 def supply_pins(contract: dict) -> set[tuple[str, str]]:
-    """(part, pin) of every pin whose contract function is a supply's (SUPPLY_PIN)."""
-    return {(u, p) for nodes in contract["nets"].values() for u, p, f, *_ in nodes
-            if SUPPLY_PIN.match(f or "")}
+    """(part, pin) of every pin whose contract function (SUPPLY_PIN) or pin type is a supply's."""
+    return {(u, p) for nodes in contract["nets"].values() for u, p, f, kind, *_ in nodes
+            if SUPPLY_PIN.match(f or "") or kind.startswith("power")}
 
 
 def rail_pad_mm(fps: dict, contract: dict, cap: str, owner: str) -> list[tuple[str, float]]:
     """[(net, mm)] for each of `cap`'s rail pads (each pad not on a ground) that `owner` has a
     supply pin on: the pad's centre to the nearest such pin's centre (ruling 181 (l) as
     corrected in fix round 3). A capacitor across two supply pins (U63's ISO_5V and
-    ISO_5V_RTN) has both pads measured, each against its own pin."""
+    ISO_5V_RTN) has both pads measured, each against its own pin. An IC's pin on a rail that is not
+    a supply pin, a strap or a tied-off input, does not count (ruling 200), but for TIED_INPUTS."""
     sup = supply_pins(contract)
+    any_pin = not owner.startswith("U") or (cap, owner) in TIED_INPUTS
     out = []
     for q in fps[cap].pads:
         if not q.net or q.net in CAP_GROUND_NETS:
             continue
         pins = [p for p in fps[owner].pads if p.net == q.net
-                and (p.net in MEASURED_RAILS or (owner, p.num) in sup)]
+                and ((any_pin and p.net in MEASURED_RAILS) or (owner, p.num) in sup)]
         if pins:
             out.append((q.net, min(math.hypot(q.x - p.x, q.y - p.y) for p in pins)))
     return out
@@ -2151,6 +2164,9 @@ def run_checks(pcb_text: str, contract: dict,
         for c, o, d, lim in decoupler_misses(by_ref, contract, owners):
             fails.append(f"10: {c} ({contract['component_values'].get(c)}) is {d:.2f} mm from "
                          f"its owner {o}, over {lim} mm (ruling 181 (l))")
+        for u in NEEDS_OWN_CAPACITOR:
+            if not any(o == u and c in by_ref and rail_pad_mm(by_ref, contract, c, u) for c, o in owners.items()):
+                fails.append(f"10: no capacitor on a supply pin of {u} is its own (G-12, ruling 200)")
         for c, o, why in decoupler_unclassified(by_ref, contract, owners):
             fails.append(f"10: {c} ({contract['component_values'].get(c)}), owner {o}: {why}")
         classes = decoupler_classes(by_ref, contract, owners)

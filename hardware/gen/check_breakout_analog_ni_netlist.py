@@ -393,6 +393,37 @@ def _check_lever_button_conn1(nets: dict[str, list[Node]], values: dict[str, str
     return "Task 5d: A_LEVER and A_BUTTON reach J45 AI16/AI17 (pins 68/33), AI SENSE 2 on AGND."
 
 
+# Task 5k (ruling 200), restated from the ruling (not imported): source -> (J45 pin, J62 pin).
+TASK5K_OUT = {"A_PULSE": ("65", "1"), "A_BREATH": ("30", "3")}
+CAM_BNC_REF = "J62"
+
+
+def _check_pulse_breath_out(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
+    """Task 5k (ruling 200): the pulse and the breath leave U118's outputs by two branches each:
+    100 ohm to J45 (AI18 pin 65, AI19 pin 30), and 1k to `<src>_CAMF`, which holds that 1k, a
+    33 nF C0G to AGND and the 330 ohm alone, then `<src>_CAM` to its own pin of J62, whose next
+    pin is its AGND return. No resistor joins the source to `<src>_CAM` directly: a cable fault
+    or its interference must not reach the recorded copy."""
+    for src, (ni_pin, cam_pin) in TASK5K_OUT.items():
+        ni, camf, cam = f"{src}_NI", f"{src}_CAMF", f"{src}_CAM"
+        for net in (src, ni, camf, cam):
+            check(net in nets, f"missing net: {net!r}")
+        for a, b, want in ((src, ni, "100"), (src, camf, "1k"), (camf, cam, "330")):
+            r = _find_bridging_resistor(nets, a, b)
+            check(values.get(r) == want, f"{r} ({a} -> {b}) is {values.get(r)!r}, expected {want!r}")
+        on = {n.ref for n in nets[camf]}
+        caps = {r for r in on if r.startswith("C")} & {n.ref for n in nets["AGND"]}
+        check(len(caps) == 1 and values.get(next(iter(caps))) == "33nF C0G" and len(nets[camf]) == 3,
+              f"{camf}: expected the 1k, one 33nF C0G to AGND and the 330, found {sorted((r, values.get(r)) for r in on)}")
+        check({(n.ref, n.pin) for n in nets[ni] if not n.ref.startswith("R")} == {(NI_CONN1_REF, ni_pin)} and len(nets[ni]) == 2,
+              f"{ni}: expected {NI_CONN1_REF} pin {ni_pin} and its 100 ohm, found {nets[ni]}")
+        check({(n.ref, n.pin) for n in nets[cam] if not n.ref.startswith("R")} == {(CAM_BNC_REF, cam_pin)} and len(nets[cam]) == 2,
+              f"{cam}: expected {CAM_BNC_REF} pin {cam_pin} and its 330 ohm, found {nets[cam]}")
+        back = str(int(cam_pin) + 1)
+        check(any(n.ref == CAM_BNC_REF and n.pin == back for n in nets["AGND"]), f"{CAM_BNC_REF} pin {back} ({cam}'s return) is not on AGND")
+    return "Task 5k: the pulse and the breath reach J45 AI18/AI19 (pins 65/30) by 100, and J62 by 1k, 33nF C0G, 330."
+
+
 def _check_mic2_on_ai13(nets: dict[str, list[Node]], values: dict[str, str], ni_conn_ref: str) -> str:
     """Mic 2 records on AI13: J36 pin 26 is on A_MIC2_NI, which reaches A_MIC2 through one
     100 ohm (R91) and one follower (U34). Mic 2 does NOT reach the task PC (A_MIC2_TPC absent)."""
@@ -502,6 +533,7 @@ def verify(nets: dict[str, list[Node]], values: dict[str, str]) -> list[str]:
     summary.append(_check_9_tpc_channels(nets, values, ni_conn_ref))
     summary.append(_check_misc1_removed(nets, values))
     summary.append(_check_lever_button_conn1(nets, values))
+    summary.append(_check_pulse_breath_out(nets, values))
     summary.append(_check_mic2_on_ai13(nets, values, ni_conn_ref))
     summary.append(_check_cam_copies(nets, values))
     summary.append(_check_asymmetry_preserved(nets))
@@ -659,6 +691,23 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str]) -> 
                          for n in good_nets["A_LEVER_NI"]]
     msg = _assert_fails(j45, good_values, "pin 68", "A_LEVER_NI on J45 pin 34")
     results.append(f"The lever on J45 pin 34 (AI24) instead of AI16: caught -- {msg}")
+
+    # (14) Task 5k: the camera filter's 1k at 100 ohm (interference would reach the recorded copy),
+    # its capacitor on the amplifier's side, and the two camera pins swapped.
+    r1k = _find_bridging_resistor(good_nets, "A_PULSE", "A_PULSE_CAMF")
+    msg = _assert_fails(good_nets, dict(good_values) | {r1k: "100"}, "expected '1k'", f"{r1k} at 100 ohm")
+    results.append(f"The pulse's camera 1k ({r1k}) at 100 ohm: caught -- {msg}")
+    cap = copy.deepcopy(good_nets)
+    c33 = next(n for n in good_nets["A_BREATH_CAMF"] if n.ref.startswith("C"))
+    cap["A_BREATH_CAMF"].remove(c33); cap["A_BREATH"].append(c33)
+    msg = _assert_fails(cap, good_values, "one 33nF C0G to AGND", f"{c33.ref} on A_BREATH")
+    results.append(f"The breath's 33 nF ({c33.ref}) on the amplifier's output: caught -- {msg}")
+    swap = copy.deepcopy(good_nets)
+    a, b = ([n for n in good_nets[k] if n.ref == CAM_BNC_REF] for k in ("A_PULSE_CAM", "A_BREATH_CAM"))
+    swap["A_PULSE_CAM"] = [n for n in swap["A_PULSE_CAM"] if n.ref != CAM_BNC_REF] + b
+    swap["A_BREATH_CAM"] = [n for n in swap["A_BREATH_CAM"] if n.ref != CAM_BNC_REF] + a
+    msg = _assert_fails(swap, good_values, "expected J62 pin 1", "J62 pins 1 and 3 swapped")
+    results.append(f"The two camera outputs swapped at J62: caught -- {msg}")
 
     return results
 

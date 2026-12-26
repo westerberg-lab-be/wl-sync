@@ -45,7 +45,7 @@ pytestmark = pytest.mark.skipif(
 # What the tree copy needs: the generator and the driver, the local footprints, and the
 # breakout's sources (the netlist, the contract, the committed board and rule files).
 BREAKOUT_FILES = ("breakout.kicad_pcb", "breakout.kicad_pro", "breakout.kicad_dru",
-                  "breakout.net", "netlist-contract.json", "fp-lib-table", "sym-lib-table")
+                  "breakout.net", "netlist-contract.json", "relock-listed.json", "fp-lib-table", "sym-lib-table")
 
 # A two-pad net in open space on F.Cu (R195 pad 2 at (118.0, 87.325), D43 pad 2 at
 # (120.875, 88.5)), for the hand-written route files.
@@ -855,12 +855,17 @@ def test_relock_added_refuses_a_crowded_pad(tree, tmp_path):
 
 
 def test_relock_added_allows_only_what_it_says(tree):
-    """The comparison itself: U130 and C302 are new, and U12's pin 2 may go to a net with no copper. Each other difference is named."""
+    """The comparison itself: U130 and C302 are new, and U12's pin 2 may go to another net (whether copper touches it, the driver
+    measures). A reference text may move. Each other difference is named."""
     sys.path.insert(0, str(REPO / "hardware" / "gen"))
     import route_breakout as rb
     new = (tree / PLACED_PCB).read_text()
     old = _drop(new, ["U130", "C302"])
-    assert rb.only_parts_added(old, new, set()) == (["C302", "U130"], [], [])
+
+    def got(a, b, routed=()):
+        d = rb.only_parts_added(a, b, set(routed))
+        return d["added"], d["pads"], d["bad"]
+    assert got(old, new) == (["C302", "U130"], [], [])
 
     def u12(text, a, b):
         at = text.index('(property "Reference" "U12"')
@@ -868,20 +873,299 @@ def test_relock_added_allows_only_what_it_says(tree):
         return text[:i] + b + text[i + len(a):]
     pad = re.search(r'\(net \d+ "BTN_PULSE2"\)', new[new.index('(property "Reference" "U12"'):]).group(0)
     was = u12(old, pad, re.search(r'\(net \d+ "RWD_BTN_PULSE"\)', new).group(0))
-    assert rb.only_parts_added(was, new, {"+5V"}) == (["C302", "U130"], [("U12", "2", "RWD_BTN_PULSE", "BTN_PULSE2")], [])
-    for routed in ("RWD_BTN_PULSE", "BTN_PULSE2"):
-        assert rb.only_parts_added(was, new, {routed})[2] == [f"U12.2 goes from RWD_BTN_PULSE to BTN_PULSE2, and {routed} has copper"]
+    for routed in ((), ("RWD_BTN_PULSE",), ("BTN_PULSE2",)):
+        assert got(was, new, routed) == (["C302", "U130"], [("U12", "2", "RWD_BTN_PULSE", "BTN_PULSE2")], [])
     at = re.search(r'\n\t\t\(at ([\d.]+) ', old[old.rindex("\n\t(footprint", 0, old.index('(property "Reference" "U12"')):])
     moved = old.replace(at.group(0), at.group(0).replace(at.group(1), f"{float(at.group(1)) + 0.1:g}"))
-    assert "U12 is not as it was" in rb.only_parts_added(moved, new, set())[2]
-    assert "U12 is not as it was" in rb.only_parts_added(u12(old, "(pad ", "(pad_ "), new, set())[2]
-    assert any("old blocks" in b for b in rb.only_parts_added(new, _drop(new, ["R404"]), set())[2])
+    assert "U12 is not as it was" in got(moved, new)[2]
+    assert "U12 is not as it was" in got(u12(old, "(pad ", "(pad_ "), new)[2]
+    assert any("old blocks" in b for b in got(new, _drop(new, ["R404"]))[2])
     art = re.search(r'\n\t\(gr_text "[^"]*"\s*\(at ([\d.]+) ', old)
-    assert rb.only_parts_added(old[:art.start(1)] + "1" + old[art.start(1):], new, set())[2]
-    tht = new.replace(re.search(r'\(pad "1" smd', new[new.index('(property "Reference" "C302"'):]).group(0), '(pad "1" thru_hole')
-    assert any(b.startswith("C302 has a pad that is not surface-mounted") for b in rb.only_parts_added(old, tht, set())[2])
-    gone = re.sub(r'\n\t\(net \d+ "RWD_BTN_PULSE"\)', "", new, count=1)
-    assert "nets gone: \"RWD_BTN_PULSE\"" in rb.only_parts_added(old, gone, set())[2]
+    assert got(old[:art.start(1)] + "1" + old[art.start(1):], new)[2]
+    odd = new.replace(re.search(r'\(pad "1" smd', new[new.index('(property "Reference" "C302"'):]).group(0), '(pad "1" np_thru_hole')
+    assert any(b.startswith("C302 has a pad that is neither") for b in got(old, odd)[2])
+    # a reference text may stand elsewhere, a value text may not
+    ref = u12(old, "(at ", "(at 1")
+    d = rb.only_parts_added(ref, new, set())
+    assert d["texts"] == ["U12"] and d["bad"] == []
+    k = old.index('(property "Value"', old.index('(property "Reference" "U12"'))
+    k = old.index("(at ", k) + 4
+    assert "U12 is not as it was" in got(old[:k] + "1" + old[k:], new)[2]
+
+
+def test_relock_added_takes_a_rename_only_whole(tree):
+    """Task 5k (ruling 200): a net with copper may be gone if every pad of it is on one net that was not there. Its controls: its
+    pads now on two nets; on a net that was there already; two nets joined under one new name; no pad left."""
+    sys.path.insert(0, str(REPO / "hardware" / "gen"))
+    import route_breakout as rb
+    new = (tree / PLACED_PCB).read_text()
+
+    def names(a, b, routed):
+        d = rb.only_parts_added(a, b, set(routed))
+        return d["renamed"], d["pads"], d["bad"]
+    old = new.replace('"BTN_PULSE2"', '"OLD_STOP"')
+    assert names(old, new, {"OLD_STOP"}) == ({"OLD_STOP": "BTN_PULSE2"}, [], [])
+    num = re.search(r'\n\t\(net (\d+) "BTN_PULSE2"\)', new).group(1)
+    k = new.rindex(f'(net {num} "BTN_PULSE2")')
+    split = new[:k] + '(net 0 "BTN_PULSE")' + new[k + len(f'(net {num} "BTN_PULSE2")'):]
+    assert any("no rename" in b for b in names(old, split, {"OLD_STOP"})[2])
+    assert any("no rename" in b for b in names(old, new.replace('"BTN_PULSE2"', '"RWD_BTN"'), {"OLD_STOP"})[2])
+    two = new.replace('"BTN_PULSE2"', '"OLD_STOP"').replace('"RWD_BTN_PULSE"', '"OLD_PULSE"')
+    assert two.count('"OLD_PULSE"') > 1
+    assert any("no rename" in b for b in names(two, new.replace('"RWD_BTN_PULSE"', '"BTN_PULSE2"'), {"OLD_STOP", "OLD_PULSE"})[2])
+    gone = re.sub(r'\n\t+\(net \d+ "BTN_PULSE2"\)', "", new)
+    assert any("its pads are on no net" in b or "is not as it was" in b for b in names(old, gone, {"OLD_STOP"})[2])
+
+
+def _under_an_old_name(tree: Path, stage: Path, old: Path, name: str, was: str) -> None:
+    """The tree as it was routed when the net `name` was called `was`: the old placed board, the route file, the committed board
+    and the stamp all say the old name."""
+    sys.path.insert(0, str(REPO / "hardware" / "gen"))
+    import route_breakout as rb
+    placed, good = (tree / PLACED_PCB).read_text(), stage.read_text()
+    old.write_text(placed.replace(f'"{name}"', f'"{was}"'))
+    stage.write_text(good.replace(f'"{name}"', f'"{was}"').replace(hashlib.sha256(placed.encode()).hexdigest(),
+                                                                hashlib.sha256(old.read_bytes()).hexdigest()))
+    board = tree / BOARD_PCB
+    board.write_text(board.read_text().replace(f'"{name}"', f'"{was}"'))
+    path = tree / "hardware/breakout/routes/built.json"
+    stamp = json.loads(path.read_text())
+    stamp["digests"] = rb.board_digests(board.read_text())[0]
+    stamp["route_files"][stage.name] = hashlib.sha256(stage.read_bytes()).hexdigest()
+    path.write_text(json.dumps(stamp))
+
+
+def test_relock_added_renames_a_net_and_nothing_else(tree, tmp_path):
+    """On the real driver: a routed net's name changes; its track stands where it stood. The control: a track moved by hand on the
+    committed board, which the new build does not repeat, is refused and nothing is written."""
+    wire = dict(TRACK, net="BTN_PULSE2")
+    stage = write_stage(tree, 1, tracks=[wire])
+    assert drive(tree, "build").returncode == 0
+    good, board = stage.read_text(), (tree / BOARD_PCB).read_text()
+    old = tmp_path / "old.kicad_pcb"
+    _under_an_old_name(tree, stage, old, "BTN_PULSE2", "OLD_STOP")
+    was, before = stage.read_text(), (tree / BOARD_PCB).read_text()
+    p = drive(tree, "relock", str(old))
+    assert p.returncode == 1 and "in more than part values" in p.stdout, p.stdout + p.stderr
+    moved = re.sub(r'\(end 118 88\.5\)', "(end 118 88.6)", before)
+    assert moved != before
+    stamp = tree / "hardware/breakout/routes/built.json"
+    kept = stamp.read_text()
+    sys.path.insert(0, str(REPO / "hardware" / "gen"))
+    import route_breakout as rb
+    (tree / BOARD_PCB).write_text(moved)
+    stamp.write_text(json.dumps(json.loads(kept) | {"digests": rb.board_digests(moved)[0]}))
+    p = drive(tree, "relock", str(old), "--added")
+    assert p.returncode == 1 and "are not the committed" in p.stdout, p.stdout + p.stderr
+    assert stage.read_text() == was and (tree / BOARD_PCB).read_text() == moved
+    (tree / BOARD_PCB).write_text(before)
+    stamp.write_text(kept)
+    p = drive(tree, "relock", str(old), "--added")
+    assert p.returncode == 0 and "net(s) renamed (OLD_STOP -> BTN_PULSE2)" in p.stdout, p.stdout + p.stderr
+    a, b = json.loads(stage.read_text()), json.loads(good)
+    assert {k: v for k, v in a.items() if k != "complete"} == {k: v for k, v in b.items() if k != "complete"}
+    ids = re.compile(r'\(uuid "[^"]*"\)')
+    assert ids.sub("", (tree / BOARD_PCB).read_text()) == ids.sub("", board)
+
+
+def test_relock_added_refuses_a_pad_that_copper_touches(tree, tmp_path):
+    """Task 5k: U12's pin 2 changes its net. Its controls on the real driver: a track of the new net on the pad, laid when the pad was
+    not yet of that net, and a pour of the old net over it. With neither it goes through."""
+    x, y = pad_centre(tree, "U12", "2")
+    box = [[x - 2, y - 2], [x + 2, y - 2], [x + 2, y + 2], [x - 2, y + 2]]
+    pour = {"name": "T", "net": "RWD_BTN_PULSE", "layer": "F.Cu", "outline": box, "priority": 1}
+    for copper, why in (({"tracks": [dict(RWD, net="BTN_PULSE2", pts=[[x - 3, y], [x, y]])]}, "a new pad crowds copper"),
+                        ({"zones": [pour]}, "is in or too near stage 1's RWD_BTN_PULSE pour on F.Cu"),
+                        ({"tracks": [TRACK]}, "relock-listed.json does not say so"), ({"tracks": [TRACK]}, None)):
+        stage = write_stage(tree, 1, **copper)
+        for f in (tree / "hardware/breakout/routes/built.json", tree / BOARD_PCB):
+            f.unlink(missing_ok=True)
+        p = drive(tree, "build")
+        assert p.returncode == 0, p.stdout + p.stderr
+        old = tmp_path / "old.kicad_pcb"
+        _routed_before(tree, stage, old, [])
+        text = old.read_text()
+        k = text.index('(property "Reference" "U12"')
+        pad = re.search(r'\(net \d+ "BTN_PULSE2"\)', text[k:]).group(0)
+        k = text.index(pad, k)
+        new = text[:k] + re.search(r'\(net \d+ "RWD_BTN_PULSE"\)', text).group(0) + text[k + len(pad):]
+        sha = hashlib.sha256(old.read_bytes()).hexdigest()
+        old.write_text(new)
+        first = hashlib.sha256(stage.read_bytes()).hexdigest()
+        stage.write_text(stage.read_text().replace(sha, hashlib.sha256(old.read_bytes()).hexdigest()))
+        stamp = tree / "hardware/breakout/routes/built.json"
+        stamp.write_text(stamp.read_text().replace(first, hashlib.sha256(stage.read_bytes()).hexdigest()))
+        was = stage.read_bytes()
+        _relock_listed(tree, old_pads={} if why and "listed" in why else {
+            "U12.2": {"from": "RWD_BTN_PULSE", "to": "BTN_PULSE2", "ruling": 199}})
+        p = drive(tree, "relock", str(old), "--added")
+        if why:
+            assert p.returncode == 1 and why in p.stdout and stage.read_bytes() == was, p.stdout + p.stderr
+        else:
+            assert p.returncode == 0 and "1 old pad(s) on another net (U12.2: RWD_BTN_PULSE -> BTN_PULSE2)" in p.stdout, p.stdout + p.stderr
+
+
+def test_crowded_pads_sees_a_through_hole_on_every_layer(base):
+    """Task 5k: a plated pad is copper on all six layers, and its hole keeps N-15's web. The control: the same pad, surface-mounted on
+    F.Cu, sees nothing of an inner track."""
+    sys.path[:0] = [str(REPO), str(REPO / "hardware" / "gen")]
+    import route_breakout as rb
+    from hardware.gen.route.rules import Rules
+    from hardware.gen.route.stage import RouteResult
+    tree, _ = base
+    rules = Rules.load((tree / PLACED_PCB).parent)
+    six = ["F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "B.Cu"]
+    tht = {"ref": "J62", "num": "1", "net": "A_PULSE_CAM", "layers": six, "smd": False, "at": [0.0, 0.0], "hole": 0.75,
+           "polygon": [[-0.6, -0.6], [0.6, -0.6], [0.6, 0.6], [-0.6, 0.6]]}
+    smd = tht | {"layers": ["F.Cu"], "smd": True, "hole": None}
+
+    def bad(pad, layer, y):
+        r = RouteResult.from_json(json.dumps({
+            "stage": 1, "name": "t", "placement_sha256": "", "rules_sha256": "", "nets": ["A_PD1"], "vias": [], "zones": [], "fixed": [],
+            "due": [], "tracks": [{"net": "A_PD1", "layer": layer, "width": 0.25, "pts": [[-3, y], [3, y]]}]}))
+        return rb.crowded_pads([pad], [r], rules)[0]
+    for layer in six:
+        assert bad(tht, layer, 0.8), layer
+        assert not bad(tht, layer, 3.0), layer
+        assert bool(bad(smd, layer, 0.8)) == (layer == "F.Cu"), layer
+    assert any("hole" in b for b in bad(tht, "In2.Cu", 0.55))
+
+
+def _relock_listed(tree: Path, **change) -> None:
+    """The tree's list of allowed changes (relock-listed.json) with whole sections replaced."""
+    path = tree / "hardware/breakout/relock-listed.json"
+    path.write_text(json.dumps(json.loads(path.read_text()) | change))
+
+
+def test_relock_added_refuses_copper_drawn_in_a_new_part(tree):
+    """Task 5j's review, 2 (a): a new footprint may bring pads, and no other copper: a line, a text on *.Cu, a zone. The footprint's own
+    layer and its silkscreen are no copper."""
+    sys.path.insert(0, str(REPO / "hardware" / "gen"))
+    import route_breakout as rb
+    new = (tree / PLACED_PCB).read_text()
+    old = _drop(new, ["C302"])
+    assert rb.only_parts_added(old, new, set())["bad"] == []
+    k = new.index("(pad ", new.index('(property "Reference" "C302"'))
+    line = '(fp_line (start 0 0) (end 1 0) (stroke (width 0.2) (type solid)) (layer "{}"))\n\t\t'
+    for drawn in (line.format("F.Cu"), line.format("In2.Cu"), '(fp_text user "x" (at 0 0) (layers "*.Cu"))\n\t\t',
+                  '(zone (net 0) (net_name "") (layers "F&B.Cu"))\n\t\t'):
+        bad = rb.only_parts_added(old, new[:k] + drawn + new[k:], set())["bad"]
+        assert any("C302 brings copper that is no pad" in b for b in bad), (drawn, bad)
+    assert rb.only_parts_added(old, new[:k] + line.format("F.SilkS") + new[k:], set())["bad"] == []
+
+
+def test_relock_added_refuses_a_new_pad_in_anothers_pour(tree, tmp_path):
+    """Task 5j's review, 2 (b): the pour would change shape, and the digests leave the fills out. The controls on the real driver: a
+    pour over R404's pad 1, and one whose edge passes 0.1 mm from it; with the pour 3 mm away it goes through. A pad that is listed for
+    that pour's net goes through too, and no other net's."""
+    x, y = pad_centre(tree, "R404", "1")
+    for lo, ok, listed in ((y - 0.2, False, {}), (y + 0.475 + 0.1, False, {}), (y + 3.0, True, {}),
+                           (y - 0.2, True, {"R404.1": {"nets": ["RWD_BTN"], "ruling": 0}}),
+                           (y - 0.2, False, {"R404.1": {"nets": ["BGT_LEFT"], "ruling": 0}})):
+        pour = {"name": "T", "net": "RWD_BTN", "layer": "F.Cu", "priority": 1,
+                "outline": [[x - 0.4, lo], [x + 0.4, lo], [x + 0.4, lo + 4], [x - 0.4, lo + 4]]}
+        stage = write_stage(tree, 1, tracks=[TRACK], zones=[pour])
+        for f in (tree / "hardware/breakout/routes/built.json", tree / BOARD_PCB):
+            f.unlink(missing_ok=True)
+        assert drive(tree, "build").returncode == 0
+        old = tmp_path / "old.kicad_pcb"
+        _routed_before(tree, stage, old, ["R404"])
+        _relock_listed(tree, pads_in_pours=listed)
+        was = stage.read_bytes()
+        p = drive(tree, "relock", str(old), "--added")
+        if ok:
+            assert p.returncode == 0, p.stdout + p.stderr
+        else:
+            assert p.returncode == 1 and "R404.1 is in or too near stage 1's RWD_BTN pour on F.Cu" in p.stdout, p.stdout + p.stderr
+            assert stage.read_bytes() == was
+
+
+def test_relock_added_takes_an_old_pads_new_net_only_if_listed(tree):
+    """Task 5j's review: an old pad that goes from one net to another without copper on either is refused unless relock-listed.json
+    names the pad with both nets. Its controls: U12's pin 2 unlisted, and listed with another net."""
+    sys.path.insert(0, str(REPO / "hardware" / "gen"))
+    import route_breakout as rb
+    changed = [("U12", "2", "RWD_BTN_PULSE", "BTN_PULSE2")]
+    entry = {"from": "RWD_BTN_PULSE", "to": "BTN_PULSE2", "ruling": 199}
+    assert rb.unlisted_pads(changed, {"U12.2": entry}) == []
+    for listed in ({}, {"U12.1": entry}, {"U12.2": entry | {"to": "RWD_BTN"}}, {"U12.2": entry | {"from": "RWD_BTN"}}):
+        assert rb.unlisted_pads(changed, listed) == ["U12.2 goes from RWD_BTN_PULSE to BTN_PULSE2, and relock-listed.json does not say so"]
+    ours = json.loads((REPO / "hardware/breakout/relock-listed.json").read_text())
+    contract = json.loads((REPO / "hardware/breakout/netlist-contract.json").read_text())
+    text = (tree / PLACED_PCB).read_text()
+    on = {(rb._REF.search(b).group(1), num): net for b in rb._top_blocks(text) if b.startswith("(footprint") and rb._REF.search(b)
+          for num, net in rb._pad_nets(b)}
+    assert contract and {k: v["to"] for k, v in ours["old_pads"].items()} == {k: on[tuple(k.split("."))] for k in ours["old_pads"]}
+    assert set(ours["pads_in_pours"]) == {"J62.1", "J62.2", "J62.3", "J62.4"}
+
+
+def test_relock_carries_a_due_list_only_if_listed(full, tmp_path):
+    """Ruling 200 (j): stage 7's module gives another due list (B-18 left out). `relock` refuses it unless relock-listed.json names the
+    stage with the old list and the new one; then it prints both and changes that list alone. Its last control: listed, but a track of
+    the committed board stands elsewhere: refused, and nothing is written."""
+    tree = tmp_path / "wt"
+    shutil.copytree(full[0], tree, ignore=shutil.ignore_patterns("__pycache__"))
+    old, routes, board = tmp_path / "old.kicad_pcb", tree / "hardware/breakout/routes", tree / BOARD_PCB
+    shutil.copy2(tree / PLACED_PCB, old)
+    mod = next((tree / "hardware/gen/route/stages").glob("s07_*.py"))
+    text = mod.read_text()
+    assert text.count('"B-16", "B-18"]') == 1
+    mod.write_text(text.replace('"B-16", "B-18"]', '"B-16"]'))
+    was = json.loads((routes / "stage-07.json").read_text())["due"]
+    now = [d for d in was if d != "B-18"]
+    files = {f.name: f.read_bytes() for f in routes.glob("*")}
+    copper = board.read_bytes()
+    for listed in ({}, {"8": {"from": was, "to": now, "ruling": 0}}, {"7": {"from": was, "to": was, "ruling": 0}},
+                   {"7": {"from": now, "to": now, "ruling": 0}}):
+        _relock_listed(tree, due=listed)
+        p = drive(tree, "relock", str(old))
+        assert p.returncode == 1 and f"stage 7's due list goes from {was} to {now}, and relock-listed.json does not say so" in p.stdout, \
+            p.stdout + p.stderr
+        assert {f.name: f.read_bytes() for f in routes.glob("*")} == files and board.read_bytes() == copper
+    _relock_listed(tree, due={"7": {"from": was, "to": now, "ruling": 0}})
+    # other copper on the committed board, its stamp in step
+    sys.path.insert(0, str(REPO / "hardware" / "gen"))
+    import route_breakout as rb
+    end = re.search(r"\n\t\(segment\n\t\t\(start [^)]*\)\n\t\t\(end ([-\d.]+) ", copper.decode())
+    moved = copper.decode()[:end.start(1)] + f"{float(end.group(1)) + 0.1:g}" + copper.decode()[end.end(1):]
+    board.write_text(moved)
+    stamp = json.loads(files["built.json"])
+    (routes / "built.json").write_text(json.dumps(stamp | {"digests": rb.board_digests(moved)[0]}))
+    p = drive(tree, "relock", str(old))
+    assert p.returncode == 1 and "tracks are not the committed" in p.stdout, p.stdout + p.stderr
+    assert (routes / "stage-07.json").read_bytes() == files["stage-07.json"] and board.read_text() == moved
+    board.write_bytes(copper)
+    (routes / "built.json").write_bytes(files["built.json"])
+    p = drive(tree, "relock", str(old))
+    assert p.returncode == 0 and f"was {was}, now {now}" in p.stdout, p.stdout + p.stderr
+    a, b = json.loads((routes / "stage-07.json").read_text()), json.loads(files["stage-07.json"])
+    assert a.pop("due") == now and b.pop("due") == was and a == b
+    assert board.read_bytes() == copper
+    assert all((routes / n).read_bytes() == raw for n, raw in files.items() if n.startswith("stage-") and n != "stage-07.json")
+
+
+def test_relock_added_holds_the_old_nets_rules(tree, tmp_path):
+    """Task 5k: the rule files may gain the new nets' entries only. Its controls: an old net's class changed, and a clearance."""
+    sys.path.insert(0, str(REPO / "hardware" / "gen"))
+    import route_breakout as rb
+    now, was = (tree / PLACED_PCB).parent, tmp_path / "was"
+    shutil.copytree(now, was)
+    fresh = {"A_PULSE_NI", "A_PULSE_CAM"}
+    pro = json.loads((was / "breakout.kicad_pro").read_text())
+    pats = pro["net_settings"]["netclass_patterns"]
+    pro["net_settings"]["netclass_patterns"] = [p for p in pats if p["pattern"] not in fresh]
+    (was / "breakout.kicad_pro").write_text(json.dumps(pro))
+    dru = (was / "breakout.kicad_dru").read_text()
+    for n in fresh:
+        dru = re.sub(rf"[AB]\.NetName == '{n}' \|\| | \|\| [AB]\.NetName == '{n}'(?=[ )])", "", dru)
+    (was / "breakout.kicad_dru").write_text(dru)
+    assert dru != (now / "breakout.kicad_dru").read_text()
+    assert rb.rules_moved(was, now, {}, fresh) == []
+    assert rb.rules_moved(was, now, {}, set()) != []
+    pro["net_settings"]["netclass_patterns"][0]["netclass"] = "INLET"
+    (was / "breakout.kicad_pro").write_text(json.dumps(pro))
+    (was / "breakout.kicad_dru").write_text(dru.replace("0.6mm", "0.5mm", 1))
+    assert rb.rules_moved(was, now, {}, fresh)[:2] == ["the .kicad_dru", "the net class patterns"]
 
 
 def test_stage_11_holds_the_stop_nodes_track():
@@ -2329,7 +2613,30 @@ def test_stage_06_arrangement_sees_a_moved_part(monkeypatch, ref, how):
 
 
 # ---- stage 7 (task R8; rev B fiber, task 11 batch 2b): the split crossings ----------------
-STAGE_07_DUE = ["G-10", "B-16", "B-18"]
+STAGE_07_DUE = ["G-10/foreign", "G-10/once", "G-10/stretch", "G-10/each-pkg", "B-16", "B-18"]
+# the two G-11 nets that cross with stage 10's recorded copper (hub2.py, ruling 200)
+CROSS_AT_10 = {"A_PULSE_NI", "A_BREATH_NI"}
+
+
+def g10_waits(checks: dict, through: int) -> None:
+    """G-10 on a board built through `through` (ruling 200 (j)). From stage 10 on every clause is judged and PASS. Before it,
+    "every G-11 net crosses" and "one corridor" wait, for A_PULSE_NI and A_BREATH_NI and no other net: the judge calls any lost
+    crossing PENDING then and exits 0, so the tests of stages 7, 8 and 9 read its line."""
+    sys.path.insert(0, str(REPO / "hardware" / "gen"))
+    import judge_layout as jl
+    g10 = {cl["key"]: cl for cl in checks["G-10"]["clauses"]}
+    assert sorted(g10) == ["G-10/all-cross", "G-10/corridor", "G-10/each-pkg", "G-10/foreign",
+                           "G-10/once", "G-10/stretch"], sorted(g10)
+    assert CROSS_AT_10 <= set(jl.G11_NETS)
+    whole, corridor = g10.pop("G-10/all-cross"), g10.pop("G-10/corridor")
+    assert {cl["status"] for cl in g10.values()} == {"PASS"}, g10
+    if through >= 10:
+        assert whole["status"] == corridor["status"] == "PASS", (whole, corridor)
+        assert f"all {len(jl.G11_NETS)} G-11 nets on the board cross" in whole["evidence"], whole
+        return
+    assert whole["status"] == "PENDING" and f"2 G-11 net(s) do not cross: {', '.join(sorted(CROSS_AT_10))}" in whole["evidence"], \
+        f"G-10/all-cross waits for other nets than {sorted(CROSS_AT_10)}: {whole}"
+    assert corridor["status"] == "PENDING" and not [e for e in corridor["evidence"] if e.startswith("gap of")], corridor
 # Rev B (task 9): no mux bank (ruling 83), so no address lines and no MUX_OUTn; the B-17
 # signals are U32's two buffer outputs into U39 and U41 (ruling 83)
 B17_SIGNALS = ["A_PD1_NI_BUF", "A_PD2_NI_BUF"]
@@ -2507,8 +2814,9 @@ def check_stage_07(root: Path, tmp: Path, waive: str) -> dict:
     for net, layer, y in xs:
         per.setdefault(net, []).append(y)
     pkg = cbp.PACKAGE_CROSSINGS
-    assert set(per) == set(jl.G11_NETS) | {"AGND"} | set(pkg), \
-        sorted(set(per) ^ (set(jl.G11_NETS) | {"AGND"} | set(pkg)))
+    late = set() if built_through(root) >= 10 else CROSS_AT_10
+    want = (set(jl.G11_NETS) | {"AGND"} | set(pkg)) - late
+    assert CROSS_AT_10 <= set(jl.G11_NETS) and set(per) == want, sorted(set(per) ^ want)
     assert len(per.pop("AGND")) == 2, xs
     assert {n: len(v) for n, v in per.items()} == {n: len(pkg.get(n, "x")) for n in per}, per
     corridor = sorted(y for n, _, y in xs if n != "AGND" and n not in pkg)
@@ -2524,16 +2832,12 @@ def check_stage_07(root: Path, tmp: Path, waive: str) -> dict:
     conn = [g for g in js["gates"] if g["id"] == "CONNECTIVITY"][0]
     assert conn["status"] == "PASS", conn
     checks = {c["id"]: c for c in js["checks"]}
+    clauses = {cl["key"]: cl for c in js["checks"] for cl in c.get("clauses", [])}
     for d in STAGE_07_DUE:
-        assert checks[d]["status"] == "PASS", (d, checks[d])
-    # G-10 whole: its six clauses judged and PASS, every G-11 net crossing, both returns set
-    # aside
+        assert (checks.get(d) or clauses[d])["status"] == "PASS", d
+    # G-10: its clauses judged and PASS, both returns set aside, the two late nets waiting and no other
+    g10_waits(checks, built_through(root))
     g10 = {cl["key"]: cl for cl in checks["G-10"]["clauses"]}
-    assert sorted(g10) == ["G-10/all-cross", "G-10/corridor", "G-10/each-pkg", "G-10/foreign",
-                           "G-10/once", "G-10/stretch"], sorted(g10)
-    assert {cl["status"] for cl in g10.values()} == {"PASS"}, g10
-    assert any(f"all {len(jl.G11_NETS)} G-11 nets on the board cross" in e
-               for e in g10["G-10/all-cross"]["evidence"]), g10["G-10/all-cross"]
     assert len([e for e in g10["G-10/foreign"]["evidence"] if "ruling 187" in e]) == 2, \
         g10["G-10/foreign"]
     # B-18: every clause judged and PASS for both signals (no NOT CHECKED length)
@@ -2549,6 +2853,95 @@ def check_stage_07(root: Path, tmp: Path, waive: str) -> dict:
     assert {cl["status"] for cl in b16.values()} == {"PASS"}, b16
     assert checks["B-17"]["status"] == "PASS", checks["B-17"]
     return {"crossings": xs, "checks": checks, "p16": p16}
+
+
+def _tree_through(full, dst: Path, n: int) -> Path:
+    """A copy of the full tree, its board built through stage n and no later route file in it."""
+    shutil.copytree(full[0], dst, ignore=shutil.ignore_patterns("__pycache__"))
+    routes = dst / "hardware/breakout/routes"
+    for f in routes.glob("stage-*.json"):
+        if int(f.stem[6:]) > n:
+            f.unlink()
+    for f in (routes / "built.json", dst / BOARD_PCB):
+        f.unlink()
+    p = drive(dst, "build")
+    assert p.returncode == 0 and built_through(dst) == n, p.stdout + p.stderr
+    return dst
+
+
+def _drop_crossing(tree: Path, net: str) -> None:
+    """The board as if stage 7 had never laid `net`: its tracks and vias of that route file taken off. (A crossing merely cut leaves
+    a loose end, and the DRC gate fails on that already.)"""
+    r = json.loads((tree / "hardware/breakout/routes/stage-07.json").read_text())
+    tracks = r["tracks"] + [f["track"] for f in r["fixed"] if "track" in f]
+    vias = r["vias"] + [f["via"] for f in r["fixed"] if "via" in f]
+    ends = {frozenset((tuple(a), tuple(b))) for c in tracks if c["net"] == net for a, b in zip(c["pts"], c["pts"][1:])}
+    ats = {tuple(v["at"]) for v in vias if v["net"] == net}
+    board, n = tree / BOARD_PCB, 0
+    text = board.read_text()
+
+    def xy(block, key):
+        return tuple(map(float, re.search(rf"\({key} ([-\d.]+) ([-\d.]+)", block).groups()))
+    for b in re.findall(r"\n\t\((?:segment|via)\n.*?\n\t\)", text, re.S):
+        if f'"{net}"' in b and (xy(b, "at") in ats if b.startswith("\n\t(via") else frozenset((xy(b, "start"), xy(b, "end"))) in ends):
+            text, n = text.replace(b, "", 1), n + 1
+    assert n == len(ends) + len(ats), (net, n, len(ends), len(ats))
+    board.write_text(text)
+
+
+@pytest.mark.parametrize("stage", [7, 9])
+def test_g10_waits_for_two_nets_and_no_other(full, tmp_path, stage):
+    """Ruling 200 (j)'s control: +3V3 loses its crossing on the board built through stage 7, and through stage 9. Its copper is not
+    complete, so the judge calls it waiting and exits 0; the stage's test must fail."""
+    tree = _tree_through(full, tmp_path / "wt", stage)
+    code, js, _ = judge_board(tree, tmp_path / "whole.json", stage_waiver(stage))
+    assert code == 0
+    g10_waits({c["id"]: c for c in js["checks"]}, stage)
+    _drop_crossing(tree, "+3V3")
+    code, js, out = judge_board(tree, tmp_path / "less.json", stage_waiver(stage))
+    assert code == 0, out[-3000:]
+    with pytest.raises(AssertionError, match=r"waits for other nets.*\+3V3"):
+        g10_waits({c["id"]: c for c in js["checks"]}, stage)
+    check, why = {7: (check_stage_07, r"\+3V3"), 9: (check_stage_09, r"waits for other nets.*\+3V3")}[stage]
+    with pytest.raises(AssertionError, match=why):
+        check(tree, tmp_path, stage_waiver(stage))
+
+
+def test_g10_is_whole_at_stage_10(full, tmp_path):
+    """Stage 10 makes G-10 due whole. A stage 10 of hub2's copper alone, on the board through stage 9: G-10 PASS. The control: without
+    A_PULSE_NI's recorded copper it fails, though that net is not listed complete."""
+    assert "G-10" in stage_module(10, REPO).DUE
+    for less in (False, True):
+        tree = _tree_through(full, tmp_path / f"wt{less:d}", 9)
+        stages = tree / "hardware/gen/route/stages"
+        cut = """
+hub2.PIECES["A_PULSE_NI"] = ([], [])
+COMPLETE = [n for n in COMPLETE if n != "A_PULSE_NI"]
+""" if less else ""
+        next(stages.glob("s10_*.py")).write_text(f"""import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import hub2
+STAGE, NAME, DUE, COMPLETE = 10, "hub2-alone", ["G-10"], hub2.COMPLETE
+{cut}
+def fixed(): return hub2.fixed()
+def zones(): return []
+def nets(b): return [n for n in b if n in hub2.COMPLETE]
+def layers(n): return ("F.Cu", "B.Cu")
+def order(n): return []
+def route(ctx): pass
+""")
+        p = drive(tree, "route", "10")
+        assert p.returncode == 0, p.stdout + p.stderr
+        code, js, out = judge_board(tree, tmp_path / "judge.json", stage_waiver(10))
+        checks = {c["id"]: c for c in js["checks"]}
+        if less:
+            assert code == 1 and js["not_passing"] == ["G-10"], (js["not_passing"], out[-2000:])
+            with pytest.raises(AssertionError):
+                g10_waits(checks, 10)
+        else:
+            assert code == 0, out[-3000:]
+            g10_waits(checks, 10)
 
 
 def test_stage_07_split_crossings(tmp_path):
@@ -2752,7 +3145,8 @@ K23_NETS = [f"A_{m}_{s}" for m in _MISC for s in ("MID", "SHLD_MID", "DIV", "SHL
 #   gate switch's output to its filter or receiver (*_DAC), the four Sallen-Key filters on
 #   U115 (*_RCF, *_RCF_SKN, *_RCF_SKP) into AMB/ACC/JOY_X/JOY_Y's INA105s, the lever's and
 #   the button's filter nodes on U118 (*_SKN, *_SKP), the photodiodes' RC nodes at U32
-#   (A_PD1_RC1, A_PD2_RC1), and U116's two spare channels (OUT on SENSEP);
+#   (A_PD1_RC1, A_PD2_RC1). Four links it laid as spares are the pulse's and the breath's
+#   since Task 5k (ruling 200), touched and not complete here: hub2 in stage 10 is;
 # - the two microphone chains' inner nets (U23, U77);
 # - MISC2 and MISC3's dividers (K-23).
 _HUB = ["MIC", "MIC2", "ACC", "JOY_X", "AMB", "JOY_Y", "PD1", "PD2", "LEVER", "BUTTON"]
@@ -2764,14 +3158,15 @@ STAGE_08_COMPLETE = sorted(
     + [f"A_{c}_{s}" for c in _HUB for s in ("DACO", "DAC")]
     + [f"A_{c}_RCF{s}" for c in _RCF for s in ("", "_SKN", "_SKP")]
     + [f"A_{c}_{s}" for c in ("LEVER", "BUTTON") for s in ("SKN", "SKP")]
-    + ["A_PD1_RC1", "A_PD2_RC1", "DAC2_C_SPARE", "DAC2_D_SPARE"]
+    + ["A_PD1_RC1", "A_PD2_RC1"]
     # the op-amps' spare sections' feedback links (ruling 190 (d))
-    + ["RCF5D_SPARE3_FB", "RCF5D_SPARE4_FB", "NI5D_SPARE4_FB", "AADC_SPARE4_FB"]
+    + ["NI5D_SPARE4_FB", "AADC_SPARE4_FB"]
     + [f"A_{m}_{s}" for m in ("MIC", "MIC2") for s in _MIC_INT]
     + K23_NETS)
 # touched, not complete: -12V, to the eye clamp diodes D23-D28 (Notes from R3, ruling M-2);
 # D29-D38 went with the coax side
-STAGE_08_PARTIAL = ["-12V"]
+# task 5k: the hub's two outputs and two amplifiers keep their loops and have more pads now
+STAGE_08_PARTIAL = ["-12V", "A_BREATH", "A_BREATH_DACO", "A_PULSE", "A_PULSE_DACO"]
 CLAMP_DIODES = [f"D{k}" for k in range(23, 29)]
 # ruling 172 (b): the analog run keeps x >= 236 (B-7's band and 1.5 mm more inside AGND),
 # but where a DAC's own pins stand in the straddler slot; there its output joins its sense
@@ -3241,6 +3636,7 @@ def check_stage_08(root: Path, tmp: Path, waive: str) -> dict:
     conn = [g for g in js["gates"] if g["id"] == "CONNECTIVITY"][0]
     assert conn["status"] == "PASS", conn
     checks = {c["id"]: c for c in js["checks"]}
+    g10_waits(checks, built_through(root))
     k23 = {cl["key"]: cl for cl in checks["K-23"]["clauses"]}
     for d in STAGE_08_DUE:
         assert k23[d]["status"] == "PASS", (d, k23[d])
@@ -3687,6 +4083,7 @@ def check_stage_09(root: Path, tmp: Path, waive: str) -> dict:
     conn = [g for g in js["gates"] if g["id"] == "CONNECTIVITY"][0]
     assert conn["status"] == "PASS", conn
     checks = {c["id"]: c for c in js["checks"]}
+    g10_waits(checks, built_through(root))
     for d in STAGE_09_DUE:
         assert checks[d]["status"] == "PASS", (d, checks[d])
     g16 = {cl["key"]: cl["status"] for cl in checks["G-16"]["clauses"]}
@@ -3916,6 +4313,10 @@ def test_quiet_nodes_model(monkeypatch):
         assert tuple(d for d, _ in table) == fc.BESIDE
         assert dict(table)[0.45] == pytest.approx(fc.beside(0.45, outer, tol=1e-6)[1], abs=2e-4)
     assert max(z[n] for n in ("A_ACC_RCF_SKP", "A_ACC_RCF_SKN")) < 50e3        # U91 left out
+    # a fuse conducts (ruling 200): FAN_12V_RAW is +12V through F1, no node. The control: F1 as an unknown part
+    assert z.get("FAN_12V_RAW", 0.0) < 1.0
+    monkeypatch.setattr(q, "FUSE_OHM", 1e12)
+    assert q.transimpedance(contract_of_board())["FAN_12V_RAW"] > 1e4
     assert q.steps(z["AADC_R_N"], 0.333) == pytest.approx(9.1, abs=0.1)
 
 
@@ -4048,7 +4449,7 @@ def test_stage_09_in1_check_refuses_in1_copper(full, tmp_path):
 
 
 # ---- stage 10 (task R11; rev B, task 10): comparators, thresholds, I2C and USB -----------
-STAGE_10_DUE = ["N-9"]
+STAGE_10_DUE = ["N-9", "G-10"]
 THR_NETS = ["PD1_COMP_THR", "PD2_COMP_THR", "ACC_TRIG_THR", "A_MISC1_COMP_THR"]
 FB_NETS = ["PD1_COMP_FB", "PD2_COMP_FB", "ACC_TRIG_FB", "A_MISC1_COMP_FB", "CAM_FRAME_EYE_FB",
            "CAM_FRAME_BEH_FB"]
@@ -4057,8 +4458,80 @@ USB_NETS = ["USB_DP_PI", "USB_DM_PI"]
 # frame-time inputs' connector legs (K-28), I2C (K-29) and the USB pair (N-9)
 STAGE_10_COMPLETE = sorted(["PD1_COMP", "PD2_COMP", "ACC_TRIG"] + THR_NETS + FB_NETS
                            + ["CAM_FRAME_EYE_BNC", "CAM_FRAME_BEH_BNC", "I2C_SCL", "I2C_SDA"]
-                           + USB_NETS)
-STAGE_10_PARTIAL = ["AGND"]          # U55's two AGND pins, each to its own via
+                           + USB_NETS
+                           # the pulse and the breath, recorded in hub2.py (task 5k, ruling 200)
+                           + [f"A_{c}{s}" for c in ("PULSE", "BREATH")
+                              for s in ("", "_DACO", "_DAC", "_SKN", "_SKP", "_NI", "_CAMF", "_CAM")])
+# U55's two AGND pins, each to its own via; hub2's supply ways and the two lines its switch shares
+STAGE_10_PARTIAL = ["AGND", "+12V", "-12V", "+3V3", "LINK_VALID", "SENT_N5V"]
+
+
+def hub2_module(root: Path = REPO):
+    stage_module(10, root)
+    import hub2
+    return hub2
+
+
+def _hub2_result(mod, pieces=None):
+    """hub2's copper, as laid at the head of stage 10, on its own."""
+    from hardware.gen.route.stage import RouteResult
+    r = RouteResult(stage=10, name="hub2")
+    for net, (tracks, vias) in (mod.PIECES if pieces is None else pieces).items():
+        for la, w, pts in tracks:
+            r.add_track(net, la, w, [list(p) for p in pts])
+        for at in vias:
+            r.add_via(net, list(at), mod.VIA["size"], mod.VIA["drill"])
+    return r
+
+
+def hub2_crossings(mod, x: float = 213.0) -> dict:
+    """{net: [(layer, y)]} where hub2's copper crosses the NI barrier's middle line (B-24)."""
+    out = {}
+    for net, (tracks, _vias) in mod.PIECES.items():
+        for la, _w, pts in tracks:
+            for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+                if (ax - x) * (bx - x) < 0:
+                    out.setdefault(net, []).append((la, ay if ay == by else (ay, by)))
+    return out
+
+
+def test_hub2_copper_stands_on_the_placed_pads():
+    """Task 5k: every end of a recorded piece is in a pad of its net, on its via or on another piece. The controls: a via taken away, a
+    track's end moved 0.5 mm."""
+    mod = hub2_module()
+    assert mod.loose_ends() == []
+    tracks, vias = mod.PIECES["A_PULSE_NI"]
+    assert mod.loose_ends({"A_PULSE_NI": (tracks, vias[1:])})
+    la, w, pts = tracks[0]
+    assert mod.loose_ends({"A_PULSE_NI": ([(la, w, [(pts[0][0] + 0.5, pts[0][1] + 0.5), *pts[1:]]), *tracks[1:]], vias)})
+
+
+def test_hub2_crosses_the_ni_barrier_as_b24_says():
+    """B-24 as ruling 200 amends it: two tracks more, on L6, each once, straight across x = 213 at y 18 to 20, no via in B-7's band, and
+    2.5 mm from the NI planes' edge at y 22.5 inside the island."""
+    mod = hub2_module()
+    assert hub2_crossings(mod) == {"A_PULSE_NI": [("B.Cu", 18.3)], "A_BREATH_NI": [("B.Cu", 19.8)]}
+    for net, (tracks, vias) in mod.PIECES.items():
+        assert not [v for v in vias if 211.75 - 0.3 < v[0] < 214.25 + 0.3 and v[1] < 90], net
+        for _la, w, pts in tracks:
+            assert all(22.5 - y - w / 2 >= 2.5 for x, y in pts if x < 214.25 and y < 90), net
+
+
+def test_hub2_copper_leaves_the_quiet_nodes_and_planes_alone():
+    """No quiet node over its limit (ruling 196 (c)), and every plane still feeds its contacts through 2.0 mm (S-8). The control for S-8: the two
+    camera vias where the design had them, 1 mm further down, cut the -12 V plane (the review's C-2)."""
+    mod, q = hub2_module(), quiet_nodes()
+    files = sorted((REPO / "hardware/breakout/routes").glob("stage-0*.json"))
+    before = [json.loads(f.read_text()) for f in files]
+    r = _hub2_result(mod)
+    assert q.faults(before, json.loads(r.to_json()), contract_of_board(), quiet_pads()) == []
+    if built_through() >= 10:
+        return                          # stage 10's own route file carries it, and its tests measure S-8
+    status, _, refused = plane_s8(REPO, [r])
+    assert (status, refused) == ("PASS", []), refused
+    low = {n: (t, [(x, y + 1.0) if y in (88.75, 89.15) else (x, y) for x, y in v]) for n, (t, v) in mod.PIECES.items()}
+    status, _, refused = plane_s8(REPO, [_hub2_result(mod, low)])
+    assert status == "FAIL" and any(e.startswith("-12V") for e in refused), refused
 
 COURTYARD = r"""
 import json, sys, pcbnew

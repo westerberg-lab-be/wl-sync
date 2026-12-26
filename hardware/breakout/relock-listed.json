@@ -1,0 +1,28 @@
+{
+ "_": "What `route_breakout.py relock --added` may change besides new parts (ruling 200): an old pad that goes to another net, a new pad that lies in another net's pour, and a stage's due list (that one with a plain relock too). Everything not listed is refused.",
+ "old_pads": {
+  "U12.2": {"from": "RWD_BTN_PULSE", "to": "BTN_PULSE2", "ruling": 199},
+  "J45.65": {"from": "unconnected-(J45-Pad65)", "to": "A_PULSE_NI", "ruling": 200},
+  "J45.30": {"from": "unconnected-(J45-Pad30)", "to": "A_BREATH_NI", "ruling": 200},
+  "U117.11": {"from": "AGND", "to": "LINK_VALID", "ruling": 200},
+  "U117.12": {"from": "AGND", "to": "A_PULSE_DACO", "ruling": 200},
+  "U117.13": {"from": "AGND", "to": "A_PULSE_DAC", "ruling": 200},
+  "U117.14": {"from": "AGND", "to": "SENT_N5V", "ruling": 200},
+  "U117.17": {"from": "AGND", "to": "SENT_N5V", "ruling": 200},
+  "U117.18": {"from": "AGND", "to": "A_BREATH_DAC", "ruling": 200},
+  "U117.19": {"from": "AGND", "to": "A_BREATH_DACO", "ruling": 200},
+  "U117.20": {"from": "AGND", "to": "LINK_VALID", "ruling": 200},
+  "U118.10": {"from": "AGND", "to": "A_PULSE_SKP", "ruling": 200},
+  "U118.12": {"from": "AGND", "to": "A_BREATH_SKP", "ruling": 200}
+ },
+ "pads_in_pours": {
+  "J62.1": {"nets": ["+12V", "AGND"], "ruling": 200},
+  "J62.2": {"nets": ["+12V"], "ruling": 200},
+  "J62.3": {"nets": ["+12V", "AGND"], "ruling": 200},
+  "J62.4": {"nets": ["+12V"], "ruling": 200}
+ },
+ "due": {
+  "7": {"from": ["B-16", "B-18", "G-10"],
+        "to": ["B-16", "B-18", "G-10/each-pkg", "G-10/foreign", "G-10/once", "G-10/stretch"], "ruling": 200}
+ }
+}

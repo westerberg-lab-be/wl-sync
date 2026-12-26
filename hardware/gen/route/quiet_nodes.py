@@ -11,6 +11,7 @@ op-amps and INA105s:
 - grounds, supplies, connector nets and the outputs of every other part are held at 0;
 - an op-amp's gain is its gain-bandwidth over FREQ (GBW), its output has no resistance of its
   own; an INA105 is an op-amp and its four 25k;
+- a fuse conducts (FUSE_OHM; ruling 200: F1, left open, put FAN_12V_RAW at megohms);
 - a part with no value the solver knows (a diode, a comparator, a switch's off side) is open,
   which leaves its net the higher impedance.
 
@@ -51,6 +52,7 @@ FACES = {"In2.Cu": ("In3.Cu",), "In3.Cu": ("In2.Cu",)}      # no plane between
 OPEN = ("U91",)
 JUMPERS = ("J30", "J32")          # shunt headers: their pins are no source
 
+FUSE_OHM = 1e-3
 GBW = {"OPA": 10e6, "INA105": 2e6}   # Hz: the OPA192/197's; the INA105's is 1 MHz at a noise gain of 2
 UNITS = {14: ((1, 2, 3), (7, 6, 5), (8, 9, 10), (14, 13, 12)),     # (out, -, +) by package
          8: ((1, 2, 3), (7, 6, 5)), 5: ((1, 4, 3),)}
@@ -91,6 +93,8 @@ def transimpedance(contract: dict, freq: float = FREQ) -> dict:
             two += [(pin["2"], m, 1 / 25e3), (m, pin["5"], 1 / 25e3), (pin["3"], p, 1 / 25e3),
                     (p, pin["1"], 1 / 25e3)]
             amps.append((pin["6"], m, p, GBW["INA105"]))
+        elif ref[0] == "F" and ref[1:].isdigit() and len(pin) == 2:
+            two.append((*pin.values(), 1 / FUSE_OHM))
         elif ref[0] in "RC" and ref[1:].isdigit() and len(pin) == 2:
             x = value(v)
             if x is not None:

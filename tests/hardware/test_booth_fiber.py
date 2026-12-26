@@ -32,12 +32,13 @@ PARAMS = REPO / "hardware" / "datasheet-params.toml"
 RULINGS = REPO / "docs" / "superpowers" / "plans" / "2026-11-22-breakout-routing-rulings.md"
 
 DAC_SRCS = ["A_MIC", "A_MIC2", "A_ACC", "A_JOY_X", "A_JOY_Y", "A_PD1", "A_PD2", "A_AMB",
-            "A_LEVER", "A_BUTTON"]       # Task 5d (ruling 178): the lever and the button, a third DAC
+            "A_LEVER", "A_BUTTON",       # Task 5d (ruling 178): the lever and the button, a third DAC
+            "A_PULSE", "A_BREATH"]       # Task 5k (ruling 200): its other two channels
 # Task 5d (ruling 178): the recording NI pin each channel is traced to. The eight analog channels
 # land on J36 (Connector 0); the lever and the button on J45 (Connector 1) AI16 and AI17, NRSE
 # against AI SENSE 2. Each also reaches the task PC (J2) where TPC_PIN names its pin.
-NI_REF = {"A_LEVER": "J45", "A_BUTTON": "J45"}
-NI_PIN = {"A_LEVER": "68", "A_BUTTON": "33"}          # PXIe-6353 spec p.4: AI 16, AI 17
+NI_REF = {"A_LEVER": "J45", "A_BUTTON": "J45", "A_PULSE": "J45", "A_BREATH": "J45"}
+NI_PIN = {"A_LEVER": "68", "A_BUTTON": "33", "A_PULSE": "65", "A_BREATH": "30"}     # PXIe-6353 spec p.4: AI 16 to AI 19
 TPC_PIN = {"A_LEVER": "25", "A_BUTTON": "66"}         # 370784K Figure A-5 (PDF p.214): AI 6, AI 9
 J45_AI_SENSE_2, J45_AI_GND = "62", ("24", "27", "29", "32", "56", "59", "64", "67")
 INTAN_SRCS = ("A_PD1", "A_PD2")         # the channels that also reach the Intan (J43)
@@ -1087,16 +1088,17 @@ def test_joystick_latency(params):
     assert "hub_antialias_us" not in jl, "the separate hub anti-alias filter is gone (Task 5f, wl-xhub Task 13)"
     assert jl["hub_adc_filter_us"] >= jl["hub_adc_filter_typ_us"], "the budget carries the filter's corner, not its typical value"
     for src in jl["scope"]:
-        assert out[src] == pytest.approx(76.0, abs=0.05), f"{src}: {out[src]:.2f} us"
+        assert out[src] == pytest.approx(84.6, abs=0.05), f"{src}: {out[src]:.2f} us"
 
 
 def test_joystick_latency_fallback(params):
     """Ruling 182 (b), amending 178 (h): at 12.5 MBd the frame is 7 + 2 n_ch bytes in either fallback
     layout (wl-xhub design 8.3: flag 10 slow word only, 11 digital word only), the lever's position
     (channel 8) is among the nine channels of every frame, and the position's latency is the 25 MBd
-    total with the wire term swapped. The pressed bit and the button ride layout 11 only."""
+    total with the wire term swapped. The pressed bit and the button ride layout 11 only. Channels 9 to 15 (v1.4)
+    don't fit the fallback, so the pulse and the breath read "not measured" there (ruling 200)."""
     jl = params["joystick_latency"]
-    nbytes = 7 + 2 * jl["n_ch"]
+    nbytes = 7 + 2 * jl["fallback_n_ch"]
     wire = nbytes * 10 / jl["fallback_baud_mbd"]
     assert jl["fallback_frame_bytes"] == nbytes and jl["fallback_frame_wire_us"] == pytest.approx(wire, abs=0.005)
     total = _check_joystick_latency(params)["A_JOY_X"] - jl["frame_wire_us"] + wire
@@ -1113,7 +1115,7 @@ def test_joystick_latency_fires_on_a_slower_adc_filter(params):
 
 def test_joystick_latency_fires_on_the_half_band(params):
     """The 19-tap half-band on the joysticks: 17 updates to settle plus the slot, 180 us of
-    interpolator alone and 236.0 us in all, past the 100 us target (why ruling 177 splits the
+    interpolator alone and 244.6 us in all, past the 100 us target (why ruling 177 splits the
     obligation)."""
     of = dict(params["hub_reconstruction"]["interpolator_of"]) | {"A_JOY_X": "half_band", "A_JOY_Y": "half_band"}
     with pytest.raises(AssertionError, match=r"A_JOY_X: 2\d\d\.\d us from sample instant to DAC settled, over the 100 us target"):
@@ -4285,8 +4287,8 @@ def _check_lever_button_paths(nets, values, params) -> dict:
     follower and 100 ohm at the recording NI's Connector 1 (J45 AI16 pin 68, AI17 pin 33; PXIe-6353
     specification p.4) and at the task PC's Connector 0 (J2 AI6 pin 25, AI9 pin 66; 370784K Figure
     A-5, PDF p.214). J45 is read NRSE: AI SENSE 2 (pin 62) on AGND, as G-16 ties J36's and J2's pin
-    62, and every AI GND pin of J45 unconnected (G-16); its D GND pins stay on NI_GND. The other AI
-    pins of J45 stay unconnected."""
+    62, and every AI GND pin of J45 unconnected (G-16); its D GND pins stay on NI_GND. AI18 and AI19
+    are the pulse's and the breath's (`_check_pulse_breath`); the other AI pins stay unconnected."""
     pm = _pinmap(nets)
     _check_dac_drives_each_input(nets, values, params)
     out = {}
@@ -4306,9 +4308,9 @@ def _check_lever_button_paths(nets, values, params) -> dict:
     dgnd = {pm["J45"][p] for p in ("4", "7", "9", "12", "13", "15", "18", "35", "36", "44", "50", "53")}
     assert dgnd == {"NI_GND"}, f"J45's D GND pins are on {sorted(dgnd)}"
     ai_pins = {"68", "33", "65", "30", "28", "60", "25", "57", "34", "66", "31", "63", "61", "26", "58", "23"}
-    stray = {p: pm["J45"][p] for p in ai_pins - {NI_PIN[s] for s in LEVER_BUTTON}
+    stray = {p: pm["J45"][p] for p in ai_pins - set(NI_PIN.values())
              if not pm["J45"][p].startswith("unconnected-")}
-    assert not stray, f"J45 AI pins {stray} carry a net: only AI16 and AI17 are used"
+    assert not stray, f"J45 AI pins {stray} carry a net: only AI16 to AI19 are used"
     assert not any(r == "J45" and p != J45_AI_SENSE_2 for r, p, _f in nets["AGND"]), "J45 has another AGND pin"
     return out
 
@@ -4338,6 +4340,138 @@ def test_lever_button_paths_fire_on_the_differential_partner(nets, values, param
     bad = _rewire_pin(bad, "J45", "34", "A_LEVER_NI", old)
     with pytest.raises(AssertionError, match=r"J45 pin 68 is on unconnected"):
         _check_lever_button_paths(bad, values, params)
+
+
+# ---------------------------------------------------------------------------
+# Task 5k (ruling 200): the pulse and the breath, each to the recording NI and to the camera computer
+# ---------------------------------------------------------------------------
+PULSE_BREATH = {"A_PULSE": "1", "A_BREATH": "3"}       # J62: 1 pulse, 3 breath, 2 and 4 AGND
+
+
+def _check_pulse_breath(nets, values, params) -> dict:
+    """Each signal has one amplifier (U118, the filter's follower) and two ways out: 100 ohm to J45
+    (AI18 pin 65, AI19 pin 30), and 1k, a C0G capacitor to AGND and 330 ohm to its pin of J62. The
+    capacitor keeps what a cable picks up, and a fault on it, from the amplifier and so from the recorded
+    copy; without it the review found 5 mV at 1 MHz to give two steps. [pulse_breath] holds the camera
+    path's corner, its loss and delay at the passband edge, and a shorted cable's current and heat."""
+    pm, pb = _pinmap(nets), params["pulse_breath"]
+    _check_dac_drives_each_input(nets, values, params)
+    out = {}
+    for src, pin in PULSE_BREATH.items():
+        ni, cam, mid = f"{src}_NI", f"{src}_CAM", f"{src}_CAMF"
+        assert pm["J45"][NI_PIN[src]] == ni, f"J45 pin {NI_PIN[src]} is on {pm['J45'][NI_PIN[src]]}, not {ni}"
+        assert pm["J62"][pin] == cam, f"J62 pin {pin} is on {pm['J62'][pin]}, not {cam}"
+        rs = {k: _bridge(nets, pm, a, b) for k, a, b in (("ni", src, ni), ("in", src, mid), ("out", mid, cam))}
+        assert all(len(v) == 1 for v in rs.values()), f"{src}: resistors {rs}"
+        r = {k: _ohms(values[v[0]]) for k, v in rs.items()}
+        assert r["ni"] == 100.0, f"{src}: {r['ni']:g} ohm to the recording NI"
+        cs = _bridge(nets, pm, mid, "AGND", "C")
+        assert len(cs) == 1, f"{mid}: no one capacitor to AGND: a fault on the camera cable reaches the recorded copy"
+        assert "C0G" in values[cs[0]], f"{cs[0]} is {values[cs[0]]}, not C0G"
+        assert len(nets[mid]) == 3 and len(nets[ni]) == len(nets[cam]) == 2, f"{src}: another part on {mid}, {ni} or {cam}"
+        amp = [(u, p) for u, p, _f in nets[src] if values.get(u) in OPAMPS]
+        assert len({u for u, _p in amp}) == 1 and len(amp) == 2, f"{src}: {amp}, not one follower"
+        tau, i = r["in"] * _farads(values[cs[0]]), 5.0 / (r["in"] + r["out"])
+        w = 2 * math.pi * params["hub_reconstruction"]["passband_hz"][src]
+        out[src] = {"corner_hz": 1 / (2 * math.pi * tau), "loss_db": 10 * math.log10(1 + (w * tau) ** 2),
+                    "delay_us": math.atan(w * tau) / w * 1e6, "short_ma": i * 1e3,
+                    "short_mw": [i * i * r["in"] * 1e3, i * i * r["out"] * 1e3]}
+        for k, v in out[src].items():
+            assert pb[f"cam_{k}"] == pytest.approx(v, rel=0.01), f"[pulse_breath] cam_{k}: {src}'s netlist gives {v}"
+    assert pm["J62"]["2"] == pm["J62"]["4"] == "AGND", "the camera BNCs' shells are not on AGND"
+    return out
+
+
+def test_pulse_breath(nets, values, params):
+    got = _check_pulse_breath(nets, values, params)
+    assert got["A_PULSE"]["loss_db"] < 0.01 and max(got["A_PULSE"]["short_mw"]) < 100
+
+
+def test_pulse_breath_fires_without_the_camera_capacitor(nets, values, params):
+    (c,) = _bridge(nets, _pinmap(nets), "A_PULSE_CAMF", "AGND", "C")
+    bad = {n: [x for x in v if x[0] != c] for n, v in nets.items()}
+    with pytest.raises(AssertionError, match=r"A_PULSE_CAMF: no one capacitor to AGND"):
+        _check_pulse_breath(bad, values, params)
+
+
+def test_pulse_breath_fires_on_an_x7r_capacitor(nets, values, params):
+    (c,) = _bridge(nets, _pinmap(nets), "A_BREATH_CAMF", "AGND", "C")
+    with pytest.raises(AssertionError, match=r"not C0G"):
+        _check_pulse_breath(nets, dict(values) | {c: "33nF"}, params)
+
+
+def test_pulse_breath_fires_on_swapped_card_pins(nets, values, params):
+    bad = _rewire_pin(nets, "J45", "65", "A_BREATH_NI", "A_PULSE_NI")
+    bad = _rewire_pin(bad, "J45", "30", "A_PULSE_NI", "A_BREATH_NI")
+    with pytest.raises(AssertionError, match=r"J45 pin 65 is on A_BREATH_NI"):
+        _check_pulse_breath(bad, values, params)
+
+
+def _check_pulse_breath_delay(params) -> dict:
+    """The fixed delay, link frame to output: [pulse_breath] delay_terms_us, with the terms other tables hold
+    read from them; and with the hub's add-on board before it, whose figure holds its own conversion. The update slot's 0 to 10 us must be made constant by the firmware."""
+    pb, jl, hr = params["pulse_breath"], params["joystick_latency"], params["hub_reconstruction"]
+    t = pb["delay_terms_us"]
+    assert set(t) == {"frame", "decode", "line", "hold", "filter"}, "the hub's own delay is addon_delay_ms, not a term here"
+    same = {"frame": jl["frame_wire_us"],
+            "decode": jl["board_decode_us"], "hold": 0.5e6 / hr["dac_update_hz"]}
+    for k, v in same.items():
+        assert t[k] == pytest.approx(v, abs=0.05), f"[pulse_breath] delay_terms_us.{k} is {t[k]}, not {v}"
+    assert t["line"] == pytest.approx(1e6 / pb["hub_value_hz"]), "a line between two values is one value late"
+    card = sum(t.values())
+    assert pb["delay_card_us"] == pytest.approx(card, abs=0.05), f"[pulse_breath] delay_card_us: the terms give {card:.1f}"
+    assert pb["delay_camera_us"] == pytest.approx(card + pb["cam_delay_us"], abs=0.05)
+    for who, hub in pb["addon_delay_ms"].items():
+        for key, us in (("total_card_ms", card), ("total_camera_ms", card + pb["cam_delay_us"])):
+            assert pb[key][who] == pytest.approx(hub + us / 1000, abs=0.006), f"[pulse_breath] {key}.{who}: the sum is {hub + us / 1000:.3f}"
+    return {"card": card}
+
+
+def test_pulse_breath_delay(params):
+    _check_pulse_breath_delay(params)
+
+
+def test_pulse_breath_delay_fires_on_a_stale_decode_term(params):
+    pb = dict(params["pulse_breath"])
+    pb["delay_terms_us"] = dict(pb["delay_terms_us"]) | {"decode": 5.0}
+    with pytest.raises(AssertionError, match=r"delay_terms_us\.decode is 5\.0"):
+        _check_pulse_breath_delay(dict(params) | {"pulse_breath": pb})
+    # the hub's conversion counted twice, as the first sum did
+    pb["delay_terms_us"] = params["pulse_breath"]["delay_terms_us"] | {"hub_convert": 10.1}
+    with pytest.raises(AssertionError, match="the hub's own delay"):
+        _check_pulse_breath_delay(dict(params) | {"pulse_breath": pb})
+
+
+def _check_decode_allowance(values, params) -> float:
+    """What the converters' writes take of board_decode_us: every hub channel once, 24 bits each, one
+    after another on the one SPI bus ([hub_dac] f_sclk_max_mhz and the SYNC gaps, p.13)."""
+    h, jl = params["hub_dac"], params["joystick_latency"]
+    n = 4 * len(_refs(values, DAC_VALUE))
+    us = n * (24 / h["f_sclk_max_mhz"] + h["sync_gap_ns"] / 1e3)
+    assert jl["dac_writes_us"] == pytest.approx(us, abs=0.05), f"[joystick_latency] dac_writes_us: {n} writes take {us:.2f}"
+    assert jl["board_decode_us"] >= us + jl["decode_firmware_us"] - 0.05, (
+        f"[joystick_latency] board_decode_us {jl['board_decode_us']}: {n} writes take {us:.1f} us of it")
+    return us
+
+
+def test_decode_allowance(values, params):
+    assert _check_decode_allowance(values, params) == pytest.approx(6.3, abs=0.01)
+
+
+def test_decode_allowance_fires_on_the_old_five_us(values, params):
+    jl = dict(params["joystick_latency"]) | {"board_decode_us": 5.0}
+    with pytest.raises(AssertionError, match=r"12 writes take 6\.3 us of it"):
+        _check_decode_allowance(values, dict(params) | {"joystick_latency": jl})
+
+
+def test_card_rate_fallbacks(nets, values, params):
+    """Ruling 200 (e): the image figures at each step under 50 kS/s the card's 100 MHz clock allows, and which
+    of them stay over the 40 dB target."""
+    for ticks, mic, pd in params["pulse_breath"]["rate_steps"]:
+        p = dict(params) | {"hub_reconstruction": dict(params["hub_reconstruction"]) | {"ni_rate_hz": 100e6 / ticks}}
+        got = [_image_attenuation_db(nets, values, p, x)[0] for x in ("A_MIC", "A_PD1")]
+        assert got == pytest.approx([mic, pd], abs=0.06), f"{ticks} ticks: {got[0]:.2f}, {got[1]:.2f}"
+        assert (min(got) >= 40) == (ticks <= 2020), f"{ticks} ticks: {min(got):.1f} dB"
 
 
 def _reader_accuracy_v(params, reader: str) -> float:
@@ -4485,22 +4619,22 @@ def test_button_levels_fire_on_a_slow_filter(nets, values, params):
 
 
 def _check_frame_length(params) -> float:
-    """Revision 1 item 1: the hub frame is 9 + 2 x n_ch bytes (wl-xhub design §8.3) with the lever
-    at channel 8, n_ch 9; at 25 MBd and 10 bits a byte, [joystick_latency] frame_wire_us."""
+    """Revision 1 item 1: the hub frame is 9 + 2 x n_ch bytes (wl-xhub design §8.3); link v1.4 (planned;
+    ruling 200) sends 16 channels, the lever still at channel 8; at 25 MBd and 10 bits a byte, [joystick_latency] frame_wire_us."""
     jl = params["joystick_latency"]
-    assert jl["n_ch"] == 9 and jl["frame_bytes"] == 9 + 2 * jl["n_ch"], f"[joystick_latency] frame {jl['frame_bytes']} B, n_ch {jl['n_ch']}"
+    assert jl["n_ch"] == 16 and jl["frame_bytes"] == 9 + 2 * jl["n_ch"], f"[joystick_latency] frame {jl['frame_bytes']} B, n_ch {jl['n_ch']}"
     wire = jl["frame_bytes"] * 10 / jl["baud_mbd"]
     assert jl["frame_wire_us"] == pytest.approx(wire, abs=0.005), f"[joystick_latency] frame_wire_us: {jl['frame_bytes']} bytes give {wire:.2f}"
     return wire
 
 
 def test_frame_length(params):
-    assert _check_frame_length(params) == pytest.approx(10.8)
+    assert _check_frame_length(params) == pytest.approx(16.4)
 
 
-def test_frame_length_fires_on_v1_1s_frame(params):
-    jl = dict(params["joystick_latency"]) | {"frame_wire_us": 9.2}
-    with pytest.raises(AssertionError, match=r"27 bytes give 10\.80"):
+def test_frame_length_fires_on_v1_2s_frame(params):
+    jl = dict(params["joystick_latency"]) | {"frame_wire_us": 10.8}
+    with pytest.raises(AssertionError, match=r"41 bytes give 16\.40"):
         _check_frame_length(dict(params) | {"joystick_latency": jl})
 
 
@@ -4629,7 +4763,7 @@ def test_reward_tx_dark_fires_without_the_second_lockout(nets, values, params):
 
 def _recording_ni_ai_channels(nets) -> list[str]:
     """The recording NI's analog inputs the netlist uses: every J36 and J45 pad on an `A_*_NI` net
-    (J36's 16; J45's AI16 and AI17, the lever and the button). J45's other pads are digital lines
+    (J36's 16; J45's AI16 to AI19). J45's other pads are digital lines
     (`EVT_*_NI`) and grounds."""
     pm = _pinmap(nets)
     return sorted(f"{ref}.{pad}" for ref in ("J36", "J45") for pad, net in pm[ref].items()
@@ -4658,21 +4792,29 @@ def _check_ni_aggregate(nets, params, rate_hz: float | None = None) -> dict:
 
 def test_recording_ni_rate_fits_the_aggregate(nets, params):
     got = _check_ni_aggregate(nets, params)
-    assert got["channels"] == 18, "the recording NI reads 16 on J36 and AI16, AI17 on J45"
-    assert got["aggregate_sps"] == pytest.approx(900e3)
-    assert got["conversion_us"] == pytest.approx(1.111, abs=0.001)
+    assert got["channels"] == 20, "the recording NI reads 16 on J36 and AI16 to AI19 on J45"
+    assert got["aggregate_sps"] == pytest.approx(1.0e6)      # exactly the limit: no margin (ruling 200)
+    assert got["conversion_us"] == pytest.approx(1.0, abs=1e-9)
+
+
+def test_recording_ni_rate_fires_on_a_twenty_first_input(nets, params):
+    """Control (ruling 200): one input more at 50 kS/s is over the aggregate."""
+    old = _pinmap(nets)["J45"]["28"]
+    bad = _rewire_pin(dict(nets) | {"A_EXTRA_NI": []}, "J45", "28", "A_EXTRA_NI", old)
+    with pytest.raises(AssertionError, match=r"21 recording-NI analog inputs at 50 kS/s are 1\.050 MS/s"):
+        _check_ni_aggregate(bad, params)
 
 
 def test_recording_ni_rate_fires_at_60_ks_per_s(nets, params):
-    """The old rate: 18 x 60 kS/s = 1.08 MS/s, over the 1.00 MS/s aggregate (and 0.926 us a
+    """The old rate: 20 x 60 kS/s = 1.20 MS/s, over the 1.00 MS/s aggregate (and 0.833 us a
     conversion, under the 1 us settling)."""
-    with pytest.raises(AssertionError, match=r"18 recording-NI analog inputs at 60 kS/s are 1\.080 MS/s, over the 1\.00 MS/s aggregate"):
+    with pytest.raises(AssertionError, match=r"20 recording-NI analog inputs at 60 kS/s are 1\.200 MS/s, over the 1\.00 MS/s aggregate"):
         _check_ni_aggregate(nets, params, rate_hz=60000.0)
 
 
 def test_recording_ni_settling_fires_on_its_own(nets, params):
-    """The settling limit alone: with the aggregate raised past 1.08 MS/s, 60 kS/s still leaves
-    0.926 us a conversion."""
-    ni = dict(params["ni_x_ai"]) | {"aggregate_max_sps": 1.25e6}
-    with pytest.raises(AssertionError, match=r"0\.926 us a conversion, under the 1 us multichannel settling"):
+    """The settling limit alone: with the aggregate raised past 1.2 MS/s, 60 kS/s still leaves
+    0.833 us a conversion."""
+    ni = dict(params["ni_x_ai"]) | {"aggregate_max_sps": 1.3e6}
+    with pytest.raises(AssertionError, match=r"0\.833 us a conversion, under the 1 us multichannel settling"):
         _check_ni_aggregate(dict(nets), dict(params) | {"ni_x_ai": ni}, rate_hz=60000.0)

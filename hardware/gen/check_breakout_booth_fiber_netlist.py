@@ -119,12 +119,11 @@ IC_PINS: dict[str, tuple[str, dict[str, str | None]]] = {
     "U88": ("TMUX6234PWR", _tmux_pins("A_MIC", "A_MIC2", "A_ACC", "A_JOY_X")),
     "U89": ("TMUX6234PWR", _tmux_pins("A_JOY_Y", "A_PD1", "A_PD2", "A_AMB")),
     # Task 5d (ruling 178): the third DAC, A = the lever's position, B = the button's levels,
-    # C and D spare (each OUT on its own SENSEP, powered at midscale by the firmware), and its
-    # gate switch, channels 3 and 4 unused.
+    # C = the pulse, D = the breath (Task 5k, ruling 200), and its gate switch.
     # Fix round 1 (ruling 178 (i)): U116's DVDD on +5V, not +5V_FIB (F6's spare-fit floor).
     "U116": ("DAC81404RHBT", _dac_pins("DAC_CS2", "DAC2_REFIO", "A_LEVER_DACO", "A_BUTTON_DACO",
-                                       "DAC2_C_SPARE", "DAC2_D_SPARE", dvdd="+5V")),
-    "U117": ("TMUX6234PWR", _tmux_pins("A_LEVER", "A_BUTTON", None, None)),
+                                       "A_PULSE_DACO", "A_BREATH_DACO", dvdd="+5V")),
+    "U117": ("TMUX6234PWR", _tmux_pins("A_LEVER", "A_BUTTON", "A_PULSE", "A_BREATH")),
     # 74HCT123 SO16 (Nexperia 74HC_HCT123 Rev. 10, Table 2 p.4; Fig 13 p.15): unit 1 on HUB_RX,
     # unit 2 on the heartbeat; A low, B the trigger, RD on the power-up RC, CEXT pins on GND.
     "U90": ("74HCT123D", {

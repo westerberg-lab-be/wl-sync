@@ -257,6 +257,13 @@
     "C301": "100nF",
     "C302": "27pF C0G",
     "C303": "100nF",
+    "C304": "2.2nF C0G",
+    "C305": "1nF C0G",
+    "C306": "2.2nF C0G",
+    "C307": "1nF C0G",
+    "C308": "100nF",
+    "C309": "33nF C0G",
+    "C310": "33nF C0G",
     "D1": "SS14",
     "D2": "SS14",
     "D4": "BAT54S",
@@ -341,6 +348,7 @@
     "J58": "Dual panel BNC: Camera PC copy: mic 1 (BNC) | Camera PC copy: mic 2 (BNC)",
     "J59": "Dual panel BNC: Camera PC copy: accelerometer (BNC) | Camera PC copy: barcode (BNC)",
     "J60": "SM03B-SRSS-TB",
+    "J62": "Camera PC copy: pulse, breath (two insulated panel BNCs, wired)",
     "L1": "4.7uH/1.2A",
     "L2": "3.3uH",
     "L3": "1uH",
@@ -677,6 +685,16 @@
     "R403": "2.2k",
     "R404": "200k",
     "R405": "200k",
+    "R406": "10k",
+    "R407": "10k",
+    "R408": "10k",
+    "R409": "10k",
+    "R410": "100",
+    "R411": "100",
+    "R412": "330",
+    "R413": "330",
+    "R414": "1k",
+    "R415": "1k",
     "SW1": "B3U-1000P",
     "SW2": "Dose dial 1-8 (panel, BCD rotary)",
     "TP1": "+12V",
@@ -830,6 +848,7 @@
       ["C120", "1", "", "passive"],
       ["C143", "1", "", "passive"],
       ["C144", "1", "", "passive"],
+      ["C308", "1", "", "passive"],
       ["R119", "1", "", "passive"],
       ["R188", "1", "", "passive"],
       ["R189", "1", "", "passive"],
@@ -1512,6 +1531,11 @@
       ["C279", "2", "", "passive"],
       ["C280", "2", "", "passive"],
       ["C281", "2", "", "passive"],
+      ["C305", "2", "", "passive"],
+      ["C307", "2", "", "passive"],
+      ["C308", "2", "", "passive"],
+      ["C309", "2", "", "passive"],
+      ["C310", "2", "", "passive"],
       ["D40", "1", "K_1", "passive"],
       ["D53", "1", "A_1", "passive"],
       ["J1", "4", "Pin_4_4", "passive"],
@@ -1522,6 +1546,8 @@
       ["J58", "2", "A_Ext_2", "passive"],
       ["J58", "4", "B_Ext_4", "passive"],
       ["J59", "2", "A_Ext_2", "passive"],
+      ["J62", "2", "Pin_2_2", "passive"],
+      ["J62", "4", "Pin_4_4", "passive"],
       ["NT1", "1", "1_1", "passive"],
       ["R27", "2", "", "passive"],
       ["R46", "1", "", "passive"],
@@ -1593,17 +1619,7 @@
       ["U116", "29", "AGND_29", "power_in"],
       ["U116", "33", "PAD_33", "passive"],
       ["U117", "6", "GND_6", "power_in"],
-      ["U117", "11", "SEL3_11", "input"],
-      ["U117", "12", "S3A_12", "passive"],
-      ["U117", "13", "D3_13", "passive"],
-      ["U117", "14", "S3B_14", "passive"],
       ["U117", "15", "EN_15", "input"],
-      ["U117", "17", "S4B_17", "passive"],
-      ["U117", "18", "D4_18", "passive"],
-      ["U117", "19", "S4A_19", "passive"],
-      ["U117", "20", "SEL4_20", "input"],
-      ["U118", "10", "+_10", "input"],
-      ["U118", "12", "+_12", "input"],
       ["U119", "12", "+_12", "input"]
     ],
     "AO_GND_TPC": [
@@ -1722,6 +1738,45 @@
       ["C258", "1", "", "passive"],
       ["R350", "2", "", "passive"],
       ["U115", "3", "+_3", "input"]
+    ],
+    "A_BREATH": [
+      ["C306", "2", "", "passive"],
+      ["R411", "1", "", "passive"],
+      ["R415", "1", "", "passive"],
+      ["U118", "13", "-_13", "input"],
+      ["U118", "14", "", "output"]
+    ],
+    "A_BREATH_CAM": [
+      ["J62", "3", "Pin_3_3", "passive"],
+      ["R413", "2", "", "passive"]
+    ],
+    "A_BREATH_CAMF": [
+      ["C310", "1", "", "passive"],
+      ["R413", "1", "", "passive"],
+      ["R415", "2", "", "passive"]
+    ],
+    "A_BREATH_DAC": [
+      ["R408", "1", "", "passive"],
+      ["U117", "18", "D4_18", "passive"]
+    ],
+    "A_BREATH_DACO": [
+      ["U116", "22", "SENSEPD_22", "input"],
+      ["U116", "24", "OUTD_24", "output"],
+      ["U117", "19", "S4A_19", "passive"]
+    ],
+    "A_BREATH_NI": [
+      ["J45", "30", "30_30", "passive"],
+      ["R411", "2", "", "passive"]
+    ],
+    "A_BREATH_SKN": [
+      ["C306", "1", "", "passive"],
+      ["R408", "2", "", "passive"],
+      ["R409", "1", "", "passive"]
+    ],
+    "A_BREATH_SKP": [
+      ["C307", "1", "", "passive"],
+      ["R409", "2", "", "passive"],
+      ["U118", "12", "+_12", "input"]
     ],
     "A_BUTTON": [
       ["C278", "2", "", "passive"],
@@ -2423,6 +2478,45 @@
       ["R41", "2", "", "passive"],
       ["R358", "1", "", "passive"]
     ],
+    "A_PULSE": [
+      ["C304", "2", "", "passive"],
+      ["R410", "1", "", "passive"],
+      ["R414", "1", "", "passive"],
+      ["U118", "8", "", "output"],
+      ["U118", "9", "-_9", "input"]
+    ],
+    "A_PULSE_CAM": [
+      ["J62", "1", "Pin_1_1", "passive"],
+      ["R412", "2", "", "passive"]
+    ],
+    "A_PULSE_CAMF": [
+      ["C309", "1", "", "passive"],
+      ["R412", "1", "", "passive"],
+      ["R414", "2", "", "passive"]
+    ],
+    "A_PULSE_DAC": [
+      ["R406", "1", "", "passive"],
+      ["U117", "13", "D3_13", "passive"]
+    ],
+    "A_PULSE_DACO": [
+      ["U116", "17", "OUTC_17", "output"],
+      ["U116", "19", "SENSEPC_19", "input"],
+      ["U117", "12", "S3A_12", "passive"]
+    ],
+    "A_PULSE_NI": [
+      ["J45", "65", "65_65", "passive"],
+      ["R410", "2", "", "passive"]
+    ],
+    "A_PULSE_SKN": [
+      ["C304", "1", "", "passive"],
+      ["R406", "2", "", "passive"],
+      ["R407", "1", "", "passive"]
+    ],
+    "A_PULSE_SKP": [
+      ["C305", "1", "", "passive"],
+      ["R407", "2", "", "passive"],
+      ["U118", "10", "+_10", "input"]
+    ],
     "BARCODE_BUF": [
       ["U15", "12", "Y6_12", "tri_state"],
       ["U15", "15", "Y3_15", "tri_state"],
@@ -2651,14 +2745,6 @@
     "DAC1_REFIO": [
       ["C199", "1", "", "passive"],
       ["U81", "26", "REFIO_26", "passive"]
-    ],
-    "DAC2_C_SPARE": [
-      ["U116", "17", "OUTC_17", "output"],
-      ["U116", "19", "SENSEPC_19", "input"]
-    ],
-    "DAC2_D_SPARE": [
-      ["U116", "22", "SENSEPD_22", "input"],
-      ["U116", "24", "OUTD_24", "output"]
     ],
     "DAC2_REFIO": [
       ["C271", "1", "", "passive"],
@@ -3927,7 +4013,9 @@
       ["U89", "11", "SEL3_11", "input"],
       ["U89", "20", "SEL4_20", "input"],
       ["U117", "1", "SEL1_1", "input"],
-      ["U117", "10", "SEL2_10", "input"]
+      ["U117", "10", "SEL2_10", "input"],
+      ["U117", "11", "SEL3_11", "input"],
+      ["U117", "20", "SEL4_20", "input"]
     ],
     "LIT2": [
       ["R393", "1", "", "passive"],
@@ -4323,14 +4411,6 @@
       ["D48", "2", "A_2", "passive"],
       ["R261", "2", "", "passive"]
     ],
-    "RCF5D_SPARE3_FB": [
-      ["U118", "8", "", "output"],
-      ["U118", "9", "-_9", "input"]
-    ],
-    "RCF5D_SPARE4_FB": [
-      ["U118", "13", "-_13", "input"],
-      ["U118", "14", "", "output"]
-    ],
     "RHS_STIM_BNC": [
       ["J50", "1", "A_In_1", "passive"],
       ["R187", "1", "", "passive"]
@@ -4589,7 +4669,9 @@
       ["U89", "14", "S3B_14", "passive"],
       ["U89", "17", "S4B_17", "passive"],
       ["U117", "4", "S1B_4", "passive"],
-      ["U117", "7", "S2B_7", "passive"]
+      ["U117", "7", "S2B_7", "passive"],
+      ["U117", "14", "S3B_14", "passive"],
+      ["U117", "17", "S4B_17", "passive"]
     ],
     "SENT_REF": [
       ["R304", "1", "", "passive"],
@@ -5405,9 +5487,6 @@
     "unconnected-(J45-Pad29)": [
       ["J45", "29", "29_29", "passive+no_connect"]
     ],
-    "unconnected-(J45-Pad30)": [
-      ["J45", "30", "30_30", "passive+no_connect"]
-    ],
     "unconnected-(J45-Pad31)": [
       ["J45", "31", "31_31", "passive+no_connect"]
     ],
@@ -5446,9 +5525,6 @@
     ],
     "unconnected-(J45-Pad64)": [
       ["J45", "64", "64_64", "passive+no_connect"]
-    ],
-    "unconnected-(J45-Pad65)": [
-      ["J45", "65", "65_65", "passive+no_connect"]
     ],
     "unconnected-(J45-Pad66)": [
       ["J45", "66", "66_66", "passive+no_connect"]

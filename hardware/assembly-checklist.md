@@ -30,6 +30,12 @@ and nothing plugged in, on one body of each kind (`J5`, an Intan body, a camera 
 If a part disagrees with the drawing, change the labels, not the board. Nothing in the
 netlist, ERC or DRC can see this.
 
+## The two camera BNCs on the rack panel (`J62`, ruling 200)
+
+- **Before they are wired,** measure each shell to the panel with an ohmmeter: open. The drawing does not name the flange's
+  material, so nothing but this shows a shell that touches the panel.
+- With the hub link off, both read -4.90 V or less ("not measured"), and so do `J45` pins 65 and 30.
+
 ## Coupon test-fit of the NI cable, before any panel is cut
 
 Ruling R12 (same file, 2026-11-21). **This gates the panel drawing's MDR68 features.**

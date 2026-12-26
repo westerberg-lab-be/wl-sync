@@ -228,6 +228,11 @@ which nothing reads yet. **Since Task 5j (2026-12-25, ruling 199)** a third coun
 reward line's "or" gate and holds back every one after the eighth of a press, whatever the parts before it do. `J5`'s second port carries the remote's common, and needs a shorting cap when no remote is fitted. The circuit, its timing and its faults: `hardware/gen/reward_path_model.py`
 and `reward_path_faults.py`. The next paragraphs are the first design's record.
 
+**The pulse and the breath (rev B three-sided Task 5k, 2026-12-25, ruling 200):** two more of the hub's signals leave the board, each twice:
+to the recording card (`J45`, AI18 and AI19) and to the camera computer, through `J62` and two insulated BNCs on the rack panel. Each has one
+amplifier; the camera's way has a filter of its own (1 kΩ, 33 nF, 330 Ω), so its cable cannot disturb the recorded copy. The card then
+runs 20 inputs at 50 kS/s, its limit. The delays and the slower rates to fall back on: `datasheet-params.toml` `[pulse_breath]`.
+
 **Panel-instrumentation task (2026-08-15), Changes A+B — manual reward becomes a one-shot,
 and the three reward positions become real connectors.** Both changes land entirely on
 `taskpc-digital.kicad_sch`'s own reward circuit:

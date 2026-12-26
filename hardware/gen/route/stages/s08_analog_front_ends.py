@@ -48,7 +48,7 @@ In the order routed:
    ground (its 19 pins and R27). Before the hub chain, whose long filter nets cross the
    receivers' rows. The -12V branches of D27 and D28 go before RP's node, D25's before RY's
    (by its own via and B.Cu, leaving RY the F.Cu north of it), the other three after.
-3. THE HUB CHAIN'S SHORT NETS: U116's two spare channels (OUT on SENSEP, F.Cu); each DAC
+3. THE HUB CHAIN'S SHORT NETS: U116's channels C and D (OUT on SENSEP, F.Cu; HUB2_LINKS); each DAC
    channel's output and sense to its gate switch (*_DACO: U80, U81, U116 to U88, U89, U117),
    each DAC row's east pair first; each switch's output to its filter's or receiver's series
    resistor (*_DAC), but the photodiodes' (step 5); the four Sallen-Key filters on U115
@@ -108,10 +108,13 @@ RCF_CH = ["AMB", "ACC", "JOY_X", "JOY_Y"]          # U115's four Sallen-Keys int
 DACS = ("U80", "U81", "U116")
 
 DACO = [f"A_{c}_DACO" for c in HUB]
-SPARES = ["DAC2_C_SPARE", "DAC2_D_SPARE"]
-# the op-amps' spare sections' feedback links (ruling 190 (d)): U118's two, U119's and U83's,
-# each one pin to the next
-SPARE_FB = ["RCF5D_SPARE3_FB", "RCF5D_SPARE4_FB", "NI5D_SPARE4_FB", "AADC_SPARE4_FB"]
+# U116's channels C and D and U118's units 3 and 4, laid here as spares (each two pins of one part,
+# joined) and given their nets by Task 5k (ruling 200): the pulse and the breath. Stage 10's
+# hub2 piece (hub2.py) lays the rest of them, so they are touched here and complete there.
+HUB2_LINKS = {"A_PULSE_DACO": "U116", "A_BREATH_DACO": "U116", "A_PULSE": "U118", "A_BREATH": "U118"}
+# the op-amps' spare sections' feedback links (ruling 190 (d)): U119's and U83's, each one pin
+# to the next
+SPARE_FB = ["NI5D_SPARE4_FB", "AADC_SPARE4_FB"]
 SW_OUT = [f"A_{c}_DAC" for c in HUB if c not in ("PD1", "PD2")]
 PD_DAC = ["A_PD1_DAC", "A_PD2_DAC"]
 PD_RC1 = ["A_PD1_RC1", "A_PD2_RC1"]
@@ -124,9 +127,9 @@ DAC = [f"A_EYE_{e}_DAC" for e in EYE]
 EYE_CLAMP = [f"A_EYE_{e}_CLAMP" for e in EYE]
 EYE_INN = [f"A_EYE_{e}_INN" for e in EYE]
 ACCES = ["ACCESIO_AGND", "ACCESIO_SHELL"]
-COMPLETE = sorted(set(DACO + SPARES + SPARE_FB + SW_OUT + PD_DAC + PD_RC1 + RCF_INNER + RCF_OUT
+COMPLETE = sorted(set(DACO + SPARE_FB + SW_OUT + PD_DAC + PD_RC1 + RCF_INNER + RCF_OUT
                       + LB_INNER + MIC + DIVIDER + DAC + EYE_CLAMP + EYE_INN + ACCES))
-NETS = COMPLETE + ["-12V"]
+NETS = COMPLETE + sorted(HUB2_LINKS) + ["-12V"]
 CLAMP_DIODES = [f"D{k}" for k in range(23, 29)]
 EYE_U = ("U16", "U17", "U18", "U19", "U20", "U21")
 RCF_U = ("U24", "U25", "U26", "U27")
@@ -750,8 +753,18 @@ def route(ctx):
     # A_MIC_DAC first, straight on F.Cu (ruling 195 (c)): U88's reserved ways made it 10 mm
     # with two vias
     tree("A_MIC_DAC", (F,), allow_via=False)
+    def link(net):                              # HUB2_LINKS: the part's two pins, no more
+        a, b = [p for p in grid.pads if p.net == net and p.ref == HUB2_LINKS[net]]
+        path = route_connection(grid, net, [a], [b], (F,), allow_via=False)
+        if path is None:
+            ctx.failed[net] = [b.key]
+            return
+        ctx.result.add_path(path)
+        grid.add_copper(ctx.result)
     for n in SPARE_FB:
         tree(n, (F,), allow_via=False)
+    for n in ("A_PULSE", "A_BREATH"):
+        link(n)
     # the hub chain's parts: the ways out of their other pads (later stages' nets, and the
     # filter and photodiode outputs, which go last), reserved while this stage's short nets
     # are laid
@@ -829,8 +842,8 @@ def route(ctx):
         neg12(d, keep)
     tree("ACCESIO_AGND", layer_cost={F: 1.5}, avoid=protect + rcf_in)
     # 2. the hub chain's short nets
-    for n in SPARES:
-        tree(n, (F,), allow_via=False)
+    for n in ("A_PULSE_DACO", "A_BREATH_DACO"):
+        link(n)
     # each DAC row's east pair first: its track turns east nearest the row, and the west pair
     # goes round it (or under it on In2.Cu)
     daco = sorted(DACO, key=lambda n: -max(p.at[0] for p in grid.pads

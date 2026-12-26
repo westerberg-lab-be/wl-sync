@@ -164,10 +164,10 @@ RCF_CB_VALUE = "1nF C0G"     # + input to AGND
 RCF_OPAMP_VALUE = "OPA4192IDR"
 # Rev B three-sided Task 5d (ruling 178 (a), (b)), restated from the ruling (not imported): the
 # lever's and the button's reconstruction, the joysticks' Sallen-Key values, on units 1 and 2 of
-# one OPA4192 (U118): (unit, +, -, out). Units 3 and 4 are tied off: + on AGND, - on the output,
-# on their own net. The stage's input is Ra alone, besides the gate switch's D pin.
-LEVER_BUTTON_SK = {"A_LEVER": ("1", "3", "2", "1"), "A_BUTTON": ("2", "5", "6", "7")}
-LEVER_BUTTON_SPARE = {"RCF5D_SPARE3_FB": ("10", "9", "8"), "RCF5D_SPARE4_FB": ("12", "13", "14")}
+# one OPA4192 (U118): (unit, +, -, out). The stage's input is Ra alone, besides the gate switch's D pin.
+# Task 5k (ruling 200): the pulse and the breath on units 3 and 4, the same four parts each.
+LEVER_BUTTON_SK = {"A_LEVER": ("1", "3", "2", "1"), "A_BUTTON": ("2", "5", "6", "7"),
+                   "A_PULSE": ("3", "10", "9", "8"), "A_BREATH": ("4", "12", "13", "14")}
 
 
 def _inn_net(name: str) -> str:
@@ -637,10 +637,10 @@ def _check_reconstruction_sallen_key(nets: dict[str, list[Node]], values: dict[s
 
 
 def _check_lever_button_sallen_key(nets: dict[str, list[Node]], values: dict[str, str]) -> str:
-    """Task 5d fix round 1 (the reviewer's minor): `A_LEVER_DAC` -> `A_LEVER` and `A_BUTTON_DAC` ->
-    `A_BUTTON` through the joysticks' unity-gain Sallen-Key (Ra, Rb 10k; Ca 2.2nF C0G from SKN to
+    """Task 5d fix round 1 (the reviewer's minor), and Task 5k: `A_LEVER_DAC` -> `A_LEVER`, and so
+    the button, the pulse and the breath, through the joysticks' unity-gain Sallen-Key (Ra, Rb 10k; Ca 2.2nF C0G from SKN to
     the output; Cb 1nF C0G from SKP to AGND), each on its own unit of one OPA4192, pin by pin; the
-    `_DAC` net carries Ra and the gate switch alone; the quad's units 3 and 4 tied off."""
+    `_DAC` net carries Ra and the gate switch alone."""
     quads = set()
     for name, (_unit, plus, minus, outp) in LEVER_BUTTON_SK.items():
         dac, skn, skp, out = f"{name}_DAC", f"{name}_SKN", f"{name}_SKP", name
@@ -665,15 +665,11 @@ def _check_lever_button_sallen_key(nets: dict[str, list[Node]], values: dict[str
         check(stage == {(ra, next(n.pin for n in nets[dac] if n.ref == ra))},
               f"{dac}: expected Ra ({ra}) and the gate switch alone, found {sorted(stage)}")
         quads.add(ref)
-    check(len(quads) == 1, f"the lever's and the button's Sallen-Keys sit on {sorted(quads)}, expected one OPA4192")
+    check(len(quads) == 1, f"the hub's four Sallen-Keys sit on {sorted(quads)}, expected one OPA4192")
     (quad,) = quads
-    for fb, (plus, minus, outp) in LEVER_BUTTON_SPARE.items():
-        check({n.pin for n in nets.get(fb, []) if n.ref == quad} == {minus, outp} and len(nets.get(fb, [])) == 2,
-              f"{quad}: unit with pins {minus}/{outp} is not tied to its own output net {fb!r}")
-        check(any(n.ref == quad and n.pin == plus for n in nets["AGND"]), f"{quad}: spare unit's + pin ({plus}) is not on AGND")
     return (
-        f"A_LEVER, A_BUTTON: the joysticks' Sallen-Key (10k/10k, 2.2nF/1nF C0G) on units 1, 2 of {quad}, "
-        f"Ra alone on each _DAC net besides the gate; units 3, 4 tied off."
+        f"A_LEVER, A_BUTTON, A_PULSE, A_BREATH: the joysticks' Sallen-Key (10k/10k, 2.2nF/1nF C0G) on "
+        f"units 1 to 4 of {quad}, Ra alone on each _DAC net besides the gate."
     )
 
 
@@ -1082,7 +1078,7 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str],
     msg = _assert_fn_fails(_check_no_coax_side, good_nets, vals2, "J22", "J22 BNC body returns")
     results.append(f"J22 BNC body returns: caught -- {msg}")
 
-    # (T5d) Task 5d fix round 1: the lever's and the button's Sallen-Keys and U118's spare units.
+    # (T5d) Task 5d fix round 1: the hub's Sallen-Keys on U118 (Task 5k: its units 3 and 4 too).
     lb = _check_lever_button_sallen_key
     cb = next(n.ref for n in good_nets["A_BUTTON_SKP"] if n.ref.startswith("C"))
     msg = _assert_fn_fails(lb, good_nets, dict(good_values) | {cb: "2.2nF C0G"}, RCF_CB_VALUE, f"{cb} (A_BUTTON's Cb) at 2.2nF")
@@ -1091,12 +1087,12 @@ def self_test(good_nets: dict[str, list[Node]], good_values: dict[str, str],
     nets2 = _move_pin(good_nets, quad, "2", "A_LEVER", "A_LEVER_SKN")
     msg = _assert_fn_fails(lb, nets2, good_values, "a follower", f"{quad} pin 2 (A_LEVER's - input) off its output")
     results.append(f"A_LEVER's follower broken ({quad} pin 2 off A_LEVER): caught -- {msg}")
-    nets2 = _move_pin(good_nets, quad, "12", "AGND", "RCF5D_SPARE4_FB")
-    msg = _assert_fn_fails(lb, nets2, good_values, "RCF5D_SPARE4_FB", f"{quad} pin 12 (unit 4's +) on its output net")
-    results.append(f"{quad} unit 4's + off AGND: caught -- {msg}")
-    nets2 = _move_pin(good_nets, quad, "10", "AGND", "RCF5D_STRAY")
-    msg = _assert_fn_fails(lb, nets2, good_values, "pin (10) is not on AGND", f"{quad} pin 10 (unit 3's +) floating")
-    results.append(f"{quad} unit 3's + off AGND, floating: caught -- {msg}")
+    nets2 = _move_pin(good_nets, quad, "12", "A_BREATH_SKP", "AGND")
+    msg = _assert_fn_fails(lb, nets2, good_values, "A_BREATH_SKP", f"{quad} pin 12 (the breath's +) back on AGND")
+    results.append(f"{quad} unit 4's + on AGND, as when it was spare: caught -- {msg}")
+    nets2 = _move_pin(good_nets, quad, "9", "A_PULSE", "A_BREATH")
+    msg = _assert_fn_fails(lb, nets2, good_values, "a follower", f"{quad} pin 9 (the pulse's -) on A_BREATH")
+    results.append(f"The pulse's - input on the breath's output ({quad} pin 9): caught -- {msg}")
 
     return results
 

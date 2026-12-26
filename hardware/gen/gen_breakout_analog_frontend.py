@@ -526,7 +526,10 @@ X_PD2C = GRID(160)
 # pi-interface parts (U117, R360, C273).
 TASK5D_REF_START = {"U": 117, "R": 360, "C": 273}
 TASK5D_SK = {"A_LEVER": (1, "3", "2", "1"), "A_BUTTON": (2, "5", "6", "7")}
-TASK5D_SPARE = {3: ("10", "9", "8"), 4: ("12", "13", "14")}
+# Task 5k (ruling 200): the pulse and the breath on U118's units 3 and 4, the two that were tied
+# off, with the same four values. Refs out of band after Task 5j's (R405, C303).
+TASK5K_REF_START = {"R": 405, "C": 303}
+TASK5K_SK = {"A_PULSE": (3, "10", "9", "8"), "A_BREATH": (4, "12", "13", "14")}
 X_T5D_OP, X_T5D_R, Y_T5D = GRID(330), GRID(298), GRID(60)
 # Unit pins of the quad, in row order: (unit, +, -, out).
 RCF_UNITS = {"A_AMB": (1, "3", "2", "1"), "A_ACC": (2, "5", "6", "7"),
@@ -979,8 +982,8 @@ def _task5b_reconstruction(sch):
 
 def _task5d_reconstruction(sch):
     """Rev B task 5d (ruling 178): U118's two Sallen-Keys, `A_LEVER_DAC` -> `A_LEVER` and
-    `A_BUTTON_DAC` -> `A_BUTTON`, the joysticks' values (f0 10.7 kHz, Q 0.742); units 3 and 4
-    tied off, + on AGND and - on their own output."""
+    `A_BUTTON_DAC` -> `A_BUTTON`, the joysticks' values (f0 10.7 kHz, Q 0.742); and Task 5k's two
+    (ruling 200) on units 3 and 4, the pulse and the breath."""
     ref = sch.next_ref("U")
     y_pwr = Y_T5D - GRID(15.24)
     pinsp = sch.place("Amplifier_Operational", "OPA4197xD", ref, "OPA4192IDR", X_T5D_OP, y_pwr,
@@ -989,20 +992,17 @@ def _task5d_reconstruction(sch):
     lbl(sch, X_T5D_OP, y_pwr, pinsp, "11", "-12V")
     decouple(sch, X_T5D_OP - DECOUPLE_DX, y_pwr - DECOUPLE_DY, "+12V")
     decouple(sch, X_T5D_OP - DECOUPLE_DX, y_pwr + DECOUPLE_DY, "-12V")
-    for i, (name, (unit, plus, minus, out)) in enumerate(TASK5D_SK.items()):
-        y = Y_T5D + (i + 1) * ROW_DY
+    def section(name, unit, plus, minus, out):
+        y = Y_T5D + (unit + (unit > 2)) * ROW_DY
         pins = sch.place("Amplifier_Operational", "OPA4197xD", ref, "OPA4192IDR", X_T5D_OP, y,
                          unit=unit, footprint=FOOTPRINT_SOIC14)
         _sallen_key_unity(sch, X_T5D_OP, y, X_T5D_R, pins, plus, minus, out,
                           f"{name}_DAC", name, RCF_R, RCF_R, RCF_CA, RCF_CB)
-    for unit, (plus, minus, out) in TASK5D_SPARE.items():
-        y = Y_T5D + (unit + 1) * ROW_DY
-        pins = sch.place("Amplifier_Operational", "OPA4197xD", ref, "OPA4192IDR", X_T5D_OP, y,
-                         unit=unit, footprint=FOOTPRINT_SOIC14)
-        fb = f"RCF5D_SPARE{unit}_FB"
-        lbl(sch, X_T5D_OP, y, pins, plus, "AGND")
-        lbl(sch, X_T5D_OP, y, pins, minus, fb)
-        lbl(sch, X_T5D_OP, y, pins, out, fb)
+    for name, pins_of in TASK5D_SK.items():
+        section(name, *pins_of)
+    with sch.ref_window(TASK5K_REF_START):
+        for name, pins_of in TASK5K_SK.items():
+            section(name, *pins_of)
     return ref
 
 

@@ -876,6 +876,24 @@ def test_decouplers_bounded_at_placement(board_text, contract, built):
     assert report["decouplers_bounded"] == len(owners)
 
 
+def test_u55_needs_a_capacitor_of_its_own(board_text, contract):
+    """G-12, ruling 200: `C308` is U55's; `C120` stands at U54, whose +3V3 pins are tied inputs and no supply. The controls: with C308 owned to
+    U54, or C120 alone given to U55 as it was, check 10 fails; and C120 counts for no part's supply pin but by its named exception."""
+    owners = json.loads(chk.OWNERS_PATH.read_text())
+    fps = {f.ref: f for f in chk.read_board(board_text)["footprints"]}
+    assert (owners["C308"], owners["C120"]) == ("U55", "U54")
+    assert _owner_mm(fps, contract, "C308", "U55") <= 2.35
+    only = {k: v for k, v in owners.items() if k != "C308"}
+    fails, _ = chk.run_checks(board_text, contract, owners=only)
+    assert "10: no capacitor on a supply pin of U55 is its own (G-12, ruling 200)" in fails, fails
+    fails, _ = chk.run_checks(board_text, contract, owners={**only, "C120": "U55"})
+    assert any(f.startswith("10: C120 ") and "U55" in f for f in fails), fails
+    assert set(chk.TIED_INPUTS) == {("C120", "U54")}
+    for c, o in owners.items():        # any other pair whose capacitor reaches only a strap or a tied input would be here
+        if o.startswith("U") and (c, o) not in chk.TIED_INPUTS and _classes(fps, contract, {c: o})[c][0] != "signal":
+            assert chk.rail_pad_mm(fps, contract, c, o), (c, o)
+
+
 def test_decouplers_bounded_control(board_text, contract, monkeypatch, tmp_path):
     """The controls: C138 back where fix round 2 left it, (240.75, 24.75, 270), its ISO_5V pad
     9.34 mm from U63's pin 4 though its ISO_5V_RTN pad was 4.18 from pin 6 (the nearer pad
@@ -902,10 +920,11 @@ def test_decouplers_bounded_control(board_text, contract, monkeypatch, tmp_path)
     assert any(f.startswith("10: no capacitor owner map") for f in fails), fails
 
 
-# The classes of the 254 capacitors of decoupler-owners.json. Task 11a left 233 (180 measured, 45
+# The classes of the 261 capacitors of decoupler-owners.json. Task 11a left 233 (180 measured, 45
 # signal, 8 named); task 11d took C163 (signal) and brought ten ICs' 100 nF and ten timing or
-# debounce capacitors; task 5j brought C302 (signal) and C303.
-COUNTS_11D = {"measured": 191, "signal": 55, "named": 8, "unclassified": 0}
+# debounce capacitors; task 5j brought C302 (signal) and C303; task 5k C304-C307,
+# C309, C310 (signal) and C308.
+COUNTS_11D = {"measured": 192, "signal": 61, "named": 8, "unclassified": 0}
 
 
 def _classes(fps, contract, owners):
@@ -1503,7 +1522,7 @@ def test_local_nodes_are_local(board_text, contract):
     is the board's other local nets' (16.24 mm at most, A_MIC_SKN) rounded up."""
     fps = {f.ref: f for f in chk.read_board(board_text)["footprints"]}
     spans = chk.local_node_spans(fps)
-    assert len(spans) == 19, sorted(spans)     # 16, and the three CD4541Bs' own
+    assert len(spans) == 23, sorted(spans)     # 16, the three CD4541Bs' own, and task 5k's four (A_x_SKN, A_x_CAMF)
     assert chk.local_node_misses(fps) == [], chk.local_node_misses(fps)
     assert max(spans.values()) <= chk.LOCAL_NODE_MM
     fails, _ = chk.run_checks(board_text, contract)
@@ -1571,10 +1590,11 @@ def _tables():
     import gen_breakout_pcb as gen
     return gen, {"filter": (gen.FILTER_BLOCKS, gen.BLOCK_PLANNED_AT, gen.BLOCK_TEXTS),
                  "reward": (gen.REWARD_BLOCK, gen.REWARD_PLANNED_AT, gen.REWARD_TEXTS),
-                 "stop": (gen.STOP_BLOCK, gen.STOP_PLANNED_AT, {})}
+                 "stop": (gen.STOP_BLOCK, gen.STOP_PLANNED_AT, {}),
+                 "hub2": (gen.HUB2_BLOCK, gen.HUB2_PLANNED_AT, gen.HUB2_TEXTS)}
 
 
-@pytest.mark.parametrize("which", ["filter", "reward", "stop"])
+@pytest.mark.parametrize("which", ["filter", "reward", "stop", "hub2"])
 def test_every_hand_table_neighbour_and_text_is_guarded(which):
     """Each hand table (gen.FILTER_BLOCKS, gen.REWARD_BLOCK) was planned against its neighbours'
     places, its own pads' nets and the places of the texts it moves. Each planned neighbour
@@ -1605,8 +1625,8 @@ def test_reward_parts_stand_where_the_table_says(board_text):
     gen, tables = _tables()
     fps = {f.ref: f for f in chk.read_board(board_text)["footprints"]}
     got = {r: (round(fps[r].x, 3), round(fps[r].y, 3), round(fps[r].rot) % 360)
-           for r in (*gen.REWARD_BLOCK, *gen.STOP_BLOCK)}
-    assert got == {r: (v[0], v[1], v[2]) for r, v in (gen.REWARD_BLOCK | gen.STOP_BLOCK).items()}
+           for r in (*gen.REWARD_BLOCK, *gen.STOP_BLOCK, *gen.HUB2_BLOCK)}
+    assert got == {r: (v[0], v[1], v[2]) for r, v in (gen.REWARD_BLOCK | gen.STOP_BLOCK | gen.HUB2_BLOCK).items()}
 
 
 def test_reward_timing_nodes_are_short_and_off_the_button(board_text, contract):

@@ -478,13 +478,15 @@ def place_package(sch, pkg_idx, y_pkg, channels_4, refs):
     return ref
 
 
-MDR1_AI_PINS = {"68": "A_LEVER_NI", "33": "A_BUTTON_NI", "62": "AGND"}   # AI16, AI17, AI SENSE 2
+# AI16, AI17, and Task 5k's (ruling 200) AI18 and AI19; AI SENSE 2
+MDR1_AI_PINS = {"68": "A_LEVER_NI", "33": "A_BUTTON_NI", "65": "A_PULSE_NI", "30": "A_BREATH_NI",
+                "62": "AGND"}
 
 
 def place_connector1(sch, refs):
     """The recording NI's own Connector 1 (digital) -- 24 P0.x lines to their own
-    channel's final_net, 12 D GND pins to NI_GND, 2 +5V pins to NI_5V, AI16/AI17 and AI SENSE 2
-    (Task 5d, MDR1_AI_PINS), remaining 27 pins (AI18-31/AI GND/AO2-3/APFI1) no_connect."""
+    channel's final_net, 12 D GND pins to NI_GND, 2 +5V pins to NI_5V, AI16 to AI19 and AI SENSE 2
+    (Tasks 5d and 5k, MDR1_AI_PINS), remaining 25 pins (AI20-31/AI GND/AO2-3/APFI1) no_connect."""
     ref = sch.next_ref("J")
     pins = sch.place(
         "wl-sync", "MDR68_Male", ref,
@@ -505,11 +507,12 @@ def place_connector1(sch, refs):
     # Rev B three-sided Task 5d (ruling 178 (c)): the lever's position on AI16 and the button's
     # levels on AI17, read NRSE against AI SENSE 2 on AGND (PXIe-6353 specification p.4 and p.7,
     # "the reference for each AI <16..31> signal is AI SENSE 2"), as G-16 reads J36 and J2. The
-    # eight AI GND pins stay open (G-16). analog-ni drives A_LEVER_NI and A_BUTTON_NI.
+    # eight AI GND pins stay open (G-16). analog-ni drives them,
+    # and since Task 5k the pulse on AI18 and the breath on AI19.
     for pin_num, net in MDR1_AI_PINS.items():
         lbl(sch, X_CONN, Y_CONN, pins, pin_num, net)
         used.add(pin_num)
-    assert len(used) == 24 + 12 + 2 + 3  # 41 -- no duplicate physical pin reused across roles
+    assert len(used) == 24 + 12 + 2 + 5  # 43 -- no duplicate physical pin reused across roles
     for n in range(1, 69):
         num = str(n)
         if num not in used:

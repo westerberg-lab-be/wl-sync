@@ -160,6 +160,18 @@ Sourcing, checked 2026-08-15:
   datasheet (403, 2026-12-25). TI's own shop showed `SN74HC193DR` as active and out of stock that day.
 
   Murata `GRM1885C1H270JA01D` (27 pF) is not for new designs. `D62`, `D63`, `R403` and `C303` are values the board already has.
+- **The pulse's and the breath's outputs, since 2026-12-25 (ruling 200);** DigiKey, read that day:
+
+  | Part | Order code, stock | Second source, stock |
+  |---|---|---|
+  | Panel BNC, insulated, × 2, wired to `J62` | Amphenol RF `31-10-RFX`, 12,092 | Pomona `5148` (isolated; stock not checked) |
+  | `J62`, 4-pin 2 mm header | JST `B4B-PH-K-S`, 78,533 | none looked for |
+  | its cable: housing, 4 contacts | JST `PHR-4`, 46,214; `SPH-002T-P0.5S`, stocked on reels of 8,000 (cut strip: check) | Adam Tech `2CH-C-04`, 4,963 (housing) |
+  | `C309`, `C310`, 33 nF C0G 5 % 0805 | TDK `C2012C0G1H333J125AA`, about 95,000 | TDK `CGA4J2C0G1H333J125AA`, 94,683 (same maker) |
+
+  The BNC's drawing (rev G, sha256 `dbc20bff280e7e44ab381aa04c3d6a48f3cbabc3da3318cda456809a32c4759e`) names it "bulkhead receptacle isolated jack"
+  with a nylon-moulded thread. It does not name the flange's material: **measure shell to panel with an ohmmeter when it is fitted.**
+  The other new values (10k, 1k, 330 Ω, 100 Ω, 2.2 nF, 1 nF, 100 nF) are on the board already.
 - **`Button_Switch_THT:SW_PUSH-12mm` × 1/board = 5 (J4, recessed panel pushbutton).** Real
   panel/chassis-mount momentary pushbutton footprint class (e.g. APEM/E-Switch 12–16mm IP65
   metal pushbutton families commonly offer a recessed/flush actuator). Not locked to a

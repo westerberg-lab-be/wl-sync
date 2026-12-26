@@ -670,7 +670,11 @@ def build() -> tuple[Sch, dict]:
         px, py = pin_pos(X_COMP, Y_DAC, dpins[dac_pin])
         sch.no_connect(px, py)
     lbl(sch, X_COMP, Y_DAC, dpins, MCP4728_PIN_VSS, "AGND")
-    decouple(sch, X_COMP - DECOUPLE_DX, Y_DAC, "+3V3", "AGND")
+    decouple(sch, X_COMP - DECOUPLE_DX, Y_DAC, "+3V3", "AGND")    # C120: it stands at U54's +3V3 inputs
+    # Task 5k (ruling 200 C): U55's own 100 nF. C120, drawn for U55, was placed at U54, whose pins on
+    # +3V3 are only tied-off inputs, and left U55 with none within 5 mm (G-12).
+    two_pin(sch, "Device", "C", "C", "100nF", X_COMP - DECOUPLE_DX - GRID(12.7), Y_DAC, "+3V3", "AGND",
+            footprint=FOOTPRINT_C_SMALL, ref="C308")
 
     # --- ACC_TRIG (the one remaining channel) and the three tied-off sections ---
     sch.burn_refs(FREED_BEFORE_ACC_BURN)  # R111-R116 belonged to the PD1 and PD2 channels

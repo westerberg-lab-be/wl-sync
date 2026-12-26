@@ -4371,6 +4371,9 @@ REVB3_ADDED = (
     # Task 5j (ruling 199): the button's stop. U130 counts a press's doses, D62 and D63 hold the first pulse low,
     # R403 and C302 delay it, C303 is U130's decoupler, and R404 and R405 put the two limits on the alarm lines.
     | {"U130", "D62", "D63", "R403", "R404", "R405", "C302", "C303"}
+    # Task 5k (ruling 200): the pulse and the breath: two Sallen-Keys on U118 (R406-R409, C304-C307), the card's 100 ohm (R410, R411), the
+    # camera outputs' 1k, 33 nF and 330 ohm (R412-R415, C309, C310) and header J62; C308 is U55's decoupler.
+    | {f"R{n}" for n in range(406, 416)} | {f"C{n}" for n in range(304, 311)} | {"J62"}
 ) - (REVB3_BURNED_T5B := {
     # Task 5b item 1 (ruling 162 (b)): the status line goes to the CM5's GPIO19 through U7, so its
     # USB adapter leaves: U99 (MCP2221A) and its caps C233/C234, J61 (USB-B), the reset stage
@@ -4413,7 +4416,7 @@ def _check_revb3_ref_delta(contract_values: dict[str, str]) -> None:
     assert added == REVB3_ADDED, f"new refs differ: unexpected {sorted(added - REVB3_ADDED)}, missing {sorted(REVB3_ADDED - added)}"
     burned = sorted(REVB3_BURNED_T5B & set(contract_values))
     assert not burned, f"{burned} are burned (Task 5b) and must not be reused"
-    assert len(added) == 23 + 83 + 1 + 26 + 3 + 3 + 56 + 4 + 2 - 11 + 3 - 7 + 11 + 18 + 23 + 29 + 31 + 41 + 8
+    assert len(added) == 23 + 83 + 1 + 26 + 3 + 3 + 56 + 4 + 2 - 11 + 3 - 7 + 11 + 18 + 23 + 29 + 31 + 41 + 8 + 18
 
 
 def test_revb3_ref_delta(values):
@@ -4474,7 +4477,9 @@ def _pm12v_loads(nodes, values, params) -> dict[str, float]:
         gated = len([n for n in nodes if n.endswith("_DACO")])
         # (task 5b item 5) the four reconstruction Sallen-Keys, each into an INA105's 50 k
         rcf = len([n for n in nodes if n.endswith("_RCF")])
-        outputs = n_ina + 3 * n_97 + bufs + 4 * n_dac + aadc + gated + n_192 + rcf
+        # (task 5k) U118's two amplifiers that drive the recording card and the camera output themselves
+        cam = len([n for n in nodes if n.endswith("_CAMF")])
+        outputs = n_ina + 3 * n_97 + bufs + 4 * n_dac + aadc + gated + n_192 + rcf + cam
         amps = b["amps_per_quad"] * (n_97 + n_92) + n_192
         dac_max = b["dac81404_aidd_max_ma"] if rail == "+12V" else b["dac81404_aiss_max_ma"]
         dac_typ = b["dac81404_aidd_typ_ma"] if rail == "+12V" else b["dac81404_aiss_typ_ma"]

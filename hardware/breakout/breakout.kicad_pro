@@ -373,6 +373,38 @@
       },
       {
         "netclass": "ANALOG",
+        "pattern": "A_BREATH"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_BREATH_CAM"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_BREATH_CAMF"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_BREATH_DAC"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_BREATH_DACO"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_BREATH_NI"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_BREATH_SKN"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_BREATH_SKP"
+      },
+      {
+        "netclass": "ANALOG",
         "pattern": "A_BUTTON"
       },
       {
@@ -957,19 +989,43 @@
       },
       {
         "netclass": "ANALOG",
+        "pattern": "A_PULSE"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_PULSE_CAM"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_PULSE_CAMF"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_PULSE_DAC"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_PULSE_DACO"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_PULSE_NI"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_PULSE_SKN"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "A_PULSE_SKP"
+      },
+      {
+        "netclass": "ANALOG",
         "pattern": "DAC0_REFIO"
       },
       {
         "netclass": "ANALOG",
         "pattern": "DAC1_REFIO"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "DAC2_C_SPARE"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "DAC2_D_SPARE"
       },
       {
         "netclass": "ANALOG",
@@ -1074,14 +1130,6 @@
       {
         "netclass": "INLET",
         "pattern": "P12_RAW"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "RCF5D_SPARE3_FB"
-      },
-      {
-        "netclass": "ANALOG",
-        "pattern": "RCF5D_SPARE4_FB"
       },
       {
         "netclass": "ANALOG",

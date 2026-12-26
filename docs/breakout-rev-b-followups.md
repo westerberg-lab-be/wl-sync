@@ -28,7 +28,11 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
      box does not interpret them (wl-xcon asked for this and the status shape by 2027-01-31).
    - **Pulse and breath** (the user, 2026-12-25): two outputs more, on `U116` C and D. The firmware chooses which hub channel drives
      which output. The hub is to send a new value every 160 us, every 8th frame: draw the line between two values over 160 us, starting
-     on the frame counter, so that the delay is constant. Never a line across a change of source.
+     on the frame counter, so that the delay is constant. Never a line across a change of source. Built since ruling 200; the
+     camera computer's two outputs are BNCs on the rack panel. Make the converter's slot (0 to 10 us) constant too.
+     Input to output, calculated: pulse 1.23 ms to the card and 1.26 to the camera computer, breath 1.53 and 1.56. Of that the hub's
+     add-on takes 1.02 and 1.32, its own conversion included, and this board 0.21 and 0.24 (`[pulse_breath]`), plus the slot.
+     If the add-on's hand-over ends with the frame, not at its start, 0.016 ms is counted twice: ask wl-xmultitap.
    - **Planned for link v1.4** (on paper at wl-xmultitap; its text comes to us first): channels 9 to 15, each named and scaled by its own
      slow word (45 to 63), never by its place, and opcode 5 to choose the sources.
      - Only the box sends opcode 5. wl-xcon gives the choice when a session is opened; the box saves it with the session and refuses a
@@ -52,6 +56,10 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
      (wl-juicer, 2026-12-24): it means PRIME or PURGE only, dark for up to 13.0 s a press (about 14.4 s after
      the weighing) plus at least 3.4 s. A missing dose reads `armed=0 why=retry warn=miss`, and the pump gets
      ready again by itself, after 5, 10, 20, 40 and then 60 s. No missing dose needs a person any more; `stall` is gone.
+   - **"Ready, but the light can't be seen"** (wl-xreward 9997985, 8.5): task requests pass, the staff button gives nothing. The box
+     reports the state once at its start and once at its end, apart from a stall, and marks such doses "confirmed by the totals,
+     time not seen".
+   - The pump's new words `ports`, `input` and `switch` pass unchanged.
    - Lit is not "idle" any more: the new pump is lit for 22.5 ms between two doses of a run. Idle is 200 ms of steady light
      with nothing outstanding.
    - **The status line's uL are nominal** (`dose=65nom`). Record them as nominal, never as the volume given.
@@ -175,8 +183,16 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
 - **wl-pcbr:** the six-layer exporter fix and the quote-aware `kicad_sch` fix (`c723ac2`).
 - **wl-xtilt (was wl-shook), wl-juicer:** the `kicad_sch` fix, once it is on `origin/main` (`wlo forks --of wl-sync`).
 
+- **The pulse's and the breath's outputs (ruling 200), to tell when they are agreed:**
+  - The recording card runs 20 inputs: `J45` pin 65 is the pulse (AI18), pin 30 the breath (AI19), both NRSE.
+  - The camera computer's card: read -4.90 V or less as "not measured", or use its +-10 V range. On +-5 V the marker sits at the
+    edge. A box without power gives about 0 V, which looks like a value.
+  - wl-xsavefile (wl-xpreproc): its rate check allows 50 Hz from 50,000. Every slower rate to fall back on trips it.
+
 ## Rigs, boxes and NI cards (2026-12-23)
 
+- **20 inputs at 50 kS/s is exactly the recording card's limit** and has not been tried on a card. If it does not run: 49,505 S/s,
+  the last step over 40 dB (ruling 200 (e)).
 - **Three rigs in the first year, so three sync boxes** (the owner, relayed by wl-orchestrator and wl-xcon): rig 1, then a
   training rig, then rig 2. The training rig has no neural recording at first but has both NI cards, so all four NI
   sockets are used on every box: 12 SHC68-68-EPM cables, listed by wl-xcon. The 2026-08-13 design and plan count two rigs.
@@ -221,6 +237,16 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
 - The box's own rename, which the user approves and runs.
 - `wl.yaml`: declare `hub-link-format` under `consumes` when the firmware implements it.
 
+- **Stage 12: 13 supply pads have no way out by the plane stage's own search,** before and after ruling 200: `U80`, `U81` and `U116` pins 27 and
+  28 (-12V and +12V; at 0.25 mm they have one, at the rails' 0.4 mm not, so a neck needs a ruling), `U116.30`, `C200.2`, `C218.2`, `R331.1`,
+  `U11.19`, `U78.47` and `U89.16`.
+- Stage 10's search has not been run round the recorded copper of ruling 200 yet.
+- Task 16: the two camera BNC holes (x 293 and 311, 42 mm up; `panel-elevations.md` S.2) are not in the enclosure generator.
+- **Tests that fail on 2d6cc82 and since:** `test_extract_writes_the_obstacle_schema`, `test_fan_way_is_free`,
+  `test_fill_order_is_kicads_priority_order`, `test_zone_fills_repeat_exactly`, `test_rules_match_dru` (it wants 121 nets), nine in
+  `test_enclosure.py` (`FRONT_LEDS` is gone from the placement checker), and stages 10 to 13's own, which are not routed.
+- Before the order: `J62`'s contact, JST SPH-002T-P0.5S: DigiKey stocks reels of 8,000; the cut strip looked discontinued.
+
 ## Separate from rev B
 
 - Bench day for the recorder: `next-session.md`, Step B.
@@ -260,6 +286,10 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
   - **Before the order:** confirm `C295`'s solder profile, land and height against the maker's drawing (KYOCERA AVX,
     cb-petht.pdf). Its land in our library is an estimate, and two sellers give different heights, 4.50 and 5.7 mm. Until
     then it is soldered by hand after reflow, since its cracks are put down to reflow heat (`hardware/breakout/fab/README.md` §0 item 13).
+- First board, the pulse's and the breath's outputs (ruling 200):
+  - **Before the two camera BNCs are wired, measure each shell to the panel with an ohmmeter: open.** The drawing does not name the
+    flange's material.
+  - With the link off, both BNCs and `J45` pins 65 and 30 read -4.90 V or less.
 - **Measure the ripple on +12 V and -12 V, at `TP1` and `TP2`, with `U2` loaded** (rulings 196 (d), 198). The analog tracks on
   L4 were allowed on an assumed 50 mV peak at 300 kHz; about 62 mV would reach 2 steps of the recording card in the worst case.
 - First rig, `J45`'s cable (ruling 178; asked by wl-xcon, 2026-12-23): measure how much the digital lines disturb the lever

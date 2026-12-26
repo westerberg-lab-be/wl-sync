@@ -812,16 +812,18 @@ u2_in_typ_ma = 38.6              # 20 + 2 x 15 x 6.1 / (0.82 x 12)
 # (U118 the lever and button Sallen-Keys, U119 their followers: 8 amplifiers, 12.0 mA max, 8.0
 # typical, a rail) and 10 more loaded outputs (U116's 4 channels, 2 _DACO nets, 4 _NI_BUF/_TPC_BUF
 # nets: 5.0 mA): +25.08 mA max, +16.04 typical on +12V; +25.03 / +16.01 on -12V.
+# Task 5k (ruling 200): the pulse and the breath: 2 more _DACO nets and U118's two amplifiers that now drive J45 and the
+# camera outputs: 4 loaded outputs, +2.0 mA max on each rail. (Both camera cables shorted at 5 V: 7.5 mA more; still over the floor.)
 p12_typ_ma = 140.18
-p12_max_ma = 251.37
+p12_max_ma = 253.37
 # Task 4 fix round 3: U91 (the ACC clamp amplifier) moved from -12V to its own V- rail, so its
 # 1.5 mA and its output's 0.5 mA leave -12V; R313 (4.7k from -12V to that rail, [acc_clamp]
 # vn_v) joins it: (13.2 - 0.3) / (4.7k x 0.99) = 2.77 mA max, (12 - 0.6) / 4.7k = 2.43 mA typical.
 n12_typ_ma = 102.72
-n12_max_ma = 172.88
+n12_max_ma = 174.88
 f2_f3_hold_35c_a = 0.4435        # [polyfuse_1206l050] i_hold_vs_ambient_a, interpolated 23 C 0.50 and 40 C 0.42 at 35 C
-f2_margin = 1.76                 # 0.4435 / 0.2514 (Task 5d; 1.96 before)
-f3_margin = 2.57                 # 0.4435 / 0.1729 (Task 5d; 3.00 before)
+f2_margin = 1.75                 # 0.4435 / 0.2534 (Task 5k; 1.76 before)
+f3_margin = 2.54                 # 0.4435 / 0.1749 (Task 5k; 2.57 before)
 margin_floor = 1.5               # AMD2 section 8's floor for any added load
 # What changed against e7f0248 (the contract before Task 2): removed U22 (OPA2197, 2 amplifiers,
 # 3.0 mA a rail), U28 (INA105, 2.0 mA), their 2 + 1 outputs' signal loads and MISC1's task-PC
@@ -2431,7 +2433,7 @@ retrieved = "2026-12-16"
 stock = "DigiKey 976 (296-DAC81404RHBTCT-ND), 2026-12-16; Newark carries no TI parts"
 mpn = "DAC81404RHBT"
 footprint = "Package_DFN_QFN:Texas_RHB0032E_VQFN-32-1EP_5x5mm_P0.5mm_EP3.45x3.45mm"   # p.50 RHB0032E
-channels = 10                    # Task 5d (ruling 178): 8 + the lever and the button on U116 A, B; U116 C, D spare
+channels = 12                    # 8, the lever and the button (Task 5d) and the pulse and the breath (Task 5k, ruling 200) on U116 A to D
 range_v = [-5.0, 5.0]            # p.8, VOUT, the +-5 V range; 20 % overrange +-6 V is not used
 overrange_v = [-6.0, 6.0]
 headroom_v = 1.5                 # p.8, to AVSS and AVDD for 5.5 V < AVDD, +-15 mA
@@ -2450,6 +2452,7 @@ settling_us = 7.0                # p.9, 5-V span, 1/4 to 3/4 scale, to +-2 LSB
 settling_10v_us = 8.0            # p.9, 10-V span
 t_dacwait_us = 2.4               # p.13
 f_sclk_max_mhz = 50.0            # p.13, IOVDD >= 2.7 V
+sync_gap_ns = 45.0               # p.13: tCSS 15 + tCSH 5 + tCSHIGH 25, between two 24-bit writes
 c_load_max_nf = 2.0              # p.8, CCOMPx floating
 refio_cap_nf = 150.0             # p.4, "Connect a 150-nF capacitor"
 bypass_nf = 100.0                # p.43: "A 0.1-uF ceramic capacitor must be connected close to each power-supply pin"
@@ -2622,7 +2625,7 @@ target_db = 40.0                 # the brief's target, interpolator, ZOH sinc an
 # the frame sample; its 0.87 dB at 10 kHz is nothing against their 10-200 Hz passbands.
 interpolator = "per channel: half-band (19 taps, equiripple) or linear (3 taps), 2x, Q15"
 interpolator_taps_q15 = { half_band = [874, 0, -1534, 0, 2985, 0, -6095, 0, 20154, 32768, 20154, 0, -6095, 0, 2985, 0, -1534, 0, 874], linear = [16384, 32768, 16384] }
-interpolator_of = { A_MIC = "half_band", A_MIC2 = "half_band", A_PD1 = "half_band", A_PD2 = "half_band", A_ACC = "linear", A_JOY_X = "linear", A_JOY_Y = "linear", A_AMB = "linear", A_LEVER = "linear", A_BUTTON = "linear" }   # Task 5d (ruling 178): the lever and the button take the joysticks' linear
+interpolator_of = { A_MIC = "half_band", A_MIC2 = "half_band", A_PD1 = "half_band", A_PD2 = "half_band", A_ACC = "linear", A_JOY_X = "linear", A_JOY_Y = "linear", A_AMB = "linear", A_LEVER = "linear", A_BUTTON = "linear", A_PULSE = "linear", A_BREATH = "linear" }   # Task 5d (ruling 178): the lever and the button take the joysticks' linear
 interpolator_q15_one = 32768
 interpolator_taps = { half_band = 19, linear = 3 }   # checked: each obligation's length
 interpolator_group_delay_us = { half_band = 90.0, linear = 10.0 }   # (N - 1) / 2 updates at 100 kS/s; linear phase
@@ -2641,7 +2644,7 @@ interpolator_cpu_fraction = 0.0533
 interpolator_cpu_limit = 0.25
 # The passband each image must not land in (brief, item 5): ACC ~10 Hz and DC-flat; joystick X/Y
 # 200 Hz; ambient <= 50 Hz; PD1/PD2 ~10 kHz; the mics the PI's 20 kHz (AMD1 goal 1, unchanged).
-passband_hz = { A_ACC = 10.0, A_JOY_X = 200.0, A_JOY_Y = 200.0, A_AMB = 50.0, A_PD1 = 10000.0, A_PD2 = 10000.0, A_MIC = 20000.0, A_MIC2 = 20000.0, A_LEVER = 200.0, A_BUTTON = 200.0 }   # Task 5d: the lever and the button at the joysticks' 200 Hz [engineering judgment]
+passband_hz = { A_ACC = 10.0, A_JOY_X = 200.0, A_JOY_Y = 200.0, A_AMB = 50.0, A_PD1 = 10000.0, A_PD2 = 10000.0, A_MIC = 20000.0, A_MIC2 = 20000.0, A_LEVER = 200.0, A_BUTTON = 200.0, A_PULSE = 100.0, A_BREATH = 100.0 }   # Task 5d: the lever and the button at the joysticks' 200 Hz [engineering judgment]
 # Capacitor tolerance where the netlist value does not mark one: C0G parts are 5 % ("J" in the
 # Murata GRM1885C1H...J part numbers the BOM names, the C0G class; [engineering judgment], as
 # [sentinel_gate] cap_tol). Any other capacitor is taken at 10 % (an X7R "K" part; [engineering
@@ -2682,7 +2685,7 @@ acc_dc_error_limit_mv = 2.5      # "well under the 25 mV": a tenth of it ([engin
 # (90.00 kHz). The unfiltered ACC (the old control, 16.1 dB at 60 kS/s) now reads 80.0 dB and no
 # longer fails: at 50 kS/s the images land on the signal itself, so the filter's work on ACC is
 # gone from this check (its other jobs, [hub_reconstruction] droop and the settle times, remain).
-worst_image_db = { A_ACC = 117.70, A_JOY_X = 91.63, A_JOY_Y = 91.63, A_AMB = 103.71, A_PD1 = 45.22, A_PD2 = 45.22, A_MIC = 47.13, A_MIC2 = 47.13, A_LEVER = 91.63, A_BUTTON = 91.63 }
+worst_image_db = { A_ACC = 117.70, A_JOY_X = 91.63, A_JOY_Y = 91.63, A_AMB = 103.71, A_PD1 = 45.22, A_PD2 = 45.22, A_MIC = 47.13, A_MIC2 = 47.13, A_LEVER = 91.63, A_BUTTON = 91.63, A_PULSE = 97.68, A_BREATH = 97.68 }
 # Droop of the filter alone at the passband edge, every R and C at the tolerance edge that lowers
 # the poles (dB; to 0.01). Nominal: ACC, AMB 0.0000, JOY 0.0003, PD -0.277 (Task 5c's Sallen-Key;
 # Task 5b's RC-RC was -2.70 nominal, -3.12 slow), mics -3.07 (the 20 kHz Butterworth's own corner,
@@ -2690,7 +2693,7 @@ worst_image_db = { A_ACC = 117.70, A_JOY_X = 91.63, A_JOY_Y = 91.63, A_AMB = 103
 # to < 0.001 dB. The mics' whole path (half-band, hold, filter) is -4.83 dB at 20 kHz at the slow
 # corner (half-band -0.20, hold -0.58); with the linear interpolator it was -8.32 (cos^2(pi/5) is
 # -3.68 dB on its own).
-droop_db = { A_ACC = 0.0, A_JOY_X = 0.0, A_JOY_Y = 0.0, A_AMB = 0.0, A_PD1 = -0.354, A_PD2 = -0.354, A_MIC = -4.060, A_MIC2 = -4.060, A_LEVER = 0.0, A_BUTTON = 0.0 }
+droop_db = { A_ACC = 0.0, A_JOY_X = 0.0, A_JOY_Y = 0.0, A_AMB = 0.0, A_PD1 = -0.354, A_PD2 = -0.354, A_MIC = -4.060, A_MIC2 = -4.060, A_LEVER = 0.0, A_BUTTON = 0.0, A_PULSE = 0.0, A_BREATH = 0.0 }
 # PD FLATNESS (Task 5c, the user's decision of 2026-12-19, ruling 174): each photodiode channel's
 # response from the hub's frames to the NI pin, the interpolator, the hold's sinc and the filter
 # together, within pd_flatness_limit_db of DC over 0 .. 10 kHz at every tolerance corner. The least
@@ -2719,7 +2722,7 @@ pd_delay_us = { nominal = 19.09, slow = 20.08 }
 # 5.6 %; PD 27.4 us, overshoot 4.5 %, since Task 5c's Sallen-Key (Task 5b's RC-RC took 74.2 us);
 # mics 87.0 us) and the step at each active stage's slew rate (6.0 / 0.5 / 2.6 us). The gate's
 # limit is 5.0 ms ([sentinel_gate] t_w_limit_ms): 0.33 ms to spare at worst (the mics).
-sentinel_reached_ms = { A_ACC = 4.6319, A_JOY_X = 4.6319, A_JOY_Y = 4.6319, A_AMB = 4.6319, A_PD1 = 4.6078, A_PD2 = 4.6078, A_MIC = 4.6696, A_MIC2 = 4.6696, A_LEVER = 4.627, A_BUTTON = 4.627 }
+sentinel_reached_ms = { A_ACC = 4.6319, A_JOY_X = 4.6319, A_JOY_Y = 4.6319, A_AMB = 4.6319, A_PD1 = 4.6078, A_PD2 = 4.6078, A_MIC = 4.6696, A_MIC2 = 4.6696, A_LEVER = 4.627, A_BUTTON = 4.627, A_PULSE = 4.627, A_BREATH = 4.627 }
 # The accelerometer at 0.25 V, worst case: INA105 gain error 0.025 % (0.06 mV) and the path's
 # offset 1.95 mV (the INA105's offset and drift 1.70, the new OPA4192 Sallen-Key 75 uV and 5 nA
 # through 20k, the NI buffer 75 uV). The new stage adds 0.18 mV. Not the NI's own accuracy,
@@ -2794,38 +2797,40 @@ hub_adc_filter_typ_us = 19.9     # the same filter at its typical cutoff (xhub A
 # The lever and the button are in the target's scope (the lever takes the joystick's front end,
 # §5.6, and both take the joysticks' filter and interpolator here).
 scope = ["A_JOY_X", "A_JOY_Y", "A_LEVER", "A_BUTTON"]
-n_ch = 9
-frame_bytes = 27                 # 9 + 2 x n_ch
+# Task 5k (ruling 200): link v1.4, planned, sends channels 9 to 15 too, so n_ch 16 and 41 bytes. Until it is in
+# use the frame is v1.2's 27 bytes and every total below is 5.6 us shorter.
+n_ch = 16
+frame_bytes = 41                 # 9 + 2 x n_ch
 baud_mbd = 25.0                  # LINK_BAUD, 8N1: 10 bits a byte
-frame_wire_us = 10.8             # xhub §8.3 (ARITH): 27 bytes at 25 MBd (9.2 us, 23 bytes, in v1.1). The
+frame_wire_us = 16.4             # 41 bytes at 25 MBd (10.8 us, 27 bytes, in v1.2; 9.2 us in v1.1). The
                                  # whole frame: the board may not write a channel before the CRC at
                                  # its end checks
-board_decode_us = 5.0            # [engineering judgment]: the CRC (the RP2350's DMA sniffer, xhub §8.3)
-                                 # and the DAC81404 SPI write, 24 bits at up to 50 MHz ([hub_dac]
-                                 # f_sclk_max_mhz, p.13) = 0.48 us a channel, with the firmware around it
+dac_writes_us = 6.3              # Task 5k (ruling 200): twelve writes on one SPI bus, each 24 bits at 50 MHz and
+                                 # [hub_dac] sync_gap_ns. The old allowance of 5.0 us did not hold even ten (5.25 us)
+decode_firmware_us = 1.7         # [engineering judgment]: the CRC (the RP2350's DMA sniffer, xhub §8.3) and the firmware
+board_decode_us = 8.0            # the two together, from the frame's end to the last converter written
 # The interpolator's term: the updates from the frame sample to the causal FIR's settled output
 # (to settle_tol of the step), x 10 us, plus up to one 10 us update period waiting for the next DAC
 # slot. Linear: 1 update + 1 period = 20 us. The 19-tap half-band: 17 updates + 1 period = 180 us,
-# 1.8x the whole target on its own; with the other terms 236.0 us (the control; 227.2 before ruling 182).
+# 1.8x the whole target on its own; with the other terms 244.6 us (the control).
 settle_tol = 3.05e-5             # 2 LSB of 16 bits, the DAC's own settling definition ([hub_dac] p.9;
                                  # [engineering judgment] that the interpolator is held to the same)
 interpolator_us = 20.0
 # DAC settling: [hub_dac] settling_10v_us, 8 us (p.9, the 10-V span the +-5 V range uses; the brief's
-# 7 us is p.9's 5-V span). Total (Task 5f): 10.1 + 22.1 + 10.8 + 5 + 20 + 8 = 76.0 us, 24.0 us
-# inside the target (73.8 with the filter at its typical 19.9 us; was 68.8 with the 20 us hub filter
-# and 5 us of conversion, Task 5d; 67.2 us with v1.1's 9.2 us frame).
-total_us = 76.0
+# 7 us is p.9's 5-V span). Total (Task 5k): 10.1 + 22.1 + 16.4 + 8 + 20 + 8 = 84.6 us, 15.4 us
+# inside the target (82.4 with the filter at its typical 19.9 us; 76.0 in Task 5f, with v1.2's frame and 5 us of decode).
+total_us = 84.6
 # The 12.5 MBd fallback (178 (h); wl-xhub design §8.3 at fcb8083): the frame is `7 + 2 n_ch` bytes in
 # either fallback layout (flag 10 slow word only, 11 digital word only; the hub alternates them),
-# 25 bytes with n_ch 9, 20.0 us on the wire. All nine channels, the lever's position (channel 8)
+# 25 bytes with 9 channels, 20.0 us on the wire; channels 9 to 15 do not fit it. All nine channels, the lever's position (channel 8)
 # among them, ride every frame in both layouts, so the position's latency is the 25 MBd total with
-# the wire term swapped: 76.0 - 10.8 + 20.0 = 85.2 us (the old 9.2 us was a coincidence with v1.1's
-# frame, not a derivation). The lever's pressed bit and the button ride the digital word, in the
+# the wire term swapped: 84.6 - 16.4 + 20.0 = 88.2 us. The lever's pressed bit and the button ride the digital word, in the
 # layout-11 frames only: the same latency from their sample, but a resolution of 40 us (every second frame).
 fallback_baud_mbd = 12.5
+fallback_n_ch = 9
 fallback_frame_bytes = 25
 fallback_frame_wire_us = 20.0
-fallback_total_us = 85.2
+fallback_total_us = 88.2
 feeds = ["Task 5c fix round 1 (ruling 177)", "Task 5d (ruling 178)", "firmware plan", "wl-xhub L4"]
 
 [lever_button]
@@ -2883,6 +2888,59 @@ tpc_windows_v = [1.988, 2.012, 4.488, 4.512, -4.954]    # a third of a millivolt
 # 50 kS/s (20.0 us, ruling 180; was 60 kS/s, 16.7 us), so two samples never both read released.
 transit_us = 9.3
 feeds = ["Task 5d (ruling 178)", "firmware plan", "the engine's thresholds"]
+
+[pulse_breath]
+# Rev B three-sided Task 5k (2026-12-25, ruling 200): the pulse and the breath, hub signals on U116 C and D, each to the
+# recording NI (J45 AI18 pin 65, AI19 pin 30; PXIe-6353 specification p.4) and to the camera computer (J62, two panel
+# BNCs). The lever's path to the filter's output, U118; from there 100 ohm to J45, and 1k, 33 nF and 330 ohm to J62.
+# Read by tests/hardware/test_booth_fiber.py test_pulse_breath and test_card_rate_fallbacks.
+#
+# The camera path beyond the filter [calc]: 1k and 33 nF C0G 5 %; loss and delay at 100 Hz; a shorted cable at 5 V: the
+# current, and the heat in the 1k and the 330 ohm (0603, 100 mW).
+cam_corner_hz = 4823.0           # 4,593 to 5,077 with the capacitor's 5 %
+cam_loss_db = 0.00187
+cam_delay_us = 33.0              # 31.3 to 34.7; 1 nF of cable adds 1.3, 10 nF 13
+cam_short_ma = 3.76
+cam_short_mw = [14.1, 4.7]
+# 24 V left on a camera cable: 22 mA, 0.48 W in the 1k and 0.16 W in the 330 ohm: both burn, the recorded copy holds.
+#
+# The fixed delay on this board, from the start of the value's link frame to the output, us. The hub is to send a new value every
+# 160 us (every 8th frame; link v1.4, planned), and the firmware draws a line between two values, started on the frame counter:
+# one value late, always. The converter's slot (0 to 10 us) must be made constant and then adds.
+hub_value_hz = 6250.0
+delay_terms_us = { frame = 16.4, decode = 8.0, line = 160.0, hold = 5.0, filter = 20.0 }
+delay_card_us = 209.4
+delay_camera_us = 242.4
+# Before it, the hub's add-on board, sensor input to frame: wl-xmultitap addon-design 5ce4df8,
+# docs/superpowers/specs/2026-12-25-addon-board-design.md section 1 (on paper; +-0.03 and +-0.06 ms). That figure holds the add-on's
+# own filter, running mean, conversion and hand-over (0.04 ms), so the main converter's 10.1 and 19.9 us ([joystick_latency]) do not
+# add here: they did in this table's first version, 239.4 and 272.4 us. If the hand-over ends with the frame, not at its start, 16.4 us
+# is still counted twice.
+addon_delay_ms = { pulse = 1.02, breath = 1.32 }
+total_card_ms = { pulse = 1.23, breath = 1.53 }
+total_camera_ms = { pulse = 1.26, breath = 1.56 }
+# The recording card with 20 inputs at 50 kS/s: 1.000 MS/s, exactly the specification's limit and its 1 us of settling:
+# no margin. If the card or its driver does not run it, the steps below 50 kS/s of its 100 MHz clock: [ticks a scan, the
+# least image attenuation on the microphones, on the photodiodes, dB]. 2020 (49,505 S/s) is the last over the 40 dB target,
+# and the only one of the four that gives a conversion 101 whole ticks; the others give slack at the scan's end. wl-xsavefile's rate check
+# flags every rate more than 50 Hz from 50,000, so all of them.
+rate_steps = [[2000, 47.1, 45.2], [2004, 45.8, 45.0], [2010, 44.0, 44.7], [2016, 42.3, 44.4], [2020, 41.3, 44.2], [2040, 36.6, 43.2]]
+feeds = ["Task 5k (ruling 200)", "firmware plan", "wl-xspectator's camera computer"]
+
+[camera_bnc]
+# The two panel BNCs wired to J62 (Task 5k, ruling 200 (b)); hardware/breakout/panel-elevations.md S.2.
+part = "Amphenol RF 31-10-RFX, BNC bulkhead receptacle, isolated jack, 50 ohm"
+document = "Amphenol RF drawing 31-10-RFX, revision G"
+document_sha256 = "dbc20bff280e7e44ab381aa04c3d6a48f3cbabc3da3318cda456809a32c4759e"
+document_file = "amphenol-031-10-rfx/31-10-RFX_drawing.pdf"
+retrieved = "2026-12-25"
+stock = "DigiKey 100642, 12,092, Active, 2026-12-25"
+panel_hole_dia_mm = 9.7
+panel_hole_flat_mm = 8.9         # across the hole, from the flat
+flange_dia_mm = 12.7
+behind_panel_mm = 17.9           # from the panel's front
+torque_max_in_lb = 12.0
+insulation = "drawing's title 'isolated jack', the thread nylon moulded; the flange's material is not named: measure shell to panel when fitted"
 
 [audio_adc]
 part = "Texas Instruments PCM1808PW, stereo 24-bit audio ADC, I2S, TSSOP-14"

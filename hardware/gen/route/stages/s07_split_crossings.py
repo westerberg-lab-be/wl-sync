@@ -59,7 +59,10 @@ import placed  # noqa: E402
 
 STAGE = 7
 NAME = "split-crossings"
-DUE = ["G-10", "B-16", "B-18"]
+# G-10 but for "every G-11 net crosses" and "one corridor", which need A_PULSE_NI's and A_BREATH_NI's crossings: those come with
+# stage 10's recorded copper (hub2.py), and that stage makes the whole rule due (ruling 200 (j)). Until then the tests of stages
+# 7, 8 and 9 accept those two nets as waiting and no other, and stage 7's measures the corridor of the rest.
+DUE = ["G-10/foreign", "G-10/once", "G-10/stretch", "G-10/each-pkg", "B-16", "B-18"]
 
 F, B = "F.Cu", "B.Cu"
 L3, L4 = chk.SIGNAL_INNER          # In2.Cu, In3.Cu (ruling 122)

@@ -963,6 +963,23 @@ proves that (the two placed boards may differ only in Value text) and replays th
 pad, and each old pad that changed its net, must clear all routed copper by the rules. Two things made that possible: the generator emits the new
 footprints last, so no earlier uuid moves, and the places were searched against the routed board, not the placed one.
 
+**A spare gate that gets a job keeps its copper** (task 5k). The loop on a spare op-amp or converter output is the same loop when the part is
+used; only its net's name changes. `relock --added` renames a net if every pad of it goes to one new net, and refuses anything less.
+Take such a net out of the stage's `COMPLETE`: it has new pads now.
+Every other pad that changes its net, and every new pad inside another net's pour, must be listed in `hardware/breakout/relock-listed.json`.
+
+**Hand-laid way points skip the search's clearance check.** A via moved by hand to satisfy one rule landed on another signal's inner
+track. Only the design rule check saw it. Run `kicad-cli pcb drc` (10 s) after every hand change, before the judge (over a minute).
+
+**A waiting rule hides a loss.** The judge calls a requirement PENDING while a net it needs is incomplete, and exits 0, so another
+net's lost crossing passed unseen. Let the stage's test read the waiting line and accept only the nets that are known to be late.
+
+**Before adding two repositories' delays, list the terms each one holds.** Our first figure for the pulse counted the hub's conversion,
+which the hub's own figure already held.
+
+**Lay the supply pins first.** Signals laid round a small chip shut in three supply pads that had looked free. A check that reads only the
+finished nets passes such a board, so probe every open pad before and after.
+
 **A sheet edit can change the schematic path of parts you did not touch.** For a part with several gates, KiCad's netlist export takes one gate's
 uuid as the part's, and which one changes with any edit of the sheet. Four footprints differed in their `(path ...)` line only. It has
 no geometry, so `relock` leaves it out and says so. Compare placed boards by reference and net name.

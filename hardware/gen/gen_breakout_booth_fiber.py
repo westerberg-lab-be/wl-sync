@@ -53,7 +53,7 @@ past comparators.kicad_sch's out-of-band D50, so its diodes are D51 and D52.
 
 Task 5d (ruling 178): the lever's position and the button's three levels are two more hub DAC
 channels on a third DAC81404 (U116, channels A and B; C and D spare, each closed on its own
-SENSEP) behind a third TMUX6234 (U117, channels 1 and 2; 3 and 4 unused, every pin on AGND,
+SENSEP; since Task 5k the pulse and the breath) behind a third TMUX6234 (U117; channels 3 and 4 the same two,
 SCDS442C p.27), selected by DAC_CS2 (GPIO25, its own 10k pull-up R359). The barcode reaches GPIO24
 through U74 channel 5 (pi-interface), a 47 ohm and U108 channel 3 (BARCODE_MCU). Refs from
 TASK5D_REF_START, past every board-wide maximum after Task 5c.
@@ -128,9 +128,10 @@ DAC_CHANNELS = {
     0: ["A_MIC", "A_MIC2", "A_ACC", "A_JOY_X"],
     1: ["A_JOY_Y", "A_PD1", "A_PD2", "A_AMB"],
 }
-# Task 5d (ruling 178): the third DAC (U116) and its gate (U117), placed by _task5d. None is a
+# Task 5d (ruling 178): the third DAC (U116) and its gate (U117), placed by _task5d. None would be a
 # spare channel: on the DAC, OUT and SENSEP on their own net; on the gate, every pin on AGND.
-DAC2_CHANNELS = ["A_LEVER", "A_BUTTON", None, None]
+# Task 5k (ruling 200): channels C and D, spares until then, carry the pulse and the breath.
+DAC2_CHANNELS = ["A_LEVER", "A_BUTTON", "A_PULSE", "A_BREATH"]
 # DAC81404 channel pins: (OUT, CCOMP, SENSEP, SENSEN), SLASEH2A p.3-4.
 DAC_CH_PINS = {"A": ("1", "2", "3", "4"), "B": ("8", "7", "6", "5"),
                "C": ("17", "18", "19", "20"), "D": ("24", "23", "22", "21")}
@@ -1101,8 +1102,8 @@ DAC2_DVDD = "+5V"
 
 def _task5d(sch: Sch, refs: dict) -> None:
     """The third DAC81404 (U116) and its gate switch (U117), wired as U80/U81 and U88/U89 are:
-    channel A the lever's position, channel B the button's three levels, both through the gate to
-    `A_LEVER_DAC` and `A_BUTTON_DAC`. SYNC is DAC_CS2 (GPIO25) with its own 10k pull-up (R359), as
+    channel A the lever's position, channel B the button's three levels, C the pulse and D the
+    breath (Task 5k), all through the gate to `<src>_DAC`. SYNC is DAC_CS2 (GPIO25) with its own 10k pull-up (R359), as
     DAC_CS0/1 have (ruling 159 (o)); SDO joins DAC_MISO."""
     with sch.ref_window(TASK5D_REF_START):
         # A free corner of the sheet (x 850 to 950, y 50 to 250), clear of every earlier part.
@@ -1115,8 +1116,8 @@ def _task5d(sch: Sch, refs: dict) -> None:
         row = Row(850.9, 142.24)
         refs["dac_cs2_pullup"] = R(sch, row, DAC_CS2_PULLUP, "DAC_CS2", P3)
     notes(sch, ['Task 5d (ruling 178): U116 (DAC81404) ch A = A_LEVER, ch B = A_BUTTON (released +2.0 V,',
-                'pressed +4.5 V, not measured -5.0 V); ch C, D spare (OUT on SENSEP, powered, midscale).',
-                'DVDD (pin 30) on +5V, not +5V_FIB (fix round 1, 178 (i)). U117 (TMUX6234) ch 1, 2 gate them on LINK_VALID; ch 3, 4 unused, every pin on AGND.',
+                'pressed +4.5 V, not measured -5.0 V); Task 5k (ruling 200): ch C = A_PULSE, ch D = A_BREATH.',
+                'DVDD (pin 30) on +5V, not +5V_FIB (fix round 1, 178 (i)). U117 (TMUX6234) ch 1 to 4 gate them on LINK_VALID.',
                 'SYNC = DAC_CS2 (GPIO25), R359 10k to +3V3_FIB; SDO on DAC_MISO.'],
           GRID(850.9), GRID(236.22))
 

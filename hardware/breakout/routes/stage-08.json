@@ -85,11 +85,7 @@
   "A_PD2_DAC",
   "A_PD2_DACO",
   "A_PD2_RC1",
-  "DAC2_C_SPARE",
-  "DAC2_D_SPARE",
-  "NI5D_SPARE4_FB",
-  "RCF5D_SPARE3_FB",
-  "RCF5D_SPARE4_FB"
+  "NI5D_SPARE4_FB"
  ],
  "due": [
   "K-23/length",
@@ -767,6 +763,8 @@
   "A_AMB_RCF",
   "A_AMB_RCF_SKN",
   "A_AMB_RCF_SKP",
+  "A_BREATH",
+  "A_BREATH_DACO",
   "A_BUTTON_DAC",
   "A_BUTTON_DACO",
   "A_BUTTON_SKN",
@@ -839,14 +837,12 @@
   "A_PD2_DAC",
   "A_PD2_DACO",
   "A_PD2_RC1",
-  "DAC2_C_SPARE",
-  "DAC2_D_SPARE",
-  "NI5D_SPARE4_FB",
-  "RCF5D_SPARE3_FB",
-  "RCF5D_SPARE4_FB"
+  "A_PULSE",
+  "A_PULSE_DACO",
+  "NI5D_SPARE4_FB"
  ],
- "placement_sha256": "b6a2f285fa0e9a3bd5e35cd2b146535c61875a7d9dc75e725371472424d360e0",
- "rules_sha256": "ac204de83c21e160870ccdeb9f937ef4faa87d01075e40c88ab9294e6ca9f340",
+ "placement_sha256": "3196984542e16e5868ca4d0972da26b67f78f9038854ce96e2fe907d82bcb820",
+ "rules_sha256": "b9e3306370a2dfdc3fe39d215b8deedf2f8ba24b7d6fe85906e4df02a5b68af7",
  "stage": 8,
  "tracks": [
   {
@@ -2750,6 +2746,96 @@
     [
      256.65,
      158.5
+    ]
+   ],
+   "width": 0.25
+  },
+  {
+   "layer": "F.Cu",
+   "net": "A_BREATH",
+   "pts": [
+    [
+     261.6,
+     170.25
+    ],
+    [
+     261.6,
+     169.4
+    ]
+   ],
+   "width": 0.25
+  },
+  {
+   "layer": "F.Cu",
+   "net": "A_BREATH_DACO",
+   "pts": [
+    [
+     234.7,
+     175.8
+    ],
+    [
+     234.7,
+     175.95
+    ]
+   ],
+   "width": 0.25
+  },
+  {
+   "layer": "F.Cu",
+   "net": "A_BREATH_DACO",
+   "pts": [
+    [
+     234.7,
+     175.95
+    ],
+    [
+     235.0,
+     176.25
+    ]
+   ],
+   "width": 0.25
+  },
+  {
+   "layer": "F.Cu",
+   "net": "A_BREATH_DACO",
+   "pts": [
+    [
+     235.0,
+     176.25
+    ],
+    [
+     235.4,
+     176.25
+    ]
+   ],
+   "width": 0.25
+  },
+  {
+   "layer": "F.Cu",
+   "net": "A_BREATH_DACO",
+   "pts": [
+    [
+     235.4,
+     176.25
+    ],
+    [
+     235.65,
+     176.0
+    ]
+   ],
+   "width": 0.25
+  },
+  {
+   "layer": "F.Cu",
+   "net": "A_BREATH_DACO",
+   "pts": [
+    [
+     235.65,
+     176.0
+    ],
+    [
+     235.65,
+     175.8
     ]
    ],
    "width": 0.25
@@ -10211,7 +10297,22 @@
   },
   {
    "layer": "F.Cu",
-   "net": "DAC2_C_SPARE",
+   "net": "A_PULSE",
+   "pts": [
+    [
+     261.6,
+     176.6
+    ],
+    [
+     261.6,
+     175.75
+    ]
+   ],
+   "width": 0.25
+  },
+  {
+   "layer": "F.Cu",
+   "net": "A_PULSE_DACO",
    "pts": [
     [
      232.2,
@@ -10226,7 +10327,7 @@
   },
   {
    "layer": "F.Cu",
-   "net": "DAC2_C_SPARE",
+   "net": "A_PULSE_DACO",
    "pts": [
     [
      232.2,
@@ -10241,7 +10342,7 @@
   },
   {
    "layer": "F.Cu",
-   "net": "DAC2_C_SPARE",
+   "net": "A_PULSE_DACO",
    "pts": [
     [
      232.5,
@@ -10256,7 +10357,7 @@
   },
   {
    "layer": "F.Cu",
-   "net": "DAC2_C_SPARE",
+   "net": "A_PULSE_DACO",
    "pts": [
     [
      232.9,
@@ -10271,7 +10372,7 @@
   },
   {
    "layer": "F.Cu",
-   "net": "DAC2_C_SPARE",
+   "net": "A_PULSE_DACO",
    "pts": [
     [
      233.15,
@@ -10279,81 +10380,6 @@
     ],
     [
      233.15,
-     175.8
-    ]
-   ],
-   "width": 0.25
-  },
-  {
-   "layer": "F.Cu",
-   "net": "DAC2_D_SPARE",
-   "pts": [
-    [
-     234.7,
-     175.8
-    ],
-    [
-     234.7,
-     175.95
-    ]
-   ],
-   "width": 0.25
-  },
-  {
-   "layer": "F.Cu",
-   "net": "DAC2_D_SPARE",
-   "pts": [
-    [
-     234.7,
-     175.95
-    ],
-    [
-     235.0,
-     176.25
-    ]
-   ],
-   "width": 0.25
-  },
-  {
-   "layer": "F.Cu",
-   "net": "DAC2_D_SPARE",
-   "pts": [
-    [
-     235.0,
-     176.25
-    ],
-    [
-     235.4,
-     176.25
-    ]
-   ],
-   "width": 0.25
-  },
-  {
-   "layer": "F.Cu",
-   "net": "DAC2_D_SPARE",
-   "pts": [
-    [
-     235.4,
-     176.25
-    ],
-    [
-     235.65,
-     176.0
-    ]
-   ],
-   "width": 0.25
-  },
-  {
-   "layer": "F.Cu",
-   "net": "DAC2_D_SPARE",
-   "pts": [
-    [
-     235.65,
-     176.0
-    ],
-    [
-     235.65,
      175.8
     ]
    ],
@@ -10370,36 +10396,6 @@
     [
      251.6,
      129.4
-    ]
-   ],
-   "width": 0.25
-  },
-  {
-   "layer": "F.Cu",
-   "net": "RCF5D_SPARE3_FB",
-   "pts": [
-    [
-     261.6,
-     176.6
-    ],
-    [
-     261.6,
-     175.75
-    ]
-   ],
-   "width": 0.25
-  },
-  {
-   "layer": "F.Cu",
-   "net": "RCF5D_SPARE4_FB",
-   "pts": [
-    [
-     261.6,
-     170.25
-    ],
-    [
-     261.6,
-     169.4
     ]
    ],
    "width": 0.25
