@@ -1,5 +1,5 @@
 {
- "_": "What `route_breakout.py relock --added` may change besides new parts (ruling 200): an old pad that goes to another net, a new pad that lies in another net's pour, and a stage's due list (that one with a plain relock too). Everything not listed is refused.",
+ "_": "What `route_breakout.py relock --added` may change besides new parts (ruling 200): an old pad that goes to another net, a new pad that lies in another net's pour, an old part's value, and a stage's due list (that one with a plain relock too). Everything not listed is refused.",
  "old_pads": {
   "U12.2": {"from": "RWD_BTN_PULSE", "to": "BTN_PULSE2", "ruling": 199},
   "J45.65": {"from": "unconnected-(J45-Pad65)", "to": "A_PULSE_NI", "ruling": 200},
@@ -15,6 +15,7 @@
   "U118.10": {"from": "AGND", "to": "A_PULSE_SKP", "ruling": 200},
   "U118.12": {"from": "AGND", "to": "A_BREATH_SKP", "ruling": 200}
  },
+ "old_values": {},
  "pads_in_pours": {
   "J62.1": {"nets": ["+12V", "AGND"], "ruling": 200},
   "J62.2": {"nets": ["+12V"], "ruling": 200},

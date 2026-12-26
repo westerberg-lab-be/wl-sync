@@ -972,7 +972,8 @@ Every other pad that changes its net, and every new pad inside another net's pou
 track. Only the design rule check saw it. Run `kicad-cli pcb drc` (10 s) after every hand change, before the judge (over a minute).
 
 **A waiting rule hides a loss.** The judge calls a requirement PENDING while a net it needs is incomplete, and exits 0, so another
-net's lost crossing passed unseen. Let the stage's test read the waiting line and accept only the nets that are known to be late.
+net's lost crossing passed unseen. Give the judge the nets that are known to be late, and let it fail on any other. A test that reads the waiting line guards only those who run
+the tests.
 
 **Before adding two repositories' delays, list the terms each one holds.** Our first figure for the pulse counted the hub's conversion,
 which the hub's own figure already held.

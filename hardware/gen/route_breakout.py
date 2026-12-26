@@ -78,7 +78,8 @@ so the generator writes the new parts last. Each new pad, and each pad whose net
 stand off every track and via of the route files by the board's rules, its own net's included, on
 every layer it has copper on (a through hole: all six, and its hole too); no pour of its old or its
 new net may lie over it on such a layer. So a pad changes its net only where no copper touches it, and
-only if hardware/breakout/relock-listed.json names the pad and both nets. A new part may bring pads and
+only if hardware/breakout/relock-listed.json names the pad and both nets. An old part's changed value is
+printed, and refused unless the same file names the part with both values. A new part may bring pads and
 no other copper; a new pad in another net's pour is refused, since the pour would change shape and the
 digests leave the fills out, unless relock-listed.json names the pad and the pour's net (a through hole
 that passes a plane). The rule files may differ only by the new nets' own entries: every net
@@ -770,7 +771,7 @@ def route(n: int) -> int:
 
 
 # ---- relock ---------------------------------------------------------------------------------
-_VALUE = re.compile(r'(\(property "Value" )"(?:[^"\\]|\\.)*"')
+_VALUE = re.compile(r'(\(property "Value" )("(?:[^"\\]|\\.)*")')
 
 
 def only_values_differ(old: str, new: str) -> bool:
@@ -798,7 +799,8 @@ _REF_AT = re.compile(r'(\(property "Reference" "(?:[^"\\]|\\.)*"\s*)\(at [^()]*\
 
 def only_parts_added(old: str, new: str, routed: set) -> dict:
     """Two placed boards compared for `relock --added`: {"added": [a new footprint's reference],
-    "pads": [(an old part, its pad, the old net, the new one)], renames aside, "renamed": {old net:
+    "pads": [(an old part, its pad, the old net, the new one)], renames aside, "values": [(an old part, its
+    old value, its new one)], "renamed": {old net:
     new net}, "fresh": the nets that were not there, "texts": [an old part whose reference text
     moved], "bad": [what else differs]}. `routed` is the nets that have copper in the route files:
     one of them may be gone only as a rename."""
@@ -819,7 +821,7 @@ def only_parts_added(old: str, new: str, routed: set) -> dict:
     have = {ref(b) for b in was} - {""}
     added = [ref(b) for b in now if ref(b) and ref(b) not in have]
     kept = [b for b in now if ref(b) not in added]
-    bad, changed, texts = [], [], []
+    bad, changed, texts, values = [], [], [], []
     before, after = {json.loads(n) for n in nets0}, {json.loads(n) for n in nets1}
     for b in now:
         if ref(b) not in added:
@@ -836,6 +838,9 @@ def only_parts_added(old: str, new: str, routed: set) -> dict:
             continue
         if _REF_AT.search(a) and _REF_AT.search(a).group(0) != _REF_AT.search(b).group(0):
             texts.append(ref(a))
+        va, vb = _VALUE.search(a), _VALUE.search(b)
+        if va and va.group(0) != vb.group(0):
+            values.append((ref(a), json.loads(va.group(2)), json.loads(vb.group(2))))
         for (num, n0), (_num, n1) in zip(_pad_nets(a), _pad_nets(b)):
             if n0 != n1:
                 changed.append((ref(a), num, n0, n1))
@@ -849,7 +854,7 @@ def only_parts_added(old: str, new: str, routed: set) -> dict:
         else:
             renamed[net] = to.pop()
     changed = [c for c in changed if renamed.get(c[2]) != c[3]]
-    return {"added": added, "pads": changed, "renamed": renamed, "fresh": after - before, "texts": texts, "bad": bad}
+    return {"added": added, "pads": changed, "renamed": renamed, "fresh": after - before, "texts": texts, "values": values, "bad": bad}
 
 
 def rules_moved(old: Path, new: Path, renamed: dict, fresh: set) -> list[str]:
@@ -937,6 +942,12 @@ def unlisted_pads(changed: list[tuple], listed: dict) -> list[str]:
             if (listed.get(f"{r}.{n}", {}).get("from"), listed.get(f"{r}.{n}", {}).get("to")) != (a, b)]
 
 
+def unlisted_values(values: list[tuple], listed: dict) -> list[str]:
+    """The old parts whose value changed and that relock-listed.json's `old_values` does not name with both values."""
+    return [f"{r}'s value goes from {a} to {b}, and {LISTED.name} does not say so" for r, a, b in values
+            if (listed.get(r, {}).get("from"), listed.get(r, {}).get("to")) != (a, b)]
+
+
 def pads_in_pours(pads: list[dict], results: list[RouteResult], rules: Rules, moved: dict, listed: dict) -> list[str]:
     """The pads that lie in a pour of the route files, or nearer to its outline than the clearance: the refill would change the
     pour's shape, which the digests leave out. A new pad may lie in no pour but its own net's, unless `listed` names the pad and
@@ -966,6 +977,9 @@ def _check_added(old: Path, results: list[RouteResult]) -> tuple[str, dict, set]
     d = only_parts_added(old.read_text(), (PLACED / BOARD.name).read_text(), routed)
     listed = json.loads(LISTED.read_text())
     added, changed, bad = d["added"], d["pads"], d["bad"] + unlisted_pads(d["pads"], listed["old_pads"])
+    for ref, was, now in d["values"]:
+        say(f"relock --added: {ref}'s value was {was}, now {now}")
+    bad += unlisted_values(d["values"], listed.get("old_values", {}))
     rules, had = Rules.load(PLACED), old.parent / "breakout.kicad_dru"
     if results and rules.sha256 != results[0].rules_sha256:
         if not had.exists() or Rules.load(old.parent).sha256 != results[0].rules_sha256:
@@ -989,6 +1003,7 @@ def _check_added(old: Path, results: list[RouteResult]) -> tuple[str, dict, set]
         raise Refused(f"relock --added: {len(bad)} place(s) where a new pad crowds copper: {'; '.join(bad[:12])}. "
                       f"Move the new part. Nothing written")
     more = [f"{len(d['texts'])} reference text(s) moved ({', '.join(d['texts'])})"] if d["texts"] else []
+    more += [f"{len(d['values'])} value(s) changed, listed ({'; '.join(f'{r}: {a} -> {b}' for r, a, b in d['values'])})"] if d["values"] else []
     more += [f"net(s) renamed ({'; '.join(f'{a} -> {b}' for a, b in sorted(d['renamed'].items()))})"] if d["renamed"] else []
     return (f"{len(added)} part(s) added ({', '.join(added)}), "
             f"{len(changed)} old pad(s) on another net ({'; '.join(f'{r}.{n}: {a} -> {b}' for r, n, a, b in changed)}), "

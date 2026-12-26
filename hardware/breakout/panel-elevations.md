@@ -715,6 +715,8 @@ rises to 1.0 mm.
 **The two camera BNCs** are insulated bulkhead jacks on the metal panel, their shells on `AGND` through `J62` at (298.25, 3.5) below them.
 Flange Ø12.7, nut 12.7 across the flats, 17.9 mm behind the panel's front, torque at most 12 in-lb. The left one's flange ends at x 286.65 and
 35.65 mm up, 1.95 mm above plate B's window: plate B's upper lip may not reach under it. Not drawn in the enclosure yet.
+Labels, above the flanges (from 48.4 mm up): **PULSE OUT** and **BREATH OUT**, and below both names, once, **NO SUPPLY HERE**: 24 V on
+either burns two resistors on the board (ruling 200 (a)). If the room is short, "OUT, no supply" at each.
 
 **Why `D47` can be seen between the bodies.** `D47` sits in the 2.6 mm gap between `J46`'s and
 `J50`'s courtyards, 2.5 mm in from the edge. The two lower nuts (14.2 mm across the flats,

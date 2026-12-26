@@ -2427,7 +2427,9 @@ def g11_all(drop=()):
 def contract(tmp_path_factory):
     d = tmp_path_factory.mktemp("contract")
     codes = {"rv": RV_R3, "r3": R3, "r3-no-iso-n12": R3_NO_ISO_N12, "half": HALF_FB,
-             "g11": g11_all(), "g11-less": g11_all(drop=("+3V3",))}
+             "g11": g11_all(), "g11-less": g11_all(drop=("+3V3",)),
+             "g11-late": g11_all(drop=("A_PULSE_NI", "A_BREATH_NI")),
+             "g11-late-less": g11_all(drop=("A_PULSE_NI", "A_BREATH_NI", "+3V3"))}
     boards = make_boards(d, list(codes.values()))
     boards = {k: boards[c] for k, c in codes.items()}
 
@@ -2572,6 +2574,20 @@ def test_every_g11_net_crosses(contract):
     _, out, _ = contract("g11-less")
     c = clause(checks(out)["G-10"], "every G-11 net crosses x = 232")
     assert c["status"] == "PENDING" and c["so_far"] == "FAIL", c
+
+
+def test_only_stage_10s_two_nets_may_wait_to_cross(contract):
+    """Task 5k's review, m-1: from stage 7 on (its due list names G-10/each-pkg) the judge itself lets A_PULSE_NI and A_BREATH_NI
+    wait for stage 10 and no other net. Controls: +3V3 missing, alone and beside the two, is a FAIL. (The exit code is
+    test_g10_waits_for_two_nets_and_no_other's, on the real board: here the package nets miss their packages, so G-10 fails anyway.)"""
+    due, seen = ["G-10/each-pkg"], {}
+    assert _judge_module().CROSS_AT_10 == {"A_PULSE_NI", "A_BREATH_NI"}
+    for which in ("g11-late", "g11-late-less", "g11-less"):
+        _, out, _ = contract(which, due=due)
+        seen[which] = clause(checks(out)["G-10"], "every G-11 net crosses x = 232")
+    assert seen["g11-late"]["status"] == "PENDING" and seen["g11-late"]["so_far"] == "FAIL", seen
+    for which in ("g11-late-less", "g11-less"):
+        assert seen[which]["status"] == "FAIL" and seen[which]["evidence"][0].endswith("missing too: +3V3"), seen
 
 
 # ---- R2 fix round 2: the DUE seams ---------------------------------------------------------

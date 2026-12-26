@@ -1099,6 +1099,27 @@ def test_relock_added_takes_an_old_pads_new_net_only_if_listed(tree):
     assert set(ours["pads_in_pours"]) == {"J62.1", "J62.2", "J62.3", "J62.4"}
 
 
+def test_relock_added_takes_an_old_parts_new_value_only_if_listed(tree, tmp_path):
+    """Task 5k's review, m-2: with parts added, an old part's changed value is printed, and refused unless relock-listed.json names the
+    part with both values. Its controls on the real driver: R195 unlisted, and listed with another value; nothing is written."""
+    stage = write_stage(tree, 1, tracks=[TRACK])
+    assert drive(tree, "build").returncode == 0
+    old = tmp_path / "old.kicad_pcb"
+    _routed_before(tree, stage, old, ["R404"])
+    _a_new_value(tree)
+    was, before = stage.read_bytes(), (tree / BOARD_PCB).read_bytes()
+    entry = {"from": "390", "to": "392", "ruling": 0}
+    for listed in ({}, {"R196": entry}, {"R195": entry | {"to": "39.2k"}}, {"R195": entry | {"from": "392"}}):
+        _relock_listed(tree, old_values=listed)
+        p = drive(tree, "relock", str(old), "--added")
+        assert p.returncode == 1 and "R195's value was 390, now 392" in p.stdout, p.stdout + p.stderr
+        assert "R195's value goes from 390 to 392, and relock-listed.json does not say so" in p.stdout, p.stdout
+        assert stage.read_bytes() == was and (tree / BOARD_PCB).read_bytes() == before
+    _relock_listed(tree, old_values={"R195": entry})
+    p = drive(tree, "relock", str(old), "--added")
+    assert p.returncode == 0 and "1 value(s) changed, listed (R195: 390 -> 392)" in p.stdout, p.stdout + p.stderr
+
+
 def test_relock_carries_a_due_list_only_if_listed(full, tmp_path):
     """Ruling 200 (j): stage 7's module gives another due list (B-18 left out). `relock` refuses it unless relock-listed.json names the
     stage with the old list and the new one; then it prints both and changes that list alone. Its last control: listed, but a track of
@@ -2620,14 +2641,14 @@ CROSS_AT_10 = {"A_PULSE_NI", "A_BREATH_NI"}
 
 def g10_waits(checks: dict, through: int) -> None:
     """G-10 on a board built through `through` (ruling 200 (j)). From stage 10 on every clause is judged and PASS. Before it,
-    "every G-11 net crosses" and "one corridor" wait, for A_PULSE_NI and A_BREATH_NI and no other net: the judge calls any lost
-    crossing PENDING then and exits 0, so the tests of stages 7, 8 and 9 read its line."""
+    "every G-11 net crosses" and "one corridor" wait, for A_PULSE_NI and A_BREATH_NI and no other net: the judge knows the two and
+    fails on any other from stage 7 on (task 5k's review, m-1); the tests of stages 7, 8 and 9 read its line too."""
     sys.path.insert(0, str(REPO / "hardware" / "gen"))
     import judge_layout as jl
     g10 = {cl["key"]: cl for cl in checks["G-10"]["clauses"]}
     assert sorted(g10) == ["G-10/all-cross", "G-10/corridor", "G-10/each-pkg", "G-10/foreign",
                            "G-10/once", "G-10/stretch"], sorted(g10)
-    assert CROSS_AT_10 <= set(jl.G11_NETS)
+    assert CROSS_AT_10 <= set(jl.G11_NETS) and jl.CROSS_AT_10 == CROSS_AT_10
     whole, corridor = g10.pop("G-10/all-cross"), g10.pop("G-10/corridor")
     assert {cl["status"] for cl in g10.values()} == {"PASS"}, g10
     if through >= 10:
@@ -2892,17 +2913,17 @@ def _drop_crossing(tree: Path, net: str) -> None:
 @pytest.mark.parametrize("stage", [7, 9])
 def test_g10_waits_for_two_nets_and_no_other(full, tmp_path, stage):
     """Ruling 200 (j)'s control: +3V3 loses its crossing on the board built through stage 7, and through stage 9. Its copper is not
-    complete, so the judge calls it waiting and exits 0; the stage's test must fail."""
+    complete, and still the judge fails, on G-10 alone, and names the net (task 5k's review, m-1); the stage's test fails too."""
     tree = _tree_through(full, tmp_path / "wt", stage)
     code, js, _ = judge_board(tree, tmp_path / "whole.json", stage_waiver(stage))
     assert code == 0
     g10_waits({c["id"]: c for c in js["checks"]}, stage)
     _drop_crossing(tree, "+3V3")
     code, js, out = judge_board(tree, tmp_path / "less.json", stage_waiver(stage))
-    assert code == 0, out[-3000:]
+    assert code == 1 and js["not_passing"] == ["G-10"] and "missing too: +3V3" in out, (js["not_passing"], out[-3000:])
     with pytest.raises(AssertionError, match=r"waits for other nets.*\+3V3"):
         g10_waits({c["id"]: c for c in js["checks"]}, stage)
-    check, why = {7: (check_stage_07, r"\+3V3"), 9: (check_stage_09, r"waits for other nets.*\+3V3")}[stage]
+    check, why = {7: (check_stage_07, r"\+3V3"), 9: (check_stage_09, r"\+3V3")}[stage]
     with pytest.raises(AssertionError, match=why):
         check(tree, tmp_path, stage_waiver(stage))
 

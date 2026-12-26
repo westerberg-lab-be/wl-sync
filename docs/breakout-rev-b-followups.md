@@ -13,7 +13,7 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
    - Why the lever is not measured, as that merge words it: reason 1, no lever seen (unplugged, or its presence or return
      wire broken); 2, a lever is plugged in but its line is faulty; 4, no reading. The hub's channel 2 is now called Tilt.
      The animal's button opens its contact when pressed, inside the hub only: bit 1 set is still "pressed".
-   - Covers: hub and speaker framing, the nine DAC channels and the not-measured level, lever and button,
+   - Covers: hub and speaker framing, the eleven DAC channels and the not-measured level, lever and button,
      reward available, the photodiode cross-check, threshold relay and read-back, and I2C to the CM5.
    - From the hub's final review (relayed by wl-xcon, 2026-12-23; link format v1.2 unchanged): a lasting `0x8000` in
      slow-word sub-slots 11 and 12 means "hub threshold not confirmed". Report it as that, never as a default: light onsets
@@ -29,7 +29,11 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
    - **Pulse and breath** (the user, 2026-12-25): two outputs more, on `U116` C and D. The firmware chooses which hub channel drives
      which output. The hub is to send a new value every 160 us, every 8th frame: draw the line between two values over 160 us, starting
      on the frame counter, so that the delay is constant. Never a line across a change of source. Built since ruling 200; the
-     camera computer's two outputs are BNCs on the rack panel. Make the converter's slot (0 to 10 us) constant too.
+     camera computer's two outputs are BNCs on the rack panel.
+   - **Start the line and the converters' update at a fixed time after the start of the link's frame, later than the slowest decode; never
+     free-running** (a requirement, 2026-12-25; the same rule as for the photodiodes' waveform). The hub and this board run on two clocks:
+     a free-running 100 kS/s update drifts through the whole 0 to 10 us, and the 8.0 us for decode and writes is an allowance, not a
+     fixed time. The delays below hold only with this.
      Input to output, calculated: pulse 1.23 ms to the card and 1.26 to the camera computer, breath 1.53 and 1.56. Of that the hub's
      add-on takes 1.02 and 1.32, its own conversion included, and this board 0.21 and 0.24 (`[pulse_breath]`), plus the slot.
      If the add-on's hand-over ends with the frame, not at its start, 0.016 ms is counted twice: ask wl-xmultitap.
@@ -56,9 +60,17 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
      (wl-juicer, 2026-12-24): it means PRIME or PURGE only, dark for up to 13.0 s a press (about 14.4 s after
      the weighing) plus at least 3.4 s. A missing dose reads `armed=0 why=retry warn=miss`, and the pump gets
      ready again by itself, after 5, 10, 20, 40 and then 60 s. No missing dose needs a person any more; `stall` is gone.
-   - **"Ready, but the light can't be seen"** (wl-xreward 9997985, 8.5): task requests pass, the staff button gives nothing. The box
-     reports the state once at its start and once at its end, apart from a stall, and marks such doses "confirmed by the totals,
-     time not seen".
+   - **"Ready, but the light can't be seen"** (wl-xreward main 8c07a94, `docs/fast-interface.md` 8.5): the light dark for 3 s without a break,
+     while every complete line that came in that time, at least two, says `armed=1`. The board passes task requests on, the staff
+     button gives nothing. The box reports the state once at its start and once at its end, apart from a stall, stops nothing, and
+     marks such doses "confirmed by the totals, time not seen". **Rewards may go on only under these conditions, which the sender
+     keeps, not the box** (wl-xcon, and at the kiosk wl-xarcade):
+     - One reward at a time, started only on a line proved new that says `armed=1` and `queued=0`, pulses at least 70 ms apart. The
+       next only when the last is settled.
+     - Stop and alert if the status line falls silent, if a reward does not settle, or while `encoder` is run anyway.
+     - **Until the programs can do this they send no requests, and alert.** The page describes none of it as built.
+     - State on 2026-12-25: the pump's owner decided that rewards go on with an alert; agreed on paper by wl-xcon, wl-sync and
+       wl-xarcade. The kiosk needs a new kind of request for it, whose design goes to the owner first.
    - The pump's new words `ports`, `input` and `switch` pass unchanged.
    - Lit is not "idle" any more: the new pump is lit for 22.5 ms between two doses of a run. Idle is 200 ms of steady light
      with nothing outstanding.
@@ -289,6 +301,8 @@ recorded only in a git-ignored ledger. Remove a line when it is done, or when it
 - First board, the pulse's and the breath's outputs (ruling 200):
   - **Before the two camera BNCs are wired, measure each shell to the panel with an ohmmeter: open.** The drawing does not name the
     flange's material.
+  - **Put no supply on the two camera BNCs.** They are outputs. 24 V left on one burns its 1 kΩ and its 330 Ω (0.48 W and 0.16 W in 0603
+    parts, calculated); the recorded copy moves 13.5 mV for 71 us (ruling 200 (a)). Look at what is on the cable's far end before it is plugged in.
   - With the link off, both BNCs and `J45` pins 65 and 30 read -4.90 V or less.
 - **Measure the ripple on +12 V and -12 V, at `TP1` and `TP2`, with `U2` loaded** (rulings 196 (d), 198). The analog tracks on
   L4 were allowed on an assumed 50 mV peak at 300 kHz; about 62 mV would reach 2 steps of the recording card in the worst case.

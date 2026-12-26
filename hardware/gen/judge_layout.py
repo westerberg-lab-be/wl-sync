@@ -205,6 +205,11 @@ B17_NETS = ("A_PD1_NI_BUF", "A_PD2_NI_BUF")
 # Intan island) and the two rails G-11 names, +12V and +3V3.
 G11_NETS = frozenset(
     [n for n in cbp.EXPECTED_CROSSINGS if n not in B17_NETS] + ["+12V", "+3V3"])
+# G-10/all-cross waits, PENDING, while a net it names is incomplete, and +3V3 is until stage 12. So once stage 7
+# has laid the crossings (its due list names CROSSED_KEY) only these two may be missing: they cross with stage 10's
+# recorded copper (hub2.py, ruling 200 (j)). Any other missing net is a FAIL (task 5k's review, m-1).
+CROSS_AT_10 = frozenset({"A_PULSE_NI", "A_BREATH_NI"})
+CROSSED_KEY = "G-10/each-pkg"
 PLANE_NETS = frozenset([                             # S-6 (L2) and S-7 (L5)
     "AGND", "DGND", "NI_GND", "INTAN_GND",
     "+12V", "-12V", "+5V", "+3V3", "NI_5V", "ISO_P12", "ISO_N12", "ISO_5V"])
@@ -1695,6 +1700,7 @@ class Judge:
         self.complete = None if complete is None else frozenset(complete)
         self.due = frozenset(due)
         self._open = {}
+        self.not_crossing = frozenset()     # the G-11 nets that g10() found on one side only
         self.dom = cbp.derive_domains(contract)
         self.net_dom = self.dom["net_dom"]
         self.pin_net = {(ref, pin): net for net, nodes in contract["nets"].items()
@@ -1798,6 +1804,13 @@ class Judge:
                 matched.add(c["key"])
                 self._due(c, r.id if due_whole else c["key"])
             elif missing:
+                lost = sorted(self.not_crossing - CROSS_AT_10) if \
+                    c["key"] == "G-10/all-cross" and CROSSED_KEY in due_keys else []
+                if lost:
+                    c["status"] = FAIL
+                    c["evidence"] = [f"stage 7 lays every crossing but {short_list(sorted(CROSS_AT_10))}'s, which wait "
+                                     f"for stage 10; missing too: {short_list(lost, 12)}"] + list(c["evidence"])
+                    continue
                 c["so_far"] = c["status"]
                 c["status"] = PENDING
                 c["pending_on"] = missing
@@ -2093,6 +2106,7 @@ class Judge:
         # "Those cross once each": G-11 is the list of nets that must cross, so each crosses
         # at least once (fix round 1, M-3)
         absent = sorted(n for n in G11_NETS & self.present if n not in per and n not in at_pkg)
+        self.not_crossing = frozenset(absent)
         r.clause(f"every G-11 net crosses x = {SPLIT_X:g}", self.verdict(absent),
                  *([f"{len(absent)} G-11 net(s) do not cross: {short_list(absent, 12)}"] if absent
                    else [f"all {len(G11_NETS & self.present)} G-11 nets on the board cross"]))

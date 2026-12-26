@@ -34,6 +34,8 @@ netlist, ERC or DRC can see this.
 
 - **Before they are wired,** measure each shell to the panel with an ohmmeter: open. The drawing does not name the flange's
   material, so nothing but this shows a shell that touches the panel.
+- **They are outputs: never put a supply on them.** 24 V left on one burns its 1 kΩ and its 330 Ω (0.48 W and 0.16 W in 0603 parts,
+  calculated). The panel says so (`panel-elevations.md` S.2).
 - With the hub link off, both read -4.90 V or less ("not measured"), and so do `J45` pins 65 and 30.
 
 ## Coupon test-fit of the NI cable, before any panel is cut
